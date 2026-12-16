@@ -29,6 +29,7 @@ internal sealed class SnapshotHost : IDisposable
     private readonly int _hashTickCapacity;
     private readonly int _eventCapacity;
     private readonly int _maximumLiveEntityIds;
+    private readonly bool _checksStoreAccess;
 
     internal SnapshotHost(
         int threads = 1,
@@ -38,7 +39,8 @@ internal sealed class SnapshotHost : IDisposable
         ulong seed = 20_261_210,
         int hashTickCapacity = 64,
         int eventCapacity = 64,
-        int maximumLiveEntityIds = MaximumLiveEntityIds)
+        int maximumLiveEntityIds = MaximumLiveEntityIds,
+        bool checksStoreAccess = true)
     {
         _jobs = new JobScheduler(threads);
         Workers = new WorkerBytes(_jobs, threads);
@@ -49,6 +51,7 @@ internal sealed class SnapshotHost : IDisposable
         _hashTickCapacity = hashTickCapacity;
         _eventCapacity = eventCapacity;
         _maximumLiveEntityIds = maximumLiveEntityIds;
+        _checksStoreAccess = checksStoreAccess;
         Time = new StandingClock();
         Log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
         Metrics = new MetricSampler(capacity: 8);
@@ -94,6 +97,7 @@ internal sealed class SnapshotHost : IDisposable
             CommandCapacity = 32,
             CommandPayloadByteCapacity = 1024,
             CommandPayloadByteLimit = CommandPayloadByteLimit,
+            ChecksStoreAccess = _checksStoreAccess,
         };
 
     public void Dispose()

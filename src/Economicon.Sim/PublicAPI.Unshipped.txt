@@ -239,8 +239,10 @@ Economicon.Sim.ModuleBuilder.GetEventType<T>(Economicon.Core.NamespacedId id) ->
 Economicon.Sim.ModuleBuilder.HashEvery(Economicon.Sim.IStateStore! store, int ticks) -> void
 Economicon.Sim.ModuleBuilder.Log.get -> Economicon.Core.JsonLinesLog!
 Economicon.Sim.ModuleBuilder.Metrics.get -> Economicon.Core.MetricSampler!
+Economicon.Sim.ModuleBuilder.MigrateStore(Economicon.Sim.TableStore! store, int fromVersion, Economicon.Sim.StoreMigration! migration) -> void
 Economicon.Sim.ModuleBuilder.Module.get -> Economicon.Core.NamespacedId
 Economicon.Sim.ModuleBuilder.Profiler.get -> Economicon.Core.Profiler!
+Economicon.Sim.ModuleBuilder.VersionStore(Economicon.Sim.IStateStore! store, int version) -> void
 Economicon.Sim.ModuleVersion
 Economicon.Sim.ModuleVersion.Deconstruct(out int Major, out int Minor, out int Patch) -> void
 Economicon.Sim.ModuleVersion.Equals(Economicon.Sim.ModuleVersion other) -> bool
@@ -367,6 +369,7 @@ Economicon.Sim.StateHash
 Economicon.Sim.StoreAccessException
 Economicon.Sim.StoreAccessException.StoreAccessException(string! message, System.Exception? innerException = null) -> void
 Economicon.Sim.StoreByteRange
+Economicon.Sim.StoreMigration
 Economicon.Sim.SystemContext
 Economicon.Sim.SystemContext.ChunkSize.get -> int
 Economicon.Sim.SystemContext.ChunkStream(in Economicon.Core.Jobs.Chunk chunk) -> Economicon.Core.RandomSource
@@ -468,6 +471,7 @@ Economicon.Sim.WatchedChange.Watched.get -> Economicon.Core.StateQuery
 Economicon.Sim.WatchedChange.WatchedChange() -> void
 Economicon.Sim.World
 Economicon.Sim.World.Advance() -> void
+Economicon.Sim.World.CheckARestoreFrom(Economicon.Sim.ISavedWorldState! saved, System.ReadOnlySpan<int> savedStoreVersions) -> void
 Economicon.Sim.World.CheckInterval.get -> int
 Economicon.Sim.World.CheckpointInterval.get -> int
 Economicon.Sim.World.ChecksRun.get -> long
@@ -500,16 +504,22 @@ Economicon.Sim.World.HashesEveryStoreEveryTick.get -> bool
 Economicon.Sim.World.InvariantCount.get -> int
 Economicon.Sim.World.Log.get -> Economicon.Core.JsonLinesLog!
 Economicon.Sim.World.Metrics.get -> Economicon.Core.MetricSampler!
+Economicon.Sim.World.ModuleCount.get -> int
+Economicon.Sim.World.ModuleIdAt(int order) -> Economicon.Core.NamespacedId
+Economicon.Sim.World.ModuleVersionAt(int order) -> Economicon.Sim.ModuleVersion
 Economicon.Sim.World.Profiler.get -> Economicon.Core.Profiler!
 Economicon.Sim.World.PublicationCount.get -> int
 Economicon.Sim.World.QueuedCommandCount.get -> int
 Economicon.Sim.World.RejectedCommandCount.get -> int
 Economicon.Sim.World.Restore(Economicon.Sim.ISavedWorldState! saved) -> void
+Economicon.Sim.World.Restore(Economicon.Sim.ISavedWorldState! saved, System.ReadOnlySpan<int> savedStoreVersions) -> void
+Economicon.Sim.World.RestoreWhatWasChecked() -> void
 Economicon.Sim.World.RunningSystem.get -> Economicon.Core.NamespacedId
 Economicon.Sim.World.Seed.get -> Economicon.Core.WorldSeed
 Economicon.Sim.World.StateHashNow() -> ulong
 Economicon.Sim.World.StoreCount.get -> int
 Economicon.Sim.World.StoreHashInterval.get -> int
+Economicon.Sim.World.StoreVersionAt(int order) -> int
 Economicon.Sim.World.Submit(in Economicon.Sim.Command command) -> void
 Economicon.Sim.World.Submit<TInput>(Economicon.Core.NamespacedId type, int playerSlot, long targetTick, long sequence, in TInput input, Economicon.Sim.CommandPayloadWriter<TInput>! write) -> void
 Economicon.Sim.World.Subscribe(Economicon.Core.NamespacedId publication, Economicon.Sim.Publication! reader) -> void
@@ -784,6 +794,7 @@ virtual Economicon.Sim.CommandEntityTarget<TInput>.Invoke(in TInput input) -> Ec
 virtual Economicon.Sim.CommandPayloadReader<TInput>.Invoke(ref Economicon.Core.ByteReader reader) -> TInput
 virtual Economicon.Sim.CommandPayloadWriter<TInput>.Invoke(Economicon.Core.ByteWriter! writer, in TInput input) -> void
 virtual Economicon.Sim.StoreByteRange.Invoke(long at, System.Span<byte> into) -> void
+virtual Economicon.Sim.StoreMigration.Invoke(Economicon.Sim.TableStore! from) -> Economicon.Sim.TableStore!
 ~override Economicon.Sim.CommandLoadEvent.Equals(object obj) -> bool
 ~override Economicon.Sim.CommandLoadEvent.ToString() -> string
 ~override Economicon.Sim.CommandLoadOrder.Equals(object obj) -> bool

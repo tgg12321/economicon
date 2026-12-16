@@ -1,0 +1,196 @@
+{
+  "goal": "m2-saves",
+  "outcomes": [
+    "**The save file.** A public call in `Economicon.Persistence` writes a save of a world and its session at a\ntick boundary, on the background worker the host hands in, the way `m2-snapshots` writes a snapshot.\n- **What it holds:** the world snapshot; the metadata of design §6 (the engine version, the module list\n  with versions, a pack list that is empty until M3, a content fingerprint slot that is empty until M3,\n  the ID table and the format version); each store's version; the commands already received for later\n  ticks; and the session's per-slot sequence numbers and turn.\n- **Its format.** It has a format version, its layout is documented in `docs/formats/` beside the command\n  log's, and `econ help --json` lists it among the file formats with its version. Its byte form is\n  frozen in a golden file. The document also states the exit code a verb gives for a refused save: 3,\n  as the M3 epic already relies on.\n- **Readable without loading.** A public call reads a save's metadata (engine version, modules with\n  versions, pack list, format version, tick, stores with their versions) without restoring anything,\n  under the same limits as a load.",
+    "**Remapping through the ID table.** A test-only module that registers the same stores in a different order\ngives a world whose dense IDs differ. A save loads into it through the save's ID table with every\nstore's hash unchanged, checked right after the load and before any tick (the `m2-snapshots` follow-up:\na restored, unticked world must give a state hash). A save whose stores are grouped into tables\ndifferently from the running world's (the `m2-snapshots` follow-up on archetype grouping) either loads\nto equal hashes through the remap or is refused naming the store; it is never accepted silently. One\ntest each.",
+    "**Per-store versions and migrations.** A store carries a version, set when it is registered, and a mod or\nthe engine registers a migration from one version to the next with the store, through the public API.\n- A save holding TestMod's table store at version 1 loads under version 2 through that store's\n  migration, and the migrated store holds the values the migration defines.\n- Migrations chain: a store two versions behind runs both steps in order, with a test.\n- A save holding a store at a newer version than the running code, or at an older one with no\n  migration path, is refused naming the store and both versions.",
+    "**Refusals.** Each is refused before any store is written, with one public exception whose message names\nwhat differs, one test each:\n- a save that needs modules the running program lacks lists every missing module with its version, in\n  one message, not only the first; a module present at another version than the save needs counts as\n  missing and is listed with both versions;\n- a save from a newer format version is refused naming both versions;\n- a running world with a module the save does not have is refused naming it (loading a save after a\n  module is added is M3's).",
+    "**Untrusted bytes.** Loading is bounds-checked and size-limited under limits passed in, the ID table\nincluded (the `m2-snapshots` follow-up: it is read under default limits today).\n- A truncated save, an oversized one, one with a corrupted section and one with bytes after its end are\n  each refused with `ByteFormatException` naming where, one test each, never a crash or an allocation\n  beyond the limits.\n- A save whose stores disagree with each other (the `m2-snapshots` follow-up: two components of one\n  table claiming different row counts; an entity allocator free list that disagrees with the rows) is\n  refused naming the store, never restored into an inconsistent world.\n- CsCheck fuzz runs of random and mutated saves (at least 100,000 cases in the slow tier, a sample in the\n  fast tier) raise only that exception and never hang: one over the file as written, and one over the\n  uncompressed payload, since mutating compressed bytes nearly always dies on the chunk hash (the\n  `m2-snapshots` follow-up).",
+    "**Loading in the background.** Reading, decompressing, checking and remapping run on the background worker\nthe host hands in, never on the tick workers, and report progress (bytes and chunks done out of the\ntotal) as the snapshot writer does. A test reads the progress reports of one load in order. Whatever\nmust run on the sim thread (the restore at a tick boundary) is recorded as a decision with its time.",
+    "**Continuing a loaded world.** For the multi-slot scenario (`scenarios/turn-order.json`, commands from more\nthan one player slot) and for TestMod's scenario, a world loaded from a snapshot and from a save taken at\ntick 300, run to tick 600 inside its session with the same scripted commands, gives the same hash trail\nfor ticks 301 to 600 as the uninterrupted run, with 1 and with 8 worker threads (taken with one count,\nloaded with the other).\n- One case takes the save while commands for tick 301 or later have already been received by the\n  session; they apply at their ticks after the load.\n- A test lists the state that lives outside stores and shows each piece survives the save and the load:\n  the tick, the entity ID allocator (free slots and reuse counters), the random root, the commands\n  queued for later ticks, the session's per-slot sequence numbers and turn, and each store's\n  written-since-last-hash mark. `m2-snapshots`' list test is extended, not copied.\n- A save loaded into a world that has already run ticks carries on the same way, with a test (the\n  `m2-snapshots` follow-up).\n- The full-size `autosave-load` save (about 36 MB, many chunks) is round-tripped by a slow-tier test to an\n  equal state hash (the `m2-snapshots` follow-up: done only by hand so far).",
+    "**The load budget.** `econ bench` has the load scenario in *Performance*. On the owner's PC in Release it\nexits 0 within budget, with a newly committed baseline for that PC; the numbers, split by stage, are in\nprogress.md. The scenario joins the nightly CI benchmark job.",
+    "**A mod can use it.** Tests run in-process with TestMod in the module catalog, through the public API\nalone, and show:\n- a save holding TestMod's version 1 table store loads under version 2 through TestMod's own migration;\n- a save made with TestMod is refused when TestMod is missing from the catalog, naming TestMod and its\n  version;\n- TestMod's scenario continues from a save as in \"Continuing a loaded world\".\n\nNo engine file names TestMod (`git grep` in the summary).",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against\nthis worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs, the\nNativeAOT job and the hash comparison job."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Settle the save's layout, then write a save of a world and its session: the format, its document, its golden and its listing",
+      "acceptance": [
+        "progress.md holds a decision record from a research spike (sources opened this session, at least two real options weighed against determinism, zero allocation, AOT and moddability) on how established engines and libraries lay out, version and migrate save files, settling this save's byte layout and section order, its file name and extension, whether it embeds the snapshot's bytes as they stand, how the head is written given that the byte writer cannot reserve a prefix (`m2-binary-format`'s follow-up), what identifies the engine version (`EngineInfo.SimulationVersion`, the value `m2-replays` already writes, so both read the same number), and where the session's part sits in the file so `Economicon.Persistence` references no higher layer.",
+        "A public call in `Economicon.Persistence` writes a save of a world at a tick boundary, on the background worker the host hands in as `m2-snapshots`' snapshot writer takes one, holding the world snapshot, design section 6's metadata (the engine version, the module list with versions, a pack list empty until M3, an empty content-fingerprint slot, the ID table and the format version), every store's version, the commands already received for ticks not yet run, and the session's per-slot sequence numbers and turn; declared in `src/Economicon.Persistence/PublicAPI.Unshipped.txt` with a one-line reason in progress.md.",
+        "A test writes the save of a world built in-process, with the session's part given as the value a session hands in, and reads every one of those parts back equal with no scenario file present.",
+        "`docs/formats/save-file.md` lays the format out beside the command log's and the replay's, and states that a verb refuses a save with exit code 3, as the M3 epic relies on.",
+        "The save's byte form is frozen in a `.verified.*` golden, `econ help --json` lists the save format among the file formats with its version, and that golden is updated too; both golden changes have a one-line reason in progress.md."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Read a save back: its metadata without restoring anything, and the load call that restores it into a world",
+      "acceptance": [
+        "A public call reads a save's metadata - the engine version, the modules with their versions, the pack list, the format version, the tick, and every store with its version - without restoring anything, under the read limits passed in, with a test that reads them all from a save on disk and shows no world was touched.",
+        "A public load call restores a save into a freshly built world of the same modules, and the loaded world's state hash equals the saved world's, taken right after the load and before any tick.",
+        "A save loaded into a world that has already run ticks restores the saved state and the world carries on from it, with a test (`m2-snapshots`' follow-up: it held when probed but no committed test covered it).",
+        "A load that cannot restore refuses through one public exception whose message names the store and what differs, before any store is written, with a test that the world is exactly as it was afterwards; the metadata reader and the load call are declared in `src/Economicon.Persistence/PublicAPI.Unshipped.txt` with a one-line reason in progress.md."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Give a store a version and run its migrations, with TestMod's table store at version 2",
+      "acceptance": [
+        "progress.md holds a decision record on how a store declares its version and how migrations are registered and run, within \"public, and the same call for the engine and for a mod\": at least two real options weighed, what the choice costs to change later, and why the chain runs the way it does.",
+        "A store registered through the public module API carries a version, a save records every store's version, and a module registers a migration from one version to the next through that same public API, declared in `src/Economicon.Sim/PublicAPI.Unshipped.txt` with a one-line reason in progress.md.",
+        "A save holding TestMod's table store at version 1 loads into a world whose TestMod registers that store at version 2, through TestMod's own migration, and the migrated store holds the values the migration defines; the test runs in-process through the public API alone.",
+        "A store two versions behind runs both migration steps in order, with a test that fails if they run in the other order or only one runs.",
+        "A save holding a store at a newer version than the running code, and one at an older version with no migration path, are each refused naming the store and both versions, one test each."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Remap a save through its ID table into a world that registers the same stores differently",
+      "acceptance": [
+        "progress.md holds a decision record on the table-grouping case - a save whose stores are grouped into tables differently from the running world's, which the snapshot records nothing about today (`m2-snapshots`' follow-up) - weighing remapping against refusal, saying what the format records for it, and what the choice costs to change later.",
+        "A test-only module that registers the same stores in a different order builds a world whose dense store IDs differ from the save's, and a save loads into that world through the save's ID table with every store's hash unchanged, checked right after the load and before any tick.",
+        "A save whose stores are grouped into tables differently from the running world's either loads to equal hashes through the remap or is refused naming the store, never accepted silently, with one test for the behaviour chosen.",
+        "A save whose ID table names a store the running world has not is refused naming that store, with a test, and the remap allocates nothing beyond the load's stated bound."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Refuse a save the running program cannot load, every missing module at once and before any store is written",
+      "acceptance": [
+        "A save that needs modules the running program lacks is refused with one public exception listing every missing module with its version in one message, not only the first, with a test over at least two missing modules that fails if only one is named.",
+        "A module present at another version than the save needs counts as missing and is listed with both versions, with a test.",
+        "A save from a newer format version is refused naming both versions, with a test.",
+        "A running world that has a module the save does not have is refused naming it, with a test (loading a save after a module is added is M3's).",
+        "Each refusal happens before any store is written, with a test per refusal that the world is unchanged afterwards, and a save made with TestMod is refused when TestMod is missing from the module catalog, naming TestMod and its version."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Bound and fuzz the save reader: limits passed in, stores checked against each other, refusals that name where",
+      "acceptance": [
+        "Reading a save is bounds-checked and size-limited under the limits passed in by the caller, the ID table included (`m2-snapshots`' follow-up: it reads under the default byte limits today), with no constant standing in for a limit, and a test that a save over a limit is refused naming the limit and the section.",
+        "A truncated save, an oversized save, one with a corrupted section and one with bytes after its end are each refused with `ByteFormatException` naming where, one test each, never a crash and never an allocation past a bound the test states.",
+        "A save whose stores disagree with each other is refused naming the store before anything is restored, never restored into an inconsistent world: two components of one table claiming different row counts, and an entity allocator free list that disagrees with the component rows (`m2-snapshots`' follow-ups), one test each.",
+        "Two CsCheck fuzz runs of random and mutated saves raise only `ByteFormatException` and never hang - one over the file as written and one over the uncompressed payload, since mutating compressed bytes nearly always dies on the chunk hash - at least 100,000 cases each in `[Category(\"Slow\")]` tests and a sample in the fast tier inside the gate's 3 s per test.",
+        "progress.md records the read limits chosen and the save size they allow."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Load on the background worker with progress, and record what has to run at the tick boundary",
+      "acceptance": [
+        "progress.md holds a decision record on what runs on the background worker and what at the tick boundary, with at least two real options weighed and the measured time of the part that must run on the sim thread (the restore) on this PC.",
+        "Reading, decompressing, checking and remapping a save run on the background worker the host hands in, never on the sim thread or the M1 tick workers, with a test that shows no stage ran on the thread that advances the world.",
+        "A load reports progress - bytes and chunks done out of the total - as the snapshot writer does, and a test reads the progress reports of one load in order and sees them rise to the total.",
+        "`Economicon.Persistence` starts no thread of its own for a load and reads no wall clock, with a test that drives a whole load from a worker the test hands in."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Save and load the session's own state: per-slot sequence numbers, the turn, and the commands already received",
+      "acceptance": [
+        "The session hands its per-slot sequence numbers and turn to a save and takes them back from one through public calls, declared in `src/Economicon.Session/PublicAPI.Unshipped.txt` with a one-line reason in progress.md, with `Economicon.Persistence` still referencing nothing above it (the dependency rule).",
+        "A save taken inside a session restores into another session of the same world with the per-slot next sequence numbers, the turn it waits on, and the commands already received for later ticks all equal, with a test.",
+        "A command the session had already received for tick 301 or later when the save was taken applies at its own tick after the load, with a test.",
+        "A test lists the state that lives outside stores and shows each piece survives the save and the load - the tick, the entity ID allocator's free slots and reuse counters, the random root, the commands queued for later ticks, the session's per-slot sequence numbers and turn, and each store's written-since-last-hash mark - by extending `m2-snapshots`' list test rather than copying it."
+      ],
+      "depends": [
+        "T1",
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Continue a loaded world to tick 600 in its session, and round-trip the full-size save",
+      "acceptance": [
+        "For the multi-slot scenario `scenarios/turn-order.json`, a world loaded from a snapshot and a world loaded from a save taken at tick 300, run to tick 600 inside their session with the same scripted commands, give the same hash trail for ticks 301 to 600 as the uninterrupted run, with 1 and with 8 worker threads, taken with one count and loaded with the other.",
+        "The same holds for TestMod's scenario run in-process through the public API alone, and `git grep` shows no engine file naming TestMod.",
+        "The full-size `autosave-load` save (about 36 MB, many chunks) round-trips to an equal state hash in a `[Category(\"Slow\")]` test (`m2-snapshots`' follow-up: done only by hand so far).",
+        "The continuation runs watch the queued-command buffers for an allocation past their high-water mark after a load with many received commands (`m2-snapshots`' follow-up), and progress.md records what they saw."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Measure the load budget in `econ bench`, commit its first baseline, and run the scenario in the nightly job",
+      "acceptance": [
+        "`econ bench` has the save-loading scenario of *Performance*: one `autosave-load` save written to a file once outside the timing, then loading it into a freshly built world timed - read, decompress, check, remap and restore - with the empty world's build time reported beside it and the save's write time reported with no budget of its own.",
+        "`econ bench --json` reports each stage's time, the load's managed allocation, the collections it caused, and a comparison of the loaded world's state hash with the saved one, so a fast but wrong load fails the scenario.",
+        "On the owner's PC in Release the scenario exits 0 within the 2 s budget, with its first baseline for that PC committed to `benchmarks/baselines.jsonl` (a one-line reason in progress.md) and the numbers split by stage quoted in progress.md from the JSON.",
+        "The scenario runs in the suite the nightly benchmark job already runs, or `.github/workflows/nightly.yml` is changed to run it with no existing step removed or allowed to fail, with a one-line reason in progress.md."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Give the new bench scenario its baseline in the whole-suite test, and stop the two lists drifting apart",
+      "acceptance": [
+        "`dotnet test tests/Economicon.Cli.Tests -c Release --filter \"FullyQualifiedName~Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad\"` passes: the whole-suite test records a zero baseline for `SaveLoad` as it does for every other scenario, so the suite reports `41 scenarios: 41 passed` instead of refusing `engine:save-load` for a missing baseline (adversary round 1, finding 1).",
+        "A test fails when a scenario the engine suite runs has no baseline recorded in that test's list, naming the scenario, so adding the next scenario cannot repeat this failure; it fails when `SaveLoad`'s new line is reverted.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` reaches the end of the engine-suite test with no failure from it."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Measure a fuzz case's allocation so a busy machine cannot charge it the array pool's rent",
+      "acceptance": [
+        "progress.md records what the measurement counted and why it moved: a Gen2 collection under load trims the `ArrayPool`, so the measured case pays `WholeFile`'s 81,920-byte rent that the warm-up had already satisfied from the pool (adversary round 1, finding 2, with the two failing runs' numbers).",
+        "`Fuzzing.AssertEveryCaseIsRefusedOrReadWithinItsBounds` settles the pool and the collector before each measured case, or holds the pooled rent outside the bound, so a 3-byte save can never be charged 133 KB; neither `SaveBytesFuzzTests.BytesACaseMayAllocate` (65,536) nor `FailureBundleFuzzTests.MostBytesAReadMayAllocate` (8,192) is raised, and no other bound is loosened.",
+        "A test shows the measurement holds with the pool freshly trimmed: it forces the trim that the loaded machine causes, runs a case, and asserts the case stays inside its bound - and it fails when the fix is reverted.",
+        "`FailureBundleFuzzTests.ReadingABundleWhoseHeadsNumbersDisagree_RefusesItWithoutReadingTheRunItCarries` and `SaveBytesFuzzTests.Load_RandomAndDamagedFiles_IsRefusedOrRestoredWithinItsTimeAndMemory` both pass inside the nested gate of `PublicApiGateTests`, which is where each failed, and in `scripts/check.ps1 -Full` run while the machine is busy.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on this branch."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

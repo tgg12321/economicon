@@ -19,10 +19,9 @@ namespace Economicon.Persistence;
 /// </remarks>
 public sealed class SavedWorld : ISavedWorldState
 {
-    // A command is at least its type's length, its slot, its target tick, its sequence and its payload's
-    // length, with no bytes of text or payload: what a count of commands is judged against, so a count no
-    // input could really hold is refused before anything is made for it.
-    private const int SmallestCommandBytes = sizeof(uint) + sizeof(int) + sizeof(long) + sizeof(long) + sizeof(uint);
+    // What a count of commands is judged against, so a count no input could really hold is refused before
+    // anything is made for it. A session chunk writes its commands the same way and shares the number.
+    private const int SmallestCommandBytes = SaveFormat.SmallestCommandBytes;
 
     private readonly byte[] _bytes;
     private readonly int _byteCount;
@@ -95,7 +94,7 @@ public sealed class SavedWorld : ISavedWorldState
 
     /// <summary>
     /// Restores <paramref name="world"/> from this saved world, as the snapshot it was written from would
-    /// (<see cref="World.Restore"/>): refused without changing anything when the world's stores are not
+    /// (<see cref="World.Restore(ISavedWorldState)"/>): refused without changing anything when the world's stores are not
     /// the saved world's.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="world"/> is null.</exception>
@@ -240,8 +239,11 @@ public sealed class SavedWorld : ISavedWorldState
 
     private static SnapshotCommand[] ReadTheCommands(ref ByteReader reader, int byteCount)
     {
+        // What the bytes left of the state have room for, rather than a number of this build's own: the
+        // caller already said how large a snapshot it reads, and that is what bounds the queue.
+        var room = reader.Remaining / SmallestCommandBytes;
         var commands = new SnapshotCommand[reader.ReadCount(
-            "Snapshot.QueuedCommandCount", ByteLimits.DefaultCount, SmallestCommandBytes)];
+            "Snapshot.QueuedCommandCount", room, SmallestCommandBytes)];
         for (var at = 0; at < commands.Length; at++)
         {
             var type = reader.ReadNamespacedId("Snapshot.CommandType");

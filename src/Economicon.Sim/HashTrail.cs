@@ -95,17 +95,19 @@ public sealed class HashTrail
     }
 
     /// <summary>
-    /// Clears every recorded tick, as for a fresh world restored from the same state: saved states carry no
-    /// hash history. Keeps the restored bytes' combined hash until a checkpoint closes, without hashing the
-    /// live stores and changing their saved written marks.
+    /// The hash of the bytes the store at <paramref name="order"/> was restored from, kept for
+    /// <see cref="ResetToWhatWasRestored"/> to combine. Taken from the bytes the store read rather than from
+    /// the store itself, so a store the saved world had written since its own last hash keeps that mark.
     /// </summary>
-    internal void ResetTo(ISavedWorldState saved)
-    {
-        for (var store = 0; store < _now.Length; store++)
-        {
-            _now[store] = StateHash.Of(saved.StoreBytesAt(store));
-        }
+    internal void RestoredFrom(int order, ReadOnlySpan<byte> bytes) => _now[order] = StateHash.Of(bytes);
 
+    /// <summary>
+    /// Clears every recorded tick, as for a fresh world restored from the same state: saved states carry no
+    /// hash history. Keeps what <see cref="RestoredFrom"/> recorded, combined, as the restored state's hash
+    /// until a checkpoint closes.
+    /// </summary>
+    internal void ResetToWhatWasRestored()
+    {
         _restoredHash = StateHash.Of(MemoryMarshal.AsBytes(_now.AsSpan()));
         _nextTick = 0;
         _ticksHeld = 0;

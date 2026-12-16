@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 
@@ -20,6 +20,6 @@ internal sealed record HelpReport(
         EngineInfo.Name,
         EngineInfo.ContractVersion,
         Cli.Verbs.All,
-        FileFormat.All,
+        Cli.Verbs.Formats,
         StateQueryForms.OfThisBinary());
 }

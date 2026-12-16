@@ -907,3 +907,36 @@ defaults to the old behaviour.
 - Noted risk, already a follow-up from T9: `TheTrailsRunOutAt` assumes a recording hashes its own last tick
   (`econ run` always does). A recorder that stopped without one would bound the search at the last checkpoint
   instead - a narrower search, safe, but it would miss a divergence after it.
+
+## 2026-12-16 - merge main into the branch before the pull request
+
+CI on the branch head came in red on two jobs, both in areas this branch does not touch: the Windows job on
+`ControlRequestFuzzTests.Serve_OfManyRequestsAtTheHeaderAndContentLimits_AnswersEachInsideThemAndRefusesEachPast`
+(empty responses) and the macOS job on the gate's own self-test, whose nested test host crashed with
+`ArgumentException: Destination is too short`. The branch was 52 commits behind `main`, which has since fixed
+the served control path (`6131c8ff fix: let served client threads share the error writer safely`) and the
+simulation-version refusals (`5e3982d7`), so `main` was merged in rather than treated as a failure of this
+work. The same local full gate was green at the pre-merge commit, and `main`'s own CI is green at its head.
+
+Five conflicts, all resolved as what both sides added, with no behaviour of either side dropped:
+
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt`: `main`'s file plus this goal's 16 declared members.
+- `src/Economicon.Cli/EngineSuite.cs`: both `DisposeSnapshotDiff()` and `main`'s `DisposeSaveLoad()`.
+- `tests/Economicon.Cli.Tests/EngineSuiteTests.cs`: the allocating-scenario list holds `SaveLoad` and then
+  `SnapshotDiffName`, the order `Scenarios()` returns them in.
+- `tests/Economicon.Persistence.Tests/SnapshotHost.cs`: both optional parameters (`maximumLiveEntityIds`,
+  `checksStoreAccess`), both fields and both assignments.
+- `src/Economicon.Cli/Verbs.cs`: both sides had added a file-format list independently - this goal's
+  `FileFormat.All` (7 formats) and `main`'s `Verbs.Formats` (8, with `save.esav`). `main`'s is kept, since the
+  save format belongs in it; `FileFormat.All` is deleted and `HelpCommand` and `HelpReport` read
+  `Verbs.Formats`. With the two new verbs beside it, `Verbs.cs` then stood at 405 lines over the guard's 400,
+  so the list moved to `Verbs.Formats.cs` (a partial, as `ContentCommand.Def.cs` and `EngineSuite.*.cs` do),
+  leaving `Verbs.cs` at 390 lines. `Verbs.cs` also needed `using Economicon.Persistence;` that `main` added
+  with the list and the merge dropped with it.
+
+The notes for review grew by three that come from `main`, not from this work: `Economicon.Session`'s declared
+API, the `Save.Bytes` golden, and the renamed test `Progress_ReadWhileASaveIsWritten_RisesToTheSavesOwnByteCount`
+(m2-saves, reason in that goal's progress.md).
+
+Gate after the merge: `pwsh -NoProfile -File scripts/check.ps1` GREEN in 45.5s (build 17.8s, fast tests 23.2s,
+guard scan 4.4s). The full gate follows.

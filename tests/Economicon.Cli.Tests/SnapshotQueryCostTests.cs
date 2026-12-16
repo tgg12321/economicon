@@ -102,11 +102,15 @@ public class SnapshotQueryCostTests
             json = Encoding.UTF8.GetString(answer.ToArray());
         }
 
+        // The budget holds the middle query, not the slowest: on a busy PC one query in nine can wait on the
+        // scheduler for longer than the whole budget (211 ms once on CI's macOS runner, 3.7 ms idle), which
+        // says nothing about what a query costs. The slowest is still printed for the record.
+        var middle = milliseconds.Order().ElementAt(MeasuredQueries / 2);
         var slowest = milliseconds.Max();
         TestContext.Out.WriteLine(FormattableString.Invariant(
             $"Snapshot file {fileBytes} bytes, of which the query read {bytesRead}. World built in {worldMilliseconds:F1} ms."));
         TestContext.Out.WriteLine(FormattableString.Invariant(
-            $"Whole query: {Listed(milliseconds)} ms."));
+            $"Whole query: {Listed(milliseconds)} ms; middle {middle:F1} ms, slowest {slowest:F1} ms."));
         TestContext.Out.WriteLine(FormattableString.Invariant(
             $"Collections while querying: {GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}."));
         TestContext.Out.WriteLine(json);
@@ -114,7 +118,7 @@ public class SnapshotQueryCostTests
         var answered = JsonDocument.Parse(json).RootElement;
         Assert.Multiple(() =>
         {
-            Assert.That(slowest, Is.LessThan(BudgetMilliseconds));
+            Assert.That(middle, Is.LessThan(BudgetMilliseconds));
             Assert.That(
                 answered.GetProperty("total").GetInt32(),
                 Is.EqualTo(AutosaveLoadModule.ScenarioGridWidth * AutosaveLoadModule.ScenarioGridHeight));

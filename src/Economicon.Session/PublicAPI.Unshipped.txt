@@ -135,3 +135,5 @@ Economicon.Session.SessionStartRefusedException.Peer.init -> void
 Economicon.Session.SessionStartRefusedException.SessionStartRefusedException(string! message) -> void
 Economicon.Session.SessionStartRefusedException.What.get -> string!
 Economicon.Session.SessionStartRefusedException.What.init -> void
+Economicon.Session.PlaySession.RestoreFrom(Economicon.Persistence.SaveSession! saved) -> void
+Economicon.Session.PlaySession.StateToSave() -> Economicon.Persistence.SaveSession!

@@ -47,6 +47,7 @@ public class EngineSuiteTests
     private const string PatchedContentLoadName = "engine:patched-content-load";
     private const string LiveQuery = "engine:live-query";
     private const string SnapshotQuery = "engine:snapshot-query";
+    private const string SaveLoad = "engine:save-load";
 
     // content-load's definition: content-read's own pack read, bound, its references resolved and its
     // database built a tick - the whole load a game runs. content-read's tick counts, for content-read's
@@ -321,7 +322,7 @@ public class EngineSuiteTests
                 WithCaptureOn, FourWorldsAlone, FourPeers, SweepLoadSolo, SweepLoad,
                 EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad,
                 LiveQuery, SnapshotQuery,
-                EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName, SpritesLoad, ArtLoad,
+                EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName, SaveLoad, SpritesLoad, ArtLoad,
                 CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff,
                 EngineSuite.SnapshotDiffName,
             }));
@@ -511,7 +512,6 @@ public class EngineSuiteTests
         Assert.That(engine.DiagLoadHashesEveryStoreEveryTick, Is.False);
         Assert.That(engine.ScheduleLoadHashesEveryStoreEveryTick, Is.False);
     }
-
     // 10,100 ticks of the load are a second and more of a Debug build, well past the fast tier (plan, T14).
     [Test]
     [Category("Slow")]
@@ -944,7 +944,7 @@ public class EngineSuiteTests
                 CoreLoadServed, CoreLoadReplay, WithNoDiagnostics, WithCaptureOff, WithCaptureOn, FourWorldsAlone,
                 FourPeers, SweepLoadSolo, SweepLoad, EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName,
                 AutosaveLoad, ArtLoad, EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName,
-                CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff];
+                CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff, SaveLoad];
 
         var thatCountNothing = scenarios.Where(
             scenario => !thatCount.Contains(scenario.Name, StringComparer.Ordinal));
@@ -1264,6 +1264,99 @@ public class EngineSuiteTests
         Assert.That(exitCode, Is.Zero, output.ToString());
     }
 
+    // save-load's definition: one save of autosave-load's world read off a file and restored into a world
+    // built fresh for the tick, which is the load a player's save costs (goal.md, *Performance*, row 8).
+    private const int SaveLoadWarmUpTicks = 2;
+    private const int SaveLoadMeasuredTicks = 9;
+    private const double SaveLoadBudgetSeconds = 2;
+
+    // Every time the scenario reports: the five stages of a load, and the write and the build it is not
+    // charged for, each of which goal.md asks the report to give (*How it is measured*).
+    private static readonly string[] SaveLoadTimes =
+    [
+        "readNanoseconds", "decompressNanoseconds", "checkNanoseconds", "remapNanoseconds",
+        "restoreNanoseconds", "saveWriteNanoseconds", "emptyWorldBuildNanoseconds",
+    ];
+
+    [Test]
+    public void Scenarios_TheEnginesSuite_HoldSaveLoadAtAutosaveLoadsSaveAndTheLoadBudget()
+    {
+        using var engine = new EngineSuite();
+
+        var scenario = Named(engine.Scenarios(), SaveLoad);
+
+        Assert.That(scenario.WarmUpTicks, Is.EqualTo(SaveLoadWarmUpTicks));
+        Assert.That(scenario.MeasuredTicks, Is.EqualTo(SaveLoadMeasuredTicks));
+
+        // A load reads a file, decompresses its chunks and grows the stores it restores into: its bytes are
+        // its work, which the report prices and nothing judges (EngineSuite.SaveLoad.cs).
+        Assert.That(scenario.MayAllocate, Is.True);
+
+        // The whole load - read, decompress, check, remap and restore - in two seconds, on all three of the
+        // budget's numbers (goal.md, *Performance*, the load budget).
+        Assert.That(scenario.Budget, Is.EqualTo(new TickBudget(
+            Median: TimeSpan.FromSeconds(SaveLoadBudgetSeconds),
+            Percentile99: TimeSpan.FromSeconds(SaveLoadBudgetSeconds),
+            Maximum: TimeSpan.FromSeconds(SaveLoadBudgetSeconds))));
+    }
+
+    // The scenario handed to the verb alone, so the save, the stages and the hashes below are its own loads'.
+    // Slow: it writes a save of a world of 100,000 entities and the million-row grid, then loads it eleven
+    // times, building a world of its size for each.
+    [Test]
+    [Category("Slow")]
+    public void BenchJson_TheSaveLoadScenario_ReportsEveryStageTheSaveAndAHashOfEveryLoad()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, SaveLoad, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--json", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [Named(engine.Scenarios(), SaveLoad)]);
+
+        using var report = JsonDocument.Parse(output.ToString());
+        var scenario = report.RootElement.GetProperty("scenarios")[0];
+        var counts = scenario.GetProperty("counts");
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(scenario.GetProperty("scenario").GetString(), Is.EqualTo(SaveLoad));
+
+        // Every stage of the load has a time of its own in the report, beside the write and the world builds
+        // the load was not charged for (goal.md, *How it is measured*). Under this test's standing clock
+        // every one of them is zero; the numbers come from a Release pass (progress.md, T10).
+        Assert.That(counts.EnumerateObject().Select(static count => count.Name), Is.SupersetOf(SaveLoadTimes));
+
+        // Each measured tick loaded the save and left the world where the save was written, which is what
+        // keeps a fast but wrong load from passing.
+        Assert.That(counts.GetProperty("loadsMeasured").GetInt64(), Is.EqualTo(SaveLoadMeasuredTicks));
+        Assert.That(
+            counts.GetProperty("loadsWhoseStateHashMatched").GetInt64(), Is.EqualTo(SaveLoadMeasuredTicks));
+        Assert.That(counts.GetProperty("emptyWorldsBuilt").GetInt64(), Is.EqualTo(SaveLoadMeasuredTicks));
+
+        // The save it read and what reading it cost in managed bytes and collections.
+        Assert.That(counts.GetProperty("saveBytes").GetInt64(), Is.GreaterThan(0));
+        Assert.That(counts.GetProperty("loadAllocatedBytes").GetInt64(), Is.GreaterThan(0));
+        Assert.That(counts.GetProperty("collectionsOfGeneration0").GetInt64(), Is.GreaterThanOrEqualTo(0));
+
+        // The comparison itself: produced names the hash each load left the world at beside the save's own,
+        // and a load that left it elsewhere would have failed the pass through Faults.
+        Assert.That(
+            scenario.GetProperty("produced").GetString(),
+            Does.Contain("to state hash 0x").And.Contain("saved at 0x"));
+
+        // The whole report as the message, as the pass of the whole suite gives it.
+        Assert.That(exitCode, Is.Zero, output.ToString());
+    }
+
     [Test]
     public void Scenarios_SerializeLoadBeforeAPass_HasEntityIdsTickCountsAndNoRecordReadBack()
     {
@@ -1389,7 +1482,7 @@ public class EngineSuiteTests
             Is.EqualTo(new[]
             {
                 PackOrder, ContentRead, ContentLoadName, PatchedContentLoadName, SweepLoadSolo,
-                SweepLoad, SnapshotQuery, EngineSuite.SnapshotDiffName,
+                SweepLoad, SnapshotQuery, SaveLoad, EngineSuite.SnapshotDiffName,
             }));
     }
 

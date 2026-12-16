@@ -123,20 +123,34 @@ public class FailureBundleFuzzTests
                 var (kind, tick, ticksRun) = head;
                 var bytes = Bundles.BytesOf(Bundles.BrokenRule with { Kind = kind, Tick = tick }, ticksRun, replay);
 
-                var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
-                var started = Stopwatch.GetTimestamp();
-                try
-                {
-                    _ = Bundles.ReadBack(bytes);
-                    read++;
-                }
-                catch (ByteFormatException)
-                {
-                    refused++;
-                }
+                var readWhole = false;
+                var took = TimeSpan.Zero;
 
-                var took = Stopwatch.GetElapsedTime(started);
-                var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+                // A reading over the bound is taken again before it is believed, for the reason
+                // Fuzzing.BytesOneReadAllocates gives: a trimmed pool charges a read the rent for a copy
+                // chunk the read before it had given back.
+                var allocated = Fuzzing.BytesOneReadAllocates(
+                    MostBytesAReadMayAllocate,
+                    () =>
+                    {
+                        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+                        var started = Stopwatch.GetTimestamp();
+                        try
+                        {
+                            _ = Bundles.ReadBack(bytes);
+                            readWhole = true;
+                        }
+                        catch (ByteFormatException)
+                        {
+                            readWhole = false;
+                        }
+
+                        took = Stopwatch.GetElapsedTime(started);
+                        return GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+                    });
+
+                read += readWhole ? 1 : 0;
+                refused += readWhole ? 0 : 1;
                 longestRead = took > longestRead ? took : longestRead;
                 mostAllocated = long.Max(mostAllocated, allocated);
             },

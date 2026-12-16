@@ -247,6 +247,7 @@ public class HelpCommandTests
             ("failure.ebun", FailureBundleWriter.Format, "docs/formats/failure-bundle-file.md"),
             ("replay.erpl", ReplayWriter.Format, "docs/formats/replay-file.md"),
             ("report.json", RunReport.Format, "docs/formats/report-file.md"),
+            ("save.esav", SaveWriter.Format, "docs/formats/save-file.md"),
             ("scenario file", ScenarioFile.Format, "docs/formats/scenario-file.md"),
             ("sweep report.json", SweepReport.Format, "docs/formats/sweep-report-file.md"),
         }));

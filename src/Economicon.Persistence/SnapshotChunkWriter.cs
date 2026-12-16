@@ -63,7 +63,11 @@ internal sealed class SnapshotChunkWriter
     internal void Write(Stream to, WorldSnapshot snapshot, SaveProgressCounter progress)
     {
         _progress = progress;
-        progress.Starts(BytesOf(snapshot));
+        var totalBytes = BytesOf(snapshot);
+
+        // A chunk goes out when it is full and whatever is left goes out at the end, so the snapshot's bytes
+        // and this writer's chunk size say how many chunks there will be before the first one is written.
+        progress.Starts(totalBytes, (int)((totalBytes + _chunk.Length - 1) / _chunk.Length));
         _to = to;
         _filled = 0;
         _chunkCount = 0;
@@ -205,7 +209,7 @@ internal sealed class SnapshotChunkWriter
 
         BinaryPrimitives.WriteUInt64LittleEndian(_chunkHashes.AsSpan(_chunkCount * sizeof(ulong)), hash);
         _chunkCount++;
-        _progress.Did(_filled);
+        _progress.DidAChunk(_filled);
         _filled = 0;
     }
 

@@ -6,14 +6,8 @@ namespace Economicon.Render.Tests;
 /// A picture destination a test holds open: the writer stops at the picture's first write until the test
 /// releases it, so whatever the test measures in between runs while that write is certainly still going.
 /// </summary>
-/// <remarks>
-/// The hold is bounded, so a test that fails before releasing ends rather than leaving the writer parked and
-/// its disposal waiting (TextureLoadTests bounds its held art read the same way).
-/// </remarks>
-internal sealed class HeldPicture(TimeSpan longestHeld) : IDisposable
+internal sealed class HeldPicture : IDisposable
 {
-    // The nested write reads this, and a nested type cannot reach the primary constructor's parameter.
-    private readonly TimeSpan _longestHeld = longestHeld;
     private readonly MemoryStream _written = new();
     private readonly ManualResetEventSlim _started = new(initialState: false);
     private readonly ManualResetEventSlim _released = new(initialState: false);
@@ -25,15 +19,19 @@ internal sealed class HeldPicture(TimeSpan longestHeld) : IDisposable
     public Stream Open() => new HeldWrite(this);
 
     /// <summary>Returns once the writer has reached the held picture's first write.</summary>
-    public void WaitUntilTheWriteHasStarted() => _started.Wait(_longestHeld);
+    public void WaitUntilTheWriteHasStarted()
+    {
+        if (!_started.Wait(TimeSpan.FromSeconds(30)))
+        {
+            throw new TimeoutException("The picture writer did not start its write within 30 s.");
+        }
+    }
 
     /// <summary>Lets the held write run to the end.</summary>
     public void Release() => _released.Set();
 
     public void Dispose()
     {
-        // A test that failed before releasing has already freed the writer by the bound above; setting it
-        // here as well means nothing waits on this once the fixture moves on.
         _released.Set();
         _released.Dispose();
         _started.Dispose();
@@ -67,7 +65,7 @@ internal sealed class HeldPicture(TimeSpan longestHeld) : IDisposable
             {
                 _held = true;
                 picture._started.Set();
-                picture._released.Wait(picture._longestHeld);
+                picture._released.Wait();
             }
 
             picture._written.Write(buffer);

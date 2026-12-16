@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using Economicon.Core;
@@ -58,7 +58,7 @@ internal static class HelpCommand
 
         output.WriteLine();
         output.WriteLine("File formats:");
-        foreach (var format in FileFormat.All)
+        foreach (var format in Verbs.Formats)
         {
             output.WriteLine(FormattableString.Invariant(
                 $"  {format.Name} (format {format.FormatVersion}), described in {format.Documented}"));

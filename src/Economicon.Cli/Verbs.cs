@@ -8,7 +8,7 @@ namespace Economicon.Cli;
 /// the same list by construction - the mistake a help text kept beside the dispatch makes is not available
 /// (progress.md, T4; git's own <c>commands[]</c> is read the same two ways).
 /// </summary>
-internal static class Verbs
+internal static partial class Verbs
 {
     // Said by every verb that writes a report a tool reads, so the four codes mean one thing across them.
     private const string NothingWasWrong = "the verb did what it was asked";

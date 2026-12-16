@@ -41,6 +41,22 @@ public sealed partial class World
     }
 
     /// <summary>
+    /// The version the store at <paramref name="order"/> holds its values at: what its module gave it
+    /// (<see cref="ModuleBuilder.VersionStore"/>), or 1 for a store no module versioned. A save records it
+    /// beside the store's bytes, and loading a save that holds the store at an older version runs the
+    /// module's steps up to this version (design section 6).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="order"/> is negative or is not under <see cref="StoreCount"/>.
+    /// </exception>
+    public int StoreVersionAt(int order)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(order);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(order, StoreCount);
+        return _storeVersions.At(order);
+    }
+
+    /// <summary>
     /// Whether the world fails a system that touches a store it did not declare: what its host built it
     /// with (<see cref="WorldBuilder.ChecksStoreAccess"/>).
     /// </summary>
