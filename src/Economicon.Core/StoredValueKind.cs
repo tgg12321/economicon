@@ -33,4 +33,17 @@ public enum StoredValueKind
 
     /// <summary>A whole number held as a <see cref="ulong"/>, including values above <see cref="long.MaxValue"/>.</summary>
     UnsignedWholeNumber,
+
+    /// <summary>
+    /// A decimal number held in eight bytes, as the IEEE 754 binary64 form (C#'s wider decimal type). Only a
+    /// store of the authority tier holds one: its arithmetic gives the same answer on one machine, not on
+    /// every machine (determinism rule, "Tier A").
+    /// </summary>
+    Binary64,
+
+    /// <summary>
+    /// A decimal number held in four bytes, as the IEEE 754 binary32 form (C#'s narrower decimal type), and
+    /// widened to eight by the four zero bytes above it.
+    /// </summary>
+    Binary32,
 }

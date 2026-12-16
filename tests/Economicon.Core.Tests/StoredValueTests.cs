@@ -120,10 +120,80 @@ public class StoredValueTests
         Assert.That(Encoding.UTF8.GetString(stream.ToArray()), Is.EqualTo("{\"value\":2.5000000000}"));
     }
 
+    // A decimal number prints as the shortest text it reads back from exactly, and working that text out is
+    // arithmetic the lockstep tier is not allowed to do (goal.md, "Looking at it"), so the reader hands the
+    // text in beside the bits and the printer only decides whether it is a JSON number or a JSON string.
+    [Test]
+    public void ToString_ADecimalNumber_WritesTheTextItWasHanded() =>
+        Assert.That(
+            StoredValue.OfAWiderDecimalNumber(BitConverter.DoubleToInt64Bits(-0.0), "-0").ToString(),
+            Is.EqualTo("-0"));
+
+    [Test]
+    public void ToString_ANarrowerDecimalNumber_WritesTheTextItWasHanded() =>
+        Assert.That(
+            StoredValue.OfANarrowerDecimalNumber(BitConverter.SingleToInt32Bits(1.5f), "1.5").ToString(),
+            Is.EqualTo("1.5"));
+
+    [TestCase(0.0, "0")]
+    [TestCase(-0.0, "-0")]
+    [TestCase(double.Epsilon, "5E-324")]
+    [TestCase(1.0 / 3.0, "0.3333333333333333")]
+    public void WriteTo_ADecimalNumberWithAValue_WritesItsTextAsAJsonNumber(double value, string text) =>
+        Assert.That(
+            JsonOf(StoredValue.OfAWiderDecimalNumber(BitConverter.DoubleToInt64Bits(value), text)),
+            Is.EqualTo("[" + text + "]"));
+
+    [TestCase(0f, "0")]
+    [TestCase(-0f, "-0")]
+    [TestCase(float.Epsilon, "1E-45")]
+    public void WriteTo_ANarrowerDecimalNumberWithAValue_WritesItsTextAsAJsonNumber(float value, string text) =>
+        Assert.That(
+            JsonOf(StoredValue.OfANarrowerDecimalNumber(BitConverter.SingleToInt32Bits(value), text)),
+            Is.EqualTo("[" + text + "]"));
+
+    // JSON has no way of writing these as numbers, so they go out as text; the quotes are what tells a reader
+    // it is holding one of them and not a number it can compare.
+    [TestCase(double.NaN, "NaN")]
+    [TestCase(double.PositiveInfinity, "Infinity")]
+    [TestCase(double.NegativeInfinity, "-Infinity")]
+    public void WriteTo_ANotANumberOrAnInfinity_WritesItAsJsonText(double value, string text) =>
+        Assert.That(
+            JsonOf(StoredValue.OfAWiderDecimalNumber(BitConverter.DoubleToInt64Bits(value), text)),
+            Is.EqualTo("[\"" + text + "\"]"));
+
+    [TestCase(float.NaN, "NaN")]
+    [TestCase(float.PositiveInfinity, "Infinity")]
+    [TestCase(float.NegativeInfinity, "-Infinity")]
+    public void WriteTo_ANarrowerNotANumberOrAnInfinity_WritesItAsJsonText(float value, string text) =>
+        Assert.That(
+            JsonOf(StoredValue.OfANarrowerDecimalNumber(BitConverter.SingleToInt32Bits(value), text)),
+            Is.EqualTo("[\"" + text + "\"]"));
+
+    // A not-a-number carries a payload in the bits below its exponent, and the sign bit above it: neither may
+    // make the printer mistake it for a number it can write bare.
+    [Test]
+    public void WriteTo_ANotANumberCarryingAPayload_StillWritesItAsJsonText() =>
+        Assert.That(
+            JsonOf(
+                StoredValue.OfAWiderDecimalNumber(unchecked((long)0xFFF8_0000_DEAD_BEEF), "NaN"),
+                StoredValue.OfANarrowerDecimalNumber(unchecked((int)0xFFC0_BEEF), "NaN")),
+            Is.EqualTo("[\"NaN\",\"NaN\"]"));
+
+    // The highest whole number a column of the narrower decimals can hold sets every bit above the 31st of
+    // the eight bytes it is widened into, which must not reach the exponent the printer reads.
+    [Test]
+    public void WriteTo_ANarrowerDecimalNumberWidenedWithItsSignBitSet_WritesItsTextAsAJsonNumber() =>
+        Assert.That(
+            JsonOf(StoredValue.OfANarrowerDecimalNumber(BitConverter.SingleToInt32Bits(-1.5f), "-1.5")),
+            Is.EqualTo("[-1.5]"));
+
     [TestCase(StoredValueKind.WholeNumber, "long")]
     [TestCase(StoredValueKind.ExactFraction, "Fixed64")]
     [TestCase(StoredValueKind.ContentReference, "ContentRef")]
     [TestCase(StoredValueKind.EntityReference, "EntityId")]
+    [TestCase(StoredValueKind.Binary64, "double")]
+    [TestCase(StoredValueKind.Binary32, "float")]
     public void TextOf_EachKind_NamesTheTypeAColumnOfThatKindHolds(StoredValueKind kind, string expected) =>
         Assert.That(StoredValue.TextOf(kind), Is.EqualTo(expected));
 

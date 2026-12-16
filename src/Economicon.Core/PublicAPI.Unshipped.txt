@@ -437,6 +437,8 @@ Economicon.Core.StoredValue.StoredValue() -> void
 Economicon.Core.StoredValue.WriteTo(System.Text.Json.Utf8JsonWriter! writer) -> void
 Economicon.Core.StoredValue.WriteTo(System.Text.Json.Utf8JsonWriter! writer, string! name) -> void
 Economicon.Core.StoredValueKind
+Economicon.Core.StoredValueKind.Binary32 = 6 -> Economicon.Core.StoredValueKind
+Economicon.Core.StoredValueKind.Binary64 = 5 -> Economicon.Core.StoredValueKind
 Economicon.Core.StoredValueKind.ContentReference = 2 -> Economicon.Core.StoredValueKind
 Economicon.Core.StoredValueKind.EntityReference = 3 -> Economicon.Core.StoredValueKind
 Economicon.Core.StoredValueKind.ExactFraction = 1 -> Economicon.Core.StoredValueKind
@@ -656,8 +658,10 @@ static Economicon.Core.StateQuery.OfAField(Economicon.Core.NamespacedId store, i
 static Economicon.Core.StateQuery.ReasonItIsNotAQuery(string? text, out Economicon.Core.StateQuery query) -> string?
 static Economicon.Core.StateQuery.operator !=(Economicon.Core.StateQuery left, Economicon.Core.StateQuery right) -> bool
 static Economicon.Core.StateQuery.operator ==(Economicon.Core.StateQuery left, Economicon.Core.StateQuery right) -> bool
+static Economicon.Core.StoredValue.OfANarrowerDecimalNumber(int bits, string! text) -> Economicon.Core.StoredValue
 static Economicon.Core.StoredValue.OfAContentReference(int denseId) -> Economicon.Core.StoredValue
 static Economicon.Core.StoredValue.OfAWholeNumber(long value) -> Economicon.Core.StoredValue
+static Economicon.Core.StoredValue.OfAWiderDecimalNumber(long bits, string! text) -> Economicon.Core.StoredValue
 static Economicon.Core.StoredValue.OfAnEntity(Economicon.Core.EntityId value) -> Economicon.Core.StoredValue
 static Economicon.Core.StoredValue.OfAnExactFraction(Economicon.Core.Fixed64 value) -> Economicon.Core.StoredValue
 static Economicon.Core.StoredValue.OfAnUnsignedWholeNumber(ulong value) -> Economicon.Core.StoredValue
