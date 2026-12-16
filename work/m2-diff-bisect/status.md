@@ -1,3 +1,3 @@
-**Now:** Two saved worlds now compare field by field; next is the command that prints the list
+**Now:** The compare command works from the engine's tool; next is the demo that goes out of step
 **Health:** on-track
-**Updated:** 2026-12-16T07:32:12Z
+**Updated:** 2026-12-16T08:20:00Z

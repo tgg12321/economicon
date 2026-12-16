@@ -110,3 +110,82 @@ entity only one world holds whatever components it is made of. Recorded as assum
   it is a fast test whose cost is not its own work; worth moving to the slow tier or cutting to one process.
 - Paging tests for `StateDifferences` (including its refusal of an index past the page) belong to T2's
   bounded-listing criterion, which is where the page size and the `--json` shape are decided.
+
+## 2026-12-16 — T2: Add the econ diff verb with paging, --json, exit codes and refusals
+
+### What changed
+- `src/Economicon.Cli/DiffCommand.cs`, `DiffOptions.cs`, `DiffReportJson.cs`: the `econ diff <snapshot>
+  <snapshot>` verb. It parses two snapshot paths followed by `--json`, `--limit`, `--from`, `--max-bytes` and
+  `--entities` (the same option set `inspect` has), reads each snapshot through m2-snapshots' bounded reader,
+  restores both into worlds built from the program's module catalog, and prints one bounded page of
+  differences.
+- `src/Economicon.Cli/SnapshotBounds.cs`: the five snapshot bounds moved out of `InspectCommand` so both verbs
+  share one set (`InspectCommand`, `InspectOptions`, `EngineSuite.LiveQuery`, `EngineSuite.SnapshotQuery`,
+  `ServedWorld.Queries` and `InspectQueryTests` now read them there). No behavior change; `InspectCommand`
+  was the wrong home once a second verb needed them.
+- `src/Economicon.Cli/ExitCode.cs`: `DifferencesFound = 1`, the same code a failed scenario leaves, so a
+  script reads the answer off the exit code alone.
+- `src/Economicon.Cli/Verbs.cs`: the verb, its usage line, its five options and its four exit codes, which is
+  what `econ help --json` lists.
+- `src/Economicon.Persistence/SavedWorldStateDiff.cs`: a `Between(SavedWorld, SavedWorld, World, World,
+  StatePage)` overload beside the stream one, and `src/Economicon.Cli/SnapshotWorld.cs` split into `Building`
+  (which world a saved state needs) and `Restoring`.
+- `src/Economicon.Sim/StateDifference.cs`: `TextOf(StateDifferenceSide)`, so the CLI prints the engine's own
+  wording for a store or entity only one side holds instead of repeating it.
+
+### Decisions
+- **Exit codes (A1), default page size (A2).** 0 equal, 1 differences found, 2 a bad command line, 3 an
+  engine failure. The code is chosen from `Total`, not from how many the page lists, so `--from` past the end
+  still reports honestly instead of claiming the states match. The default page is
+  `ScenarioSettings.DefaultPageSize` (20), the same as every other bounded listing.
+- Chose one report written once with `Utf8JsonWriter` over a text printer beside a JSON printer: the text
+  line and the `--json` object are the same object, printed through `JsonAnswer.Write` or `AnswerText.Write`,
+  so the two can never disagree and there is no second formatter to keep in step.
+- Chose a `SavedWorld` overload of `Between` over reusing the stream one from the CLI: the CLI must read each
+  snapshot anyway to learn which catalog modules registered its stores, and the stream overload would then
+  decompress both files a second time. The stream overload now validates and delegates, so there is one walk.
+- Chose one `SnapshotWorld` building both worlds over two: the two states must be restored into separate
+  worlds (the overload refuses the same world twice), but they come from the same catalog.
+- Test state is driven through systems and submitted commands only. Writing a store directly from a test
+  throws `StoreAccessException`, so the one-field case goes through the mod's dispatch command and the
+  25-difference case through two differently loaded copies of the test pack.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 44.5s** (build 22.1s, tests (fast) 20.2s, guard scan
+  2.2s).
+- `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~DiffCommandTests"`: **Passed 8,
+  Failed 0, 141 ms**. Equal snapshots print `0 differences` and exit 0; one changed field exits 1 naming the
+  store, row, field and both values; the `--json` shape is pinned by `DiffJson.verified.txt`; a store only one
+  side holds is named with the engine's wording from each side; 25 differences are cut to a page of 20 with
+  the total and where the next page starts; and paging from each `next` lists all 25 rows exactly once.
+  `Diff_OfTwoStatesWhereOneSpawnedAnotherEntity_NamesTheEntityRatherThanARow` covers the other half of
+  goal.md's "store, row/entity, field": a difference at an entity carries `entity` and no `row`.
+- `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~DiffRefusalTests"`: **Passed 16,
+  Failed 0, 111 ms**. Exit 3 for a missing file (either side), a snapshot cut short (naming the byte), a
+  changed byte (naming the chunk), a file over `--max-bytes` (naming the limit), and a mod's snapshot read by
+  the engine's own catalog (naming the store's pack). Exit 2 for no files, an option where the files go, one
+  file only, and seven bad options, each printing the usage line and nothing on standard output.
+- `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~HelpCommandTests"`: **Passed 44,
+  Failed 0, 83 ms**. `Help_WithJson_GivesTheDiffVerbItsPagingOptionsAndTheCodeDifferencesLeave` pins the
+  verb's usage, its five options and its four exit codes in the help golden.
+- Looked at it, not only the tests: ran `econ run scenarios/turn-order.json --snapshot` twice into separate
+  run folders and a third time with the last command dropped, then ran the verb over the pairs. Equal
+  snapshots: `0 differences` / `next none`, exit 0, and `{"total":0,"from":0,"differences":[],"next":null}`.
+  Differing ones: exit 1 and two lines naming `engine:turn-order-trail` row 0 fields 0 and 1 with
+  `first 123457689 second 12345768` and `first 9 second 8`, matching the `--json` object. `--limit 1` printed
+  `2 differences (showing 1 to 1)` and `next 1`. One file only printed the usage line on standard error and
+  exited 2.
+
+### Notes for review
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt` changed: declares the `SavedWorld` overload of
+  `SavedWorldStateDiff.Between` the CLI calls, so neither snapshot is decompressed twice.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt` changed: declares `StateDifference.TextOf`, so the CLI prints
+  the engine's wording for a one-sided difference instead of its own copy.
+- `tests/Economicon.Cli.Tests/DiffJson.verified.txt` added: the new golden pinning the verb's `--json` shape,
+  which acceptance criterion 2 asks for. Checked by hand against the received file before committing.
+
+### Follow-ups
+- The verb reads both snapshots fully before comparing, which is what the bounded reader gives. If a later
+  goal diffs snapshots too large to hold twice, the comparison would have to stream store by store.
+- `DiffOptions` and `InspectOptions` now parse the same five options separately. Worth one parser if a third
+  verb needs them.
