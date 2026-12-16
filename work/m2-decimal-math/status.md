@@ -1,3 +1,3 @@
-**Now:** The shared build is green except one cloud machine that never got a turn; last step still waiting
-**Health:** stuck
-**Updated:** 2026-12-16T10:55:10Z
+**Now:** The last step is done: the decimal functions now run from a mod and from the engine's own load
+**Health:** on-track
+**Updated:** 2026-12-16T23:56:51Z

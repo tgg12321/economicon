@@ -303,3 +303,21 @@ either need renaming to fit?
 one scenario rather than eleven, and the tests say in a comment why a function stands where a system does.
 **To change it later:** a rename is mechanical and touches no behavior; the reports the nightly job has
 already stored would keep the old key, so it would want to read both for a while.
+
+## A14 (T10, 2026-12-16): Each proof world's ending number is recorded, so a dropped function turns it red
+**Question:** The task's acceptance asks only that each world give equal results three ways (twice from one
+seed, on one thread and on eight, and recorded then replayed). Those three stay equal whether or not the
+systems call the new functions at all, so what proves the functions are really being used, and keeps being
+true on another machine?
+**Options:** (a) The three equality proofs alone: exactly what acceptance asks for, nothing more to maintain,
+but a later edit could quietly drop a function from either chain and every test would stay green. (b) Record
+the one number each world ends on, beside the equality proofs: a dropped call, or a call that answers
+differently on another machine or build, moves that number and turns the test red there. This is already how
+the rest of the repo pins computed results, and the shared build runs the same recorded numbers on three
+machine kinds. (c) Assert each function is called, by counting calls or by a test double: proves the call
+happened but nothing about the answer, and needs a seam in code that should not have one.
+**Chosen:** (b), one recorded number per world. Both were checked by deliberately removing one function from
+each chain, which turned both red, and then putting them back. The numbers the two chains are built from were
+chosen so that every function always moves the result, which is what makes the check bite.
+**To change it later:** a task that means to change either world's melt or wear records the number again, the
+same way the rest of the repo does; nothing else depends on the values.

@@ -176,7 +176,7 @@
       "depends": [
         "T7"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 8; goal.md *Approach* step 10, *Dependencies and blocked work*. It waits on `m2-tier-a-stores` reaching `main`, which gives the tier A test module and test mod: until then the task cannot start and that is not an owner question (goal.md *Approach*, 'Blocking rule'). Every other task runs without it, so the goal works top to bottom and finishes here. The mod reaches the functions by referencing the new library as a game does, with no registration (goal.md *Moddability*)."
     }

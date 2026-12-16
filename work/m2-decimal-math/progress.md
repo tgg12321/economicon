@@ -1708,3 +1708,92 @@ turn, not a failure of the work, and that three of the four machine kinds agreed
 - An infinite result counts as correct only at or past the overflow midpoint (2^1024 - 2^970 for double,
   2^128 - 2^103 for float); FMath.Pow(0x4CBBDB8CDADBE120, 5) correctly returns MaxValue.
 - FloatMath tests 458/458, quick check green.
+
+## 2026-12-16 - T10: the mod and the engine's own tier A load both run the decimal functions
+
+The last task. `origin/main` was already fully merged into this branch (`git rev-list --left-right --count
+origin/main...HEAD` -> `0 60`), so `m2-tier-a-stores` had landed and the task's wait was over.
+
+**Which vehicle carries which half.** T10's two acceptance lines name a "test mod" and a "test module"; those
+are two different things in the repo. `testmods/TestMod.Authority` (`ThawModule` + `MeltingSystem`, a 4x4
+`double` ice grid) is the mod, loaded from outside the engine - it carries the **11 `double`** functions. The
+engine's own tier A module (`DecimalLoadModule` + `ErosionSystem` in `src/Economicon.Authority`, a 32x32
+`double` height grid and a `float` wear rate per site) is the module - it carries the **7 `float`** functions.
+No test project is tier A (`grep -rn "EconomiconSimTier" tests/*/*.csproj` finds nothing), so there was no
+third candidate.
+
+**What changed.**
+- `testmods/TestMod.Authority/TestMod.Authority.csproj` and `src/Economicon.Authority/Economicon.Authority.csproj`
+  each gained one `ProjectReference` to `Economicon.FloatMath`. That line is the whole of what a mod has to do
+  to reach the functions: no registration, no engine change, the same reference a game writes (goal.md,
+  *Moddability*). Nothing in `tests/Economicon.Quality.Tests/SimTierReferenceTests.cs` restricts which tier A
+  project may reference the library, so both references pass the tier rules unchanged.
+- `MeltingSystem.MeltShareOf` turns the tick's season into the share of a cell's ice that melts, through every
+  `double` function the library declares: `SinCos`, `Atan2`, `Asin`, `Acos`, `Tan`, `Exp`, `Log`, `Log10`,
+  `Sin`, `Cos`, `Pow` - 11 of 11 in `src/Economicon.FloatMath/PublicAPI.Unshipped.txt`.
+- `ErosionSystem.WeatheredShareOf` does the same for a site's wear rate through every `float` function:
+  `Sin`, `Cos`, `Acos`, `Exp`, `Log`, `Log10`, `Pow` - 7 of 7.
+- Each share is computed **once a tick, not once a cell or site**: the weather is the same over grids this
+  size, and 11 transcendental calls per cell would be a cost neither the mod nor the load has a reason to pay.
+  `SinCos` returns a value tuple, so nothing allocates; the existing allocation tests over both worlds stay
+  green.
+- Every argument was hand-checked to stay inside its domain for every tick, so no NaN or infinity can arise:
+  `Asin` and `Acos` see at most +/-0.5 (`Tilt`), `Tan` sees at most a quarter turn (`OfABearing`), `Log10`
+  sees a sum of inverse trigonometry that cannot fall to zero (at least 0.52 for the mod, at least 1.04 for
+  the load), and `Pow` sees `Exp` of a bounded number, always positive. `ThawEverySeason` and
+  `WeathersEverySeason` keep the summed share strictly inside (0, 0.5), so the clamp is a guard and never the
+  answer - which is what makes every one of the 18 calls actually move the result.
+
+**The tests, and the hole they closed.** Acceptance asks only for "equal hashes three ways", and both worlds
+already had those three proofs. Equal hashes would still be equal if the systems stopped calling the functions
+altogether, so on their own they prove nothing about this task. Two recorded fingerprints were added, one per
+vehicle, following the repo's existing idiom (`tests/Economicon.FloatMath.Tests/FingerprintTests.cs`,
+`Fixed64FingerprintTests`, `TrailFingerprint`):
+- `Advance_TheModsWorld_ReachesTheRecordedHashOfItsMelt` pins the mod world's state hash at `0xB6F065DB243AADDA`.
+- `Run_OfTheShippedDecimalScenario_EndsOnTheRecordedHashOfItsErosion` pins the shipped scenario's last trail
+  entry at `861d5b9218b95a93`.
+
+Both were proved to bite: dropping `FMath.Tan` from `MeltShareOf` and `FMath.Log10` from `WeatheredShareOf`
+turned each pin red, and the two lines were then restored and re-verified (`MeltingSystem.cs:96`,
+`ErosionSystem.cs:97`). A call dropped from either chain, or one that answers differently on another machine
+or build, now turns a test red where before nothing would have noticed.
+
+The engine module's determinism proofs were missing the plainest way - the same seed run twice at one thread
+count - so `Run_OfTheShippedDecimalScenario_OnOneThreadAndOnEight_ReachesTheSameHashes` was renamed to
+`Run_OfTheShippedDecimalScenarioTwice_ReachesTheSameHashes` and given two cases, one thread against one
+thread and one thread against eight. With the record-then-replay test beside it, both vehicles now have all
+three ways acceptance asks for.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: **green in 31.9s** (build 8.7s, fast tests 19.9s, guard scan 3.3s).
+- `dotnet test tests/Economicon.Persistence.Tests --filter ~AuthorityModDecimalTests`: 8/8 (red step first: 1
+  failed, 7 passed - only the new pin).
+- `dotnet test tests/Economicon.Cli.Tests --filter ~DecimalLoadTests`: 6/6 (red step first: 1 failed of 6).
+- `dotnet test tests/Economicon.Quality.Tests --filter ~EngineSourcesNameNoModTests`: 2/2.
+- Acceptance 3, the line for the summary: `git grep -i testmod -- src/` -> **no match**. No engine file names
+  the test mod.
+- Looked at, not only tested (visibility rule): `econ run scenarios/single-machine/decimal-load.json --threads 1
+  --json` gave `"pass":true`, 8 ticks, 2 systems, 0 errors, 0 broken rules, 0 invariant failures. `econ
+  inspect` of that run's world snapshot showed `engine:decimal-field` with 1024 rows, the first six
+  `4.0274396375, 7.6146663875, 10.9627446875, 14.0716745375, 16.9414559375, 19.5720888875`, and the four
+  `engine:decimal-rate` sites at `0.23128965`, `0.23513079`, `0.23897192`, `0.24281305`. Without the float
+  functions those rates converge on `0.1 / (1 - 0.7) = 0.333`, so the seasonal share is plainly visible in
+  the state the CLI prints. The same inspect with `--image` wrote a nine-stop viridis picture of the dome,
+  `notANumberCells 0`, `infiniteCells 0`.
+
+**Notes for review added by this change (one line each).**
+- `tests : test removed or renamed: Run_OfTheShippedDecimalScenario_OnOneThreadAndOnEight_ReachesTheSameHashes`
+  - renamed to `Run_OfTheShippedDecimalScenarioTwice_ReachesTheSameHashes` and widened with a second
+  `[TestCase]`, so its cases now also cover the same seed run twice at one thread count, the determinism way
+  the engine module was missing. No expectation was loosened: the old one-against-eight case is still there,
+  unchanged.
+
+The other four notes (`.github/macos-gate.slnf`, `quality/BannedSymbols.Sim.txt`,
+`src/Economicon.FloatMath/PublicAPI.Shipped.txt`, `PublicAPI.Unshipped.txt`) are from earlier tasks and have
+their reasons in earlier entries.
+
+**Follow-ups (not this goal).** The mod world has no field picture of its ice because no CLI scenario loads
+`TestMod.Authority` - by design, since no engine file may name it; its state is visible through the test's
+`WorldLook` instead. If a mod-loading scenario ever ships, the ice grid would be worth a picture too.
+
+Every task in plan.json now passes. `finish-goal` is next.
