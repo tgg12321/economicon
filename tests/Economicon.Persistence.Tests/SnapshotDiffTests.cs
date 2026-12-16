@@ -24,6 +24,9 @@ public class SnapshotDiffTests
     /// <summary>What a test writes over one field, apart from anything the trade module writes.</summary>
     private const long ChangedTo = 99;
 
+    /// <summary>Fewer rows than the trade module's ledger has, for a store of another form.</summary>
+    private const int FewerRows = 2;
+
     private static readonly StateLimits Limits = StateLimits.Of(defaultPageSize: 20, largestPageSize: 100);
 
     [Test]
@@ -77,6 +80,22 @@ public class SnapshotDiffTests
         Assert.That(differences[0].ToString(), Is.EqualTo("a:ledger row 0 field 0: 0 and 99"));
     }
 
+    [Test]
+    public void Between_ASnapshotWhoseTableStoreHasFewerRows_ListsThatStoreAsHeldInAnotherForm()
+    {
+        using var savingWide = new SnapshotHost();
+        using var savingNarrow = new SnapshotHost();
+        var wide = WrittenSnapshot.BytesOf(Advanced(savingWide, new TradeModule()), ChunkBytes);
+        var narrow = WrittenSnapshot.BytesOf(Advanced(savingNarrow, Narrow()), ChunkBytes);
+        using var firstHost = new SnapshotHost();
+        using var secondHost = new SnapshotHost();
+
+        var differences = Diff(wide, narrow, firstHost.Build(new TradeModule()), secondHost.Build(Narrow()));
+
+        Assert.That(differences.Total, Is.EqualTo(1));
+        Assert.That(differences[0].ToString(), Is.EqualTo("a:ledger: held in another form"));
+    }
+
     private static StateDifferences Diff(byte[] first, byte[] second, World firstWorld, World secondWorld) =>
         SavedWorldStateDiff.Between(
             new MemoryStream(first),
@@ -105,6 +124,9 @@ public class SnapshotDiffTests
     /// posted: how two worlds of the same modules and the same ticks differ in exactly one field.
     /// </summary>
     private static TradeModule LedgerByCommand() => new(leavesTheLedgerToCommands: true);
+
+    /// <summary>The trade module with a shorter ledger: a world whose store of that ID has another form.</summary>
+    private static TradeModule Narrow() => new(ledgerRows: FewerRows);
 
     private static World Posted(SnapshotHost host, long amount)
     {

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 
@@ -35,6 +35,12 @@ public static class WorldStateDiff
 
     private static void BetweenTables(TableStore first, TableStore second, NamespacedId id, StateDifferences into)
     {
+        if (first.RowCount != second.RowCount)
+        {
+            into.Add(StateDifference.OfAStoreWhoseFormDiffers(id));
+            return;
+        }
+
         var kinds = StoredFields.TheKindsIn(first);
         for (var row = 0; row < first.RowCount; row++)
         {
