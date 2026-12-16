@@ -46,7 +46,8 @@ internal sealed class WorldPublications
     /// <exception cref="WorldLoadException">
     /// Two publications share an ID, or one names nothing to copy at all, both store columns and
     /// components, a store or component no module registered, a store that is not a table, a column that
-    /// store does not have, or a component whose values are not one <see cref="Fixed64"/> or one count.
+    /// store does not have, or a column or component whose values are not one <see cref="Fixed64"/> or one
+    /// count.
     /// </exception>
     internal static WorldPublications Of(
         IReadOnlyList<PublicationRegistration> registered, WorldStores stores, EntityTables entities)
@@ -189,6 +190,18 @@ internal sealed class WorldPublications
                 System.Globalization.CultureInfo.InvariantCulture,
                 $"Publication '{publication}' of module '{module}' copies column {column.Column} of store "
                 + $"'{column.Store}', which has {table.ColumnCount} columns."));
+        }
+
+        // One span of values a column, read as whole numbers or as exact fractions: a decimal column means
+        // something only on the machine that wrote it, and a narrower width is no span of either.
+        var held = table.ColumnTypeAt(column.Column);
+        if (held != typeof(long) && held != typeof(Fixed64))
+        {
+            throw new WorldLoadException(string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"Publication '{publication}' of module '{module}' copies column {column.Column} of store "
+                + $"'{column.Store}', which holds {held}: a publication copies a column of "
+                + $"{typeof(long)} or {typeof(Fixed64)}."));
         }
 
         return table;
