@@ -720,8 +720,10 @@ time over 6.44 ms, got 4.73 ms). It is a GPU-vs-CPU timing test in `Economicon.R
 does not touch (`git diff --stat origin/main...HEAD -- tests/Economicon.Render.Tests src/Economicon.Render` is
 empty) and whose last three commits are all on `main`. It ran while the adversary's own builds and 10,000-tick
 runs had the machine; alone on a quiet machine it passes in 15 ms. Per goal.md *Performance* ("a miss is
-re-measured once the PC is quieter before it counts") it is re-measured, not a failure of this work. The next
-finish session's gate is the one that counts.
+re-measured once the PC is quieter before it counts") it is re-measured, not a failure of this work. Re-run
+once the adversary had let go of the machine, the same gate at the same commit came in **GREEN in 910.0s**
+(build 39.9 s, tests 867.2 s, guard scan 2.9 s, the same four review notes), which settles it as load and
+not this branch. The gate still has to be re-run after T9 to T11 land.
 
 ### Follow-ups from round 1 (not tasks)
 - `econ diff --max-bytes 2147483647` dies with an unhandled `ArgumentOutOfRangeException` (exit 127). `econ
