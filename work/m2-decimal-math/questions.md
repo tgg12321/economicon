@@ -184,3 +184,43 @@ check for these functions is T9's, and shortening the tables is the first thing 
 
 **To change it later:** replace one table per function and re-record the three fingerprints. The kernels read
 their coefficients through one helper and do not care where the numbers came from, so nothing else moves.
+
+## A8 (T4, 2026-12-16): The power carries its own wider logarithm, so the plain logarithm stays fast
+
+**Question:** the power needs its logarithm about ten bits wider than a `double` to land within one last
+place. Should `NaturalLogParts` be widened for every caller, or should the power carry a wider logarithm of
+its own?
+
+**Options:**
+- *Widen the shared one.* One kernel to read, and `Log`, `Log10` and `Pow` all get the extra precision. It
+  costs `Log` and `Log10` two more exact products and a pair-valued constant per call for accuracy they do not
+  need - both measured 0.6 of a last place against the 1.0 asked for - and it re-records three fingerprints
+  that record no changed behaviour.
+- *A second logarithm used only by the power*, sharing the part the bit pattern decides (the reduction) but
+  not the assembly. Two kernels that must agree on the reduction; the shared half is extracted so a change
+  there fails both sets of tests at once.
+
+**Chosen:** the second logarithm. The goal's speed risk is in the power, not in the logarithm, so the cheap
+functions stay cheap; the power measured 0.7228 last places at worst over 100,000 pairs with it. The
+extraction changed no result, which T3's three fingerprints and the existing tests passing unchanged show.
+
+**To change it later:** merging the two means one wider kernel and re-recording the power's two fingerprints
+and the trail's fold; widening the shared one now would have re-recorded three fingerprints instead.
+
+## A9 (T4, 2026-12-16): The power is accurate to within one last place, not to the nearest value
+
+**Question:** the goal allows the nearest representable result "where the method gives it cheaply", recorded
+per function. Does the power give it?
+
+**Options:**
+- *The nearest value (correct rounding).* For a power no bound on the working precision settles every case,
+  so the libraries that guarantee it carry a second, far wider path for the hard cases - roughly doubling the
+  cost of the slowest function in the library, which is already over the provisional per-call budget.
+- *Within one last place (faithful).* What this task's criterion asks for and what the system libraries
+  descended from fdlibm deliver.
+
+**Chosen:** within one last place. Measured 0.7228 at worst over 100,000 pairs. All four functions so far are
+in this class - 0.83, 0.64, 0.60 and 0.72 last places - and none returns the nearest value always.
+
+**To change it later:** a second wide path for the hard cases, its own tests, and both of the power's
+fingerprints re-recorded.

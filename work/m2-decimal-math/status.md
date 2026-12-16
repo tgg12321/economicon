@@ -1,3 +1,3 @@
-**Now:** The exponential and both logarithms work and match the yardstick; 3 of 10 steps
+**Now:** Raising a number to a power is built and checked; 4 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-16T03:35:00Z
+**Updated:** 2026-12-16T04:40:00Z

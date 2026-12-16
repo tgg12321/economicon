@@ -72,7 +72,7 @@
       "depends": [
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1, 2, 3, 4 and 7; goal.md *Approach* step 5, *Risks and unknowns* ('`Pow` within 1 ULP everywhere'). Its own task because it is the hardest and slowest function and the likeliest to press the budget; measuring it here rather than at T9 is what 'measure early' means for this goal (A1). Correct rounding is allowed where the method gives it cheaply and is recorded per function (goal.md *Done when*, 'Accurate'); for `Pow` it almost certainly does not, and faithful rounding is what this criterion asks."
     },
