@@ -19,24 +19,6 @@ public class TableStoreDecimalBitsTests
     // Version, two columns, six rows, then a type code per column padded to a multiple of eight bytes.
     private const string HeaderHex = "01000000" + "02000000" + "0600000000000000" + "0405000000000000";
 
-    // The special values' bits, little-endian: +0, -0, +infinity, -infinity, the NaN with its payload, and
-    // the smallest subnormal value.
-    private const string WideValuesHex =
-        "0000000000000000"
-        + "0000000000000080"
-        + "000000000000F07F"
-        + "000000000000F0FF"
-        + "EFBEADDE0000F87F"
-        + "0100000000000000";
-
-    private const string NarrowValuesHex =
-        "00000000"
-        + "00000080"
-        + "0000807F"
-        + "000080FF"
-        + "EFBEC07F"
-        + "01000000";
-
     private static readonly NamespacedId Drift = new("test:drift");
 
     /// <summary>
@@ -50,8 +32,8 @@ public class TableStoreDecimalBitsTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(WideBitsOf(table), Is.EqualTo(WideBits()));
-            Assert.That(NarrowBitsOf(table), Is.EqualTo(NarrowBits()));
+            Assert.That(WideBitsOf(table), Is.EqualTo(SpecialDecimals.BitsOf(SpecialDecimals.Binary64)));
+            Assert.That(NarrowBitsOf(table), Is.EqualTo(SpecialDecimals.BitsOf(SpecialDecimals.Binary32)));
         });
     }
 
@@ -63,7 +45,7 @@ public class TableStoreDecimalBitsTests
     public void WriteBytes_OfTheSpecialValues_IsTheirBitsLittleEndian() =>
         Assert.That(
             Convert.ToHexString(BytesOf(Filled(NewTableOfBothWidths()))),
-            Is.EqualTo(HeaderHex + WideValuesHex + NarrowValuesHex));
+            Is.EqualTo(HeaderHex + SpecialDecimals.Binary64Hex + SpecialDecimals.Binary32Hex));
 
     /// <summary>
     /// Catches a read back that reconstructs a decimal value from its bytes instead of taking the bytes as
@@ -79,8 +61,8 @@ public class TableStoreDecimalBitsTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(WideBitsOf(read), Is.EqualTo(WideBits()));
-            Assert.That(NarrowBitsOf(read), Is.EqualTo(NarrowBits()));
+            Assert.That(WideBitsOf(read), Is.EqualTo(SpecialDecimals.BitsOf(SpecialDecimals.Binary64)));
+            Assert.That(NarrowBitsOf(read), Is.EqualTo(SpecialDecimals.BitsOf(SpecialDecimals.Binary32)));
             Assert.That(read.Hash(), Is.EqualTo(written.Hash()));
         });
     }
@@ -111,13 +93,11 @@ public class TableStoreDecimalBitsTests
         var one = Filled(NewTableOfBothWidths());
         var other = Filled(NewTableOfBothWidths());
 
-        other.Write<double>(WideColumn)[NaNRow] = BitConverter.UInt64BitsToDouble(SpecialDecimals.OtherNaNBits);
-        other.Write<float>(NarrowColumn)[NaNRow] = BitConverter.UInt32BitsToSingle(SpecialDecimals.OtherNarrowNaNBits);
+        other.Write<double>(WideColumn)[SpecialDecimals.NaNAt] = BitConverter.UInt64BitsToDouble(SpecialDecimals.OtherNaNBits);
+        other.Write<float>(NarrowColumn)[SpecialDecimals.NaNAt] = BitConverter.UInt32BitsToSingle(SpecialDecimals.OtherNarrowNaNBits);
 
         Assert.That(other.Hash(), Is.Not.EqualTo(one.Hash()));
     }
-
-    private static int NaNRow => SpecialDecimals.Count - 2;
 
     private static TableStore NewTableOfBothWidths() =>
         new(Drift, SpecialDecimals.Count, typeof(double), typeof(float));
@@ -130,16 +110,10 @@ public class TableStoreDecimalBitsTests
     }
 
     private static ulong[] WideBitsOf(TableStore table) =>
-        [.. table.Read<double>(WideColumn).ToArray().Select(BitConverter.DoubleToUInt64Bits)];
+        SpecialDecimals.BitsOf(table.Read<double>(WideColumn).ToArray());
 
     private static uint[] NarrowBitsOf(TableStore table) =>
-        [.. table.Read<float>(NarrowColumn).ToArray().Select(BitConverter.SingleToUInt32Bits)];
-
-    private static ulong[] WideBits() =>
-        [.. SpecialDecimals.Binary64.Select(BitConverter.DoubleToUInt64Bits)];
-
-    private static uint[] NarrowBits() =>
-        [.. SpecialDecimals.Binary32.Select(BitConverter.SingleToUInt32Bits)];
+        SpecialDecimals.BitsOf(table.Read<float>(NarrowColumn).ToArray());
 
     private static byte[] BytesOf(TableStore store)
     {
