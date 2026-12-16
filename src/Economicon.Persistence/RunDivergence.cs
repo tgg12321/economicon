@@ -79,7 +79,7 @@ public sealed class RunDivergence
     /// Compares the two recordings, re-simulating each of them once with <paramref name="modules"/> and its
     /// own host, and pages what differs at the first differing tick by <paramref name="page"/>.
     /// </summary>
-    /// <exception cref="InvalidOperationException">
+    /// <exception cref="RunsCannotBeComparedException">
     /// The two runs cannot be lined up tick for tick, or one of them does not play its own recording back.
     /// </exception>
     public static RunDivergence Between(
@@ -254,6 +254,6 @@ public sealed class RunDivergence
 
     private static string Named(NamespacedId? store) => store?.ToString() ?? "no store";
 
-    private static InvalidOperationException Refused(string why) =>
-        new($"The two runs cannot be compared: {why}.");
+    private static RunsCannotBeComparedException Refused(string why) =>
+        RunsCannotBeComparedException.Of(why);
 }

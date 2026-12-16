@@ -371,3 +371,85 @@ recording passes).
   some passes too. All of them run before `snapshot-diff` and none is this goal's work; the suite therefore
   still exits 1 on this machine under load, while `engine:snapshot-diff` itself passes. Worth re-measuring on
   a quiet PC, and widening the added-cost allowance is the owner's call.
+
+## 2026-12-16 — T5: Bisect two runs to the first differing tick, and the econ bisect verb
+
+`RunDivergence.Between` (Persistence) takes two replays, two hosts and a page, walks both checkpoint trails
+to the first checkpoint whose hash differs, re-simulates each run once up to the end of that interval with
+every store hashed every tick, and stops both worlds standing on the first differing tick — then diffs them
+there with T1's `WorldStateDiff.Between`, so the report names the store, the entity or row and the field.
+`econ bisect <runA> <runB> [--json] [--limit] [--from] [--threads]` prints or serializes it.
+
+### Decision: how the two re-simulations are stepped (T5, 2026-12-16)
+**Options:**
+- (a) **Step both runs together, one tick at a time** (`ReplayedRun.PlayTicks(1)` on each, then compare every
+  store's `Hash()`). One pass over each run, no per-tick hash storage, and both worlds are already standing on
+  the differing tick when the loop stops, which is exactly what `WorldStateDiff.Between` needs. `HashTrail`
+  cannot serve here: it records only on checkpoint ticks (`src/Economicon.Persistence/HashTrail.cs`), so the
+  per-tick hashes have to come from `World.GetStore(order).Hash()`.
+- (b) **Replay A to the end of the interval recording a hash per tick per store, then replay B and compare.**
+  Needs interval × stores hashes in memory, and A has to be re-simulated a second time to get its world back
+  to the tick that differs — the goal names "one re-simulation each" (goal.md, *Done when*), so this breaks it.
+- (c) **A per-tick callback added to the replay API** so a caller can observe each tick. New public surface on
+  `ReplayedRun` for one caller, and it still needs (a)'s comparison to do anything.
+**Sources:** the replay API itself — `ReplayedRun.PlayTicks/PlayUpTo/PlayToTheEnd`
+(`src/Economicon.Persistence/ReplayedRun.cs`) is already public and already steps a run tick by tick, and
+`World.GetStore(int)`/`IStateStore.Hash()` are the per-tick hashes the trail does not keep; measured on the
+desync-component pair below, a bisect of two 600-tick runs takes 0.62 s wall clock end to end.
+**Chosen:** (a). No extension to the replay API was needed: `PlayTicks(1)` is public, so the whole mechanism
+sits in Persistence with nothing new on `ReplayedRun`. It is the only option that holds to one re-simulation
+per run *and* leaves the two worlds positioned for the diff.
+
+### Decisions and notes
+- Refusals got their own public type, `RunsCannotBeComparedException`. `Between` threw
+  `InvalidOperationException` before, which a caller cannot tell from the same exception thrown by a module's
+  system while a run is re-simulated — and `econ bisect` has to: files that cannot be compared are a usage
+  error (exit 2), a system that throws is an engine error (exit 3). `Program.Main` has no global handler, so
+  without the split one of the two either crashed with a stack trace or was reported as the wrong kind of
+  failure. `Between_ARunWhoseSystemThrowsWhileItIsReSimulated_ThrowsThatAndNotARefusal` proves a system's
+  exception escapes `Between` unchanged; the CLI exit code for it is T6's ("a test per exit code").
+- `DiffReportJson` gained `WriteTo(Utf8JsonWriter, StateDifferences)` so the bisect report can embed the same
+  difference page as one object of a larger report. `Write(StateDifferences, Stream)` now calls it, so the two
+  formats cannot drift apart and `DiffJson.verified.txt` still pins both.
+- Chose one `JobScheduler` and one log for both re-simulations over two of each: a scheduler is a worker pool,
+  not run state, and the runs are stepped one after the other. Each run keeps its own `MetricSampler`, because
+  a sampler holds one series per name and throws on the second world.
+- `econ help --json` needs no golden update: it derives its verb list from `Verbs.All` and the repo has no
+  help golden file (`find . -name "*.verified.*"` finds none for help), so the 46 `HelpCommandTests` cover the
+  new verb's description, usage, options and exit codes as data.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 44.8s** (build 20.2s, tests 21.8s, guard scan 2.8s).
+- `RunDivergenceTests` 8/8 (147 ms): the first differing tick, the stores that differ, the entity and field,
+  no divergence over two recordings of one run, the interval searched, four refusals (different checkpoint
+  intervals, different start ticks, different stores, a run that does not play its own recording back) and the
+  system-threw case above.
+- `BisectCommandTests` 6/6 (265 ms): no divergence exits 0; a table store parts ways at tick 537 naming
+  `engine:desync-ledger` and row 2; a component parts ways naming the entity, with the JSON pinned by
+  `BisectJson.verified.txt`; the interval searched is the one the planted tick lies in; one run only is
+  refused with the usage; a folder with no recording says so with the path.
+- Looked at it through the CLI, not only the tests: recorded the three desync scenarios into a scratch runs
+  folder (600 ticks each, `pass: true`) and bisected them.
+  - Table plant: `{"pass":false,"tick":537,"stores":["engine:desync-ledger"],"checkpointInterval":100,
+    "checkpointsCompared":7,"intervalFrom":501,"intervalTo":599,"firstTicks":538,"secondTicks":538,
+    "differences":{"total":1,"from":0,"differences":[{"store":"engine:desync-ledger","row":2,"field":0,
+    "first":1614,"second":1615}],"next":null}}`, exit 1, 0.62 s wall clock.
+  - Component plant: the same tick, `"stores":["engine:desync-stock"]`, difference
+    `{"store":"engine:desync-stock","entity":"2#1","field":0,"first":539,"second":540}`.
+  - Two recordings of the quiet scenario: `{"pass":true,"tick":null,...,"firstTicks":0,"secondTicks":0,...}`,
+    exit 0 — nothing is re-simulated when the trails agree.
+  The text form prints the tick and the interval it lay in, the ticks each run was re-simulated, the stores,
+  then the difference page.
+
+### Notes for review
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt` gained the `RunDivergence` surface (the call and its
+  nine properties) and the two `RunsCannotBeComparedException` lines: the goal's acceptance asks for the new
+  public call to be declared, and the refusal type is public because a caller outside the assembly has to
+  catch it to tell a refusal from an engine error.
+- `tests/Economicon.Cli.Tests/BisectJson.verified.txt` is new: the golden the acceptance asks for, pinning the
+  bisect report. It was checked by hand against the CLI output quoted above before it was accepted.
+
+### Follow-ups
+- A divergence that heals before the next checkpoint is found because the comparison starts at each run's
+  first tick rather than the bounding interval's start (see A5); a run whose *first* checkpoint already
+  differs is T6's case list.

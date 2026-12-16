@@ -46,6 +46,27 @@ internal static class Verbs
                 ? BenchCommand.Run(options, host.Output, host.Error, host.Time, machine, host.BenchScenarios)
                 : BenchSuites.Bench(options, host.Output, host.Error, host.Time, BenchmarkHost.OfThisProcess)),
         new(
+            "bisect",
+            "Finds where two recordings of the same scenario first part ways: the tick, the stores that "
+                + "differ there and the entity or row and field inside them. Each run is re-simulated once, "
+                + "no further than the end of the checkpoint interval their trails disagree in.",
+            "<run> <run>",
+            [
+                VerbOption.Alone("--json", "Print the report as JSON instead of as text."),
+                new("--limit", "count", "How many of the differences at that tick to print."),
+                new("--from", "index", "Which difference the page starts at, which its next says."),
+                new("--threads", "count", "How many tick workers each playback runs on."),
+            ],
+            [
+                VerbExit.Ok("the two runs never part ways: every checkpoint they share holds the same hash"),
+                new(ExitCode.DifferencesFound, "the two runs part ways, and the report says where"),
+                VerbExit.UsageError(
+                    $"{TheCommandLineWasWrong}, a run whose replay cannot be read, two runs that cannot be "
+                        + "lined up tick for tick, or a run that does not play its own recording back"),
+                VerbExit.EngineError("a system threw while one of the two runs was being re-simulated"),
+            ],
+            (options, host) => BisectCommand.Run(options, host)),
+        new(
             "call",
             "Asks the world an econ serve is holding to do one thing and prints the JSON it answered. With "
                 + "no method named, lists every method a served world answers and what each of them takes.",
@@ -355,6 +376,9 @@ internal static class Verbs
 
     /// <summary>The verb <c>econ diff</c>, whose own usage line is the table's entry for it.</summary>
     public static CommandVerb Diff => Named("diff")!;
+
+    /// <summary>The verb <c>econ bisect</c>, whose own usage line is the table's entry for it.</summary>
+    public static CommandVerb Bisect => Named("bisect")!;
 
     /// <summary>The verb <c>econ diag</c>, whose own usage line is the table's entry for it.</summary>
     public static CommandVerb Diag => Named("diag")!;

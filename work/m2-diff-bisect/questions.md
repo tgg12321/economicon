@@ -60,3 +60,23 @@ differ, and a diff that lists it would be wrong about where the change is. One a
 component therefore shows as two lines.
 
 **To change it later:** small — the entity branch of the walk and the per-entity tests.
+
+## A5 (T5, 2026-12-16): The search starts at each run's first tick, not at the checkpoint before the break
+
+**Question.** The checkpoint trails bound the break to one interval. Should the per-tick comparison start at
+that interval's first tick, or at tick zero of each run?
+
+**Options.** (a) Start at the interval's first tick: fewer ticks compared, but the runs still have to be
+simulated from their start to get there, so nothing is saved — the ticks before the interval are simulated
+either way, just not compared. (b) Start at each run's first tick: the same simulation work, every tick of it
+compared, so a difference that appears and heals again inside an earlier interval is still found and reported
+at the tick it first appeared.
+
+**Chosen.** (b). Comparing a tick costs one hash per store on two worlds that were going to be stepped anyway,
+and it makes the answer the true first differing tick rather than the first differing tick inside the interval
+the checkpoints pointed at. The report still says which interval the checkpoints narrowed it to, so a reader
+can see both. A healed difference is exactly the kind of bug a bisect is for: the checkpoints would show
+agreement at both ends and nothing in between.
+
+**To change it later.** One comparison start in `RunDivergence.Between` and the tests that assert the ticks
+each run was re-simulated; the reported interval would not change.

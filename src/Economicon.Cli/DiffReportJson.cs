@@ -16,6 +16,14 @@ internal static class DiffReportJson
     public static void Write(StateDifferences differences, Stream output)
     {
         using var writer = new Utf8JsonWriter(output);
+        WriteTo(writer, differences);
+    }
+
+    /// <summary>The same page as one object of a report that holds more than the differences.</summary>
+    public static void WriteTo(Utf8JsonWriter writer, StateDifferences differences)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        ArgumentNullException.ThrowIfNull(differences);
         writer.WriteStartObject();
         writer.WriteNumber("total", differences.Total);
         writer.WriteNumber("from", differences.From);

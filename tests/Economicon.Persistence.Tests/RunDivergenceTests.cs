@@ -94,7 +94,7 @@ public class RunDivergenceTests
         using var firstHost = new SnapshotHost();
         using var secondHost = new SnapshotHost();
 
-        var refused = Assert.Throws<InvalidOperationException>(
+        var refused = Assert.Throws<RunsCannotBeComparedException>(
             () => Bisected(first, second, firstHost, secondHost));
 
         Assert.That(
@@ -112,7 +112,7 @@ public class RunDivergenceTests
         using var firstHost = new SnapshotHost();
         using var secondHost = new SnapshotHost();
 
-        var refused = Assert.Throws<InvalidOperationException>(
+        var refused = Assert.Throws<RunsCannotBeComparedException>(
             () => Bisected(first, second, firstHost, secondHost));
 
         Assert.That(refused!.Message, Does.Contain("tick 0").And.Contain("tick 2"));
@@ -128,7 +128,7 @@ public class RunDivergenceTests
         using var firstHost = new SnapshotHost();
         using var secondHost = new SnapshotHost();
 
-        var refused = Assert.Throws<InvalidOperationException>(
+        var refused = Assert.Throws<RunsCannotBeComparedException>(
             () => Bisected(first, second, firstHost, secondHost));
 
         Assert.That(refused!.Message, Does.Contain("b:stock"));
@@ -146,12 +146,41 @@ public class RunDivergenceTests
         using var firstHost = new SnapshotHost();
         using var secondHost = new SnapshotHost();
 
-        var refused = Assert.Throws<InvalidOperationException>(
+        var refused = Assert.Throws<RunsCannotBeComparedException>(
             () => Bisected(first, second, firstHost, secondHost));
 
         Assert.That(
             refused!.Message,
             Does.Contain("the first does not play its own recording back").And.Contain("tick 2"));
+    }
+
+    /// <summary>
+    /// A system that throws while the runs are re-simulated is an engine error, not a pair of files that
+    /// cannot be compared: it comes out as it was thrown, so a caller tells the two apart by its type and
+    /// answers an engine error with the exit code it documents for one.
+    /// </summary>
+    [Test]
+    public void Between_ARunWhoseSystemThrowsWhileItIsReSimulated_ThrowsThatAndNotARefusal()
+    {
+        var first = RecordedRuns.ReplayOf(Ticks);
+        var second = RecordedRuns.ReplayOf(Ticks, postedDifferentlyFrom: TheDifferingTick);
+        using var firstHost = new SnapshotHost();
+        using var secondHost = new SnapshotHost();
+
+        var threw = Assert.Throws<InvalidOperationException>(
+            () => RunDivergence.Between(
+                first,
+                second,
+                _ => new BurningTradeModule(TheDifferingTick),
+                RecordedRuns.HostOf(firstHost),
+                RecordedRuns.HostOf(secondHost),
+                StatePage.Of(Limits, from: 0, limit: null)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(threw, Is.Not.InstanceOf<RunsCannotBeComparedException>());
+            Assert.That(threw!.Message, Is.EqualTo(BurningTradeModule.Said));
+        });
     }
 
     private static byte[] ADifferentCheckpointInterval(byte[] replay)
