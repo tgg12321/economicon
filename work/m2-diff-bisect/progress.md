@@ -794,3 +794,8 @@ Evidence:
   `{"pass":false,"tick":150,"stores":["engine:desync-ledger"],"checkpointsCompared":2,"intervalFrom":101,"intervalTo":159,"reSimulations":2,...,"differences":{"total":1,...,"row":2,"field":0,"first":453,"second":454}}`;
   160 off against 160 table gives the same tick 150, store and row from 3 shared checkpoints; 600 off against
   160 off exits 0 saying it compared up to tick 159. Before the fix the first of those exited 0 with nothing.
+- Gate noise on a loaded machine, for the record: two further fast-check runs in this session came in RED on a
+  different unrelated test each time - `Advance_WithPublicationsSubscribedAndAReaderOnAnotherThread_AllocatesNothingOnTheSimThread`
+  (its reader thread got no turn at all) and `Snapshot_TakenAtTwoTicks_WritesTheTwoWorldsToTwoFiles` (3.8s of
+  its 3s budget, 115 ms when run alone) - and green on the next run each time. Both are timing tests that hold
+  only on a quiet PC; neither is touched by this task. Worth a look at finish, not a task here.
