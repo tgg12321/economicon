@@ -23,6 +23,10 @@ public static class GridStoreImage
     /// <param name="world">The world whose state is drawn.</param>
     /// <param name="store">The <c>pack:name</c> of the grid table store to draw from.</param>
     /// <param name="column">Which of the store's columns to draw, numbered from 0.</param>
+    /// <param name="drawingDecimals">
+    /// What draws a column of decimal numbers, which no simulation assembly can draw itself
+    /// (<see cref="DecimalFieldDrawing"/>). None, and a column of them is refused.
+    /// </param>
     /// <returns>
     /// The picture and its description, which names <paramref name="store"/> and
     /// <paramref name="column"/> beside the grid's size, the range its colours stand for and the ramp
@@ -30,19 +34,29 @@ public static class GridStoreImage
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="rasterizer"/> or <paramref name="world"/> is null.</exception>
     /// <exception cref="ArgumentException">
-    /// No module registered a store under <paramref name="store"/>, the store is not a table store, or it was
-    /// registered with no grid shape.
+    /// No module registered a store under <paramref name="store"/>, the store is not a table store, it was
+    /// registered with no grid shape, the column holds decimal numbers and
+    /// <paramref name="drawingDecimals"/> is none, or the column holds something no picture is drawn from.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">The store has no column <paramref name="column"/>.</exception>
-    public static FieldImage Of(FieldRasterizer rasterizer, World world, NamespacedId store, int column)
+    public static FieldImage Of(
+        FieldRasterizer rasterizer,
+        World world,
+        NamespacedId store,
+        int column,
+        DecimalFieldDrawing? drawingDecimals = null)
     {
         ArgumentNullException.ThrowIfNull(world);
-        return Of(rasterizer, world.GetStore(store), column);
+        return Of(rasterizer, world.GetStore(store), column, drawingDecimals);
     }
 
     // Takes the store itself, so the one case no world can present - a store that is not a table of columns -
     // is still checked, and the check is reachable by the test that pins its message.
-    internal static FieldImage Of(FieldRasterizer rasterizer, IStateStore store, int column)
+    internal static FieldImage Of(
+        FieldRasterizer rasterizer,
+        IStateStore store,
+        int column,
+        DecimalFieldDrawing? drawingDecimals = null)
     {
         ArgumentNullException.ThrowIfNull(rasterizer);
         ArgumentNullException.ThrowIfNull(store);
@@ -63,9 +77,25 @@ public static class GridStoreImage
                 nameof(store));
         }
 
+        var elementType = DrawableTypeOf(table.Id, column, table.ColumnTypeAt(column));
+        if (elementType is FieldElementType.Binary64 or FieldElementType.Binary32)
+        {
+            if (drawingDecimals is null)
+            {
+                throw new ArgumentException(
+                    FormattableString.Invariant(
+                        $"Table store '{table.Id}' holds decimal numbers in column {column}: a picture of ")
+                    + "those is coloured where arithmetic on them is allowed, and no drawing for them was given.",
+                    nameof(drawingDecimals));
+            }
+
+            var drawn = drawingDecimals(rasterizer, table, column, shape);
+            return new FieldImage(drawn.Pixels, drawn.Description with { Store = table.Id, Column = column });
+        }
+
         // Read, never Write: handing a column out to write would mark the store written and have it hashed
         // again, and a picture may not move a world's hashes.
-        var image = DrawableTypeOf(table.Id, column, table.ColumnTypeAt(column)) == FieldElementType.Whole
+        var image = elementType == FieldElementType.Whole
             ? rasterizer.Render(shape.Width, shape.Height, table.Read<long>(column))
             : rasterizer.Render(shape.Width, shape.Height, table.Read<Fixed64>(column));
 
@@ -73,8 +103,8 @@ public static class GridStoreImage
     }
 
     // What kind of number a column of this type holds, for the one read the picture makes. Internal and taking
-    // the type rather than the store: a table store holds long and Fixed64 columns and nothing else today, so
-    // this is where a third kind would be refused, and the test of that message calls it here.
+    // the type rather than the store: a table store holds narrower whole numbers and content references too,
+    // which no ramp colours, so this is where they are refused, and the test of that message calls it here.
     internal static FieldElementType DrawableTypeOf(NamespacedId store, int column, Type columnType)
     {
         if (columnType == typeof(long))
@@ -87,9 +117,19 @@ public static class GridStoreImage
             return FieldElementType.Fixed64;
         }
 
+        // Decimal columns by their type code, because a tier L assembly may not name their types (ECON0100).
+        if (DecimalNumber.Is(columnType))
+        {
+            return Type.GetTypeCode(columnType) is TypeCode.Double
+                ? FieldElementType.Binary64
+                : FieldElementType.Binary32;
+        }
+
         throw new ArgumentException(
             FormattableString.Invariant(
-                $"Table store '{store}' holds {columnType} in column {column}: a picture is drawn from a column of {typeof(long)} or {typeof(Fixed64)}."),
+                $"Table store '{store}' holds {columnType} in column {column}: a picture is drawn from a column ")
+            + FormattableString.Invariant(
+                $"of {typeof(long)}, {typeof(Fixed64)}, {DecimalNumber.Names}."),
             nameof(column));
     }
 }

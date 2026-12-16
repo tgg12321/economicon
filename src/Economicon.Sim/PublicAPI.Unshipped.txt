@@ -127,6 +127,7 @@ Economicon.Sim.GridShape.Height.get -> int
 Economicon.Sim.GridShape.Height.init -> void
 Economicon.Sim.GridShape.Width.get -> int
 Economicon.Sim.GridShape.Width.init -> void
+Economicon.Sim.DecimalFieldDrawing
 Economicon.Sim.GridStoreImage
 Economicon.Sim.HashTrail
 Economicon.Sim.HashTrail.Count.get -> int
@@ -681,7 +682,7 @@ static Economicon.Sim.CoreLoadModule.VisitId(int visit) -> Economicon.Core.Names
 static Economicon.Sim.CoreLoadModule.WeightId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.GridShape.operator !=(Economicon.Sim.GridShape left, Economicon.Sim.GridShape right) -> bool
 static Economicon.Sim.GridShape.operator ==(Economicon.Sim.GridShape left, Economicon.Sim.GridShape right) -> bool
-static Economicon.Sim.GridStoreImage.Of(Economicon.Core.FieldRasterizer! rasterizer, Economicon.Sim.World! world, Economicon.Core.NamespacedId store, int column) -> Economicon.Core.FieldImage
+static Economicon.Sim.GridStoreImage.Of(Economicon.Core.FieldRasterizer! rasterizer, Economicon.Sim.World! world, Economicon.Core.NamespacedId store, int column, Economicon.Sim.DecimalFieldDrawing? drawingDecimals = null) -> Economicon.Core.FieldImage
 static Economicon.Sim.HashTrailEntry.operator !=(Economicon.Sim.HashTrailEntry left, Economicon.Sim.HashTrailEntry right) -> bool
 static Economicon.Sim.HashTrailEntry.operator ==(Economicon.Sim.HashTrailEntry left, Economicon.Sim.HashTrailEntry right) -> bool
 static Economicon.Sim.InvariantFailure.Overflow.get -> Economicon.Core.NamespacedId
@@ -725,6 +726,7 @@ static Economicon.Sim.WorldSystemTimes.Over(System.Collections.Generic.IReadOnly
 virtual Economicon.Sim.CommandEntityTarget<TInput>.Invoke(in TInput input) -> Economicon.Core.EntityId
 virtual Economicon.Sim.CommandPayloadReader<TInput>.Invoke(ref Economicon.Core.ByteReader reader) -> TInput
 virtual Economicon.Sim.CommandPayloadWriter<TInput>.Invoke(Economicon.Core.ByteWriter! writer, in TInput input) -> void
+virtual Economicon.Sim.DecimalFieldDrawing.Invoke(Economicon.Core.FieldRasterizer! rasterizer, Economicon.Sim.TableStore! table, int column, Economicon.Sim.GridShape shape) -> Economicon.Core.FieldImage
 virtual Economicon.Sim.StoreByteRange.Invoke(long at, System.Span<byte> into) -> void
 virtual Economicon.Sim.StoreMigration.Invoke(Economicon.Sim.TableStore! from) -> Economicon.Sim.TableStore!
 ~override Economicon.Sim.CommandLoadEvent.Equals(object obj) -> bool

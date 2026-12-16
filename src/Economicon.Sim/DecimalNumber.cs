@@ -10,6 +10,13 @@ namespace Economicon.Sim;
 /// </summary>
 internal static class DecimalNumber
 {
+    /// <summary>
+    /// The two types as a refusal names them: written out, because this assembly may not name them and a
+    /// tier L assembly may hold no table of types either (ECON0102). These are the names
+    /// <see cref="Type.ToString"/> gives, so a refusal reads the same for a decimal column as for any other.
+    /// </summary>
+    internal const string Names = "System.Double or System.Single";
+
     /// <summary>Whether a value of <paramref name="type"/> is a decimal number.</summary>
     internal static bool Is(Type type) =>
         !type.IsEnum && Type.GetTypeCode(type) is TypeCode.Double or TypeCode.Single;
