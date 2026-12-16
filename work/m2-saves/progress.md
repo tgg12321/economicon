@@ -1207,3 +1207,66 @@ under the earlier heavier load. Idle and alone the same nine read `3.8, 3.7, 3.7
 median is the agent job being starved of the processor, not the read costing more; the fix is to assert the
 median and report the maximum beside it. Changing how a budget is measured is the owner's, so it is parked
 rather than done, and it does not block T12: it is a different test and the goal's own `-Full` is green.
+
+## Adversary round 2 (2026-12-16, commit 4df116a5)
+
+**Verdict: SHIP.** No findings. Round 2 confirmed only round 1's two fixes, as the skill asks; it swept nothing
+new. Its own fast gate came in `GREEN in 39.1s` in a clean worktree at this commit, and it left the goal branch
+untouched.
+
+- **Finding 1 (T11) holds.** Deleting `SaveLoad` from `ScenariosHeldToAZeroBaseline`
+  (`tests/Economicon.Cli.Tests/EngineSuiteTests.cs:173`) fails the new guard by name in 32 ms
+  (`Expected: <empty> But was: < "engine:save-load" >`, `EngineSuiteTests.cs:532`), and the reverted build
+  reproduces round 1's exact failure (`41 scenarios: 40 passed, 1 failed`). From the committed source the slow
+  whole-suite pass counts 41 of 41 and exits zero (Release, 2 m 10 s). The count the test asserts is taken from
+  the suite itself, not hard-coded, so it was not weakened.
+- **Finding 2 (T12) holds.** Reverting `Fuzzing.BytesOneReadAllocates` to a single reading fails both the
+  authors' guard (`Load_WithTheCopyChunkTakenOutOfThePoolAfterTheWarmUpRead_IsStillMeasuredWithinItsBound`) and
+  the adversary's own probe on the bundle path, with round 1's signature
+  (`Expected: less than 8192 But was: 133168`); restored, all 240 fast Persistence tests pass. With eight copy
+  chunks pulled out of the pool to force the trim, the first reading was 133,168 B and the believed one 2,072 B,
+  inside the untouched 8,192-byte bound. Both round-1 tests pass, including inside the nested gate of
+  `PublicApiGateTests` (four nested `check.ps1` passes beside an outer Release run, no fuzz failure).
+- **Nothing weakened.** `git diff --stat 5b005f23..HEAD` over `quality`, `benchmarks`, `.github`,
+  `.editorconfig`, `Directory.Build.*`, `global.json`, `.claude`, `scripts`, `CLAUDE.md` and `docs` is empty: no
+  bound, budget, baseline, package or process file moved. The only `src` change of T11/T12 is
+  `WholeFile.CopyChunkBytes` going `private` to `internal` on an already-internal type.
+
+**Round 2 notes, taken as follow-ups** (none blocking, none a task - no *Done when* item depends on them):
+
+- The authors' guard rents one copy chunk, so it goes vacuous if another test has already left spare
+  131,072-byte arrays in `ArrayPool.Shared`'s per-core stacks; the adversary saw that when its own probe ran
+  first. It still fails on revert alone and inside the real fast suite, so it guards the fix today. Renting a
+  handful, as the adversary's probe does, would make it order-independent.
+- The retry halves rather than removes the flake: a Gen2 trim landing in both readings' windows could still
+  charge a case 131 KB. Neither the adversary nor this session could provoke it, and questions.md A16 records
+  why settling the pool and forcing a collection do not work.
+- T12's plan.json acceptance item 2 named two ways to fix the measurement; the implementation does a third
+  (measure twice), which A16 justifies with the measurements that ruled the other two out. The item's substance
+  is met - a 3-byte save can never be charged 133 KB, and no bound was raised - the acceptance text was just not
+  rewritten to match.
+- `SamplePackNamesTests.NoTestFileButTheSampleDataPacksOwn_NamesOne` took 3.6 s against the 3 s fast-tier limit
+  on the adversary's loaded PC, both inside the nested gate and in its outer gate. It predates this goal's merge
+  base (added in 0c454aec), so it is a follow-up for the owner, not an m2-saves finding. It did not fail in this
+  worktree's `-Full` run.
+
+**The goal's own `check.ps1 -Full`:** `GREEN in 1,030.9s` at 4df116a5 (build 72.3 s, tests (all) 954.9 s, guard
+scan 3.7 s), with the five "Notes for review" lines of T1-T10 and no new one. The snapshot query budget of Q1
+passed in this run; the question stays parked because the measurement, not this run, is what the owner decides.
+
+## 2026-12-16, finish: the game repo's gate against this worktree
+
+The *Done when* gate item's second clause, which no task covered. `tradegame-game` on `main` at `89dfc51`,
+`git status --porcelain` empty before the run, `EngineRoot` set to this worktree's path with its trailing slash
+(without it the game's `Directory.Build.props` import of `$(EngineRoot)quality/Economicon.props` fails restore
+with MSB4181), working directory in that repo, `pwsh -NoProfile -File scripts/check.ps1 -Full`:
+
+```
+[ok  ] build             4.8s
+[ok  ] tests (all)       3.8s
+[ok  ] guard scan        0.2s
+GREEN in 8.7s
+```
+
+exit 0, and `git status --porcelain` printed nothing afterwards: no file in that repo changed and no commit was
+made there.

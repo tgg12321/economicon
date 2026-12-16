@@ -1,3 +1,3 @@
-**Now:** Broken rules caught and packaged is finished; multiplayer checks on one PC are next
+**Now:** Saves that load after updates is finished; finding where two runs split is next
 **Health:** on-track
-**Updated:** 2026-12-15T07:20:00Z
+**Updated:** 2026-12-16T06:35:00Z
