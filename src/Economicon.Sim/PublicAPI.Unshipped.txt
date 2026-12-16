@@ -109,6 +109,21 @@ Economicon.Sim.CoreLoadModule.FillTicks.get -> int
 Economicon.Sim.CoreLoadModule.Id.get -> Economicon.Core.NamespacedId
 Economicon.Sim.CoreLoadModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
 Economicon.Sim.CoreLoadModule.Version.get -> Economicon.Sim.ModuleVersion
+Economicon.Sim.DesyncDemoModule
+Economicon.Sim.DesyncDemoModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.DesyncDemoModule.DesyncDemoModule() -> void
+Economicon.Sim.DesyncDemoModule.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.DesyncDemoModule.LedgerAt(int row) -> long
+Economicon.Sim.DesyncDemoModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
+Economicon.Sim.DesyncDemoModule.StockAt(int entity) -> long
+Economicon.Sim.DesyncDemoModule.Version.get -> Economicon.Sim.ModuleVersion
+Economicon.Sim.DesyncPlant
+Economicon.Sim.DesyncPlant.Deconstruct(out int Plants) -> void
+Economicon.Sim.DesyncPlant.DesyncPlant() -> void
+Economicon.Sim.DesyncPlant.DesyncPlant(int Plants) -> void
+Economicon.Sim.DesyncPlant.Equals(Economicon.Sim.DesyncPlant other) -> bool
+Economicon.Sim.DesyncPlant.Plants.get -> int
+Economicon.Sim.DesyncPlant.Plants.init -> void
 Economicon.Sim.EntityQuery
 Economicon.Sim.EntityQuery.Enumerator
 Economicon.Sim.EntityQuery.Enumerator.Current.get -> Economicon.Sim.EntityRows
@@ -620,6 +635,17 @@ const Economicon.Sim.CoreLoadModule.ScenarioEntities = 100000 -> int
 const Economicon.Sim.CoreLoadModule.ScenarioFieldBoundInvariants = 10 -> int
 const Economicon.Sim.CoreLoadModule.ScenarioFieldRows = 65536 -> int
 const Economicon.Sim.CoreLoadModule.VisitSystems = 10 -> int
+const Economicon.Sim.DesyncDemoModule.Entities = 4 -> int
+const Economicon.Sim.DesyncDemoModule.LedgerColumn = 0 -> int
+const Economicon.Sim.DesyncDemoModule.LedgerRows = 4 -> int
+const Economicon.Sim.DesyncDemoModule.NoSuchPlant = "engine:desync-demo-no-such-plant" -> string!
+const Economicon.Sim.DesyncDemoModule.PlantedAmount = 1 -> long
+const Economicon.Sim.DesyncDemoModule.PlantedEntity = 2 -> int
+const Economicon.Sim.DesyncDemoModule.PlantedRow = 2 -> int
+const Economicon.Sim.DesyncDemoModule.PlantsInAStock = 2 -> int
+const Economicon.Sim.DesyncDemoModule.PlantsInTheLedger = 1 -> int
+const Economicon.Sim.DesyncDemoModule.PlantsNothing = 0 -> int
+const Economicon.Sim.DesyncPlant.ByteCount = 4 -> int
 const Economicon.Sim.PublicationHandover<T>.MinimumBufferCount = 3 -> int
 const Economicon.Sim.PublicationHandover<T>.NothingPublished = -1 -> long
 const Economicon.Sim.PublishLoadModule.Archetypes = 4 -> int
@@ -649,6 +675,7 @@ const Economicon.Sim.World.PublicationSimWaitSeries = "engine:publications.sim_w
 override Economicon.Sim.CommandLoadEvent.GetHashCode() -> int
 override Economicon.Sim.CommandLoadOrder.GetHashCode() -> int
 override Economicon.Sim.CommandRejected.GetHashCode() -> int
+override Economicon.Sim.DesyncPlant.GetHashCode() -> int
 override Economicon.Sim.GridShape.GetHashCode() -> int
 override Economicon.Sim.HashTrailEntry.GetHashCode() -> int
 override Economicon.Sim.ModuleVersion.GetHashCode() -> int
@@ -692,6 +719,14 @@ static Economicon.Sim.CoreLoadModule.LevelId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.CoreLoadModule.TotalId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.CoreLoadModule.VisitId(int visit) -> Economicon.Core.NamespacedId
 static Economicon.Sim.CoreLoadModule.WeightId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.DesyncDemoModule.AdvanceId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.DesyncDemoModule.LedgerId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.DesyncDemoModule.PlantId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.DesyncDemoModule.StockId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.DesyncPlant.Read(ref Economicon.Core.ByteReader reader) -> Economicon.Sim.DesyncPlant
+static Economicon.Sim.DesyncPlant.Write(Economicon.Core.ByteWriter! writer, in Economicon.Sim.DesyncPlant value) -> void
+static Economicon.Sim.DesyncPlant.operator !=(Economicon.Sim.DesyncPlant left, Economicon.Sim.DesyncPlant right) -> bool
+static Economicon.Sim.DesyncPlant.operator ==(Economicon.Sim.DesyncPlant left, Economicon.Sim.DesyncPlant right) -> bool
 static Economicon.Sim.GridShape.operator !=(Economicon.Sim.GridShape left, Economicon.Sim.GridShape right) -> bool
 static Economicon.Sim.GridShape.operator ==(Economicon.Sim.GridShape left, Economicon.Sim.GridShape right) -> bool
 static Economicon.Sim.GridStoreImage.Of(Economicon.Core.FieldRasterizer! rasterizer, Economicon.Sim.World! world, Economicon.Core.NamespacedId store, int column) -> Economicon.Core.FieldImage
@@ -755,6 +790,8 @@ virtual Economicon.Sim.StoreByteRange.Invoke(long at, System.Span<byte> into) ->
 ~override Economicon.Sim.CommandLoadOrder.ToString() -> string
 ~override Economicon.Sim.CommandRejected.Equals(object obj) -> bool
 ~override Economicon.Sim.CommandRejected.ToString() -> string
+~override Economicon.Sim.DesyncPlant.Equals(object obj) -> bool
+~override Economicon.Sim.DesyncPlant.ToString() -> string
 ~override Economicon.Sim.GridShape.Equals(object obj) -> bool
 ~override Economicon.Sim.GridShape.ToString() -> string
 ~override Economicon.Sim.HashTrailEntry.Equals(object obj) -> bool
