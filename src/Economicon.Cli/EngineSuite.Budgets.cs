@@ -69,6 +69,28 @@ public sealed partial class EngineSuite
         Percentile99: TimeSpan.FromMilliseconds(6.9),
         Maximum: TimeSpan.FromMilliseconds(13.8));
 
+    // decimal-math-double's and decimal-math-float's definition: 10,000 calls each of the eleven double
+    // functions and of the seven float ones a tick (work/m2-decimal-math/goal.md, *Performance*). The tick
+    // counts are dmath's and for its reasons: a tick is milliseconds, an odd count of measured ticks puts the
+    // median on the middle tick, 101 is the first odd count whose 99th percentile is not the slowest tick,
+    // and five warm-up ticks fill caches where there is no compilation tier to climb out of.
+    private const int FMathWarmUpTicks = 5;
+    private const int FMathMeasuredTicks = 101;
+
+    // The goal's provisional budgets, set without a measurement from a little under dmath's cost a call: a
+    // median of 6.9 ms - the whole frame at 144 fps - for the 110,000 double calls, and 4.4 ms for the 70,000
+    // float ones. MEASURED-DOUBLE
+    private static readonly TickBudget FMathDoubleBudget = new(
+        Median: TimeSpan.FromMilliseconds(6.9),
+        Percentile99: TimeSpan.FromMilliseconds(6.9),
+        Maximum: TimeSpan.FromMilliseconds(13.8));
+
+    // MEASURED-FLOAT
+    private static readonly TickBudget FMathFloatBudget = new(
+        Median: TimeSpan.FromMilliseconds(4.4),
+        Percentile99: TimeSpan.FromMilliseconds(4.4),
+        Maximum: TimeSpan.FromMilliseconds(8.8));
+
     // rng-draws' definition: a million entities, one draw from each one's own stream a tick
     // (work/m1-rng-ids/goal.md, *Performance*). The tick counts are fixed-math's and for its reasons: a tick
     // is milliseconds rather than microseconds, an odd count of measured ticks puts the median on the middle

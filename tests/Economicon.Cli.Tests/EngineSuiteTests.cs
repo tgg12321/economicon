@@ -18,6 +18,8 @@ public class EngineSuiteTests
     private const string DiagLoad = "engine:diag-load";
     private const string FixedMath = "engine:fixed-math";
     private const string DMath = "engine:dmath";
+    private const string DecimalMathDouble = "engine:decimal-math-double";
+    private const string DecimalMathFloat = "engine:decimal-math-float";
     private const string RngDraws = "engine:rng-draws";
     private const string EntityIds = "engine:entity-ids";
     private const string PackOrder = "engine:pack-order";
@@ -172,6 +174,11 @@ public class EngineSuiteTests
     private const int DMathWarmUpTicks = 5;
     private const int DMathMeasuredTicks = 101;
 
+    // decimal-math-double's and decimal-math-float's definition (work/m2-decimal-math/goal.md,
+    // *Performance*; progress.md, T9). The tick counts are dmath's and for its reasons.
+    private const int FMathWarmUpTicks = 5;
+    private const int FMathMeasuredTicks = 101;
+
     // rng-draws' definition. The tick counts are fixed-math's and for its reasons: an odd count of measured
     // ticks puts the median on the middle tick, 101 is the first odd count whose 99th percentile is not the
     // slowest tick, and five warm-up ticks fill caches where there is no compilation tier to climb out of.
@@ -202,6 +209,30 @@ public class EngineSuiteTests
     // the scenario (goal.md, *Done when*, "Visible").
     private const string SumOfAPassOfFixedMathAsText = "192056.1716371523";
     private const long SumOfAPassOfDMath = 4_733_891_927_061_620_362;
+
+    // The eleven double functions and the seven float ones in the order a tick calls them, each the ID the
+    // report carries for it (FMathDoubleLoad, FMathFloatLoad).
+    private static readonly string[] TheElevenDoubleFunctions =
+    [
+        "engine:exp", "engine:log", "engine:log10", "engine:pow", "engine:sin", "engine:cos", "engine:tan",
+        "engine:sincos", "engine:asin", "engine:acos", "engine:atan2",
+    ];
+
+    private static readonly string[] TheSevenFloatFunctions =
+    [
+        "engine:exp", "engine:log", "engine:log10", "engine:pow", "engine:sin", "engine:cos", "engine:acos",
+    ];
+
+    // What the pair of readings around one function reads as on the fake clock, whose every reading is a
+    // microsecond later than the one before it.
+    private const long AMicrosecondInNanoseconds = 1_000;
+
+    // The folds of the 106 ticks each pass runs, recorded from a run and the same on every machine: the
+    // arguments are drawn through these functions themselves and every result's bits are folded in.
+    private const long SumOfAPassOfTheDoubleFunctions = 6_313_707_548_246_954_332;
+    private const string FoldOfAPassOfTheDoubleFunctions = "0x579ECB904CF6515C";
+    private const long SumOfAPassOfTheFloatFunctions = 5_479_343_215_596_302;
+    private const string FoldOfAPassOfTheFloatFunctions = "0x0013776F01F7D30E";
     private const ulong SumOfAPassOfRngDraws = 15_125_691_344_883_854_961;
 
     // That sum as the report carries it: the 16 hex digits this goal writes a fold of random bits in.
@@ -310,7 +341,8 @@ public class EngineSuiteTests
             scenarios.Select(scenario => scenario.Name),
             Is.EqualTo(new[]
             {
-                DiagLoad, FixedMath, DMath, RngDraws, EntityIds, ScheduleLoad, HashLoadScenario, FieldImage,
+                DiagLoad, FixedMath, DMath, DecimalMathDouble, DecimalMathFloat, RngDraws, EntityIds,
+                ScheduleLoad, HashLoadScenario, FieldImage,
                 SerializeLoad, PackOrder, EntityLoad, ContentRead, RulesLoadName, DefsLookup, ContentLoadName,
                 PatchedContentLoadName, JobsLoadOnOneThread, JobsLoadOnEightThreads, CoreLoad, CommandLoad, CoreLoadInSession,
                 CoreLoadRunReport, CoreLoadReplay, WithNoDiagnostics, WithCaptureOff, WithCaptureOn,
@@ -369,6 +401,43 @@ public class EngineSuiteTests
             Median: TimeSpan.FromMilliseconds(6.9),
             Percentile99: TimeSpan.FromMilliseconds(6.9),
             Maximum: TimeSpan.FromMilliseconds(13.8))));
+    }
+
+    [Test]
+    public void Scenarios_TheEnginesSuite_HoldTheDoubleFunctionsAtTenThousandCallsOfEachAndTheFramesBudget()
+    {
+        using var engine = new EngineSuite();
+
+        var scenarios = engine.Scenarios();
+
+        Assert.That(Named(scenarios, DecimalMathDouble).WarmUpTicks, Is.EqualTo(FMathWarmUpTicks));
+        Assert.That(Named(scenarios, DecimalMathDouble).MeasuredTicks, Is.EqualTo(FMathMeasuredTicks));
+        Assert.That(FMathDoubleLoad.CallsPerFunctionPerTick, Is.EqualTo(10_000));
+
+        // The budget T9 measured on the owner's PC, tightened from the goal's provisional frame; the slowest
+        // tick may cost two frames, the most any frame may during play. A budget may be tightened and never
+        // loosened (work/m2-decimal-math/goal.md, *Performance*; progress.md, T9).
+        Assert.That(Named(scenarios, DecimalMathDouble).Budget, Is.EqualTo(new TickBudget(
+            Median: TimeSpan.FromMilliseconds(6.9),
+            Percentile99: TimeSpan.FromMilliseconds(6.9),
+            Maximum: TimeSpan.FromMilliseconds(13.8))));
+    }
+
+    [Test]
+    public void Scenarios_TheEnginesSuite_HoldTheFloatFunctionsAtTenThousandCallsOfEachAndTheirBudget()
+    {
+        using var engine = new EngineSuite();
+
+        var scenarios = engine.Scenarios();
+
+        Assert.That(Named(scenarios, DecimalMathFloat).WarmUpTicks, Is.EqualTo(FMathWarmUpTicks));
+        Assert.That(Named(scenarios, DecimalMathFloat).MeasuredTicks, Is.EqualTo(FMathMeasuredTicks));
+        Assert.That(FMathFloatLoad.CallsPerFunctionPerTick, Is.EqualTo(10_000));
+
+        Assert.That(Named(scenarios, DecimalMathFloat).Budget, Is.EqualTo(new TickBudget(
+            Median: TimeSpan.FromMilliseconds(4.4),
+            Percentile99: TimeSpan.FromMilliseconds(4.4),
+            Maximum: TimeSpan.FromMilliseconds(8.8))));
     }
 
     [Test]
@@ -752,6 +821,93 @@ public class EngineSuiteTests
         Assert.That(exitCode, Is.Zero);
     }
 
+    // The two passes below are handed their scenario alone, as the passes above are, and measured on the
+    // fake clock rather than the standing one: every reading of it is a microsecond later, so the pair of
+    // readings around each function reads as exactly 1,000 ns for it and the per-function times the JSON
+    // carries are the same number on every machine (work/m2-decimal-math/goal.md, *Visibility*).
+    [Test]
+    [Category("Slow")]
+    public void BenchJson_TheEnginesSuite_RunsEveryTickOfTheDoubleFunctions_AndHoldsEachFunctionsOwnTime()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, DecimalMathDouble, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+
+        var run = TestBench.Run(
+            ["bench", "engine", "--json", "--baselines", path],
+            _ => [Named(engine.Scenarios(), DecimalMathDouble)]);
+
+        Assert.That(run.Error, Is.Empty);
+        using var report = JsonDocument.Parse(run.Output);
+        var scenario = report.RootElement.GetProperty("scenarios").EnumerateArray().Single();
+        var functions = scenario.GetProperty("systems").EnumerateArray().ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                functions.Select(function => function.GetProperty("system").GetString()),
+                Is.EqualTo(TheElevenDoubleFunctions));
+
+            // Each function's own three numbers, beside the scenario's total: the width it was measured at
+            // stands where a world's scenario names the phase its system ran in.
+            Assert.That(functions.Select(function => function.GetProperty("phase").GetString()),
+                Is.All.EqualTo("double"));
+            Assert.That(
+                functions.Select(function => function.GetProperty("medianNanoseconds").GetInt64()),
+                Is.All.EqualTo(AMicrosecondInNanoseconds));
+            Assert.That(
+                functions.Select(function => function.GetProperty("percentile99Nanoseconds").GetInt64()),
+                Is.All.EqualTo(AMicrosecondInNanoseconds));
+            Assert.That(
+                functions.Select(function => function.GetProperty("maximumNanoseconds").GetInt64()),
+                Is.All.EqualTo(AMicrosecondInNanoseconds));
+
+            // No byte over the 101 measured ticks, and the fold of every result's bits the pass produced:
+            // a pass that skipped a tick, ran one twice or had part of a tick's loop elided reaches another
+            // number. It is the same on every machine, which is what these functions are for.
+            Assert.That(scenario.GetProperty("allocatedBytes").GetInt64(), Is.Zero);
+            Assert.That(scenario.GetProperty("produced").GetString(), Is.EqualTo(FoldOfAPassOfTheDoubleFunctions));
+            Assert.That(engine.FMathDoubleAccumulated, Is.EqualTo(SumOfAPassOfTheDoubleFunctions));
+        });
+        Assert.That(run.ExitCode, Is.Zero);
+    }
+
+    [Test]
+    [Category("Slow")]
+    public void BenchJson_TheEnginesSuite_RunsEveryTickOfTheFloatFunctions_AndHoldsEachFunctionsOwnTime()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, DecimalMathFloat, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+
+        var run = TestBench.Run(
+            ["bench", "engine", "--json", "--baselines", path],
+            _ => [Named(engine.Scenarios(), DecimalMathFloat)]);
+
+        Assert.That(run.Error, Is.Empty);
+        using var report = JsonDocument.Parse(run.Output);
+        var scenario = report.RootElement.GetProperty("scenarios").EnumerateArray().Single();
+        var functions = scenario.GetProperty("systems").EnumerateArray().ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                functions.Select(function => function.GetProperty("system").GetString()),
+                Is.EqualTo(TheSevenFloatFunctions));
+            Assert.That(functions.Select(function => function.GetProperty("phase").GetString()),
+                Is.All.EqualTo("float"));
+            Assert.That(
+                functions.Select(function => function.GetProperty("medianNanoseconds").GetInt64()),
+                Is.All.EqualTo(AMicrosecondInNanoseconds));
+            Assert.That(scenario.GetProperty("allocatedBytes").GetInt64(), Is.Zero);
+            Assert.That(scenario.GetProperty("produced").GetString(), Is.EqualTo(FoldOfAPassOfTheFloatFunctions));
+            Assert.That(engine.FMathFloatAccumulated, Is.EqualTo(SumOfAPassOfTheFloatFunctions));
+        });
+        Assert.That(run.ExitCode, Is.Zero);
+    }
+
     [Test]
     public void Scenarios_TheEnginesSuite_HoldEntityIdsAtAThousandOfEachATickAndItsMeasuredBudget()
     {
@@ -1025,8 +1181,8 @@ public class EngineSuiteTests
         var scenarios = engine.Scenarios();
         BenchmarkScenario[] thatRunNoWorld =
         [
-            .. new[] { FixedMath, DMath, RngDraws, EntityIds, HashLoadScenario, FieldImage, LiveQuery,
-                SnapshotQuery }.Select(name => Named(scenarios, name)),
+            .. new[] { FixedMath, DMath, DecimalMathDouble, DecimalMathFloat, RngDraws, EntityIds,
+                HashLoadScenario, FieldImage, LiveQuery, SnapshotQuery }.Select(name => Named(scenarios, name)),
             Named(scenarios, JobsLoadOnOneThread),
             Named(scenarios, JobsLoadOnEightThreads),
         ];
@@ -2256,9 +2412,14 @@ public class EngineSuiteTests
 
         var scenarios = engine.Scenarios();
 
+        // The two scenarios of the transcendental functions answer for their parts through the same field,
+        // each function in the place a world's system is, which is how their per-function times reach the
+        // report (work/m2-decimal-math/goal.md, *Visibility*; progress.md, T9). They tick no world, so they
+        // are in this list and not in the one below it.
+        string[] withTheFunctions = [DiagLoad, DecimalMathDouble, DecimalMathFloat, .. WorldScenarios[1..]];
         Assert.That(
             scenarios.Where(scenario => scenario.Systems is not null).Select(scenario => scenario.Name),
-            Is.EqualTo(WorldScenarios));
+            Is.EqualTo(withTheFunctions));
         Assert.That(
             scenarios.Where(scenario => scenario.StateHashes is not null).Select(scenario => scenario.Name),
             Is.EqualTo(WorldScenarios));
