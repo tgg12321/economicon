@@ -681,3 +681,93 @@ the snapshot fuzzer already had all of it, and two copies of a watchdog is two t
 it is the replay path, not a save, and the same remaining-bytes bound would fit it. On a load read whole, the
 saved ID table's reuse counters are parsed twice: once by the new allocator check and once when the allocator restores itself from its own
 store. Folding the check into that restore would save a pass, which T10's bench would show if it mattered.
+
+## 2026-12-16 — T7: loading on the host's worker, restoring between two ticks
+
+`SaveLoad` is the public load a game drives: `ReadTheSave()` on the worker the host hands in, `RestoreTheWorld()`
+on the thread that advances the world, and `Progress` readable from either. The loader starts no thread, reads
+no clock and holds no timer: a load nothing drives has read nothing.
+
+To split the two halves, `World.Restore` was cut into `CheckARestoreFrom(saved, versions)` — every refusal, the
+store pairing and the migrations, none of which touch the world — and `RestoreWhatWasChecked()`, which applies
+the checked state and is all a tick has to wait for. `Restore` still exists and calls both, so the single-call
+path a host with nothing else to do uses is unchanged.
+
+### Decision: what runs on the background worker and what at the tick boundary (T7, 2026-12-16)
+
+**Question.** A load has five stages (read, decompress, check, remap, restore). Which of them may run while the
+world keeps ticking, and which have to run between two ticks?
+
+**Options.**
+- *A: read, decompress, check and remap on the worker; only the apply on the sim thread.* The checks and the
+  remap read the saved bytes and the world's store registry, never store contents: every store's
+  `CheckItCanBeRestoredFrom` opens with `_check?.Restoring(Id)`, which already refuses to run while a tick does,
+  and `Component._restored` is refilled by `ReadBytes` in the apply, so no check leaves state the apply needs.
+  It costs a split of `World.Restore` into two public calls and a world that holds what was checked between
+  them.
+- *B: the whole of `World.Restore` on the sim thread, with only the file read and the decompression on the
+  worker.* One call, nothing held between two calls — but the world is parked for the checks of every store and
+  for the ID-table remap, and the goal's second acceptance item names checking and remapping as worker work.
+
+**Evidence — measured on this PC** (`LoadCostTests`, slow tier, Debug, the `command-load` world at the size
+`econ bench` runs it: 100,000 churning entities, a save of 1,281,776 bytes holding 4,532,720 uncompressed):
+read, decompress, check and remap **16.2 ms**; the restore **4.3 ms**, median of five loads after a warm-up
+load. The sim thread pays a fifth of the load under A and all of it under B. Earlier run of the same test on a
+busier machine: 23.5 ms and 7.5 ms — the ratio holds, the absolute numbers move. The 36 MB `autosave-load` save
+the budget is written against is T10's measurement, in Release through `econ bench`.
+
+**Chosen:** A. It is what the acceptance item asks for, it keeps the world ticking through four fifths of the
+load, and the cost — two public calls where there was one — is cheap to reverse, since `Restore` still runs both
+back to back for a host that wants one call.
+
+**Progress of a load.** Bytes are the save's own file bytes as they arrive (`WholeFile.Of` reports each read),
+with the total taken from the stream's length when it can say and added to when the last byte arrives, so a
+stream that cannot say its length still ends at its own total. Chunks are the save's own chunks as the walk
+takes them apart; the count comes from the counting pass `Save.ReadInto` already made, now returning it beside
+the snapshot's byte count. The chunks' bytes are not counted twice: they were counted as the file was read in.
+Rejected: counting the snapshot's chunks inside `SavedWorld.ReadFrom` (a save's chunks are reframed by
+`FileChunks`, so the two counts are not the same, and there is no seam a test can drive); and restreaming
+`Save.ReadInto` off the input so progress could follow the decompression, which would disturb T6's limits and
+refusals for a bar nobody has asked for yet. `SaveProgress` grew `DoneChunks` and `TotalChunks`, which the
+background save reports too.
+
+**Evidence.** `GREEN in 61.6s` (`[ok] build 28.1s`, `[ok] tests (fast) 27.5s`, `[ok] guard scan 6.0s`).
+
+`BackgroundLoadTests`, six tests: the read runs on the thread the host handed in and never on the one that
+advances the world (asserted on the stream's own reading-thread id and name, and that it was read on one thread
+only); a save with a bit flipped and a save of a world built from another random root are both refused on that
+thread with the target world untouched; the progress of one load rises in order to the save's own bytes and
+chunks; a load nothing drives has read nothing (the stream's read semaphore never signals); and a restore asked
+for before the save was read says so. The bugs they catch: a loader that reads or refuses on the sim thread, one
+that starts a thread of its own, one whose progress never reaches its total, and one that restores an unread
+save.
+
+`LoadCostTests.RestoreTheWorld_OfASaveOfTheFullSizedWorld_CostsLessThanReadingItOnTheWorker` (slow tier) is the
+measurement above, and asserts the sim thread's half is the smaller one — the claim the whole split rests on.
+
+**Looked at, not only tested.** No verb loads a save (goal.md, *Known gaps*), so the bytes a load walks were
+read through the verb that does read them: `econ run scenarios/turn-order.json --snapshot` then `econ inspect
+runs/20261216-010616-a5e261/world.snapshot --json` →
+`{"tick":6,"uncompressedBytes":199,...,"chunks":{"total":1,...,"listed":[141]},...}`. One chunk of 141 bytes is
+what a load of that world reports as its total chunks, and the file's own length is what it reports as its total
+bytes; the progress test asserts both against the save's own summary rather than against a constant.
+
+**Reasons for the notes for review.** `tests : test removed or renamed:
+Progress_ReadWhileASaveIsWritten_RisesToTheSavesOwnByteCount` — renamed to
+`…RisesToTheSavesOwnBytesAndChunks` and extended, because this task gives a save's progress a chunk count as
+well as a byte count. `src/Economicon.Sim/PublicAPI.Unshipped.txt` — the two halves of a restore,
+`CheckARestoreFrom` and `RestoreWhatWasChecked`, are what a host drives a background load with, so they are
+public. `src/Economicon.Persistence/PublicAPI.Unshipped.txt` — `SaveLoad` and its three members, and
+`SaveProgress`'s two new fields. `tests/Economicon.Persistence.Tests/Save.Bytes.verified.txt` is T1/T2's golden,
+reasoned there; T7 did not touch it.
+
+**Routine choices.** `SaveReader.Load` was pointed at `SaveLoad` and then put back on its own three calls: going
+through the loader cost a refused load 58 bytes more than the `2 × file + 4 KiB` bound `BadSaveTests` holds it
+to, and a bound is not loosened to get green. The two paths are four lines apart and the comment at each says
+why both exist. `World.Restore.cs` was split into itself and `World.Restore.Refusals.cs`: the two halves came to
+450 lines, past the 400 the guard scan allows.
+
+**Follow-ups (not tasks).** A load reports no stage of its own, so a host drawing a bar sees bytes and chunks
+rise and cannot say "decompressing". T10 measures each stage; if the decompression turns out to be the long
+pole at 36 MB, reporting it separately is worth doing then. `LoadCostTests` runs in Debug like every test;
+the numbers that decide a budget come from `econ bench` in Release (T10).

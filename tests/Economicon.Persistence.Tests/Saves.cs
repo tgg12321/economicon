@@ -60,6 +60,18 @@ internal static class Saves
         return written.ToArray();
     }
 
+    /// <summary>The modules a world was built from, as the head of a save of it names them.</summary>
+    internal static SavedModule[] ModulesOf(World world)
+    {
+        var modules = new SavedModule[world.ModuleCount];
+        for (var order = 0; order < modules.Length; order++)
+        {
+            modules[order] = new SavedModule(world.ModuleIdAt(order), world.ModuleVersionAt(order));
+        }
+
+        return modules;
+    }
+
     internal static SaveSession SessionOfThreeSlots() => new(NextSequencePerSlot, Turn);
 
     internal static long[] SequencesOf(SaveSession session)
