@@ -1528,3 +1528,42 @@ tests over the two scenarios pass unchanged.
   of them (about 70 s). A `--only <scenario>` would have saved most of this task's wall time, and would let
   the nightly job re-measure a single regression.
 - `tmp/t9` (the bench JSON reports this session read) is throwaway; it is deleted at the end of this session.
+
+## 2026-12-16 - T10 cannot start: `m2-tier-a-stores` is not on `main`
+
+No task was worked this session. T1 to T9 pass; T10 is the only one left, and it is the task goal.md marks
+`[waits: m2-tier-a-stores]`.
+
+**What was checked before stopping**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 35.2s` (build 8.6s, fast tests 23.2s, guard scan 3.3s),
+  with the four standing notes for review (the macOS solution filter, `quality/BannedSymbols.Sim.txt` and the
+  two `src/Economicon.FloatMath/PublicAPI.*.txt` files), each already given its reason in an earlier entry.
+  Working tree clean.
+- CI on this branch: run 49761646472 (`perf: measure the two function scenarios and record their baselines`)
+  was still `in_progress`; the two older runs are `cancelled` by the hosted queue, not failed. Nothing to act
+  on (work-task step 1: a cancelled run does not count).
+- `origin/main` holds only `work/m2-tier-a-stores/goal.md` for that goal (`git ls-tree -r --name-only
+  origin/main work/m2-tier-a-stores/`): no plan, no code. A local `goal/m2-tier-a-stores` branch exists and is
+  checked out in another worktree, but it is not on `origin` and not merged.
+- The dependency is real, not bookkeeping. T10's acceptance 1 and 2 need the tier A test mod and test module
+  to write a `double` grid and a `float` grid that the world hash covers. Today a column cannot hold one:
+  `src/Economicon.Sim/TableStore.cs:126` rejects any other type with "a column holds `System.Int64`,
+  `Economicon.Core.Fixed64` or `Economicon.Core.ContentRef`", and the tier A test mod on `main`
+  (`testmods/TestMod.Authority/ClimateModule.cs:36`) registers its store as `typeof(long)`. Without
+  floating-point columns at tier A there is no `double` grid to write and no hash over one to compare twice,
+  recorded and replayed. Acceptance 3 (`EngineSourcesNameNoModTests`, the `git grep` in the summary) only has
+  content once the mod and module exist.
+
+**Why this is not an owner question.** goal.md *Approach* step 0 (Blocking rule) and *Dependencies and blocked
+work* approved this order: the proofs wait for `m2-tier-a-stores`, and "a blocked task is not an owner
+question"; this goal merges after it. So the answer the owner would give is already in goal.md. `blocked_by`
+stays `null`: it is not blocked by a question, it is blocked by another goal reaching `main`.
+
+**What the next session does.** When `m2-tier-a-stores` is on `main`, merge `origin/main` into this branch
+first (T10's acceptance 1 says so), then build the two proofs. Nothing else in this goal is outstanding.
+
+**Follow-ups still open** (unchanged, listed for the summary): `engine:core-load-invariants` intermittently
+misses its added-cost allowance against `engine:core-load-debug-run`, which makes `econ bench engine` exit 1
+on most runs and hides anything else that fails; `econ bench` has no per-scenario filter. `tmp/t9` from the
+T9 session is already gone.
