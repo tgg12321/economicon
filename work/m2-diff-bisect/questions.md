@@ -80,3 +80,22 @@ agreement at both ends and nothing in between.
 
 **To change it later.** One comparison start in `RunDivergence.Between` and the tests that assert the ticks
 each run was re-simulated; the reported interval would not change.
+
+## A6 (T6, 2026-12-16): Both worlds at the splitting tick are written where you point, as two save files
+
+**Question.** How does a caller get the two worlds as they stood at the first differing tick, when the
+comparison owns them and disposes them with the playback?
+
+**Options.** Return them from `RunDivergence.Between` (the caller would hold two worlds the playback has
+already disposed); hand the caller a callback at the moment both stand at the tick (one seam, nothing
+outlives the playback); write the files inside `RunDivergence` itself (the persistence layer would have to
+know about folders, names and the CLI's options).
+
+**Chosen.** An optional `Action<long, World, World>? atTheSplit` on `Between`, called once with the tick and
+both worlds where the runs part ways and not at all where they agree. `econ bisect --snapshots <folder>`
+passes a callback that writes `snapshot-first-tick<N>.esnap` and `snapshot-second-tick<N>.esnap` there, which
+`econ diff` and `econ inspect` read like any other save. The folder is created before either recording is
+read, so a path that cannot hold the worlds is answered as the usage error it is.
+
+**To change it later.** The parameter is optional, so dropping or replacing it touches `RunDivergence`, the
+declared public API, the three snapshot tests and the `--snapshots` option; nothing else calls it.

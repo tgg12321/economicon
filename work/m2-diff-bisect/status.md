@@ -1,3 +1,3 @@
-**Now:** Two recorded runs can be compared to find the exact moment they first differ
+**Now:** Saving both worlds at the moment two runs first differ, so you can look at each side
 **Health:** on-track
-**Updated:** 2026-12-16T10:12:10Z
+**Updated:** 2026-12-16T10:45:00Z

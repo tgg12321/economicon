@@ -453,3 +453,81 @@ per run *and* leaves the two worlds positioned for the diff.
 - A divergence that heals before the next checkpoint is found because the comparison starts at each run's
   first tick rather than the bounding interval's start (see A5); a run whose *first* checkpoint already
   differs is T6's case list.
+
+## 2026-12-16 — T6: Bisect's edges, its refusals, its exit codes and the worlds at the split
+
+### What changed
+- `tests/Economicon.Persistence.Tests/RunDivergenceTests.cs`: four cases the comparison had no test for — a
+  divergence before the first checkpoint, one on a checkpoint tick, one visible only in the final hash after
+  the last checkpoint, and a replay the reader itself refuses because another engine version recorded it.
+  `RecordedRuns.SnapshotStartReplayOf`/`SnapshotStartBytesOf` gained `postedDifferentlyFrom` so a run that
+  starts from a snapshot can be made to differ, which is how the before-the-first-checkpoint case is built
+  (with `CheckpointInterval = 2` and six ticks, a seed-start trail has a checkpoint at tick 0).
+- `tests/Economicon.Cli.Tests/BurningDesyncModule.cs`: the desync demo plus a system that throws at a chosen
+  tick, so the engine-error exit code is reached through the real verb.
+- `src/Economicon.Persistence/RunDivergence.cs`: `Between` takes an optional
+  `Action<long, World, World>? atTheSplit`, called with the first differing tick and both worlds standing at
+  it. That is the only moment the two states exist together; a caller that wants more than the report takes
+  it there. Not called where the runs never part ways.
+- `src/Economicon.Cli/`: `econ bisect --snapshots <folder>` writes both worlds at that tick as
+  `snapshot-first-tick<N>.esnap` and `snapshot-second-tick<N>.esnap` (`RunFiles.SnapshotOf`), names both
+  paths in the text answer and in the report's new `snapshots` object (null where the runs agree). The folder
+  is created before either recording is read, so a path that cannot hold them is a usage error and not the
+  answer to two re-simulations. `Verbs.cs` lists the option; `ReplayRecordedElsewhereException` now shares the
+  catch with the other two refusals, which already printed the same message and code.
+- `src/Economicon.Cli/FileFormat.cs`: the file-format list moved out of `Verbs.cs` onto the record it
+  describes (`FileFormat.All`), because the `--snapshots` entry pushed `Verbs.cs` one line past the 400-line
+  guard. No behavior change; `HelpCommand` and `HelpReport` read the same list.
+- `tests/Economicon.Cli.Tests/HelpCommandTests.cs`: help's bisect entry is asserted against the verb's real
+  option list and all four exit codes, so the codes the tests exercise are the codes help documents.
+
+### Evidence
+- `scripts/check.ps1`: `GREEN in 31.4s` (build 7.9s, fast tests 20.9s, guard scan 2.6s).
+- `dotnet test tests/Economicon.Persistence.Tests --filter "FullyQualifiedName~RunDivergenceTests"`:
+  12 passed, 187 ms. `--filter "FullyQualifiedName~BisectCommandTests"`: 11 passed, 303 ms.
+  `--filter "FullyQualifiedName~HelpCommandTests"`: 47 passed, 83 ms.
+- The acceptance item by item: the three divergence edges are
+  `Between_TwoRunsThatPartWaysBeforeTheirFirstCheckpoint_NamesThatTickAndSearchesFromTheirStart`,
+  `..._OnACheckpointTick_NamesThatTickAndNotTheOneAfterIt` and
+  `..._AfterTheirLastCheckpoint_NamesThatTickFromTheFinalHash`; the two refusals are
+  `Bisect_OfRunsRecordedWithDifferentCheckpointIntervals_SaysSoAndExitsTwo` (T5) and
+  `Bisect_OfARunRecordedByAnotherEngineVersion_SaysBothVersionsAndExitsTwo`; the four exit codes are covered
+  by those two, `Bisect_OfTwoRecordingsOfTheSameRun_...` (0), `Bisect_OfTwoRunsThatPartWays_...` (1) and
+  `Bisect_OfRunsWhoseSystemThrowsWhileTheyAreReSimulated_NamesTheSystemAndExitsThree`, with
+  `Help_WithJson_GivesTheBisectVerbItsSnapshotOptionAndEveryCodeItCanLeave` holding help to the same four;
+  the snapshots at the split are
+  `Bisect_AskedForTheWorldsAtTheSplit_WritesTwoSnapshotsThatDiffFindsTheSameDifferenceIn`, which runs
+  `econ diff` over the two files bisect wrote and asserts the page is the same text bisect reported.
+- Looked at it through the binary (`econ.exe`, two 600-tick recordings of the quiet and table-plant desync
+  scenarios, `--threads 1`): `econ bisect` of the two, pointed at a folder of its own with `--snapshots`,
+  exits 1 and prints "The two runs first part ways at tick 537, inside the interval from 501 to 599 that 7
+  checkpoints every 100 ticks pointed at.", "Re-simulated 538 ticks of the first and 538 of the second.",
+  "Stores that differ there: engine:desync-ledger", "Wrote both worlds at that tick to
+  'snapshot-first-tick537.esnap' and 'snapshot-second-tick537.esnap'." (full paths). With `--json` the report
+  carries `"snapshots":{"first":"...","second":"..."}`. `econ diff` over those two files exits 1 with
+  `{"total":1,"from":0,"differences":[{"store":"engine:desync-ledger","row":2,"field":0,"first":1614,
+  "second":1615}],"next":null}` — byte for byte the `differences` object bisect itself printed.
+
+### Decisions and notes
+- Chose a delegate seam (`Action<long, World, World>?`) over returning the two worlds from `Between`: the
+  worlds are disposed with the playback, so handing them back would outlive them, and the code-quality rule
+  asks for a delegate rather than an interface for a single seam. The tick is passed rather than derived from
+  `world.Tick`, so the caller never has to know which side of the step the worlds stand on.
+- Chose `--snapshots <folder>` over two file arguments: one name holds for any tick, and the names the folder
+  gets are the ones `econ diff` and `econ inspect` already read.
+- A replay recorded by another engine version whose checkpoint trail happens to agree throughout is never
+  played back, so bisect reports no divergence and exits 0 rather than refusing. No up-front version check was
+  added: it would refuse pairs the comparison can answer from trails alone.
+
+### Notes for review
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt`: the declared signature of `RunDivergence.Between`
+  gained the optional `atTheSplit` parameter the acceptance's snapshot item needs.
+- `tests/Economicon.Cli.Tests/BisectJson.verified.txt`: the golden gained `"snapshots":null`, the intended
+  shape of a report written without `--snapshots`. Checked against the CLI output quoted above.
+
+### Follow-ups
+- `econ bisect "" <run>` throws an unhandled `ArgumentException` from `File.OpenRead("")` instead of the usage
+  error an empty path is; pre-existing, every verb that reads a path by this route shares it.
+- An I/O failure part way through writing a snapshot (a directory standing where the file goes, a full disk)
+  is answered by the engine-error catch, so the exit code is right but the message says "while re-simulating".
+  The folder check up front covers the path a command line gets wrong.
