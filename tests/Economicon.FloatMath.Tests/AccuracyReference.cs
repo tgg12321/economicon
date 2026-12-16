@@ -74,6 +74,92 @@ internal static partial class AccuracyReference
     /// </summary>
     public static Real Tan(double x) => Sin(x) / Cos(x);
 
+    public static Real Asin(double x)
+    {
+        GuardUnitRange(x, nameof(x), "arc sine");
+        if (x == 1.0 || x == -1.0)
+        {
+            return x > 0.0 ? HalfPi : -HalfPi;
+        }
+
+        var value = Real.FromDouble(x);
+        return Arctangent(value / Real.Sqrt(Real.One - (value * value)));
+    }
+
+    /// <summary>
+    /// The arc cosine by its half angle, not as a quarter turn less the arc sine: close to one the angle
+    /// is tiny and that subtraction would spend every leading bit it has.
+    /// </summary>
+    public static Real Acos(double x)
+    {
+        GuardUnitRange(x, nameof(x), "arc cosine");
+        if (x == 1.0 || x == -1.0)
+        {
+            return x > 0.0 ? Real.Zero : Pi;
+        }
+
+        var value = Real.FromDouble(x);
+        return Arctangent(Real.Sqrt((Real.One - value) / (Real.One + value))).ScaleByPowerOfTwo(1);
+    }
+
+    public static Real Atan2(double y, double x)
+    {
+        GuardFinite(y, nameof(y));
+        GuardFinite(x, nameof(x));
+        if (y == 0.0 && x == 0.0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(y), y, "The origin points in no direction.");
+        }
+
+        // On the axes the answer is a whole number of quarter turns, and a signed zero says which side of
+        // the half turn the vector came round.
+        if (x == 0.0)
+        {
+            return double.IsNegative(y) ? -HalfPi : HalfPi;
+        }
+
+        if (y == 0.0)
+        {
+            return x > 0.0 ? Real.Zero
+                : double.IsNegative(y) ? -Pi : Pi;
+        }
+
+        var angle = Arctangent(Real.FromDouble(y) / Real.FromDouble(x));
+        if (x > 0.0)
+        {
+            return angle;
+        }
+
+        return double.IsNegative(y) ? angle - Pi : angle + Pi;
+    }
+
+    public static Real Pow(double x, double y)
+    {
+        GuardFinite(x, nameof(x));
+        GuardFinite(y, nameof(y));
+        if (x == 0.0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(x), x, "A power needs a base away from zero.");
+        }
+
+        if (y == 0.0)
+        {
+            return Real.One;
+        }
+
+        var parityIsReadable = y > -SmallestWholeEvenExponent && y < SmallestWholeEvenExponent;
+        if (x < 0.0 && parityIsReadable && y != (long)y)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(y), y, $"A negative base ({x}) rises only to a whole exponent.");
+        }
+
+        var size = Exponential(
+            Real.FromDouble(y) * Logarithm(Real.FromDouble(x < 0.0 ? -x : x)));
+        var negated = x < 0.0 && parityIsReadable && (((long)y) & 1L) != 0L;
+        return negated ? -size : size;
+    }
+
     /// <summary>
     /// How many of <paramref name="expected"/>'s last bits <paramref name="value"/> is away from it, the
     /// measure every accuracy test states its tolerance in.
@@ -87,6 +173,22 @@ internal static partial class AccuracyReference
         }
 
         return (value - expected).Abs().ScaleByPowerOfTwo(-expected.Exponent).ToDouble();
+    }
+
+    /// <summary>
+    /// Every <c>double</c> of two to the 52 or more is a whole even number, so an exponent's parity is
+    /// only there to be read below this.
+    /// </summary>
+    private const double SmallestWholeEvenExponent = 9007199254740992.0;
+
+    private static void GuardUnitRange(double value, string name, string function)
+    {
+        GuardFinite(value, name);
+        if (value < -1.0 || value > 1.0)
+        {
+            throw new ArgumentOutOfRangeException(
+                name, value, $"An {function} takes an argument between minus one and one.");
+        }
     }
 
     private static void GuardFinite(double value, string name)
