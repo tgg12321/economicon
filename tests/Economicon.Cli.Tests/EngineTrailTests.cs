@@ -32,6 +32,8 @@ public class EngineTrailTests
 
     private const string FloatMathSection = "engine:float-math";
 
+    private const string KeptMathSection = "engine:kept-math";
+
     private const string IdKeysSection = "engine:id-keys";
 
     private const string EntityIdsSection = "engine:entity-ids";
@@ -84,6 +86,10 @@ public class EngineTrailTests
         "single-acos",
     ];
 
+    // The rows of the kept-math section: one a width, each folding every member of that width the ban list
+    // keeps, which a tier A assembly may still call (quality/BannedSymbols.Sim.txt, progress.md T8).
+    private static readonly string[] KeptMathWidths = ["kept-double", "kept-single"];
+
     // The IDs whose keys are a line of their own, the fixed list RandomFingerprintTests already folds with the
     // trail's own ID where that list names a mod's system: the names the engine gives parts, two names a
     // character apart, a pack and a name of one character, every character class the rule allows, and both
@@ -132,6 +138,7 @@ public class EngineTrailTests
         yield return Case(DMathSection, DMathFunctions);
         yield return Case(DrawsSection, DrawKinds);
         yield return Case(FloatMathSection, FloatMathFunctions);
+        yield return Case(KeptMathSection, KeptMathWidths);
     }
 
     /// <summary>
@@ -155,6 +162,7 @@ public class EngineTrailTests
         yield return DMathSection;
         yield return DrawsSection;
         yield return FloatMathSection;
+        yield return KeptMathSection;
         yield return IdKeysSection;
         yield return EntityIdsSection;
         yield return CoreLoadSection;
@@ -233,7 +241,7 @@ public class EngineTrailTests
             Is.EqualTo(new[]
             {
                 UnfusedSection, Fixed64Section, DMathSection, DrawsSection, FloatMathSection,
-                IdKeysSection, EntityIdsSection, CoreLoadSection,
+                KeptMathSection, IdKeysSection, EntityIdsSection, CoreLoadSection,
             }));
     }
 

@@ -14,9 +14,9 @@ public static class EngineTrail
     /// <summary>The trail's name, the word the verb is given and the pack its sections are named in.</summary>
     public const string Name = "engine";
 
-    // 250,000 inputs a row folds in about 3.5 s for the whole trail on the owner's PC, 17 times inside the
-    // 60 s a CI runner is given, and 128 sample lines a row leave the file at about 0.44 MB of the 1 MB bound
-    // with the core-load section in it (progress.md, m1-acceptance T6).
+    // 250,000 inputs a row folds in under 9 s for the whole trail on the owner's PC, inside the 60 s a CI
+    // runner is given, and 128 sample lines a row leave the file at about 0.65 MB of the 1 MB bound with the
+    // core-load section in it (progress.md, m1-acceptance T6 and T8).
     private const int InputsPerRow = 250_000;
 
     private const int SampleLines = 128;
@@ -41,6 +41,10 @@ public static class EngineTrail
         // their own lines: a tier A machine agrees here or it agrees about no world it generated
         // (work/m2-decimal-math/progress.md, T3).
         SectionOf("float-math", FloatMathRows.Functions(), inputsPerRow, sampleLines),
+
+        // Beside it, the members of double and float the ban list keeps: what tier A may still call itself,
+        // which has to hold on every machine as firmly as what the library answers (progress.md, T8).
+        SectionOf("kept-math", KeptMathRows.Operations(), inputsPerRow, sampleLines),
 
         // The two sections whose results are not one operation over the input set: a fixed list of IDs, and
         // one script the allocator is walked through. Each writes its own lines rather than a row's.
