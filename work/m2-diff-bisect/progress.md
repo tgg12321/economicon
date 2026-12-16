@@ -189,3 +189,92 @@ entity only one world holds whatever components it is made of. Recorded as assum
   goal diffs snapshots too large to hold twice, the comparison would have to stream store by store.
 - `DiffOptions` and `InspectOptions` now parse the same five options separately. Worth one parser if a third
   verb needs them.
+
+## 2026-12-16 — T3: Ship the desync demo module and its three scenario files
+
+A synthetic module, `engine:desync-demo`, and the three scenarios the diff and the bisect are demonstrated on.
+The module holds a four-row table store (`engine:desync-ledger`, one `long` column) and four entities with a
+`long` component (`engine:desync-stock`); one system raises every ledger row by its own step (row + 1) and
+every stock by one, each tick. One command type, `engine:desync-plant`, carries the demo's one value with its
+three settings: plant nothing, add one to ledger row 2, or add one to entity 2's stock. Nothing the tick does
+reads a planted value except to raise it by its own fixed step, so the difference stays in exactly the field it
+was planted in for the rest of the run.
+
+### Decision: where the demo's one setting with three values is carried (T3, 2026-12-16)
+
+**Options.**
+- *A scenario setting.* `ScenarioSettings` is a closed set of engine numbers
+  (`src/Economicon.Cli/ScenarioSettings.cs`), and `ModuleCatalog` makes each module from an argument-less
+  `Func<IModule>` (`src/Economicon.Cli/ModuleCatalog.cs:27,46-53`): there is no path from a file's settings to
+  a module at all. Cost: a demo-specific field in the engine's own settings block, plus a change to the
+  construction contract of every module in the catalog.
+- *A scenario command.* All three files carry one order at `afterTick: 536`, applied in tick 537 because the
+  turn delay is one tick, differing only in its four payload bytes (`00000000`, `01000000`, `02000000`). Cost:
+  nothing beyond the module. `turn-order` already carries its input this way. The value is not world state, so
+  the trails agree until the tick that applies it, and a replay replants the difference from the run's own
+  command log.
+- *A tunable.* `Tunables.Store` "is hashed in the world's trail like any store"
+  (`src/Economicon.Sim/Tunables.cs:15`), so setting it at start would make the trails differ from tick 0 and
+  the demo would show a difference that never starts at one tick — which is what the bisect has to find.
+
+**Sources.** The three files above, read in this session; no external source applies to a choice inside this
+repo's own scenario format.
+
+**Chosen.** The scenario command. It is the only one of the three that reaches a module today, the only one
+that leaves the trails equal until the planted tick, and the cheapest to reverse (the payload of three files).
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 44.1s** (build 22.5s, fast tests 19.3s, guard scan
+  2.3s).
+- `dotnet test tests/Economicon.Sim.Tests --filter "FullyQualifiedName~DesyncDemo"`: **Passed 5, Failed 0,
+  75 ms**. `Plant_InTheLedger_MovesThatOneRowAndNothingElse` and
+  `Plant_InAStock_MovesThatOneEntitysStockAndNothingElse` hold a planted run against an unplanted one of the
+  same length and assert exactly one field moved; `Plant_WithNothingToPlant_...` asserts the off setting
+  leaves the world where an unplanted run leaves it; the two refusal cases assert a value outside the three
+  the module has is rejected with `DesyncDemoModule.NoSuchPlant` and nothing moves.
+- Mutation check that those two tests earn their place: with both `+= PlantedAmount` writes in
+  `DesyncDemo.Plant` changed to `+= 0`, the run was **Failed 2, Passed 3**; restored, **Passed 5**.
+- `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~DesyncDemoScenario|FullyQualifiedName~CommittedScenario"`:
+  **Passed 20, Failed 0, 213 ms**. `AShippedDesyncScenario_NamesTheModuleOfTheBinarysOwnCatalog` builds each
+  file against `ModuleCatalog.OfTheEngine` and pins the checkpoint interval at 100 with 537 not a multiple of
+  it; `TheShippedDesyncScenarios_DifferOnlyInWhatTheyPlant` reads all three and asserts their text is equal
+  once the name and the plant payload are taken out, and that the three payloads are distinct;
+  `Run_OfAShippedDesyncScenario_ExitsZeroAndPasses` runs each; `Run_OfAPlantedDesyncScenario_HashesAsTheUnplantedRunUntilThePlantedTick`
+  runs copies checkpointed at every tick and asserts every tick before 537 hashes alike and every tick from
+  537 on differs; `Run_OfTheShippedDesyncScenarios_TrailsNoTickThePlantLandsIn` asserts the shipped trails do
+  not hold tick 537 at all.
+- Looked at it, not only the tests: `econ run scenarios/desync-<off|table|component>.json --snapshot` each
+  printed `600 of 600 ticks of 2 systems, seed 1. Pass.` and exited 0. `econ diff` over the kept snapshots
+  gave exactly one difference each and exited 1:
+  `0 store engine:desync-ledger row 2 field 0 first 1800 second 1801` for the table plant, and
+  `0 store engine:desync-stock entity 2#1 field 0 first 601 second 602` for the component plant — a row for
+  the table store and an entity for the component, which is the pair the diff verb has to name. Reading the
+  three `report.json` hash trails side by side, the off run and both planted runs share the hash at ticks 0,
+  100, 200, 300, 400 and 500 and differ at 599: the difference sits between two checkpoints, which is what
+  the bisect is for.
+
+### Decisions and notes
+
+- The plant writes the ledger row or the stock directly rather than storing a setting a later system reads: a
+  setting kept in a store would itself be hashed and would show up as a second difference, leaving the diff
+  with two fields instead of the one the goal asks for.
+- The module lives in `src/Economicon.Sim` (tier L, deterministic by construction) rather than in the CLI, so
+  the demo registers through the same public module API a mod would and the CLI only lists it in its catalog.
+- A scenario file's `name` is required and unique, so the three files differ in their name as well as in the
+  one payload. `TheShippedDesyncScenarios_DifferOnlyInWhatTheyPlant` takes the name out before comparing and
+  says why: a scenario's name is its identity, not one of its settings.
+- The claims each file carries are over ledger rows 0, 1 and 3 at tick 599 — the rows neither plant touches —
+  so all three files claim the same three numbers (600, 1200, 2400) and a plant that spread beyond its field
+  would fail them.
+- Tests of the planted tick run copies of the shipped files with `checkpointInterval` alone changed to 1,
+  because the shipped files deliberately do not trail tick 537.
+
+### Notes for review
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt` changed: declares `DesyncDemoModule`, `DesyncPlant` and the
+  byte format its source generator writes, which acceptance criterion 2 asks to be in the engine's module
+  catalog.
+
+### Follow-ups
+- The demo's two plants both add one. If a later goal wants a difference the diff shows as a removed or added
+  entity, the module would need a plant that spawns or removes one.

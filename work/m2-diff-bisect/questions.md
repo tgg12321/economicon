@@ -23,7 +23,7 @@ behaves like paging through a store and no new number appears in the output.
 
 **Cost to change.** One line, and the `--json` golden.
 
-## A3 (T3, 2026-12-16): The desync demo's setting rides in the scenario file's settings
+## A3 (T3, 2026-12-16): The desync demo is told what to plant by an order in the scenario file
 
 **Question.** Scenario files carry no per-module settings today (only a module id and version), so the demo's
 one setting with three values needs somewhere to live.
@@ -31,11 +31,17 @@ one setting with three values needs somewhere to live.
 **Options.** A new scenario setting beside the existing ones (checkpoint interval, page size and the rest), a
 scenario command queued for a tick, or a tunable set at start.
 
-**Chosen (to be recorded with its evidence in T3).** A scenario setting, because the three shipped files must
-differ only in that setting and a setting is the one field a file can differ in without also differing in its
-command log. T3 compares it against the command and tunable routes before the code is kept.
+**Chosen.** A scenario command. The settings route cannot reach a module at all: `ScenarioSettings` is a
+closed set of engine numbers and `ModuleCatalog` makes every module from an argument-less `Func<IModule>`
+(`src/Economicon.Cli/ModuleCatalog.cs:27,46-53`), so carrying the demo's value there would mean a
+demo-specific field in the engine's own settings block *and* a new construction contract for every module. A
+tunable is hashed in the world's trail like any store, so setting it at tick 0 would make the trails differ
+from the first checkpoint and the demo would no longer show a difference that starts at one tick. A command
+costs nothing beyond the module, is what `turn-order` already does, is not world state itself, and is
+replayed from the run's own command log. T2's earlier lean towards a setting was recorded before the catalog
+was read.
 
-**Cost to change.** Moderate: the setting record, its JSON and the three shipped files.
+**Cost to change.** Small: the payload and the one command line of each of the three files.
 
 ## A4 (T1, 2026-12-16): An added or removed entity is named once per store that differs over it
 

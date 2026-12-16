@@ -52,7 +52,7 @@
         "A test shows the change is actually in the state: the run hash trails of the off file and of each other file differ from tick 537 on, and not before."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
