@@ -53,6 +53,42 @@ public static class SavedWorldStateDiff
     {
         ArgumentNullException.ThrowIfNull(first);
         ArgumentNullException.ThrowIfNull(second);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxChunkBytes, SnapshotChunks.SmallestChunkBytes);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxChunkBytes, SnapshotChunks.LargestChunkBytes);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxUncompressedBytes);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxUncompressedBytes, Array.MaxLength);
+
+        return Between(
+            SavedWorld.ReadFrom(first, maxChunkBytes, maxUncompressedBytes),
+            SavedWorld.ReadFrom(second, maxChunkBytes, maxUncompressedBytes),
+            firstWorld,
+            secondWorld,
+            page);
+    }
+
+    /// <summary>
+    /// Lists how the state in <paramref name="first"/> differs from the state in <paramref name="second"/>,
+    /// where both snapshots have already been read. A caller that has to read a snapshot before it can build
+    /// the world its state goes into reads each file once this way.
+    /// </summary>
+    /// <param name="first">The first snapshot, read from bytes that may come from anyone.</param>
+    /// <param name="second">The second snapshot, read from bytes that may come from anyone.</param>
+    /// <param name="firstWorld">
+    /// A world built from the modules the first snapshot's world was built from, between two of its ticks:
+    /// the saved state is restored into it, so whatever it held is replaced.
+    /// </param>
+    /// <param name="secondWorld">The same for the second snapshot. It must be a second world, not the first.</param>
+    /// <param name="page">Where the listing of differences starts and how many it may hold.</param>
+    /// <exception cref="ArgumentNullException">A snapshot or a world is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="secondWorld"/> is <paramref name="firstWorld"/>.</exception>
+    /// <exception cref="ByteFormatException">
+    /// A world is not a world of its snapshot's stores, naming what differs.
+    /// </exception>
+    public static StateDifferences Between(
+        SavedWorld first, SavedWorld second, World firstWorld, World secondWorld, StatePage page)
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
         ArgumentNullException.ThrowIfNull(firstWorld);
         ArgumentNullException.ThrowIfNull(secondWorld);
         if (ReferenceEquals(firstWorld, secondWorld))
@@ -62,18 +98,11 @@ public static class SavedWorldStateDiff
                 nameof(secondWorld));
         }
 
-        ArgumentOutOfRangeException.ThrowIfLessThan(maxChunkBytes, SnapshotChunks.SmallestChunkBytes);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxChunkBytes, SnapshotChunks.LargestChunkBytes);
-        ArgumentOutOfRangeException.ThrowIfNegative(maxUncompressedBytes);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxUncompressedBytes, Array.MaxLength);
-
-        var firstSaved = SavedWorld.ReadFrom(first, maxChunkBytes, maxUncompressedBytes);
-        var secondSaved = SavedWorld.ReadFrom(second, maxChunkBytes, maxUncompressedBytes);
-        firstSaved.RestoreInto(firstWorld);
-        secondSaved.RestoreInto(secondWorld);
+        first.RestoreInto(firstWorld);
+        second.RestoreInto(secondWorld);
 
         var differences = StateDifferences.On(page);
-        Walk(firstSaved, secondSaved, firstWorld, secondWorld, differences);
+        Walk(first, second, firstWorld, secondWorld, differences);
         return differences;
     }
 

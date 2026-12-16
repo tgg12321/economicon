@@ -185,14 +185,14 @@ internal sealed class InspectQueryTests
     {
         using var into = new ModWorld();
         using var file = File.OpenRead(path);
-        var saved = SavedWorld.ReadFrom(file, 1 << 28, InspectCommand.MostUncompressedBytes);
+        var saved = SavedWorld.ReadFrom(file, 1 << 28, SnapshotBounds.MostUncompressedBytes);
         using var written = new MemoryStream();
         _ = StateQuery.ReasonItIsNotAQuery(query, out var asked);
         SavedWorldStateJson.Write(
             saved,
             into.World,
             asked,
-            StatePage.Of(InspectCommand.TheLimits, from, limit),
+            StatePage.Of(SnapshotBounds.TheLimits, from, limit),
             written);
         return Encoding.UTF8.GetString(written.ToArray()) + "\n";
     }

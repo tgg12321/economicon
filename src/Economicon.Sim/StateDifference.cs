@@ -91,6 +91,18 @@ public readonly record struct StateDifference
         StoredValue second) =>
         new(store, row: -1, entity, field, first, second, StateDifferenceSide.Both);
 
+    /// <summary>
+    /// How a difference with no two values to compare reads out: which state holds the thing, or that both
+    /// hold it in forms a comparison cannot line up. A report that writes differences in its own form says
+    /// it in these words, so every way a diff is read out agrees.
+    /// </summary>
+    public static string TextOf(StateDifferenceSide side) => side switch
+    {
+        StateDifferenceSide.TheFirst => "only in the first",
+        StateDifferenceSide.TheSecond => "only in the second",
+        _ => "held in another form",
+    };
+
     /// <summary>The difference as one line, the way a report of a diff reads it out.</summary>
     public override string ToString()
     {
@@ -109,10 +121,5 @@ public readonly record struct StateDifference
         return FormattableString.Invariant($"{Store}{at}{field}");
     }
 
-    private string OnlyWhat() => Side switch
-    {
-        StateDifferenceSide.TheFirst => "only in the first",
-        StateDifferenceSide.TheSecond => "only in the second",
-        _ => "held in another form",
-    };
+    private string OnlyWhat() => TextOf(Side);
 }

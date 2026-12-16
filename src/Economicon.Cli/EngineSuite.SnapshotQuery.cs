@@ -55,7 +55,7 @@ public sealed partial class EngineSuite
             CoreLoadThreads,
             AutosaveLoadSaving,
             AStoreQueryOf(AutosaveLoadModule.GridId),
-            InspectCommand.TheLimits.FirstPage);
+            SnapshotBounds.TheLimits.FirstPage);
 
         _snapshotQuery?.Dispose();
         _snapshotQuery = load;

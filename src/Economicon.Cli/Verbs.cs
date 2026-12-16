@@ -99,6 +99,28 @@ internal static class Verbs
             ],
             (options, host) => DiagCommand.Run(options, host.Output, host.Error, host.Time, host.Mods)),
         new(
+            "diff",
+            "Lists how the state in one snapshot file differs from the state in another: the store, the row "
+                + "or entity, the field and what each of the two holds there, or that a store is only one "
+                + "of theirs. The exit code says whether there were any differences at all.",
+            "<snapshot> <snapshot>",
+            [
+                VerbOption.Alone("--json", "Print the differences as JSON instead of as text."),
+                new("--limit", "count", "How many differences to print before the total."),
+                new("--from", "index", "Which difference the page starts at, which its next says."),
+                new("--max-bytes", "count", "The most bytes of state to read out of either snapshot."),
+                new("--entities", "count", "The most entity IDs either world the states are read into may hold."),
+            ],
+            [
+                VerbExit.Ok("the two states are the same: nothing differs"),
+                new(ExitCode.DifferencesFound, "the two states differ, and the differences were listed"),
+                VerbExit.UsageError(TheCommandLineWasWrong),
+                VerbExit.EngineError(
+                    "a snapshot could not be read, or holds a store this binary has no module for; the "
+                        + "message says which file and where reading stopped"),
+            ],
+            (options, host) => DiffCommand.Run(options, host)),
+        new(
             "hash-trail",
             "Writes the hash trail of one named trail: every value it hashes, each beside its hash, as the "
                 + "file two builds or two machines are compared by.",
@@ -330,6 +352,9 @@ internal static class Verbs
 
     /// <summary>The verb <c>econ inspect</c>, whose own usage line is the table's entry for it.</summary>
     public static CommandVerb Inspect => Named("inspect")!;
+
+    /// <summary>The verb <c>econ diff</c>, whose own usage line is the table's entry for it.</summary>
+    public static CommandVerb Diff => Named("diff")!;
 
     /// <summary>The verb <c>econ diag</c>, whose own usage line is the table's entry for it.</summary>
     public static CommandVerb Diag => Named("diag")!;

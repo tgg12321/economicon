@@ -723,6 +723,7 @@ static Economicon.Sim.StateDifference.OfARow(Economicon.Core.NamespacedId store,
 static Economicon.Sim.StateDifference.OfAStoreOnlyIn(Economicon.Core.NamespacedId store, Economicon.Sim.StateDifferenceSide side) -> Economicon.Sim.StateDifference
 static Economicon.Sim.StateDifference.OfAStoreWhoseFormDiffers(Economicon.Core.NamespacedId store) -> Economicon.Sim.StateDifference
 static Economicon.Sim.StateDifference.OfAnEntityOnlyIn(Economicon.Core.NamespacedId store, Economicon.Core.EntityId entity, Economicon.Sim.StateDifferenceSide side) -> Economicon.Sim.StateDifference
+static Economicon.Sim.StateDifference.TextOf(Economicon.Sim.StateDifferenceSide side) -> string!
 static Economicon.Sim.StateDifference.operator !=(Economicon.Sim.StateDifference left, Economicon.Sim.StateDifference right) -> bool
 static Economicon.Sim.StateDifference.operator ==(Economicon.Sim.StateDifference left, Economicon.Sim.StateDifference right) -> bool
 static Economicon.Sim.StateDifferences.On(Economicon.Core.StatePage page) -> Economicon.Sim.StateDifferences!
