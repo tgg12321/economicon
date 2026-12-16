@@ -8,13 +8,17 @@ namespace Economicon.Cli;
 /// <summary>
 /// Where two recorded runs first part ways, as JSON: the tick, the stores that differ at it, the checkpoint
 /// interval the trails were compared at and the stretch of ticks they pointed at, how far each run was
-/// re-simulated and how many re-simulations it took, and the page of differences at that tick in the shape
-/// <c>econ diff</c> prints.
+/// re-simulated and how many re-simulations it took, what the whole search took in milliseconds, and the
+/// page of differences at that tick in the shape <c>econ diff</c> prints.
 /// </summary>
 internal static class BisectReportJson
 {
     public static void Write(
-        RunDivergence divergence, int interval, (string First, string Second)? snapshots, Stream output)
+        RunDivergence divergence,
+        int interval,
+        (string First, string Second)? snapshots,
+        long milliseconds,
+        Stream output)
     {
         ArgumentNullException.ThrowIfNull(divergence);
         using var writer = new Utf8JsonWriter(output);
@@ -38,6 +42,11 @@ internal static class BisectReportJson
         writer.WriteNumber("firstTicks", divergence.FirstTicks);
         writer.WriteNumber("secondTicks", divergence.SecondTicks);
         writer.WriteNumber("reSimulations", divergence.ReSimulations);
+
+        // Beside the counts and not among them: the counts are the same on every machine and the goal bounds
+        // them, while this is wall time, which grows with the tick the runs part ways at and has no budget
+        // (goal.md, Performance).
+        writer.WriteNumber("milliseconds", milliseconds);
         WriteSnapshots(writer, snapshots);
         writer.WritePropertyName("differences");
         DiffReportJson.WriteTo(writer, divergence.Differences);

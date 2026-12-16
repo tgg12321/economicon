@@ -105,7 +105,9 @@ internal sealed class BisectCommandTests
 
     /// <summary>
     /// The report a desync bundle is read by: every field the goal asks of it, with the planted component's
-    /// entity named rather than a row, pinned so the shape stays what a tool reads.
+    /// entity named rather than a row, pinned so the shape stays what a tool reads. It runs on a clock that
+    /// stands still, so the time the report carries is nought on every machine and in every run and the
+    /// golden file stays a statement about the shape.
     /// </summary>
     [Test]
     public void Bisect_OfRunsThatPartWaysInAComponent_ReportsTheTickTheStoreTheEntityAndTheIntervalSearched()
@@ -113,7 +115,12 @@ internal sealed class BisectCommandTests
         var unplanted = TheRunOf("desync-off.json");
         var planted = TheRunOf("desync-component.json");
 
-        var code = TheBinary([unplanted, planted, "--json"], out var output, out var error);
+        var code = TheBinary(
+            [unplanted, planted, "--json"],
+            ModuleCatalog.OfTheEngine,
+            new FakeClock(Now, microsecondsPerReading: 0),
+            out var output,
+            out var error);
 
         Assert.Multiple(() =>
         {
@@ -128,6 +135,31 @@ internal sealed class BisectCommandTests
                 "one re-simulation of each run and no other");
         });
         Golden.Verify(output, "BisectJson");
+    }
+
+    /// <summary>
+    /// What the bisect took, beside the counts the goal bounds and with no budget of its own (goal.md,
+    /// Performance): a desync report is read long after the two runs were sent, so whoever reads it can tell
+    /// a search of a few hundred ticks from one that walked for an hour. The bug this catches is the field
+    /// going missing from the report, or carrying a negative span from two clock readings taken the wrong
+    /// way round.
+    /// </summary>
+    [Test]
+    public void Bisect_OfRunsThatPartWays_ReportsWhatTheSearchTook()
+    {
+        var unplanted = TheRunOf("desync-off.json");
+        var planted = TheRunOf("desync-component.json");
+
+        var code = TheBinary([unplanted, planted, "--json"], out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(DifferencesFound), error);
+            Assert.That(
+                TheReport(output).GetProperty("milliseconds").GetInt64(),
+                Is.GreaterThanOrEqualTo(0),
+                "what the trail comparison, both re-simulations and the diff together took");
+        });
     }
 
     /// <summary>
@@ -291,7 +323,11 @@ internal sealed class BisectCommandTests
         var planted = TheRunOf("desync-table.json");
 
         var code = TheBinary(
-            [unplanted, planted], new ModuleCatalog(() => new BurningDesyncModule(TheBurningTick)), out _, out var error);
+            [unplanted, planted],
+            new ModuleCatalog(() => new BurningDesyncModule(TheBurningTick)),
+            TimeProvider.System,
+            out _,
+            out var error);
 
         Assert.Multiple(() =>
         {
@@ -451,9 +487,10 @@ internal sealed class BisectCommandTests
     }
 
     private static int TheBinary(string[] args, out string output, out string error) =>
-        TheBinary(args, ModuleCatalog.OfTheEngine, out output, out error);
+        TheBinary(args, ModuleCatalog.OfTheEngine, TimeProvider.System, out output, out error);
 
-    private static int TheBinary(string[] args, ModuleCatalog catalog, out string output, out string error)
+    private static int TheBinary(
+        string[] args, ModuleCatalog catalog, TimeProvider clock, out string output, out string error)
     {
         using var written = new StringWriter();
         using var problems = new StringWriter();
@@ -461,7 +498,7 @@ internal sealed class BisectCommandTests
             ["bisect", .. args, "--threads", OneThread],
             written,
             problems,
-            TimeProvider.System,
+            clock,
             catalog);
         output = written.ToString();
         error = problems.ToString();

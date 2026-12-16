@@ -90,27 +90,18 @@ internal static class BisectCommand
 
     private static int Compare(Replay first, Replay second, BisectOptions asked, VerbHost host)
     {
-        using var jobs = new JobScheduler(asked.Threads ?? JobThreads.Default);
+        // The log outlives the search: it is what remembers the system a world was running, which the
+        // engine-error message names.
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
-
-        // Each world samples its own metrics: a sampler belongs to one world, and two runs are re-simulated.
-        using var firstMetrics = new MetricSampler(TheLatestTickAlone);
-        using var secondMetrics = new MetricSampler(TheLatestTickAlone);
         RunDivergence divergence;
-        (string First, string Second)? written = null;
+        (string First, string Second)? written;
+
+        // What the whole search took: the trail comparison, both re-simulations and the diff at the tick they
+        // part ways at. The host reads the clock, never the worlds: a simulation reads no clock (econ replay).
+        var started = host.Time.GetTimestamp();
         try
         {
-            divergence = RunDivergence.Between(
-                first,
-                second,
-                host.Catalog.New,
-                TheHost(host.Time, log, firstMetrics, jobs),
-                TheHost(host.Time, log, secondMetrics, jobs),
-                StatePage.Of(SnapshotBounds.TheLimits, asked.From, asked.Limit),
-                asked.Snapshots is { } folder
-                    ? (tick, firstWorld, secondWorld) =>
-                        written = TheWorldsWritten(folder, tick, firstWorld, secondWorld)
-                    : null);
+            divergence = Searched(first, second, asked, host, log, out written);
         }
         catch (RunsCannotBeComparedException refused)
         {
@@ -137,8 +128,46 @@ internal static class BisectCommand
             return ExitCode.EngineError;
         }
 
-        Answer(divergence, first.WorldInputs.CheckpointInterval, written, asked, host);
+        var milliseconds =
+            (long)host.Time.GetElapsedTime(started, host.Time.GetTimestamp()).TotalMilliseconds;
+        Answer(divergence, first.WorldInputs.CheckpointInterval, written, milliseconds, asked, host);
         return divergence.Tick is null ? ExitCode.Ok : ExitCode.DifferencesFound;
+    }
+
+    /// <summary>
+    /// Where the two runs part ways, found from their checkpoint trails and one re-simulation of each, with
+    /// <paramref name="written"/> left holding the two worlds at that tick where the command line asked for
+    /// them.
+    /// </summary>
+    private static RunDivergence Searched(
+        Replay first,
+        Replay second,
+        BisectOptions asked,
+        VerbHost host,
+        JsonLinesLog log,
+        out (string First, string Second)? written)
+    {
+        using var jobs = new JobScheduler(asked.Threads ?? JobThreads.Default);
+
+        // Each world samples its own metrics: a sampler belongs to one world, and two runs are re-simulated.
+        using var firstMetrics = new MetricSampler(TheLatestTickAlone);
+        using var secondMetrics = new MetricSampler(TheLatestTickAlone);
+
+        // A lambda cannot write to an out parameter, so the callback fills a local the search hands back.
+        (string First, string Second)? files = null;
+        var divergence = RunDivergence.Between(
+            first,
+            second,
+            host.Catalog.New,
+            TheHost(host.Time, log, firstMetrics, jobs),
+            TheHost(host.Time, log, secondMetrics, jobs),
+            StatePage.Of(SnapshotBounds.TheLimits, asked.From, asked.Limit),
+            asked.Snapshots is { } folder
+                ? (tick, firstWorld, secondWorld) =>
+                    files = TheWorldsWritten(folder, tick, firstWorld, secondWorld)
+                : null);
+        written = files;
+        return divergence;
     }
 
     // Everything a playback is given but the recording itself. No check interval of its own: a playback
@@ -172,11 +201,12 @@ internal static class BisectCommand
         RunDivergence divergence,
         int interval,
         (string First, string Second)? written,
+        long milliseconds,
         BisectOptions asked,
         VerbHost host)
     {
         using var report = new MemoryStream();
-        BisectReportJson.Write(divergence, interval, written, report);
+        BisectReportJson.Write(divergence, interval, written, milliseconds, report);
         if (asked.Json)
         {
             JsonAnswer.Write(

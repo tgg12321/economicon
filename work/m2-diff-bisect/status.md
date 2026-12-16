@@ -1,3 +1,3 @@
-**Now:** Fixed the wrong "no difference" answer for a run that was cut short; two checks left
+**Now:** A bisect now reports how long it took; one check left on the goal
 **Health:** on-track
-**Updated:** 2026-12-16T12:45:00Z
+**Updated:** 2026-12-16T13:02:00Z

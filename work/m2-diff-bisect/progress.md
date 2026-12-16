@@ -799,3 +799,42 @@ Evidence:
   (its reader thread got no turn at all) and `Snapshot_TakenAtTwoTicks_WritesTheTwoWorldsToTwoFiles` (3.8s of
   its 3s budget, 115 ms when run alone) - and green on the next run each time. Both are timing tests that hold
   only on a quiet PC; neither is touched by this task. Worth a look at finish, not a task here.
+
+## 2026-12-16 - T10: what a bisect took, in its report
+
+- `econ bisect --json` now carries `milliseconds` beside the counts: what the whole search took, measured by
+  the host around the trail comparison, both re-simulations and the diff at the tick the runs part ways at
+  (`BisectCommand.Compare`). The simulation reads no clock, as every other measured span in the CLI is
+  measured (`econ replay`'s `milliseconds`, `report.json`'s `bundle.milliseconds`). No budget hangs on it:
+  goal.md *Performance* bounds the counts, which are the same on every machine, and reports the wall time
+  beside them.
+- `Compare` grew past the 50-line limit with the two clock readings in it, so the search itself moved into
+  `Searched`, which owns the scheduler and the two metric samplers; the log stays in `Compare`, which needs
+  it to name the system an engine error came from. No behaviour changed with the move: the same 14 bisect
+  tests pass.
+- Chose milliseconds as a whole number over a fractional one: it is what every other span the CLI reports
+  uses, bisect's own spans are tens of milliseconds upwards, and a reader of a desync report wants the order
+  of magnitude, not microseconds. Cheap to widen later if a bisect ever lands under a millisecond.
+- **The golden file.** `tests/Economicon.Cli.Tests/BisectJson.verified.txt` gained `"milliseconds":0`. To keep
+  it a statement about the shape, the test that pins it now runs the verb on a clock that stands still:
+  `FakeClock` takes how far its timestamp moves per reading (1 microsecond as before, the default), and the
+  golden test passes 0, so no time passes however many times the host and the profiler read it. The first
+  attempt let the clock advance a microsecond a reading and the golden came out `"milliseconds":4` - stable,
+  but only as long as nothing changes how often the profiler reads the clock, which is not what a golden
+  should depend on. The same choice as `ReplayJson.verified.txt`, which carries `"milliseconds":0`.
+- Tests: `Bisect_OfRunsThatPartWays_ReportsWhatTheSearchTook` (the field is there and is not negative, on the
+  real clock) and `Bisect_OfRunsThatPartWaysInAComponent_ReportsTheTickTheStoreTheEntityAndTheIntervalSearched`
+  (the golden, on the standing clock). The first fails with "The given key was not present" before the change.
+- Gate: `GREEN in 37.0s` (build 8.4s, fast tests 21.9s, guard scan 2.9s).
+- Notes for review this task adds: `tests/Economicon.Cli.Tests/BisectJson.verified.txt` - re-recorded for the
+  new `milliseconds` field, which this task's goal item asks the report to carry.
+- Looked at it through the CLI, not only the tests: two 600-tick runs of `desync-off.json` and
+  `desync-component.json` recorded into a scratch folder, then
+  `econ bisect <off> <component> --json` exits 1 with
+  `{"pass":false,"tick":537,...,"reSimulations":2,"milliseconds":61,"snapshots":null,...}` and the same pair
+  without `--json` prints the same facts without a time, as `econ replay` does. The off run bisected against
+  itself exits 0 with `"reSimulations":0,"milliseconds":7` - the trail comparison alone, with no world played
+  again, which is what the field spanning the whole search should look like.
+- Follow-up (not a task): `econ bisect "" ""` dies with an unhandled `ArgumentException` from `File.OpenRead`
+  rather than the usage refusal every other bad path gets, because `Read` guards only IO and format failures.
+  Noticed while driving the verb by hand with an empty variable; no test or scenario reaches it.

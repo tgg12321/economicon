@@ -157,7 +157,7 @@
         "The field has no budget attached: goal.md *Performance* says bisect's wall time is reported beside the counts, not bounded by them."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
