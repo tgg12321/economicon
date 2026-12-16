@@ -11,9 +11,10 @@ namespace Economicon.Persistence;
 /// between two ticks. A host that draws while it loads reads <see cref="Progress"/> from any thread.
 /// </summary>
 /// <remarks>
-/// The loader starts no thread of its own and reads no clock: a load that nothing drives has read nothing.
-/// The world must be parked between two ticks for as long as either part runs, since the stores answer for
-/// their own bytes in both.
+/// The loader starts no thread of its own: a load that nothing drives has read nothing. It reads no clock
+/// either, beyond the profiler the world was built with, in which each stage of a load is a zone of its own
+/// (<see cref="SaveZones"/>) for a host that switched capturing on. The world must be parked between two
+/// ticks for as long as either part runs, since the stores answer for their own bytes in both.
 /// </remarks>
 public sealed class SaveLoad
 {
@@ -65,11 +66,14 @@ public sealed class SaveLoad
         var stated = _from.CanSeek ? _from.Length - _from.Position : 0;
         _progress.Starts(long.Min(stated, _limits.MaxSaveBytes), totalChunks: 0);
 
-        using var whole = WholeFile.Of(_from, _limits.MaxSaveBytes, "the save", _progress);
-        _progress.AlsoHolds(long.Max(0, whole.Length - stated), totalChunks: 0);
+        using var whole = ReadTheBytes(stated);
 
         var save = Save.ReadInto(whole.GetBuffer().AsSpan(0, (int)whole.Length), _limits, _into, _progress);
-        _into.CheckARestoreFrom(save.World, save.StoreVersions);
+        using (_into.Profiler.OpenZone(SaveZones.Remap))
+        {
+            _into.CheckARestoreFrom(save.World, save.StoreVersions);
+        }
+
         _read = save;
     }
 
@@ -89,8 +93,23 @@ public sealed class SaveLoad
                 "A load was asked to restore a world before its save was read: a host reads the save on its "
                 + "loading worker first, and restores between two ticks once that has returned.");
 
-        _into.RestoreWhatWasChecked();
+        using (_into.Profiler.OpenZone(SaveZones.Restore))
+        {
+            _into.RestoreWhatWasChecked();
+        }
+
         _read = null;
         return new LoadedSave(save.Metadata, save.Session);
+    }
+
+    // The save's bytes, in a zone of their own so the report of a load tells reading the file apart from
+    // what is done with what was read (SaveZones). The count of what really arrived is added here, where the
+    // read has ended and the buffer knows its length.
+    private MemoryStream ReadTheBytes(long stated)
+    {
+        using var zone = _into.Profiler.OpenZone(SaveZones.Read);
+        var whole = WholeFile.Of(_from, _limits.MaxSaveBytes, "the save", _progress);
+        _progress.AlsoHolds(long.Max(0, whole.Length - stated), totalChunks: 0);
+        return whole;
     }
 }

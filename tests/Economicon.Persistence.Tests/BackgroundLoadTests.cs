@@ -189,6 +189,51 @@ public class BackgroundLoadTests
         Assert.That(load.RestoreTheWorld, Throws.InvalidOperationException);
     }
 
+    // A host that draws a load's cost, and econ bench that holds it to the load budget (work/m2-saves/goal.md,
+    // *Performance*), need each stage of a load timed, and only the loader can see where one stage ends and
+    // the next begins. Each is a zone of the world's own profiler. The bug this catches is a stage whose zone
+    // was never opened: its time would disappear into a neighbour's and the report would name four stages.
+    [Test]
+    public void ReadTheSave_IntoAWorldWhoseProfilerCaptures_RecordsEveryStageOfTheLoadAsAZoneOfItsOwn()
+    {
+        using var host = new SnapshotHost();
+        var world = Saves.Advanced(host, Saves.FewTicks);
+        using var from = new LoadStream(ASaveOf(world));
+        using var into = new SnapshotHost();
+        var loaded = into.Build(new TradeModule());
+        loaded.Profiler.Capturing = true;
+        var load = new SaveLoad(from, loaded, Saves.Limits);
+
+        load.ReadTheSave();
+        load.RestoreTheWorld();
+
+        Assert.That(
+            ZoneNamesOf(loaded.Profiler),
+            Is.EquivalentTo(
+                new[]
+                {
+                    SaveZones.Read,
+                    SaveZones.Decompress,
+                    SaveZones.Check,
+                    SaveZones.Remap,
+                    SaveZones.Restore,
+                }),
+            "every stage of the load, and nothing else, was recorded");
+    }
+
     private static byte[] ASaveOf(World world) =>
         Saves.BytesOf(WorldSnapshot.Of(world), SavedStoreVersion.AllOf(world), Saves.SessionOfThreeSlots());
+
+    // The names the profiler holds, each once: the checking is done where each thing to check is read, so one
+    // stage is recorded more than once in a load and a reader of the report sums the records of a name.
+    private static IReadOnlyList<string> ZoneNamesOf(Profiler profiler)
+    {
+        var names = new SortedSet<string>(StringComparer.Ordinal);
+        for (var record = 0; record < profiler.RecordCount; record++)
+        {
+            names.Add(profiler.GetRecord(record).Name);
+        }
+
+        return [.. names];
+    }
 }

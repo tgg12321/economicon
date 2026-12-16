@@ -74,26 +74,52 @@ internal sealed class Save
         SaveProgressCounter? progress = null)
     {
         var reader = new ByteReader(bytes);
-        var metadata = SaveMetadata.ReadFrom(ref reader, limits);
-        RefuseASaveOfOtherModules(metadata, into);
-        return TheRestOf(metadata, ref reader, limits, progress);
+        var profiler = into.Profiler;
+        SaveMetadata metadata;
+        using (ZoneOf(profiler, SaveZones.Check))
+        {
+            metadata = SaveMetadata.ReadFrom(ref reader, limits);
+            RefuseASaveOfOtherModules(metadata, into);
+        }
+
+        return TheRestOf(metadata, ref reader, limits, progress, profiler);
     }
 
     private static Save TheRestOf(
         SaveMetadata metadata,
         ref ByteReader reader,
         SaveReadLimits limits,
-        SaveProgressCounter? progress = null)
+        SaveProgressCounter? progress = null,
+        Profiler? profiler = null)
     {
-        var chunks = ChunksIn(ref reader, limits, progress);
-        var world = SavedWorld.ReadFrom(
-            new MemoryStream(chunks.Snapshot, writable: false),
-            limits.MaxChunkBytes,
-            limits.MaxSnapshotBytes);
-        RefuseAHeadTheWorldDisagreesWith(metadata, world);
-        RefuseAHeadWhoseStoresAreNotTheWorldsOwn(metadata, world);
+        SaveChunks chunks;
+        using (ZoneOf(profiler, SaveZones.Check))
+        {
+            chunks = ChunksIn(ref reader, limits, progress);
+        }
+
+        SavedWorld world;
+        using (ZoneOf(profiler, SaveZones.Decompress))
+        {
+            world = SavedWorld.ReadFrom(
+                new MemoryStream(chunks.Snapshot, writable: false),
+                limits.MaxChunkBytes,
+                limits.MaxSnapshotBytes);
+        }
+
+        using (ZoneOf(profiler, SaveZones.Check))
+        {
+            RefuseAHeadTheWorldDisagreesWith(metadata, world);
+            RefuseAHeadWhoseStoresAreNotTheWorldsOwn(metadata, world);
+        }
+
         return new Save(metadata, world, chunks.Session);
     }
+
+    // A zone of the host's profiler where there is one, and one that records nothing where there is not: Zone
+    // is a ref struct, so a load cannot reach for a profiler it may not have with ?. and has to ask here.
+    private static Zone ZoneOf(Profiler? profiler, string name) =>
+        profiler is null ? default : profiler.OpenZone(name);
 
     // A save's bytes mean nothing without the modules that made them: a world missing one has not got the
     // stores that module registered, and a world holding one the save has not got would keep whatever it had

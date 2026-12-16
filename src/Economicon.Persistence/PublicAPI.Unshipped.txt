@@ -275,6 +275,7 @@ Economicon.Persistence.SaveSession.SaveSession(System.ReadOnlySpan<long> nextSeq
 Economicon.Persistence.SaveSession.SlotCount.get -> int
 Economicon.Persistence.SaveSession.Turn.get -> System.ReadOnlySpan<byte>
 Economicon.Persistence.SaveWriter
+Economicon.Persistence.SaveZones
 Economicon.Persistence.SavedModule
 Economicon.Persistence.SavedModule.Deconstruct(out Economicon.Core.NamespacedId Id, out Economicon.Sim.ModuleVersion Version) -> void
 Economicon.Persistence.SavedModule.Equals(Economicon.Persistence.SavedModule other) -> bool
@@ -349,6 +350,11 @@ const Economicon.Persistence.FailureBundleWriter.Format = 1 -> int
 const Economicon.Persistence.ReplayWriter.Format = 1 -> int
 const Economicon.Persistence.ReplayedRun.RejectionsKept = 64 -> int
 const Economicon.Persistence.SaveWriter.Format = 1 -> int
+const Economicon.Persistence.SaveZones.Check = "save:check" -> string!
+const Economicon.Persistence.SaveZones.Decompress = "save:decompress" -> string!
+const Economicon.Persistence.SaveZones.Read = "save:read" -> string!
+const Economicon.Persistence.SaveZones.Remap = "save:remap" -> string!
+const Economicon.Persistence.SaveZones.Restore = "save:restore" -> string!
 override Economicon.Persistence.BundledFailure.Equals(object? obj) -> bool
 override Economicon.Persistence.BundledFailure.GetHashCode() -> int
 override Economicon.Persistence.BundledFailure.ToString() -> string!
