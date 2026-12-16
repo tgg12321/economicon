@@ -55,7 +55,7 @@
         "T1",
         "T2"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1, 2, 3 and 4; goal.md *Approach* steps 2 and 4. The owner has answered where the library lives (goal.md *Owner decides*: a small new engine library of its own, the core library's rule unchanged), so the project is this task's to create; `Economicon.slnx`, the new project file and `PublicAPI.Unshipped.txt` are the owner files it may change, each with a one-line reason in progress.md. The three functions are one task because they share their machinery: the same scaling by a power of two, the same split of ln 2 into a high and a low part, and `Log10` is `Log` times a constant pair. Read `src/Economicon.Cli/EngineTrail.cs` and `NumberRows.cs` for how a trail section is added ('a later goal adds a section here and changes nothing in CI'), and `tests/Economicon.Core.Tests/Fixed64FingerprintTests.cs` for the fast-tier sample beside the slow full fold. A new test project needs adding to `Economicon.slnx` and to the gate's solution filter (`tests/Economicon.Quality.Tests/GateSolution.cs` checks it)."
     },

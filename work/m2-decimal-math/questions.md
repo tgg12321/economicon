@@ -162,3 +162,25 @@ decided on the measurement rather than parked.
 
 **To change it later:** `Real`'s arithmetic would be rewritten; the functions above it are written against its
 operators and would not change. All of it is test-only code, so no shipped behaviour depends on the choice.
+
+## A7 (T3, 2026-12-16): The number tables are the plain series, cut where they stop mattering
+
+**Question:** the spike planned fitted (minimax) coefficients for the exponential and the logarithm, the way
+system maths libraries carry them. Should the library fit its own, or use the exact series coefficients and
+take more terms?
+
+**Options:**
+- *Fit them here.* Reaches the best accuracy a given number of terms can, which is why every libm does it. It
+  needs a fitting procedure written and trusted inside this repo, because A2 rules out taking a published
+  table, and the accuracy it buys is accuracy the goal does not ask for.
+- *The exact series, truncated where the next term falls under the last place.* Every coefficient is a simple
+  fraction (1/(k+2)! for the exponential, 2/(2i+1) for the logarithm) rounded once, so a reader can check any
+  of them by hand. Costs 12 terms instead of about 9, and 9 odd terms instead of about 7.
+
+**Chosen:** the exact series. Measured over 100,000 arguments a function, the largest errors are 0.83, 0.64
+and 0.60 of a last place against the one last place the goal asks for, with nothing fitted and nothing taken
+from outside. The extra terms are three multiply-adds in the exponential and two in the logarithm; the speed
+check for these functions is T9's, and shortening the tables is the first thing to try if it misses.
+
+**To change it later:** replace one table per function and re-record the three fingerprints. The kernels read
+their coefficients through one helper and do not care where the numbers came from, so nothing else moves.

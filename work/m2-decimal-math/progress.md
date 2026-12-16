@@ -477,3 +477,136 @@ type being measured. Tightening it further later is free; the measurement above 
   unrelated to the reference's. Nothing checks those digits against a third source automatically; they were
   compared by hand against published expansions (e, ln 2, log10 2, pi, sqrt 2, sqrt 3, sin 1, cos 1) and the
   huge-argument values against the well-known glibc results for sin(1e22) and cos(1.5707963267948966).
+
+## 2026-12-16 - T3: the float math library and `Exp`, `Log`, `Log10`
+
+`src/Economicon.FloatMath` exists: a tier A engine library (`<EconomiconSimTier>A</EconomiconSimTier>`,
+references `Economicon.Core` only), with `FMath.Exp`, `FMath.Log` and `FMath.Log10` for `double` in
+`FMath.cs` and `FMath.Logarithms.cs`. The tests are five files in the `Economicon.FloatMath.Tests` project
+T2 created: `LibrarySourceTests`, `AccuracyTests`, `SpecialValueTests`, `AllocationTests`, `FingerprintTests`,
+plus `Arguments.cs`, the generator all three sweeps draw from. `econ hash-trail engine` grew a
+`engine:float-math` section (`src/Economicon.Cli/FloatMathRows.cs`).
+
+**How each function is computed.** `Exp`: `n = round(x/ln2)` by the add-the-half trick, `r = x - n*ln2` with
+ln2 split into a head exact in 33 bits and a tail, `e^r = 1 + r + r^2*P(r)` with `P` the next 12 terms of the
+Taylor series, then `ldexp` by building 2^n's bits directly. `Log`: the exponent comes off the bit pattern,
+the significand is folded into [sqrt(2)/2, sqrt(2)) so that `s = (f-1)/(f+1)` is small, and
+`ln f = 2s + 2s*S(s^2)` with `S` the next 9 odd terms; the result is assembled as a double-double,
+`k*ln2 + ln f`, so the cancellation at arguments near 1 costs nothing. `Log10` multiplies that double-double
+by 1/ln10 held as a double-double (`ExactProduct` and two correction terms).
+
+**Evidence**
+- `check.ps1`: `GREEN in 54.2s` (build 26.7 s, fast tests 24.5 s, guard scan 3.0 s) at the last commit; green
+  at every commit before it (85.3 s, 62.2 s, 38.1 s).
+- Accuracy against T2's reference, as `AccuracyTests` prints it (largest error in last places and the argument
+  it was found at). Fast-tier samples of 1,000 arguments, slow-tier sweeps of 100,000:
+
+  | Function | 1,000 arguments | 100,000 arguments |
+  |----------|-----------------|-------------------|
+  | `Exp`   | 0.7228 at 172.26168964441104 | **0.8257** at 425.2567561600388 |
+  | `Log`   | 0.5493 at 1.3265066389833422 | 0.6354 at 1.3835456508033384 |
+  | `Log10` | 0.5207 at 0.7766469186902775 | 0.6045 at 1.2711999135733179 |
+
+  All inside the 1 last place the acceptance criterion asks for, with the worst case 17% of it in hand.
+- Fingerprints (`FingerprintTests`), FNV-1a over the result bits, 1,000,000 arguments each:
+  `Exp 0xEE5D78CD87212ACB`, `Log 0x0D85F3CE11064E15`, `Log10 0x62942BA71C04D09B`; the fast-tier samples of
+  1,000 are `0x2C8815E435142A77`, `0x0DC59F93EFF54E1D`, `0xADC11F13270F3036`. `dotnet test -c Release
+  --filter "FingerprintTests|AllocationTests"` → 11/11 passed, which is the "equal in Debug and in Release"
+  half of the criterion.
+- Allocation: `Exp`, `Log`, `Log10` each 0 bytes over 100,000 calls after 1,000 warm-up calls
+  (`AllocationTests`, `[NonParallelizable]`, concurrent GC off).
+- Special values: 14 tests over IEEE 754-2019 §9.2 and C Annex F, every NaN asserted to be the one committed
+  pattern `0xFFF8000000000000`.
+- The source scan (`LibrarySourceTests`) allows only `BitConverter.DoubleToInt64Bits`,
+  `BitConverter.Int64BitsToDouble`, `double.IsNaN`, `double.IsPositiveInfinity`, `double.NaN`,
+  `double.NegativeInfinity`, `double.PositiveInfinity` and `series.Length`. Proved it bites: putting
+  `double.FusedMultiplyAdd` in `Exp` failed it with `Extra items: < "double.FusedMultiplyAdd" >`; reverted.
+- **Looked at it through the CLI**, not only the tests: `econ hash-trail engine --out <file> --json` reports
+  `{"section":"engine:float-math","lines":387,"fingerprint":"48d0a5b27b1e1120"}` between `engine:rng-draws`
+  and `engine:id-keys`, with the three fold lines `exp fold 250000 07aeb6d893e5cd61`,
+  `log fold 250000 01aa92d29bdee354`, `log10 fold 250000 3c83368079c16932`. Read the 384 sample lines back:
+  inside the 128 sampled inputs `exp` reaches 5 infinities, 6 zeros and 117 finite results up to 6.47e40, and
+  each logarithm reaches 64 NaNs (the negative arguments), 4 minus infinities (zero) and 60 finite results
+  from -22.18 to 21.49. Every value is 16 hex digits, so the trail still holds nothing a reader could mistake
+  for a double's text.
+
+**The bug the task found.** The first run of `AllocationTests` failed at 72 bytes a call for all three
+functions: the coefficient tables were `static ReadOnlySpan<double>` properties over collection expressions,
+and Roslyn only lays a span of constants out in the assembly for single-byte element types - for `double` it
+hands out a fresh array on every read. `src/Economicon.Core/DMath.Exp.cs:212` documents the identical trap
+(144 bytes a call, caught the same way). Both tables are now `private static readonly ImmutableArray<double>`
+fields, which is also what ECON0102 wants of a static array, with the reason written on
+`ExponentialSeries`.
+
+**Reasons for the review notes and the owner files this task changed**
+- `Economicon.slnx`, `.github/macos-gate.slnf`: the new library has to build in the solution and in the macOS
+  gate's filter, or it would be in no CI job.
+- `src/Economicon.FloatMath/Economicon.FloatMath.csproj`: the new project itself (acceptance 1).
+- `src/Economicon.FloatMath/PublicAPI.Shipped.txt`, `PublicAPI.Unshipped.txt`: the analyzer requires both
+  files, and the three functions are declared in the unshipped one (acceptance 1).
+- `tests/Economicon.FloatMath.Tests/Economicon.FloatMath.Tests.csproj`: references `Economicon.Testing` for
+  `Allocation.Measure` (acceptance 5) beside the library under test.
+- `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs`: the new assembly is added to the list of
+  headless engine assemblies that test holds apart from presentation; without it the test failed with
+  `Extra (1): < "Economicon.FloatMath" >`.
+- `tests/Economicon.FloatMath.Tests/ReferenceSourceTests.cs`: T2's scan of its own sources now also covers
+  `Arguments.cs`, which this task added to the same project, and three of its members were renamed with it.
+- `tests/Economicon.Cli.Tests/EngineTrailTests.cs`, `HashTrailJsonTests.cs`: the two lists of the engine
+  trail's sections, which the new section has to appear in - that is how CI compares it with no workflow
+  change.
+
+### Decision: fitted coefficients or the exact series, truncated (T3, 2026-12-16)
+**Options:**
+- *A minimax (Remez) fit*, which T1's spike assumed: the standard route (fdlibm's `__ieee754_exp` and `log`,
+  and every libm after them, carry fitted polynomials), and the only way to reach 0.5 ULP with few terms. It
+  needs either a fitting tool whose output we would have to trust and re-derive, or a Remez implementation of
+  our own - and A2 says the tables are worked out here, not taken from elsewhere, so a published table is not
+  an option.
+- *The exact rational coefficients of the Taylor/atanh series, truncated where the remainder falls below the
+  last place*: 12 further terms for `e^r` over |r| <= ln2/2, 9 odd terms for `ln((1+s)/(1-s))` over
+  |s| <= 0.1716. Each coefficient is 1/(k+2)! or 2/(2i+1) rounded once to a `double`, which anyone can check
+  by hand. Costs a few more multiplies than a fit of the same accuracy.
+**Sources:** measured both halves of the trade-off here rather than citing them.
+- Accuracy: the table above - 0.83, 0.64 and 0.60 last places over 100,000 arguments each, against the 1.0 the
+  goal asks for. A fit would buy roughly 0.3 of a last place that nothing in the goal needs.
+- Cost: the extra terms are 3 multiply-adds in `Exp` and 2 in `Log` over a fitted polynomial of the same
+  degree, against a budget of about 63 ns a call (goal.md, *Performance*) for functions whose dependent chain
+  is already 20-odd operations. T9 measures it; if it misses, dropping terms is the first lever.
+**Chosen:** the exact series. It meets the accuracy criterion with margin, it needs no machinery and no
+trust in a table from outside, and it is reversible by replacing one `ImmutableArray<double>` - the kernels
+are written against `Polynomial(series, at)` and do not care where the numbers came from.
+
+### Decision: how `Log10` is computed (T3, 2026-12-16)
+**Options:**
+- *T1's plan*: `k*log10(2) + log1p(f)/ln10`, with log10(2) split into a head and a tail, so `Log10` repeats
+  the logarithm's assembly with its own pair of constants.
+- *The natural logarithm's double-double, multiplied by 1/ln10 as a double-double.* `NaturalLogParts`
+  already returns (head, tail) with about 107 bits between them, which is what the cancellation near 1 needs;
+  one `ExactProduct` and two correction terms turn it into log10 and no second constant pair exists to get
+  wrong.
+**Sources:** the measurement above - 0.6045 last places at worst over 100,000 arguments, against `Log`'s
+0.6354 on the same set, so the extra multiply costs nothing measurable in accuracy. Dekker's exact product
+and its error term are the standard double-double multiply and are already used in `NaturalLogParts`.
+**Chosen:** the double-double route. `Log10Of2Hi/Lo` from T1's spike are therefore not in the library; T4's
+`Pow` needs the same (head, tail) logarithm, so this is the shape it will build on.
+
+- Chose deriving the trail's arguments from the trail's existing shaped inputs (`value * 2^-32` for the
+  logarithms, 21 binary places further down for the exponential, so the set runs -1024 to 1024 and crosses
+  both the overflow at 710 and the underflow at -746) over copying `Arguments.cs` into the CLI: the
+  fingerprint tests are what pin the exact input set, while the trail only has to prove the three functions
+  agree across machines, and the CLI keeping its own copy of a test generator would be two things to keep in
+  step.
+- Chose `FMath.cs` plus `FMath.Logarithms.cs` as one partial class over a file per function: the two files
+  are 140 and 178 lines and share `Polynomial`, `PowerOfTwo` and the NaN constant.
+
+**Follow-ups noticed (not tasks):**
+- `Exp`'s guards are deliberately loose (`x > 710.0`, `x < -746.0`, against the true boundaries
+  709.782712893384 and -745.1332191019411): the arguments between the two are handled by the kernel and
+  `ScaleByPowerOfTwo`'s two-step scaling, which reaches infinity and the subnormals correctly, so the guards
+  only save the kernel from a `doublings` far outside the range. Worth stating as exact constants when T4's
+  `Pow` has to decide overflow before it calls `Exp`.
+- The trail's float-math rows take three of the trail's four input words per input and ignore the rest, as the
+  other one-argument rows do. Nothing is wrong with it; it is just why the section is 387 lines rather than
+  more.
+- T9 owns the per-call speed number for these three functions (goal.md, *Performance*: the bench task follows
+  the first working function). Nothing here is measured against the 63 ns budget yet.
