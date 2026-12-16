@@ -21,6 +21,12 @@ internal sealed record BisectOptions
     /// <summary>Which difference the page starts at.</summary>
     public required int From { get; init; }
 
+    /// <summary>
+    /// The folder both worlds at the first differing tick are written into as snapshots, or null where none
+    /// was asked for.
+    /// </summary>
+    public string? Snapshots { get; init; }
+
     /// <summary>How many tick workers each of the two playbacks runs on, or null for the default.</summary>
     public int? Threads { get; init; }
 
@@ -57,6 +63,10 @@ internal sealed record BisectOptions
                     break;
                 case ["--from", var index, ..] when IsACountBetween(index, 0, int.MaxValue, out var from):
                     chosen = chosen with { From = from };
+                    rest = rest[2..];
+                    break;
+                case ["--snapshots", var folder, ..] when !IsAnOption(folder):
+                    chosen = chosen with { Snapshots = folder };
                     rest = rest[2..];
                     break;
                 case ["--threads", var count, ..] when Program.IsAThreadCount(count, out var threads):

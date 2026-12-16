@@ -190,6 +190,41 @@ public class HelpCommandTests
         });
     }
 
+    /// <summary>The options econ bisect takes, in the order help lists them.</summary>
+    private static readonly string[] TheBisectOptions =
+        ["--json", "--limit", "--from", "--snapshots", "--threads"];
+
+    /// <summary>
+    /// How a tool learns to find where two runs part ways: the option that leaves it the two worlds at that
+    /// tick to diff, and every code the verb can leave, each with what it means - the codes a script reads
+    /// the answer off are the ones this list documents (.claude/rules/visibility.md).
+    /// </summary>
+    [Test]
+    public void Help_WithJson_GivesTheBisectVerbItsSnapshotOptionAndEveryCodeItCanLeave()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        var bisect = TheVerbNamed(output, "bisect");
+        Assert.Multiple(() =>
+        {
+            Assert.That(bisect.GetProperty("usage").GetString(), Does.StartWith("econ bisect <run> <run>"));
+            Assert.That(
+                bisect.GetProperty("options").EnumerateArray()
+                    .Select(option => option.GetProperty("name").GetString()),
+                Is.EqualTo(TheBisectOptions));
+            Assert.That(
+                bisect.GetProperty("options").EnumerateArray()
+                    .First(option => option.GetProperty("name").GetString() is "--snapshots")
+                    .GetProperty("argument").GetString(),
+                Is.EqualTo("folder"));
+            Assert.That(
+                ExitCodesOf(bisect),
+                Is.EqualTo(new[] { Ok, ExitCode.DifferencesFound, UsageError, EngineError }));
+            Assert.That(MeaningOf(bisect, ExitCode.DifferencesFound), Does.Contain("part ways"));
+            Assert.That(MeaningOf(bisect, EngineError), Does.Contain("re-simulated"));
+        });
+    }
+
     /// <summary>
     /// The file formats this goal defines, each with the version its files carry, so a tool that reads a run
     /// knows which format it is about to read before it opens one.

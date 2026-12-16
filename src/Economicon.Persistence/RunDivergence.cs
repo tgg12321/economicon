@@ -79,6 +79,17 @@ public sealed class RunDivergence
     /// Compares the two recordings, re-simulating each of them once with <paramref name="modules"/> and its
     /// own host, and pages what differs at the first differing tick by <paramref name="page"/>.
     /// </summary>
+    /// <param name="first">The recording the report calls the first.</param>
+    /// <param name="second">The recording the report calls the second.</param>
+    /// <param name="modules">The modules both playbacks are built from, by id.</param>
+    /// <param name="firstHost">Everything but the recording the first playback runs with.</param>
+    /// <param name="secondHost">The same for the second playback: its own log, metrics and profiler.</param>
+    /// <param name="page">Which of the differences at the first differing tick the report holds.</param>
+    /// <param name="atTheSplit">
+    /// Called with the first differing tick and both worlds standing at it, where there is one: the only
+    /// moment the two states exist together, so a caller that wants more than the report (a snapshot of each
+    /// world, say) takes it here. Not called where the runs never part ways.
+    /// </param>
     /// <exception cref="RunsCannotBeComparedException">
     /// The two runs cannot be lined up tick for tick, or one of them does not play its own recording back.
     /// </exception>
@@ -88,7 +99,8 @@ public sealed class RunDivergence
         Func<NamespacedId, IModule?> modules,
         ReplayWorldHost firstHost,
         ReplayWorldHost secondHost,
-        StatePage page)
+        StatePage page,
+        Action<long, World, World>? atTheSplit = null)
     {
         ArgumentNullException.ThrowIfNull(first);
         ArgumentNullException.ThrowIfNull(second);
@@ -113,6 +125,11 @@ public sealed class RunDivergence
         foreach (var store in stores)
         {
             WorldStateDiff.Between(firstRun.World, secondRun.World, store, differences);
+        }
+
+        if (tick is { } split)
+        {
+            atTheSplit?.Invoke(split, firstRun.World, secondRun.World);
         }
 
         return new RunDivergence(

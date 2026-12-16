@@ -21,6 +21,10 @@ internal static class BisectCommand
     // A playback keeps the latest tick's zones and metric samples alone, as a scenario run does.
     private const int TheLatestTickAlone = 1;
 
+    // What one chunk of a written world holds before it is compressed, as a run's own snapshots use
+    // (ScenarioRun): well inside the largest chunk econ diff reads back.
+    private const int SnapshotChunkBytes = 256 * 1024;
+
     public static int Run(string[] options, VerbHost host)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -32,6 +36,13 @@ internal static class BisectCommand
             host.Error.WriteLine(
                 $"{whyNot}{(whyNot is null ? string.Empty : " ")}Usage: {Verbs.Bisect.Usage}. "
                 + $"Got: econ bisect {string.Join(' ', options)}");
+            return ExitCode.UsageError;
+        }
+
+        // The folder is made before either recording is read, so a path that cannot hold the two worlds is
+        // answered as the command line it is and not after two re-simulations.
+        if (asked.Snapshots is { } folder && !Made(folder, host))
+        {
             return ExitCode.UsageError;
         }
 
@@ -63,6 +74,20 @@ internal static class BisectCommand
         }
     }
 
+    private static bool Made(string folder, VerbHost host)
+    {
+        try
+        {
+            Directory.CreateDirectory(folder);
+            return true;
+        }
+        catch (Exception cannotMake) when (cannotMake is IOException or UnauthorizedAccessException)
+        {
+            host.Error.WriteLine($"Cannot write the snapshots into '{folder}': {cannotMake.Message}");
+            return false;
+        }
+    }
+
     private static int Compare(Replay first, Replay second, BisectOptions asked, VerbHost host)
     {
         using var jobs = new JobScheduler(asked.Threads ?? JobThreads.Default);
@@ -72,6 +97,7 @@ internal static class BisectCommand
         using var firstMetrics = new MetricSampler(TheLatestTickAlone);
         using var secondMetrics = new MetricSampler(TheLatestTickAlone);
         RunDivergence divergence;
+        (string First, string Second)? written = null;
         try
         {
             divergence = RunDivergence.Between(
@@ -80,12 +106,11 @@ internal static class BisectCommand
                 host.Catalog.New,
                 TheHost(host.Time, log, firstMetrics, jobs),
                 TheHost(host.Time, log, secondMetrics, jobs),
-                StatePage.Of(SnapshotBounds.TheLimits, asked.From, asked.Limit));
-        }
-        catch (ReplayRecordedElsewhereException refused)
-        {
-            host.Error.WriteLine($"Cannot compare the two runs: {refused.Message}");
-            return ExitCode.UsageError;
+                StatePage.Of(SnapshotBounds.TheLimits, asked.From, asked.Limit),
+                asked.Snapshots is { } folder
+                    ? (tick, firstWorld, secondWorld) =>
+                        written = TheWorldsWritten(folder, tick, firstWorld, secondWorld)
+                    : null);
         }
         catch (RunsCannotBeComparedException refused)
         {
@@ -94,8 +119,11 @@ internal static class BisectCommand
             host.Error.WriteLine(refused.Message);
             return ExitCode.UsageError;
         }
-        catch (Exception problem) when (problem is WorldLoadException or ByteFormatException)
+        catch (Exception problem)
+            when (problem is ReplayRecordedElsewhereException or WorldLoadException or ByteFormatException)
         {
+            // A recording this build cannot play back at all, or a world of it that will not load: the two
+            // files are not a pair to compare, which is the command line's fault and not the engine's.
             host.Error.WriteLine($"Cannot compare the two runs: {problem.Message}");
             return ExitCode.UsageError;
         }
@@ -109,7 +137,7 @@ internal static class BisectCommand
             return ExitCode.EngineError;
         }
 
-        Answer(divergence, first.WorldInputs.CheckpointInterval, asked, host);
+        Answer(divergence, first.WorldInputs.CheckpointInterval, written, asked, host);
         return divergence.Tick is null ? ExitCode.Ok : ExitCode.DifferencesFound;
     }
 
@@ -126,10 +154,29 @@ internal static class BisectCommand
             Jobs = jobs,
         };
 
-    private static void Answer(RunDivergence divergence, int interval, BisectOptions asked, VerbHost host)
+    // Both worlds as they stood at the tick they parted ways at, which is the only moment they exist
+    // together: written as snapshots, they are read back by econ diff and by econ inspect like any other.
+    private static (string First, string Second) TheWorldsWritten(
+        string folder, long tick, World first, World second) =>
+        (WrittenInto(folder, "first", tick, first), WrittenInto(folder, "second", tick, second));
+
+    private static string WrittenInto(string folder, string which, long tick, World world)
+    {
+        var file = Path.Combine(folder, RunFiles.SnapshotOf(which, tick));
+        using var to = File.Create(file);
+        WorldSnapshot.Of(world).WriteTo(to, SnapshotChunkBytes);
+        return file;
+    }
+
+    private static void Answer(
+        RunDivergence divergence,
+        int interval,
+        (string First, string Second)? written,
+        BisectOptions asked,
+        VerbHost host)
     {
         using var report = new MemoryStream();
-        BisectReportJson.Write(divergence, interval, report);
+        BisectReportJson.Write(divergence, interval, written, report);
         if (asked.Json)
         {
             JsonAnswer.Write(
@@ -137,12 +184,13 @@ internal static class BisectCommand
             return;
         }
 
-        Say(divergence, interval, host.Output);
+        Say(divergence, interval, written, host.Output);
     }
 
     // The same facts the JSON report holds, for a person to read. Two runs that part ways is a result, not
     // an error: it goes to the output, where the tick a tool asked for is.
-    private static void Say(RunDivergence divergence, int interval, TextWriter output)
+    private static void Say(
+        RunDivergence divergence, int interval, (string First, string Second)? written, TextWriter output)
     {
         var compared = FormattableString.Invariant(
             $"{divergence.CheckpointsCompared} checkpoints every {interval} ticks");
@@ -160,6 +208,11 @@ internal static class BisectCommand
             $"The two runs first part ways at tick {tick}, inside {searched} that {compared} pointed at."));
         output.WriteLine($"Re-simulated {walked}.");
         output.WriteLine($"Stores that differ there: {string.Join(", ", divergence.Stores)}");
+        if (written is { } files)
+        {
+            output.WriteLine($"Wrote both worlds at that tick to '{files.First}' and '{files.Second}'.");
+        }
+
         AnswerText.Write(TheDifferences(divergence), output);
     }
 

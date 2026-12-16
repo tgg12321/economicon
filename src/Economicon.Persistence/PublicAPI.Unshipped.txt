@@ -340,6 +340,6 @@ Economicon.Persistence.RunDivergence.IntervalTo.get -> long?
 Economicon.Persistence.RunDivergence.SecondTicks.get -> long
 Economicon.Persistence.RunDivergence.Stores.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
 Economicon.Persistence.RunDivergence.Tick.get -> long?
-static Economicon.Persistence.RunDivergence.Between(Economicon.Persistence.Replay! first, Economicon.Persistence.Replay! second, System.Func<Economicon.Core.NamespacedId, Economicon.Sim.IModule?>! modules, Economicon.Persistence.ReplayWorldHost! firstHost, Economicon.Persistence.ReplayWorldHost! secondHost, Economicon.Core.StatePage page) -> Economicon.Persistence.RunDivergence!
+static Economicon.Persistence.RunDivergence.Between(Economicon.Persistence.Replay! first, Economicon.Persistence.Replay! second, System.Func<Economicon.Core.NamespacedId, Economicon.Sim.IModule?>! modules, Economicon.Persistence.ReplayWorldHost! firstHost, Economicon.Persistence.ReplayWorldHost! secondHost, Economicon.Core.StatePage page, System.Action<long, Economicon.Sim.World!, Economicon.Sim.World!>? atTheSplit = null) -> Economicon.Persistence.RunDivergence!
 Economicon.Persistence.RunsCannotBeComparedException
 Economicon.Persistence.RunsCannotBeComparedException.RunsCannotBeComparedException(string! message) -> void

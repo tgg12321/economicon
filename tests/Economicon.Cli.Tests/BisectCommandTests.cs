@@ -195,6 +195,87 @@ internal sealed class BisectCommandTests
         });
     }
 
+    /// <summary>
+    /// The worlds at the split are the evidence a report cannot carry: written as snapshots, they are read
+    /// back by <c>econ diff</c>, which finds exactly the difference bisect named (work/m2-diff-bisect/goal.md,
+    /// Snapshots at the split).
+    /// </summary>
+    [Test]
+    public void Bisect_AskedForTheWorldsAtTheSplit_WritesTwoSnapshotsThatDiffFindsTheSameDifferenceIn()
+    {
+        var unplanted = TheRunOf("desync-off.json");
+        var planted = TheRunOf("desync-table.json");
+        var into = Path.Combine(_runs.Path, "split");
+
+        var code = TheBinary([unplanted, planted, "--snapshots", into, "--json"], out var output, out var error);
+
+        var written = TheReport(output).GetProperty("snapshots");
+        var diffed = TheDiffOf(
+            written.GetProperty("first").GetString()!,
+            written.GetProperty("second").GetString()!,
+            out var difference,
+            out var diffProblem);
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(DifferencesFound), error);
+            Assert.That(diffed, Is.EqualTo(DifferencesFound), diffProblem);
+            Assert.That(
+                TheReport(difference).GetRawText(),
+                Is.EqualTo(TheReport(output).GetProperty("differences").GetRawText()));
+        });
+    }
+
+    [Test]
+    public void Bisect_AskedForTheWorldsOfRunsThatDoNotPartWays_WritesNoSnapshotAndSaysSo()
+    {
+        var first = TheRunOf("desync-off.json");
+        var second = TheRunOf("desync-off.json");
+        var into = Path.Combine(_runs.Path, "split");
+
+        var code = TheBinary([first, second, "--snapshots", into, "--json"], out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(Ok), error);
+            Assert.That(TheReport(output).GetProperty("snapshots").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(Directory.GetFiles(into), Is.Empty);
+        });
+    }
+
+    /// <summary>
+    /// The folder is made before either run is read, so a path that cannot hold the two worlds is refused as
+    /// the command line it is and not after minutes of re-simulation.
+    /// </summary>
+    [Test]
+    public void Bisect_AskedToWriteTheWorldsWhereAFileStands_SaysSoWithThePathAndExitsTwo()
+    {
+        var folder = Path.Combine(_runs.Path, "split");
+        Directory.CreateDirectory(folder);
+        var into = Path.Combine(folder, "world.snapshot");
+        File.WriteAllText(into, string.Empty);
+
+        var code = TheBinary(
+            [_runs.Path, _runs.Path, "--snapshots", into], out _, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(UsageError));
+            Assert.That(error, Does.Contain("Cannot write the snapshots"));
+            Assert.That(error, Does.Contain(into));
+        });
+    }
+
+    private static int TheDiffOf(string first, string second, out string output, out string error)
+    {
+        using var written = new StringWriter();
+        using var problems = new StringWriter();
+        var code = Program.Run(
+            ["diff", first, second, "--json"], written, problems, TimeProvider.System, ModuleCatalog.OfTheEngine);
+        output = written.ToString();
+        error = problems.ToString();
+        return code;
+    }
+
     private static string TheReplayOfAnotherEngineVersion(string folder)
     {
         var file = Path.Combine(folder, "replay.erpl");

@@ -55,6 +55,10 @@ internal static class Verbs
                 VerbOption.Alone("--json", "Print the report as JSON instead of as text."),
                 new("--limit", "count", "How many of the differences at that tick to print."),
                 new("--from", "index", "Which difference the page starts at, which its next says."),
+                new(
+                    "--snapshots",
+                    "folder",
+                    "Write both worlds as they stood at that tick there, to diff with econ diff."),
                 new("--threads", "count", "How many tick workers each playback runs on."),
             ],
             [
