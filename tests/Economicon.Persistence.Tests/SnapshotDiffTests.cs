@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 using Economicon.Sim;
@@ -20,6 +20,9 @@ public class SnapshotDiffTests
 
     private const int MaxChunkBytes = 4096;
     private const int MaxUncompressedBytes = 1 << 20;
+
+    /// <summary>What a test writes over one field, apart from anything the trade module writes.</summary>
+    private const long ChangedTo = 99;
 
     private static readonly StateLimits Limits = StateLimits.Of(defaultPageSize: 20, largestPageSize: 100);
 
@@ -58,6 +61,22 @@ public class SnapshotDiffTests
         Assert.That(differences[0].ToString(), Is.EqualTo("b:stock: only in the second"));
     }
 
+    [Test]
+    public void Between_ASnapshotWhoseTableStoreHoldsAnotherNumber_ListsThatRowAndColumn()
+    {
+        using var savingFirst = new SnapshotHost();
+        using var savingSecond = new SnapshotHost();
+        var first = WrittenSnapshot.BytesOf(Posted(savingFirst, amount: 0), ChunkBytes);
+        var second = WrittenSnapshot.BytesOf(Posted(savingSecond, ChangedTo), ChunkBytes);
+        using var firstHost = new SnapshotHost();
+        using var secondHost = new SnapshotHost();
+
+        var differences = Diff(first, second, firstHost.Build(LedgerByCommand()), secondHost.Build(LedgerByCommand()));
+
+        Assert.That(differences.Total, Is.EqualTo(1));
+        Assert.That(differences[0].ToString(), Is.EqualTo("a:ledger row 0 field 0: 0 and 99"));
+    }
+
     private static StateDifferences Diff(byte[] first, byte[] second, World firstWorld, World secondWorld) =>
         SavedWorldStateDiff.Between(
             new MemoryStream(first),
@@ -68,14 +87,30 @@ public class SnapshotDiffTests
             secondWorld,
             Limits.FirstPage);
 
-    private static World Advanced(SnapshotHost host, params IReadOnlyList<IModule> modules)
+    private static World Advanced(SnapshotHost host, params IReadOnlyList<IModule> modules) =>
+        Advanced(host.Build(modules));
+
+    private static World Advanced(World world)
     {
-        var world = host.Build(modules);
         for (var tick = 0; tick < FewTicks; tick++)
         {
             world.Advance();
         }
 
         return world;
+    }
+
+    /// <summary>
+    /// The trade module with its system off the ledger, so the only number in the ledger is what a command
+    /// posted: how two worlds of the same modules and the same ticks differ in exactly one field.
+    /// </summary>
+    private static TradeModule LedgerByCommand() => new(leavesTheLedgerToCommands: true);
+
+    private static World Posted(SnapshotHost host, long amount)
+    {
+        var world = host.Build(LedgerByCommand());
+        world.Submit(
+            TradeModule.PostId, playerSlot: 0, targetTick: 0, sequence: 0, new Posting(0, amount), Posting.Write);
+        return Advanced(world);
     }
 }

@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 Economicon.Sim.ActionDeclaration<TInput>
 Economicon.Sim.ActionDeclaration<TInput>.Action.get -> Economicon.Sim.IAction<TInput>!
 Economicon.Sim.ActionDeclaration<TInput>.ActionDeclaration(Economicon.Core.NamespacedId id, Economicon.Sim.IAction<TInput>! action) -> void
@@ -591,6 +591,7 @@ Economicon.Sim.WorldPartBuilder
 Economicon.Sim.WorldPartBuilder.AddStep(Economicon.Sim.SystemDeclaration! step) -> void
 Economicon.Sim.WorldPartBuilder.Systems.get -> System.ReadOnlySpan<Economicon.Sim.RegisteredSystem>
 Economicon.Sim.WorldState
+Economicon.Sim.WorldStateDiff
 Economicon.Sim.WorldStateHashes
 Economicon.Sim.WorldStateJson
 Economicon.Sim.WorldSystemTimes
@@ -737,6 +738,7 @@ static Economicon.Sim.TurnOrderModule.TrailId.get -> Economicon.Core.NamespacedI
 static Economicon.Sim.WatchedChange.operator !=(Economicon.Sim.WatchedChange left, Economicon.Sim.WatchedChange right) -> bool
 static Economicon.Sim.WatchedChange.operator ==(Economicon.Sim.WatchedChange left, Economicon.Sim.WatchedChange right) -> bool
 static Economicon.Sim.WorldState.WhatAnswers(Economicon.Sim.World! world, Economicon.Core.StateQuery query, int pageSize, out string? whyNot) -> Economicon.Sim.IStateStore?
+static Economicon.Sim.WorldStateDiff.Between(Economicon.Sim.World! first, Economicon.Sim.World! second, Economicon.Core.NamespacedId id, Economicon.Sim.StateDifferences! into) -> void
 static Economicon.Sim.WorldStateHashes.Of(Economicon.Sim.World! world) -> Economicon.Core.ScenarioStateHashes!
 static Economicon.Sim.WorldStateHashes.Over(System.Collections.Generic.IReadOnlyList<Economicon.Sim.World!>! worlds) -> Economicon.Core.ScenarioStateHashes!
 static Economicon.Sim.WorldStateJson.Write(Economicon.Sim.World! world, Economicon.Core.StateQuery query, Economicon.Core.StatePage page, System.IO.Stream! output) -> void

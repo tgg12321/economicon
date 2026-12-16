@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 using Economicon.Sim;
@@ -73,13 +73,18 @@ public static class SavedWorldStateDiff
         secondSaved.RestoreInto(secondWorld);
 
         var differences = StateDifferences.On(page);
-        Walk(firstSaved, secondSaved, differences);
+        Walk(firstSaved, secondSaved, firstWorld, secondWorld, differences);
         return differences;
     }
 
     // Both store lists are in ordinal ID order, so one walk over the two of them pairs the stores they share
     // and names the ones only one snapshot has, without sorting or a lookup table.
-    private static void Walk(ISavedWorldState first, ISavedWorldState second, StateDifferences into)
+    private static void Walk(
+        ISavedWorldState first,
+        ISavedWorldState second,
+        World firstWorld,
+        World secondWorld,
+        StateDifferences into)
     {
         int at = 0, other = 0;
         while (at < first.StoreCount || other < second.StoreCount)
@@ -95,7 +100,7 @@ public static class SavedWorldStateDiff
             }
             else
             {
-                Compare(first, at++, second, other++, into);
+                Compare(first, at++, second, other++, firstWorld, secondWorld, into);
             }
         }
     }
@@ -112,14 +117,29 @@ public static class SavedWorldStateDiff
         return other == second.StoreCount ? -1 : first.StoreIdAt(at).CompareTo(second.StoreIdAt(other));
     }
 
+    // The bytes say whether the two stores differ at all; the restored worlds say in which field, since the
+    // snapshot carries no column or field types. A store the field walk cannot name is listed as one whose
+    // form differs, so a difference is never dropped.
     private static void Compare(
-        ISavedWorldState first, int at, ISavedWorldState second, int other, StateDifferences into)
+        ISavedWorldState first,
+        int at,
+        ISavedWorldState second,
+        int other,
+        World firstWorld,
+        World secondWorld,
+        StateDifferences into)
     {
         if (first.StoreBytesAt(at).SequenceEqual(second.StoreBytesAt(other)))
         {
             return;
         }
 
-        into.Add(StateDifference.OfAStoreWhoseFormDiffers(first.StoreIdAt(at)));
+        var id = first.StoreIdAt(at);
+        var named = into.Total;
+        WorldStateDiff.Between(firstWorld, secondWorld, id, into);
+        if (into.Total == named)
+        {
+            into.Add(StateDifference.OfAStoreWhoseFormDiffers(id));
+        }
     }
 }
