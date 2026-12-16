@@ -771,3 +771,100 @@ why both exist. `World.Restore.cs` was split into itself and `World.Restore.Refu
 rise and cannot say "decompressing". T10 measures each stage; if the decompression turns out to be the long
 pole at 36 MB, reporting it separately is worth doing then. `LoadCostTests` runs in Debug like every test;
 the numbers that decide a budget come from `econ bench` in Release (T10).
+
+## 2026-12-16 — T8: the session's own state in a save, and the commands it already holds for later ticks
+
+**What changed.** A session now hands its own state to a save and takes it back from one.
+`PlaySession.StateToSave()` builds a `SaveSession` out of the per-slot next sequence numbers, the turn bytes
+the session is carrying, and — through `OrderingPeer.AddKeptCommandsTo` — every command the ordering peer is
+holding for a tick that has not come. `PlaySession.RestoreFrom(SaveSession)` puts all three back.
+`SaveSession` (Persistence) grew from two fields to the pile as well: a command record per entry (namespaced
+type ID, slot, target tick, sequence, payload block) in the session chunk, with `SessionByteLimit` raised from
+64 KiB to 1 MiB to fit a full pile. Both live in `src/Economicon.Session/PlaySession.Saves.cs`, a new partial
+beside `PlaySession.Messages.cs`.
+
+`OrderingPeer` was reshaped around the two directions: `Keep` (a peer's command) and `TakeBack` (a save's) both
+go through one `Pile(...)`, and the two refusal checks take the tick and the room to judge against as
+parameters instead of reading them off the peer, so a save can be judged whole before the pile it would replace
+is touched. `StartAgainAt`/`TakeBack(in Command)` are gone; one atomic `TakeBack(SaveSession, long)` replaced
+them.
+
+**Why the pile has to be in the save.** Through the session path the world's command queue never holds a
+command for a later tick: `SubmitTheTurn` submits every command of a turn with `targetTick` equal to that
+turn's tick, so a command sent at tick 300 for tick 302 lives only in the ordering peer's pile until tick 302
+comes. A snapshot of the world therefore holds none of it. Without the pile in the save, a save taken at tick
+300 and loaded would silently drop two ticks' worth of orders the players had already given — and only on the
+host, so the peers would diverge from it.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` → `GREEN in 53.6s` (build 29.3s, tests (fast) 21.0s,
+guard scan 3.3s). The five tests of `PlaySessionSaveTests`:
+`RestoreFrom_TheStateOfASessionThatWasPlayingTheWorld_GivesBackEveryPieceOutsideTheStores` (acceptance 2 and 4),
+`TryAdvance_AfterALoadTakenWithACommandSentForALaterTick_AppliesItAtThatTick` (acceptance 3: a command the
+session held for tick 301 when the save was taken applies at tick 301 after the load, compared by every store's
+bytes and the state hash),
+`StateToSave_OfASessionThatGatheredTheTurnOfTheTickItHasNotRun_RefusesToSave`,
+`RestoreFrom_ASaveTakenOfASessionOfOtherSlots_Refuses` and
+`RestoreFrom_ASaveWhoseCommandTargetsATickThisSessionCannotGather_RefusesAndTakesNoneOfIt` (the save is
+untrusted input, and a refused one leaves the session exactly as it was). In Persistence,
+`SaveTests`' round trip now asserts the pile as well, and `WorldRestoreTests`' list test was collapsed onto
+`WorldLook.EveryPieceOutsideTheStores`, which `Economicon.Session.Tests` links and extends with
+`Plays.EveryPieceOfTheSession` — acceptance 4's "extend rather than copy".
+
+**The list test was proven to be pulling its weight.** With `TakeBack`'s loop body replaced by
+`_ = saved.GetCommand(at)` (sabotage, reverted at once), the list test reported `Missing: < "kept: play:post
+slot 0 tick 3 sequence 2 payload …", "kept: play:post slot 1 tick 3 sequence 2 payload …" >` and the tick-301
+test reported differing `play:ledger` bytes and state hashes (`1117981841333447959` against
+`18138212112241137294`).
+
+**Looked at, not only tested.** No verb loads a save and none takes one (goal.md, *Known gaps* and *Out of
+scope*), so what the CLI can show of this task is the session path it reshaped and the format listing:
+`econ run scenarios/turn-order.json --peers 3 --json` →
+`{"scenario":"engine:turn-order","pass":true,"peers":3,"turnDelay":2,"seed":1,"ticksRun":6,"checkpointsCompared":6,"checkpointsAgreed":true,"mismatches":[],...}`
+— three peers piling, gathering and applying turns through the rewritten `Pile`/`TakeBack` split, agreeing at
+every checkpoint; and `econ help --json` →
+`{"name":"save.esav","formatVersion":1,"documented":"docs/formats/save-file.md"}`, the format version unchanged
+because nothing is shipped yet (T1 raised it to 1 and the session chunk is part of that first version).
+
+**Reasons for the notes for review.** `src/Economicon.Session/PublicAPI.Unshipped.txt` — acceptance 1 asks for
+the session to hand its state to a save and take it back through public calls, so `StateToSave` and
+`RestoreFrom` are declared. `src/Economicon.Persistence/PublicAPI.Unshipped.txt` — `SaveSession`'s five new
+members (`CommandCount`, `Add`, `GetCommand`, and the two it already needed) are how the session fills and
+reads the pile across the assembly boundary. `tests/Economicon.Persistence.Tests/Save.Bytes.verified.txt` —
+re-recorded because this task adds the command records to the session chunk; the received bytes were read
+against the documented layout field by field before the golden was accepted. The older notes
+(`src/Economicon.Sim/PublicAPI.Unshipped.txt`, the renamed progress test) are T7's and reasoned there.
+
+**Routine choices.** `Economicon.Session.Tests` links `../Economicon.Persistence.Tests/WorldLook.cs` the way it
+already links `CountedBytes.cs`, chosen over a copy of the list so acceptance 4's "extend rather than copy"
+holds by construction: the session's list test fails if the snapshot tests' list grows a piece the session does
+not carry.
+
+**Follow-ups (not tasks).** A command a client submitted that has not reached the ordering peer yet — still in
+a transport inbox — is in no save; a host's own loop never has one in flight, since it submits and gathers on
+the same thread, but a networked host could. Documented in `SaveSession`'s remarks.
+`SaveReadLimits.MaxTurnBytes` (64 KiB) is below `PlaySessionBuilder.DefaultMessageByteLimit` (163,853), so a
+save of a session whose turn filled a message would be refused on read; unreachable today because every point a
+host can save at has an empty turn (see A14).
+
+### Decision: where the commands a session holds for later ticks live in a save (T8, 2026-12-16)
+**Options:**
+- *The save's session chunk carries the pile.* Each command written as its namespaced type ID, slot, target
+  tick, sequence and payload — the same five fields the turn message carries, so the reader's refusals are the
+  ones `Keep` already applies. Costs the session chunk's byte limit (64 KiB → 1 MiB, still under a thousandth
+  of a 36 MB save) and one record per command in flight, at most `turnDelay + 1` ticks' worth.
+- *Flush the pile into the world's command queue when the save is taken.* No format change: the queue is
+  already saved (`m2-snapshots`). But the flush changes what the host simulates — commands would enter the
+  world at the tick the save was taken rather than at the tick the players aimed them at — and only the host
+  flushes, so the host and every other peer would run different turns from that tick on. In lockstep that is a
+  desync, which is the one thing the session layer exists to prevent (design §8).
+- *Drop the pile and let the clients resend.* No resend path exists: `Keep` refuses a command whose target
+  tick is at or before the last gathered turn, so a resent command for a tick that has since passed is refused
+  rather than re-piled, and the orders are lost either way.
+
+**Sources:** the engine's own code, read this session — `OrderingPeer.GatherAndSendTheTurnFor` and
+`PlaySession.SubmitTheTurn` (every command of a turn is submitted with `targetTick` equal to the turn's tick,
+so the world queue never holds a later-tick command on the session path), `World.Restore`'s documented
+all-or-nothing contract, and design §8 on turn delay.
+
+**Chosen:** the session chunk carries the pile. It is the only option that keeps the host simulating what
+every peer simulates, and it costs a format the goal already names a session chunk for.

@@ -196,3 +196,69 @@ report, the control API) now reads them off the world instead of being told.
 **To change it later:** the three members are declared public API, so dropping them would be a public API
 change; the check itself is internal to `Save.ReadInto` and could take its list from elsewhere without
 touching the format or any test's expectations.
+
+## A13 (T8, 2026-12-16): The session's list test extends the snapshot tests' list rather than copying it
+**Question:** Acceptance 4 asks for one test that lists every piece of state living outside the stores and
+shows each survives a save and a load, "by extending `m2-snapshots`' list test rather than copying it". The
+pieces now live in two assemblies: the world's (tick, ID allocator, random root, queued commands, store marks)
+in `Economicon.Persistence`, the session's (sequence numbers, turn, pile) in `Economicon.Session`, which sits
+above it. One test cannot be written in the lower assembly, because it cannot see a session.
+
+**Options:**
+- *Link the list helper up.* `WorldLook.EveryPieceOutsideTheStores` stays where it is and
+  `Economicon.Session.Tests` links the file (as it already links `CountedBytes.cs`), adding
+  `Plays.EveryPieceOfTheSession` beside it. One list of world pieces, shared; a new piece added to it makes
+  both the snapshot test and the session test fail until both carry it.
+- *Copy the list into the session tests.* What the acceptance rules out: the two copies drift, and the drift is
+  silent.
+- *Move everything up into the session tests.* The snapshot tests would lose their own list, and a world
+  restored without a session (the `m2-snapshots` path, which is a supported use) would no longer have one.
+
+**Chosen:** link it up. `WorldRestoreTests`' list test was collapsed onto the shared helper, so the helper is
+the single list, and the session's test asserts it plus the session's own three pieces.
+
+**To change it later:** the helper is a linked test file, not shipped API; moving it into a shared test project
+would be a project-file change and nothing more.
+
+## A14 (T8, 2026-12-16): A session that has gathered the turn of a tick it has not run refuses to save
+**Question:** The ordering peer's `LastGatheredTurnTick` is not in the save. Should it be written, or derived
+on load?
+
+**Options:**
+- *Derive it as the tick before the restored world's.* Every tick the world ran had its turn gathered, and the
+  tick it is about to run cannot have been gathered — so long as a save is only ever taken between ticks, with
+  no turn in flight. `StateToSave` enforces exactly that: it refuses a session whose last gathered turn is at
+  or past the world's tick, with a message saying to run the tick and save after it. Nothing in the engine's
+  own loop ever hits the refusal (`TryAdvance` gathers and runs in one call), and a host that saves between
+  ticks never does either.
+- *Write it in the session chunk.* Allows a save mid-turn, but the save would be useless: the turn message is
+  already with the peers and no save holds it, and the transport is not saved either, so a session restored
+  mid-turn would wait forever for a turn nobody will send again. It would turn a clean refusal into a hang.
+
+**Chosen:** derive it, and refuse a mid-turn save. The refusal is a public, tested boundary
+(`StateToSave_OfASessionThatGatheredTheTurnOfTheTickItHasNotRun_RefusesToSave`) rather than a save that loads
+into a deadlock.
+
+**To change it later:** adding the field to the session chunk is a format change (the format is unshipped, so
+the golden and the doc are all that move), and the refusal in `PlaySession.Saves.cs` would be deleted. Nothing
+outside those two files reads the derived value.
+
+## A15 (T8, 2026-12-16): The saved turn is always empty today, and the format still carries it
+**Question:** `SaveSession` carries the turn bytes the session holds, which goal.md names among the state a
+save must keep. At every point a host can take a save the session's turn buffer is empty (`TryAdvance` reads a
+turn, applies it and clears it inside one call), so the field is always zero bytes in practice. Keep it?
+
+**Options:**
+- *Keep it.* goal.md names the turn, the field costs four bytes in a save, and the round trip is tested with a
+  non-empty turn through `SaveSession`'s own constructor in the Persistence tests, so the writer and the
+  reader are proven on bytes the engine does not yet produce.
+- *Leave it out until something fills it.* Smaller, but it would be a format change later, and the goal asks
+  for the turn by name.
+
+**Chosen:** keep it. Noted with it: `SaveReadLimits.MaxTurnBytes` (64 KiB) is below
+`PlaySessionBuilder.DefaultMessageByteLimit` (163,853 bytes), so a turn larger than 64 KiB would be written and
+then refused on read. Unreachable while the turn is always empty; a follow-up in progress.md, not a task, since
+no input the goal reaches gets there.
+
+**To change it later:** the limit is one constant in `SaveReadLimits`, raising it is a read-limit change with a
+fuzz test behind it; dropping the field is a format change.

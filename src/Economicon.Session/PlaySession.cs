@@ -82,7 +82,7 @@ public sealed partial class PlaySession
         _received = new byte[transport.MessageByteLimit];
         _turn = new byte[transport.MessageByteLimit];
         _ordering = transport.LocalPeer == setup.OrderingPeer
-            ? new OrderingPeer(transport, setup, _typeKeys)
+            ? new OrderingPeer(transport, setup, _typeKeys, _types)
             : null;
         _commandLog = setup.CommandLog;
     }
