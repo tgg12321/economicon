@@ -1,6 +1,6 @@
 # Deterministic decimal math: `double` and `float` sine, cosine, tangent, arcsine, arccosine, atan2, exp, log, log10 and pow for tier A code, built from basic IEEE operations so every OS and CPU gives the same bits
 
-- **Status:** draft
+- **Status:** approved
 - **Size:** feature
 - **Created:** 2026-12-14, drafted by Claude after the owner's answer that day to `m2-tier-a-stores`' scope question:
   the math functions for decimal numbers are a goal of their own. The function list comes from the TradeGame
