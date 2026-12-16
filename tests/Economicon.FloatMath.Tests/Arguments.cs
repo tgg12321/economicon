@@ -489,7 +489,8 @@ internal static class Arguments
     private static double PowerOfTwo(int exponent) =>
         BitConverter.Int64BitsToDouble((long)(exponent + 1023) << 52);
 
-    private static ulong Mixed(ulong counter)
+    /// <summary>The 64 bits argument number <paramref name="counter"/> is shaped from.</summary>
+    internal static ulong Mixed(ulong counter)
     {
         // Mixing modulo 2^64: here the wrap is the arithmetic, not a quantity that could overflow.
         unchecked
