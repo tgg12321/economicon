@@ -159,6 +159,37 @@ public class HelpCommandTests
         });
     }
 
+    /// <summary>The options econ diff takes, in the order help lists them.</summary>
+    private static readonly string[] TheDiffOptions =
+        ["--json", "--limit", "--from", "--max-bytes", "--entities"];
+
+    /// <summary>
+    /// How a tool learns to compare two snapshots: the options that bound the listing, and the exit code
+    /// that says the two states differ, which is what a script reads the answer off
+    /// (.claude/rules/visibility.md).
+    /// </summary>
+    [Test]
+    public void Help_WithJson_GivesTheDiffVerbItsPagingOptionsAndTheCodeDifferencesLeave()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        var diff = TheVerbNamed(output, "diff");
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                diff.GetProperty("usage").GetString(),
+                Does.StartWith("econ diff <snapshot> <snapshot>"));
+            Assert.That(
+                diff.GetProperty("options").EnumerateArray()
+                    .Select(option => option.GetProperty("name").GetString()),
+                Is.EqualTo(TheDiffOptions));
+            Assert.That(
+                ExitCodesOf(diff),
+                Is.EqualTo(new[] { Ok, ExitCode.DifferencesFound, UsageError, EngineError }));
+            Assert.That(MeaningOf(diff, ExitCode.DifferencesFound), Does.Contain("differ"));
+        });
+    }
+
     /// <summary>
     /// The file formats this goal defines, each with the version its files carry, so a tool that reads a run
     /// knows which format it is about to read before it opens one.

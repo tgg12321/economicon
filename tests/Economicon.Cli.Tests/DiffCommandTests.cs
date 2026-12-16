@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Economicon.Testing;
 using NUnit.Framework;
 using TestMod;
 
@@ -67,6 +68,25 @@ internal sealed class DiffCommandTests
             Assert.That(output, Does.Contain("field 0"));
             Assert.That(output, Does.Contain("first 0 second 7"));
         });
+    }
+
+    /// <summary>
+    /// What <c>--json</c> writes, field for field: the total, where the page starts, each difference with
+    /// the store, the place in it, the field and what each of the two states holds there, and whether a
+    /// next page follows. A tool reads this, so its shape is pinned.
+    /// </summary>
+    [Test]
+    public void Diff_OfTwoStatesThatPartedAtOneField_WithJson_WritesThatDifferenceFieldForField()
+    {
+        using var folder = SnapshotFolder.Create();
+        var (first, second) = TwoSnapshots(folder, TheOtherLaneOrdered);
+
+        var code = TheBinary([first, second, "--json"], out var output, out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(code, Is.EqualTo(DifferencesFound));
+        Assert.That(output, Does.EndWith("}\n").And.Not.Contain("\r"), output);
+        Golden.Verify(output, "DiffJson");
     }
 
     [TestCase(false, "only in the second")]
