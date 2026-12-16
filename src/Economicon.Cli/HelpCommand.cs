@@ -58,7 +58,7 @@ internal static class HelpCommand
 
         output.WriteLine();
         output.WriteLine("File formats:");
-        foreach (var format in Verbs.Formats)
+        foreach (var format in FileFormat.All)
         {
             output.WriteLine(FormattableString.Invariant(
                 $"  {format.Name} (format {format.FormatVersion}), described in {format.Documented}"));

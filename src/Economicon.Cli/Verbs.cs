@@ -1,6 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
-
-using Economicon.Persistence;
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace Economicon.Cli;
 
@@ -335,18 +333,6 @@ internal static class Verbs
                     "a system or an invariant threw while one of the worlds ticked; that world's report says where"),
             ],
             (options, host) => SweepCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
-    ];
-
-    /// <summary>The file formats this binary reads and writes, in ordinal order of their names.</summary>
-    public static IReadOnlyList<FileFormat> Formats { get; } =
-    [
-        new("commands.ecmd", CommandLogWriter.Format, "docs/formats/command-log-file.md"),
-        new("control.json", ConnectionFile.Format, "docs/formats/connection-file.md"),
-        new("failure.ebun", FailureBundleWriter.Format, "docs/formats/failure-bundle-file.md"),
-        new("replay.erpl", ReplayWriter.Format, "docs/formats/replay-file.md"),
-        new("report.json", RunReport.Format, "docs/formats/report-file.md"),
-        new("scenario file", ScenarioFile.Format, "docs/formats/scenario-file.md"),
-        new("sweep report.json", SweepReport.Format, "docs/formats/sweep-report-file.md"),
     ];
 
     /// <summary>Every verb's name, as the unknown-verb message and the human help list say them.</summary>

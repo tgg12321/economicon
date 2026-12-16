@@ -20,6 +20,6 @@ internal sealed record HelpReport(
         EngineInfo.Name,
         EngineInfo.ContractVersion,
         Cli.Verbs.All,
-        Cli.Verbs.Formats,
+        FileFormat.All,
         StateQueryForms.OfThisBinary());
 }
