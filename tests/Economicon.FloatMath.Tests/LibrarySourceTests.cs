@@ -10,7 +10,9 @@ namespace Economicon.FloatMath.Tests;
 /// multiplication, division and comparison, exact conversions and bit reinterpretation, and nothing else: no
 /// fused multiply-add, no hardware function, no vector instruction, no native call. The compiler bans
 /// <c>Math</c> and <c>MathF</c> in a simulation assembly, but not <c>double.FusedMultiplyAdd</c>, an
-/// intrinsic or a platform call, so this reads the sources and names every operation they perform.
+/// intrinsic or a platform call, so this reads the sources and names every operation they perform. The one
+/// hardware function on the list is the square root, which IEEE 754 requires to be correctly rounded, so
+/// every machine returns the same bits for it.
 /// </summary>
 public partial class LibrarySourceTests
 {
@@ -19,6 +21,7 @@ public partial class LibrarySourceTests
         "FMath.Logarithms.cs",
         "FMath.Power.cs",
         "FMath.Trigonometry.cs",
+        "FMath.InverseTrigonometry.cs",
     ];
 
     /// <summary>
@@ -36,6 +39,7 @@ public partial class LibrarySourceTests
         "double.NaN",
         "double.NegativeInfinity",
         "double.PositiveInfinity",
+        "double.Sqrt",
         "series.Length",
     ];
 

@@ -74,8 +74,8 @@ public static partial class FMath
         var (sineHigh, sineLow) = SineParts(high, low);
         var (cosineHigh, cosineLow) = CosineParts(high, low);
         var tangent = (quadrant & 1) == 0
-            ? Quotient(sineHigh, sineLow, cosineHigh, cosineLow)
-            : -Quotient(cosineHigh, cosineLow, sineHigh, sineLow);
+            ? WideQuotient(sineHigh, sineLow, cosineHigh, cosineLow).High
+            : -WideQuotient(cosineHigh, cosineLow, sineHigh, sineLow).High;
 
         return x < 0.0 ? -tangent : tangent;
     }
@@ -235,19 +235,6 @@ public static partial class FMath
             + ((square * square * Polynomial(CosineSeries, 0, square)) - (high * low));
 
         return ExactSum(leading, tail);
-    }
-
-    /// <summary>
-    /// The quotient of two pairs of doubles, rounded once: the quotient of the leading parts, corrected by
-    /// what multiplying it back by the divisor leaves over.
-    /// </summary>
-    private static double Quotient(double overHigh, double overLow, double underHigh, double underLow)
-    {
-        var quotient = overHigh / underHigh;
-        var (product, lost) = ExactProduct(quotient, underHigh);
-        var rest = (((overHigh - product) - lost) + overLow) - (quotient * underLow);
-
-        return quotient + (rest / underHigh);
     }
 
     /// <summary>

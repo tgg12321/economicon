@@ -132,6 +132,57 @@ internal static class Arguments
     ];
 
     /// <summary>
+    /// Arguments of the arc sine and arc cosine worth naming: the signed zeros, the ends of the domain and
+    /// the doubles just inside them, the halves, the sine of an eighth and of a third of a turn, the
+    /// argument one last place below a half, the smallest argument above zero, and a tenth.
+    /// </summary>
+    private static readonly double[] UnitRangeEdges =
+    [
+        0.0,
+        -0.0,
+        1.0,
+        -1.0,
+        0.9999999999999999,
+        -0.9999999999999999,
+        0.9999999999999998,
+        0.5,
+        -0.5,
+        0.49999999999999994,
+        0.7071067811865476,
+        0.8660254037844386,
+        5e-324,
+        -5e-324,
+        1e-300,
+        0.1,
+    ];
+
+    /// <summary>
+    /// Directions worth naming: the four axes, where the sign of a zero is all that says which way round the
+    /// half turn the vector came; the four diagonals; the two ends of the range against each other, whose
+    /// ratio overflows one way and underflows the other; the largest finite leg against itself; and a leg
+    /// one last place off a diagonal, where the answer sits either side of an eighth of a turn.
+    /// </summary>
+    private static readonly (double Y, double X)[] DirectionEdges =
+    [
+        (0.0, 1.0),
+        (-0.0, 1.0),
+        (0.0, -1.0),
+        (-0.0, -1.0),
+        (1.0, 0.0),
+        (-1.0, 0.0),
+        (1.0, -0.0),
+        (-1.0, -0.0),
+        (1.0, 1.0),
+        (-1.0, 1.0),
+        (1.0, -1.0),
+        (-1.0, -1.0),
+        (1.7976931348623157e308, 5e-324),
+        (5e-324, 1.7976931348623157e308),
+        (1.7976931348623157e308, 1.7976931348623157e308),
+        (1.0000000000000002, 1.0),
+    ];
+
+    /// <summary>
     /// The mixing constants of SplitMix64, which turns a counter into 64 bits that pass the usual statistical
     /// tests, so consecutive inputs are unrelated (Steele, Lea and Flood, "Fast splittable pseudorandom number
     /// generators", OOPSLA 2014).
@@ -272,6 +323,98 @@ internal static class Arguments
 
         return BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(chosen) + places);
     }
+
+    /// <summary>
+    /// An arc sine or arc cosine argument number <paramref name="counter"/>, which is any double from -1 to
+    /// 1. The sweep covers what those two have to work with: arguments within four last places of the ends
+    /// of the domain, where a last place of the argument is tens of millions of last places of the answer;
+    /// one less a distance at every scale, which is where the square root of one less the square spends its
+    /// leading bits; tiny and subnormal arguments, whose arc sine is the argument itself; and every doubling
+    /// below one.
+    /// </summary>
+    public static double ForUnitRange(long counter)
+    {
+        var word = Mixed((ulong)counter);
+        var shape = word & 0xF;
+        var payload = word >> 4;
+        var sign = ((payload >> 59) & 1UL) == 0UL ? 1.0 : -1.0;
+
+        return shape switch
+        {
+            <= 4 => sign * Fraction(payload),
+            5 or 6 => sign * ADoubleJustInsideTheDomain(payload),
+            7 or 8 => sign * (1.0 - (Fraction(payload >> 6) * PowerOfTwo(-(int)(payload % 54) - 1))),
+            9 or 10 => sign * (Fraction(payload >> 6) * PowerOfTwo(-(int)(payload & 0x3F))),
+            11 => sign * BitConverter.Int64BitsToDouble((long)((payload % LargestSubnormalBits) + 1)),
+            12 or 13 => sign * ((Fraction(payload >> 11) + 1.0) * PowerOfTwo(-(int)(payload % 1022) - 1)),
+            _ => UnitRangeEdges[(int)(payload % (ulong)UnitRangeEdges.Length)],
+        };
+    }
+
+    /// <summary>
+    /// An arc tangent pair number <paramref name="counter"/>: a height and a breadth, never both zero and
+    /// never infinite, which is every pair the reference answers. The two signs come from the pair's own
+    /// bits, so all four quadrants appear in every shape below. The sweep covers what the quotient of the
+    /// legs does: ratios that overflow and underflow, legs within four last places of each other, where the
+    /// reduction turns the ratio over, a subnormal leg against an ordinary one, and the axes.
+    /// </summary>
+    public static (double Y, double X) ForDirection(long counter)
+    {
+        var word = Mixed((ulong)counter);
+        var shape = word & 0xF;
+        var payload = word >> 4;
+        var other = Mixed(~(ulong)counter);
+        var up = ((payload >> 59) & 1UL) == 0UL ? 1.0 : -1.0;
+        var across = ((payload >> 58) & 1UL) == 0UL ? 1.0 : -1.0;
+
+        switch (shape)
+        {
+            case <= 5:
+                return (up * AnyMagnitude(payload), across * AnyMagnitude(other));
+            case 6 or 7:
+                var share = Fraction(payload);
+                return (up * share, across * (1.0 - share));
+            case 8 or 9:
+                var leg = AnyMagnitude(payload);
+                return (up * leg, across * ANeighbouringLeg(leg, other));
+            case 10 or 11:
+                var subnormal = BitConverter.Int64BitsToDouble((long)((payload % LargestSubnormalBits) + 1));
+                return (up * subnormal, across * AnyMagnitude(other));
+            case 12:
+                return (payload & 1UL) == 0UL
+                    ? (up * 0.0, across * AnyMagnitude(other))
+                    : (up * AnyMagnitude(other), across * 0.0);
+            case 13:
+                return (up * PowerOfTwo((int)(payload % 2045) - 1022),
+                    across * PowerOfTwo((int)(other % 2045) - 1022));
+            default:
+                return DirectionEdges[(int)(payload % (ulong)DirectionEdges.Length)];
+        }
+    }
+
+    /// <summary>
+    /// A double within four last places of one end of the arc sine's domain, on the inside of it: there the
+    /// answer is a quarter turn less an angle the argument barely pins down, since the square root of one
+    /// less the square is all that carries it.
+    /// </summary>
+    private static double ADoubleJustInsideTheDomain(ulong word) =>
+        BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(1.0) - (long)(word % 5UL));
+
+    /// <summary>
+    /// A positive double at any size the range holds but its two ends, from two to the minus 1021 up to two
+    /// to the 1022, so a few last places either side of it are still finite and normal.
+    /// </summary>
+    private static double AnyMagnitude(ulong word) =>
+        (Fraction(word >> 11) + 1.0) * PowerOfTwo((int)(word % 2043) - 1021);
+
+    /// <summary>
+    /// A double within four last places of <paramref name="leg"/>, which puts the pair as near a diagonal as
+    /// a double comes. That is where the reduction swaps which leg the ratio is taken over, so the answer
+    /// has to come out the same from both sides of the swap.
+    /// </summary>
+    private static double ANeighbouringLeg(double leg, ulong word) =>
+        BitConverter.Int64BitsToDouble(
+            BitConverter.DoubleToInt64Bits(leg) + ((long)((word >> 6) % 9UL) - 4L));
 
     /// <summary>
     /// An exponent that takes <paramref name="theBase"/> anywhere across the range a double holds: a third

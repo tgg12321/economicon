@@ -58,6 +58,18 @@ public class AccuracyTests
         AssertWithinOneLastPlace("Tan", Sample, Arguments.ForAngle, FMath.Tan, AccuracyReference.Tan);
 
     [Test]
+    public void Asin_OverASampleOfArguments_IsWithinOneLastPlace() =>
+        AssertWithinOneLastPlace("Asin", Sample, Arguments.ForUnitRange, FMath.Asin, AccuracyReference.Asin);
+
+    [Test]
+    public void Acos_OverASampleOfArguments_IsWithinOneLastPlace() =>
+        AssertWithinOneLastPlace("Acos", Sample, Arguments.ForUnitRange, FMath.Acos, AccuracyReference.Acos);
+
+    [Test]
+    public void Atan2_OverASampleOfDirections_IsWithinOneLastPlace() =>
+        AssertDirectionsAreWithinOneLastPlace(Sample);
+
+    [Test]
     public void SinCos_OverASampleOfAngles_ReturnsTheSameBitsAsTheSingleCalls() =>
         AssertSinCosAgrees(Sample);
 
@@ -99,6 +111,21 @@ public class AccuracyTests
     [Category("Slow")]
     public void SinCos_OverTheWholeRangeOfAngles_ReturnsTheSameBitsAsTheSingleCalls() =>
         AssertSinCosAgrees(Sweep);
+
+    [Test]
+    [Category("Slow")]
+    public void Asin_OverTheWholeRangeOfArguments_IsWithinOneLastPlace() =>
+        AssertWithinOneLastPlace("Asin", Sweep, Arguments.ForUnitRange, FMath.Asin, AccuracyReference.Asin);
+
+    [Test]
+    [Category("Slow")]
+    public void Acos_OverTheWholeRangeOfArguments_IsWithinOneLastPlace() =>
+        AssertWithinOneLastPlace("Acos", Sweep, Arguments.ForUnitRange, FMath.Acos, AccuracyReference.Acos);
+
+    [Test]
+    [Category("Slow")]
+    public void Atan2_OverTheWholeRangeOfDirections_IsWithinOneLastPlace() =>
+        AssertDirectionsAreWithinOneLastPlace(Sweep);
 
     /// <summary>
     /// Checks the pair against the single calls over <paramref name="count"/> angles, bit for bit. The two
@@ -162,6 +189,35 @@ public class AccuracyTests
         TestContext.Out.WriteLine(string.Create(
             CultureInfo.InvariantCulture,
             $"{name}: worst error {worst:G4} last places over {count} arguments, at {worstArgument:R}"));
+        Assert.That(worst, Is.LessThanOrEqualTo(1.0));
+    }
+
+    /// <summary>
+    /// The same measurement for the arc tangent of two legs, whose answer is pinned down by the pair rather
+    /// than by either leg, so the pair that caused the widest gap is what gets printed.
+    /// </summary>
+    private static void AssertDirectionsAreWithinOneLastPlace(int count)
+    {
+        var worst = 0.0;
+        var worstHeight = 0.0;
+        var worstBreadth = 0.0;
+        for (var counter = 0L; counter < count; counter++)
+        {
+            var (y, x) = Arguments.ForDirection(counter);
+            var error = AccuracyReference.ErrorInUlps(FMath.Atan2(y, x), AccuracyReference.Atan2(y, x))
+                .Abs()
+                .ToDouble();
+            if (error > worst)
+            {
+                worst = error;
+                worstHeight = y;
+                worstBreadth = x;
+            }
+        }
+
+        TestContext.Out.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"Atan2: worst error {worst:G4} last places over {count} directions, at {worstHeight:R} over {worstBreadth:R}"));
         Assert.That(worst, Is.LessThanOrEqualTo(1.0));
     }
 

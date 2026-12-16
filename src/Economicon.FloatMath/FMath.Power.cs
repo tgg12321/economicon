@@ -229,6 +229,20 @@ public static partial class FMath
         return (high, rest - (high - product));
     }
 
+    /// <summary>
+    /// The quotient of two pairs of doubles, as a pair: the quotient of the leading parts, corrected by what
+    /// multiplying it back by the divisor leaves over.
+    /// </summary>
+    private static (double High, double Low) WideQuotient(
+        double overHigh, double overLow, double underHigh, double underLow)
+    {
+        var quotient = overHigh / underHigh;
+        var (product, lost) = ExactProduct(quotient, underHigh);
+        var rest = (((overHigh - product) - lost) + overLow) - (quotient * underLow);
+
+        return ExactSum(quotient, rest / underHigh);
+    }
+
     /// <summary>Whether <paramref name="value"/> is a whole number, read from its bits.</summary>
     private static bool IsWholeNumber(double value)
     {
