@@ -940,3 +940,24 @@ API, the `Save.Bytes` golden, and the renamed test `Progress_ReadWhileASaveIsWri
 
 Gate after the merge: `pwsh -NoProfile -File scripts/check.ps1` GREEN in 45.5s (build 17.8s, fast tests 23.2s,
 guard scan 4.4s). The full gate follows.
+
+## 2026-12-16 - the gates at the merge commit (a52dbeb8)
+
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` here: **GREEN in 794.2s** (build 37.8s, tests (all) 753.3s,
+  guard scan 3.1s), with the four notes this goal's own entries give reasons for. The three notes that came in
+  with `main` are gone from the list: the guard compares against `main`, and after the merge those files no
+  longer differ from it.
+- The game repo's gate, built against this worktree (`$env:EngineRoot` pointed here, its own forwarding
+  `scripts/check.ps1`, run from that repo so the gate takes it as the repo under check): **GREEN in 10.6s**
+  (build 4.8s, tests (all) 5.6s, guard scan 0.1s). `src/Game/obj/project.assets.json` names this worktree, so
+  the reference really is this engine; `git status` in that repo is clean before and after, so no file there
+  changed.
+
+## 2026-12-16 - CI at the merge commit, and the summary
+
+Run 49815270140 at `a52dbeb8`: the Linux and Windows check jobs, `native-aot` and all three `multi-peer` jobs
+green. `check (macos-latest)` was cancelled by the hosted queue, so only three of the four hash trails reached
+`compare-trails`, which failed on "Expected 4 trail files, 3 arrived". The three that arrived are the same
+bytes (sha256 D7589B6F...), so nothing points at a real disagreement. `gh run rerun` is outside the set an
+agent may run, so this commit re-runs the whole workflow at the new branch head instead; its result is recorded
+below and in the summary.

@@ -1,3 +1,3 @@
-**Now:** Saves that load after updates is finished; finding where two runs split is next
+**Now:** Finding where two runs split is finished; broken rules caught and packaged is next
 **Health:** on-track
-**Updated:** 2026-12-16T06:35:00Z
+**Updated:** 2026-12-16T15:35:00Z
