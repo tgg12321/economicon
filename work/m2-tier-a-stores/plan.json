@@ -21,7 +21,7 @@
         "progress.md records where decimal text formatting and the field image's value-space arithmetic will live (which assembly, with no tier) and what referencing it would cost `Economicon.Core`, since T6 and T7 build on that answer; if either half of this task fails, the goal is parked for the owner with the record instead of continuing."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
