@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Economicon.Core/Economicon.Core.csproj" />
+    <Project Path="src/Economicon.FloatMath/Economicon.FloatMath.csproj" />
     <Project Path="src/Economicon.Cli/Economicon.Cli.csproj" />
     <Project Path="src/Economicon.Testing/Economicon.Testing.csproj" />
     <Project Path="src/Economicon.Analyzers/Economicon.Analyzers.csproj" />

@@ -3,6 +3,7 @@
     "path": "../Economicon.slnx",
     "projects": [
       "src/Economicon.Core/Economicon.Core.csproj",
+      "src/Economicon.FloatMath/Economicon.FloatMath.csproj",
       "src/Economicon.Cli/Economicon.Cli.csproj",
       "src/Economicon.Testing/Economicon.Testing.csproj",
       "src/Economicon.Analyzers/Economicon.Analyzers.csproj",

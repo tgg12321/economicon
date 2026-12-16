@@ -4,4 +4,7 @@
     <!-- While a background collection runs, an allocation test can read bytes nobody allocated (TestHostTests). -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Economicon.FloatMath/Economicon.FloatMath.csproj" />
+  </ItemGroup>
 </Project>

@@ -1,0 +1,5 @@
+#nullable enable
+Economicon.FloatMath.FMath
+static Economicon.FloatMath.FMath.Exp(double x) -> double
+static Economicon.FloatMath.FMath.Log(double x) -> double
+static Economicon.FloatMath.FMath.Log10(double x) -> double
