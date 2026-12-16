@@ -22,6 +22,11 @@ public static class FloatMathRows
     // underflows to zero, with every magnitude between them reached.
     private const double AStepOfTheExponentsInputs = AStepOfTheInputs / 2097152.0;
 
+    // The inverse functions of the unit range take the same reading shifted down 31 further binary places,
+    // so the set fills [-1, 1) exactly, ends included: every magnitude the domain holds, both signs, and the
+    // argument of one where the square root of the reduction takes everything away.
+    private const double AStepOfTheUnitRangeInputs = AStepOfTheInputs / 2147483648.0;
+
     /// <summary>
     /// Every function the float math library gives. FingerprintTests folds each over its own arguments; the
     /// trail folds them over the inputs every other number row is taken over, because what two machines must
@@ -55,6 +60,17 @@ public static class FloatMathRows
         // disagrees on either half of it.
         new("sincos-sine", 1, (value, _, _) => Bits(FMath.SinCos(value * AStepOfTheInputs).Sine)),
         new("sincos-cosine", 1, (value, _, _) => Bits(FMath.SinCos(value * AStepOfTheInputs).Cosine)),
+
+        new("asin", 1, (value, _, _) => Bits(FMath.Asin(value * AStepOfTheUnitRangeInputs))),
+        new("acos", 1, (value, _, _) => Bits(FMath.Acos(value * AStepOfTheUnitRangeInputs))),
+
+        // Both legs are the plain reading, so the pair covers all four quadrants, both axes, and legs up to
+        // 63 binary exponents apart, which is where the division inside the arc tangent has to scale each leg
+        // on its own.
+        new(
+            "atan2",
+            2,
+            (left, right, _) => Bits(FMath.Atan2(left * AStepOfTheInputs, right * AStepOfTheInputs))),
     ];
 
     private static string Bits(double value) => TrailRow.Hex((ulong)BitConverter.DoubleToInt64Bits(value));

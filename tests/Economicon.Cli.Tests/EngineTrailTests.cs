@@ -78,7 +78,10 @@ public class EngineTrailTests
     // they are taken over the trail's inputs instead, because what two machines have to agree on is the
     // functions, not the input set (progress.md, T3).
     private static readonly string[] FloatMathFunctions =
-        ["exp", "log", "log10", "pow", "sin", "cos", "tan", "sincos-sine", "sincos-cosine"];
+    [
+        "exp", "log", "log10", "pow", "sin", "cos", "tan", "sincos-sine", "sincos-cosine", "asin", "acos",
+        "atan2",
+    ];
 
     // The IDs whose keys are a line of their own, the fixed list RandomFingerprintTests already folds with the
     // trail's own ID where that list names a mod's system: the names the engine gives parts, two names a
