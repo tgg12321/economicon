@@ -1,3 +1,3 @@
-**Now:** The gap the final review found is closed; back to review
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-16T20:15:00Z
+**Updated:** 2026-12-16T20:30:00Z
