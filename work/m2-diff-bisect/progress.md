@@ -742,3 +742,55 @@ not this branch. The gate still has to be re-run after T9 to T11 land.
   that merge to take an ID mapping; `RunDivergence.Between` is hard-wired to two replays, so an N-peer check
   (`m2-multi-peer-checks`) is a new call rather than a parameter.
 - Still standing from T6: an empty path argument, and an I/O failure part way through a snapshot write.
+
+## 2026-12-16 - T9: refuse or bound two runs whose trails do not line up over their shared range
+
+Round 1's F1: `RunDivergence.Between` answered "no divergence", exit 0, for two runs of different lengths that
+really do part ways, because the trail comparison stops where the shorter trail ends and the agreement up to
+there was taken for the whole answer.
+
+**Decision (acceptance item 1): compare to the last tick both runs hashed and report it as the bound, not
+refuse.** A run cut short by a crash is exactly what someone bisects, so refusing the pair would turn the
+headline case away. Comparing over the range both runs actually reached is the honest answer, and it needs no
+new report field: the bound goes out through `intervalTo`, which already says how far the walk went. Refusing
+would also have been the easier thing to reverse, but it answers nothing, where this answers what the two
+recordings can be asked.
+
+What changed:
+
+- `RunDivergence.Between` now computes `searchTo`: the checkpoint tick the trails disagree at, or, when they
+  agree at every tick they share, `TheTrailsRunOutAt` - the last tick both runs hashed, when one trail ran out
+  before the other's, and -1 when every entry of both trails was compared. Only -1 keeps the old "no
+  divergence, nothing searched, no re-simulation" answer, so two runs of the same length are untouched.
+  The test is `compared == first.Count && compared == second.Count`, not equal counts or equal last ticks:
+  two trails of the same interval and start are not always prefixes of one another (a 5-tick run at interval 2
+  holds ticks 0, 2, 4 and a 4-tick run holds 0, 2, 3 - equal counts, different ticks).
+- A run that hashed nothing at all (a recording of no ticks) still answers "no divergence": there is no tick
+  to compare at. Follow-up, not a task - `econ run` always hashes a run's last tick, so an empty trail means a
+  zero-tick run.
+- `econ bisect` says how far it reached when it compared past the checkpoints: "The two runs do not part ways
+  up to tick 159, as far as both of them ran: 2 checkpoints every 100 ticks hold the same hash."
+- `econ help --json` documents it (acceptance item 4): exit 0 is now "the two runs never part ways over the
+  ticks both of them ran: every checkpoint they share holds the same hash, and so does every tick after the
+  last of those", and the verb's summary says the re-simulation stops at the last tick both of them ran. No
+  golden covers the help text, so nothing was re-recorded; the four notes for review are the same four as at
+  the reviewed commit, with the reasons already given in earlier entries.
+
+Evidence:
+
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 51.8s (build 23.9s, tests (fast) 24.5s, guard scan 3.4s).
+  An earlier run came in RED only on `NoTestFileButTheSampleDataPacksOwn_NamesOne` taking 8.8s of its 3s fast
+  budget on a busy machine (an unrelated content-pack test this change does not touch); it passed in 24.5s on
+  the next run.
+- Tests: `Between_TwoRunsOfDifferentLengthsThatPartWaysPastTheCheckpointsTheyShare_NamesThatTick`,
+  `Between_TwoRunsOfDifferentLengthsThatAgree_ReportsNoDivergenceAndTheTickItSearchedTo` (Persistence), and
+  `Bisect_OfARunCutShortAgainstALongerRunThatPartWaysPastTheirSharedCheckpoints_NamesThatTick`,
+  `Bisect_OfARunCutShortAgainstALongerRunThatAgrees_SaysTheLastTickBothRunsRan`,
+  `Bisect_OfTwoRunsCutShortThatPartWays_NamesTheSameTickAsAgainstALongerRun` (Cli). The two that stand on the
+  bug fail when `RunDivergence.cs` is put back as it was at ebfa283d (acceptance item 3; checked).
+- Looked at it through the CLI, not only the tests, with a 600-tick off run and 160-tick runs of both files
+  written into a scratch folder (`econ run` has no option to cut a scenario short, so the probe writes its
+  own): 600 off against 160 table exits 1 with
+  `{"pass":false,"tick":150,"stores":["engine:desync-ledger"],"checkpointsCompared":2,"intervalFrom":101,"intervalTo":159,"reSimulations":2,...,"differences":{"total":1,...,"row":2,"field":0,"first":453,"second":454}}`;
+  160 off against 160 table gives the same tick 150, store and row from 3 shared checkpoints; 600 off against
+  160 off exits 0 saying it compared up to tick 159. Before the fix the first of those exited 0 with nothing.

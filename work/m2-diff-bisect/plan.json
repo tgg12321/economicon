@@ -144,7 +144,7 @@
         "Two runs of the same length are unaffected: the existing bisect tests, the demo's tick 537 and the count tests still pass."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
