@@ -406,3 +406,7 @@ the path is seen in the tests; a scenario that does is T9's.
 
 - `DriftModule` is the first world in the repo whose state is all decimal. T5 to T9 will want one too; if a
   second copy appears, move it beside `TradeModule` as the shared decimal world rather than per-fixture.
+- The loaded-PC timing flake logged under T3 came back once at the end of this task:
+  `NoTestFileButTheSampleDataPacksOwn_NamesOne` (a Cli test T4 does not touch) took 3.9s of its 3s limit on a
+  run whose build took 57.3s; the run right after it was GREEN in 30.6s with an 8.2s build. Nothing changed
+  for it.
