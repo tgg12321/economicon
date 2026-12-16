@@ -278,3 +278,96 @@ that leaves the trails equal until the planted tick, and the cheapest to reverse
 ### Follow-ups
 - The demo's two plants both add one. If a later goal wants a difference the diff shows as a removed or added
   entity, the module would need a plant that spawns or removes one.
+
+## 2026-12-16 — T4: The diff budget in econ bench, and a mod's stores compared
+
+- `engine:snapshot-diff` is in the engine bench suite (`src/Economicon.Cli/EngineSuite.SnapshotDiff.cs`,
+  `DiffLoad.cs`): one pass builds `autosave-load`'s world, writes it to two snapshot files before and after
+  raising three cells of its 1,000,000-row grid, builds the two worlds a comparison restores into, and then
+  measures the comparison alone — opening both files, reading, checking and decompressing both states,
+  walking every store and writing the first page of differences and its total as JSON. Five warm-up
+  comparisons, twenty-one measured ones.
+- It is in the suite's pinned lists, so the nightly job runs it: `EngineSuite.Scenarios()`, the complete
+  ordered list in `EngineSuiteRegistrationTests`, the suite list in `EngineSuiteTests` and that file's
+  may-allocate list. **`.github/workflows/nightly.yml` needs no change**: the job runs
+  `bench engine --against "$AGAINST" --json`, the whole suite, so a scenario in the suite is in the job.
+- **The numbers, on the owner's PC** (`AMD Ryzen 9 9950X3D 16-Core Processor`, x64, windows, 16 logical
+  processors, `econ` pinned to processors 16-31 by the agent job), Release, `bench engine --json`, while the
+  owner had a game and Discord running (CPU 12-22 %):
+  - scenario `engine:snapshot-diff`, two files of **7,459,683 and 7,459,774 bytes** holding **36,524,528
+    bytes of state each**, 3 differences found and a 298-byte page of JSON per comparison.
+  - the two verification passes after the baseline was recorded: median **220.8 ms** / maximum **276.3 ms**,
+    and median **183.8 ms** / maximum **263.0 ms**. Both passed, at -17.4 % and further below the baseline.
+  - the five recording passes: medians 224.0, 377.0, 267.2, 261.4 and 289.3 ms, worst comparison seen
+    **440.5 ms**.
+- **Baseline.** `benchmarks/baselines.jsonl` gained one line, the only baseline this goal adds:
+  `engine:snapshot-diff` on that machine at median 267,225,800 ns, 99th percentile and maximum 384,950,700 ns
+  — the median of the five `--record` runs the suite takes for a baseline. No existing baseline was touched.
+- **A mod's stores compare**: `tests/Economicon.Cli.Tests/ModStoreDiffTests.cs`,
+  `Between_TwoWorldsOfAModWhoseStoreDiffersInOneField_NamesThePackTheRowAndTheField` — in-process, through
+  the public API alone, two TestMod worlds whose dispatch desk differs in one field. The comparison finds
+  exactly one difference and names it `testmod:desk`, row 1, the crates column, 0 against 7. `git grep -ln
+  TestMod -- src/` is empty: no engine file names it.
+- Looked at it, not only the tests: read the `bench engine --json` report itself, where the scenario reports
+  its median, 99th percentile, maximum, `allocatedBytes` of 5,652,485,440 over the pass, its baseline, its
+  stand against that baseline, and the `produced` line
+  `3 differences and 298 bytes of JSON, over files of 7459683 and 7459774 bytes holding 36524528 bytes of
+  state each` — the bytes compared are visible in the report, not only in this file.
+- The fast check is green (`GREEN in 34.6s`: build, fast tests, guard scan).
+
+### Decision: what figure the diff budget holds (T4, 2026-12-16)
+
+**Options:** (a) leave the goal's provisional 10 s, which was set without a measurement and is forty times
+what the work costs — a budget that loose would not catch a comparison that got four times slower;
+(b) tighten to 1 s for all three figures; (c) tighten further, to 500 ms, about 1.3x the slowest median
+measured — which the next noisy pass would fail.
+**Sources:** the eight Release passes above, run on the PC the owner was playing on, which is the machine
+these budgets are judged on (`docs/agents/workflow.md`, "a check that only holds on an idle PC is wrong").
+The suite's own house margin for a tool path is in `EngineSuite.Budgets.cs`: 1.9x the slowest median measured
+and 2.5x the worst run, and `field-image`, the other tool path between ticks, holds its median, 99th
+percentile and maximum to one figure for the same reason.
+**Chosen:** (b), 1 s for all three — 2.7x the slowest median (377.0 ms) and 2.3x the worst comparison
+(440.5 ms) measured under load, the same margin the suite's other budgets keep. All three figures are one
+number because a comparison of two saves is never part of a tick, so its slowest run is not a hitch in a
+frame. A provisional budget may be tightened and never loosened (goal.md, *Performance*), so 10 s stays the
+ceiling this sits under.
+
+### Decision: where the scenario sits in the suite (T4, 2026-12-16)
+
+**Options:** (a) beside the other snapshot scenarios, after `watch-load`; (b) last in the suite.
+**Sources:** measured both, a whole Release pass each. With the comparisons in the middle,
+`core-load-invariants` — the scenario that followed them — had a median of 2.635 ms; with them last, 2.281 ms.
+A comparison allocates about 269 MB of buffers and the pass holds the two restored worlds until the next pass
+replaces them.
+**Chosen:** (b). The heap a pass leaves behind is paid for by whatever runs after it, and nothing should run
+after it. The scenario's own numbers did not move (231.8 ms against 258.2 ms, inside the spread of the
+recording passes).
+
+### Decisions and notes
+
+- The measured work starts at the two files: the worlds, the fill and the snapshots are made in the pass's
+  constructor, before the first tick, because the goal times "the diff call from the two files on disk to the
+  finished first page of JSON" (goal.md, *Performance*). `SnapshotQueryLoad` draws the same line.
+- The two restore-target worlds are built unfilled: a restore replaces every store's rows, so a fill would
+  only be thrown away.
+- Each of the pass's three worlds gets its own `MetricSampler`: a sampler holds one series per name and every
+  world registers the engine's own metrics, so sharing one throws on the second world.
+- The two states are parted in three cells — the grid's first row, a middle row and its last, each in a
+  different column — so a comparison that stopped at the first difference, or read only the opening of the
+  store, would be caught.
+- `MayAllocate` is set, as `snapshot-query` sets it: reading a save back is loading, not a tick, and a
+  comparison decompresses both states into buffers of their own.
+
+### Notes for review
+- `benchmarks/baselines.jsonl` gained one line: the first baseline of `engine:snapshot-diff` on the owner's
+  PC, which acceptance criterion 3 asks for. Nothing existing was re-recorded.
+- The two pinned scenario lists in `EngineSuiteTests.cs` and the one in `EngineSuiteRegistrationTests.cs`
+  gained `engine:snapshot-diff`: the suite genuinely has a new scenario, and it genuinely may allocate.
+
+### Follow-ups
+- `engine:core-load-invariants` fails its "at most 10 % over `core-load-debug-run`" check on a busy PC: it was
+  recorded with 7.7 % of that 10 % used (`work/m2-invariants-bundles/progress.md`), and it missed in every
+  pass this session, by 269,100 ns to 642,200 ns. `engine:publish-load` and `engine:content-read` missed in
+  some passes too. All of them run before `snapshot-diff` and none is this goal's work; the suite therefore
+  still exits 1 on this machine under load, while `engine:snapshot-diff` itself passes. Worth re-measuring on
+  a quiet PC, and widening the added-cost allowance is the owner's call.

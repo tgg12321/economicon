@@ -63,6 +63,7 @@ public class EngineSuiteRegistrationTests
             "engine:core-load-debug-run",
             "engine:core-load-invariants",
             "engine:core-load-invariants-off",
+            "engine:snapshot-diff",
         ];
 
         Assert.That(names, Is.EqualTo(expected),
