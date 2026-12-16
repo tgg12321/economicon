@@ -334,4 +334,102 @@ public class SpecialValueTests
         Assert.That(double.IsFinite(answer), Is.True);
         Assert.That(answer, Is.Not.EqualTo(0.0));
     }
+
+    [Test]
+    public void Asin_OutsideTheUnitRange_IsTheOneNaNTheLibraryReturns()
+    {
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Asin(2.0)), Is.EqualTo(TheNaN));
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Asin(-2.0)), Is.EqualTo(TheNaN));
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Acos(2.0)), Is.EqualTo(TheNaN));
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Acos(-2.0)), Is.EqualTo(TheNaN));
+        // One last place outside is outside.
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Asin(1.0000000000000002)), Is.EqualTo(TheNaN));
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Acos(-1.0000000000000002)), Is.EqualTo(TheNaN));
+    }
+
+    [Test]
+    public void Asin_OfZero_KeepsTheSignOfTheArgument()
+    {
+        Assert.That(FMath.Asin(0.0), Is.EqualTo(0.0));
+        Assert.That(double.IsNegative(FMath.Asin(0.0)), Is.False);
+        Assert.That(FMath.Asin(-0.0), Is.EqualTo(0.0));
+        Assert.That(double.IsNegative(FMath.Asin(-0.0)), Is.True);
+    }
+
+    [Test]
+    public void Acos_OfOne_IsPositiveZero()
+    {
+        Assert.That(FMath.Acos(1.0), Is.EqualTo(0.0));
+        Assert.That(double.IsNegative(FMath.Acos(1.0)), Is.False);
+    }
+
+    [Test]
+    public void Asin_AtTheEndsOfTheUnitRange_IsAQuarterTurn()
+    {
+        Assert.That(FMath.Asin(1.0), Is.EqualTo(1.5707963267948966));
+        Assert.That(FMath.Asin(-1.0), Is.EqualTo(-1.5707963267948966));
+        Assert.That(FMath.Acos(-1.0), Is.EqualTo(3.141592653589793));
+        Assert.That(FMath.Acos(0.0), Is.EqualTo(1.5707963267948966));
+        Assert.That(FMath.Acos(-0.0), Is.EqualTo(1.5707963267948966));
+    }
+
+    [Test]
+    public void Atan2_AlongTheNegativeBreadth_IsHalfATurnWithTheSignOfTheHeight()
+    {
+        Assert.That(FMath.Atan2(0.0, -0.0), Is.EqualTo(3.141592653589793));
+        Assert.That(FMath.Atan2(-0.0, -0.0), Is.EqualTo(-3.141592653589793));
+        Assert.That(FMath.Atan2(0.0, -1.0), Is.EqualTo(3.141592653589793));
+        Assert.That(FMath.Atan2(-0.0, -1.0), Is.EqualTo(-3.141592653589793));
+    }
+
+    [Test]
+    public void Atan2_AlongThePositiveBreadth_IsZeroWithTheSignOfTheHeight()
+    {
+        Assert.That(FMath.Atan2(0.0, 0.0), Is.EqualTo(0.0));
+        Assert.That(double.IsNegative(FMath.Atan2(0.0, 0.0)), Is.False);
+        Assert.That(FMath.Atan2(-0.0, 0.0), Is.EqualTo(0.0));
+        Assert.That(double.IsNegative(FMath.Atan2(-0.0, 0.0)), Is.True);
+        Assert.That(double.IsNegative(FMath.Atan2(-0.0, 1.0)), Is.True);
+    }
+
+    /// <summary>
+    /// The quarter turns an infinite leg points at, as the C standard's Annex F names them: a quarter turn
+    /// along the height, an eighth or three eighths of a turn on the diagonals, nothing or half a turn along
+    /// the breadth, each carrying the signs of the two legs.
+    /// </summary>
+    [TestCase(double.PositiveInfinity, double.PositiveInfinity, 0.7853981633974483)]
+    [TestCase(double.NegativeInfinity, double.PositiveInfinity, -0.7853981633974483)]
+    [TestCase(double.PositiveInfinity, double.NegativeInfinity, 2.356194490192345)]
+    [TestCase(double.NegativeInfinity, double.NegativeInfinity, -2.356194490192345)]
+    [TestCase(double.PositiveInfinity, 1.0, 1.5707963267948966)]
+    [TestCase(double.NegativeInfinity, -1.0, -1.5707963267948966)]
+    [TestCase(double.PositiveInfinity, 0.0, 1.5707963267948966)]
+    [TestCase(1.0, double.PositiveInfinity, 0.0)]
+    [TestCase(-1.0, double.PositiveInfinity, -0.0)]
+    [TestCase(1.0, double.NegativeInfinity, 3.141592653589793)]
+    [TestCase(-1.0, double.NegativeInfinity, -3.141592653589793)]
+    public void Atan2_OfAnInfiniteLeg_IsTheQuarterTurnItPointsAt(double y, double x, double expected)
+    {
+        var answer = FMath.Atan2(y, x);
+
+        Assert.That(answer, Is.EqualTo(expected));
+        Assert.That(double.IsNegative(answer), Is.EqualTo(double.IsNegative(expected)));
+    }
+
+    [Test]
+    public void Asin_OfANaN_IsTheOneNaNTheLibraryReturns()
+    {
+        var signalling = BitConverter.UInt64BitsToDouble(0x7FF4000000000000);
+
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Asin(double.NaN)), Is.EqualTo(TheNaN));
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Acos(double.NaN)), Is.EqualTo(TheNaN));
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Asin(signalling)), Is.EqualTo(TheNaN));
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Acos(signalling)), Is.EqualTo(TheNaN));
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Atan2(double.NaN, 1.0)), Is.EqualTo(TheNaN));
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Atan2(1.0, double.NaN)), Is.EqualTo(TheNaN));
+        Assert.That(
+            BitConverter.DoubleToUInt64Bits(FMath.Atan2(double.PositiveInfinity, double.NaN)),
+            Is.EqualTo(TheNaN));
+        Assert.That(BitConverter.DoubleToUInt64Bits(FMath.Atan2(signalling, 1.0)), Is.EqualTo(TheNaN));
+    }
 }
