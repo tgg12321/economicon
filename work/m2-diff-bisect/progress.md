@@ -980,3 +980,5 @@ byte. The macOS check ran its full 40 minutes there, which settles the two earli
 queue rather than anything in this work. The push run at the same commit (49836758941) passed every check and
 the comparison too, and is red only because `multi-peer (macos-latest)` was dropped the same way. The summary's
 *Before you merge* no longer asks for a re-run.
+
+- 2026-12-16 (orchestrator): the served-world test helper now waits up to 30 s for the server to publish its connection file (was 5 s), and fails at once if the server thread dies first. A slow macOS CI runner and a busy PC both missed 5 s; shutdown waits are unchanged. Owner review: a longer startup wait in a test.
