@@ -169,7 +169,7 @@
         "The test fails when the fallback's body is replaced with `_ = named;`, which the whole suite currently survives."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

@@ -838,3 +838,37 @@ Evidence:
 - Follow-up (not a task): `econ bisect "" ""` dies with an unhandled `ArgumentException` from `File.OpenRead`
   rather than the usage refusal every other bad path gets, because `Read` guards only IO and format failures.
   Noticed while driving the verb by hand with an empty variable; no test or scenario reaches it.
+
+## 2026-12-16 - T11: the guard that keeps a diff from dropping a store it cannot name
+
+- `SavedWorldStateDiff.Compare` falls back to "held in another form" for a store whose bytes differ but whose
+  field walk names nothing. Nothing reached that fallback: the whole fast suite (9,560 tests) passes with its
+  body replaced by `_ = named;`, so a diff could have silently dropped a real difference. The new test closes
+  that hole; no production code changed.
+- The case it drives is the adversary's probe (acceptance item 2): two trade worlds over 6 ticks, one of which
+  spawns a cart in tick 4 and removes it in tick 5, after the trade module has spawned all three of its own.
+  Both worlds end with the same live entities and the same component rows, so every field walk comes up empty;
+  they differ only in the dead slot's reuse counter and the free slot that removal left in the allocator's
+  chain, which live in `engine:entity-ids`' bytes and in no field of it. The diff is exactly one difference,
+  `engine:entity-ids: held in another form`.
+- Chose the dead-slot case over writing a store whose bytes differ by hand: it is a state a real desync
+  reaches (one run allocates an entity the other never does, then frees it, and from there on the two hand out
+  different IDs), and it needs no test-only store kind. `WorldStateDiff.BetweenTheEntitiesOf` walks only live
+  slots by design, so no change there would name it either.
+- Test: `Between_ASnapshotWhoseWorldUsedAndFreedAnEntitySlot_ListsTheEntityIdStoreAsHeldInAnotherForm`
+  (`tests/Economicon.Persistence.Tests/SnapshotDiffTests.cs`). With the fallback's body replaced by
+  `_ = named;` it is the only failure in the whole fast suite (`Failed: 1, Passed: 242` in Persistence, every
+  other assembly green) - acceptance item 3, checked both ways in this session.
+- `SnapshotDiffTests.Advanced(World)` gained a tick count defaulting to the four ticks every other test uses,
+  so the new case can run the six ticks it needs. No existing test's behaviour changed.
+- Gate: `pwsh -NoProfile -File scripts/check.ps1` GREEN in 64.3s (build 15.1s, fast tests 45.8s, guard scan
+  3.4s). The four notes for review are the same four as at the last commit, with their reasons in earlier
+  entries; this task adds none.
+- Looked at the diff path through the CLI, not only the tests: two 600-tick runs of `desync-off.json` and
+  `desync-component.json`, then `econ bisect <off> <component> --snapshots <folder>`, then
+  `econ diff <first> <second> --json` on the two worlds it wrote at tick 537 -
+  `{"total":1,"from":0,"differences":[{"store":"engine:desync-stock","entity":"2#1","field":0,"first":539,"second":540}],"next":null}`.
+  That is the complement of the new test: where the field walk can name the difference the guard stays out of
+  the way. The dead-slot case itself cannot be driven from the CLI today, because no module in the binary's
+  catalog removes an entity (`DesyncDemo` only spawns, in the world's first tick), so the fallback is proven
+  by the Persistence test and its mutation check rather than by hand.

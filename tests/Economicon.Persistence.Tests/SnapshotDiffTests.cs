@@ -33,6 +33,12 @@ public class SnapshotDiffTests
     /// <summary>The cart a world spawns after the trade module's own, in the slot after theirs.</summary>
     private const string LastCart = "3#1";
 
+    /// <summary>Ticks enough for a cart spawned after the trade module's own to be removed again.</summary>
+    private const int MoreTicks = 6;
+
+    /// <summary>The tick a world spawns that cart in, after the trade module has spawned all of its own.</summary>
+    private const int SpawnTick = 4;
+
     private static readonly StateLimits Limits = StateLimits.Of(defaultPageSize: 20, largestPageSize: 100);
 
     [Test]
@@ -183,6 +189,24 @@ public class SnapshotDiffTests
             }));
     }
 
+    [Test]
+    public void Between_ASnapshotWhoseWorldUsedAndFreedAnEntitySlot_ListsTheEntityIdStoreAsHeldInAnotherForm()
+    {
+        using var savingPlain = new SnapshotHost();
+        using var savingRecarted = new SnapshotHost();
+        var plain = WrittenSnapshot.BytesOf(
+            Advanced(savingPlain.Build(new TradeModule()), MoreTicks), ChunkBytes);
+        var recarted = WrittenSnapshot.BytesOf(CartedThenUncarted(savingRecarted), ChunkBytes);
+        using var firstHost = new SnapshotHost();
+        using var secondHost = new SnapshotHost();
+
+        var differences = Diff(
+            plain, recarted, firstHost.Build(new TradeModule()), secondHost.Build(new TradeModule()));
+
+        Assert.That(differences.Total, Is.EqualTo(1));
+        Assert.That(differences[0].ToString(), Is.EqualTo("engine:entity-ids: held in another form"));
+    }
+
     private static StateDifferences Diff(byte[] first, byte[] second, World firstWorld, World secondWorld) =>
         SavedWorldStateDiff.Between(
             new MemoryStream(first),
@@ -196,9 +220,9 @@ public class SnapshotDiffTests
     private static World Advanced(SnapshotHost host, params IReadOnlyList<IModule> modules) =>
         Advanced(host.Build(modules));
 
-    private static World Advanced(World world)
+    private static World Advanced(World world, int ticks = FewTicks)
     {
-        for (var tick = 0; tick < FewTicks; tick++)
+        for (var tick = 0; tick < ticks; tick++)
         {
             world.Advance();
         }
@@ -273,6 +297,33 @@ public class SnapshotDiffTests
         else
         {
             context.Remove(EntityId.Parse(FirstCart));
+        }
+    }
+
+    /// <summary>
+    /// A trade world that spawned a cart after the trade module's own and removed it again, both after the
+    /// module had spawned all of its own: a world holding the live entities a plain trade world holds, whose
+    /// allocator differs in one dead slot's reuse counter and in the free slot that removal left behind. No
+    /// field walk can name that, since a dead slot is nobody's entity, so only the stored bytes say the two
+    /// worlds parted.
+    /// </summary>
+    private static World CartedThenUncarted(SnapshotHost host)
+    {
+        var trade = new TradeModule();
+        var acting = new ActingModule(
+            (in SystemContext context) => CartThenUncart(context, trade), TradeModule.TonsId);
+        return Advanced(host.Build(trade, acting), MoreTicks);
+    }
+
+    private static void CartThenUncart(in SystemContext context, TradeModule trade)
+    {
+        if (context.Tick == SpawnTick)
+        {
+            context.Spawn(trade.Cart).Set(trade.Tons, ChangedTo);
+        }
+        else if (context.Tick == SpawnTick + 1)
+        {
+            context.Remove(EntityId.Parse(LastCart));
         }
     }
 
