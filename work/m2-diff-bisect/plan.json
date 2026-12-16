@@ -132,6 +132,45 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Refuse two runs whose checkpoint trails do not line up over their shared range",
+      "acceptance": [
+        "A bisect of two runs of different lengths no longer answers \"no divergence\" for runs that do differ: with the trails lining up over the shorter run's range only, the comparison either refuses naming both runs' final ticks, or compares to the shorter run's final tick and reports that tick as the bound. progress.md records which of the two was chosen and why.",
+        "The adversary's probe is a test: a 600-tick run of the off file against a 160-tick run of the table-store file (whose plant fires at tick 149, so the only checkpoints they share, 0 and 100, agree) no longer exits 0 with no divergence, while a 160-tick off run against that same 160-tick table run still reports tick 150 and `engine:desync-ledger`.",
+        "The test fails when the fix is reverted.",
+        "Whatever the verb now does for this case is what `econ help --json` documents for its exit codes, and the golden is updated if the wording changes.",
+        "Two runs of the same length are unaffected: the existing bisect tests, the demo's tick 537 and the count tests still pass."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Report the time a bisect took in its JSON",
+      "acceptance": [
+        "`econ bisect --json` carries the time taken, as goal.md *Visibility* asks, measured around the trail comparison, both re-simulations and the diff.",
+        "A test asserts the field is present and not negative.",
+        "The golden `tests/Economicon.Cli.Tests/BisectJson.verified.txt` carries the field in a form that does not vary between machines or runs, so the golden stays stable; progress.md records how that was done.",
+        "The field has no budget attached: goal.md *Performance* says bisect's wall time is reported beside the counts, not bounded by them."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Test the guard that keeps a diff from dropping a store it cannot name",
+      "acceptance": [
+        "A test in tests/Economicon.Persistence.Tests covers the fallback in `SavedWorldStateDiff.Compare`: two saved states whose stored bytes differ but whose field walk names nothing list that store as one whose form differs, with the total counting it.",
+        "The adversary's probe reaches the case: two runs differing only in a dead slot's reuse counter (one spawns a cart at tick 4 and removes it at tick 5, the other never does, over 6 ticks) give exactly one difference, naming `engine:entity-ids`.",
+        "The test fails when the fallback's body is replaced with `_ = named;`, which the whole suite currently survives."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

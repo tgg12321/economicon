@@ -679,3 +679,64 @@ size is already measured by `econ bench` (T4), so nothing is left unproven by ru
 ### Follow-ups
 - None new. The two from T6 (an empty path argument, and an I/O failure part way through a snapshot write)
   still stand.
+
+## Adversary round 1 (2026-12-16, commit b7798e43)
+
+**Verdict: FIX FIRST.** Three findings, all agreed with and all confirmed by reading the code; each becomes a
+task (T9, T10, T11). The probes that held are the bulk of its report: the demo's tick 537 and store, the
+edges (tick 1, tick 500 on a checkpoint, tick 599 in the final hash), the refusals, paging over a 7-difference
+diff, byte-identical JSON at 1, 2 and 8 threads, the slow count test at all six parting ticks, the 1,000,000-
+difference diff at 26 ms, and `git grep -il testmod -- src/` empty.
+
+- **F1 (bug → T9).** `RunDivergence.TheTrailsCompared` (`src/Economicon.Persistence/RunDivergence.cs:200`)
+  advances past any checkpoint tick the other trail does not have and stops when the shorter trail ends, so two
+  runs of different lengths that really diverge are reported `pass: true`, exit 0.
+  `RefuseUnlessTheTrailsLineUp` (:165) checks the checkpoint interval and the start tick, never the length.
+  Its probe: a 600-tick off run against a 160-tick table run (trails `[0,100,200,300,400,500,599]` against
+  `[0,100,159]`, sharing only 0 and 100, both agreeing because the plant fires at 149) exits 0 with
+  `tick: null`, while the same 160-tick table run against a 160-tick off run exits 1 at tick 150 naming
+  `engine:desync-ledger`. The same pair of worlds, two opposite answers. The method's own comment names the
+  different-length case, so this is the boundary the mechanism was built knowing about and left open: a run
+  cut short by a crash is exactly what someone bisects.
+- **F2 (goal gap → T10).** `econ bisect --json` carries no time taken. goal.md *Visibility* requires "the ticks
+  re-simulated per run, **the time taken**, and the snapshots it wrote", and *Performance* says bisect's wall
+  time is "reported beside them, with no budget". Confirmed: no `Stopwatch`, `elapsed` or `Elapsed` anywhere in
+  `BisectReportJson.cs`, `BisectCommand.cs` or `RunDivergence.cs`. The two wall-clock figures in this file are
+  an agent's shell timing, not the tool's own report, and nothing here records a decision to leave the field
+  out. The *Done when* bullet happens not to repeat it; *Visibility* is part of the goal all the same.
+- **F3 (untested → T11).** The "a difference is never dropped" fallback in
+  `SavedWorldStateDiff.Compare` (`src/Economicon.Persistence/SavedWorldStateDiff.cs:169`) has no test:
+  replacing its body with `_ = named;` left Persistence 240/240 and Cli 1427/1427 green, and without it
+  `econ diff` answers "no differences", exit 0, for two states whose stored bytes differ. Its probe reaches the
+  case with two runs differing only in a dead slot's reuse counter (one spawns and removes a cart, the other
+  never does): with the fallback, `engine:entity-ids: held in another form`, total 1; without it, total 0.
+  Entity churn that differs between two runs is this goal's own use, so the guard needs the test that fails
+  when it is reverted.
+
+### The full gate at this commit
+`check.ps1 -Full` came in RED at 799.2 s with one failure:
+`FrameReportTests.EndFrame_OfAFrameWhoseGpuWorkIsHeavy_ReportsAFrameTimeFarAboveItsCpuTime` (expected a frame
+time over 6.44 ms, got 4.73 ms). It is a GPU-vs-CPU timing test in `Economicon.Render.Tests`, which this branch
+does not touch (`git diff --stat origin/main...HEAD -- tests/Economicon.Render.Tests src/Economicon.Render` is
+empty) and whose last three commits are all on `main`. It ran while the adversary's own builds and 10,000-tick
+runs had the machine; alone on a quiet machine it passes in 15 ms. Per goal.md *Performance* ("a miss is
+re-measured once the PC is quieter before it counts") it is re-measured, not a failure of this work. The next
+finish session's gate is the one that counts.
+
+### Follow-ups from round 1 (not tasks)
+- `econ diff --max-bytes 2147483647` dies with an unhandled `ArgumentOutOfRangeException` (exit 127). `econ
+  inspect` on `main` does the same from the same 1..`int.MaxValue` bound
+  (`src/Economicon.Cli/InspectOptions.cs:105`), so it is pre-existing and wider than this goal.
+- A missing input file exits 3 from `diff` and 2 from `bisect`. Both are documented; the asymmetry is a trip
+  hazard for a script driving both verbs.
+- `econ bisect --snapshots <dir>` creates the folder before reading the replays, so a refused bisect leaves an
+  empty folder, and a re-run at a different tick leaves the old pair beside the new.
+- A divergence living only in entity-id reuse counters reports the store in `stores[]` with
+  `differences.total: 0` from the live-world path, where the saved-snapshot path says "held in another form".
+  The tick and store are right either way.
+- `WorldStateDiff.Between` dispatches on exactly `TableStore`, `Component` and `EntityIdStore` and silently
+  does nothing otherwise. No fourth store kind exists in the repo yet.
+- `SavedWorldStateDiff.Walk` pairs stores strictly by ordinal ID, so M3's renamed or patched stores will need
+  that merge to take an ID mapping; `RunDivergence.Between` is hard-wired to two replays, so an N-peer check
+  (`m2-multi-peer-checks`) is a new call rather than a parameter.
+- Still standing from T6: an empty path argument, and an I/O failure part way through a snapshot write.
