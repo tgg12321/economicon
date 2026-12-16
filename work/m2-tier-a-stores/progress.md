@@ -340,3 +340,10 @@ decimal field will.
 - A component with a decimal field would print through `econ inspect` as a whole number (the field's bits),
   because `StoredFields.KindOf` falls through to `WholeNumber` for one: T7's first acceptance item, for
   components as much as for columns.
+- The fast tier's 3s per-test limit trips on a loaded PC. With nothing uncommitted, one run went red on four
+  tests at once (`UseCamera_FrameAfterFrameWithACameraThatMoves_AllocatesNothing`,
+  `Call_CarryingATokenThatIsNotThisRuns_...`, `FieldImage_OfAGridStoresColumn_...`,
+  `Draw_AFontAModReplaces_...`) across Cli, Render and Grid, none of them T3's, taking 124.4s in total where
+  the run after it took 36.3s. Four unrelated tests failing together, and the build itself going from 11s to
+  76s, is the machine, not the tests. Nothing was changed for it. If it keeps happening, the fix is to look at
+  what those four do at startup rather than at the limit, which is the owner's anyway.
