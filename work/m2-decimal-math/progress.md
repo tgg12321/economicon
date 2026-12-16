@@ -1365,3 +1365,166 @@ line. The file is 645,874 bytes over 9,301 lines and the whole trail writes in 8
 - `FixtureProject` quietly depends on no `Directory.Build.*` existing under `tmp/`: a stray one there shadows
   the repo's props and every fixture build fails with `The TargetFramework value '' was not recognized`.
   Worth a clearer failure if it bites anyone again.
+
+## 2026-12-16 - T9: the two `econ bench` scenarios and their first baselines
+
+`econ bench engine` has two new scenarios, `engine:decimal-math-double` and `engine:decimal-math-float`, that
+call every function of the library 10,000 times a tick: eleven `double` functions (110,000 calls a tick) and
+seven `float` ones (70,000). Both hold their budget on the owner's PC at exactly zero bytes a tick, report each
+function's own median, 99th percentile and maximum beside the scenario's total, and now have their first
+baseline for this machine in `benchmarks/baselines.jsonl`.
+
+**What was built**
+
+- `src/Economicon.Cli/FMathDoubleLoad.cs` and `FMathFloatLoad.cs`: the per-tick loads. Each holds a row of
+  tick times per function and a `FunctionTimes()` that hands the bench host one `ScenarioSystemTimes` per
+  function, with the function's id (`engine:exp`, `engine:pow`, ...) as the system and the width (`double` or
+  `float`) as the phase. `RunTick` chains one `Time<TFunction>()` call per function; `TFunction` is a
+  `readonly struct` implementing a private `static abstract` interface, so the JIT specializes each call loop
+  and nothing is a delegate per element. Twelve clock reads a tick (about 0.44 us) against a 6.9 ms budget.
+- `src/Economicon.Cli/FMathDoubleArguments.cs` and `FMathFloatArguments.cs`: the arguments, drawn once in the
+  constructor before any timing, from seed 1, over the ranges T1 read from the planet simulation, and held in
+  arrays. They are drawn through `FMath.Log`/`FMath.Exp` rather than `Math`, so the arrays - and therefore the
+  `produced` fold - are bit-identical on CI's linux and macOS ARM64 runners.
+- `src/Economicon.Cli/EngineSuite.cs`: the two scenarios, their start delegates, their `Produced` folds and
+  their `Systems`, added to `ScenariosOnTheTickThread()` right after `engine:dmath`.
+- `tests/Economicon.Cli.Tests/FMathAgainstTheSystemTests.cs`: the context-only comparison with the system's own
+  functions (acceptance 4).
+
+**The numbers (owner's PC, Release, `econ bench engine --json`)**
+
+Six runs; the four where the rest of the suite also held its budgets are the quiet ones. Scenario totals, ms:
+
+| scenario | median | 99th percentile | maximum | bytes a tick | produced |
+|---|---|---|---|---|---|
+| `engine:decimal-math-double` | 4.780 - 4.816 | 4.814 - 4.883 | 4.829 - 5.023 | 0 | `0x579ECB904CF6515C` |
+| `engine:decimal-math-float` | 2.910 - 2.939 | 2.932 - 2.979 | 2.946 - 2.991 | 0 | `0x0013776F01F7D30E` |
+
+The two busy runs reached 6.665 ms and 6.442 ms (double) and 3.874 ms and 3.765 ms (float) with the rest of
+the suite missing its budgets too; they were re-measured on a quiet PC, as goal.md *Performance* says, and do
+not count. `allocatedBytes` is exactly 0 against `bytesAllowed` 0 in every run, busy or quiet, and `produced`
+is the same fold in all of them - the same number the fast tests pin.
+
+Per-function medians of the final quiet run, microseconds a tick (10,000 calls each):
+
+| function | `double` | `float` |
+|---|---|---|
+| `exp` | 91.2 | 101.3 |
+| `log` | 123.0 | 132.6 |
+| `log10` | 158.0 | 168.9 |
+| `pow` | 853.0 | 865.1 |
+| `sin` | 351.1 | 402.9 |
+| `cos` | 346.8 | 383.5 |
+| `tan` | 419.6 | - |
+| `sincos` | 437.5 | - |
+| `asin` | 688.6 | - |
+| `acos` | 732.3 | 853.0 |
+| `atan2` | 575.4 | - |
+| total | 4776.5 | 2907.3 |
+
+`pow` is the most expensive of both widths, as T4's record expects (it carries its own wider logarithm), and
+`acos` is the most expensive `float` function because the `float` path runs the `double` inverse and narrows.
+The `float` functions are slower a call than their `double` twins throughout: T7's record chose the shared
+`double` core over separate `float` series, so each `float` call is a `double` call plus two conversions.
+
+`FMathAgainstTheSystemTests` (slow tier) times both sides over byte-identical inputs, fastest of five rounds of
+10,000 calls, nanoseconds a call, ours then the host runtime's: `double` exp 16.8/6.0, log 20.8/6.7, log10
+25.8/6.7, pow 99.7/13.6, sin 46.2/10.7, cos 46.2/10.7, tan 56.6/12.9, sincos 59.9/17.2, asin 88.1/12.0, acos
+89.1/11.5, atan2 73.0/18.5; `float` exp 23.6/4.9, log 24.8/4.9, log10 22.6/6.0, pow 100.6/12.6, sin 52.7/9.8,
+cos 47.8/10.3, acos 101.5/8.1. So ours cost roughly three to eight times the system's, which is the price of
+the same answer on every machine. The test asserts only on our side; the system's numbers are the host
+runtime's and carry no budget and no assertion, as acceptance 4 asks.
+
+### Decision: how each function's own time is reported (T9, 2026-12-16)
+
+**Options:** (a) `BenchmarkScenario.Systems`, the existing per-system timing channel: it already carries a
+median, 99th percentile and maximum per entry and the JSON already prints them, but its field is named for
+systems and its `Phase` for a tick phase, neither of which a function has. (b) `BenchmarkScenario.Counts`:
+names fit anything, but it carries one number per entry, not three, so no per-function 99th percentile or
+maximum - acceptance 1 asks for the time, and the performance rule asks to watch the maximum. (c) Rename
+`Systems` to `Parts` across the bench host so the name fits both: touches every scenario, every test over the
+JSON and the nightly job's reader, for a word.
+
+**Sources:** the bench host itself - `ScenarioSystemTimes` and the JSON writer in `src/Economicon.Cli`, and
+how the world scenarios already use both channels; the performance rule (`.claude/rules/performance.md`) on
+reporting median, 99th percentile and maximum.
+
+**Chosen:** (a). The three numbers a function needs are exactly what `Systems` carries, the nightly job reads
+them with no change, and the scenario stays one scenario rather than eleven. The width goes in `Phase`, where
+a world's scenario puts the tick phase; a comment in the tests says so. (c) is a rename with no behavior
+behind it and is cheap to do later if the owner ever wants it.
+
+### Decision: the two budgets (T9, 2026-12-16)
+
+**Options:** (a) keep the goal's provisional budgets - median 6.9 ms (the whole frame at 144 fps) for the
+double scenario and 4.4 ms for the float one - and hold the 99th percentile to the same frame and the maximum
+to two frames, the most any frame may cost during play (docs/design, section 9). (b) Tighten as `rng-draws`
+and `entity-ids` were, to 1.9x the slowest median measured and 2.5x the worst 99th percentile: that gives 9.1
+and 12.2 ms (double) and 5.6 and 7.4 ms (float) - looser than the provisional, which a budget may never
+become.
+
+**Sources:** the measurements above (six Release runs); the budget records of `engine:rng-draws` and
+`engine:entity-ids` in `src/Economicon.Cli/EngineSuite.Budgets.cs` for the 1.9x/2.5x convention, and
+`engine:dmath`'s, which keeps its provisional median at the frame for the same reason; goal.md *Performance*
+("a budget that is met is tightened from the measurements, never loosened").
+
+**Chosen:** (a). The convention's multipliers are for microsecond scenarios where the operating system moves
+the slowest tick around; at milliseconds they land above the owner's provisional, so nothing can be tightened
+and the provisional stands. The measured medians are 1.44x (double) and 1.51x (float) under the frame, which
+is the headroom the goal wanted. The measurement history is written beside each budget in
+`EngineSuite.Budgets.cs`, so the next person sees what the numbers were.
+
+**The first baselines** (acceptance 3). `econ bench engine --record` was run until each scenario had its five
+runs, each a separate process, and the fifth wrote the median of the five into `benchmarks/baselines.jsonl`:
+
+```
+engine:decimal-math-double  median 4,827,200 ns  99th 4,972,600 ns  maximum 5,070,500 ns
+engine:decimal-math-float   median 2,951,200 ns  99th 3,026,700 ns  maximum 3,026,800 ns
+```
+
+Both for `AMD Ryzen 9 9950X3D 16-Core Processor`, x64, windows, 16 logical processors. Only these two lines
+were added; `git diff benchmarks/baselines.jsonl` is exactly two insertions and no existing baseline was
+touched or re-recorded (the owner's A1). The double scenario needed a sixth recording run: in one run its 99th
+percentile came in 4 us over the 6.9 ms budget on a busy PC, and the host does not store a run that failed its
+budget - which is the behavior we want. `benchmarks/baselines.recording.jsonl` is transient and is gone once
+the last baseline is written; it is not committed. The verifying run after recording has
+`"passes": true` and `"failures": []` for both scenarios, with the median 1.0 % under its baseline (double)
+and 1.4 % under (float).
+
+**The nightly job** needs no change: `.github/workflows/nightly.yml:60` runs `econ bench engine --against ...
+--json`, so the two scenarios join it by being in the engine suite. No `.verified.*` golden lists bench
+scenarios, so acceptance 5's golden clause has nothing to update.
+
+**What was looked at, not only tested** (visibility rule): `econ bench engine --json` end to end, six times
+plus the recording runs. Its report for each scenario carries `medianNanoseconds`, `percentile99Nanoseconds`,
+`maximumNanoseconds`, `hitches`, `allocatedBytes` against `bytesAllowed`, the `produced` fold, the baseline it
+was compared against and `againstTheBaseline` in words, and a `systems` array with one entry per function
+carrying the function's id, its width and its three times - the per-function table above was read straight out
+of that JSON, not out of a test.
+
+### Notes for review this change added, and other reasons
+
+- `benchmarks/baselines.jsonl`: the two new lines are acceptance 3 itself, written by `--record`, and goal.md
+  lists the file under the files this task may change. No existing line changed.
+- `tests/Economicon.Cli.Tests/EngineSuiteTests.cs`, the invariant
+  `Scenarios_OfTheEnginesSuiteThatTickAWorld_AllReportTheirSystemsAndTheirStateHashes`: the two new scenarios
+  report `Systems` without ticking a world, so the test's one list became two - `Systems` is now expected of
+  the world scenarios plus `engine:diag-load` and these two, while `StateHashes` is still expected of exactly
+  the world scenarios. The behavior the test guards (a scenario that ticks a world reports both) is
+  unchanged; the task adds a scenario that reports one of them.
+
+The two scenarios took `src/Economicon.Cli/EngineSuite.cs` to 430 lines, past the 400 the guard scan allows,
+so everything the two loads need - their fields, their `Accumulated` properties, their scenario definitions,
+their per-function times and their starts - moved to a new partial, `EngineSuite.FMathLoads.cs`, as every
+other load family of the suite already has one. Pure movement, no behavior: the fast check and the four slow
+tests over the two scenarios pass unchanged.
+
+**Follow-ups noticed (not tasks):**
+- `engine:core-load-invariants` intermittently misses its added-cost allowance against
+  `engine:core-load-debug-run` ("its median adds 252300 ns over ... more than the 10 % of it that it may
+  add"), on runs where the PC is busy and on quiet ones. It predates this goal and has nothing to do with the
+  math library, but it makes `econ bench engine` exit 1 on most runs, which hides whatever else fails.
+- `econ bench` has no per-scenario filter: the suite is the unit, so measuring one scenario means running all
+  of them (about 70 s). A `--only <scenario>` would have saved most of this task's wall time, and would let
+  the nightly job re-measure a single regression.
+- `tmp/t9` (the bench JSON reports this session read) is throwaway; it is deleted at the end of this session.

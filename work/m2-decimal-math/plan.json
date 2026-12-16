@@ -161,7 +161,7 @@
       "depends": [
         "T7"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 7 and 9; goal.md *Performance*, *Visibility*. After every function exists so the baseline is recorded once for the finished scenario and never re-recorded, which is the owner's (A1); the per-call numbers 'measure early' asks for come from T4 to T7 instead. Read `src/Economicon.Cli/DMathLoad.cs` and `EngineSuite.cs`/`EngineSuite.Budgets.cs` for how a scenario, its budget and its warm-up are declared. A miss on a busy PC is re-measured once the PC is quieter before it counts (goal.md *Performance*); a miss that stands is parked as a question with its numbers and the tasks that do not depend on it go on. `benchmarks/baselines.jsonl` and `.verified.*` files are the owner files this task may change."
     },

@@ -283,3 +283,23 @@ to the `double` ones, which is met: nothing in the `double` files changed except
 the new overloads made ambiguous. The source test of T3 scans it like any other library file.
 **To change it later:** splitting it is a pure file move; the tests name functions, not files, so only
 `LibrarySourceTests.TheLibrarysFiles` would change with it.
+
+## A13 (T9, 2026-12-16): Each function's own time rides the per-system channel the report already has
+
+**Question:** The task asks for "each function's own time reported beside the total". The bench report has two
+per-entry channels, one for per-system times and one for named counts. Which carries the functions, and does
+either need renaming to fit?
+**Options:**
+- `BenchmarkScenario.Systems`, as is. It already carries a median, 99th percentile and maximum per entry and
+  the JSON already prints all three, so the nightly job reads the new numbers with no change. The cost is a
+  name: in the report a function appears under `system`, and the width (`double` or `float`) under `phase`,
+  where a world's scenario names the tick phase its system ran in.
+- `BenchmarkScenario.Counts`. The names fit anything, but an entry is one number, so there would be no
+  per-function 99th percentile or maximum - and the performance rule asks for the maximum, not just the
+  median, because that is what counts a hitch.
+- Rename `Systems` to `Parts` through the bench host so the name covers both. It touches every scenario, every
+  test over the report and the nightly job's reader, for a word, with no behavior behind it.
+**Chosen:** `Systems` as is. The three numbers a function needs are exactly what it carries, the scenario stays
+one scenario rather than eleven, and the tests say in a comment why a function stands where a system does.
+**To change it later:** a rename is mechanical and touches no behavior; the reports the nightly job has
+already stored would keep the old key, so it would want to read both for a while.

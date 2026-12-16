@@ -79,13 +79,26 @@ public sealed partial class EngineSuite
 
     // The goal's provisional budgets, set without a measurement from a little under dmath's cost a call: a
     // median of 6.9 ms - the whole frame at 144 fps - for the 110,000 double calls, and 4.4 ms for the 70,000
-    // float ones. MEASURED-DOUBLE
+    // float ones (goal.md, *Performance*).
+    //
+    // Six Release runs of the engine suite on the owner's PC measured this scenario's median at 4.801 to
+    // 4.816 ms, its 99th percentile to 4.883 ms and its slowest tick to 5.023 ms on the four runs where the
+    // rest of the suite also held its budgets; the two runs where it did not, and where this median reached
+    // 6.665 ms, were the busy PC and not the work (work/m2-decimal-math/progress.md, T9). Tightening as
+    // rng-draws and entity-ids are, to 1.9x the slowest median measured and 2.5x the worst 99th percentile,
+    // would give 9.1 ms and 12.2 ms: looser than the owner's provisional, so the median stays where he set
+    // it, at the frame, as dmath's does at 1.56x under. The 99th percentile is held to the same frame and the
+    // slowest tick to two of them, the most any frame may cost during play (docs/design, section 9). A
+    // provisional budget may be tightened and never loosened (goal.md, *Performance*).
     private static readonly TickBudget FMathDoubleBudget = new(
         Median: TimeSpan.FromMilliseconds(6.9),
         Percentile99: TimeSpan.FromMilliseconds(6.9),
         Maximum: TimeSpan.FromMilliseconds(13.8));
 
-    // MEASURED-FLOAT
+    // The same six runs measured the float scenario's median at 2.918 to 2.928 ms, its 99th percentile to
+    // 2.953 ms and its slowest tick to 2.965 ms on the four quiet ones (progress.md, T9). 1.9x and 2.5x of
+    // those are 5.6 ms and 7.4 ms, again looser than the provisional 4.4 ms, which therefore stands; the
+    // slowest tick keeps two of it, as the double scenario's does.
     private static readonly TickBudget FMathFloatBudget = new(
         Median: TimeSpan.FromMilliseconds(4.4),
         Percentile99: TimeSpan.FromMilliseconds(4.4),
