@@ -1112,3 +1112,29 @@ no process file is touched between the merge base and HEAD; the four worker-coun
 are covered by committed tests; TestMod versions and migrates its store through `builder.VersionStore` and
 `builder.MigrateStore` alone; all five "Notes for review" lines have a reason in progress.md and the renamed
 progress test was strictly strengthened.
+
+## 2026-12-16, T11: every engine scenario is held to a baseline by the whole-suite pass
+
+Adversary round 1, finding 1. `engine:save-load` had no zero baseline in the whole-suite test, so the pass it
+runs reported `FAILED engine:save-load: the baseline for this machine is missing`. The forty `baselines.Record`
+calls are now one list, `ScenariosHeldToAZeroBaseline` in `tests/Economicon.Cli.Tests/EngineSuiteTests.cs`,
+recorded in a loop, with `SaveLoad` added at the end in the order the suite runs it (`EngineSuite.cs:152`).
+
+The drift itself is now a fast test, `EveryScenarioOfTheEngineSuite_IsInTheWholeSuitePassesBaselines`: it takes
+the suite's own scenario names, subtracts the list and asserts nothing is left, so the next scenario added
+fails in 7 ms and by name instead of after a minute and a half of the slow pass. Chose a one-way check (a
+scenario the suite runs but the list leaves out) over an equivalence with the list: a stale name in the list
+records a baseline nothing reads, which costs nothing, while the missing direction is the failure.
+
+**Evidence.**
+
+- Red first, with the list as it stood: `Expected: <empty> But was: < "engine:save-load" >`. Adding `SaveLoad`
+  to the list turns it green, so it fails when that line is reverted (acceptance item 2).
+- `dotnet test tests/Economicon.Cli.Tests -c Release --filter "FullyQualifiedName~Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad"`:
+  `Passed! - Failed: 0, Passed: 1` in 1 m 23 s. That test asserts the pass's own report line counts every
+  `engine:` scenario as passed (41 of 41 now) and that its exit code is zero, which is what finding 1 broke.
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 47.1s`, with no "Notes for review" line this change
+  added (the five listed are T1-T10's, with reasons above).
+
+No CLI look: what the task changed is the test's own baseline list, and the suite's report is what the Release
+test above reads.

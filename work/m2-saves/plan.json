@@ -175,7 +175,7 @@
         "`pwsh -NoProfile -File scripts/check.ps1 -Full` reaches the end of the engine-suite test with no failure from it."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
