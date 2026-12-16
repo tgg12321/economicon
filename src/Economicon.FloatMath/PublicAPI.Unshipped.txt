@@ -1,13 +1,20 @@
 #nullable enable
 Economicon.FloatMath.FMath
 static Economicon.FloatMath.FMath.Acos(double x) -> double
+static Economicon.FloatMath.FMath.Acos(float x) -> float
 static Economicon.FloatMath.FMath.Asin(double x) -> double
 static Economicon.FloatMath.FMath.Atan2(double y, double x) -> double
 static Economicon.FloatMath.FMath.Cos(double x) -> double
+static Economicon.FloatMath.FMath.Cos(float x) -> float
 static Economicon.FloatMath.FMath.Exp(double x) -> double
+static Economicon.FloatMath.FMath.Exp(float x) -> float
 static Economicon.FloatMath.FMath.Log(double x) -> double
+static Economicon.FloatMath.FMath.Log(float x) -> float
 static Economicon.FloatMath.FMath.Log10(double x) -> double
+static Economicon.FloatMath.FMath.Log10(float x) -> float
 static Economicon.FloatMath.FMath.Pow(double x, double y) -> double
+static Economicon.FloatMath.FMath.Pow(float x, float y) -> float
 static Economicon.FloatMath.FMath.Sin(double x) -> double
+static Economicon.FloatMath.FMath.Sin(float x) -> float
 static Economicon.FloatMath.FMath.SinCos(double x) -> (double Sine, double Cosine)
 static Economicon.FloatMath.FMath.Tan(double x) -> double

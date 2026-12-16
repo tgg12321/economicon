@@ -22,6 +22,7 @@ public partial class LibrarySourceTests
         "FMath.Power.cs",
         "FMath.Trigonometry.cs",
         "FMath.InverseTrigonometry.cs",
+        "FMath.Single.cs",
     ];
 
     /// <summary>
@@ -40,6 +41,8 @@ public partial class LibrarySourceTests
         "double.NegativeInfinity",
         "double.PositiveInfinity",
         "double.Sqrt",
+        "float.IsNaN",
+        "float.NaN",
         "series.Length",
     ];
 

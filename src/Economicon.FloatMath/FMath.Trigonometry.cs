@@ -81,8 +81,8 @@ public static partial class FMath
     }
 
     /// <summary>
-    /// The sine and the cosine of one angle, reduced once. Each is the bits <see cref="Sin"/> and
-    /// <see cref="Cos"/> return for the same angle: the three go through the same reduction and the same
+    /// The sine and the cosine of one angle, reduced once. Each is the bits <see cref="Sin(double)"/> and
+    /// <see cref="Cos(double)"/> return for the same angle: the three go through the same reduction and the same
     /// series.
     /// </summary>
     public static (double Sine, double Cosine) SinCos(double x)
