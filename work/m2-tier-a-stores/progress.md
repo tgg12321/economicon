@@ -347,3 +347,62 @@ decimal field will.
   the run after it took 36.3s. Four unrelated tests failing together, and the build itself going from 11s to
   76s, is the machine, not the tests. Nothing was changed for it. If it keeps happening, the fix is to look at
   what those four do at startup rather than at the limit, which is the owner's anyway.
+
+## 2026-12-16 - T4: Round-trip the special values through hashes and snapshots, bit for bit
+
+T4 added tests only: T2 and T3 already keep a decimal value's bits in the byte form of a table store and of a
+component, so nothing in `src/` changed. The tests pin that down over the values nothing may normalise - both
+zeros, both infinities, a NaN with a payload (`0x7FF8_0000_DEAD_BEEF`, `0x7FC0_BEEF`) and a subnormal
+(`double.Epsilon`, `float.Epsilon`) - for both storage kinds and both widths.
+
+`SpecialDecimals` holds that list once, with the hex each width's run of values writes, and is linked into
+`Economicon.Persistence.Tests` as well (its csproj gained the `<Compile Include>` line; a test-project change,
+so that the snapshot tests write exactly the values the store tests do rather than a second list that could
+drift).
+
+A snapshot world of decimal state is new: `DriftModule` registers a table store of a wide and a narrow
+decimal column and a component of each width on one archetype, and `DriftingSystem` writes the special values
+into both columns every tick and spawns one entity per value in the first tick, so both storage kinds carry
+them through a save.
+
+Chose three decimal tests on their own (`DecimalSnapshotTests`) over adding cases to `WorldRestoreTests`:
+that fixture's world is `TradeModule`, whose stores are whole numbers and `Fixed64`, and its tests compare
+every piece of state outside the stores too; a decimal world needs its own module, not another parameter on
+that one.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 61.3s (build 36.9s, fast tests 22.1s, guard scan 2.2s).
+- New in `Economicon.Sim.Tests`: `TableStoreDecimalBitsTests` (5) and `ComponentDecimalBitsTests` (5) - read
+  and write give back the same bits, the byte form is those bits little-endian, reading the form back gives
+  the same bits and the same hash, and two tables (two components) differing only in a zero's sign, or only in
+  a NaN's payload, hash differently.
+- New in `Economicon.Persistence.Tests`: `DecimalSnapshotTests` (3) - a snapshot restored in memory and one
+  written to bytes and read back both leave every store at the hash and the bytes it was saved with, and a
+  snapshot of that world holds the values' own bits (its three store lines end in the expected hex).
+- Each test was seen failing first, against a normalisation put into the production path and then reverted
+  (`git checkout --`, no `src/` change is in the commits):
+  - writing: `TableStore.Block` and `Column<T>`, and `Component<T>.Bytes(table, rows)`, collapsing +-0 to +0
+    and any NaN to the canonical quiet NaN - all 10 Sim tests red, and the bits test of the snapshot fixture;
+  - restoring: `TableStore.ReadBytes` and `Component<T>.RestoreColumn`, the same collapse - both snapshot
+    round-trip tests red. Writing alone leaves them green, because then the saved world and the restored one
+    are normalised alike: that is why the bits test is in the fixture.
+
+### Notes for review
+
+- No new note. The one `check.ps1` still lists
+  (`tests/Economicon.Sim.Tests/TableStore.EveryColumnType.Bytes.verified.txt : changed (golden files)`) is
+  T2's, with its reason in that entry.
+
+### Looked at
+
+`econ run scenarios/core-load.json --snapshot` then `econ inspect <snapshot> --json`: all six stores restore
+with the hashes T2 recorded (`engine:core-load-total` `0x67F53076C540C78A`,
+`engine:core-load-extent` `0xB64A5150E88553C0`), so the save path this task tests over decimal state is
+unchanged for the stores a scenario already runs. No scenario holds decimal stores yet, so the decimal half of
+the path is seen in the tests; a scenario that does is T9's.
+
+### Follow-ups noticed
+
+- `DriftModule` is the first world in the repo whose state is all decimal. T5 to T9 will want one too; if a
+  second copy appears, move it beside `TradeModule` as the shared decimal world rather than per-fixture.

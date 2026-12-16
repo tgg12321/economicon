@@ -60,7 +60,7 @@
         "Two values that differ only in the sign of zero, and two NaNs that differ only in payload, give different store hashes, so nothing in the path normalises a decimal value."
       ],
       "depends": ["T2", "T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
