@@ -23,10 +23,6 @@ public class PictureWriteTests
     private const int WarmUpFrames = 3;
     private const int MeasuredFrames = 12;
 
-    // Long enough that a release right after the measured frames is never missed, short enough that a test
-    // which fails before releasing still ends (TextureLoadTests bounds its held read the same way).
-    private static readonly TimeSpan LongestHeldWrite = TimeSpan.FromSeconds(2);
-
     private App _app;
     private JsonLinesLog _log;
     private Renderer _renderer;
@@ -160,24 +156,31 @@ public class PictureWriteTests
     [Test]
     public void Frames_WhileAPictureIsStillBeingWritten_AllocateNothingOnTheFrameThread()
     {
-        using var held = new HeldPicture(LongestHeldWrite);
+        using var held = new HeldPicture();
         using var writes = new PictureWrites(_ => held.Open());
-        DrawnFrame(_target);
-        _target.ReadPixels(_pixels);
-        writes.Save(_target, Path.Combine(_folder, "held.png"));
-        held.WaitUntilTheWriteHasStarted();
-
-        var bytes = Allocation.MeasureEveryThread(
-            WarmUpFrames, MeasuredFrames, _ => ClearedFrame(), () => writes.BytesTheWriteThreadAllocated);
-
-        Assert.Multiple(() =>
+        try
         {
-            Assert.That(writes.PicturesWritten, Is.Zero, "the picture was written, so the frames measured nothing");
-            Assert.That(bytes.OnTheCallingThread, Is.Zero, "the frame thread");
-        });
+            DrawnFrame(_target);
+            _target.ReadPixels(_pixels);
+            writes.Save(_target, Path.Combine(_folder, "held.png"));
+            held.WaitUntilTheWriteHasStarted();
 
-        held.Release();
-        writes.WaitForEveryPicture();
+            var bytes = Allocation.MeasureEveryThread(
+                WarmUpFrames, MeasuredFrames, _ => ClearedFrame(), () => writes.BytesTheWriteThreadAllocated);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(writes.PicturesWritten, Is.Zero, "the picture was written, so the frames measured nothing");
+                Assert.That(bytes.OnTheCallingThread, Is.Zero, "the frame thread");
+            });
+        }
+        finally
+        {
+            // Release before disposing writes, including when setup or an assertion failed.
+            held.Release();
+            writes.WaitForEveryPicture();
+        }
+
         var read = new PngDecoder().Read(held.Written, "held.png");
         Assert.Multiple(() =>
         {

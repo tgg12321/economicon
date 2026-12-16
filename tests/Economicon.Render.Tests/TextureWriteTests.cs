@@ -250,7 +250,8 @@ public class TextureWriteTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(texture.WritesFinished, Is.Positive, "no write was carried, so the frames measured nothing");
+            Assert.That(texture.WritesFinished, Is.EqualTo(WarmUpFrames + MeasuredFrames),
+                "each warm-up and measured frame must carry its own write");
             Assert.That(bytes.OnTheCallingThread, Is.Zero, "the frame thread");
             Assert.That(bytes.OnOtherThreads, Is.Zero, "the upload thread");
         });
@@ -314,6 +315,13 @@ public class TextureWriteTests
         if (!texture.IsCarryingAWrite)
         {
             _renderer.WriteTexture(texture, FirstRowWritten, RowsWritten, written);
+        }
+
+        // Each measured frame carries a write, even if the upload thread has not been scheduled yet.
+        // This wait allocates nothing; the warm-up exercises it before either thread is measured.
+        if (!_renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(30)))
+        {
+            Assert.Fail("The upload thread did not stage the texture write within 30 s.");
         }
 
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
