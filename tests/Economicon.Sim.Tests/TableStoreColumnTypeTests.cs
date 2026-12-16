@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using Economicon.Content;
@@ -34,6 +35,7 @@ public class TableStoreColumnTypeTests
 
     // 16 bytes of version and counts, a type code for each of the eleven columns, padded to a multiple of 8.
     private const int HeaderBytesOfEveryType = 32;
+    private const int RowCountOffset = 8;
     private const int TypeCodesOffset = 16;
     private const byte CodeNoColumnHolds = 12;
 
@@ -45,6 +47,15 @@ public class TableStoreColumnTypeTests
 
     private const int SecondRow = 1;
     private const int OneRow = 1;
+
+    // What crafted bytes name as their row count instead of the rows they hold: one row fewer, and more
+    // rows than any column's bytes fit in. Neither can be the count the value block that follows holds.
+    private const ulong RowsNamedBelowWhatTheBytesHold = 1;
+    private const ulong RowsNamedPastEveryColumn = 2_000_000_000;
+
+    // 24 bytes of header and two rows of one eight-byte value: the form of the smallest table whose value
+    // block divides evenly by its row width while naming a row count the block can disagree with.
+    private const int WholeColumnTableBytes = 40;
 
     private static readonly NamespacedId Prices = new("test:prices");
 
@@ -256,6 +267,51 @@ public class TableStoreColumnTypeTests
     }
 
     /// <summary>
+    /// Catches a read that takes the header's row count on trust whenever the value block happens to divide
+    /// evenly by the row width: these bytes hold two rows and say one, and a table of the count they say
+    /// would be made and then filled from a block of another length.
+    /// </summary>
+    [Test]
+    public void OfTheFormIn_BytesNamingFewerRowsThanTheyHold_IsRefusedNamingTheRowCount()
+    {
+        var bytes = BytesOfAWholeColumnTable();
+        BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(RowCountOffset), RowsNamedBelowWhatTheBytesHold);
+
+        var refusal = Assert.Throws<ByteFormatException>(() => TableStore.OfTheFormIn(Prices, bytes));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal.What, Is.EqualTo("TableStore.RowCount"));
+            Assert.That(
+                refusal.Message,
+                Does.Contain(string.Create(CultureInfo.InvariantCulture, $"{RowsNamedBelowWhatTheBytesHold} rows"))
+                    .And.Contain(string.Create(CultureInfo.InvariantCulture, $"{WholeColumnTableBytes} bytes")));
+        });
+    }
+
+    /// <summary>
+    /// Catches the same read from the other side: a header naming two billion rows over a value block of
+    /// two rows, which is 16 GB of columns asked for on the strength of eight bytes out of a save file. The
+    /// refusal has to be this one, named for the row count, and not whatever a column that size does.
+    /// </summary>
+    [Test]
+    public void OfTheFormIn_BytesNamingFarMoreRowsThanTheyHold_IsRefusedNamingTheRowCount()
+    {
+        var bytes = BytesOfAWholeColumnTable();
+        BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(RowCountOffset), RowsNamedPastEveryColumn);
+
+        var refusal = Assert.Throws<ByteFormatException>(() => TableStore.OfTheFormIn(Prices, bytes));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal.What, Is.EqualTo("TableStore.RowCount"));
+            Assert.That(
+                refusal.Message,
+                Does.Contain(string.Create(CultureInfo.InvariantCulture, $"{RowsNamedPastEveryColumn} rows")));
+        });
+    }
+
+    /// <summary>
     /// Catches a page read whose offsets are a column count times a fixed width: with columns of different
     /// widths that lands in the middle of another column's value.
     /// </summary>
@@ -312,6 +368,17 @@ public class TableStoreColumnTypeTests
         Assert.That(
             BytesOf(NewTableOfEveryType()),
             Has.Length.EqualTo(HeaderBytesOfEveryType + (Rows * RowBytesOfEveryType)));
+
+    // The one-column table the row-count refusals are crafted from. Its length is asserted here so a change
+    // to the header or the form would fail in these tests and not quietly stop reaching the guard.
+    private static byte[] BytesOfAWholeColumnTable()
+    {
+        var table = new TableStore(Prices, Rows, typeof(long));
+        WholeValues.CopyTo(table.Write<long>(WholeColumn));
+        var bytes = BytesOf(table);
+        Assert.That(bytes, Has.Length.EqualTo(WholeColumnTableBytes));
+        return bytes;
+    }
 
     private static TableStore NewTableOfEveryType() => new(
         Prices,
