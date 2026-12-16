@@ -45,12 +45,15 @@ public class PublicationAllocationTests
         world.Subscribe(Moving, new Publication<PublishedPlace>(moving, new PublishedPlaceWriter()));
         using var reader = PublicationReader.Taking(still, moving);
 
+        var firstMeasuredTick = world.Tick + WarmUpTicks;
         var allocated = Allocation.Measure(WarmUpTicks, MeasuredTicks, _ => world.Advance());
+
+        reader.WaitUntilTaken(firstMeasuredTick);
 
         Assert.That(allocated, Is.Zero);
 
         // Nothing was skipped and nothing waited: both publications were copied on every tick measured,
-        // and the reader was taking them the whole time.
+        // and the reader took publications from the measured run.
         Assert.Multiple(() =>
         {
             Assert.That(world.CopyCountOf(PlacesModule.View), Is.EqualTo(WarmUpTicks + MeasuredTicks));
@@ -84,7 +87,10 @@ public class PublicationAllocationTests
         world.Subscribe(Watched, new Publication<PublishedPlace>(handover, new PublishedPlaceWriter()));
         using var reader = PublicationReader.Taking(handover);
 
+        var firstMeasuredTick = world.Tick + WarmUpTicks;
         var allocated = Allocation.Measure(WarmUpTicks, EntityTicks, _ => world.Advance());
+
+        reader.WaitUntilTaken(firstMeasuredTick);
 
         Assert.That(allocated, Is.Zero);
         Assert.Multiple(() =>
