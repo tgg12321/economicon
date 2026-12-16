@@ -106,7 +106,7 @@
       "depends": [
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1, 2, 3, 4 and 7; goal.md *Approach* step 7. Ordered after T5 so a session that finishes T5 early can take it in the same area, and because the arctangent polynomial `Atan2` needs is the same shape as the one `Asin` and `Acos` use after their square-root reduction. `double.Sqrt` is correctly rounded by IEEE 754 and is the one allowed function call (goal.md *Done when*, 'Built from basic operations only')."
     },

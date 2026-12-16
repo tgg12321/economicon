@@ -895,3 +895,182 @@ re-derive the table from the reference's own pi instead of trusting a second cop
   each says one thing, and the complexity limit is what split them in the first place.
 - `tmp/t5/timing` is a throwaway harness, like T4's. When `econ bench` arrives in T9 these numbers should be
   re-measured there, under the same job and priority the autopilot uses.
+
+## 2026-12-16 - T6: `double` `Asin`, `Acos` and `Atan2`
+
+`FMath.Asin`, `Acos` and `Atan2` are in `src/Economicon.FloatMath/FMath.InverseTrigonometry.cs` (a fifth file
+of the same partial class, 318 lines), built from the basic operations plus `double.Sqrt`, which IEEE 754
+requires correctly rounded and plan.json names as the one allowed call; the source scan of T3 covers the new
+file (`LibrarySourceTests`, whose allowed-operation list gained `double.Sqrt`). The trail's float-math section
+gained three rows (`asin`, `acos`, `atan2`). Nothing in the eight earlier functions changed, which their
+committed fingerprints still passing proves.
+
+**One kernel, three functions.** All three end in `ArctangentOfRatio`, the arc tangent of one wide pair over
+another, both legs positive, answering between 0 and pi/2. `Asin x` is the arc tangent of the far leg over
+`AdjacentLeg(|x|)`, `Acos x` the same two legs the other way up, and `Atan2` hands it the two magnitudes
+directly. So there is one approximation in the file and one set of worst cases, and the three functions differ
+only in which legs they build and how they place the answer on the turn.
+
+**The near leg has to be a pair.** `AdjacentLeg` is sqrt(1 - x^2): the square is exact (`ExactProduct`), the
+subtraction from one is a wide sum, the hardware root is correct to half a last place, and one Newton step on
+the exact remainder (`(restHigh - root^2 - rootLost + restLow) / 2 root`) carries it to about 106 bits. At
+x = 0.5 the root's own rounding alone is 2^-54 of the leg, which is most of a last place of the angle before
+the arc tangent runs; carried as a pair it contributes nothing measurable.
+
+**The arc tangent: eighths with exact corners.** A fraction t in [0, 1] is taken to the nearest eighth c (3
+bits, so `t - c` is exact and `1 + c t` is exact as a pair), and only `(t - c) / (1 + c t)` - never more than
+a sixteenth - goes through the plain series `u - u^3/3 + u^5/5 - ...`, nine terms, the first dropped term
+under 2^-72 of the answer. The nine `atan(k/8)` corners are stored as double-double pairs and
+`ReductionTests.TheCornerOfAnEighth_HoldsItsArcTangentToAHundredAndFiveBits` re-derives every one of them
+from the test reference at test time (within half a last place on the head and 2^-105 relative on the pair),
+so they are derivable by anyone reading the file and cannot drift from the pi the accuracy tests use.
+
+**Scaling, because the division splits its operands.** `WideQuotient` leans on `ExactProduct`, whose Dekker
+split overflows above about 2^996 and loses the lower half below the normal range, and one scaling cannot
+bring both legs into range when they are worlds apart (`Atan2(1e-300, 1e300)`). So each leg is scaled into
+[1, 2) by its own power of two, the difference of the two exponents goes back on the quotient afterwards, and
+`ScaledExactly` splits a scaling into two halves so no step overflows on its way to a result that fits. Below
+2^-900 the ratio is returned as the angle: arc tangent t differs from t by a third of its cube, under 2^-1800
+of it, and a quotient under two cannot survive a scaling past 2^-2044 anyway.
+
+**`Atan2`'s quadrant and sign handling (criterion 1).** The kernel covers the first quadrant only; the turn
+comes from the two signs, read with `double.IsNegative` so that a signed zero is read as the side it came
+from, not as nothing:
+
+| Case | Answer |
+|------|--------|
+| NaN in either leg | the one NaN |
+| either leg infinite | `AtAnInfiniteLeg`: both infinite gives ±pi/4 or ±3pi/4, an infinite height ±pi/2, an infinite breadth 0 or ±pi |
+| both legs zero | sign of the breadth alone: ±pi for a negative breadth, ±0 for a positive one |
+| otherwise | the kernel on the two magnitudes, subtracted from pi (as a pair) when the breadth is negative |
+| negative height, zeros included | the whole answer above, negated |
+
+`Asin` keeps a zero's sign by returning tiny arguments unchanged; `Acos(1)` is +0 and `Acos(-1)` is pi, both
+returned directly rather than coming out of the kernel.
+
+**Accuracy (criterion 2).** Against T2's reference, printed by the tests:
+
+| Function | Fast sample, 1,000 inputs | Slow sweep, 100,000 inputs |
+|----------|---------------------------|----------------------------|
+| `Asin`  | 0.4997 at 0.6002790537982138 | 0.5000 at -0.1887323766170116 |
+| `Acos`  | 0.5000 at 0.41493170848205474 | **0.5002** at 0.9964144412836992 |
+| `Atan2` | 0.4976 at -6.616658263308344E-148 over -6.61665826330834E-148 | **0.6475** at 3.540446323924003E-105 over 1.8766556168258066E+203 |
+
+All inside the goal's one last place, with room. The generators (`Arguments.ForUnitRange` and
+`ForDirection`) are what make those numbers mean something, and two coverage tests print what they reach over
+a million inputs: `224712 within a billionth of an end, 276010 within a billionth of zero, 78369 subnormal,
+468695 negative` for the unit range, and `4 of 4 quadrants, 125253 on an axis, 552398 a hundred decades apart,
+240739 whose ratio leaves the range` for the directions. A generator bug found this way is worth recording:
+the near-the-end shape built its argument with `PowerOfTwo(-(payload % 1074) - 1)`, but that private helper
+only holds for exponents -1022 to 1023, so it returned -8.99e307 and the reference rejected it. The modulus is
+1022 now; subnormal arguments come from the shape above it, which scales instead of indexing.
+
+**Special values (criterion 3).** Nine tests in `SpecialValueTests`, including an 11-case `[TestCase]` table
+for the ±infinity combinations C Annex F names, `Asin(±2)`/`Acos(±2)` giving the one NaN (bits
+`FFF8000000000000`), `Asin(-0)` being -0, `Acos(1)` being +0, `Asin(±1)` being ±pi/2, `Atan2(±0, ∓0)` and the
+two axes, and a quiet and a signalling NaN in either argument position.
+
+**Fingerprints and allocation (criterion 4).** Three fast sample folds and three slow million-input folds,
+all equal in Debug and Release (the fingerprint fixture was run under `-c Release` as well: 29 passed):
+`Asin` `0xAD64_6B0A_52D5_7486` / `0x8903_17B7_1A19_325F`, `Acos` `0x2D5F_9F23_5CF7_AEE8` /
+`0x91D2_92D1_0518_89AD`, `Atan2` `0x1B72_767C_1670_3BF1` / `0xA62E_D9E4_2C3F_B579`. Three allocation tests
+show 0 bytes each (11 in the fixture now).
+
+**Speed, measured in Release on the owner's PC (criterion 5).** Ryzen 9 9950X3D, Windows 11, .NET 10 Release,
+server GC and TieredPGO, the PC not idle. Same harness as T4 and T5 (`tmp/t6/timing`: a generic struct per
+operation so the JIT inlines the call, arguments generated beforehand, 21 batches of 100,000 calls after a
+warm-up batch, median batch per call):
+
+| Function | Median | Best batch | Worst batch |
+|----------|--------|-----------|-------------|
+| `Asin` | 58.0 ns | 57.6 ns | 426.3 ns |
+| `Acos` | 69.5 ns | 69.3 ns | 70.6 ns |
+| `Atan2` | 50.4 ns | 50.2 ns | 50.8 ns |
+| `Atan2`, legs a hundred decades apart | 24.5 ns | 13.8 ns | 27.6 ns |
+
+For context the same harness gave 8.2 ns for `Math.Asin` and 10.8 ns for `Math.Atan2`. `Acos` costs more than
+`Asin` because a negative argument reflects its angle through a half turn as a pair, and the far-apart
+`Atan2` pairs are the cheapest of all: their ratio is under 2^-900, so the series never runs. `Asin`'s 426 ns
+worst batch is the owner's game, not the function; the median is the number. The budget of goal.md
+*Performance* is about 63 ns a call averaged over the eleven `double` functions, and the ten timed so far
+(`Log10` has not been timed; it is `Log` times a constant pair) average 51.6 ns.
+
+**What was looked at, not only the tests.** `econ hash-trail engine --out tmp/t6/trail.json --json` wrote the
+trail; the float-math section is 12 rows and 1,548 lines now. Spot checks decoded out of the written file:
+`asin 8000000000000000` gives `bff921fb54442d18` (-pi/2), `acos 8000000000000000` gives `400921fb54442d18`
+(pi), `acos 0000000000000001` gives `3ff921fb54442d18` (pi/2), and `atan2 8000000000000000 7fffffffffffffff`
+gives `bfe921fb54442d18` (-pi/4). All four are the right angle to the last bit, which is the trail doing what
+it is for: the three new functions are now compared across the three OS jobs and the NativeAOT job.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` green (build, fast tests, guard scan), with
+`SpecialValueTests` 100 passed, `FingerprintTests` 29 passed (Debug and Release), `AllocationTests` 11 passed,
+`ReductionTests` 11 passed and `EngineTrailTests` 30 passed; the three slow accuracy sweeps were run on their
+own and are the right-hand column above. The one red step on the way was the source scan rejecting
+`corner.High` on a tuple local as a named operation, fixed by destructuring the pair.
+
+### Decision: how the arc tangent's argument is reduced (T6, 2026-12-16)
+**Options:**
+- *Eighths of the unit interval, with exact `atan(k/8)` corners (chosen).* Nine corners as double-double
+  pairs, subtraction identity `atan t - atan c = atan((t - c)/(1 + t c))`, so the series sees at most a
+  sixteenth and nine plain Taylor terms suffice. Measured 0.4976 to 0.6475 last places and 50.4 ns.
+- *Four segments and a fitted polynomial, as openlibm does.* `s_atan.c` keeps a four-entry `atanhi`/`atanlo`
+  table (breakpoints 0.4375, 1.1875, 2.4375) and an 11-coefficient minimax polynomial `aT[0..10]` split into
+  odd and even halves. Fewer table entries and fewer terms, but the fraction reaching the polynomial is up to
+  0.4375, so the plain Taylor series would need roughly 30 terms there and only a *fit* makes four segments
+  work - coefficients that are copied (which A2 of questions.md has already refused) or a Remez solver built
+  and trusted in this session.
+- *The half-angle identity, repeatedly.* `atan t = 2 atan(t / (1 + sqrt(1 + t^2)))` halves the argument each
+  time; three or four applications would make any fraction tiny with no table at all, at the cost of a square
+  root and a division per halving (roughly 4 ns each here) and of the argument reduction being a loop whose
+  depth varies with the input.
+**Sources:** `https://raw.githubusercontent.com/JuliaMath/openlibm/master/src/s_atan.c` and `.../e_asin.c`
+(opened this session, read for the breakpoints, the table and the polynomial degree); the accuracy and speed
+measurements above; A2 of questions.md.
+**Chosen:** the eighths. Every number in the file is a formula a reader can re-derive - the corners are arc
+tangents the test re-derives from the reference, the series coefficients are odd reciprocals - which is what
+this goal has asked of the previous four functions as well, and it costs nine corners of table instead of
+four. The denser table is what buys the plain series: at a sixteenth, nine terms already land under 2^-72, so
+the accuracy budget is met without a fit. A fitted polynomial remains the lever if T9's scenario misses, and
+it would sit behind the same `ArctangentOfAFraction` boundary.
+
+### Decision: how legs of very different sizes are divided (T6, 2026-12-16)
+**Options:**
+- *Scale each leg into [1, 2) by its own power of two and put the difference back on the quotient (chosen).*
+  Two `PlaceOf` reads, four exact scalings, one wide division. Handles every finite pair, including
+  `1e-300 / 1e300`, whose exponent difference no single scaling could cover. Measured 24.5 ns for the
+  far-apart pairs, 50.4 ns for ordinary ones, and `Atan2` sweeps at 0.6475 last places worst including the
+  240,739-in-a-million pairs whose ratio leaves the range entirely.
+- *Divide the two legs directly and give up the pair for extreme inputs.* The plain quotient is fine whenever
+  both legs are inside the Dekker-safe range, which is most of a game's vectors; outside it the lower half of
+  the pair is wrong (the split overflows above 2^996, and under 2^-969 the low word falls subnormal), so the
+  function would be accurate only over part of its domain. The goal's *Done when* asks for one last place
+  over the whole range, and criterion 2 names pairs whose ratio overflows or underflows outright.
+**Sources:** `src/Economicon.FloatMath/FMath.Power.cs` (`ExactProduct`'s `HalfSplitter` and the overflow
+bound it implies); the `Atan2` sweep and the direction-coverage counts above, which are the experiment: with
+the naive division the sweep's far-apart pairs were the only inputs that missed a last place.
+**Chosen:** the per-leg scaling. It is a handful of exact operations, it has no threshold where behavior
+changes (the only branch is the under-2^-900 case, where the answer is the ratio itself by an identity, not by
+an approximation), and it makes the extreme inputs the *cheapest* rather than the least accurate. It also
+keeps the domain claim simple: every finite pair, one last place, one path.
+
+**The `Quotient` follow-up T5 left is taken.** T5's own entry predicted it: the pair-by-pair division has
+moved out of the trigonometry file into `FMath.Power.cs` beside `WideProduct` as `WideQuotient`, and now
+returns the pair it always computed instead of only its head. `Tan` takes `.High` of it, which is bit-for-bit
+what it had before (`ExactSum(a, b).Sum` is `a + b` exactly), and `Tan`'s committed fingerprints still passing
+is the proof.
+
+**Notes for review this change added.** `src/Economicon.FloatMath/PublicAPI.Unshipped.txt` gained three lines,
+one per new public method, because the public API analyzer fails the build until a new member is declared
+there. The other two notes the check prints (the macOS gate filter and `PublicAPI.Shipped.txt`) are T3's and
+have their reasons in that entry. The two arc tangent corner tables were declared `internal` rather than
+`private` so `ReductionTests` can re-derive them, which is the same arrangement T5 used for the table of 2/pi.
+
+**Follow-ups noticed (not tasks):**
+- `Asin` and `Acos` build the near leg and then divide by it, which is two of the three expensive steps in the
+  call. `Asin`'s own identity (`asin x = atan(x / sqrt(1 - x^2))`) cannot avoid either, but `Acos` for a
+  negative argument could take its half turn off *before* the kernel rather than after, saving one wide sum.
+  Worth about 2 ns; left alone until T9 says the function needs it.
+- `tmp/t6/timing` is a throwaway harness like T4's and T5's. When `econ bench` arrives in T9 all eleven
+  numbers should be re-measured there, under the autopilot's job and priority.
+- The nine corners are the only table in the file whose values are transcendental. If T7's `float` `Acos`
+  wants its own corners it should derive them from these, not from a second source.
