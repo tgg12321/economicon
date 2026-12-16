@@ -196,7 +196,13 @@ internal static class BisectCommand
             $"{divergence.CheckpointsCompared} checkpoints every {interval} ticks");
         if (divergence.Tick is not { } tick)
         {
-            output.WriteLine($"The two runs do not part ways: {compared} hold the same hash.");
+            // Two runs of different lengths share only the checkpoints up to where the shorter trail ran
+            // out, and the ticks past the last of those were walked one by one. Saying how far that reached
+            // keeps "they do not part ways" from reading as a claim about ticks only one of them ran.
+            var reach = divergence.IntervalTo is { } reached
+                ? FormattableString.Invariant($" up to tick {reached}, as far as both of them ran")
+                : string.Empty;
+            output.WriteLine($"The two runs do not part ways{reach}: {compared} hold the same hash.");
             return;
         }
 

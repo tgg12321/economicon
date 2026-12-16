@@ -181,6 +181,36 @@ internal sealed class BisectCommandTests
     }
 
     /// <summary>
+    /// A run cut short bisected against a full-length one it agrees with. "They do not part ways" can only
+    /// be said of the ticks both runs ran, so the report names the tick it compared to: the bug this catches
+    /// is an answer that reads as though the longer run's remaining ticks had been compared too.
+    /// </summary>
+    [Test]
+    public void Bisect_OfARunCutShortAgainstALongerRunThatAgrees_SaysTheLastTickBothRunsRan()
+    {
+        using var files = ScenarioFolder.Create();
+        var whole = TheRunOf("desync-off.json");
+        var cutShort = TheRunCutShortOf(files, "desync-off-cut-short", TheUnplantedPayload);
+
+        var code = TheBinary([whole, cutShort], out var output, out var error);
+        var json = TheBinary([whole, cutShort, "--json"], out var reported, out _);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(Ok), error);
+            Assert.That(json, Is.EqualTo(Ok));
+            Assert.That(output, Does.Contain("do not part ways"));
+            Assert.That(
+                output,
+                Does.Contain(TheLastTickBothRunsHashed.ToString(CultureInfo.InvariantCulture)),
+                "the tick the comparison reached");
+            Assert.That(
+                TheReport(reported).GetProperty("intervalTo").GetInt64(),
+                Is.EqualTo(TheLastTickBothRunsHashed));
+        });
+    }
+
+    /// <summary>
     /// The same pair of worlds as two runs of the same length, where the trails cover both runs whole and the
     /// shorter one's last tick is a checkpoint they share: the answer is the tick the longer comparison gives,
     /// so the report does not depend on how long the run it is held against happened to be.

@@ -47,7 +47,8 @@ internal static class Verbs
             "bisect",
             "Finds where two recordings of the same scenario first part ways: the tick, the stores that "
                 + "differ there and the entity or row and field inside them. Each run is re-simulated once, "
-                + "no further than the end of the checkpoint interval their trails disagree in.",
+                + "no further than the end of the checkpoint interval their trails disagree in, or, for two "
+                + "runs of different lengths whose shared checkpoints agree, the last tick both of them ran.",
             "<run> <run>",
             [
                 VerbOption.Alone("--json", "Print the report as JSON instead of as text."),
@@ -60,7 +61,9 @@ internal static class Verbs
                 new("--threads", "count", "How many tick workers each playback runs on."),
             ],
             [
-                VerbExit.Ok("the two runs never part ways: every checkpoint they share holds the same hash"),
+                VerbExit.Ok(
+                    "the two runs never part ways over the ticks both of them ran: every checkpoint they "
+                        + "share holds the same hash, and so does every tick after the last of those"),
                 new(ExitCode.DifferencesFound, "the two runs part ways, and the report says where"),
                 VerbExit.UsageError(
                     $"{TheCommandLineWasWrong}, a run whose replay cannot be read, two runs that cannot be "
