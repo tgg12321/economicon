@@ -107,6 +107,66 @@ public class AllocationTests
         AssertNothingAllocated(allocated);
     }
 
+    /// <summary>
+    /// The <c>float</c> functions widen their argument and narrow the answer, which are register moves; a
+    /// byte on the heap here would mean one of them boxed something on the way.
+    /// </summary>
+    [Test]
+    public void Exp_OfAFloatAfterWarmUp_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, run => Fold(FMath.Exp(SingleArguments.ForExponential(run))));
+
+        AssertNothingAllocated(allocated);
+    }
+
+    [Test]
+    public void Log_OfAFloatAfterWarmUp_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, run => Fold(FMath.Log(SingleArguments.ForLogarithm(run))));
+
+        AssertNothingAllocated(allocated);
+    }
+
+    [Test]
+    public void Log10_OfAFloatAfterWarmUp_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, run => Fold(FMath.Log10(SingleArguments.ForLogarithm(run))));
+
+        AssertNothingAllocated(allocated);
+    }
+
+    [Test]
+    public void Pow_OfFloatsAfterWarmUp_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, run => Fold(APowerOfSingles(run)));
+
+        AssertNothingAllocated(allocated);
+    }
+
+    [Test]
+    public void Sin_OfAFloatAfterWarmUp_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, run => Fold(FMath.Sin(SingleArguments.ForAngle(run))));
+
+        AssertNothingAllocated(allocated);
+    }
+
+    [Test]
+    public void Cos_OfAFloatAfterWarmUp_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, run => Fold(FMath.Cos(SingleArguments.ForAngle(run))));
+
+        AssertNothingAllocated(allocated);
+    }
+
+    [Test]
+    public void Acos_OfAFloatAfterWarmUp_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, run => Fold(FMath.Acos(SingleArguments.ForUnitRange(run))));
+
+        AssertNothingAllocated(allocated);
+    }
+
     /// <summary>The arc tangent of pair number <paramref name="run"/>, which the pair itself must not allocate.</summary>
     private static double ADirection(long run)
     {
@@ -123,6 +183,14 @@ public class AllocationTests
         return FMath.Pow(theBase, exponent);
     }
 
+    /// <summary>The power of float pair number <paramref name="run"/>, which the pair itself must not allocate.</summary>
+    private static float APowerOfSingles(long run)
+    {
+        var (theBase, exponent) = SingleArguments.ForPower(run);
+
+        return FMath.Pow(theBase, exponent);
+    }
+
     /// <summary>Both results of angle number <paramref name="run"/>, folded so the pair cannot be dropped.</summary>
     private static double ASineAndCosine(long run)
     {
@@ -132,6 +200,8 @@ public class AllocationTests
     }
 
     private void Fold(double result) => _fold ^= BitConverter.DoubleToInt64Bits(result);
+
+    private void Fold(float result) => _fold ^= BitConverter.SingleToInt32Bits(result);
 
     private void AssertNothingAllocated(long allocated) =>
         Assert.Multiple(() =>
