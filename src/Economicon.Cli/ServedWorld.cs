@@ -52,7 +52,9 @@ internal sealed partial class ServedWorld : IDisposable
         ArgumentNullException.ThrowIfNull(error);
 
         _run = run;
-        _error = error;
+        // Every client thread and the listener write their failures here, and a caller's writer (a
+        // StringWriter in tests) need not be safe to share: two clients lost at once must not corrupt it.
+        _error = TextWriter.Synchronized(error);
         _methods = TheMethodsOverTheRun();
         _tokenText = ConnectionFile.NewToken();
         _token = Encoding.UTF8.GetBytes(_tokenText);
