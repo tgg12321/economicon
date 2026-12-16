@@ -20,5 +20,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Session/Economicon.Session.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <!-- The authority-tier module a lockstep session must refuse: the engine ships none, so the refusal is
+         proved against a module built under that tier's rules (work/m2-multi-peer-checks/questions.md, A6). -->
+    <ProjectReference Include="../../testmods/TestMod.Authority/TestMod.Authority.csproj" />
   </ItemGroup>
 </Project>

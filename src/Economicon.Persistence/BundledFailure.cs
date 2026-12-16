@@ -20,6 +20,33 @@ namespace Economicon.Persistence;
 public sealed record BundledFailure(
     string Kind, long Tick, string Rule, string Source, string Module, string Message)
 {
+    // At most 12 KiB in UTF-8, leaving the rest of the 64 KiB header for names and fixed fields.
+    private const int MaximumMessageCharacters = 4096;
+    private const string TruncationMarker = " [truncated]";
+
+    /// <summary>What the failure said, bounded identically for writing and replay comparison.</summary>
+    public string Message
+    {
+        get;
+        init => field = BoundMessage(value);
+    } = BoundMessage(Message);
+
+    private static string BoundMessage(string message)
+    {
+        if (message.Length <= MaximumMessageCharacters)
+        {
+            return message;
+        }
+
+        var kept = MaximumMessageCharacters - TruncationMarker.Length;
+        if (char.IsHighSurrogate(message[kept - 1]))
+        {
+            kept--;
+        }
+
+        return string.Concat(message.AsSpan(0, kept), TruncationMarker);
+    }
+
     /// <summary>An invariant the world broke.</summary>
     public const string BrokenRule = "invariant";
 

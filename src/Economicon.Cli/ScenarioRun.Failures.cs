@@ -52,42 +52,22 @@ internal sealed partial class ScenarioRun
     /// </summary>
     public IReadOnlyList<InvariantFailure> BrokenRules => _brokenRules;
 
-    // The error reads the running system before the watches write their changes. Both the changes and
-    // every log line from the failed tick are flushed before the run ends.
+    // Both the changes the watches saw and every log line from the failed tick are flushed before the run
+    // ends, so a reader of the folder sees the tick that broke as fully as any other.
     private bool TheFailedTick(long tick, Exception failure)
     {
-        _errors.Add(TheErrorOf(tick, failure));
+        _errors.Add(RunError.Of(tick, _world, failure));
         _watches?.TickClosed();
         _log.Flush();
         return false;
     }
 
-    // Which system was running: the one whose ID the world set on the log when it started it, which it
-    // leaves there when the system throws.
-    private RunError TheErrorOf(long tick, Exception failure)
-    {
-        // A bug inside an invariant is an engine error like any other, but no system was running when it
-        // threw, so the invariant and its module are what the report has to name.
-        if (failure is InvariantThrewException threw)
-        {
-            return new RunError(tick, threw.Invariant.ToString(), threw.Module.ToString(), failure.Message);
-        }
-
-        var system = _log.System;
-        return new RunError(tick, system, ModuleOf(system), failure.Message);
-    }
-
-    private string ModuleOf(string system)
-    {
-        for (var order = 0; order < _world.SystemCount; order++)
-        {
-            if (string.Equals(_world.GetSystem(order).ToString(), system, StringComparison.Ordinal))
-            {
-                return _world.GetModule(order).ToString();
-            }
-        }
-
-        // A line written between two ticks belongs to no system, so neither does what failed there.
-        return "";
-    }
+    // Why a run asked for a snapshot kept none: a tick that did not finish faulted the world, and a faulted
+    // world refuses to be read into a snapshot, so the run names the step it broke in instead of ending on
+    // the fault (questions.md, A1). A run asked for no snapshot in the first place has nothing to explain.
+    private string? TheReasonTheWorldWasNotKept() =>
+        _keepsSnapshot && _world.Fault is { } fault
+            ? FormattableString.Invariant(
+                $"The world faulted on tick {fault.Tick} in '{fault.Source}', so there was no world to keep")
+            : null;
 }

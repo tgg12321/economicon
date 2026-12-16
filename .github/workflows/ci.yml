@@ -145,6 +145,39 @@ jobs:
           # The default only warns, which would let the comparing job see three files and nobody ask why.
           if-no-files-found: error
 
+  # Principle 6's multiplayer check on every push: every scenario the engine ships, played as 2 and as 4
+  # peers of one game in one process, on all three systems (work/m2-multi-peer-checks/goal.md, Done when,
+  # "The multi-peer CI job"). A job of its own and not a step of the check above, so a peer that drifts on one
+  # system is named by a job and the gate's own red is never mixed with it. The script walks the shipped
+  # folder itself, so a scenario file added later is played with nothing to change here, and it is red on a
+  # folder with no scenario file in it. The slow test tier plays the same set in-process, the stand-in mod's
+  # scenarios included (EveryScenarioAsPeersTests).
+  multi-peer:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    # Under 2 minutes of runs on the owner's PC (10 s) even at the hosted runners' pace; the limit only stops
+    # a run that hangs, which a peer waiting on a turn that never arrives would.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build econ
+        shell: pwsh
+        run: dotnet build src/Economicon.Cli -c Release --nologo
+      # Two worker threads and not the eight some of the files ask for: a hosted runner has four logical CPUs,
+      # and a thread count never reaches a result, which the thread sweep proves on its own. Command mode and
+      # not -File: -File cannot bind the two peer counts to one parameter.
+      - name: Play every shipped scenario as 2 and as 4 peers
+        shell: pwsh
+        run: >
+          ./.github/peered-scenarios.ps1
+          -Econ src/Economicon.Cli/bin/Release/net10.0/econ.dll -Folder scenarios -Peers 2,4 -Threads 2
+
   # The engine must stay AOT-compatible (design section 12). This job publishes econ with NativeAOT, where
   # trim and AOT warnings are errors, and requires the native binary to print exactly what the
   # regular-runtime build prints. Releases still ship on the regular runtime: this is only a check.

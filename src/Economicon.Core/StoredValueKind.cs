@@ -30,4 +30,7 @@ public enum StoredValueKind
     /// that came with it is the one the allocator still holds.
     /// </summary>
     EntityReference,
+
+    /// <summary>A whole number held as a <see cref="ulong"/>, including values above <see cref="long.MaxValue"/>.</summary>
+    UnsignedWholeNumber,
 }

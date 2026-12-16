@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers.Binary;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
@@ -184,6 +185,43 @@ public sealed class SavedWorld : ISavedWorldState
                     $"entry {at} of the directory puts store '{stores[at].Id}' at byte {directory[at].At} over {directory[at].Length} bytes, and it was read at byte {stores[at].Offset} over {stores[at].Length}"));
             }
         }
+    }
+
+    // Check only the queried header so a page does not decompress other stores' chunks.
+    internal static bool StoreDirectoryIsChecked(SnapshotChunkIndex index, SnapshotOpening opening, int dense)
+    {
+        if (!StoreDirectoryIsContiguous(opening, index.UncompressedByteCount))
+        {
+            return false;
+        }
+
+        var store = opening.Directory[dense];
+        Span<byte> header = stackalloc byte[SnapshotChunks.StoreBytesHeaderBytes];
+        index.CopyRange(store.At - header.Length, header);
+        return header[0] <= 1
+            && BinaryPrimitives.ReadUInt32LittleEndian(header[sizeof(byte)..]) == store.Length;
+    }
+
+    private static bool StoreDirectoryIsContiguous(SnapshotOpening opening, long byteCount)
+    {
+        if (opening.Directory.Length != opening.Stores.Count)
+        {
+            return false;
+        }
+
+        long at = opening.StoresAt;
+        foreach (var store in opening.Directory)
+        {
+            at += SnapshotChunks.StoreBytesHeaderBytes;
+            if (store.At != at || store.Length < 0 || at > byteCount || store.Length > byteCount - at)
+            {
+                return false;
+            }
+
+            at += store.Length;
+        }
+
+        return true;
     }
 
     private static SavedStore[] ReadTheStores(ref ByteReader reader, int byteCount, IdTableSection section)

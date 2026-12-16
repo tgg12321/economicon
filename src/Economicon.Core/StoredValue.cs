@@ -31,6 +31,9 @@ public readonly record struct StoredValue
     /// <summary>A value held as a whole number.</summary>
     public static StoredValue OfAWholeNumber(long value) => new(StoredValueKind.WholeNumber, value);
 
+    /// <summary>A value held as an unsigned 64-bit whole number.</summary>
+    public static StoredValue OfAnUnsignedWholeNumber(ulong value) => new(StoredValueKind.UnsignedWholeNumber, (long)value);
+
     /// <summary>A value held as a <see cref="Fixed64"/>.</summary>
     public static StoredValue OfAnExactFraction(Fixed64 value) => new(StoredValueKind.ExactFraction, value.Raw);
 
@@ -54,6 +57,7 @@ public readonly record struct StoredValue
     public static string TextOf(StoredValueKind kind) => kind switch
     {
         StoredValueKind.WholeNumber => "long",
+        StoredValueKind.UnsignedWholeNumber => "ulong",
         StoredValueKind.ExactFraction => "Fixed64",
         StoredValueKind.ContentReference => "ContentRef",
         StoredValueKind.EntityReference => "EntityId",
@@ -64,6 +68,7 @@ public readonly record struct StoredValue
     {
         StoredValueKind.ExactFraction => Fixed64.FromRaw(_raw).ToString(),
         StoredValueKind.EntityReference => EntityId.FromBits((ulong)_raw).ToString(),
+        StoredValueKind.UnsignedWholeNumber => ((ulong)_raw).ToString(CultureInfo.InvariantCulture),
         _ => _raw.ToString(CultureInfo.InvariantCulture),
     };
 
@@ -77,6 +82,9 @@ public readonly record struct StoredValue
         ArgumentNullException.ThrowIfNull(writer);
         switch (Kind)
         {
+            case StoredValueKind.UnsignedWholeNumber:
+                writer.WriteNumberValue((ulong)_raw);
+                break;
             case StoredValueKind.ExactFraction:
                 // The digits of ToString as number text, not a double: a Fixed64 holds fractions no double can
                 // round-trip, and ten decimal places are valid JSON number text (FieldImageJson does the same).

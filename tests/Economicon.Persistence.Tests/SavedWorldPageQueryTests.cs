@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers.Binary;
 using System.Text;
 using Economicon.Core;
 using Economicon.Sim;
@@ -16,6 +17,70 @@ namespace Economicon.Persistence.Tests;
 /// </summary>
 public class SavedWorldPageQueryTests
 {
+    [Test]
+    public void WriteFrom_SwappedStoreDirectoryOffsets_RefusesWithTheFullReadersError()
+    {
+        using var saving = new SnapshotHost();
+        var live = saving.Build(new PairedStoresModule());
+        var state = WrittenSnapshot.Uncompressed(WrittenSnapshot.BytesOf(live, ChunkBytes));
+        var directory = WrittenSnapshot.StoreDirectoryIn(state);
+        Assert.That(directory[0].Length, Is.EqualTo(directory[1].Length));
+        const int entryBytes = sizeof(long) + sizeof(int);
+        BinaryPrimitives.WriteInt64LittleEndian(state.AsSpan(sizeof(uint)), directory[1].At);
+        BinaryPrimitives.WriteInt64LittleEndian(state.AsSpan(sizeof(uint) + entryBytes), directory[0].At);
+        var changed = WrittenSnapshot.ChunkedFrom(state, ChunkBytes);
+        var full = Assert.Throws<ByteFormatException>(
+            () => WrittenSnapshot.ReadBack(changed, MaxChunkBytes, MaxUncompressedBytes));
+        using var loading = new SnapshotHost();
+        var world = loading.Build(new PairedStoresModule());
+
+        var shortcut = Assert.Throws<ByteFormatException>(
+            () => JsonOf(changed, world, "a:first", Limits.FirstPage));
+
+        Assert.That(shortcut.Message, Is.EqualTo(full.Message));
+    }
+
+    [Test]
+    public void WriteFrom_ContiguousStoreDirectoryWithWrongLength_RefusesWithTheFullReadersError()
+    {
+        using var saving = new SnapshotHost();
+        var live = saving.Build(new PairedStoresModule());
+        var state = WrittenSnapshot.Uncompressed(WrittenSnapshot.BytesOf(live, ChunkBytes));
+        var directory = WrittenSnapshot.StoreDirectoryIn(state);
+        const int entryBytes = sizeof(long) + sizeof(int);
+        BinaryPrimitives.WriteInt32LittleEndian(
+            state.AsSpan(sizeof(uint) + sizeof(long)), directory[0].Length + 1);
+        BinaryPrimitives.WriteInt64LittleEndian(
+            state.AsSpan(sizeof(uint) + entryBytes), directory[1].At + 1);
+        BinaryPrimitives.WriteInt32LittleEndian(
+            state.AsSpan(sizeof(uint) + entryBytes + sizeof(long)), directory[1].Length - 1);
+        var changed = WrittenSnapshot.ChunkedFrom(state, ChunkBytes);
+        var full = Assert.Throws<ByteFormatException>(
+            () => WrittenSnapshot.ReadBack(changed, MaxChunkBytes, MaxUncompressedBytes));
+        using var loading = new SnapshotHost();
+        var world = loading.Build(new PairedStoresModule());
+
+        var shortcut = Assert.Throws<ByteFormatException>(
+            () => JsonOf(changed, world, "a:first", Limits.FirstPage));
+
+        Assert.That(shortcut.Message, Is.EqualTo(full.Message));
+    }
+
+    private sealed class PairedStoresModule : IModule
+    {
+        public NamespacedId Id { get; } = new("a:paired");
+
+        public ModuleVersion Version => new(1, 0, 0);
+
+        public IReadOnlyList<NamespacedId> DependsOn => [];
+
+        public void Register(ModuleBuilder builder)
+        {
+            builder.AddTableStore(new NamespacedId("a:first"), 2, typeof(long)).Write<long>(0)[0] = 11;
+            builder.AddTableStore(new NamespacedId("a:second"), 2, typeof(long)).Write<long>(0)[0] = 22;
+        }
+    }
+
     private const int FewTicks = 4;
     private const int ChunkBytes = 4_096;
     private const int MaxChunkBytes = 1 << 20;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics.Metrics;
+using System.Reflection;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 
@@ -91,7 +92,7 @@ public sealed partial class World
         Log = built.Log;
         Metrics = built.Metrics;
         Profiler = built.Profiler;
-        Entities = new WorldEntityIds(entityIds);
+        Entities = new WorldEntityIds(this, entityIds);
         EntityTables = entities;
         _entityCommands = new EntityCommands(
             entities, entityIds, schedule.StructuralChangesAt, built.StartingEntityCommands, access.Checks);
@@ -133,7 +134,8 @@ public sealed partial class World
 
     /// <summary>
     /// The number of the tick <see cref="Advance"/> runs next, which is also how many ticks this world has
-    /// run: 0 for a world that has not advanced.
+    /// run: 0 for a world that has not advanced. The tick that failed stays the next tick of a faulted
+    /// world, because nothing closed it (<see cref="Fault"/>).
     /// </summary>
     public long Tick { get; private set; }
 
@@ -164,6 +166,19 @@ public sealed partial class World
     /// <paramref name="order"/> is negative or is not under <see cref="SystemCount"/>.
     /// </exception>
     public NamespacedId GetModule(int order) => _schedule.RegistrationAt(InRunOrder(order)).Module;
+
+    /// <summary>
+    /// The determinism tier the assembly of the system a tick runs <paramref name="order"/>th was built to,
+    /// or null for an assembly carrying no tier stamp, which is a test's or a tool's system rather than a
+    /// simulation assembly. A host reads it to see what a world is fit for: tier A results hold on one
+    /// machine alone, so a lockstep session refuses a world that runs one (design section 5).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="order"/> is negative or is not under <see cref="SystemCount"/>.
+    /// </exception>
+    public SimTier? GetSystemTier(int order) =>
+        _schedule.SystemAt(InRunOrder(order)).GetType().Assembly
+            .GetCustomAttribute<SimAssemblyAttribute>()?.Tier;
 
     /// <summary>How many tunables the world's modules registered.</summary>
     public int TunableCount => _tunables.Count;

@@ -234,6 +234,60 @@ public class ReplayBundleTests
         });
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void Replay_WithAnOversizedFailureMessage_ReadsTheBundleAndReproducesTheFailure(bool fromItsRule)
+    {
+        var message = new string('x', 65536);
+        var catalog = new ModuleCatalog(
+            () => new DiagModule(),
+            () => new TestMod.WorkshopModule { Capacity = long.MaxValue },
+            () => new ThrowingModule(TheTickTheSystemThrows, fromItsRule, message));
+        TheFailedRunOf(TheWorkshopScenario(modules: TheThrowingModule), catalog, EngineError);
+
+        var bundle = TheBundle();
+        var exitCode = ReplayTheBundle(catalog, out var output, out _);
+        var expectedMessage = fromItsRule
+            ? $"Invariant '{ThrowingModule.RuleId}' of module '{ThrowingModule.Named}' threw on tick 1: {message}"
+            : message;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(bundle.Failure.Message, Does.StartWith(expectedMessage[..100]).And.EndWith("[truncated]"));
+            Assert.That(bundle.Failure.Message.Length, Is.LessThan(message.Length));
+            Assert.That(File.Exists(Path.Combine(_runs.Runs()[0], RunFiles.Report)), Is.True);
+            Assert.That(exitCode, Is.EqualTo(EngineError), output);
+            Assert.That(JsonDocument.Parse(output).RootElement.GetProperty("matched").GetBoolean(), Is.True);
+        });
+    }
+
+    [Test]
+    public void Replay_WithAnEntityCapacityFault_ReproducesTheEngineStepFailure()
+    {
+        const string scenario = """
+            {
+              "formatVersion": 2, "name": "test:capacity",
+              "modules": [{ "id": "testmod:workbench", "version": "1.0.0" }],
+              "seed": 7, "ticks": 4
+            }
+            """;
+        var catalog = new ModuleCatalog(() => new TestMod.OrdersModule());
+        TheFailedRunOf(scenario, catalog, EngineError);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["replay", Path.Combine(_runs.Runs()[0], "failure.ebun"), "--threads", OneThread],
+            output, error, new FakeClock(Now), catalog);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(EngineError), output.ToString());
+            Assert.That(output.ToString(), Does.Contain("Met the bundled failure again"));
+            Assert.That(output.ToString(), Does.Contain("engine:apply-structural-changes"));
+        });
+    }
+
     // The workshop with room to spare and the throwing module beside it, so the only failure of a run of it
     // is the system that throws.
     private static ModuleCatalog TheBurningCatalog() =>

@@ -28,6 +28,25 @@ Economicon.Session.ControlRequestReader
 Economicon.Session.ControlRequestReader.ControlRequestReader(System.IO.Stream! from, System.ReadOnlySpan<byte> token) -> void
 Economicon.Session.ControlRequestReader.Refusal.get -> Economicon.Session.ControlRefusal?
 Economicon.Session.ControlRequestReader.TryRead(out Economicon.Session.ControlRequest request) -> bool
+Economicon.Session.PeerGroup
+Economicon.Session.PeerGroup.PeerAt(int peer) -> Economicon.Session.PlaySession!
+Economicon.Session.PeerGroup.PeerCount.get -> int
+Economicon.Session.PeerGroup.PeerOwning(int playerSlot) -> int
+Economicon.Session.PeerGroup.SlotCount.get -> int
+Economicon.Session.PeerGroup.Submit(int playerSlot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> void
+Economicon.Session.PeerGroup.TryAdvance() -> bool
+Economicon.Session.PeerGroup.TurnDelay.get -> int
+Economicon.Session.PeerGroupBuilder
+Economicon.Session.PeerGroupBuilder.Build() -> Economicon.Session.PeerGroup!
+Economicon.Session.PeerGroupBuilder.CommandLogs.get -> System.Collections.Generic.IReadOnlyList<Economicon.Persistence.CommandLogWriter!>?
+Economicon.Session.PeerGroupBuilder.CommandLogs.init -> void
+Economicon.Session.PeerGroupBuilder.CommandTypes.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Session.PeerGroupBuilder.CommandTypes.init -> void
+Economicon.Session.PeerGroupBuilder.PeerGroupBuilder(System.Collections.Generic.IReadOnlyList<Economicon.Sim.World!>! worlds) -> void
+Economicon.Session.PeerGroupBuilder.SlotCount.get -> int
+Economicon.Session.PeerGroupBuilder.SlotCount.init -> void
+Economicon.Session.PeerGroupBuilder.TurnDelay.get -> int
+Economicon.Session.PeerGroupBuilder.TurnDelay.init -> void
 Economicon.Session.PlaySession
 Economicon.Session.PlaySession.LastGatheredTurnTick.get -> long
 Economicon.Session.PlaySession.NextSequenceFor(int playerSlot) -> long
@@ -64,6 +83,9 @@ const Economicon.Session.ControlRefusal.ParseError = -32700 -> int
 const Economicon.Session.ControlRefusal.Unauthorized = -32001 -> int
 const Economicon.Session.ControlRequestReader.ContentByteLimit = 65536 -> int
 const Economicon.Session.ControlRequestReader.HeaderByteLimit = 256 -> int
+const Economicon.Session.PeerGroup.FewestPeers = 2 -> int
+const Economicon.Session.PeerGroup.MostPeers = 16 -> int
+const Economicon.Session.PeerGroup.OrderingPeer = 0 -> int
 const Economicon.Session.PlaySessionBuilder.DefaultCommandPayloadByteLimit = 1024 -> int
 const Economicon.Session.PlaySessionBuilder.DefaultGatheredCommandCapacity = 4096 -> int
 const Economicon.Session.PlaySessionBuilder.DefaultGatheredPayloadByteCapacity = 65536 -> int
@@ -79,3 +101,37 @@ virtual Economicon.Session.ControlMethod.Invoke(in Economicon.Session.ControlReq
 ~override Economicon.Session.ControlRefusal.ToString() -> string
 ~override Economicon.Session.ControlRequest.Equals(object obj) -> bool
 ~override Economicon.Session.ControlRequest.ToString() -> string
+Economicon.Session.PeerGroup.CheckpointsCompared.get -> long
+Economicon.Session.PeerGroup.Mismatches.get -> System.Collections.Generic.IReadOnlyList<Economicon.Session.PeerHashMismatch>!
+Economicon.Session.PeerHashMismatch
+Economicon.Session.PeerHashMismatch.Deconstruct(out long Tick, out int Peer, out Economicon.Core.NamespacedId Store, out ulong Expected, out ulong Found) -> void
+Economicon.Session.PeerHashMismatch.Equals(Economicon.Session.PeerHashMismatch other) -> bool
+Economicon.Session.PeerHashMismatch.Expected.get -> ulong
+Economicon.Session.PeerHashMismatch.Expected.init -> void
+Economicon.Session.PeerHashMismatch.Found.get -> ulong
+Economicon.Session.PeerHashMismatch.Found.init -> void
+Economicon.Session.PeerHashMismatch.Peer.get -> int
+Economicon.Session.PeerHashMismatch.Peer.init -> void
+Economicon.Session.PeerHashMismatch.PeerHashMismatch() -> void
+Economicon.Session.PeerHashMismatch.PeerHashMismatch(long Tick, int Peer, Economicon.Core.NamespacedId Store, ulong Expected, ulong Found) -> void
+Economicon.Session.PeerHashMismatch.Store.get -> Economicon.Core.NamespacedId
+Economicon.Session.PeerHashMismatch.Store.init -> void
+Economicon.Session.PeerHashMismatch.Tick.get -> long
+Economicon.Session.PeerHashMismatch.Tick.init -> void
+override Economicon.Session.PeerHashMismatch.GetHashCode() -> int
+static Economicon.Session.PeerHashMismatch.operator !=(Economicon.Session.PeerHashMismatch left, Economicon.Session.PeerHashMismatch right) -> bool
+static Economicon.Session.PeerHashMismatch.operator ==(Economicon.Session.PeerHashMismatch left, Economicon.Session.PeerHashMismatch right) -> bool
+~override Economicon.Session.PeerHashMismatch.Equals(object obj) -> bool
+~override Economicon.Session.PeerHashMismatch.ToString() -> string
+Economicon.Session.PeerGroupBuilder.Modules.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Economicon.Sim.IModule!>!>!
+Economicon.Session.PeerGroupBuilder.Modules.init -> void
+Economicon.Session.SessionStartRefusedException
+Economicon.Session.SessionStartRefusedException.Expected.get -> string?
+Economicon.Session.SessionStartRefusedException.Expected.init -> void
+Economicon.Session.SessionStartRefusedException.Found.get -> string!
+Economicon.Session.SessionStartRefusedException.Found.init -> void
+Economicon.Session.SessionStartRefusedException.Peer.get -> int
+Economicon.Session.SessionStartRefusedException.Peer.init -> void
+Economicon.Session.SessionStartRefusedException.SessionStartRefusedException(string! message) -> void
+Economicon.Session.SessionStartRefusedException.What.get -> string!
+Economicon.Session.SessionStartRefusedException.What.init -> void

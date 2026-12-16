@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TestMod.Authority</RootNamespace>
+    <!-- An authority-tier module: its results hold on one machine and reach the others as snapshots, so a
+         lockstep session must refuse a world that runs it (design section 5). The engine ships none, and the
+         session's refusal needs one to refuse (work/m2-multi-peer-checks/goal.md, Risks). -->
+    <EconomiconSimTier>A</EconomiconSimTier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Core for the tier stamp the property asks for (ECON0001), Sim for the module and system API. -->
+    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+  </ItemGroup>
+</Project>

@@ -148,8 +148,8 @@ public sealed partial class EngineSuite : IDisposable
         .. ScenariosOnTheTickThread(), .. JobsLoadOnOneThreadAndOnEight(), CoreLoadScenario(),
         CommandLoadScenarioOf(), CoreLoadInSessionScenario(), CoreLoadRunReportScenario(),
         CoreLoadServedScenario(), CoreLoadReplayScenario(),
-        .. CoreLoadWorldsVariants(), .. SweepLoadPair(), .. PublishLoadPair(), AutosaveLoadScenario(),
-        .. QueryAndWatchScenarios(),
+        .. CoreLoadWorldsVariants(), .. PeersLoadPair(), .. SweepLoadPair(), .. PublishLoadPair(),
+        AutosaveLoadScenario(), .. QueryAndWatchScenarios(),
         SpritesLoadScenario(), ArtLoadScenario(), .. CoreLoadInvariantsVariants(),
     ];
 
@@ -223,6 +223,7 @@ public sealed partial class EngineSuite : IDisposable
         DisposeTheGeneratedArt();
         _autosaveLoad?.Dispose();
         DisposeJobsLoad();
+        DisposePeersLoad();
         DisposeCoreLoadInvariants();
         DisposeCoreLoadWorlds();
         this.DisposePublishLoad();

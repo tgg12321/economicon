@@ -16,6 +16,75 @@ namespace Economicon.Sim.Tests;
 // compact by default, with a total and a way to page) and must read the same in every language.
 public class WorldStateJsonTests
 {
+    [Test]
+    public void Write_UnsignedComponentFields_PrintsTheirUnsignedValues()
+    {
+        using var host = new WorldHost();
+        Component<ulong> wide = null!;
+        Component<uint> medium = null!;
+        Component<ushort> small = null!;
+        Component<byte> tiny = null!;
+        Archetype shape = null!;
+        var world = host.Build([new RegisteringModule("test:unsigned", builder =>
+        {
+            wide = builder.AddComponent<ulong>(new NamespacedId("test:wide"));
+            medium = builder.AddComponent<uint>(new NamespacedId("test:medium"));
+            small = builder.AddComponent<ushort>(new NamespacedId("test:small"));
+            tiny = builder.AddComponent<byte>(new NamespacedId("test:tiny"));
+            shape = builder.AddArchetype(wide, medium, small, tiny);
+            var entities = builder.AddQuery(wide);
+            builder.AddSystem(new SystemDeclaration(
+                new NamespacedId("test:decrement"), SystemPhase.Update, new ContextSystem((in SystemContext context) =>
+                {
+                    foreach (var rows in entities)
+                    {
+                        wide.Write(rows)[0]--;
+                    }
+                }))
+            {
+                Writes = [new NamespacedId("test:wide")],
+            });
+        })]);
+        var staged = world.EntityTables.Stage(shape);
+        wide.Stage(staged, ulong.MaxValue);
+        medium.Stage(staged, uint.MaxValue);
+        small.Stage(staged, ushort.MaxValue);
+        tiny.Stage(staged, byte.MaxValue);
+        var entity = StructuralChanges.Apply(world, [], staged)[0];
+
+        using var answer = JsonDocument.Parse(JsonOf(world, entity.ToString(), StateLimits.Of(4, 4).FirstPage));
+        var values = answer.RootElement.GetProperty("components").EnumerateArray()
+            .Select(component => component.GetProperty("values")[0].GetUInt64()).ToArray();
+
+        world.Watch(StateQuery.OfAField(new NamespacedId("test:wide"), entity, 0));
+        world.Advance();
+        world.Advance();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(values, Is.EqualTo(new ulong[] { uint.MaxValue, ushort.MaxValue, byte.MaxValue, ulong.MaxValue }));
+            Assert.That(world.WatchedChangesLogged, Is.EqualTo(2));
+            Assert.That(world.GetWatchedChange(0).ToString(), Does.EndWith("18446744073709551615 -> 18446744073709551614"));
+            Assert.That(world.GetWatchedChange(1).Was, Is.EqualTo(world.GetWatchedChange(0).Now));
+        });
+    }
+
+    [Test]
+    public void Write_MaximumPageSizeFromSecondRow_ReturnsRemainingRowsWithoutNextPage()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+        var page = StatePage.Of(StateLimits.Of(1, int.MaxValue), from: 1, limit: int.MaxValue);
+
+        using var answer = JsonDocument.Parse(JsonOf(world, Ledger, page));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(answer.RootElement.GetProperty("rows").GetArrayLength(), Is.EqualTo(Rows - 1));
+            Assert.That(answer.RootElement.GetProperty("next").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        });
+    }
+
     private const string Ledger = "test:ledger";
 
     private const string Coin = "test:coin";

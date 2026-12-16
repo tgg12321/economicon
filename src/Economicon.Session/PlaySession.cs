@@ -189,8 +189,16 @@ public sealed partial class PlaySession
     /// holds room for. It is that command that is refused: the session is where it was, so the caller may
     /// come back and the tick runs with the commands the peer did keep.
     /// </exception>
+    /// <exception cref="Economicon.Sim.WorldFaultedException">
+    /// A tick of the world failed. Refused before anything is taken off the transport or recorded, so the
+    /// turn for the broken tick is still waiting and a restored session plays it.
+    /// </exception>
     public bool TryAdvance()
     {
+        // First, before a turn is taken off the transport or a command is recorded: a turn spent on a tick
+        // that never ran is a turn the restored session cannot play, and every peer's world parts from it.
+        _world.ThrowIfFaulted(nameof(TryAdvance));
+
         var tick = _world.Tick;
         ReceiveUpToATurn();
         if (_ordering is { } ordering && ordering.LastGatheredTurnTick < tick)

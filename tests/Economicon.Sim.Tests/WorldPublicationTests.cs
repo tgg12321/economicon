@@ -56,8 +56,9 @@ public class WorldPublicationTests
     }
 
     /// <summary>
-    /// A tick whose copy threw leaves no publication state behind: the world's contract is that the next
-    /// Advance runs the tick over on a world whose per-tick state is empty (<see cref="World.Advance"/>),
+    /// A tick whose copy threw leaves no publication state behind: the world's contract is that a world
+    /// restored to where the failed tick began runs that tick over with its per-tick state empty
+    /// (<see cref="World.Advance"/>),
     /// and that holds for the rows a publication's columns had copied when the reader's writer threw
     /// (work/m4-publication/progress.md, T9). The bug it catches: the copy counting those rows twice, so
     /// every later tick fails with a capacity error naming rows no tick ever had.
@@ -71,8 +72,10 @@ public class WorldPublicationTests
         world.Subscribe(
             PlacesModule.View,
             new Publication<PublishedPlace>(handover, new RefusingPlaceWriter(refusesCall: 1)));
+        var beforeTheFailure = SavedWorldState.SnapshotOf(world);
 
         Assert.Throws<NotSupportedException>(world.Advance);
+        world.Restore(beforeTheFailure);
         world.Advance();
 
         Assert.That(handover.TryTake(out var taken), Is.True);
@@ -100,8 +103,10 @@ public class WorldPublicationTests
         var world = host.Build([new PlacesModule(rowCount: TooManyRows)]);
         var handover = new PublicationHandover<PublishedPlace>(Buffers, PlacesModule.Rows);
         world.Subscribe(PlacesModule.View, new Publication<PublishedPlace>(handover, new PublishedPlaceWriter()));
+        var beforeTheFailure = SavedWorldState.SnapshotOf(world);
 
         var first = Assert.Throws<ArgumentOutOfRangeException>(world.Advance);
+        world.Restore(beforeTheFailure);
         var second = Assert.Throws<ArgumentOutOfRangeException>(world.Advance);
 
         Assert.Multiple(() =>
@@ -114,8 +119,9 @@ public class WorldPublicationTests
 
     /// <summary>
     /// A tick's hand-over is all or nothing: when one publication's copy fails, no publication of the tick
-    /// reaches any reader, so the world runs the same tick over (<see cref="World.Advance"/>) with nothing
-    /// of the failed one handed over. The bug it catches: the publication copied before the failing one
+    /// reaches any reader, so a restored world runs that tick over (<see cref="World.Advance"/>) with nothing
+    /// of the failed one handed over once the world is restored to where that tick began. The bug it
+    /// catches: the publication copied before the failing one
     /// was already handed over, and on the retried tick refused the tick's number as one it had published,
     /// naming neither the real cause nor the real publication, on every tick from then on.
     /// </summary>
@@ -129,11 +135,14 @@ public class WorldPublicationTests
         var second = new PublicationHandover<PublishedPlace>(Buffers, PlacesModule.Rows);
         world.Subscribe(Other, new Publication<PublishedPlace>(first, new PublishedPlaceWriter()));
         world.Subscribe(PlacesModule.View, new Publication<PublishedPlace>(tooSmall, new PublishedPlaceWriter()));
+        var beforeTheFailure = SavedWorldState.SnapshotOf(world);
 
         var failed = Assert.Throws<ArgumentOutOfRangeException>(world.Advance);
         var firstWasHandedTheFailedTick = first.TryTake(out _);
         first.Release();
+        world.Restore(beforeTheFailure);
         var retried = Assert.Throws<ArgumentOutOfRangeException>(world.Advance);
+        world.Restore(beforeTheFailure);
         world.Subscribe(PlacesModule.View, new Publication<PublishedPlace>(second, new PublishedPlaceWriter()));
         world.Advance();
 
@@ -168,10 +177,12 @@ public class WorldPublicationTests
         world.Subscribe(
             PlacesModule.View,
             new Publication<PublishedPlace>(second, new RefusingPlaceWriter(refusesCall: 1)));
+        var beforeTheFailure = SavedWorldState.SnapshotOf(world);
 
         Assert.Throws<NotSupportedException>(world.Advance);
         var firstWasHandedTheFailedTick = first.TryTake(out _);
         first.Release();
+        world.Restore(beforeTheFailure);
         world.Advance();
         world.Advance();
 
@@ -213,11 +224,14 @@ public class WorldPublicationTests
             UnevenView,
             new Publication<PublishedPlace>(
                 new PublicationHandover<PublishedPlace>(Buffers, PlacesModule.Rows), new PublishedPlaceWriter()));
+        var beforeTheFailure = SavedWorldState.SnapshotOf(world);
 
         var failed = Assert.Throws<InvalidOperationException>(world.Advance);
         var firstWasHandedTheFailedTick = first.TryTake(out _);
         first.Release();
+        world.Restore(beforeTheFailure);
         var retried = Assert.Throws<InvalidOperationException>(world.Advance);
+        world.Restore(beforeTheFailure);
         world.Unsubscribe(UnevenView);
         world.Advance();
 

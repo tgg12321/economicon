@@ -36,6 +36,11 @@ internal static class StoredFields
     // entity ID, and both refuse any other, so a whole number is what is left when no named type matches.
     internal static StoredValueKind KindOf(Type held)
     {
+        if (held == typeof(ulong))
+        {
+            return StoredValueKind.UnsignedWholeNumber;
+        }
+
         if (held == typeof(Fixed64))
         {
             return StoredValueKind.ExactFraction;
@@ -65,6 +70,7 @@ internal static class StoredFields
         return kinds[field] switch
         {
             StoredValueKind.WholeNumber => StoredValue.OfAWholeNumber(raw),
+            StoredValueKind.UnsignedWholeNumber => StoredValue.OfAnUnsignedWholeNumber((ulong)raw),
             StoredValueKind.ExactFraction => StoredValue.OfAnExactFraction(Fixed64.FromRaw(raw)),
             StoredValueKind.EntityReference => StoredValue.OfAnEntity(EntityId.FromBits((ulong)raw)),
             _ => StoredValue.OfAContentReference(TheContentIn(raw)),

@@ -32,12 +32,22 @@ public sealed partial class World
     /// report it as broken. It never wraps either way (docs/design, section 5).
     /// </exception>
     /// <exception cref="InvariantThrewException">An invariant threw instead of reporting a broken rule.</exception>
+    /// <exception cref="WorldFaultedException">
+    /// A tick of this world failed before: the world is faulted, holds what that tick wrote, and refuses to
+    /// run on. <see cref="Fault"/> says how it broke; restoring it from a save or a snapshot is the way back.
+    /// </exception>
     public void Advance()
     {
+        ThrowIfFaulted(nameof(Advance));
+
         var tick = Tick;
         try
         {
             RunTick(tick);
+        }
+        catch (Exception failure) when (TheFaultOf(tick, failure))
+        {
+            throw;
         }
         finally
         {
@@ -48,10 +58,10 @@ public sealed partial class World
             // A tick that threw never reached its own close, so the world's tick number is still the one
             // that was running: that is what says the tick failed. What it published and what its systems
             // recorded are of a tick that did not happen, and are dropped rather than carried over the
-            // boundary, so the event queue is empty at every boundary (design section 4.7) and the next
-            // Advance runs the tick over on a world whose per-tick state is empty. The commands it applied
-            // left the queue in the command step's own finally. What its systems wrote to the stores stays
-            // written: nothing short of a snapshot takes a failed tick's writes back.
+            // boundary, so the event queue is empty at every boundary (design section 4.7). The commands it
+            // applied left the queue in the command step's own finally. What its systems wrote to the stores
+            // stays written: nothing short of a restore takes a failed tick's writes back, which is why the
+            // world is faulted from here on and every call that would run it on is refused.
             if (Tick == tick)
             {
                 _events.DropTheFailedTicksEvents();
@@ -72,8 +82,7 @@ public sealed partial class World
         // Where the engine's own phase begins (work/m1-entities/progress.md, T4): after the last system of
         // the phases before it and before any step a part added to it, so the steps and the Publish systems
         // run on the world the tick's spawns and removals made.
-        _entityCommands.Apply();
-        _watches?.AfterStructuralChanges(tick);
+        ApplyTheStructuralChanges(tick);
         RunSystems(changesAt, _schedule.Count, tick);
 
         // A line written between two ticks belongs to no system and to no entity, so the tick takes both
@@ -106,6 +115,26 @@ public sealed partial class World
         }
 
         Tick = tick + 1;
+    }
+
+    // Applies what the tick's systems recorded and tells the watches about it, naming itself in a filter of
+    // its own: the step runs under no system, and a fault that said only "the tick" would send a host looking
+    // everywhere. The filter costs a tick that finishes nothing.
+    private void ApplyTheStructuralChanges(long tick)
+    {
+        try
+        {
+            _entityCommands.Apply();
+            _watches?.AfterStructuralChanges(tick);
+        }
+        catch (Exception failure) when (TheFaultOfTheStep(
+            tick,
+            new NamespacedId(Watches.StructuralChangeStep),
+            new NamespacedId(Watches.EntitiesModule),
+            failure))
+        {
+            throw;
+        }
     }
 
     // The world's rules, on a tick the check interval falls on.

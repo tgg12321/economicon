@@ -11,9 +11,11 @@ namespace Economicon.Cli;
 /// <summary>
 /// The verb <c>econ run &lt;scenario&gt;</c>: reads the scenario file, builds its world from the modules the
 /// catalog has for the ones it names, runs its ticks, and leaves a run folder holding the report, the log
-/// and the trace it was asked for. <see cref="Program"/> dispatches to it.
+/// and the trace it was asked for. With <c>--peers N</c> it plays the same file as N peers of one game
+/// instead and compares their state at every checkpoint (<see cref="ScenarioPeers"/>).
+/// <see cref="Program"/> dispatches to it.
 /// </summary>
-internal static class RunCommand
+internal static partial class RunCommand
 {
     internal static int Run(
         string[] options, TextWriter output, TextWriter error, TimeProvider time, ModuleCatalog catalog)
@@ -21,6 +23,23 @@ internal static class RunCommand
         if (!TheCommandLine(options, out var line))
         {
             error.WriteLine($"Usage: {Verbs.Run.Usage}. Got: econ run {string.Join(' ', options)}");
+            return ExitCode.UsageError;
+        }
+
+        if (line.Peers is { } asked && !APeerCountOneRunPlays(asked, error))
+        {
+            return ExitCode.UsageError;
+        }
+
+        if (line.Peers is not null && line.Options.WritesTrace)
+        {
+            error.WriteLine("Cannot run as peers with --trace: a peered run writes no run folder to hold a trace.");
+            return ExitCode.UsageError;
+        }
+
+        if (line.Peers is not null && (line.KeepsSnapshot || line.Watches.Count > 0))
+        {
+            error.WriteLine("Cannot run as peers with --snapshot or --watch: a peered run writes no run folder to hold them.");
             return ExitCode.UsageError;
         }
 
@@ -39,7 +58,9 @@ internal static class RunCommand
             return ExitCode.UsageError;
         }
 
-        return RunTheScenario(scenario, catalog, line, output, error, time);
+        return line.Peers is { } peerCount
+            ? RunTheScenarioAsPeers(scenario, catalog, peerCount, line.Options, output, error, time)
+            : RunTheScenario(scenario, catalog, line, output, error, time);
     }
 
     private static int RunTheScenario(
@@ -73,7 +94,7 @@ internal static class RunCommand
             }
             else
             {
-                Say(run, scenario, line.KeepsSnapshot, output);
+                Say(run, scenario, output);
             }
 
             return exitCode;
@@ -110,20 +131,19 @@ internal static class RunCommand
     }
 
     // The same facts the JSON summary holds, for a person to read, and bounded the same way.
-    private static void Say(
-        ScenarioRun run, ScenarioFile scenario, bool keptASnapshot, TextWriter output)
+    private static void Say(ScenarioRun run, ScenarioFile scenario, TextWriter output)
     {
         var ticks = FormattableString.Invariant(
             $"{run.TicksRun} of {scenario.Ticks} ticks of {run.SystemCount} systems, seed {scenario.Seed.Value}");
         output.WriteLine($"Ran '{scenario.Name}': {ticks}. {(run.Passed ? "Pass" : "Fail")}.");
         output.WriteLine($"Run {run.Folder.RunId} written to {run.Folder.Path}");
-        if (keptASnapshot)
+        if (run.KeptSnapshot is { } snapshot)
         {
-            output.WriteLine($"World kept as {RunFiles.Snapshot}, which econ inspect answers queries on");
+            output.WriteLine($"World kept as {snapshot}, which econ inspect answers queries on");
         }
 
         SayWhatTheWatchesSaw(run.Watches, output);
-        SayWhatDidNotHold(run, scenario.Settings.PageSize, output);
+        SayWhatDidNotHold(run.Claims, peer: null, scenario.Settings.PageSize, output);
         SayWhatWasBroken(run, scenario.Settings.PageSize, output);
         foreach (var error in run.Errors)
         {
@@ -161,10 +181,14 @@ internal static class RunCommand
     // Bounded (.claude/rules/visibility.md): a page of the claims that did not hold and then how many there
     // were in all, so a scenario of a thousand claims does not fill a shell with them. Every claim is in
     // report.json whatever is printed.
-    private static void SayWhatDidNotHold(ScenarioRun run, int pageSize, TextWriter output)
+    private static void SayWhatDidNotHold(
+        ReadOnlySpan<JudgedAssertion> claims, int? peer, int pageSize, TextWriter output)
     {
+        // The same claims judged once per peer, so each line says whose they are; one world's run has no
+        // peer to name and reads as it always has.
+        var whose = peer is { } which ? FormattableString.Invariant($"of peer {which} ") : string.Empty;
         var failed = 0;
-        foreach (var claim in run.Claims)
+        foreach (var claim in claims)
         {
             if (claim.Held)
             {
@@ -174,14 +198,14 @@ internal static class RunCommand
             failed++;
             if (failed <= pageSize)
             {
-                output.WriteLine($"Claim '{claim.Query}' {Said(claim)}");
+                output.WriteLine($"Claim {whose}'{claim.Query}' {Said(claim)}");
             }
         }
 
         if (failed > 0)
         {
             output.WriteLine(FormattableString.Invariant(
-                $"{failed} of {run.Claims.Length} claims did not hold, {int.Min(failed, pageSize)} of them listed."));
+                $"{failed} of {claims.Length} claims {whose}did not hold, {int.Min(failed, pageSize)} of them listed."));
         }
     }
 
@@ -226,6 +250,7 @@ internal static class RunCommand
     private static bool TheCommandLine(string[] options, out RunCommandLine line)
     {
         var shared = new RunOptions();
+        var peers = default(int?);
         var keepsSnapshot = false;
         var watches = new List<StateQuery>();
         var from = 0L;
@@ -235,6 +260,10 @@ internal static class RunCommand
             int took;
             switch (rest)
             {
+                case ["--peers", var count, ..] when APeerCount(count, out var asked):
+                    peers = asked;
+                    took = 2;
+                    break;
                 case ["--snapshot", ..]:
                     keepsSnapshot = true;
                     took = 1;
@@ -257,20 +286,23 @@ internal static class RunCommand
 
             if (took == 0)
             {
-                line = new RunCommandLine(shared, keepsSnapshot, watches, from);
+                line = new RunCommandLine(shared, keepsSnapshot, watches, from, peers);
                 return false;
             }
 
             rest = rest[took..];
         }
 
-        line = new RunCommandLine(shared, keepsSnapshot, watches, from);
+        line = new RunCommandLine(shared, keepsSnapshot, watches, from, peers);
         return shared.Scenario.Length > 0;
     }
+
+    private static bool APeerCount(string text, out int count) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out count);
 
     private static bool IsACount(string text, out long count) =>
         long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out count);
 
     private sealed record RunCommandLine(
-        RunOptions Options, bool KeepsSnapshot, IReadOnlyList<StateQuery> Watches, long From);
+        RunOptions Options, bool KeepsSnapshot, IReadOnlyList<StateQuery> Watches, long From, int? Peers);
 }

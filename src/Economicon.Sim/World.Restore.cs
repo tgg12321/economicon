@@ -22,7 +22,9 @@ public sealed partial class World
     /// refused leaves the world exactly as it was. The hash trail is cleared, including ticks at or before
     /// the saved tick, just as for a fresh world restored from the same state: saved states hold no history.
     /// Until the next checkpoint, FinalStateHash gives the restored state's hash. The per-system times
-    /// start afresh too; the log and metrics remain records of what this process did.
+    /// start afresh too; the log and metrics remain records of what this process did. A world whose tick
+    /// failed is no longer faulted once this returns: the restore has put back the state that tick wrote
+    /// over, so <see cref="Fault"/> gives none and the world runs on.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="saved"/> is null.</exception>
     /// <exception cref="ByteFormatException">
@@ -70,6 +72,11 @@ public sealed partial class World
         }
 
         HashTrail.ResetTo(saved);
+
+        // Last, and only once every refusal above has passed: a restore that was refused leaves a faulted
+        // world faulted, and this is the one thing that takes a failed tick's writes back, so it is also the
+        // one way off a fault.
+        _fault = null;
     }
 
     // Everything a restore refuses, before a store, the tick or the queue has moved.

@@ -145,6 +145,8 @@ public class EngineSuiteTests
     private const string WithNoDiagnostics = EngineSuite.CoreLoadWorldsWithNoDiagnostics;
     private const string WithCaptureOff = EngineSuite.CoreLoadWorldsWithCaptureOff;
     private const string WithCaptureOn = EngineSuite.CoreLoadWorldsWithCaptureOn;
+    private const string FourWorldsAlone = EngineSuite.CoreLoadFourWorldsName;
+    private const string FourPeers = EngineSuite.PeersLoadName;
 
     // The scenarios of the suite whose tick advances one world, in the order one pass runs them: every one
     // of them reports the order its systems ran in, their times and its state, and no other scenario does.
@@ -155,8 +157,9 @@ public class EngineSuiteTests
     [
         DiagLoad, ScheduleLoad, EntityLoad, CoreLoad, CommandLoad, CoreLoadInSession, CoreLoadRunReport,
         CoreLoadServed, CoreLoadReplay, WithNoDiagnostics,
-        WithCaptureOff, WithCaptureOn, EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName,
-        AutosaveLoad, EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName, CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff,
+        WithCaptureOff, WithCaptureOn, FourWorldsAlone, FourPeers, EngineSuite.PublishLoadNoViewName,
+        EngineSuite.PublishLoadName, AutosaveLoad, EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName,
+        CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff,
     ];
 
     // diag-load's M0 definition and the owner's budget for it (work/m0-diagnostics/goal.md; goal.md,
@@ -315,8 +318,7 @@ public class EngineSuiteTests
                 SerializeLoad, PackOrder, EntityLoad, ContentRead, RulesLoadName, DefsLookup, ContentLoadName,
                 PatchedContentLoadName, JobsLoadOnOneThread, JobsLoadOnEightThreads, CoreLoad, CommandLoad, CoreLoadInSession,
                 CoreLoadRunReport, CoreLoadServed, CoreLoadReplay, WithNoDiagnostics, WithCaptureOff,
-                WithCaptureOn,
-                SweepLoadSolo, SweepLoad,
+                WithCaptureOn, FourWorldsAlone, FourPeers, SweepLoadSolo, SweepLoad,
                 EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad,
                 LiveQuery, SnapshotQuery,
                 EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName, SpritesLoad, ArtLoad,
@@ -938,9 +940,10 @@ public class EngineSuiteTests
         var scenarios = engine.Scenarios();
         string[] thatCount =
             [HashLoadScenario, EntityLoad, CoreLoad, CommandLoad, CoreLoadInSession, CoreLoadRunReport,
-                CoreLoadServed, CoreLoadReplay, WithNoDiagnostics, WithCaptureOff, WithCaptureOn, SweepLoadSolo, SweepLoad,
-                EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad, ArtLoad,
-                EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName, CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff];
+                CoreLoadServed, CoreLoadReplay, WithNoDiagnostics, WithCaptureOff, WithCaptureOn, FourWorldsAlone,
+                FourPeers, SweepLoadSolo, SweepLoad, EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName,
+                AutosaveLoad, ArtLoad, EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName,
+                CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff];
 
         var thatCountNothing = scenarios.Where(
             scenario => !thatCount.Contains(scenario.Name, StringComparer.Ordinal));

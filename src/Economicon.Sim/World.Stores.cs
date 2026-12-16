@@ -10,7 +10,10 @@ namespace Economicon.Sim;
 /// </summary>
 public sealed partial class World
 {
-    /// <summary>The store a module registered under <paramref name="id"/>.</summary>
+    /// <summary>
+    /// The store a module registered under <paramref name="id"/>. On a faulted world it holds what the failed
+    /// tick wrote before a system of it threw: the partial state of that tick (<see cref="Fault"/>).
+    /// </summary>
     /// <exception cref="ArgumentException">No module registered a store under <paramref name="id"/>.</exception>
     public IStateStore GetStore(NamespacedId id) =>
         _stores.Find(id) ?? throw new ArgumentException($"The world has no store '{id}'.", nameof(id));

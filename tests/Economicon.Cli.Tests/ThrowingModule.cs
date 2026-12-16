@@ -17,7 +17,8 @@ namespace Economicon.Cli.Tests;
 /// <param name="fromItsRule">
 /// Whether the throw comes from the module's invariant rather than from its system.
 /// </param>
-internal sealed class ThrowingModule(int failsAt, bool fromItsRule = false) : IModule
+/// <param name="message">What the thrown exception says.</param>
+internal sealed class ThrowingModule(int failsAt, bool fromItsRule = false, string message = ThrowingModule.Said) : IModule
 {
     public const string Named = "failmod:mod";
 
@@ -44,10 +45,10 @@ internal sealed class ThrowingModule(int failsAt, bool fromItsRule = false) : IM
         builder.AddSystem(new SystemDeclaration(
             new NamespacedId(SystemId),
             SystemPhase.Update,
-            new BreakingSystem(fromItsRule ? NoTick : failsAt, builder.Log.CreateLogger("failmod.breaking"))));
+            new BreakingSystem(fromItsRule ? NoTick : failsAt, builder.Log.CreateLogger("failmod.breaking"), message)));
         if (fromItsRule)
         {
-            builder.AddInvariant(new InvariantDeclaration(new NamespacedId(RuleId), new BreakingRule(failsAt)));
+            builder.AddInvariant(new InvariantDeclaration(new NamespacedId(RuleId), new BreakingRule(failsAt, message)));
         }
     }
 
@@ -56,27 +57,33 @@ internal sealed class ThrowingModule(int failsAt, bool fromItsRule = false) : IM
 
     // A bug inside an invariant: it throws rather than reporting the rule broken, which is an engine error
     // and not a failed check.
-    private sealed class BreakingRule(int failsAt) : IInvariant
+    private sealed class BreakingRule(int failsAt, string message) : IInvariant
     {
         public void Check(in InvariantContext context)
         {
             if (context.Tick == failsAt)
             {
-                throw new InvalidOperationException(Said);
+                throw new InvalidOperationException(message);
             }
         }
     }
 
-    private sealed class BreakingSystem(int failsAt, JsonLinesLogger logger) : ISystem
+    private sealed class BreakingSystem(int failsAt, JsonLinesLogger logger, string message) : ISystem
     {
+        // Once only: a world restored from before the failure runs the tick that broke again, and a test of
+        // the restore needs that second run to finish as any tick does (ModFaultTests). A run that is not
+        // restored stops at the first throw either way.
+        private bool _broke;
+
         public void Run(in SystemContext context)
         {
             // Written before the throw, so the failed tick has a line of its own in the log and a test can
             // see whether the log was flushed when the run broke.
             logger.Write(LogLevel.Information, LineWritten, context.Tick);
-            if (context.Tick == failsAt)
+            if (context.Tick == failsAt && !_broke)
             {
-                throw new InvalidOperationException(Said);
+                _broke = true;
+                throw new InvalidOperationException(message);
             }
         }
     }
