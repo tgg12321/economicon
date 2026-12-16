@@ -42,6 +42,9 @@ internal readonly struct Real : IEquatable<Real>, IComparable<Real>
 
     public static Real FromInteger(long value) => Normalized(new BigInteger(value), 0);
 
+    /// <summary>A count of two-to-the-<paramref name="exponent"/> steps, rounded to <see cref="Bits"/>.</summary>
+    public static Real FromScaled(BigInteger significand, int exponent) => Normalized(significand, exponent);
+
     /// <summary>The exact value of a finite <c>double</c>, down to the last subnormal bit.</summary>
     public static Real FromDouble(double value)
     {
