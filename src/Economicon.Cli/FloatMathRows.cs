@@ -7,7 +7,7 @@ namespace Economicon.Cli;
 /// <summary>
 /// The rows of the trail's float-math section: every function <see cref="FMath"/> gives, run over the trail's
 /// fixed inputs and written as the raw bits of its result, so the three OS jobs and the native build compare
-/// the three functions with no workflow change (goal.md, *Done when*, **Machines**).
+/// them with no workflow change (goal.md, *Done when*, **Machines**).
 /// </summary>
 public static class FloatMathRows
 {
@@ -32,6 +32,18 @@ public static class FloatMathRows
         new("exp", 1, (value, _, _) => Bits(FMath.Exp(value * AStepOfTheExponentsInputs))),
         new("log", 1, (value, _, _) => Bits(FMath.Log(value * AStepOfTheInputs))),
         new("log10", 1, (value, _, _) => Bits(FMath.Log10(value * AStepOfTheInputs))),
+
+        // The exponent is read on the exponential's scale, which spreads the results the pair gives: a fifth
+        // of them within a last place or two of one, a third further out, and a few at either end of the
+        // range. The base is the size of the left input, not the input itself, because a negative base with
+        // one of these exponents is the one NaN (SpecialValueTests pins those) and a row of NaNs compares
+        // nothing; the size is taken after the conversion, as the lowest raw edge has no positive counterpart.
+        new(
+            "pow",
+            2,
+            (left, right, _) => Bits(FMath.Pow(
+                double.Abs(left * AStepOfTheInputs),
+                right * AStepOfTheExponentsInputs))),
     ];
 
     private static string Bits(double value) => TrailRow.Hex((ulong)BitConverter.DoubleToInt64Bits(value));

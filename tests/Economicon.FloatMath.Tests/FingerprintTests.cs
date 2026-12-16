@@ -36,6 +36,10 @@ public class FingerprintTests
         AssertFoldsTo("Log10", Sample, 0xADC1_1F13_270F_3036, Arguments.ForLogarithm, FMath.Log10);
 
     [Test]
+    public void Pow_OverASampleOfPairs_FoldsToItsRecordedFingerprint() =>
+        AssertPowersFoldTo(Sample, 0x8F10_97E7_C20B_543C);
+
+    [Test]
     [Category("Slow")]
     public void Exp_OverAMillionArguments_FoldsToItsRecordedFingerprint() =>
         AssertFoldsTo("Exp", Sweep, 0xEE5D_78CD_8721_2ACB, Arguments.ForExponential, FMath.Exp);
@@ -49,6 +53,11 @@ public class FingerprintTests
     [Category("Slow")]
     public void Log10_OverAMillionArguments_FoldsToItsRecordedFingerprint() =>
         AssertFoldsTo("Log10", Sweep, 0x6294_2BA7_1C04_D09B, Arguments.ForLogarithm, FMath.Log10);
+
+    [Test]
+    [Category("Slow")]
+    public void Pow_OverAMillionPairs_FoldsToItsRecordedFingerprint() =>
+        AssertPowersFoldTo(Sweep, 0xA083_DE79_38FB_9B93);
 
     /// <summary>
     /// Without this the folds above could pass over a set that had quietly collapsed - every argument the
@@ -143,6 +152,58 @@ public class FingerprintTests
         });
     }
 
+    /// <summary>
+    /// The same for the power, whose pairs have to reach what no single argument can: a negative base with a
+    /// whole exponent, where the sign of the result is the exponent's parity; a base beside one against an
+    /// exponent of billions, where the whole result rests on bits a double does not hold; subnormal bases and
+    /// subnormal results; and the exponents that take a finite base past both ends of the range.
+    /// </summary>
+    [Test]
+    [Category("Slow")]
+    public void PowerPairs_ReachEveryKindOfPairThePowerTakes()
+    {
+        var negativeBase = 0;
+        var wholeExponent = 0;
+        var hugeExponent = 0;
+        var subnormalBase = 0;
+        var subnormalResult = 0;
+        var infinite = 0;
+        var zero = 0;
+        for (var counter = 0L; counter < Sweep; counter++)
+        {
+            var (theBase, exponent) = Arguments.ForPower(counter);
+            var size = theBase < 0.0 ? -theBase : theBase;
+            if (theBase < 0.0) { negativeBase++; }
+            if (exponent == (long)exponent && exponent != 0.0) { wholeExponent++; }
+            if (exponent > 1e9 || exponent < -1e9) { hugeExponent++; }
+            if (size < 2.2250738585072014e-308) { subnormalBase++; }
+
+            var result = FMath.Pow(theBase, exponent);
+            var resultSize = result < 0.0 ? -result : result;
+            if (resultSize == 0.0) { zero++; }
+            else if (double.IsInfinity(result)) { infinite++; }
+            else if (resultSize < 2.2250738585072014e-308) { subnormalResult++; }
+        }
+
+        TestContext.Out.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"Pow over {Sweep} pairs: {negativeBase} negative bases, {wholeExponent} whole exponents, {hugeExponent} exponents over a billion, {subnormalBase} subnormal bases, {subnormalResult} subnormal results, {infinite} infinite, {zero} zero"));
+
+        // Measured over this set: 156,899 negative bases, 281,513 whole exponents, 145,120 exponents over a
+        // billion, 133,957 subnormal bases, 89,051 subnormal results, 38,959 infinite and 35,358 zero. The
+        // floors sit far under those and far over an accident.
+        Assert.Multiple(() =>
+        {
+            Assert.That(negativeBase, Is.GreaterThan(10_000), "a negative base");
+            Assert.That(wholeExponent, Is.GreaterThan(10_000), "a whole exponent");
+            Assert.That(hugeExponent, Is.GreaterThan(1_000), "an exponent over a billion");
+            Assert.That(subnormalBase, Is.GreaterThan(10_000), "a subnormal base");
+            Assert.That(subnormalResult, Is.GreaterThan(1_000), "a subnormal result");
+            Assert.That(infinite, Is.GreaterThan(10_000), "an infinite result");
+            Assert.That(zero, Is.GreaterThan(10_000), "a result rounded to zero");
+        });
+    }
+
     private static void AssertFoldsTo(
         string name, int count, ulong expected, Func<long, double> argumentAt, Func<double, double> computed)
     {
@@ -156,6 +217,22 @@ public class FingerprintTests
             fingerprint,
             Is.EqualTo(expected),
             FormattableString.Invariant($"{name} over {count} arguments folded to 0x{fingerprint:X16}"));
+    }
+
+    /// <summary>The same fold for the power, whose arguments come in pairs.</summary>
+    private static void AssertPowersFoldTo(int count, ulong expected)
+    {
+        var fingerprint = OffsetBasis;
+        for (var counter = 0L; counter < count; counter++)
+        {
+            var (theBase, exponent) = Arguments.ForPower(counter);
+            fingerprint = Fold(fingerprint, (ulong)BitConverter.DoubleToInt64Bits(FMath.Pow(theBase, exponent)));
+        }
+
+        Assert.That(
+            fingerprint,
+            Is.EqualTo(expected),
+            FormattableString.Invariant($"Pow over {count} pairs folded to 0x{fingerprint:X16}"));
     }
 
     // FNV-1a's step, taken a 64-bit word at a time rather than a byte at a time. An xor and a multiply by an

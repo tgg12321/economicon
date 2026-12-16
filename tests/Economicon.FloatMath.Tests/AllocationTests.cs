@@ -43,6 +43,22 @@ public class AllocationTests
         AssertNothingAllocated(allocated);
     }
 
+    [Test]
+    public void Pow_AfterWarmUp_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, run => Fold(APower(run)));
+
+        AssertNothingAllocated(allocated);
+    }
+
+    /// <summary>The power of pair number <paramref name="run"/>, which the pair itself must not allocate.</summary>
+    private static double APower(long run)
+    {
+        var (theBase, exponent) = Arguments.ForPower(run);
+
+        return FMath.Pow(theBase, exponent);
+    }
+
     private void Fold(double result) => _fold ^= BitConverter.DoubleToInt64Bits(result);
 
     private void AssertNothingAllocated(long allocated) =>

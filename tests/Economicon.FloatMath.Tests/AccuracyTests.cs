@@ -20,6 +20,16 @@ public class AccuracyTests
 
     private const int Sweep = 100_000;
 
+    /// <summary>Where a power's true value stands above every finite double, and below every one but zero.</summary>
+    private const int OverflowLeadingBit = 1024;
+
+    private const int SmallestDoubleLeadingBit = -1075;
+
+    /// <summary>An error no measurement gives, for an answer at the wrong end of the range altogether.</summary>
+    private const double PastCounting = double.PositiveInfinity;
+
+    private static readonly Real LargestFinite = Real.FromDouble(double.MaxValue);
+
     [Test]
     public void Exp_OverASampleOfArguments_IsWithinOneLastPlace() =>
         AssertWithinOneLastPlace("Exp", Sample, Arguments.ForExponential, FMath.Exp, AccuracyReference.Exp);
@@ -31,6 +41,9 @@ public class AccuracyTests
     [Test]
     public void Log10_OverASampleOfArguments_IsWithinOneLastPlace() =>
         AssertWithinOneLastPlace("Log10", Sample, Arguments.ForLogarithm, FMath.Log10, AccuracyReference.Log10);
+
+    [Test]
+    public void Pow_OverASampleOfPairs_IsWithinOneLastPlace() => AssertPowersAreWithinOneLastPlace(Sample);
 
     [Test]
     [Category("Slow")]
@@ -46,6 +59,10 @@ public class AccuracyTests
     [Category("Slow")]
     public void Log10_OverTheWholeRangeOfArguments_IsWithinOneLastPlace() =>
         AssertWithinOneLastPlace("Log10", Sweep, Arguments.ForLogarithm, FMath.Log10, AccuracyReference.Log10);
+
+    [Test]
+    [Category("Slow")]
+    public void Pow_OverTheWholeRangeOfPairs_IsWithinOneLastPlace() => AssertPowersAreWithinOneLastPlace(Sweep);
 
     /// <summary>
     /// Puts <paramref name="count"/> arguments through <paramref name="computed"/> and
@@ -76,5 +93,62 @@ public class AccuracyTests
             CultureInfo.InvariantCulture,
             $"{name}: worst error {worst:G4} last places over {count} arguments, at {worstArgument:R}"));
         Assert.That(worst, Is.LessThanOrEqualTo(1.0));
+    }
+
+    /// <summary>
+    /// The same measurement for the power, which takes two arguments and whose true value reaches past both
+    /// ends of what a double holds: there the result can only be the infinity or the zero the standard asks
+    /// for, and a last place has no width to count in.
+    /// </summary>
+    private static void AssertPowersAreWithinOneLastPlace(int count)
+    {
+        var worst = 0.0;
+        var worstBase = 0.0;
+        var worstExponent = 0.0;
+        for (var counter = 0L; counter < count; counter++)
+        {
+            var (theBase, exponent) = Arguments.ForPower(counter);
+            var error = ErrorOfAPower(FMath.Pow(theBase, exponent), AccuracyReference.Pow(theBase, exponent));
+            if (error > worst)
+            {
+                worst = error;
+                worstBase = theBase;
+                worstExponent = exponent;
+            }
+        }
+
+        TestContext.Out.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"Pow: worst error {worst:G4} last places over {count} pairs, at {worstBase:R} to {worstExponent:R}"));
+        Assert.That(worst, Is.LessThanOrEqualTo(1.0));
+    }
+
+    /// <summary>
+    /// How far <paramref name="result"/> is from <paramref name="reference"/> in last places, counting an
+    /// answer at the wrong end of the range as past counting so the pair that caused it is the one printed.
+    /// </summary>
+    private static double ErrorOfAPower(double result, Real reference)
+    {
+        var negative = reference.Sign < 0;
+        var leadingBit = reference.Exponent + Real.Bits - 1;
+        if (leadingBit >= OverflowLeadingBit)
+        {
+            // Two to the 1024 and above is past every finite double, however it rounds.
+            return double.IsInfinity(result) && double.IsNegative(result) == negative ? 0.0 : PastCounting;
+        }
+
+        if (leadingBit < SmallestDoubleLeadingBit)
+        {
+            // Under half the smallest double above zero, so nothing but a zero of the same sign will do.
+            return result == 0.0 && double.IsNegative(result) == negative ? 0.0 : PastCounting;
+        }
+
+        if (!double.IsFinite(result))
+        {
+            // Just under two to the 1024 an infinite result is still the nearest answer there is.
+            return reference.Abs() >= LargestFinite && double.IsNegative(result) == negative ? 0.0 : PastCounting;
+        }
+
+        return AccuracyReference.ErrorInUlps(result, reference).Abs().ToDouble();
     }
 }

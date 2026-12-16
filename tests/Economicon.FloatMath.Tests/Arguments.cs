@@ -61,6 +61,32 @@ internal static class Arguments
     ];
 
     /// <summary>
+    /// Pairs the power is worth naming: whole powers that come out exact, the cube of a negative base and
+    /// the square that cancels its sign, a base one last place either side of one against an exponent large
+    /// enough to be felt, an exponent too large for its parity to be read, the ends of what a double holds,
+    /// the smallest result above zero and the first pair either side of it, and a root.
+    /// </summary>
+    private static readonly (double Base, double Exponent)[] PowerEdges =
+    [
+        (2.0, 3.0),
+        (-2.0, 3.0),
+        (-2.0, 2.0),
+        (10.0, 22.0),
+        (1.0000000000000002, 1e16),
+        (0.9999999999999999, 1e16),
+        (-1.0, 1e300),
+        (-0.5, 1001.0),
+        (1.7976931348623157e308, 1.0),
+        (2.2250738585072014e-308, 0.5),
+        (5e-324, 1.0),
+        (2.0, -1074.0),
+        (2.0, -1075.0),
+        (2.0, 1024.0),
+        (0.5, 1074.0),
+        (3.0, 0.5),
+    ];
+
+    /// <summary>
     /// The mixing constants of SplitMix64, which turns a counter into 64 bits that pass the usual statistical
     /// tests, so consecutive inputs are unrelated (Steele, Lea and Flood, "Fast splittable pseudorandom number
     /// generators", OOPSLA 2014).
@@ -123,6 +149,111 @@ internal static class Arguments
             _ => LogarithmEdges[(int)(payload % (ulong)LogarithmEdges.Length)],
         };
     }
+
+    /// <summary>
+    /// The power's pair number <paramref name="counter"/>: a base and an exponent the reference can answer,
+    /// which is every finite base away from zero, with a whole exponent where the base is negative. The
+    /// exponent is shaped against the base, since what a pair reaches depends on their product: most pairs
+    /// land inside the range a double holds, and the rest overflow or underflow on purpose.
+    /// </summary>
+    public static (double Base, double Exponent) ForPower(long counter)
+    {
+        var word = Mixed((ulong)counter);
+        var shape = word & 0xF;
+        var payload = word >> 4;
+        var other = Mixed(~(ulong)counter);
+
+        switch (shape)
+        {
+            case <= 4:
+                var ordinary = ForLogarithm(counter);
+                return (ordinary, AnExponentAcrossTheRange(ordinary, other));
+            case 5:
+                return APairPastTheEndOfTheRange(payload);
+            case 6 or 7:
+                var negated = ForLogarithm(counter);
+                return (-negated, AWholeNumber(AnExponentAcrossTheRange(negated, other)));
+            case 8 or 9:
+                var nearOne = 1.0 + ((Fraction(payload >> 6) - 0.5) * PowerOfTwo(-(int)(payload & 0x3F)));
+                return (nearOne, AnExponentAcrossTheRange(nearOne, other));
+            case 10:
+                return APairWithASubnormalResult(payload);
+            case 11:
+                var whole = ForLogarithm(counter);
+                return (whole, AWholeNumber(AnExponentAcrossTheRange(whole, other)));
+            case 12 or 13:
+                var subnormal = BitConverter.Int64BitsToDouble((long)((payload % LargestSubnormalBits) + 1));
+                return (subnormal, (Fraction(other) * 2.0) - 1.0);
+            default:
+                return PowerEdges[(int)(payload % (ulong)PowerEdges.Length)];
+        }
+    }
+
+    /// <summary>
+    /// An exponent that takes <paramref name="theBase"/> anywhere across the range a double holds: a third
+    /// of the pairs overflow or underflow, and the rest land on a finite result, down to the subnormal ones.
+    /// The reach is the size of the base's own logarithm divided into 540, which is as far as the estimate
+    /// below can be trusted to keep the product inside the 1100 the reference's exponential will answer.
+    /// </summary>
+    private static double AnExponentAcrossTheRange(double theBase, ulong word) =>
+        ((Fraction(word) * 2.0) - 1.0) * (540.0 / RoughLogarithmSize(theBase));
+
+    /// <summary>
+    /// How large the logarithm of <paramref name="theBase"/> is, within a factor of two either way, from its
+    /// bits alone, so no logarithm is needed to shape an argument. Beside one the distance from one is the
+    /// estimate, which is what gives a base there the huge exponent its power needs to be worth measuring;
+    /// further out the exponent field carries it, and the mantissa is worth half a doubling on average.
+    /// </summary>
+    private static double RoughLogarithmSize(double theBase)
+    {
+        var distance = theBase > 1.0 ? theBase - 1.0 : 1.0 - theBase;
+        if (distance == 0.0)
+        {
+            return 1.0;   // one to any power is one, so the exponent has nothing to reach
+        }
+
+        if (distance < 0.5)
+        {
+            return distance;
+        }
+
+        var exponent = (int)((BitConverter.DoubleToInt64Bits(theBase) >> 52) & 0x7FF) - 1023;
+        return ((exponent < 0 ? -exponent : exponent) * 0.6931471805599453) + 0.3465735902799727;
+    }
+
+    /// <summary>
+    /// A pair whose result is past an end of the range: an exact doubling as the base, and the exponent that
+    /// takes it to a chosen power of two between two to the 1024, the first result there is no double for,
+    /// and two to the minus 1424, which is far under the smallest double above zero. Only an exact base makes
+    /// the end a pair lands past something the generator can choose, since the rest of its reach is estimated.
+    /// </summary>
+    private static (double Base, double Exponent) APairPastTheEndOfTheRange(ulong word)
+    {
+        var doublings = (int)(word % 52UL) + 1;
+        var target = 1024.0 + ((word >> 6) % 400UL);
+
+        return (PowerOfTwo(doublings), ((word >> 20) & 1UL) == 0UL ? target / doublings : -target / doublings);
+    }
+
+    /// <summary>
+    /// A base of an exact halving and the exponent that lands its power among the subnormal results, right
+    /// beside a power of two, where rounding to the nearest double is hardest and a last place is widest.
+    /// </summary>
+    private static (double Base, double Exponent) APairWithASubnormalResult(ulong word)
+    {
+        var halvings = (int)(word % 52UL) + 1;
+        var target = 1022.0 + (word >> 6) % 53UL;
+
+        return (PowerOfTwo(-halvings), target / halvings);
+    }
+
+    /// <summary>
+    /// <paramref name="value"/> with everything below the point dropped, which is how a negative base gets
+    /// the whole exponent it needs to have a power at all. The exponents this shapes are the ones
+    /// <see cref="AnExponentAcrossTheRange"/> gives: at most 540 over the smallest step beside one, or five
+    /// times ten to the eighteen, so the conversion stays inside what a long holds.
+    /// </summary>
+    private static double AWholeNumber(double value) => (long)value;
 
     /// <summary>A value in [0, 1) from <paramref name="bits"/>, to the full precision of a double.</summary>
     private static double Fraction(ulong bits) => (bits & FractionBits) / FractionScale;

@@ -77,7 +77,7 @@ public class EngineTrailTests
     // Every function the float math library gives, which FingerprintTests folds over its own arguments: here
     // they are taken over the trail's inputs instead, because what two machines have to agree on is the
     // functions, not the input set (progress.md, T3).
-    private static readonly string[] FloatMathFunctions = ["exp", "log", "log10"];
+    private static readonly string[] FloatMathFunctions = ["exp", "log", "log10", "pow"];
 
     // The IDs whose keys are a line of their own, the fixed list RandomFingerprintTests already folds with the
     // trail's own ID where that list names a mod's system: the names the engine gives parts, two names a
