@@ -868,3 +868,85 @@ all-or-nothing contract, and design §8 on turn delay.
 
 **Chosen:** the session chunk carries the pile. It is the only option that keeps the host simulating what
 every peer simulates, and it costs a format the goal already names a session chunk for.
+
+## 2026-12-16 — T9: continue a loaded world to tick 600 in its session, round-trip the full-size save
+
+**What changed.** Four test-only commits; no source file changed.
+
+- `tests/Economicon.Cli.Tests/ScenarioSessionRun.cs` — a scenario's world plus the session that plays it, as
+  a host holds them, with the file's scripted orders submitted again every time its ticks come round
+  (`ScriptedCommands` is one-shot, so a 600-tick replay of a 6-tick script cannot use it). `TurnDelay = 2`, so
+  a save taken between ticks is taken while the session already holds a turn for a tick it has not reached.
+  A run hands its state to another run as a snapshot or as save bytes.
+- `ScenarioSessionContinuationTests` — acceptance 1: `turn-order` (4 slots) run to tick 600, saved at 300,
+  reloaded both ways, with `[TestCase]`s for 1 to 1, 8 to 8, 1 to 8 and 8 to 1 worker threads. Compares the
+  hash trail of ticks 301 to 600 against the uninterrupted run and the final state hash.
+- `TestModSessionContinuationTests` — acceptance 2: the same four cases over TestMod's `dispatch` scenario
+  through the public module API. `EngineSources_NameTheStandInModNowhere` (Quality tests) already holds the
+  `git grep` claim.
+- `FullSizeAutosaveLoadHost` + `FullSizeSaveRoundTripTests` — acceptance 3, `[Category("Slow")]`: the
+  `autosave-load` world at bench size out to bytes and back.
+- `LoadedQueuedCommandAllocationTests` — acceptance 4, the queued-command watch.
+
+**Evidence.**
+
+- Fast check `GREEN in 50.7s` (build 24.6s, fast tests 22.4s, guard scan 3.6s). No new "Notes for review": the
+  five listed are T7's and T8's, each already reasoned above.
+- `Advance_AfterALoadAtTick300_GivesTheSameHashTrailAsTheUninterruptedRunTo600` — Passed 4, 131 ms.
+- `TestModSessionContinuation...` (same name, mod scenario) — Passed 4 (8 together in 146 ms).
+- `Load_OfASaveOfTheFullSizedWorld_GivesBackTheSameStateOverManyChunks` — Passed, 1 s, printing
+  `save 7,461,422 bytes of 36,524,528 uncompressed over 282 chunks`.
+- `Advance_AfterALoadThatHandsItManyCommands_AllocatesNothingPerTickOrPooledCopy` — Passed, 117 ms, printing
+  `402 commands held, 0 queued; the restore cost 192 B`.
+- Each test was proven to bite by a probe that was reverted straight after: commenting out
+  `Session.RestoreFrom(saved.Session!)` fails all 8 continuation cases; dropping every chunk past the
+  hundredth in `SnapshotChunkReader` fails the full-size round trip while all 235 fast persistence tests still
+  pass; a 64-byte allocation in `PlaySession.TryAdvance` fails the allocation watch.
+- Looked at through the CLI, not only the tests: `econ run scenarios/turn-order.json --json --snapshot` at
+  `--threads 1` and `--threads 8` both report `pass: true`, 6 ticks, 10 orders submitted and 9 applied, and
+  `econ inspect` on each run folder's snapshot file gives byte-identical store hashes for both
+  (`engine:entity-ids 0x26F2A1148CF52011`, `engine:turn-order-trail 0xEC8901744A7F367D`) — the state the
+  continuation tests compare, visible from the command line.
+
+**Acceptance 4: what the queued-command buffers did.** Measured on the loaded `turn-order` run after a save
+that handed it 402 held orders (400 submitted over one tick, plus the script's own two), with a pooled copy
+taken before the load and re-taken after every tick:
+
+| | bytes |
+|---|---|
+| the restore itself (once) | 192 |
+| each of the 6 ticks after it | 0 |
+| each of the 6 pooled-copy takes after it | 0 |
+
+So the `m2-snapshots` follow-up's growth (108 KB inside a tick) **cannot be reached through a session**: a
+turn's commands enter the world's queue and are consumed inside the same tick, so `QueuedCommandCount` is 0 at
+every tick boundary, which is the only place `WorldSnapshot.Of` and `TakeAgain` may run (both refuse a world
+mid-tick). A session load's equivalent of that pile lives in the session's own restored commands, which cost
+192 B once at the restore and nothing per tick thereafter. The test asserts only the zeros, never a growth, so
+it cannot lock the follow-up's bug in as expected behaviour.
+
+The allocation is counted with `GC.GetAllocatedBytesForCurrentThread` by hand rather than through
+`Allocation.Measure`: the first tick and the first pooled copy after the load are exactly what this watches,
+and `Measure`'s warm-up runs would spend them before the count started. One line here rather than a decision
+record: it is cheap to change, and the fixture is `[NonParallelizable]` as the helper requires.
+
+**Decisions, one line each.**
+
+- The 300/600 continuation tests stay in the **fast tier** (33 ms a case): the `turn-order` world is one
+  entity, so there is nothing to gain from `[Category("Slow")]`, and the redundant short 10/20 variant was
+  dropped rather than kept beside them.
+- Acceptances 1 and 2 live in `tests/Economicon.Cli.Tests` over `Economicon.Session.Tests`: only that project
+  sees the scenario reader, the module catalog, `PlaySession`, Persistence and TestMod together, and
+  `Session.Tests/WorldHost.cs` hard-codes `JobScheduler(1)`, which acceptance 1 needs to vary.
+- "Through the public API alone" is read as `TestModPeersTests` already reads it: the *mod* uses only public
+  engine API; the test host may use the CLI's scenario reader and catalog.
+
+**Follow-ups (not tasks).**
+
+- A session's submitted orders reach the save only once the session has received them; orders still sitting in
+  the transport when the save is taken are not carried. Nothing in the repo takes a save without first
+  advancing a tick, so no *Done when* item needs it, but a host that saves on the same frame a player clicks
+  would drop that click.
+- The full-size round trip takes about a second of the slow tier for one world; if the slow tier grows, the
+  grid half of `autosave-load` could be shrunk without losing the many-chunk property (282 chunks against a
+  bar of 100).
