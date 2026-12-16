@@ -17,7 +17,7 @@ namespace Economicon.Persistence;
 /// and have counts of their own only because a count is read before the bytes it claims. The world is the
 /// one part that can come to more than the bytes that carry it, because it is compressed, so it has
 /// <see cref="MaxSnapshotBytes"/>. The numbers, and the save size they allow, are in
-/// work/m2-saves/progress.md (T2).
+/// work/m2-saves/progress.md (T6).
 /// </remarks>
 public sealed record SaveReadLimits
 {

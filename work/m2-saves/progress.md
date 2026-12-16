@@ -563,3 +563,121 @@ is read once.
 
 **Follow-ups (not tasks).** The refusal does not list the world's whole module set the way the CLI's scenario
 refusal does ("It has: ..."); a loading verb could add that where it has the catalog in hand.
+
+## 2026-12-15 — T6: the save reader under the limits passed in, and fuzzed
+
+**What changed.** Every count a save claims is now judged against the limits the caller handed in or against
+the bytes really there, not against a constant. `SaveReadLimits` gained `MaxFingerprintBytes`,
+`MaxPlayerSlots` and `MaxTurnBytes` (the three head and session blocks whose length the bytes themselves
+choose), and `Save.ChunksIn` / `Save.SessionIn` take the limits so the session's slot count and turn are read
+under them. Inside the snapshot, where no limits record reaches, the ID table's section count, the store
+directory's entry count and the queued-command count are bounded by the state's own remaining bytes
+(`reader.Remaining / <bytes an entry takes>`) rather than by `ByteLimits.DefaultCount`. The restore path
+gained `World.RefuseEntitiesTheSavedAllocatorDoesNotHoldAlive`: a saved world whose component rows hold an
+entity its own allocator has freed, or never handed out, is refused naming the store, the entity and
+`engine:entity-ids` before anything is restored. Four fuzz fixtures now cover the reader — over a save file as
+written, and over the world's own uncompressed bytes re-chunked inside a real save — sharing one harness,
+`tests/Economicon.Persistence.Tests/Fuzzing.cs`, with the snapshot fuzzer.
+
+**The read limits, and the save they allow.** The defaults a game gets from `new SaveReadLimits()`:
+
+| Limit | Default | What it bounds |
+|---|---|---|
+| `MaxSaveBytes` | 512 MiB | the file, counted as it arrives, not as the stream claims |
+| `MaxSnapshotBytes` | 150,000,000 | the world once uncompressed (the one part larger than its bytes) |
+| `MaxChunkBytes` | 4 MiB (`ByteLimits.DefaultBlockBytes`) | one chunk, compressed and uncompressed |
+| `MaxModules` | 256 | modules the head names |
+| `MaxStores` | 4,096 | stores the head's directory names |
+| `MaxFingerprintBytes` | 256 | the content fingerprint |
+| `MaxPlayerSlots` | 256 | player slots the session names |
+| `MaxTurnBytes` | 64 KiB | the turn the session carries |
+
+Together they allow a save file of up to 512 MiB holding a world of up to 150 MB uncompressed, written at the
+writer's 256 KiB chunks, of a game of up to 256 modules and 4,096 stores with up to 256 players. The largest
+world this engine has snapshotted is 36 MB compressed, so the file limit leaves about fourteen times it and
+the world limit four times it. Nothing else needs a number: the module list, the store directory and the
+session are bounded by the bytes that carry them, which `MaxSaveBytes` bounds, and the writer keeps the head
+and the session within 64 KiB each (`SaveFormat.HeadByteLimit`, `SaveFormat.SessionByteLimit`). A host that
+trusts its input less hands a tighter set in; the fuzz fixtures do exactly that (8 KiB files, a 16 KiB world,
+8 modules, 16 stores), which is the test that the numbers are passed in and not constants.
+
+### Decision: how the counts inside a snapshot are bounded (T6, 2026-12-15)
+**Question:** `SnapshotOpening` and `SavedWorld` read three counts (ID table sections, store directory
+entries, queued commands) under `ByteLimits.DefaultCount` (65,536), a constant the caller cannot reach. How
+should they be bounded instead?
+**Options:**
+- **Thread a limits record down.** A `SnapshotReadLimits` passed from `SaveReadLimits` into the snapshot
+  reader. Explicit and tunable, but the snapshot reader is reached from the CLI, the autosave, the failure
+  bundle and the save, so it is three new numbers through roughly 25 call sites, each needing its own default
+  and its own refusal test, and the numbers would be guesses: nobody tunes "how many ID table sections".
+- **Bound each count by the bytes left to read.** `reader.Remaining / <bytes an entry takes>` is the tightest
+  bound that is honest: a count larger than that cannot be satisfied by the state however large the limits
+  are, and the state as a whole is already bounded by `MaxSnapshotBytes`, which the caller does pass in. No
+  new knob, and the refusal message can say what the state has room for.
+**Sources:** the reader itself — `SnapshotOpening.cs` and `SavedWorld.cs` read each count immediately before
+the fixed-width entries it claims, so the remaining byte count is known at that point; `ByteLimits.DefaultCount`
+in `Economicon.Core` is a general-purpose default with no relation to a snapshot. Measured: a world of 65,537
+queued commands or ID-table entries is legitimate and the old constant would have refused it, so the constant
+was a latent load bug, not only a loose bound. Experiment: `SnapshotBytesRefusalTests` with
+`CountPastAnyState = 70_000` was red under the old code with "count 70000 is over the limit of 65536" and green
+under the new with "the state has room for 39 store directory entries" and the like.
+**Chosen:** Bound each count by the bytes left. It removes a knob rather than adding three, the refusal names
+something a reader can check, and it fixes the 65,536 ceiling on a legitimate world. Changing it later is
+cheap: a limits record could still be threaded in if a caller ever wants a count tighter than the bytes allow.
+
+**Evidence.** `GREEN in 55.8s` (`[ok] build 31.6s`, `[ok] tests (fast) 21.1s`, `[ok] guard scan 3.0s`).
+
+Limits passed in: `SaveLimitTests.Load_AFingerprintLongerThanTheLimit_IsRefusedNamingTheLimitAndTheSection`
+and `Load_MorePlayerSlotsThanTheLimit_IsRefusedNamingTheLimitAndTheSection` (both fail when the reader is put
+back on `ByteLimits.DefaultBlockBytes`, which is the bug they catch), plus three count tests in
+`SnapshotBytesRefusalTests` for the store directory, the ID table and the queued commands.
+
+Damaged saves: `BadSaveTests`, four `[NonParallelizable]` tests — oversized, cut short, a flipped bit, and
+trailing bytes — each asserting both the `ByteFormatException` with its offset and an allocation bound of
+`2 × file + 4 KiB`. Measured against the fixture's 491-byte save: 832 B (oversize), 3,576 B (cut short),
+4,488 B (damaged chunk), 3,552 B (trailing), against the 5,078 B the bound allows. The first bound written was
+`3 × file + 16 KiB`; it was tightened once the numbers were measured.
+
+Stores that disagree with each other: `WorldRestoreDisagreeingStoresTests` — two components of one archetype
+claiming different row counts (already refused by T4's archetype check, so this is the test that pins it), a
+row of an entity the saved allocator has freed (red before the new check: `Expected: <ByteFormatException> But
+was: null`), and agreeing stores restoring two entities. Each refusal test also asserts the target world still
+holds no entity, so nothing was restored before the refusal.
+
+Fuzzing: `SaveBytesFuzzTests` and `SnapshotBytesFuzzTests`, 300 cases each in the fast tier and 100,000 in
+`[Category("Slow")]`. The slow run: the world's own bytes 100,000 cases, 17,766 read whole, most allocated
+11,064 B (5 s); the file 100,000 cases, 13,657 read whole, most 7,768 B (1 s); the snapshot 100,000 cases,
+12,608 read whole, most 4,832 B (1 s). Nothing but `ByteFormatException` came out, nothing hung (each case has
+a 10 s watchdog that fails with the input in hex), and each fixture asserts that over a twentieth of its cases
+were read whole, so a fuzzer that stopped reaching the reader would fail rather than pass quietly. The fast
+runs are 36 ms, 5 ms and 5 ms, far inside the 3 s a fast test gets.
+
+**Looked at, not only tested.** `econ inspect` is the verb that reads these bytes today (no verb loads a save
+yet — goal.md leaves a loading verb to another goal), so the refusals were read through it on a snapshot a
+real run wrote (`econ run scenarios/turn-order.json --snapshot`, 177 bytes). Whole: `{"tick":6,
+"uncompressedBytes":199,"stores":{...engine:entity-ids 16 B, engine:turn-order-trail 40 B...}}`. Under a limit
+handed in, `econ inspect world.snapshot --max-bytes 64 --json`: "At byte 4 of the snapshot, reading a chunk's
+uncompressed byte count: a snapshot comes to at most 64 uncompressed bytes, and this chunk's 199 would pass
+that with 0 already read." With a bit flipped at byte 120: "At byte 4 of the snapshot, reading a chunk's
+compressed bytes: they are not what a snapshot's compressor writes.", exit code 3. Cut to 100 bytes: "At byte
+20 of the snapshot, reading a chunk's compressed bytes: needs 141 bytes, 80 left: the snapshot is cut short.",
+exit code 3. Each one names where reading stopped and what was being read, which is what the goal asks a
+refusal for.
+
+**Reasons for the notes for review.** `src/Economicon.Persistence/PublicAPI.Unshipped.txt`: six lines for the
+get and init of `MaxFingerprintBytes`, `MaxPlayerSlots` and `MaxTurnBytes` — a game or a host tunes these, so
+they belong on the public record the same way the five limits already there do. The other two notes are
+earlier tasks' and were reasoned there (`src/Economicon.Sim/PublicAPI.Unshipped.txt` is T5's module readers,
+`tests/Economicon.Persistence.Tests/Save.Bytes.verified.txt` is T1/T2's golden); T6 touched neither.
+
+**Routine choices.** Fuzzing through the public `SaveReader.Load` rather than the internal `Save.ReadInto`:
+the restore is where this task's one real bug lived, so it has to be inside the fuzzed surface. One world for
+a whole fuzz run over fresh worlds per case: a refused load leaves the world untouched and a load read whole
+leaves it the world those bytes held, which is a world a save loads into as any other is — and a world per
+case would dominate the allocation measurement. Extracting the harness into `Fuzzing.cs` over copying it:
+the snapshot fuzzer already had all of it, and two copies of a watchdog is two things to fix.
+
+**Follow-ups (not tasks).** `CommandLogReader` still reads its command count under `ByteLimits.DefaultCount`;
+it is the replay path, not a save, and the same remaining-bytes bound would fit it. On a load read whole, the
+saved ID table's reuse counters are parsed twice: once by the new allocator check and once when the allocator restores itself from its own
+store. Folding the check into that restore would save a pass, which T10's bench would show if it mattered.
