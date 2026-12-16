@@ -1660,3 +1660,43 @@ here to keep this fix to two lines; worth doing in whichever goal next touches t
 allowance against `engine:core-load-debug-run`, which makes `econ bench engine` exit 1 on most runs; `econ
 bench` has no per-scenario filter, which is why reproducing this cost a 13-minute full tier and an 8-minute
 single test.
+
+## 2026-12-16 - The suite fix is confirmed on CI; the only red left is a macOS runner that never started
+
+The push of `5a5d86da` (run 49773354083) proves the baseline fix: `Check (full), with main's gate` is
+**success** on both `check (ubuntu-latest)` and `check (windows-latest)`, where the run before it
+(49763129380) was red on both at exactly that step. `native-aot` and every `multi-peer` job that ran are
+green too. The test that was failing, `Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated`,
+now passes in the hosted full tier as it does locally.
+
+**What is still red, and why it is not this branch.** The `compare-trails` job fails with `Expected 4 trail
+files, 3 arrived`. The three that arrived agree byte for byte:
+
+| Trail | Bytes | sha256 |
+|-------|-------|--------|
+| `trail-linux-x64.txt` | 645874 | `DE615D14F1FB521AD91D0D45FCA78BE97AEA238B6C6DDCCE685460E6D16D50C0` |
+| `trail-linux-x64-aot.txt` | 645874 | same |
+| `trail-windows-x64.txt` | 645874 | same |
+
+That is Windows x64, Linux x64 and Linux x64 NativeAOT agreeing on every section of `EngineTrail`, including
+`float-math` (T3) and `kept-math` (T8) - the two this goal added - and the whole core-load world hashed at
+the end of every tick. The missing fourth is macOS ARM64: both `check (macos-latest)` and
+`multi-peer (macos-latest)` were **cancelled by the hosted queue** at 10:33:18Z, fifteen minutes after the
+run was created at 10:18:16Z, with zero steps ever executed. No macOS job started, so no macOS trail could be
+uploaded, so the comparison had nothing to compare. `main`'s own latest run (49743376138, 07:24Z) had both
+macOS jobs succeed, so the runners are generally available; this is queue contention on a busy morning, not
+the branch.
+
+**What was deliberately not done.** `-Expected 4` in `.github/compare-trails.ps1` was left alone. Lowering it
+so the comparison passes with three platforms is weakening a check to get green, and a check that stops
+demanding the fourth platform would stop proving the thing the goal's *Done when* "Machines" item exists to
+prove. That is the owner's decision, not a task's (workflow doc, *Stop for the owner*). `gh run rerun` is
+outside the allowed command set, so re-running is his too.
+
+Per the `work-task` rule, a job cancelled by the hosted queue does not count as a failed job, so this does not
+make the branch red for the next session. The next push re-runs the workflow and gives macOS another chance at
+a runner; `finish-goal` runs the full check locally and will see the trail comparison again before the pull
+request. If macOS keeps missing out, that becomes a finding at finish, with this entry as its history.
+
+**For the summary:** the owner should know that the last run's red mark is a cloud machine that never got a
+turn, not a failure of the work, and that three of the four machine kinds agreed exactly.
