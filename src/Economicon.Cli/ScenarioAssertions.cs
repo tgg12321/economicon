@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
 
@@ -160,8 +161,9 @@ internal sealed class ScenarioAssertions
 
     // A claim's expected value is a number written in a file that is committed and run again months later, so
     // the field it names must hold a number that means the same in every run: a count or an exact fraction.
-    // An entity ID is not a number at all, and a content reference is one the run itself handed out, so a
-    // claim naming either is refused rather than read as a number that means something else.
+    // An entity ID is not a number at all, a content reference is one the run itself handed out, and a
+    // decimal number means what it means on one machine, so a claim naming any of them is refused rather
+    // than read as a number that means something else.
     private static AssertedKind KindClaimable(
         ScenarioFile scenario, StateQuery query, string holder, Type held)
     {
@@ -175,7 +177,11 @@ internal sealed class ScenarioAssertions
             return AssertedKind.ExactFraction;
         }
 
-        var what = held == typeof(EntityId) ? "an entity ID" : "a content reference";
+        // Named by what it holds, so a decimal column or a narrower width reads as itself: calling every
+        // other type a content reference told a scenario writer about a column the store has not.
+        var what = held == typeof(EntityId)
+            ? "an entity ID"
+            : held == typeof(ContentRef) ? "a content reference" : held.ToString();
 
         throw Refused(
             scenario, query,

@@ -34,6 +34,13 @@ public class ScenarioAssertionTests
     private const int CratesOnShelf1AtTickZero = 2;
     private const int CratesOnShelf1AtTheEnd = 4;
 
+    // The map-like world of PriceMapModule, whose last column holds the warmth of a cell as a decimal
+    // number: the one field in these tests a claim cannot be made about at all.
+    private static readonly string ThePriceMap = new PriceMapModule().Id.ToString();
+
+    private static readonly string TheWarmth =
+        FormattableString.Invariant($"{PriceMapModule.Cells}/0/{PriceMapModule.WarmthColumn}");
+
     private static readonly DateTimeOffset Now = new(2026, 12, 10, 19, 0, 0, TimeSpan.Zero);
 
     private RunsFolder _runs = null!;
@@ -290,6 +297,31 @@ public class ScenarioAssertionTests
             {
                 Assert.That(error, Does.Contain(said));
             }
+        });
+    }
+
+    /// <summary>
+    /// A claim's expected value is a number a file holds, so a field of decimal numbers is refused rather
+    /// than compared with one. Catches a refusal that calls the column something else: the message a scenario
+    /// writer gets has to name what the field really holds, and the column that holds it.
+    /// </summary>
+    [Test]
+    public void Run_WithAClaimOnAFieldOfDecimalNumbers_ExitsTwo_NamingTheStoreTheColumnAndTheType()
+    {
+        var path = _scenarios.Write(ScenarioOf(Modules(ThePriceMap), Claim(TheWarmth, 1)));
+
+        var exitCode = RunTheVerb(path, new ModuleCatalog(() => new PriceMapModule()), out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(output, Is.Empty);
+            Assert.That(
+                error,
+                Does.Contain(TheWarmth)
+                    .And.Contain($"'{PriceMapModule.Cells}'")
+                    .And.Contain($"field {PriceMapModule.WarmthColumn}")
+                    .And.Contain(typeof(double).ToString()));
         });
     }
 
