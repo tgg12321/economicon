@@ -12,9 +12,15 @@ namespace Economicon.Authority;
 internal sealed class ErosionSystem(
     TableStore field, Component<float> rate, Archetype site, EntityQuery sites) : ISystem
 {
-    // Metres of ground the cell at that index starts with, and metres a tick the first site wears down:
-    // neither is exact in binary, so a run that rounded differently would show in the state hash.
-    private const double MetresPerCell = 0.1;
+    // The ground the first tick raises: a dome of this height at the middle of the grid, falling by this
+    // much per squared cell of distance from it, so a picture of the grid shows a hill rather than a ramp.
+    // The fall is squared distance alone, with no root, because the authority tier allows the basic
+    // operations and DMath, and a dome needs neither.
+    private const double PeakMetres = 128.0;
+    private const double MetresPerSquaredCell = 0.25;
+
+    // Metres a tick the first site wears down. Neither this nor what a tick leaves below is exact in
+    // binary, so a run that rounded differently would show in the state hash.
     private const float MetresASiteWearsDown = 0.3f;
 
     // What a tick leaves: the share of the ground that survives it, the silt that settled, and the same two
@@ -48,13 +54,18 @@ internal sealed class ErosionSystem(
         }
     }
 
-    // The world's first tick: every cell a height of its own, and one site per rate, which the tick after
-    // this one is the first to find in the query.
+    // The world's first tick: a dome of ground over the whole grid, and one site per rate, which the tick
+    // after this one is the first to find in the query.
     private void Raised(Span<double> heights, in SystemContext context)
     {
+        var middleColumn = (DecimalLoadModule.GridWidth - 1) / 2.0;
+        var middleRow = (DecimalLoadModule.GridHeight - 1) / 2.0;
         for (var cell = 0; cell < heights.Length; cell++)
         {
-            heights[cell] = cell * MetresPerCell;
+            var fromMiddleAcross = (cell % DecimalLoadModule.GridWidth) - middleColumn;
+            var fromMiddleDown = (cell / DecimalLoadModule.GridWidth) - middleRow;
+            var squaredCells = (fromMiddleAcross * fromMiddleAcross) + (fromMiddleDown * fromMiddleDown);
+            heights[cell] = PeakMetres - (squaredCells * MetresPerSquaredCell);
         }
 
         for (var raised = 0; raised < DecimalLoadModule.Sites; raised++)
