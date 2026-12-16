@@ -46,4 +46,4 @@ the scan goes green, with no history rewritten and the approval preserved. (b) T
 `quality/approved-exceptions.txt` for this path; the scan goes quiet but so does the guard for the goal
 statement for the rest of the goal. (c) Run the goal with a red guard scan; the stop gate lets a repeatedly
 red state through, but a genuine guardrail failure would be indistinguishable from this one.
-**Answer:** _(owner)_
+**Answer:** (a), done by the orchestrator 2026-12-15: the owner approved this goal in session; the approval commit is now on main (2cd2d022) and merged here.
