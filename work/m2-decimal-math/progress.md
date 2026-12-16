@@ -46,3 +46,13 @@ inputs), `tests/Economicon.Quality.Tests/NoFloatingPointInFixedMathTests.cs` (a 
 `tests/Economicon.Quality.Tests/SimBannedCallTests.cs` (a fixture build that must fail with only RS0030), and
 `src/Economicon.Cli/EngineTrail.cs` with `NumberRows.cs`, where a new section is compared by the three OS jobs,
 the NativeAOT job and the compare-trails job with no workflow change.
+
+## 2026-12-15 - planning: the gate is red for a reason outside the plan
+
+The fast check is green on build and tests and red on the guard scan, for `work/m2-decimal-math/goal.md`:
+the approval (`953f46de`, owner, 2026-12-15, `draft` to `approved`) was committed on this branch, while
+`origin/main` still carries the draft. `check.ps1`'s `Test-OwnGoalStatement` only exempts a goal statement the
+branch itself introduced, and `main` already has this file at the merge base, so any difference from `main`
+counts as a change. No agent action fixes it (goal.md is the owner's, pushing to `main` is blocked), so it is
+parked as Q1 and T1 and T2 carry `blocked_by: "Q1"`; every later task depends on one of them, so the goal
+waits. The plan itself is unaffected - nothing in it touches goal.md.

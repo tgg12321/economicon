@@ -24,7 +24,7 @@
       ],
       "depends": [],
       "passes": false,
-      "blocked_by": null,
+      "blocked_by": "Q1",
       "notes": "Outcomes 1, 3, 4, 5 and 6; goal.md *Approach* step 1, *Risks and unknowns* ('The JIT's behaviour is evidence', 'Floating-point mode changes', 'NaN bits from plain arithmetic'). A spike of its own because the whole goal rests on plain arithmetic being unfused and unwidened: if the JIT contracted, no function in this goal can keep its promise, so the risk is big enough to prove before any function is written (plan-goal step 3). The fused-arithmetic test ships with it so the record is backed by a test and not by reading alone. Prior art is evidence about trade-offs, never copied (CLAUDE.md, *Decisions already made*); porting an outside library's code is the owner's (goal.md *Owner decides*). The Unity project is read only: no file in it or in `tradegame-game` changes (goal.md *Scope*, Out). `.github/workflows/ci.yml` is marked open in `quality/protected-paths.txt`; no existing step is removed or allowed to fail."
     },
     {
@@ -38,7 +38,7 @@
       ],
       "depends": [],
       "passes": false,
-      "blocked_by": null,
+      "blocked_by": "Q1",
       "notes": "Outcome 3; goal.md *Approach* step 3. It can start before anything else and every accuracy test from T3 on depends on it, which is why it is second. The precedent to read is `tests/Economicon.Core.Tests/AccuracyReference*.cs` (a BigInteger count of 2^-128 steps, summed at 256 fraction bits, with a stated uncertainty of 2 steps): the same shape, over `double` arguments rather than `Fixed64` ones. The reference is test-only code, so it may use whatever it likes except `System.Math` (goal.md *Done when*, 'Accurate': never against `System.Math`); where it lives (this project or a shared test helper) and which test project it is in is the agent's, recorded in progress.md. Trigonometry of huge arguments needs over a thousand bits of 2/pi in the reference too (goal.md *Risks*), so the reduction the reference uses is part of this task, not T5's."
     },
     {
