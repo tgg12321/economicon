@@ -621,3 +621,122 @@ fixture.
   pointed at one from a committed scenario. T9's tier A mod is the first; worth drawing its grid then.
 - `float` columns go through the same generic drawing but have no golden picture of their own; the JSON and
   unit tests cover them.
+
+## 2026-12-16 - T7: Print decimal values exactly, and refuse them where a tool cannot take them
+
+### Decision: how a decimal value becomes text when the formatting may not run in tier L (T7, 2026-12-16)
+
+**Question:** A state answer must print a decimal cell as the shortest text that reads back to the same bits.
+`StoredValue` and `WorldStateJson` live in tier L assemblies, where any floating-point declaration or
+expression is a build error (`ECON0100`, `.claude/rules/determinism.md`). Where can the formatting run, and how
+does the engine's one stored-value printer reach it?
+
+**Options:**
+- **Format in tier L with integer arithmetic.** Shortest-round-trip formatting is Ryu/Grisu: Microsoft's
+  managed implementation is `Number.Dragon4Double`/`Grisu` plus the `Ryu`-style tables in
+  `Number.Formatting.cs`, well over a thousand lines of long arithmetic and lookup tables, and every digit of
+  it would have to be right or saves and answers would disagree with what a tool reads back. Rejected on size
+  and on risk: a formatting bug here looks like a corrupt save.
+- **Use the existing `explicit operator double` exemption.** Reading the analyzer (`src/Economicon.Analyzers/`,
+  `ECON0100`) shows it flags any floating-point type in a declaration or expression, with no exemption to
+  abuse: a conversion operator in a tier L assembly is itself the error. Not available.
+- **A seam the caller fills (chosen).** `StoredValueKind` gained `Binary64` and `Binary32`; `StoredValue`
+  keeps the IEEE bits in its existing `long _raw` and the caller's formatted text in a new `string? _text`.
+  `Economicon.Core.DecimalNumberText` is a public delegate `(StoredValueKind, long bits) => string`;
+  `StoredFields.ValueAt`/`ValueOf` and `WorldStateJson.Write` take one as an optional parameter and refuse a
+  decimal field without it, naming the store and the field. `Economicon.Cli.DecimalNumberPrinter.Text` is the
+  one implementation, from `value.ToString(null, CultureInfo.InvariantCulture)` (shortest round-trip since
+  .NET Core 3.0, documented under "standard numeric format strings", the `R` and default behaviour change).
+  NaN and the infinities are classified in tier L with integer masks only (`(_raw >>> 52) & 0x7FF`), so the
+  JSON writer picks a string without ever looking at a float.
+
+**Sources:** the analyzer's own source in this repo (`ECON0100`), .NET's `Number.Formatting.cs` shortest
+round-trip path, and the repo's existing seam of the same shape from T6 (`DecimalFieldDrawing`, A2).
+
+**Chosen:** the seam. It matches what T6 already settled for drawing, keeps every float out of tier L, costs
+one string per printed decimal on a path that already allocates and is not per-tick, and the refusal means a
+tool that cannot print a decimal says so instead of printing a wrong number.
+
+### What changed
+
+- `StoredValueKind` gained `Binary64 = 5` and `Binary32 = 6`; `StoredValue` gained a private `string? _text`,
+  the factories `OfAWiderDecimalNumber` and `OfANarrowerDecimalNumber`, `TextOf` cases `double` and `float`,
+  and a `WriteTheDecimalTo` that writes `"NaN"`, `"Infinity"` or `"-Infinity"` as JSON strings and the
+  caller's text as a raw JSON number otherwise.
+- `StoredFields.KindOf` had no case for the two decimal types or the six narrow whole-number widths, so a
+  state query over a column of either threw. It now maps all eight; narrow whole numbers report `long`.
+  `StoredFields.Widened` is now one helper shared with `Component` (whose private copy is deleted), and
+  `TableStore` exposes `BitsAt` so a decimal cell's bits reach the printer unconverted.
+- `WorldStateJson.Write` takes an optional printer and threads it through every writer; a store whose fields
+  include a decimal one is refused when no printer is given. `Watches` refuses a watch over a decimal field at
+  watch-set time, naming the store and the field. `SavedWorldStateJson.Write`/`WriteFrom` pass a printer
+  through to the same writer.
+- `econ inspect`, the control API's `world:query`, the snapshot query path and the live-query path all hand in
+  `DecimalNumberPrinter.Text`, a static method group the compiler caches, so nothing allocates per call.
+- Two pre-existing refusals found while reading and fixed with their own tests: a publication of a decimal
+  column is refused at world build (`WorldPublications.TableOf`), and a scenario claim over a decimal field now
+  names what the field holds instead of an empty label.
+- `docs/formats/state-query.md` says how a decimal value is written (shortest text, both signed zeros, the
+  three special values as strings, a NaN payload only readable from a field image or a save) and which tools
+  print one.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 42.5s (build 19.4s, fast tests 20.1s, guard scan 2.9s).
+- `DecimalQueryTests.Query_OfAStoreOfDecimalNumbers_AnswersTheShortestTextThatReadsBackToItsBits` drives a real
+  `econ serve` with a test catalog, runs it two ticks and asserts the whole answer byte for byte, including
+  `5E-324`, `1E-45`, both zeros signed and the three special values quoted.
+- `DecimalQueryTests.Inspect_OfASnapshotOfDecimalState_PrintsWhatTheLiveQueryPrinted` takes a snapshot of that
+  same world and asserts `econ inspect --json` prints exactly what the live query printed.
+- `DecimalStateQueryTests` (13 tests) covers the Sim half: both widths, the refusals for a query and a watch
+  with no printer, paging, and a store of whole numbers beside decimal ones still answering.
+- `StoredValueTests` (8 new tests) covers the printer itself; `DecimalPublicationTests` (4) the build-time
+  refusal; one new case in `ScenarioAssertionTests` the claim label.
+
+### Notes for review
+
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`, `src/Economicon.Sim/PublicAPI.Unshipped.txt` and
+  `src/Economicon.Persistence/PublicAPI.Unshipped.txt` changed: the two new `StoredValueKind` members, the
+  public `DecimalNumberText` delegate and its `Invoke`, and the optional printer parameter on the four public
+  write entry points. A game or a mod's own tool needs all of them to print a decimal itself.
+- `src/Economicon.Sim/WorldStateJson.cs` reached 425 lines, over the guard's 400-line limit, so the series
+  writers moved verbatim into `WorldStateJson.Series.cs` beside it, the repo's usual partial-class split.
+- `tests/Economicon.Cli.Tests/Economicon.Cli.Tests.csproj` links `SpecialDecimals.cs`, `DriftModule.cs` and
+  `DriftingSystem.cs` from the Sim and Persistence test projects rather than copying them, as `PngFile.cs` and
+  `PngGolden.cs` already are: one fixture holds the values a decimal store must keep as they lie, so a tool
+  that drifts from it fails here too.
+- The byte order marks on four files committed earlier on this branch came from my own edits, not from `main`
+  (`.editorconfig` says `charset = utf-8`); dropped in their own commit.
+
+### Looked at
+
+The text answer from a real `econ inspect` over a snapshot of the drifting world:
+
+```
+ query a:drift
+ shape store
+ store a:drift
+ columns double float
+ 6 rows
+   0 0 0
+   1 -0 -0
+   2 Infinity Infinity
+   3 -Infinity -Infinity
+   4 NaN NaN
+   5 5E-324 1E-45
+ next none
+```
+
+Both zeros keep their sign, the smallest subnormal of each width prints in the shortest text that reads back
+to its bits, and the three special values print as words rather than as numbers that would not parse.
+
+Chose a real `econ serve` with a test module catalog over building a served world in process: `Serving.Start`
+and `Program.Run` already take a catalog, so the live answer and the snapshot answer are compared in one test
+without the engine shipping a decimal module.
+
+### Follow-ups noticed
+
+- A watch over a decimal field is refused rather than printed; printing one belongs to whatever goal gives
+  watches their own formatting.
+- No module in the shipped binary's catalog holds decimal state, so these tests supply their own; T9's tier A
+  module is the first that will not need to.

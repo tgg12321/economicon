@@ -1,3 +1,3 @@
-**Now:** Maps of fractional values can now be drawn as pictures; 6 of 10 steps done
+**Now:** Decimal values print exactly from the command line and the control API
 **Health:** on-track
-**Updated:** 2026-12-16T14:35:00Z
+**Updated:** 2026-12-16T15:36:44Z

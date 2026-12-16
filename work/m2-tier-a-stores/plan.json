@@ -102,7 +102,7 @@
         "The state query format doc says how a decimal value is written."
       ],
       "depends": ["T1", "T2", "T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

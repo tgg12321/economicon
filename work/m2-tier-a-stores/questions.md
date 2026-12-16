@@ -46,3 +46,29 @@ be, which is the right side of the line for presentation.
 into a new untiered library means a new project, a line in `PresentationArchitectureTests`, and the two CLI
 call sites pointing at it; the drawing itself and its tests move unchanged. Dropping the seam for integer bits
 would change every decimal picture.
+
+## A3 (T7, 2026-12-16): Owner review: decimal values are turned into text by the tool, not by the engine core
+
+**Question:** Printing a decimal number as the shortest text that reads back to the same bits is floating-point
+work, which a lockstep-tier assembly may not do, yet the stored-value printer and the state-answer writer both
+live in tier L assemblies. Where does that formatting run, and how do they reach it?
+
+**Options:**
+- **A seam the caller fills (chosen).** `StoredValue` keeps the bits plus the text the caller formatted;
+  `Economicon.Core.DecimalNumberText` is a public delegate the state writers take as an optional parameter and
+  refuse a decimal field without, naming the store and the field. The engine ships one implementation,
+  `Economicon.Cli.DecimalNumberPrinter`, and every tool path hands it in. Reachable by a mod: the delegate is
+  public and the implementation is ordinary code against the public API, so a game's own tool writes one.
+- **Format it in tier L with integer arithmetic only.** Shortest-round-trip formatting is a Ryu/Grisu
+  implementation: over a thousand lines of long arithmetic and digit tables in .NET's own source, where any
+  error shows up as a save or an answer that disagrees with what reads it back.
+- **Hand the whole JSON writer to the caller.** Rejected: it would let a tool decide the shape of a state
+  answer, not just how one value prints.
+
+**Chosen:** the seam, matching what A2 already settled for drawing a decimal grid column. The special values
+are still classified inside tier L with integer bit masks, so a tool cannot make a NaN print as a number.
+
+**To change it later:** the two new stored-value kinds and the optional parameter on the four public write
+entry points are declared public API; moving the formatting inside the engine would remove them and replace the
+refusals, so a game or tool that prints decimals itself would have to be rebuilt. The refusal messages and the
+tests naming them would change with it.
