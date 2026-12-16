@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
+
 namespace Economicon.FloatMath;
 
 public static partial class FMath
@@ -119,7 +121,8 @@ public static partial class FMath
     /// term, 2/(2i + 1) for i = 1 to 12. The first term left out is 2 s^27/27, under 2^-72 of the result over
     /// the mantissa interval, so the series is finer than the pair of doubles that carries it.
     /// </summary>
-    private static ReadOnlySpan<double> LogarithmSeries =>
+    /// <remarks>A field, not a span property, for the reason given on <see cref="ExponentialSeries"/>.</remarks>
+    private static readonly ImmutableArray<double> LogarithmSeries =
     [
         0.6666666666666666,
         0.4,

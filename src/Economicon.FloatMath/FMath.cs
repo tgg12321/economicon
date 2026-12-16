@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
+
 namespace Economicon.FloatMath;
 
 /// <summary>
@@ -71,7 +73,15 @@ public static partial class FMath
     /// 12. The first term left out is r^15/15!, which over the whole reduction interval (|r| at most half of
     /// ln 2) stays under 2^-62 of e^r, well inside the rounding of the final sum.
     /// </summary>
-    private static ReadOnlySpan<double> ExponentialSeries =>
+    /// <remarks>
+    /// Read once per call and never written, which is why a field holds it rather than a
+    /// <see cref="ReadOnlySpan{T}"/> property: the compiler only lays a span of constants out in the assembly
+    /// for single-byte types, and for a span of <see cref="double"/> it hands out a fresh array on every call,
+    /// which <c>AllocationTests</c> caught at 72 bytes a call. The field is an
+    /// <see cref="ImmutableArray{T}"/> because a static array's elements can be changed through it, which
+    /// ECON0102 reports: this one is a constant, and the wrapper is what says so.
+    /// </remarks>
+    private static readonly ImmutableArray<double> ExponentialSeries =
     [
         0.5,
         0.16666666666666666,
@@ -93,7 +103,7 @@ public static partial class FMath
     /// <paramref name="at"/>. Horner's rule: one multiplication and one addition per term, in that order, so
     /// every machine folds the terms the same way.
     /// </summary>
-    private static double Polynomial(ReadOnlySpan<double> series, double at)
+    private static double Polynomial(ImmutableArray<double> series, double at)
     {
         var sum = series[^1];
         for (var term = series.Length - 2; term >= 0; term--)
