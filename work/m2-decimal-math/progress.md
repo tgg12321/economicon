@@ -1567,3 +1567,39 @@ first (T10's acceptance 1 says so), then build the two proofs. Nothing else in t
 misses its added-cost allowance against `engine:core-load-debug-run`, which makes `econ bench engine` exit 1
 on most runs and hides anything else that fails; `econ bench` has no per-scenario filter. `tmp/t9` from the
 T9 session is already gone.
+
+## 2026-12-16 - T10 still cannot start: re-checked, `m2-tier-a-stores` has not reached `main`
+
+No task was worked. T1 to T9 pass; T10 is the only one left and it is still waiting on the goal that gives it
+the tier A test module and test mod.
+
+**What was re-checked this session**
+
+- `git fetch origin`, then `git ls-tree -r --name-only origin/main work/m2-tier-a-stores/`: still only that
+  goal's `goal.md`, no plan and no code. Nothing to merge, so T10's acceptance 1 ("with `origin/main` merged
+  in first") has nothing to stand on.
+- The blocker itself is unchanged: `src/Economicon.Sim/TableStore.cs:126` still rejects any column that is
+  not `System.Int64`, `Economicon.Core.Fixed64` or `Economicon.Core.ContentRef`, so there is no `double` or
+  `float` grid for a tier A mod or module to write and no world hash over one to compare.
+- Movement on the chain goal.md records (*Dependencies and blocked work*): `m2-saves` has landed on
+  `origin/main` (`cef2a311 docs: finish m2-saves`, `5e3982d7 fix: refuse other simulation versions and stale
+  restore checks`). That was one of the three goals `m2-tier-a-stores` waits on, so the wait is shortening,
+  but `m2-tier-a-stores` itself has not been planned or built.
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 32.6s` (build 7.7s, fast tests 22.2s, guard scan 2.7s),
+  with the same four standing notes for review (the macOS solution filter, `quality/BannedSymbols.Sim.txt`
+  and the two `src/Economicon.FloatMath/PublicAPI.*.txt` files), each given its reason in an earlier entry.
+  Working tree clean at `86772bd6`.
+- CI on this branch: run 49762466606, the newest push, is `in_progress`; the three older runs are `cancelled`
+  by the hosted queue, not failed. Nothing to act on (work-task step 1).
+
+**Still not an owner question.** goal.md *Approach* step 0 (Blocking rule) and *Dependencies and blocked work*
+approved this order, and say in as many words that a blocked task is not an owner question. `blocked_by` stays
+`null`: no question blocks T10, another goal reaching `main` does.
+
+**What the next session does.** Check `origin/main` for `m2-tier-a-stores` first. If it is there, merge
+`origin/main` into this branch and build the two proofs; if it is not, there is nothing to do here and the
+session should stop again rather than open new work in this goal.
+
+**Follow-ups still open** (unchanged, for the summary): `engine:core-load-invariants` intermittently misses
+its added-cost allowance against `engine:core-load-debug-run`, which makes `econ bench engine` exit 1 on most
+runs and hides anything else that fails; `econ bench` has no per-scenario filter.
