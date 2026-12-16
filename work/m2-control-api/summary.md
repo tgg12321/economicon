@@ -159,7 +159,8 @@ The fast gate went red on `ServeCommandTests.Serve_WritesAConnectionFileNamingTh
 with `control.json ... is being used by another process` — the T3 race on the read side: the test harness took
 `File.Exists` for "a client can read the connection file", so a loaded gate let it read the file in the moment
 the publishing rename takes. `Serving.TheServedFolderIn` now waits for a file that *opens*, as a client does.
-Test harness only; no production code and no test's claim changed. Fast gate green (31.8s).
+Test harness only; no production code and no test's claim changed. Fast gate green (31.8s), and CI on that
+commit (`08396d11`, run 49678853047) green on every job again, `compare-trails` included.
 
 ### The check
 
