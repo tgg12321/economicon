@@ -39,10 +39,10 @@ public class ScenarioSessionContinuationTests
     public void Advance_AfterALoadAtTick300_GivesTheSameHashTrailAsTheUninterruptedRunTo600(
         int savedWith, int loadedWith) =>
         TheSameTrailAfterALoad(
-            TheMultiSlotScenario, ModuleCatalog.OfTheEngine, savedWith, loadedWith, SavedAt, RunTo);
+            PathOf(TheMultiSlotScenario), ModuleCatalog.OfTheEngine, savedWith, loadedWith, SavedAt, RunTo);
 
     /// <summary>
-    /// Runs <paramref name="scenario"/> to <paramref name="runTo"/> uninterrupted, then twice more from a
+    /// Runs the scenario file at <paramref name="scenario"/> to <paramref name="runTo"/> uninterrupted, then twice more from a
     /// save taken at <paramref name="savedAt"/>: once from the snapshot in hand and once from the bytes a
     /// save file holds. Every one of them has to leave the same trail over the ticks after the save and end
     /// on the same state hash.
@@ -50,7 +50,7 @@ public class ScenarioSessionContinuationTests
     internal static void TheSameTrailAfterALoad(
         string scenario, ModuleCatalog catalog, int savedWith, int loadedWith, long savedAt, long runTo)
     {
-        var file = ScenarioFile.ReadFrom(PathOf(scenario));
+        var file = ScenarioFile.ReadFrom(scenario);
         var hashedTicks = (int)runTo + 1;
 
         using var uninterrupted = ScenarioSessionRun.Of(file, catalog, savedWith, hashedTicks);
