@@ -96,6 +96,26 @@ public class SnapshotDiffTests
         Assert.That(differences[0].ToString(), Is.EqualTo("a:ledger: held in another form"));
     }
 
+    [Test]
+    public void Between_ASnapshotWhoseTableStoreHoldsAnotherColumnType_ListsThatStoreAsHeldInAnotherForm()
+    {
+        using var savingFirst = new SnapshotHost();
+        using var savingSecond = new SnapshotHost();
+        var first = WrittenSnapshot.BytesOf(Posted(savingFirst, amount: 0), ChunkBytes);
+        var second = WrittenSnapshot.BytesOf(Posted(savingSecond, ChangedTo, typeof(long)), ChunkBytes);
+        using var firstHost = new SnapshotHost();
+        using var secondHost = new SnapshotHost();
+
+        var differences = Diff(
+            first,
+            second,
+            firstHost.Build(LedgerByCommand()),
+            secondHost.Build(LedgerByCommand(typeof(long))));
+
+        Assert.That(differences.Total, Is.EqualTo(1));
+        Assert.That(differences[0].ToString(), Is.EqualTo("a:ledger: held in another form"));
+    }
+
     private static StateDifferences Diff(byte[] first, byte[] second, World firstWorld, World secondWorld) =>
         SavedWorldStateDiff.Between(
             new MemoryStream(first),
@@ -122,15 +142,18 @@ public class SnapshotDiffTests
     /// <summary>
     /// The trade module with its system off the ledger, so the only number in the ledger is what a command
     /// posted: how two worlds of the same modules and the same ticks differ in exactly one field.
+    /// <paramref name="rate"/> is the type of the ledger's second column, which a test varies to compare two
+    /// stores of the same ID whose columns hold different types.
     /// </summary>
-    private static TradeModule LedgerByCommand() => new(leavesTheLedgerToCommands: true);
+    private static TradeModule LedgerByCommand(Type? rate = null) =>
+        new(ledgerRate: rate, leavesTheLedgerToCommands: true);
 
     /// <summary>The trade module with a shorter ledger: a world whose store of that ID has another form.</summary>
     private static TradeModule Narrow() => new(ledgerRows: FewerRows);
 
-    private static World Posted(SnapshotHost host, long amount)
+    private static World Posted(SnapshotHost host, long amount, Type? rate = null)
     {
-        var world = host.Build(LedgerByCommand());
+        var world = host.Build(LedgerByCommand(rate));
         world.Submit(
             TradeModule.PostId, playerSlot: 0, targetTick: 0, sequence: 0, new Posting(0, amount), Posting.Write);
         return Advanced(world);

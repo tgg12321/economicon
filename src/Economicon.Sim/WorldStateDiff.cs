@@ -35,7 +35,7 @@ public static class WorldStateDiff
 
     private static void BetweenTables(TableStore first, TableStore second, NamespacedId id, StateDifferences into)
     {
-        if (first.RowCount != second.RowCount)
+        if (!TheSameForm(first, second))
         {
             into.Add(StateDifference.OfAStoreWhoseFormDiffers(id));
             return;
@@ -54,5 +54,26 @@ public static class WorldStateDiff
                 }
             }
         }
+    }
+
+    // Values can only be read field by field where both tables hold the same fields: a world matches the
+    // snapshot restored into it, so two worlds of different modules can still hold a store of one ID in two
+    // forms, and that difference is the store's, not any row's.
+    private static bool TheSameForm(TableStore first, TableStore second)
+    {
+        if (first.RowCount != second.RowCount || first.ColumnCount != second.ColumnCount)
+        {
+            return false;
+        }
+
+        for (var column = 0; column < first.ColumnCount; column++)
+        {
+            if (first.ColumnTypeAt(column) != second.ColumnTypeAt(column))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }
