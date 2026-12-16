@@ -23,6 +23,8 @@ public class EngineSuiteRegistrationTests
             "engine:diag-load",
             "engine:fixed-math",
             "engine:dmath",
+            "engine:decimal-math-double",
+            "engine:decimal-math-float",
             "engine:rng-draws",
             "engine:entity-ids",
             "engine:schedule-load",
