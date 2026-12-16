@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.RegularExpressions;
 using NUnit.Framework;
@@ -6,13 +6,15 @@ using NUnit.Framework;
 namespace Economicon.FloatMath.Tests;
 
 /// <summary>
-/// The reference is only worth measuring against if it owes nothing to the runtime's own mathematics, which
-/// is the very thing under test. This reads its sources and says so.
+/// The reference, and the arguments put through the library, are only worth measuring with if they owe
+/// nothing to the runtime's own mathematics, which is the very thing under test. This reads their sources and
+/// says so.
 /// </summary>
 public partial class ReferenceSourceTests
 {
-    private static readonly string[] TheReferencesFiles =
+    private static readonly string[] TheFilesScanned =
     [
+        "Arguments.cs",
         "Real.cs",
         "AccuracyReference.cs",
         "AccuracyReference.Series.cs",
@@ -20,15 +22,15 @@ public partial class ReferenceSourceTests
     ];
 
     [TestCaseSource(nameof(ReferenceSources))]
-    public void TheReference_CallsNothingOfTheRuntimesOwnMathematics(string source)
+    public void EveryFileTheTestsMeasureWith_CallsNothingOfTheRuntimesOwnMathematics(string source)
     {
         Assert.That(RuntimeMathematics().IsMatch(File.ReadAllText(source)), Is.False);
     }
 
     [Test]
-    public void ReferenceSources_AreEveryFileTheReferenceIsBuiltFrom()
+    public void ReferenceSources_AreEveryFileTheTestsMeasureWith()
     {
-        Assert.That(ReferenceSources().Select(Path.GetFileName), Is.EquivalentTo(TheReferencesFiles));
+        Assert.That(ReferenceSources().Select(Path.GetFileName), Is.EquivalentTo(TheFilesScanned));
     }
 
     [Test]
@@ -42,8 +44,8 @@ public partial class ReferenceSourceTests
     }
 
     /// <summary>
-    /// Every source of this project that is not itself a test, so a reference file added later is scanned
-    /// without anyone remembering to list it.
+    /// Every source of this project that is not itself a test, so a file added later is scanned without
+    /// anyone remembering to list it.
     /// </summary>
     private static IEnumerable<string> ReferenceSources() =>
         Directory.EnumerateFiles(ProjectDirectory(), "*.cs")
