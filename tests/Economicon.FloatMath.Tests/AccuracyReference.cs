@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace Economicon.FloatMath.Tests;
 
@@ -43,6 +43,36 @@ internal static partial class AccuracyReference
     {
         return Log(x) / Log10Constant;
     }
+
+    public static Real Sin(double x)
+    {
+        var (quadrant, remainder) = QuarterTurns(x);
+        return quadrant switch
+        {
+            0 => Sine(remainder),
+            1 => Cosine(remainder),
+            2 => -Sine(remainder),
+            _ => -Cosine(remainder),
+        };
+    }
+
+    public static Real Cos(double x)
+    {
+        var (quadrant, remainder) = QuarterTurns(x);
+        return quadrant switch
+        {
+            0 => Cosine(remainder),
+            1 => -Sine(remainder),
+            2 => -Cosine(remainder),
+            _ => Sine(remainder),
+        };
+    }
+
+    /// <summary>
+    /// The tangent as the ratio of the two. Near a pole the cosine is the reduction's own tiny remainder
+    /// rather than a difference of two large values, so the ratio keeps its last bits there as well.
+    /// </summary>
+    public static Real Tan(double x) => Sin(x) / Cos(x);
 
     /// <summary>
     /// How many of <paramref name="expected"/>'s last bits <paramref name="value"/> is away from it, the

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Numerics;
 
@@ -28,6 +28,14 @@ internal static partial class AccuracyReference
 
     public static Real Pi { get; } = Real.FromScaled(WidePi, -WideFractionBits);
 
+    /// <summary>
+    /// Two over pi as a wide fixed point, the constant the argument reduction multiplies by. Pi itself is
+    /// known to <see cref="WideFractionBits"/> bits, so this is too, and the largest argument a
+    /// <c>double</c> holds spends only 1024 of them.
+    /// </summary>
+    private static BigInteger TwoOverPi { get; } =
+        (BigInteger.One << ((2 * WideFractionBits) + 1)) / WidePi;
+
     public static Real HalfPi { get; } = Pi.ScaleByPowerOfTwo(-1);
 
     public static Real QuarterPi { get; } = Pi.ScaleByPowerOfTwo(-2);
@@ -42,6 +50,32 @@ internal static partial class AccuracyReference
 
     /// <summary>tan(pi/12), the largest argument the arctangent series is asked for.</summary>
     private static Real TangentOfATwelfthTurn { get; } = Real.FromInteger(2) - SquareRootOf3;
+
+    /// <summary>
+    /// How many quarter turns <paramref name="x"/> stands at, counted modulo four, and the remainder left
+    /// over, no larger than a quarter turn. The argument keeps every bit it has: Payne and Hanek's
+    /// reduction multiplies the whole significand by a two over pi wide enough to outlast it, so the
+    /// remainder still carries its own last bits where the argument lands a hair from a multiple of a
+    /// quarter turn and every leading bit cancels.
+    /// </summary>
+    public static (int Quadrant, Real Remainder) QuarterTurns(double x)
+    {
+        GuardFinite(x, nameof(x));
+        var argument = Real.FromDouble(x);
+
+        // Inside the first quarter turn there is nothing to reduce, and passing it straight through keeps
+        // the argument exact, which is the whole range the simulation actually asks for.
+        if (argument.Abs() <= QuarterPi)
+        {
+            return (0, argument);
+        }
+
+        var fractionBits = WideFractionBits - argument.Exponent;
+        var quarters = argument.Significand * TwoOverPi;
+        var whole = (quarters + (BigInteger.One << (fractionBits - 1))) >> fractionBits;
+        var remainder = Real.FromScaled(quarters - (whole << fractionBits), -fractionBits) * HalfPi;
+        return ((int)(whole & 3), remainder);
+    }
 
     /// <summary>
     /// The exponential, reduced to a remainder no larger than half a doubling so the series converges in
