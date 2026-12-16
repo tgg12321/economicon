@@ -83,6 +83,38 @@ public class AllocationTests
         AssertNothingAllocated(allocated);
     }
 
+    [Test]
+    public void Asin_AfterWarmUp_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, run => Fold(FMath.Asin(Arguments.ForUnitRange(run))));
+
+        AssertNothingAllocated(allocated);
+    }
+
+    [Test]
+    public void Acos_AfterWarmUp_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, run => Fold(FMath.Acos(Arguments.ForUnitRange(run))));
+
+        AssertNothingAllocated(allocated);
+    }
+
+    [Test]
+    public void Atan2_AfterWarmUp_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, run => Fold(ADirection(run)));
+
+        AssertNothingAllocated(allocated);
+    }
+
+    /// <summary>The arc tangent of pair number <paramref name="run"/>, which the pair itself must not allocate.</summary>
+    private static double ADirection(long run)
+    {
+        var (height, breadth) = Arguments.ForDirection(run);
+
+        return FMath.Atan2(height, breadth);
+    }
+
     /// <summary>The power of pair number <paramref name="run"/>, which the pair itself must not allocate.</summary>
     private static double APower(long run)
     {

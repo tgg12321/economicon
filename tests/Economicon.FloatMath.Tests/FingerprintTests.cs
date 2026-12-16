@@ -56,6 +56,18 @@ public class FingerprintTests
         AssertSinCosFoldsTo(Sample, 0xFA22_5EB8_1494_1A21);
 
     [Test]
+    public void Asin_OverASampleOfArguments_FoldsToItsRecordedFingerprint() =>
+        AssertFoldsTo("Asin", Sample, 0xAD64_6B0A_52D5_7486, Arguments.ForUnitRange, FMath.Asin);
+
+    [Test]
+    public void Acos_OverASampleOfArguments_FoldsToItsRecordedFingerprint() =>
+        AssertFoldsTo("Acos", Sample, 0x2D5F_9F23_5CF7_AEE8, Arguments.ForUnitRange, FMath.Acos);
+
+    [Test]
+    public void Atan2_OverASampleOfDirections_FoldsToItsRecordedFingerprint() =>
+        AssertDirectionsFoldTo(Sample, 0x1B72_767C_1670_3BF1);
+
+    [Test]
     [Category("Slow")]
     public void Exp_OverAMillionArguments_FoldsToItsRecordedFingerprint() =>
         AssertFoldsTo("Exp", Sweep, 0xEE5D_78CD_8721_2ACB, Arguments.ForExponential, FMath.Exp);
@@ -94,6 +106,21 @@ public class FingerprintTests
     [Category("Slow")]
     public void SinCos_OverAMillionAngles_FoldsToItsRecordedFingerprint() =>
         AssertSinCosFoldsTo(Sweep, 0x30D8_0FE6_8C5A_ACC7);
+
+    [Test]
+    [Category("Slow")]
+    public void Asin_OverAMillionArguments_FoldsToItsRecordedFingerprint() =>
+        AssertFoldsTo("Asin", Sweep, 0x8903_17B7_1A19_325F, Arguments.ForUnitRange, FMath.Asin);
+
+    [Test]
+    [Category("Slow")]
+    public void Acos_OverAMillionArguments_FoldsToItsRecordedFingerprint() =>
+        AssertFoldsTo("Acos", Sweep, 0x91D2_92D1_0518_89AD, Arguments.ForUnitRange, FMath.Acos);
+
+    [Test]
+    [Category("Slow")]
+    public void Atan2_OverAMillionDirections_FoldsToItsRecordedFingerprint() =>
+        AssertDirectionsFoldTo(Sweep, 0xA62E_D9E4_2C3F_B579);
 
     /// <summary>
     /// Without this the folds above could pass over a set that had quietly collapsed - every argument the
@@ -331,6 +358,103 @@ public class FingerprintTests
             Assert.That(hugeTangent, Is.GreaterThan(1_000), "a tangent over a billion");
             Assert.That(quadrantsReached, Is.EqualTo(4), "every quadrant");
         });
+    }
+
+    /// <summary>
+    /// And the cases the inverse functions turn on: an argument within a few last places of an end of the
+    /// unit range, where the square root the reduction takes loses almost everything; one within a few last
+    /// places of zero, where the answer is the argument itself; subnormal ones; and both signs, since the two
+    /// functions put the sign back in different places.
+    /// </summary>
+    [Test]
+    [Category("Slow")]
+    public void UnitRangeArguments_ReachTheHardCasesTheInverseFunctionsHave()
+    {
+        var besideAnEnd = 0;
+        var besideZero = 0;
+        var subnormal = 0;
+        var negative = 0;
+        for (var counter = 0L; counter < Sweep; counter++)
+        {
+            var argument = Arguments.ForUnitRange(counter);
+            var size = argument < 0.0 ? -argument : argument;
+            if (size > 0.999999999 && size <= 1.0) { besideAnEnd++; }
+            if (size is > 0.0 and < 1e-9) { besideZero++; }
+            if (size is > 0.0 and < 2.2250738585072014e-308) { subnormal++; }
+            if (argument < 0.0) { negative++; }
+        }
+
+        TestContext.Out.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"Unit range over {Sweep} arguments: {besideAnEnd} within a billionth of an end, {besideZero} within a billionth of zero, {subnormal} subnormal, {negative} negative"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(besideAnEnd, Is.GreaterThan(1_000), "an argument beside an end of the range");
+            Assert.That(besideZero, Is.GreaterThan(1_000), "an argument beside zero");
+            Assert.That(subnormal, Is.GreaterThan(1_000), "a subnormal argument");
+            Assert.That(negative, Is.GreaterThan(1_000), "a negative argument");
+        });
+    }
+
+    /// <summary>
+    /// And the cases the arc tangent of two legs turns on: all four quadrants, both axes, legs of wildly
+    /// different sizes, and pairs whose ratio would overflow or underflow if it were taken as one division.
+    /// </summary>
+    [Test]
+    [Category("Slow")]
+    public void DirectionArguments_ReachTheHardCasesTheArcTangentHas()
+    {
+        var quadrantsReached = 0;
+        var quadrantSeen = new bool[4];
+        var onAnAxis = 0;
+        var farApart = 0;
+        var ratioOutOfRange = 0;
+        for (var counter = 0L; counter < Sweep; counter++)
+        {
+            var (height, breadth) = Arguments.ForDirection(counter);
+            var quadrant = (double.IsNegative(height) ? 2 : 0) + (double.IsNegative(breadth) ? 1 : 0);
+            if (!quadrantSeen[quadrant])
+            {
+                quadrantSeen[quadrant] = true;
+                quadrantsReached++;
+            }
+
+            if (height == 0.0 || breadth == 0.0) { onAnAxis++; }
+
+            var ratio = height / breadth;
+            var size = ratio < 0.0 ? -ratio : ratio;
+            if (size is > 1e100 or < 1e-100) { farApart++; }
+            if (double.IsInfinity(ratio) || (size == 0.0 && height != 0.0)) { ratioOutOfRange++; }
+        }
+
+        TestContext.Out.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"Directions over {Sweep} pairs: {quadrantsReached} of 4 quadrants, {onAnAxis} on an axis, {farApart} a hundred decades apart, {ratioOutOfRange} whose ratio leaves the range"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(quadrantsReached, Is.EqualTo(4), "every quadrant");
+            Assert.That(onAnAxis, Is.GreaterThan(1_000), "a pair on an axis");
+            Assert.That(farApart, Is.GreaterThan(1_000), "legs a hundred decades apart");
+            Assert.That(ratioOutOfRange, Is.GreaterThan(1_000), "a pair whose ratio leaves the range");
+        });
+    }
+
+    /// <summary>The same fold for the arc tangent, whose arguments come in pairs of legs.</summary>
+    private static void AssertDirectionsFoldTo(int count, ulong expected)
+    {
+        var fingerprint = OffsetBasis;
+        for (var counter = 0L; counter < count; counter++)
+        {
+            var (height, breadth) = Arguments.ForDirection(counter);
+            fingerprint = Fold(fingerprint, (ulong)BitConverter.DoubleToInt64Bits(FMath.Atan2(height, breadth)));
+        }
+
+        Assert.That(
+            fingerprint,
+            Is.EqualTo(expected),
+            FormattableString.Invariant($"Atan2 over {count} directions folded to 0x{fingerprint:X16}"));
     }
 
     /// <summary>The same fold for the pair, whose two results both go in.</summary>

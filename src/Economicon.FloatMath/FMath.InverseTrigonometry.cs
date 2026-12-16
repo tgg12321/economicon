@@ -34,7 +34,7 @@ public static partial class FMath
     /// The arc tangents of the nine eighths from zero to one, each as the sum of two doubles. They are the
     /// corners the arc tangent below is measured from, so a reduced fraction never exceeds a sixteenth.
     /// </summary>
-    private static readonly ImmutableArray<double> ArctangentCornerHighs =
+    internal static readonly ImmutableArray<double> ArctangentCornerHighs =
     [
         0.0,
         0.12435499454676144,
@@ -47,7 +47,7 @@ public static partial class FMath
         0.7853981633974483,
     ];
 
-    private static readonly ImmutableArray<double> ArctangentCornerLows =
+    internal static readonly ImmutableArray<double> ArctangentCornerLows =
     [
         0.0,
         -3.1253241424539383E-18,
