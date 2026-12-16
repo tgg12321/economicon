@@ -8,8 +8,8 @@ namespace Economicon.Session.Tests;
 
 /// <summary>
 /// What a group of peers refuses before any peer has ticked: a world that runs a system of the authority
-/// tier, whose results hold on one machine alone, and peers that do not run the same modules at the same
-/// versions (goal.md, Done when 3).
+/// tier or holds decimal numbers, whose results hold on one machine alone, and peers that do not run the
+/// same modules at the same versions (goal.md, Done when 3).
 /// </summary>
 [TestFixture]
 internal sealed class SessionStartCheckTests
@@ -32,6 +32,31 @@ internal sealed class SessionStartCheckTests
 
         var refused = Assert.Throws<SessionStartRefusedException>(() => setup.Build());
         Assert.That(refused!.Message, Does.Contain("authority:warming").And.Contains("tier A"));
+    }
+
+    /// <summary>
+    /// Catches a session that only looks at the tier a system comes from: a world whose stores hold decimal
+    /// numbers gives the same results on the one machine that ran it, so peers of it would drift apart
+    /// whatever tier their systems are stamped with.
+    /// </summary>
+    [Test]
+    public void Build_AWorldWhoseStoreHoldsDecimalNumbers_RefusesTheGroupNamingTheStore()
+    {
+        using var ordering = new WorldHost();
+        using var other = new WorldHost();
+        var setup = Setup(
+            [ordering.Build(new TideModule()), other.Build(new TideModule())],
+            [[new TideModule()], [new TideModule()]]);
+
+        var refused = Assert.Throws<SessionStartRefusedException>(() => setup.Build());
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused!.Message, Does.Contain("play:tide-heights").And.Contains("decimal numbers"));
+            Assert.That(refused.Peer, Is.EqualTo(0));
+            Assert.That(refused.What, Is.EqualTo("a store of decimal numbers"));
+            Assert.That(refused.Found, Is.EqualTo("play:tide-heights"));
+            Assert.That(refused.Expected, Is.Null);
+        });
     }
 
     [Test]
@@ -104,7 +129,7 @@ internal sealed class SessionStartCheckTests
     }
 
     [Test]
-    public void TryAdvance_PeersOfOneModuleListAndNoAuthorityTierSystem_RunsEveryTickOnEveryPeer()
+    public void TryAdvance_PeersOfWholeNumberStoresAndNoAuthorityTierSystem_RunsEveryTickOnEveryPeer()
     {
         using var ordering = new WorldHost();
         using var other = new WorldHost();
