@@ -1603,3 +1603,60 @@ session should stop again rather than open new work in this goal.
 **Follow-ups still open** (unchanged, for the summary): `engine:core-load-invariants` intermittently misses
 its added-cost allowance against `engine:core-load-debug-run`, which makes `econ bench engine` exit 1 on most
 runs and hides anything else that fails; `econ bench` has no per-scenario filter.
+
+## 2026-12-16 - CI was red: the suite's whole-pass test had no baseline for T9's two scenarios
+
+The session began as another attempt at T10 and became a fix: the branch's CI went red while this session
+watched it, and work-task step 1 makes that the task. T10 is still blocked (see the entry above; `origin/main`
+re-checked again, still only `work/m2-tier-a-stores/goal.md`).
+
+**The failure.** Run 49763129380, step "Check (full), with main's gate", failed on both `check (ubuntu-latest)`
+and `check (windows-latest)`, on one test:
+`Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated`. `compare-trails` failed only
+because those two jobs never reached their hash-trail steps, so the artifacts it compares were never uploaded.
+The macOS jobs were cancelled by the hosted queue, as they are on every run.
+
+**The cause.** That test seeds a zero baseline for every scenario of the engine suite by hand
+(`tests/Economicon.Cli.Tests/EngineSuiteTests.cs:590`), runs the whole suite under a standing clock, and
+asserts the report ends `"{n} scenarios: {n} passed"` where `n` is counted from `engine.Scenarios()`. T9 added
+`engine:decimal-math-double` and `engine:decimal-math-float` to the suite, so the counted `n` became 42, but
+the hand-written seeding list stayed at the 40 older scenarios. With no baseline for the two new ones, `econ
+bench` does what it is meant to do - "the baseline for this machine is missing, so nothing says whether it got
+slower" - and marks them FAILED, so the pass read `42 scenarios: 40 passed, 2 failed` and the exit code was 1.
+The scenarios themselves are fine: both reported `median 0 ns ... bytes 0` and their folded results
+(`0x579ECB904CF6515C` and `0x0013776F01F7D30E`).
+
+Nothing hid this at the time: the test is `[Category("Slow")]`, so the fast check never ran it, and T9's
+session ran only the four slow tests that measure the two scenarios one at a time (each seeds its own single
+baseline), not the whole-suite pass.
+
+**The fix.** Two lines, the two new scenarios recorded at `ScenarioBaseline(0, 0, 0)` beside the others, in the
+order their name constants are declared. This is a test change the task's own work required (tests rule, "a
+legitimate test change is yours to make: the task changes that behavior"): nothing was loosened, no
+expectation rewritten, no budget touched - the assertion, the standing clock and the zero baselines are
+exactly as they were, and the two new scenarios are simply held to the same nothing as the other 40.
+
+**Evidence**
+
+- Red reproduced locally before the fix, with main's gate: `pwsh -NoProfile -File scripts/check.ps1 -Full`
+  gave `RED in 797.9s`, failing that one test alone with `42 scenarios: 40 passed, 2 failed`. Nothing else in
+  the slow tier failed, which also says the two scenarios' own four slow tests still pass and
+  `engine:core-load-invariants` kept inside its added-cost allowance on this run.
+- Green after the fix: `dotnet test tests/Economicon.Cli.Tests --filter
+  "FullyQualifiedName~Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated"` -
+  `Passed! - Failed: 0, Passed: 1` in 8 m 38 s.
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 31.4s` (build 8.1s, fast tests 20.5s, guard scan 2.8s),
+  with the same four standing notes for review, each reasoned in an earlier entry. This change adds no note.
+- The test is its own proof that the fix is needed: revert either line and the pass reports one scenario
+  failed and the assertion breaks again.
+
+**Follow-up noticed (not a task).** That seeding list is hand-written and only the slow tier reads it, so the
+next goal that adds a scenario breaks CI the same way, about twenty-five minutes into a run. Seeding it from
+`engine.Scenarios()` - the same source the assertion already counts - would end that, at the cost of no longer
+noticing a scenario added without a recorded baseline (which `econ bench` itself reports anyway). Left alone
+here to keep this fix to two lines; worth doing in whichever goal next touches the suite.
+
+**Follow-ups still open** (unchanged): `engine:core-load-invariants` intermittently misses its added-cost
+allowance against `engine:core-load-debug-run`, which makes `econ bench engine` exit 1 on most runs; `econ
+bench` has no per-scenario filter, which is why reproducing this cost a 13-minute full tier and an 8-minute
+single test.
