@@ -25,52 +25,15 @@ public sealed class FMathDoubleLoad
 
     private const int Functions = 11;
 
-    // One seed for every pass of every size, so a pass's arguments are the same from one run to the next and
-    // the fold of its results is a number a test can pin.
-    private const ulong Seed = 1;
-
-    // The ranges T1 read from the planet simulation (progress.md, T1): calls outside them would measure parts
-    // of these functions no game asks for. Where the simulation reaches several orders of magnitude the draws
-    // are spread over the exponents rather than the values.
-    private const double SmallestExponent = -27.6;
-    private const double LargestExponent = 6.9;
-    private const double SmallestLogarithmArgument = 1e-12;
-    private const double LargestLogarithmArgument = 1e7;
-    private const double SmallestBase10Argument = 1;
-    private const double LargestBase10Argument = 1e7;
-    private const double SmallestPowerBase = 0.0036;
-    private const double LargestPowerBase = 36_000;
-
-    // The exponents the simulation raises those bases to, from a cube root to a square. The largest result
-    // either end reaches is 36,000 squared, so no pair overflows.
-    private const double SmallestPowerExponent = -3;
-    private const double LargestPowerExponent = 2;
-
-    // Angles stay within a turn either way of zero: no argument the simulation hands the circular functions
-    // goes above ten, and latitude reaches a quarter turn exactly, where the tangent is at its largest.
-    private const double LargestAngle = 2 * double.Pi;
-
-    // The sine or cosine an angle is read back from, and the legs an angle is read off, are both whole units.
-    private const double SmallestUnit = -1;
-    private const double LargestUnit = 1;
-
     private readonly TimeProvider _time;
     private readonly int _callsPerFunctionPerTick;
     private readonly int _warmUpTicks;
     private readonly int _measuredTicks;
 
-    // One row of tick times for each function, in the order the tick calls them, and one array of arguments
-    // for each kind of argument the eleven take.
+    // One row of tick times for each function, in the order the tick calls them, beside the arguments the
+    // eleven are called over.
     private readonly long[][] _times;
-    private readonly double[] _exponents;
-    private readonly double[] _logarithmArguments;
-    private readonly double[] _base10Arguments;
-    private readonly double[] _powerBases;
-    private readonly double[] _powerExponents;
-    private readonly double[] _angles;
-    private readonly double[] _units;
-    private readonly double[] _opposites;
-    private readonly double[] _adjacents;
+    private readonly FMathDoubleArguments _arguments;
 
     /// <summary>
     /// A load for a pass of <paramref name="warmUpTicks"/> warm-up ticks and
@@ -98,18 +61,7 @@ public sealed class FMathDoubleLoad
             _times[function] = new long[measuredTicks];
         }
 
-        var state = Seed;
-        var calls = callsPerFunctionPerTick;
-        _exponents = LoadArguments.Uniform(ref state, calls, SmallestExponent, LargestExponent);
-        _logarithmArguments =
-            LoadArguments.LogUniform(ref state, calls, SmallestLogarithmArgument, LargestLogarithmArgument);
-        _base10Arguments = LoadArguments.LogUniform(ref state, calls, SmallestBase10Argument, LargestBase10Argument);
-        _powerBases = LoadArguments.LogUniform(ref state, calls, SmallestPowerBase, LargestPowerBase);
-        _powerExponents = LoadArguments.Uniform(ref state, calls, SmallestPowerExponent, LargestPowerExponent);
-        _angles = LoadArguments.Uniform(ref state, calls, -LargestAngle, LargestAngle);
-        _units = LoadArguments.Uniform(ref state, calls, SmallestUnit, LargestUnit);
-        _opposites = LoadArguments.Uniform(ref state, calls, SmallestUnit, LargestUnit);
-        _adjacents = LoadArguments.Uniform(ref state, calls, SmallestUnit, LargestUnit);
+        _arguments = new FMathDoubleArguments(callsPerFunctionPerTick);
     }
 
     /// <summary>
@@ -222,7 +174,7 @@ public sealed class FMathDoubleLoad
         public static int Slot => 0;
 
         public static long Fold(FMathDoubleLoad load, int call) =>
-            BitConverter.DoubleToInt64Bits(FMath.Exp(load._exponents[call]));
+            BitConverter.DoubleToInt64Bits(FMath.Exp(load._arguments.Exponents[call]));
     }
 
     private readonly struct Logarithm : IFunctionOfTheLoad
@@ -232,7 +184,7 @@ public sealed class FMathDoubleLoad
         public static int Slot => 1;
 
         public static long Fold(FMathDoubleLoad load, int call) =>
-            BitConverter.DoubleToInt64Bits(FMath.Log(load._logarithmArguments[call]));
+            BitConverter.DoubleToInt64Bits(FMath.Log(load._arguments.LogarithmArguments[call]));
     }
 
     private readonly struct Base10Logarithm : IFunctionOfTheLoad
@@ -242,7 +194,7 @@ public sealed class FMathDoubleLoad
         public static int Slot => 2;
 
         public static long Fold(FMathDoubleLoad load, int call) =>
-            BitConverter.DoubleToInt64Bits(FMath.Log10(load._base10Arguments[call]));
+            BitConverter.DoubleToInt64Bits(FMath.Log10(load._arguments.Base10Arguments[call]));
     }
 
     private readonly struct Power : IFunctionOfTheLoad
@@ -252,7 +204,7 @@ public sealed class FMathDoubleLoad
         public static int Slot => 3;
 
         public static long Fold(FMathDoubleLoad load, int call) =>
-            BitConverter.DoubleToInt64Bits(FMath.Pow(load._powerBases[call], load._powerExponents[call]));
+            BitConverter.DoubleToInt64Bits(FMath.Pow(load._arguments.PowerBases[call], load._arguments.PowerExponents[call]));
     }
 
     private readonly struct Sine : IFunctionOfTheLoad
@@ -262,7 +214,7 @@ public sealed class FMathDoubleLoad
         public static int Slot => 4;
 
         public static long Fold(FMathDoubleLoad load, int call) =>
-            BitConverter.DoubleToInt64Bits(FMath.Sin(load._angles[call]));
+            BitConverter.DoubleToInt64Bits(FMath.Sin(load._arguments.Angles[call]));
     }
 
     private readonly struct Cosine : IFunctionOfTheLoad
@@ -272,7 +224,7 @@ public sealed class FMathDoubleLoad
         public static int Slot => 5;
 
         public static long Fold(FMathDoubleLoad load, int call) =>
-            BitConverter.DoubleToInt64Bits(FMath.Cos(load._angles[call]));
+            BitConverter.DoubleToInt64Bits(FMath.Cos(load._arguments.Angles[call]));
     }
 
     private readonly struct Tangent : IFunctionOfTheLoad
@@ -282,7 +234,7 @@ public sealed class FMathDoubleLoad
         public static int Slot => 6;
 
         public static long Fold(FMathDoubleLoad load, int call) =>
-            BitConverter.DoubleToInt64Bits(FMath.Tan(load._angles[call]));
+            BitConverter.DoubleToInt64Bits(FMath.Tan(load._arguments.Angles[call]));
     }
 
     private readonly struct SineAndCosine : IFunctionOfTheLoad
@@ -293,7 +245,7 @@ public sealed class FMathDoubleLoad
 
         public static long Fold(FMathDoubleLoad load, int call)
         {
-            var (sine, cosine) = FMath.SinCos(load._angles[call]);
+            var (sine, cosine) = FMath.SinCos(load._arguments.Angles[call]);
             return unchecked(BitConverter.DoubleToInt64Bits(sine) + BitConverter.DoubleToInt64Bits(cosine));
         }
     }
@@ -305,7 +257,7 @@ public sealed class FMathDoubleLoad
         public static int Slot => 8;
 
         public static long Fold(FMathDoubleLoad load, int call) =>
-            BitConverter.DoubleToInt64Bits(FMath.Asin(load._units[call]));
+            BitConverter.DoubleToInt64Bits(FMath.Asin(load._arguments.Units[call]));
     }
 
     private readonly struct ArcCosine : IFunctionOfTheLoad
@@ -315,7 +267,7 @@ public sealed class FMathDoubleLoad
         public static int Slot => 9;
 
         public static long Fold(FMathDoubleLoad load, int call) =>
-            BitConverter.DoubleToInt64Bits(FMath.Acos(load._units[call]));
+            BitConverter.DoubleToInt64Bits(FMath.Acos(load._arguments.Units[call]));
     }
 
     private readonly struct AngleOfAVector : IFunctionOfTheLoad
@@ -325,6 +277,6 @@ public sealed class FMathDoubleLoad
         public static int Slot => 10;
 
         public static long Fold(FMathDoubleLoad load, int call) =>
-            BitConverter.DoubleToInt64Bits(FMath.Atan2(load._opposites[call], load._adjacents[call]));
+            BitConverter.DoubleToInt64Bits(FMath.Atan2(load._arguments.Opposites[call], load._arguments.Adjacents[call]));
     }
 }

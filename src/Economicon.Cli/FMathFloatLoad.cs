@@ -24,43 +24,15 @@ public sealed class FMathFloatLoad
 
     private const int Functions = 7;
 
-    // The double load's seed, so the two scenarios' arguments start alike and a reader comparing their times
-    // is comparing the widths and not the draws.
-    private const ulong Seed = 1;
-
-    // The ranges T1 read from the planet simulation's own single-precision call sites (progress.md, T1). The
-    // logarithm's is far narrower than the double one's: every float site reads a count of cells or a
-    // distance in them. The base-ten logarithm is guarded above zero alone there, so it keeps the double
-    // range, which is the part of it a result worth reading comes from.
-    private const double SmallestExponent = -27.6;
-    private const double LargestExponent = 6.9;
-    private const double SmallestLogarithmArgument = 1;
-    private const double LargestLogarithmArgument = 801;
-    private const double SmallestBase10Argument = 1;
-    private const double LargestBase10Argument = 1e7;
-    private const double SmallestPowerBase = 0.0036;
-    private const double LargestPowerBase = 36_000;
-    private const double SmallestPowerExponent = -3;
-    private const double LargestPowerExponent = 2;
-    private const double LargestAngle = 2 * double.Pi;
-    private const double SmallestUnit = -1;
-    private const double LargestUnit = 1;
-
     private readonly TimeProvider _time;
     private readonly int _callsPerFunctionPerTick;
     private readonly int _warmUpTicks;
     private readonly int _measuredTicks;
 
-    // One row of tick times for each function, in the order the tick calls them, and one array of arguments
-    // for each kind of argument the seven take.
+    // One row of tick times for each function, in the order the tick calls them, beside the arguments the
+    // seven are called over.
     private readonly long[][] _times;
-    private readonly float[] _exponents;
-    private readonly float[] _logarithmArguments;
-    private readonly float[] _base10Arguments;
-    private readonly float[] _powerBases;
-    private readonly float[] _powerExponents;
-    private readonly float[] _angles;
-    private readonly float[] _units;
+    private readonly FMathFloatArguments _arguments;
 
     /// <summary>
     /// A load for a pass of <paramref name="warmUpTicks"/> warm-up ticks and
@@ -88,22 +60,7 @@ public sealed class FMathFloatLoad
             _times[function] = new long[measuredTicks];
         }
 
-        // Drawn at double precision and narrowed, so that a range the draw spreads over the exponents is
-        // spread by the same arithmetic in both loads.
-        var state = Seed;
-        var calls = callsPerFunctionPerTick;
-        _exponents = LoadArguments.AsSingles(
-            LoadArguments.Uniform(ref state, calls, SmallestExponent, LargestExponent));
-        _logarithmArguments = LoadArguments.AsSingles(
-            LoadArguments.LogUniform(ref state, calls, SmallestLogarithmArgument, LargestLogarithmArgument));
-        _base10Arguments = LoadArguments.AsSingles(
-            LoadArguments.LogUniform(ref state, calls, SmallestBase10Argument, LargestBase10Argument));
-        _powerBases = LoadArguments.AsSingles(
-            LoadArguments.LogUniform(ref state, calls, SmallestPowerBase, LargestPowerBase));
-        _powerExponents = LoadArguments.AsSingles(
-            LoadArguments.Uniform(ref state, calls, SmallestPowerExponent, LargestPowerExponent));
-        _angles = LoadArguments.AsSingles(LoadArguments.Uniform(ref state, calls, -LargestAngle, LargestAngle));
-        _units = LoadArguments.AsSingles(LoadArguments.Uniform(ref state, calls, SmallestUnit, LargestUnit));
+        _arguments = new FMathFloatArguments(callsPerFunctionPerTick);
     }
 
     /// <summary>
@@ -208,7 +165,7 @@ public sealed class FMathFloatLoad
         public static int Slot => 0;
 
         public static long Fold(FMathFloatLoad load, int call) =>
-            BitConverter.SingleToInt32Bits(FMath.Exp(load._exponents[call]));
+            BitConverter.SingleToInt32Bits(FMath.Exp(load._arguments.Exponents[call]));
     }
 
     private readonly struct Logarithm : IFunctionOfTheLoad
@@ -218,7 +175,7 @@ public sealed class FMathFloatLoad
         public static int Slot => 1;
 
         public static long Fold(FMathFloatLoad load, int call) =>
-            BitConverter.SingleToInt32Bits(FMath.Log(load._logarithmArguments[call]));
+            BitConverter.SingleToInt32Bits(FMath.Log(load._arguments.LogarithmArguments[call]));
     }
 
     private readonly struct Base10Logarithm : IFunctionOfTheLoad
@@ -228,7 +185,7 @@ public sealed class FMathFloatLoad
         public static int Slot => 2;
 
         public static long Fold(FMathFloatLoad load, int call) =>
-            BitConverter.SingleToInt32Bits(FMath.Log10(load._base10Arguments[call]));
+            BitConverter.SingleToInt32Bits(FMath.Log10(load._arguments.Base10Arguments[call]));
     }
 
     private readonly struct Power : IFunctionOfTheLoad
@@ -238,7 +195,7 @@ public sealed class FMathFloatLoad
         public static int Slot => 3;
 
         public static long Fold(FMathFloatLoad load, int call) =>
-            BitConverter.SingleToInt32Bits(FMath.Pow(load._powerBases[call], load._powerExponents[call]));
+            BitConverter.SingleToInt32Bits(FMath.Pow(load._arguments.PowerBases[call], load._arguments.PowerExponents[call]));
     }
 
     private readonly struct Sine : IFunctionOfTheLoad
@@ -248,7 +205,7 @@ public sealed class FMathFloatLoad
         public static int Slot => 4;
 
         public static long Fold(FMathFloatLoad load, int call) =>
-            BitConverter.SingleToInt32Bits(FMath.Sin(load._angles[call]));
+            BitConverter.SingleToInt32Bits(FMath.Sin(load._arguments.Angles[call]));
     }
 
     private readonly struct Cosine : IFunctionOfTheLoad
@@ -258,7 +215,7 @@ public sealed class FMathFloatLoad
         public static int Slot => 5;
 
         public static long Fold(FMathFloatLoad load, int call) =>
-            BitConverter.SingleToInt32Bits(FMath.Cos(load._angles[call]));
+            BitConverter.SingleToInt32Bits(FMath.Cos(load._arguments.Angles[call]));
     }
 
     private readonly struct ArcCosine : IFunctionOfTheLoad
@@ -268,6 +225,6 @@ public sealed class FMathFloatLoad
         public static int Slot => 6;
 
         public static long Fold(FMathFloatLoad load, int call) =>
-            BitConverter.SingleToInt32Bits(FMath.Acos(load._units[call]));
+            BitConverter.SingleToInt32Bits(FMath.Acos(load._arguments.Units[call]));
     }
 }
