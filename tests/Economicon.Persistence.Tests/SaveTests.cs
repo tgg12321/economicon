@@ -49,6 +49,10 @@ public class SaveTests
             Assert.That(save.Session!.SlotCount, Is.EqualTo(Saves.NextSequencePerSlot.Length));
             Assert.That(Saves.SequencesOf(save.Session), Is.EqualTo(Saves.NextSequencePerSlot));
             Assert.That(save.Session.Turn.ToArray(), Is.EqualTo(Saves.Turn));
+            Assert.That(
+                Saves.CommandsOf(save.Session),
+                Is.EqualTo(Saves.CommandsOf(Saves.SessionOfThreeSlots())),
+                "the commands the session was holding for ticks to come, in its own order with their bytes");
         });
     }
 

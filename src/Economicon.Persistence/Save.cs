@@ -276,6 +276,18 @@ internal sealed class Save
 
         var turn = reader.ReadBlock("turn", limits.MaxTurnBytes);
         var session = new SaveSession(sequences, turn);
+        var commands = reader.ReadCount(
+            "command count", reader.Remaining / SaveFormat.SmallestCommandBytes, SaveFormat.SmallestCommandBytes);
+        for (var at = 0; at < commands; at++)
+        {
+            session.Add(new Command(
+                reader.ReadNamespacedId("command type"),
+                reader.ReadInt32("command player slot"),
+                reader.ReadInt64("command target tick"),
+                reader.ReadInt64("command sequence"),
+                reader.ReadBlock("command payload", limits.MaxChunkBytes)));
+        }
+
         reader.ExpectEnd();
         return session;
     }

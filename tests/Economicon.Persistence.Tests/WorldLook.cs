@@ -173,7 +173,7 @@ internal static class WorldLook
         return written.WrittenSpan.ToArray();
     }
 
-    private static string Line(in Command command) => string.Create(
+    internal static string Line(in Command command) => string.Create(
         CultureInfo.InvariantCulture,
         $"{command.Type} slot {command.PlayerSlot} tick {command.TargetTick} sequence {command.Sequence} "
         + $"payload {Convert.ToHexString(command.Payload)}");

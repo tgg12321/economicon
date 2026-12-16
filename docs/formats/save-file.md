@@ -53,8 +53,7 @@ compressed bytes, then an end marker of no uncompressed bytes whose hash is the 
 before it. The writer puts them directly after the head and writes them at a chunk size of its own (256 KiB
 of the snapshot's bytes), so every save of this version carries a snapshot the same way. The snapshot holds
 the tick, the seed, the ID table that maps the run's dense integers back to string IDs, every store's bytes
-and the commands already received for ticks the world has not run; the save does not name any of them a
-second time.
+and whatever the world's command queue holds; the save does not name any of them a second time.
 
 The session chunk carries the state the session playing the world keeps outside it, as one chunk:
 
@@ -62,7 +61,19 @@ The session chunk carries the state the session playing the world keeps outside 
   u32    how many player slots, then that many
     i64  the sequence number that slot's next command will carry
   u32 + bytes  the turn as the session hands it over, given back unread
+  u32    how many commands it was sent for ticks that have not come, then each
+    u32 + ASCII  the command type's string ID
+    i32          the player slot that sent it
+    i64          the tick it is for
+    i64          its sequence number in that slot
+    u32 + bytes  its payload
 ```
+
+Those commands are not a second naming of the world's queue. A turn puts every command of a tick into the
+queue at that tick, so a world played in a session never has one for a tick to come in its queue, while the
+peer that gathers holds every one already sent for a tick that has not arrived. A command that has left a
+player's session and not yet reached that peer is in neither, and no save holds it; a host saves between
+ticks, where it has none in flight.
 
 A save written outside a session has no session chunk, and a reader gives nothing back for one rather than
 refusing the file.

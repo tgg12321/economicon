@@ -32,9 +32,17 @@ namespace Economicon.Persistence;
 /// session that was playing the world, as
 ///   u32   slot count               then that many i64: the next sequence number of each player slot
 ///   u32 + bytes                    the turn this peer was sent and has not yet run
+///   u32   command count            then that many, each a command sent for a tick that has not come:
+///     u32 + ASCII                  its type's string ID
+///     i32                          the player slot that sent it
+///     i64                          the tick it is for
+///     i64                          its sequence number in that slot
+///     u32 + bytes                  its payload
 /// </code>
-/// The snapshot already carries the ID table and the commands received for ticks not yet run, so a save
-/// names them through its snapshot rather than writing a second copy that could disagree with it. The store
+/// The snapshot already carries the ID table, so a save names it through its snapshot rather than writing a
+/// second copy that could disagree with it. A session's commands for ticks to come are not such a copy: a
+/// turn puts every command of a tick into the world's queue at that tick, so the queue in a snapshot of a
+/// world played in a session holds none of them, while the peer that gathers holds them all. The store
 /// directory and the tick in the head are the two deliberate second namings: the directory carries versions
 /// the snapshot has not, and the tick is what a save browser lists, which must not cost the decompression of
 /// a world. A reader refuses a save whose head and world disagree on the tick
@@ -78,8 +86,19 @@ internal static class SaveFormat
     /// </summary>
     internal const int HeadByteLimit = 64 * 1024;
 
-    /// <summary>The most bytes a session chunk takes: a slot count, its sequence numbers and one turn.</summary>
-    internal const int SessionByteLimit = 64 * 1024;
+    /// <summary>
+    /// The most bytes a session chunk takes: a slot count, its sequence numbers, one turn, and the commands
+    /// sent for ticks that have not come. A session built with the default capacities holds at most about
+    /// 196 KiB of those commands, so this leaves a host that raises them some room before a save refuses.
+    /// </summary>
+    internal const int SessionByteLimit = 1024 * 1024;
+
+    /// <summary>
+    /// The fewest bytes one of a session's kept commands takes, which bounds how many a chunk of a given
+    /// length can hold: a type ID of no bytes, a slot, a tick, a sequence number and an empty payload.
+    /// </summary>
+    internal const int SmallestCommandBytes =
+        sizeof(uint) + sizeof(int) + sizeof(long) + sizeof(long) + sizeof(uint);
 
     internal static ReadOnlySpan<byte> Magic => "ESAV"u8;
 }

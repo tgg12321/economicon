@@ -267,6 +267,9 @@ Economicon.Persistence.SaveReadLimits.MaxTurnBytes.init -> void
 Economicon.Persistence.SaveReadLimits.SaveReadLimits() -> void
 Economicon.Persistence.SaveReader
 Economicon.Persistence.SaveSession
+Economicon.Persistence.SaveSession.Add(in Economicon.Sim.Command command) -> void
+Economicon.Persistence.SaveSession.CommandCount.get -> int
+Economicon.Persistence.SaveSession.GetCommand(int at) -> Economicon.Sim.Command
 Economicon.Persistence.SaveSession.NextSequenceFor(int playerSlot) -> long
 Economicon.Persistence.SaveSession.SaveSession(System.ReadOnlySpan<long> nextSequencePerSlot, System.ReadOnlySpan<byte> turn) -> void
 Economicon.Persistence.SaveSession.SlotCount.get -> int

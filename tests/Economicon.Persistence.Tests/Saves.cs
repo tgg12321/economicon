@@ -72,7 +72,30 @@ internal static class Saves
         return modules;
     }
 
-    internal static SaveSession SessionOfThreeSlots() => new(NextSequencePerSlot, Turn);
+    /// <summary>
+    /// A session's state as it hands it over: three slots, a turn, and two commands it was sent for ticks
+    /// the world has not run, the later tick first so the order a save keeps is the session's, not a sort.
+    /// </summary>
+    internal static SaveSession SessionOfThreeSlots()
+    {
+        var session = new SaveSession(NextSequencePerSlot, Turn);
+        session.Add(new Command(TradeModule.PostId, playerSlot: 2, targetTick: FewTicks + 3, sequence: 8,
+            [0x11, 0x22, 0x33]));
+        session.Add(new Command(TradeModule.PostId, playerSlot: 0, targetTick: FewTicks + 1, sequence: 3, []));
+        return session;
+    }
+
+    /// <summary>The commands a session was holding, in its own order, as one line each.</summary>
+    internal static string[] CommandsOf(SaveSession session)
+    {
+        var commands = new string[session.CommandCount];
+        for (var at = 0; at < commands.Length; at++)
+        {
+            commands[at] = WorldLook.Line(session.GetCommand(at));
+        }
+
+        return commands;
+    }
 
     internal static long[] SequencesOf(SaveSession session)
     {

@@ -18,10 +18,9 @@ namespace Economicon.Persistence;
 /// </remarks>
 public sealed class SavedWorld : ISavedWorldState
 {
-    // A command is at least its type's length, its slot, its target tick, its sequence and its payload's
-    // length, with no bytes of text or payload: what a count of commands is judged against, so a count no
-    // input could really hold is refused before anything is made for it.
-    private const int SmallestCommandBytes = sizeof(uint) + sizeof(int) + sizeof(long) + sizeof(long) + sizeof(uint);
+    // What a count of commands is judged against, so a count no input could really hold is refused before
+    // anything is made for it. A session chunk writes its commands the same way and shares the number.
+    private const int SmallestCommandBytes = SaveFormat.SmallestCommandBytes;
 
     private readonly byte[] _bytes;
     private readonly int _byteCount;

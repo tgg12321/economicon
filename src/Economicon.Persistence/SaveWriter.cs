@@ -99,6 +99,17 @@ public static class SaveWriter
         }
 
         written.WriteBlock(session.Turn);
+        written.WriteCount(session.CommandCount);
+        for (var at = 0; at < session.CommandCount; at++)
+        {
+            var command = session.GetCommand(at);
+            written.WriteNamespacedId(command.Type);
+            written.WriteInt32(command.PlayerSlot);
+            written.WriteInt64(command.TargetTick);
+            written.WriteInt64(command.Sequence);
+            written.WriteBlock(command.Payload);
+        }
+
         using var chunks = new FileChunks(output, SaveFormat.SessionChunk, copy: null);
         chunks.Write(written.Written);
     }
