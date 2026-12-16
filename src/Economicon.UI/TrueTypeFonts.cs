@@ -72,8 +72,11 @@ public static class TrueTypeFonts
     {
         try
         {
+            var bytes = file.ToArray();
+            // Validate the copy the reader will retain: no outline may reach its unbounded recursion first.
+            CompositeGlyphs.Validate(bytes, glyphs);
             var loader = new StbTrueTypeNextLoader(new StbTrueTypeNextSettings());
-            var face = new TrueTypeFace(loader.Load(file.ToArray()), glyphs);
+            var face = new TrueTypeFace(loader.Load(bytes), glyphs);
             var metrics = face.Metrics(ProbeSize);
 
             // Reads the glyph outline tables, where the rest of a broken file shows up.
