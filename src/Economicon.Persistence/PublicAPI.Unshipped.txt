@@ -328,3 +328,5 @@ static Economicon.Persistence.FailureBundleContents.operator ==(Economicon.Persi
 static Economicon.Persistence.FailureBundleReadLimits.operator !=(Economicon.Persistence.FailureBundleReadLimits? left, Economicon.Persistence.FailureBundleReadLimits? right) -> bool
 static Economicon.Persistence.FailureBundleReadLimits.operator ==(Economicon.Persistence.FailureBundleReadLimits? left, Economicon.Persistence.FailureBundleReadLimits? right) -> bool
 static Economicon.Persistence.FailureBundleWriter.Write(System.IO.Stream! output, Economicon.Persistence.FailureBundleContents! contents) -> void
+Economicon.Persistence.SavedWorldStateDiff
+static Economicon.Persistence.SavedWorldStateDiff.Between(System.IO.Stream! first, System.IO.Stream! second, int maxChunkBytes, int maxUncompressedBytes, Economicon.Sim.World! firstWorld, Economicon.Sim.World! secondWorld, Economicon.Core.StatePage page) -> Economicon.Sim.StateDifferences!
