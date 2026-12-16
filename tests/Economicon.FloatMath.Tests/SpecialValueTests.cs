@@ -123,4 +123,13 @@ public class SpecialValueTests
         Assert.That(FMath.Log(double.Epsilon), Is.EqualTo(-744.4400719213812));
         Assert.That(FMath.Log10(double.Epsilon), Is.EqualTo(-323.3062153431158));
     }
+
+    [Test]
+    public void Pow_OfAWholePowerOfTwo_IsExact()
+    {
+        Assert.That(FMath.Pow(2.0, 3.0), Is.EqualTo(8.0));
+        Assert.That(FMath.Pow(2.0, -3.0), Is.EqualTo(0.125));
+        Assert.That(FMath.Pow(10.0, 22.0), Is.EqualTo(1E+22));
+        Assert.That(FMath.Pow(0.5, 1074.0), Is.EqualTo(double.Epsilon));
+    }
 }

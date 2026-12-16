@@ -82,31 +82,14 @@ public static partial class FMath
     /// </summary>
     private static (double High, double Low) NaturalLogParts(double x)
     {
-        var bits = BitConverter.DoubleToInt64Bits(x);
-        var doublings = 0;
-        if (bits < SmallestNormalBits)
-        {
-            // A subnormal carries fewer than 53 bits where it stands. Moving it up is exact, so the series
-            // below sees the same mantissa it would have had as a normal number.
-            bits = BitConverter.DoubleToInt64Bits(x * PowerOfTwo(54));
-            doublings = -54;
-        }
-
-        doublings += (int)(bits >> 52) - 1023;
-        var mantissa = bits & MantissaBits;
-        // Over sqrt(2) the mantissa is halved and the doubling counted instead, which keeps the series'
-        // argument under 0.1716 in magnitude and the whole result's size in its first term.
-        var halving = mantissa >= SquareRootOfTwoMantissa ? 1 : 0;
-        var mantissaValue = BitConverter.Int64BitsToDouble(mantissa | ((long)(1023 - halving) << 52));
-        doublings += halving;
-
+        var (mantissaValue, doublings) = MantissaAndDoublings(x);
         var whole = (double)doublings;
         var fraction = mantissaValue - 1.0;
         var ratio = fraction / (2.0 + fraction);
         var halfSquare = 0.5 * fraction * fraction;
         // ln(1 + f) = f - f²/2 + s(f²/2 + R(s²)), the form that keeps the cancellation in the exact part f,
         // plus the low part of k ln 2, which belongs with the small terms.
-        var correction = (ratio * (halfSquare + (ratio * ratio * Polynomial(LogarithmSeries, ratio * ratio))))
+        var correction = (ratio * (halfSquare + (ratio * ratio * Polynomial(LogarithmSeries, 0, ratio * ratio))))
             + (whole * Ln2Low);
         var (withoutSquare, squareLost) = ExactSum(fraction, -halfSquare);
         var (corrected, correctionLost) = ExactSum(withoutSquare, correction);
@@ -114,6 +97,30 @@ public static partial class FMath
         var rest = (sumLost + correctionLost) + squareLost;
         var high = sum + rest;
         return (high, rest - (high - sum));
+    }
+
+    /// <summary>
+    /// Splits <paramref name="x"/>, which must be above zero and finite, into a mantissa between 1/sqrt(2)
+    /// and sqrt(2) and the number of doublings that takes it back: x = mantissa * 2^doublings, exactly.
+    /// </summary>
+    private static (double Mantissa, int Doublings) MantissaAndDoublings(double x)
+    {
+        var bits = BitConverter.DoubleToInt64Bits(x);
+        var doublings = 0;
+        if (bits < SmallestNormalBits)
+        {
+            // A subnormal carries fewer than 53 bits where it stands. Moving it up is exact, so a series in
+            // the mantissa sees the same bits it would have had as a normal number.
+            bits = BitConverter.DoubleToInt64Bits(x * PowerOfTwo(54));
+            doublings = -54;
+        }
+
+        doublings += (int)(bits >> 52) - 1023;
+        var mantissa = bits & MantissaBits;
+        // Over sqrt(2) the mantissa is halved and the doubling counted instead, which keeps a series'
+        // argument under 0.1716 in magnitude and the whole result's size in its first term.
+        var halving = mantissa >= SquareRootOfTwoMantissa ? 1 : 0;
+        return (BitConverter.Int64BitsToDouble(mantissa | ((long)(1023 - halving) << 52)), doublings + halving);
     }
 
     /// <summary>

@@ -61,7 +61,7 @@ public static partial class FMath
         var high = x - (whole * Ln2High);
         var low = whole * Ln2Low;
         var remainder = high - low;
-        var tail = remainder * remainder * Polynomial(ExponentialSeries, remainder);
+        var tail = remainder * remainder * Polynomial(ExponentialSeries, 0, remainder);
         // e^remainder as one plus the rest, smallest part first. Adding the one is the only rounding here
         // that costs a whole last place, because every part after it is at most 0.42 of the result.
         var factor = 1.0 + (high + (tail - low));
@@ -99,14 +99,15 @@ public static partial class FMath
     ];
 
     /// <summary>
-    /// The polynomial whose coefficients are <paramref name="series"/>, lowest power first, at
-    /// <paramref name="at"/>. Horner's rule: one multiplication and one addition per term, in that order, so
-    /// every machine folds the terms the same way.
+    /// The polynomial whose coefficients are <paramref name="series"/> from <paramref name="firstTerm"/> on,
+    /// lowest power first, at <paramref name="at"/>. Horner's rule: one multiplication and one addition per
+    /// term, in that order, so every machine folds the terms the same way. Starting past the first term lets
+    /// a caller that needs more precision than a double carry the leading coefficients itself.
     /// </summary>
-    private static double Polynomial(ImmutableArray<double> series, double at)
+    private static double Polynomial(ImmutableArray<double> series, int firstTerm, double at)
     {
         var sum = series[^1];
-        for (var term = series.Length - 2; term >= 0; term--)
+        for (var term = series.Length - 2; term >= firstTerm; term--)
         {
             sum = (sum * at) + series[term];
         }
