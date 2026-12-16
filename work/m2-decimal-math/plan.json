@@ -126,7 +126,7 @@
         "T5",
         "T6"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1, 2, 3, 4 and 7; goal.md *Approach* step 8, *Agents decide* ('whether the `float` functions compute in `double` and round once, or have their own'). Last of the function tasks because every one of the seven mirrors a `double` function this goal has already proved. Only these seven: `float` `Tan`, `Asin` and `Atan2` are out of scope (goal.md *Scope*, Out)."
     },

@@ -1074,3 +1074,175 @@ have their reasons in that entry. The two arc tangent corner tables were declare
   numbers should be re-measured there, under the autopilot's job and priority.
 - The nine corners are the only table in the file whose values are transcendental. If T7's `float` `Acos`
   wants its own corners it should derive them from these, not from a second source.
+
+## 2026-12-16 - T7: the seven `float` functions
+
+`FMath` now has `float` `Sin`, `Cos`, `Acos`, `Exp`, `Log`, `Log10` and `Pow`. Each one widens its argument
+exactly, calls the `double` function T3 to T6 built, and rounds the answer once to `float`. They live in
+`src/Economicon.FloatMath/FMath.Single.cs` (one file, not seven: every function is a single line, and seven
+one-line files would hide that they all share the one narrowing helper and the one NaN). No `double` function
+changed; the only edit to an existing library file is two crefs in `FMath.Trigonometry.cs`, which became
+`CS0419 Ambiguous reference` the moment the overloads existed and now say `Sin(double)` and `Cos(double)`.
+
+### Decision: how the float functions are computed (T7, 2026-12-16)
+
+**Options:**
+1. *Compute in `double`, round once.* Widening a `float` to `double` is exact, so the `double` function sees
+   the true argument and returns a result faithful to within 1 ulp(double); narrowing rounds once more.
+   Measured in a spike (`tmp/t7/timing`) against T2's reference over the shaped generators: worst error
+   0.5 ulp(float) for `Exp`, `Sin` and `Pow`, i.e. correctly rounded on every input sampled. Times per call
+   in that spike: `Exp` 16.5 ns, `Sin` 28.6 ns, `Pow` 82.8 ns.
+2. *A `float` path of its own* (all arithmetic in `float`, a `float` Cody-Waite split, `float` tables). Faster
+   in the same spike: `Exp` 6.9 ns, `Sin` 20.7 ns, `Pow` 19.1 ns. Accuracy is the problem: worst error
+   3,513,335 ulp(float) for `Exp`, 3,741.8 for `Sin`, 99.2 for `Pow`. The cause is structural, not a bug in
+   the spike: a `float` has 24 significand bits, so a two-part split of the argument carries at most 12 + 12
+   bits and the argument reduction loses the very bits the series then needs. Getting 1 ulp(float) out of a
+   `float`-only path means carrying the extra bits in pairs by hand, which *is* double-double arithmetic in
+   all but name, and slower than simply using the `double` the hardware already has.
+   (Caveats on these numbers, since they decided nothing by themselves: the native folds include a few
+   infinite results, the spike's error helper skipped non-finite pairs, and it sampled uniform ranges rather
+   than the shaped generators the shipped tests use.)
+
+**Sources:** the spike above is the evidence - two implementations of each of `Exp`, `Sin` and `Pow`, measured
+for error against the `Real` reference and for time, in Release, on this PC, in this session. Plus the
+double-rounding bound below, which is arithmetic rather than a citation.
+
+**The double-rounding argument.** The worry with option 1 is the classic one: rounding twice (to `double`,
+then to `float`) can land further from the true value than rounding once. The bound settles it here.
+`ulp(double)` at a given value is 2^-29 of `ulp(float)` at that value: a `double` has 29 more significand
+bits. So a `double` result faithful to within 1 ulp(double) is within 2^-29 ulp(float) of the true value, and
+narrowing adds at most the usual 0.5 ulp(float). Total error at most 0.5 + 2^-29 ulp(float), which is under
+1 ulp(float) with 29 bits to spare - and under 0.5 by so little that only a true value within 2^-29 ulp of a
+`float` midpoint can round the wrong way at all. The bound holds for subnormal `float` results too, because
+`double` has no subnormals anywhere near the `float` subnormal range: every `float` subnormal is an ordinary
+normal `double`, so the only rounding to a subnormal is the single narrowing step.
+
+**Chosen: option 1, compute in `double` and round once, for all seven functions.** It is within the goal's
+1 ulp(float) by the argument above and measured at 0.5 ulp on every input in the sweeps; it adds no new
+approximation to review, no second set of tables and no second argument reduction; and `Pow`, the one place
+where the native path was dramatically faster, is also the one where a `float`-only path would need the most
+hand-carried extra bits. The cost is speed: four of the seven are slower than a native path would be, which
+the budget below shows the goal can afford. If a profile ever says one of them must be faster, the honest
+change is a native path for that one function with its own accuracy tests, not a loosening of this one.
+
+### Accuracy
+
+`SingleAccuracyTests` measures every function against T2's `Real` reference and prints the worst error it saw
+with the input that caused it: a 1,000-input sample in the fast tier, a 100,000-input sweep per function in
+the slow tier. The generators (`SingleArguments`) are the `float` mirror of T2's, shaped so the sweeps reach
+subnormal inputs and subnormal results, results a rounding away from overflow and underflow, negative bases
+with integer exponents for `Pow`, and arguments beyond 10^30 for `Sin` and `Cos`.
+
+| Function | Worst in the 1,000 sample | Worst in the 100,000 sweep |
+|---|---|---|
+| `Exp` | 0.5 at -103.97208 | 0.5 at -103.97208 |
+| `Log` | 0.5 at 1.843586E-39 | 0.5 at 0.9999999 |
+| `Log10` | 0.5 at 0.99995404 | 0.5 at 118938810 |
+| `Pow` | 0.5 at 2 to -150 | 0.5 at 2 to -150 |
+| `Sin` | 0.4992 at 1.2460341 | 0.5 at 1.0299937 |
+| `Cos` | 0.4993 at 7.577022E+14 | 0.5 at 1.9135295E+25 |
+| `Acos` | 0.4998 at -0.9752033 | 0.5 at 0.9999957 |
+
+Every number is 0.5 last places of a `float` or less, which is correctly rounded - exactly what the bound
+predicts, and well inside the one last place the goal asks for. (`Log` worst at 1.84e-39 and `Pow` worst at
+2^-150 are the subnormal cases; 2^-150 is a subnormal *result* from an exact power.)
+
+### Special values and the one NaN
+
+`SingleSpecialValueTests` mirrors `SpecialValueTests` case for case: 81 cases covering the zeros, the
+infinities, the NaN argument, the domain edges (`Log` of a negative, `Acos` outside the unit range) and
+`Pow`'s full IEEE 754 table including negative bases with odd and even integer exponents. Signs of zero are
+kept where the standard says: `Sin(-0f)` is `-0f`, `Pow(-0f, 3f)` is `-0f`, `Pow(-0f, 2f)` is `+0f`.
+
+**The committed `float` NaN is `0xFFC00000`** (the negative quiet NaN with a zero payload, the `float`
+counterpart of the library's `0xFFF8000000000000`). It is pinned on purpose: ECMA-335 does not say what
+`conv.r4` does to a NaN's payload when it narrows one, so `AsSingle` replaces any NaN it produces with this
+exact pattern. Without that, a machine whose narrowing kept a different payload would hash differently in the
+trail while computing the same answer.
+
+### Fingerprints, allocation and the trail
+
+`SingleFingerprintTests` folds the result bits of each function with the same FNV-1a 64-bit fold the `double`
+tests use: a 1,000-input fold in the fast tier and a 1,000,000-input fold in the slow tier, each equal to a
+constant committed in the test. All fourteen folds were confirmed equal in Debug and in Release (`-c Release`),
+which is the proof that nothing in these functions depends on x87-style excess precision or on the JIT's tier.
+Five slow coverage tests assert floors on what the 1,000,000-input sets actually reach (for instance 177,881
+subnormal `Exp` results, 156,899 negative `Pow` bases, 125,440 subnormal `Pow` results, 42,737 `Sin`
+arguments above 10^30), so a generator that silently stopped reaching the hard cases would fail rather than
+quietly fingerprint an easy set.
+
+`AllocationTests` gained one test per `float` function (18 tests in the file now, 11 `double` and 7 `float`):
+100,000 calls after a 1,000-call warm-up, 0 bytes. They pass.
+
+`econ hash-trail engine` carries all seven as rows `single-exp`, `single-log`, `single-log10`, `single-pow`,
+`single-sin`, `single-cos` and `single-acos` (`src/Economicon.Cli/FloatMathRows.cs`), and
+`EngineTrailTests` requires each name to be present, so a function dropped from the trail fails the check.
+MA0051 (method length) made the seven rows their own `SingleFunctions()` method beside `Functions()`.
+
+### Per-call time
+
+Measured in Release with a warmed harness (`tmp/t7/seven`): 400 batches of 10,000 calls, each batch a
+non-inlined call, the median of the last 50 batches. Ryzen 9 9950X3D, Windows 11, .NET 10 Release, server GC
+and TieredPGO, the PC not idle.
+
+| Function | ns a call | Tiering off, for comparison |
+|---|---|---|
+| `Exp` | 7.3 | 9.5 |
+| `Log` | 11.3 | 13.3 |
+| `Log10` | 18.4 | 16.9 |
+| `Pow` | 77.6 | 86.6 |
+| `Sin` | 25.1 | 37.4 |
+| `Cos` | 20.0 | 36.8 |
+| `Acos` | 73.4 | 85.8 |
+
+The seven together are 233.1 ns, so the goal's 70,000-call `decimal-math-float` scenario is about 2.33 ms
+against its 4.4 ms budget.
+
+**Why this harness differs from T4 to T6's.** Those tasks timed one long call per function and reported the
+median of 21 batches. With tiered compilation on, that shape reports start-up code: a per-batch printout put
+`Log` at 105 ns through batch 50, 37.8 ns at batch 60 and 11.4 ns from batch 70, i.e. the method was promoted
+after roughly 1.6 million calls and the old shape counted mostly the unpromoted version. Running with
+`DOTNET_TieredCompilation=0` gave stable numbers from the first batch, which confirmed the diagnosis. The
+harness here counts only batches long past promotion, and the tiering-off column is the cross-check. The
+earlier tasks' numbers are therefore pessimistic rather than wrong; T9 should re-measure all of them under
+`econ bench`.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 33.4s (build 10.2s, fast tests 20.8s, guard scan 2.3s).
+- `dotnet test tests/Economicon.FloatMath.Tests --filter SingleSpecialValueTests`: 81 passed.
+- `... --filter SingleAccuracyTests`: 14 passed (7 samples, 7 slow sweeps), 54s.
+- `... --filter SingleFingerprintTests`: 19 passed in Debug and 19 in Release.
+- `... --filter AllocationTests`: 18 passed.
+- `dotnet test tests/Economicon.Cli.Tests --filter EngineTrailTests`: 30 passed.
+
+**What I looked at, not only the tests.** `econ hash-trail engine --out tmp/t7/trail/engine.txt --json` in
+Release: the `engine:float-math` section is now 2,451 lines with fingerprint `b553815d009f3ed2`, 9,043 lines
+in the whole trail. Spot checks on the new rows: `single-exp` at input 1 gives `3f800000`, which is 1.0f, and
+the next input up is `3f800001`, so the rows really step by one last place. Kinds of result per row -
+`single-exp` 5 infinite, 6 zero, 0 NaN, 118 ordinary; `single-log` and `single-log10` 4 infinite, 3 zero,
+64 NaN (every one of them the committed `ffc00000`), 58 ordinary; `single-pow` 6 infinite, 4 zero, 119
+ordinary; `single-sin` 4 zero, 125 ordinary; `single-cos` 129 ordinary; `single-acos` 5 zero, 124 ordinary.
+That is the behaviour the special-value tests claim, seen through the tool an agent would use.
+
+### Notes for review this change added, and other reasons
+
+- `src/Economicon.FloatMath/PublicAPI.Unshipped.txt` gained seven lines, one per new public overload, because
+  the public API analyzer fails the build until a new member is declared there. The other two notes the check
+  prints (the macOS gate filter and `PublicAPI.Shipped.txt`) are T3's and have their reasons in that entry.
+- `ReferenceSourceTests.TheFilesScanned` gained `SingleArguments.cs`: that fixture scans every non-test source
+  of the test project for calls into the runtime's own mathematics and asserts the list it scanned, so a new
+  generator file genuinely belongs in it. The scan itself was not weakened; the new file passes it.
+- `LibrarySourceTests` gained `FMath.Single.cs` to the library's file list and `float.IsNaN` and `float.NaN`
+  to the allowed operations, because narrowing and pinning the NaN needs exactly those two.
+- `Arguments.Mixed` went from `private` to `internal` so `SingleArguments` mixes its words with the same
+  SplitMix64 step rather than carrying a second copy of it.
+
+**Follow-ups noticed (not tasks):**
+- `tmp/t7` (the decision spike, the timing harness and the written trail) is throwaway; it is deleted at the
+  end of this session. T9 should re-measure all eleven functions under `econ bench`.
+- `float` `Tan`, `Asin` and `Atan2` are deliberately out of scope. When a caller needs one, the same narrowing
+  line is all it takes, plus its own accuracy, fingerprint and allocation tests.
+- `SingleArguments` duplicates the shape of `Arguments` (five edge tables, five generators) with `float`
+  literals. A shared generic would need the two to agree on more than they do today (the edge tables are
+  genuinely different values, not the same values narrowed); left as two files until a third width wants one.

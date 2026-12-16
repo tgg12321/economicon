@@ -265,3 +265,21 @@ all four functions exactly, since the reduction decides every result.
 budget, and the accuracy is proved by the same run that proves the other two functions.
 **To change it later:** `Tan`'s body and the `Quotient` helper, plus its own fingerprint constants; `Sin`,
 `Cos` and `SinCos` would not move.
+
+## A12 (T7, 2026-12-16): The float functions share one file of their own, not one file each
+
+**Question:** The task asks for the `float` functions "with their own files". One file per function or family,
+or one `FMath.Single.cs` holding all seven?
+**Options:**
+- One file, `src/Economicon.FloatMath/FMath.Single.cs`. Every function is a single line (widen, call the
+  `double` function, narrow), and all seven share one narrowing helper and one committed NaN pattern. Seven
+  files of three lines each would scatter that shared helper or duplicate it, and a reader comparing the seven
+  would have to open seven files to see they are identical in shape.
+- One file per family, mirroring the `double` side (`FMath.Single.Exponential.cs`, `.Logarithms.cs`,
+  `.Trigonometry.cs`, `.Power.cs`). It matches the existing layout, but the `double` files are each 100 to 400
+  lines of real approximation and the `float` ones would be two to four lines, so the mirror is cosmetic.
+**Chosen:** one file. The criterion's intent is that the `float` functions are new files rather than additions
+to the `double` ones, which is met: nothing in the `double` files changed except two doc-comment references
+the new overloads made ambiguous. The source test of T3 scans it like any other library file.
+**To change it later:** splitting it is a pure file move; the tests name functions, not files, so only
+`LibrarySourceTests.TheLibrarysFiles` would change with it.
