@@ -27,5 +27,8 @@
     <!-- Allocation.Measure, for the bounds of a refused and of a fuzzed read, and for the bytes recording a
          command costs a tick. -->
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <!-- The authority-tier mod whose decimal state these tests carry through a snapshot and a replay: a mod
+         reaches decimal stores through the public module API alone (work/m2-tier-a-stores/goal.md). -->
+    <ProjectReference Include="../../testmods/TestMod.Authority/TestMod.Authority.csproj" />
   </ItemGroup>
 </Project>
