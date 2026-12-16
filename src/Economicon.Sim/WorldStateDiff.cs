@@ -37,6 +37,10 @@ public static class WorldStateDiff
         {
             BetweenComponents(first, second, component, otherComponent, id, into);
         }
+        else if (held is EntityIdStore && there is EntityIdStore)
+        {
+            BetweenTheEntitiesOf(first, second, id, into);
+        }
     }
 
     private static void BetweenTables(TableStore first, TableStore second, NamespacedId id, StateDifferences into)
@@ -83,10 +87,36 @@ public static class WorldStateDiff
         return true;
     }
 
+    // An entity exists where its slot's reuse counter says it does, so the two allocators' counters name
+    // every entity only one of the worlds holds, whatever components it is made of and whether it has any.
+    private static void BetweenTheEntitiesOf(World first, World second, NamespacedId id, StateDifferences into)
+    {
+        var counters = first.Entities.ReuseCounters;
+        var others = second.Entities.ReuseCounters;
+        for (var slot = 0; slot < int.Max(counters.Length, others.Length); slot++)
+        {
+            var held = TheLiveEntityAt(counters, slot);
+            var there = TheLiveEntityAt(others, slot);
+            if (held == there)
+            {
+                continue;
+            }
+
+            if (held is { } only)
+            {
+                into.Add(StateDifference.OfAnEntityOnlyIn(id, only, StateDifferenceSide.TheFirst));
+            }
+
+            if (there is { } another)
+            {
+                into.Add(StateDifference.OfAnEntityOnlyIn(id, another, StateDifferenceSide.TheSecond));
+            }
+        }
+    }
+
     // Entities are walked by slot and not by the row they sit in, because two worlds that parted put the
     // same entity in different rows of their tables, while a slot and its reuse counter name the same entity
-    // in both. A slot only one of them has alive is the entity allocator's own difference, listed with that
-    // store, so this walk compares the entities both worlds hold.
+    // in both.
     private static void BetweenComponents(
         World first, World second, Component held, Component there, NamespacedId id, StateDifferences into)
     {
@@ -99,14 +129,51 @@ public static class WorldStateDiff
         var kinds = StoredFields.TheKindsIn(held);
         var counters = first.Entities.ReuseCounters;
         var others = second.Entities.ReuseCounters;
-        var slots = int.Min(counters.Length, others.Length);
-        for (var slot = 0; slot < slots; slot++)
+        for (var slot = 0; slot < int.Max(counters.Length, others.Length); slot++)
         {
-            var reuse = counters[slot];
-            if (reuse == others[slot] && (reuse & 1) == 1)
-            {
-                BetweenTheFieldsOf(held, there, kinds, new EntityId(slot, reuse), id, into);
-            }
+            BetweenTheEntitiesAt(
+                held, there, kinds, TheLiveEntityAt(counters, slot), TheLiveEntityAt(others, slot), id, into);
+        }
+    }
+
+    // The entity a slot holds, or none where the slot is past what the world ever handed out or holds an
+    // entity that has been removed (an even reuse counter).
+    private static EntityId? TheLiveEntityAt(ReadOnlySpan<uint> counters, int slot)
+    {
+        if (slot >= counters.Length)
+        {
+            return null;
+        }
+
+        var reuse = counters[slot];
+        return (reuse & 1) == 1 ? new EntityId(slot, reuse) : null;
+    }
+
+    private static void BetweenTheEntitiesAt(
+        Component held,
+        Component there,
+        StoredValueKind[] kinds,
+        EntityId? first,
+        EntityId? second,
+        NamespacedId id,
+        StateDifferences into)
+    {
+        if (first == second && first is { } shared && held.Holds(shared) && there.Holds(shared))
+        {
+            BetweenTheFieldsOf(held, there, kinds, shared, id, into);
+            return;
+        }
+
+        OnlyIn(held, first, StateDifferenceSide.TheFirst, id, into);
+        OnlyIn(there, second, StateDifferenceSide.TheSecond, id, into);
+    }
+
+    private static void OnlyIn(
+        Component component, EntityId? entity, StateDifferenceSide side, NamespacedId id, StateDifferences into)
+    {
+        if (entity is { } only && component.Holds(only))
+        {
+            into.Add(StateDifference.OfAnEntityOnlyIn(id, only, side));
         }
     }
 
@@ -118,11 +185,6 @@ public static class WorldStateDiff
         NamespacedId id,
         StateDifferences into)
     {
-        if (!held.Holds(entity) || !there.Holds(entity))
-        {
-            return;
-        }
-
         for (var field = 0; field < kinds.Length; field++)
         {
             var value = StoredFields.ValueOf(held, kinds, field, entity);

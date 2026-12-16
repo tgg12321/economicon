@@ -30,6 +30,9 @@ public class SnapshotDiffTests
     /// <summary>The cart the trade module's system spawns in the world's first tick.</summary>
     private const string FirstCart = "0#1";
 
+    /// <summary>The cart a world spawns after the trade module's own, in the slot after theirs.</summary>
+    private const string LastCart = "3#1";
+
     private static readonly StateLimits Limits = StateLimits.Of(defaultPageSize: 20, largestPageSize: 100);
 
     [Test]
@@ -136,6 +139,50 @@ public class SnapshotDiffTests
         Assert.That(differences[0].ToString(), Is.EqualTo("a:tons entity 0#1 field 0: 10 and 99"));
     }
 
+    [Test]
+    public void Between_ASnapshotWhoseWorldSpawnedAnotherEntity_ListsThatEntityAsOnlyInIt()
+    {
+        using var savingPlain = new SnapshotHost();
+        using var savingCarted = new SnapshotHost();
+        var plain = WrittenSnapshot.BytesOf(Advanced(savingPlain, new TradeModule()), ChunkBytes);
+        var carted = WrittenSnapshot.BytesOf(Carted(savingCarted, spawns: true), ChunkBytes);
+        using var firstHost = new SnapshotHost();
+        using var secondHost = new SnapshotHost();
+
+        var differences = Diff(
+            plain, carted, firstHost.Build(new TradeModule()), secondHost.Build(new TradeModule()));
+
+        Assert.That(
+            Lines(differences),
+            Is.EqualTo(new[]
+            {
+                "a:tons entity " + LastCart + ": only in the second",
+                "engine:entity-ids entity " + LastCart + ": only in the second",
+            }));
+    }
+
+    [Test]
+    public void Between_ASnapshotWhoseWorldRemovedAnEntity_ListsThatEntityAsOnlyInTheOther()
+    {
+        using var savingPlain = new SnapshotHost();
+        using var savingShorthanded = new SnapshotHost();
+        var plain = WrittenSnapshot.BytesOf(Advanced(savingPlain, new TradeModule()), ChunkBytes);
+        var shorthanded = WrittenSnapshot.BytesOf(Carted(savingShorthanded, spawns: false), ChunkBytes);
+        using var firstHost = new SnapshotHost();
+        using var secondHost = new SnapshotHost();
+
+        var differences = Diff(
+            plain, shorthanded, firstHost.Build(new TradeModule()), secondHost.Build(new TradeModule()));
+
+        Assert.That(
+            Lines(differences),
+            Is.EqualTo(new[]
+            {
+                "a:tons entity " + FirstCart + ": only in the first",
+                "engine:entity-ids entity " + FirstCart + ": only in the first",
+            }));
+    }
+
     private static StateDifferences Diff(byte[] first, byte[] second, World firstWorld, World secondWorld) =>
         SavedWorldStateDiff.Between(
             new MemoryStream(first),
@@ -197,5 +244,46 @@ public class SnapshotDiffTests
         world.Submit(
             TradeModule.PostId, playerSlot: 0, targetTick: 0, sequence: 0, new Posting(0, amount), Posting.Write);
         return Advanced(world);
+    }
+
+    /// <summary>
+    /// A trade world with one cart more or one cart fewer than a plain one: the acting module spawns or
+    /// removes a cart in the last tick, after the trade module has spawned all of its own, so the carts both
+    /// worlds hold sit in the same slots and the diff is the one entity.
+    /// </summary>
+    private static World Carted(SnapshotHost host, bool spawns)
+    {
+        var trade = new TradeModule();
+        var acting = new ActingModule(
+            (in SystemContext context) => Recart(context, trade, spawns), TradeModule.TonsId);
+        return Advanced(host.Build(trade, acting));
+    }
+
+    private static void Recart(in SystemContext context, TradeModule trade, bool spawns)
+    {
+        if (context.Tick != FewTicks - 1)
+        {
+            return;
+        }
+
+        if (spawns)
+        {
+            context.Spawn(trade.Cart).Set(trade.Tons, ChangedTo);
+        }
+        else
+        {
+            context.Remove(EntityId.Parse(FirstCart));
+        }
+    }
+
+    private static string[] Lines(StateDifferences differences)
+    {
+        var lines = new string[differences.Count];
+        for (var at = 0; at < lines.Length; at++)
+        {
+            lines[at] = differences[at].ToString();
+        }
+
+        return lines;
     }
 }
