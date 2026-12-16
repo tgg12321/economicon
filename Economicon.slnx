@@ -28,6 +28,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Economicon.Analyzers.Tests/Economicon.Analyzers.Tests.csproj" />
     <Project Path="tests/Economicon.Core.Tests/Economicon.Core.Tests.csproj" />
+    <Project Path="tests/Economicon.FloatMath.Tests/Economicon.FloatMath.Tests.csproj" />
     <Project Path="tests/Economicon.Benchmarks.Tests/Economicon.Benchmarks.Tests.csproj" />
     <Project Path="tests/Economicon.Cli.Tests/Economicon.Cli.Tests.csproj" />
     <Project Path="tests/Economicon.Cli.UnoptimisedBuild.Tests/Economicon.Cli.UnoptimisedBuild.Tests.csproj" />

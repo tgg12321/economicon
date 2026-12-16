@@ -22,6 +22,7 @@
       "testmods/TestMod.Presentation/TestMod.Presentation.csproj",
       "tests/Economicon.Analyzers.Tests/Economicon.Analyzers.Tests.csproj",
       "tests/Economicon.Core.Tests/Economicon.Core.Tests.csproj",
+      "tests/Economicon.FloatMath.Tests/Economicon.FloatMath.Tests.csproj",
       "tests/Economicon.Benchmarks.Tests/Economicon.Benchmarks.Tests.csproj",
       "tests/Economicon.Cli.Tests/Economicon.Cli.Tests.csproj",
       "tests/Economicon.Cli.UnoptimisedBuild.Tests/Economicon.Cli.UnoptimisedBuild.Tests.csproj",

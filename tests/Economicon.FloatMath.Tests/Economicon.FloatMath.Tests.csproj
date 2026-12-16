@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.FloatMath.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated (TestHostTests). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+</Project>
