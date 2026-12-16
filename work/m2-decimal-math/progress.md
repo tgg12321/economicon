@@ -1246,3 +1246,122 @@ That is the behaviour the special-value tests claim, seen through the tool an ag
 - `SingleArguments` duplicates the shape of `Arguments` (five edge tables, five generators) with `float`
   literals. A shared generic would need the two to agree on more than they do today (the edge tables are
   genuinely different values, not the same values narrowed); left as two files until a third width wants one.
+
+## 2026-12-16 - T8: the bans, their build tests and the kept members' trail rows
+
+`quality/BannedSymbols.Sim.txt` now holds every route around `System.Math` the .NET 10 reference assemblies
+offer a simulation assembly, each with a message naming its replacement in `FMath`: 577 lines, 512 distinct
+bans, the 18 from before the math library kept untouched. The list was generated from the reference
+assemblies themselves (a throwaway Roslyn program under `tmp/t8` that dumps documentation ids), not typed by
+hand, because the banned-API rule resolves a method from its exact signature: a bare `M:System.Double.Sin`
+with no parameters resolves to nothing and stops nothing. Every overload is therefore written out in full.
+
+Covered: `System.Double`, `System.Single`, `System.Half`; `Vector64/128/256/512`; `Vector<T>`; `Complex`,
+`Quaternion`, `Matrix4x4`, `Matrix3x2`, `BigInteger`, `Vector2/3/4`; and the static abstract members of the
+generic-math interfaces (`ITrigonometricFunctions`, `IHyperbolicFunctions`, `IExponentialFunctions`,
+`ILogarithmicFunctions`, `IPowerFunctions`, `IRootFunctions`, `IFloatingPointIeee754`, `IFloatingPoint`,
+`INumber`, `INumberBase`, `IBinaryNumber`). Three bans go past T1's literal record, each for the same reason
+the record gives: scalar `Lerp` (free to fuse), the .NET 10 `Vector2/3/4` additions, and the generic-math
+members below. Deliberately not banned: `Parse`, `TryParse`, `CreateChecked`, `CreateSaturating`,
+`CreateTruncating`, `ConvertToInteger`, `SquareRoot` and `DistanceSquared`, all of which are defined bit for
+bit on every machine (T1's record lists them as kept).
+
+### Decision: how to stop generic math reaching the same functions (T8, 2026-12-16)
+
+**Question:** a tier A method constrained to a generic-math interface - `static T Sine<T>(T x) where T :
+ITrigonometricFunctions<T> => T.Sin(x)` - calls the platform's sine through the interface's static abstract
+member, which a ban on `double.Sin` and `float.Sin` does not stop. Close it, or leave it?
+
+**Options:** (a) leave it and note it as a follow-up: nothing in the repo writes generic math today, and the
+tier L floating-point rule still rejects the result in tier L; (b) ban the static abstract members whose name
+matches a banned member of `double`. Cost of (b): the integer types implement some of these interfaces too
+(`IBinaryNumber<T>.Log2`, `INumber<T>.MinNative`), so a generic method over integers loses a member it could
+have used deterministically; the ban message tells the reader to name the integer type instead.
+
+**Sources:** the .NET 10 reference assemblies themselves, read through Roslyn
+(`compilation.GetSpecialType(System_Double).AllInterfaces`), and the existing ban-list behaviour measured in
+T1: `BannedApiAnalyzers` matches a documentation id exactly, so the interface member and the concrete member
+are two different symbols. A fixture build proved the hole before it was closed: with the concrete bans in
+place and no interface bans, a tier A project holding `T.Sin(angle)` compiled with no error.
+
+**Chosen:** (b), 51 bans across eleven interfaces. The guard's whole point is that a determinism rule cannot
+be reached around, and generic math is the one route a future agent would plausibly take without noticing (a
+helper over `T` reads like good C#). The cost falls on generic integer code the repo does not write; when it
+wants `Log2` it can name `int.Log2` or `long.Log2`, which the list does not ban. The test that found the hole
+(`EveryBannedFunctionOfDouble_IsBannedOnTheGenericMathInterfaceDeclaringIt`) derives the set from `double`'s
+own interfaces, so a member .NET adds later is caught without anyone remembering this decision.
+
+### Decision: one trail row a width, not one a member (T8, 2026-12-16)
+
+**Question:** acceptance 3 wants the members tier A keeps compared across the three OS jobs and the NativeAOT
+job. One trail row per kept member, or one row a width folding all of them?
+
+**Options:** a row a member is 42 members x 2 widths x 128 sample lines, which is most of the trail's 1 MB
+bound for results that are one rounding each; a row a width folds every member of that width into one
+fingerprint, so a member that moves on one machine moves that machine's row.
+
+**Sources:** the trail's own size, measured: with two rows the `engine:kept-math` section is 258 of the
+trail's 9,301 lines, the file is 645,874 bytes against the 1 MB the trail aims at, and the whole trail still
+writes in 8.8 s (Debug, owner's PC) against the 60 s a CI runner is given. Per-member rows would have been
+about 10,800 lines on their own.
+
+**Chosen:** one row a width (`kept-double`, `kept-single`). A difference still fails the comparison; finding
+*which* member differs costs one debugging session on the machine that differs, which is the right trade for
+keeping the trail readable and inside its bound. `Half` is left out: no engine assembly holds one.
+
+### Decisions recorded in one line
+
+- **NaN is kept out of the kept-math rows.** `Sqrt` is given `Abs(value)` and a zero `Ieee754Remainder`
+  divisor is replaced by one step of the input, because a quiet NaN's payload differs between x86
+  (`0xFFF8...`) and ARM64 (`0x7FF8...`) and would fail the comparison for a reason that is not a defect.
+  FloatMath's `SpecialValueTests` pin the NaN cases instead.
+- **One fixture project per banned family**, not one project calling one member of each: a build stops at the
+  first error in a file, so a single project would report only the first family. Five families, five builds.
+- The failure assertions use distinct error codes `Is.EqualTo(["RS0030"])` with
+  `Has.Some.Contains(<member>)`, because `Vector.Sin` also trips the pre-existing `T:System.Numerics.Vector`1`
+  type ban and so reports two errors of the same code.
+- **The fast list tests live in `Economicon.Analyzers.Tests`** because that is the only test project with
+  Roslyn, which they need to resolve every documentation id against the compiler.
+- `EveryMemberTierAKeeps_IsOneTheFixtureCallsAtBothWidths` reads the Quality test source from the Analyzers
+  test project, so the kept list and the fixture that proves tier A can still call it cannot drift apart.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 48.6s (build 25.2s, fast tests 20.6s, guard scan 2.8s).
+- `dotnet test tests/Economicon.Analyzers.Tests --filter SimBannedSymbolsTests`: 9 passed, 61 ms.
+- `dotnet test tests/Economicon.Quality.Tests --filter SimBannedMathCallTests`: 13 passed, 25 s (five tier A
+  families refused, five no-tier builds green, both kept-member builds green, the tier L build refused).
+- `dotnet test tests/Economicon.Cli.Tests --filter EngineTrailTests`: 33 passed, 774 ms (red at 3 of 33
+  before `KeptMathRows` existed, which is what the new section's tests were written against).
+- `tradegame-game` on `main` at `89dfc51`, `git status --porcelain` empty before and after, with `EngineRoot`
+  set to this worktree's path with its trailing slash and the working directory in that repo:
+  `pwsh -NoProfile -File scripts/check.ps1 -Full` gave `GREEN in 9.8s` (build 6.6s, tests 3.0s, guard scan
+  0.1s), exit 0. No file in that repo changed.
+
+**What I looked at, not only the tests.** `econ hash-trail engine --out tmp/t8/trail.txt --json`: nine
+sections, the new `engine:kept-math` 258 lines with fingerprint `e1f193ddaa37564e`, between
+`engine:float-math` (2,451) and `engine:id-keys` (14). The sample lines read as they should - `kept-double`
+at inputs `8000000000000000 7fffffffffffffff 0000000000000072` gives `ok f2c726a0eae526b9`, i.e. negative
+zero and the largest input fold to a value rather than a refusal - and each row ends with its `fold 250000`
+line. The file is 645,874 bytes over 9,301 lines and the whole trail writes in 8.8 s.
+
+### Notes for review this change added, and other reasons
+
+- `quality/BannedSymbols.Sim.txt` is the change itself: the goal names it under *Owner files this goal may
+  change*, and acceptance 1 asks for exactly this. No ban was removed; the 18 from before the math library
+  are asserted still present by `TheBansFromBeforeTheMathLibrary_AreAllStillListed`.
+- The other three notes the check prints (the macOS gate filter, `PublicAPI.Shipped.txt` and
+  `PublicAPI.Unshipped.txt` under `Economicon.FloatMath`) are T3's and T7's and have their reasons there.
+- `FixtureProject.Write` gained a `referencesFloatMath` flag, used by one test: a tier L fixture has to be
+  able to call `FMath` for the floating-point rule to be the thing that stops it.
+
+**Follow-ups noticed (not tasks):**
+- `tmp/t8` (the documentation-id dumper, the generated lists and two written trails) is throwaway; it is
+  deleted at the end of this session.
+- The ban list is generated but not regenerated: nothing re-runs the dumper when .NET adds a member. The
+  list tests cover the two cases that matter (a new static method of `double`, `float` or `Half` is banned or
+  kept on purpose; a new generic-math member mirroring a ban is banned), so a new .NET version fails the
+  build rather than passing silently, but the vector types have no equivalent test.
+- `FixtureProject` quietly depends on no `Directory.Build.*` existing under `tmp/`: a stray one there shadows
+  the repo's props and every fixture build fails with `The TargetFramework value '' was not recognized`.
+  Worth a clearer failure if it bites anyone again.

@@ -144,7 +144,7 @@
         "T1",
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 6 and 9; goal.md *Approach* step 2, *Owner files this goal may change* (`quality/BannedSymbols.Sim.txt`). After T3 because the messages have to name the real class, and before the bench task so the game repo is checked once the bans are final. A fixture build takes seconds, so these tests are `[Category(\"Slow\")]` like `SimBannedCallTests`; whether one fixture project per family or one project calling one member of each with an error expected per member is the agent's, recorded in progress.md. Nothing here suppresses or loosens a rule: a suppression of the float rule or of the ban list is the owner's (goal.md *Owner decides*)."
     },

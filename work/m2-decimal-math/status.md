@@ -1,3 +1,3 @@
-**Now:** The seven smaller-number functions are done; 7 of 10 steps passing
+**Now:** The checks now block every old way of calling the system's math; 8 of 10 steps passing
 **Health:** on-track
-**Updated:** 2026-12-16T07:08:34Z
+**Updated:** 2026-12-16T08:04:28Z
