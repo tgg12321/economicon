@@ -35,7 +35,14 @@ internal static class RecordedRuns
 
     // The ledger is left to the module's command, so what a command posted is in the tick's state hash.
     internal static IModule? TheTradeModule(NamespacedId id) =>
-        id == TradeId ? new TradeModule(leavesTheLedgerToCommands: true) : null;
+        id == TradeId ? new TradeModule(leavesTheLedgerToCommands: true)
+        : id == ExtraStoreModule.ExtraId ? new ExtraStoreModule()
+        : null;
+
+    // The module list a recording names, which a playback builds its world of: a run recorded beside another
+    // module names it too, so the playback holds that module's stores as well.
+    private static ReplayModule[] ModulesWith(IModule? beside) =>
+        beside is null ? Modules : [.. Modules, new ReplayModule(beside.Id, beside.Version)];
 
     /// <summary>The host services a playback is given, which are the test host's own.</summary>
     internal static ReplayWorldHost HostOf(SnapshotHost host) =>
@@ -52,27 +59,41 @@ internal static class RecordedRuns
     /// Records <paramref name="ticks"/> ticks of a run on <paramref name="threads"/> tick workers, logging
     /// the command of tick <paramref name="changedAt"/> with another amount than the world was given, and
     /// posting the command of every tick from <paramref name="refusedFrom"/> on to a row the ledger has not,
-    /// which the module's own validation refuses.
+    /// which the module's own validation refuses, and posting another amount from tick
+    /// <paramref name="postedDifferentlyFrom"/> on, into the world and into the log alike: a recording that
+    /// still plays back faithfully and whose state differs from a run without it.
     /// </summary>
     internal static Replay ReplayOf(
-        int ticks, int threads = 1, long changedAt = NoCommandChanged, long refusedFrom = NoCommandRefused) =>
-        Replays.ReadFrom(BytesOf(ticks, threads, changedAt, refusedFrom));
+        int ticks,
+        int threads = 1,
+        long changedAt = NoCommandChanged,
+        long refusedFrom = NoCommandRefused,
+        long postedDifferentlyFrom = NoCommandChanged,
+        IModule? beside = null) =>
+        Replays.ReadFrom(BytesOf(ticks, threads, changedAt, refusedFrom, postedDifferentlyFrom, beside));
 
     /// <summary>
     /// The same recording as its bytes, for a test that changes what the replay says of itself - the engine
     /// version, say - before reading it back.
     /// </summary>
     internal static byte[] BytesOf(
-        int ticks, int threads = 1, long changedAt = NoCommandChanged, long refusedFrom = NoCommandRefused)
+        int ticks,
+        int threads = 1,
+        long changedAt = NoCommandChanged,
+        long refusedFrom = NoCommandRefused,
+        long postedDifferentlyFrom = NoCommandChanged,
+        IModule? beside = null)
     {
         using var host = new SnapshotHost(threads, CheckpointInterval);
-        var builder = host.Builder(new TradeModule(leavesTheLedgerToCommands: true));
+        var trade = new TradeModule(leavesTheLedgerToCommands: true);
+        var builder = beside is null ? host.Builder(trade) : host.Builder(trade, beside);
         var world = builder.Build();
         var inputs = ReplayWorldInputs.Of(builder);
         using var written = new MemoryStream();
-        using (var replay = new ReplayWriter(written, inputs, Modules, CommandTypes, commandLogCopy: null))
+        using (var replay = new ReplayWriter(
+            written, inputs, ModulesWith(beside), CommandTypes, commandLogCopy: null))
         {
-            Recorded(replay, world, from: 0, to: ticks, changedAt, refusedFrom);
+            Recorded(replay, world, from: 0, to: ticks, changedAt, refusedFrom, postedDifferentlyFrom);
         }
 
         return written.ToArray();
@@ -101,7 +122,7 @@ internal static class RecordedRuns
         using (var replay = new ReplayWriter(
             written, inputs, Modules, CommandTypes, commandLogCopy: null, WorldSnapshot.Of(world)))
         {
-            Recorded(replay, world, from, to, NoCommandChanged, NoCommandRefused);
+            Recorded(replay, world, from, to, NoCommandChanged, NoCommandRefused, NoCommandChanged);
         }
 
         return written.ToArray();
@@ -118,13 +139,24 @@ internal static class RecordedRuns
     }
 
     private static void Recorded(
-        ReplayWriter replay, World world, long from, long to, long changedAt, long refusedFrom)
+        ReplayWriter replay,
+        World world,
+        long from,
+        long to,
+        long changedAt,
+        long refusedFrom,
+        long postedDifferentlyFrom)
     {
         for (var tick = from; tick < to; tick++)
         {
             var refused = refusedFrom != NoCommandRefused && tick >= refusedFrom;
             var row = refused ? TradeModule.LedgerRows : Row;
-            world.Submit(TradeModule.PostId, Slot, tick, tick, new Posting(row, tick + 1), Posting.Write);
+
+            // From this tick on the ledger holds another number than the plain run's, and holds it in every
+            // tick after it too: a difference that heals would leave the trails agreeing again.
+            var differently = postedDifferentlyFrom != NoCommandChanged && tick >= postedDifferentlyFrom;
+            var amount = differently ? tick + 1 + AChangedAmount : tick + 1;
+            world.Submit(TradeModule.PostId, Slot, tick, tick, new Posting(row, amount), Posting.Write);
             replay.CommandLog.Record(
                 tick == changedAt
                     ? PostingOf(tick, sequence: tick, amount: tick + 1 + AChangedAmount)

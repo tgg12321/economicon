@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+using NUnit.Framework;
+
+namespace Economicon.Persistence.Tests;
+
+/// <summary>
+/// Two recordings of the same scenario compared (design section 6): their checkpoint trails bound the
+/// interval the runs first part ways in, one re-simulation of each walks that far tick by tick with every
+/// store hashed, and the two worlds standing at the first differing tick are diffed to name the field.
+/// </summary>
+public class RunDivergenceTests
+{
+    private const int Ticks = 6;
+
+    // Between the checkpoints of ticks 2 and 4, so the trails bound an interval the divergence is inside of
+    // and the walk has to look at a tick no recording hashed.
+    private const long TheDifferingTick = 3;
+
+    // The checkpoint the trails first disagree at, and the last one they agree at: the interval searched.
+    private const long TheDifferingCheckpoint = 4;
+    private const long TheLastCheckpointThatAgrees = 2;
+
+    // The runs are played up to and including the tick they part ways at, and no further.
+    private const long TheTicksReplayed = TheDifferingTick + 1;
+
+    private static readonly StateLimits Limits = StateLimits.Of(defaultPageSize: 20, largestPageSize: 100);
+
+    [Test]
+    public void Between_TwoRunsThatPartWaysInsideACheckpointInterval_NamesThatTickAndTheStore()
+    {
+        var first = RecordedRuns.ReplayOf(Ticks);
+        var second = RecordedRuns.ReplayOf(Ticks, postedDifferentlyFrom: TheDifferingTick);
+        using var firstHost = new SnapshotHost();
+        using var secondHost = new SnapshotHost();
+
+        var diverged = Bisected(first, second, firstHost, secondHost);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(diverged.Tick, Is.EqualTo(TheDifferingTick), "the first differing tick");
+            Assert.That(diverged.Stores, Is.EqualTo(new[] { TradeModule.LedgerId }), "the stores that differ");
+            Assert.That(diverged.IntervalFrom, Is.EqualTo(TheLastCheckpointThatAgrees + 1), "the interval searched");
+            Assert.That(diverged.IntervalTo, Is.EqualTo(TheDifferingCheckpoint), "the interval searched");
+            Assert.That(diverged.FirstTicks, Is.EqualTo(TheTicksReplayed), "the ticks the first run replayed");
+            Assert.That(diverged.SecondTicks, Is.EqualTo(TheTicksReplayed), "the ticks the second run replayed");
+        });
+    }
+
+    [Test]
+    public void Between_TwoRunsThatPartWays_DiffsBothWorldsAtThatTickAndNamesTheRowAndField()
+    {
+        var first = RecordedRuns.ReplayOf(Ticks);
+        var second = RecordedRuns.ReplayOf(Ticks, postedDifferentlyFrom: TheDifferingTick);
+        using var firstHost = new SnapshotHost();
+        using var secondHost = new SnapshotHost();
+
+        var diverged = Bisected(first, second, firstHost, secondHost);
+
+        Assert.That(diverged.Differences.Total, Is.EqualTo(1));
+        Assert.That(
+            diverged.Differences[0].ToString(),
+            Is.EqualTo("a:ledger row 0 field 0: 10 and 110"));
+    }
+
+    [Test]
+    public void Between_TwoRecordingsOfTheSameRun_ReportsNoDivergence()
+    {
+        var first = RecordedRuns.ReplayOf(Ticks);
+        var second = RecordedRuns.ReplayOf(Ticks);
+        using var firstHost = new SnapshotHost();
+        using var secondHost = new SnapshotHost();
+
+        var diverged = Bisected(first, second, firstHost, secondHost);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(diverged.Tick, Is.Null, "the first differing tick");
+            Assert.That(diverged.Stores, Is.Empty, "the stores that differ");
+            Assert.That(diverged.Differences.Total, Is.Zero, "the differences at that tick");
+            Assert.That(diverged.IntervalFrom, Is.Null, "the interval searched");
+            Assert.That(diverged.FirstTicks, Is.Zero, "the ticks the first run replayed");
+            Assert.That(diverged.CheckpointsCompared, Is.EqualTo(first.Checkpoints.Count), "the trail entries compared");
+        });
+    }
+
+    // Trails taken at different ticks cannot be lined up, and nothing but the trails says where to look.
+    [Test]
+    public void Between_TwoRunsThatCheckpointedAtDifferentIntervals_IsRefusedNamingBothIntervals()
+    {
+        var first = RecordedRuns.ReplayOf(Ticks);
+        var second = Replays.ReadFrom(ADifferentCheckpointInterval(RecordedRuns.BytesOf(Ticks)));
+        using var firstHost = new SnapshotHost();
+        using var secondHost = new SnapshotHost();
+
+        var refused = Assert.Throws<InvalidOperationException>(
+            () => Bisected(first, second, firstHost, secondHost));
+
+        Assert.That(
+            refused!.Message,
+            Does.Contain("every 2 ticks").And.Contain("every 3 ticks"));
+    }
+
+    // Trails of runs that begin at different ticks share no tick to compare, and the runs would be walked
+    // from different states.
+    [Test]
+    public void Between_TwoRunsThatBeginAtDifferentTicks_IsRefusedNamingBothStarts()
+    {
+        var first = RecordedRuns.ReplayOf(Ticks);
+        var second = RecordedRuns.SnapshotStartReplayOf(from: 2, to: Ticks);
+        using var firstHost = new SnapshotHost();
+        using var secondHost = new SnapshotHost();
+
+        var refused = Assert.Throws<InvalidOperationException>(
+            () => Bisected(first, second, firstHost, secondHost));
+
+        Assert.That(refused!.Message, Does.Contain("tick 0").And.Contain("tick 2"));
+    }
+
+    // Stores are paired by the order the worlds hold them in, so two runs of different modules cannot be
+    // compared store by store at all.
+    [Test]
+    public void Between_TwoRunsRecordedOfDifferentModules_IsRefusedNamingTheStoreOnlyOneHolds()
+    {
+        var first = RecordedRuns.ReplayOf(Ticks, postedDifferentlyFrom: TheDifferingTick);
+        var second = RecordedRuns.ReplayOf(Ticks, beside: new ExtraStoreModule());
+        using var firstHost = new SnapshotHost();
+        using var secondHost = new SnapshotHost();
+
+        var refused = Assert.Throws<InvalidOperationException>(
+            () => Bisected(first, second, firstHost, secondHost));
+
+        Assert.That(refused!.Message, Does.Contain("b:stock"));
+    }
+
+    // A playback that parts ways with its own recording has no tick of its own left to compare with the
+    // other run: what it differs from is itself, which playing it back alone reports.
+    [Test]
+    public void Between_ARunThatDoesNotPlayItsOwnRecordingBack_IsRefusedNamingThatRun()
+    {
+        // Logged at a checkpoint tick, so the playback has parted ways with its own recording by the time
+        // that tick is compared with the other run's.
+        var first = RecordedRuns.ReplayOf(Ticks, changedAt: TheLastCheckpointThatAgrees);
+        var second = RecordedRuns.ReplayOf(Ticks, postedDifferentlyFrom: TheDifferingCheckpoint);
+        using var firstHost = new SnapshotHost();
+        using var secondHost = new SnapshotHost();
+
+        var refused = Assert.Throws<InvalidOperationException>(
+            () => Bisected(first, second, firstHost, secondHost));
+
+        Assert.That(
+            refused!.Message,
+            Does.Contain("the first does not play its own recording back").And.Contain("tick 2"));
+    }
+
+    private static byte[] ADifferentCheckpointInterval(byte[] replay)
+    {
+        Replays.SetWorldInput(replay, WorldInput.CheckpointInterval, RecordedRuns.CheckpointInterval + 1);
+        return replay;
+    }
+
+    private static RunDivergence Bisected(
+        Replay first, Replay second, SnapshotHost firstHost, SnapshotHost secondHost) =>
+        RunDivergence.Between(
+            first,
+            second,
+            RecordedRuns.TheTradeModule,
+            RecordedRuns.HostOf(firstHost),
+            RecordedRuns.HostOf(secondHost),
+            StatePage.Of(Limits, from: 0, limit: null));
+}
