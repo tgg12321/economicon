@@ -162,6 +162,17 @@
       ],
       "passes": false,
       "blocked_by": "waits on m2-queries-watches and m2-control-api reaching main"
+    },
+    {
+      "id": "T10",
+      "title": "Fix the pre-review findings in prereview.md",
+      "acceptance": [
+        "Each finding in work/m3-world-content/prereview.md has a test that failed before its fix and passes after, or a decision logged in questions.md (for example, replay content belonging to m3-schema-session-checks, with playback refusing clearly meanwhile).",
+        "`econ content validate` reports an out-of-bounds engine world setting as a content error naming the pack, file and def."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
