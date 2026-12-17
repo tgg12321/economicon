@@ -161,7 +161,7 @@
         "The two reason messages are still asserted to name the def counts, and the slot with both ids, so the diagnosability the task was written for is not lost."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 1. The main merge (6155b726) added engine:world-settings and engine:tunable-default-whole defs to the sample base pack; only the fast gate was re-run after it, so the slow tier went red unnoticed. CI on the branch head failed for the same two tests."
     },

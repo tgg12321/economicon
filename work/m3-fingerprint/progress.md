@@ -934,3 +934,60 @@ base-pack file naming the data mod or TestMod. The owner's check-it steps 1 and 
 
 The cross-repo gate (`check.ps1 -Full` green in `../tradegame-game` built against this worktree) was recorded
 at T7 and has not been re-run since the `main` merge. T10 should re-run it once the gate is green here.
+
+## T10 (2026-12-17): the slow round-trip tests read the pack instead of a copy of it
+
+`ReasonTheWrittenContentDiffers_ADefMissingFromTheWrittenFiles_NamesBothDefCounts` and
+`..._ADefIdAlteredInTheWrittenFiles_NamesTheSlotAndBothIds` held the pre-merge sample base pack's numbers:
+`8`/`7` defs and `sample:group-001` at slot 0. The `main` merge (6155b726) added the `engine:world-settings`
+and `engine:tunable-default-whole` defs, so both were wrong at HEAD (10/9, and
+`sample:autosave-fill-step-default` at slot 0) and the slow tier went red.
+
+Both now build their expected message from a new `TheSampleBasePackAsLoaded()` helper in the same file, which
+opens the pack, loads it and returns the def count and the ID the load puts at slot 0. The counts come out as
+`{pack.Defs}` and `{pack.Defs - 1}`; the slot-0 ID comes out as `{pack.AtSlotZero}`. Both assertions still
+compare the whole sentence, so the two messages are still held to naming the def counts, and the slot with
+both IDs: nothing about the diagnosability the tests were written for is dropped. A def added to the sample
+base pack later cannot break them again.
+
+Chose a second load of the pack in the helper over threading the load out of `ReasonTheWrittenPackDiffers`:
+the pack is 10 defs, both tests are already `[Category("Slow")]`, and the other four call sites of that helper
+stay as they are.
+
+**Evidence.**
+
+```
+dotnet test tests/Economicon.Content.Tests -c Release --filter "FullyQualifiedName~CanonicalRoundTripTests"
+  -> before: Failed: 2, Passed: 8     (the two above, with the pre-merge numbers)
+  -> after:  Failed: 0, Passed: 10, Total: 10, Duration: 354 ms
+
+pwsh -NoProfile -File scripts/check.ps1
+  -> GREEN in 33.4s
+
+pwsh -NoProfile -File scripts/check.ps1 -Full
+  -> GREEN in 940.4s  (build 47.2s, tests (all) 889.0s, guard scan 4.2s)
+```
+
+The nine "Notes for review" are unchanged and already have their reasons under T2, T4, T5, T6 and T7; this
+task adds none of its own (the only file it changes is a test file).
+
+**The cross-repo gate, re-run** (the adversary's round left it un-reverified since before the `main` merge):
+
+```
+cd ../tradegame-game    # on main, clean before and after
+EngineRoot="C:/Users/Trenton/source/repos/economicon--m3-fingerprint/" pwsh -NoProfile -File scripts/check.ps1 -Full
+  -> exit 0
+     [ok  ] build             4.7s
+     [ok  ] tests (all)       3.8s
+     [ok  ] guard scan        0.2s
+     GREEN in 8.7s
+
+git -C ../tradegame-game status --porcelain
+  -> (no output)
+```
+
+**Looked at, not only the tests.** `econ content ids samples/SampleBasePack/pack` prints `10 content ids`
+with `0 sample:autosave-fill-step-default` and `1 sample:group-001` - the count and the slot-0 ID the helper
+now derives, from the shipped CLI rather than from the test code. It also confirms the altered ID the second
+test writes, `sample:aaa-spare`, still sorts ahead of every ID in the pack, which is what puts it at slot 0 in
+the written files.
