@@ -1,0 +1,8 @@
+build exit=0
+exit=0 Persistence
+exit=0 Sim
+exit=0 Cli
+exit=0 Core
+exit=0 Content
+exit=0 Analyzers
+exit=0 Benchmarks

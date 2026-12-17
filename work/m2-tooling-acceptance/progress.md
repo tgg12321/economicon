@@ -302,57 +302,68 @@ number as its Actual and keeps the child's as history.
 
 | # | Proof family | Proof (test, command or artifact) | Inputs | Expected | Actual | Evidence |
 |---|--------------|-----------------------------------|--------|----------|--------|----------|
-| RP1 | Hash intervals | - | - | - | unrun | - |
-| RP2 | Bounded replay bytes and fuzzing | - | - | - | unrun | - |
-| RP3 | Recordings of every sample | - | - | - | unrun | - |
-| RP4 | Checkpoint verification at 1 and 8 threads in both directions | - | - | - | unrun | - |
-| RP5 | Changed-command mismatch | - | - | - | unrun | - |
-| RP6 | Version and module refusals | - | - | - | unrun | - |
-| RP7 | Snapshot-start replay | - | - | - | unrun | - |
-| RP8 | Regular-to-NativeAOT replay | - | - | - | unrun | - |
-| RP9 | The 1,000-tick replay budget | - | - | - | unrun | - |
+| RP1 | Hash intervals | `Sim.Tests/WorldStoreHashesTests`; `Cli.Tests/FloorHashIntervalTests` | per-tick hashing, a world interval of three, a store with its own interval, a store no system writes, a write caught at its next hash, four build refusals (an interval under one, a store asked for fewer than one tick, an interval for a store no module registered, two intervals for one store); a mod's floor store at its own interval | every store is hashed at its own interval, a hash-every-tick run and one that is not share every checkpoint they both take, each bad interval is refused by name at build time, and nothing is allocated between two checkpoints | 19 passed, 0 failed | `evidence/t4/tests-Sim.txt`, `evidence/t4/tests-Cli.txt` |
+| RP2 | Bounded replay bytes and fuzzing | `Persistence.Tests/BadReplayTests`, `ReplayFuzzTests` (fast 300 cases, slow 100,000); `econ replay` over a file cut short | 100,000 generated replay files with bytes added, lost and flipped; the 600-tick `desync-off` recording cut to its first 200 bytes | every bad replay is refused with the engine's reason and the byte reading stopped at, inside its read limits, and never crashes | 22 passed, 0 failed, the 100,000-case slow variant ran here in Release; the cut file was refused with exit 2 and `At byte 197, reading chunk (Block): needs 4 bytes, 3 left`, and the whole 600-tick recording is 342 bytes | `evidence/t4/tests-Persistence.txt`, `evidence/t4/cli/replay-cut-refusal.json` |
+| RP3 | Recordings of every sample | `Cli.Tests/RunReplayTests`, `SweepCommandTests` | each scenario the engine ships run and its recording played back (`diag-load`, `turn-order`, `autosave-load`, `core-load`, the three desync files), a run whose claim did not hold, and a sweep's recording of every sample | every run leaves a replay of the world it built and the ticks it played, even a failed one, and every recording plays back to that run's final hash | 41 passed, 0 failed (`autosave-load` recorded in 4 s and replayed in 8 s here at full size) | `evidence/t4/tests-Cli.txt` lines 1192 and 1219 |
+| RP4 | Checkpoint verification at 1 and 8 threads in both directions | `Persistence.Tests/ReplayedRunTests` (including the public `PlayTo` call at `ReplayedRunTests.cs:76`); `econ replay --threads` run here | a recording made on one thread played back on eight and one made on eight played back on one; the 600-tick `desync-off` recording replayed here at 1 and at 8 threads | every checkpoint is compared and equal whichever way round the thread counts are, and `PlayTo` stops after the tick it was asked for and hands back that world | 16 passed, 0 failed; both CLI replays pass with 7 of 7 checkpoints compared and the same final hash `93b1cfc03da264f7` | `evidence/t4/tests-Persistence.txt`, `evidence/t4/cli/replay-desync-off.json`, `evidence/t4/cli/replay-8threads.json` |
+| RP5 | Changed-command mismatch, every exit code and `--json` | `Cli.Tests/ReplayCommandTests` | a replay whose recorded command bytes were changed; each of the verb's four exit codes, including an engine error as 3; the `--json` form of what the playback found | the changed command is caught at the first checkpoint after it, with the tick named, and each exit code is the one the help text documents | 27 passed, 0 failed | `evidence/t4/tests-Cli.txt` |
+| RP6 | Version and module refusals | `Persistence.Tests/ReplayRecordedElsewhereTests` | a replay recorded by another engine version, and one recorded against another module list | each is refused as a usage error naming both versions or the module, before anything is played | 8 passed, 0 failed | `evidence/t4/tests-Persistence.txt` |
+| RP7 | Snapshot-start replay and the frozen file form | `Persistence.Tests/ReplayTests`, with goldens `Replay.Bytes.verified.txt` and `Replay.SnapshotBytes.verified.txt`; `docs/formats/replay-file.md` | a replay that starts from a snapshot instead of tick 0; the bytes of both forms against their goldens | a snapshot-start replay plays from the tick it was taken at, and both forms are exactly the documented bytes | 7 passed, 0 failed | `evidence/t4/tests-Persistence.txt` |
+| RP8 | Regular-to-NativeAOT replay | the `native-aot` CI job, step *Replay every shipped scenario with the native binary* (`.github/workflows/ci.yml:268-276`) | every file in `scenarios/` recorded by the managed build at two threads and played back by the published ahead-of-time binary | each recording plays back under the build games ship as, with every checkpoint equal | job green at the merge base and on this branch (49975340473) | GitHub runs 49970465748 and 49975340473 |
+| RP9 | The 1,000-tick replay budget | `econ bench engine` scenario `engine:core-load-replay`; `Cli.Tests/EngineSuiteTests` (`Scenarios_TheReplayScenario_PlaysBackTheRecordedRunsTicksAtATenthOverIt`, and slow `BenchJson_TheReplayScenario_PlaysEveryRecordedTickAtNoAllocationAndReadsAgainstTheRun`) | the full-size `core-load` world recorded and played back, 1,301 ticks and 1,401 checkpoints; Release, 16 processors, three passes | the playback's median stays within a tenth of the recorded run's own median and allocates nothing per tick | medians 1,929,900, 1,951,400 and 1,956,000 ns against the 1,971,000 ns baseline, 99th percentiles 2,125,500-2,177,600 and maxima 2,280,700-2,373,100 ns, 0 bytes, 0 hitches, 1,401 checkpoints compared and 29,550 replay bytes for 1,301 ticks; the child recorded replay medians of 1,936,700 to 1,997,700 ns over five passes, each within 1.1 % of its own recorded run (`work/m2-replays/progress.md:1228-1234`). Both suite checks passed | `evidence/t1/bench-engine*.json`, `evidence/t4/tests-Cli.txt` lines 1444 and 1511 |
+| RP10 | The verb listed and a later version refused | `Cli.Tests/HelpCommandTests`; RP6's `ReplayRecordedElsewhereTests` | `econ help` and `econ help --json` over every verb; a replay whose format version is later than this build reads | `replay` is listed with its options and its four exit codes, and a later version is refused rather than guessed at | 47 passed, 0 failed | `evidence/t4/tests-Cli.txt` |
+| RP11 | Recording costs nothing per tick | `Persistence.Tests/ReplayWriterCostTests`, `ReplayedRunCostTests` | a run recorded tick after tick after warm-up | recording allocates nothing on the tick thread | 2 passed, 0 failed; RP9's measured pass confirms it at full size with 0 bytes over 1,301 recorded ticks | `evidence/t4/tests-Persistence.txt`, `evidence/t1/bench-engine*.json` |
+| RP14 | A mod can record and replay | `Cli.Tests/TestModReplayTests` | TestMod's scenario recorded and played back through the public module API only | the mod's run records and plays back to the same hash, with its own stores at their own hash intervals | 7 passed, 0 failed | `evidence/t4/tests-Cli.txt` |
 
 #### `m2-diff-bisect`
 
 | # | Proof family | Proof (test, command or artifact) | Inputs | Expected | Actual | Evidence |
 |---|--------------|-----------------------------------|--------|----------|--------|----------|
-| DB1 | Exact and paged table, component and entity diffs | - | - | - | unrun | - |
-| DB2 | All three desync files | - | - | - | unrun | - |
-| DB3 | Tick 537 and exact field discovery through the binary entry point | - | - | - | unrun | - |
-| DB4 | No divergence | - | - | - | unrun | - |
-| DB5 | Checkpoint edges and refusals | - | - | - | unrun | - |
-| DB6 | Full snapshot diff | - | - | - | unrun | - |
-| DB7 | 10,000-tick bisect counts for D = 1, 99, 100, 101, 5,037 and 9,999 | - | - | - | unrun | - |
+| DB1 | Exact and paged table, component and entity diffs | `Persistence.Tests/SnapshotDiffTests`; `Cli.Tests/DiffCommandTests` | two snapshots differing in a table row, in a component field and in a store only one of them holds; pages taken with `--limit` and `--from` | every difference names the store by its `pack:name`, the row or the entity, the field and what each state holds there, and a page says its total and where the next one starts | 17 passed, 0 failed | `evidence/t4/tests-Persistence.txt`, `evidence/t4/tests-Cli.txt` |
+| DB2 | All three desync files | `Sim.Tests/DesyncDemoModuleTests`; `Cli.Tests/DesyncDemoScenarioTests` | the shipped `desync-off`, `desync-table` and `desync-component` scenario files | each plants exactly what its name says, or nothing at all, and the plant reaches the state the run hashes | 15 passed, 0 failed (`TheShippedDesyncScenarios_DifferOnlyInWhatTheyPlant` among them) | `evidence/t4/tests-Sim.txt`, `evidence/t4/tests-Cli.txt` line 260 |
+| DB3 | Tick 537 and exact field discovery through the binary entry point | `Cli.Tests/DesyncDemoTests`; `econ run`, `econ bisect --snapshots` and `econ diff` rerun by hand here | the three shipped scenarios run, each planted run bisected against the unplanted one, and the two worlds bisect wrote at the split diffed | the report names tick 537, the store, the row or the entity, the field and both values, and a diff of bisect's own snapshots gives that same page | 1 passed, 0 failed; rerun here: bisect exits 1 at tick 537, store `engine:desync-ledger`, row 2, field 0, 1,614 against 1,615, inside interval 501-599, with 2 re-simulations each stopping at tick 538, and `econ diff` of the two snapshots it wrote gives that one difference and nothing else | `evidence/t4/tests-Cli.txt`, `evidence/t4/cli/bisect-desync.json`, `evidence/t4/cli/diff-split.json` |
+| DB4 | No divergence | `Persistence.Tests/RunDivergenceTests`; `econ bisect` over two recordings of `desync-off` run here | two recordings of the same run, and two runs of different lengths whose shared checkpoints agree | exit 0 with no tick and no stores named, and neither run re-simulated at all | 16 passed, 0 failed; the CLI pair reports pass with 7 checkpoints compared, 0 re-simulations and a null tick | `evidence/t4/tests-Persistence.txt`, `evidence/t4/cli/bisect-no-divergence.json` |
+| DB5 | Checkpoint edges and refusals | the same class as DB4 | parting inside an interval, before the first checkpoint, on a checkpoint tick and after the last one from the final hash; two runs that checkpointed at different intervals, began at different ticks or were recorded of different modules; a run that does not play its own recording back; another engine version; a system that throws while being re-simulated | each edge names the tick it parted at and not the one after it, each mismatch is refused naming both sides before any search, and a thrown system comes back as an engine error rather than a refusal | counted in DB4's 16 passed | `evidence/t4/tests-Persistence.txt` |
+| DB6 | Full snapshot diff | `econ bench engine` scenario `engine:snapshot-diff`; `Cli.Tests/EngineSuiteRegistrationTests`, `EngineSuiteTests` (the scenario's registration and its leave to allocate) | two snapshots of `autosave-load`'s full-size world on disk, 36,524,528 bytes of state each, differing in a few cells; Release, 16 processors, three passes | the whole pair is diffed inside the budget, reporting every difference and nothing else | medians 282,483,700, 325,571,200 and 325,768,200 ns against the 267,225,800 ns baseline, maxima 319,453,900-402,014,500 ns, passing in all three passes, 5,652,496,880 bytes allocated of what the scenario may; the child recorded verification passes at median 220.8 ms and 183.8 ms over files of 7,459,683 and 7,459,774 bytes, 3 differences and a 298-byte page (`work/m2-diff-bisect/progress.md:296-305`). Both suite checks passed: the scenario is registered and is one of the three the suite lets allocate | `evidence/t1/bench-engine*.json`, `evidence/t4/tests-Cli.txt` |
+| DB7 | 10,000-tick bisect counts for D = 1, 99, 100, 101, 5,037 and 9,999 | `Persistence.Tests/BisectCountTests` (a fast 300-tick case and a slow case for each of the six ticks) | two 10,000-tick runs that part ways at each of those ticks in turn | each run is re-simulated exactly once and plays no further than that tick, so the counts are the same number on every machine | 7 passed, 0 failed: every case reports 2 re-simulations with both runs stopping at the parted tick plus one | `evidence/t4/tests-Persistence.txt` |
+| DB8 | Diff's exit codes, `--json`, listing and unreadable-snapshot refusal | `Cli.Tests/DiffRefusalTests`; RP10's `HelpCommandTests` | a snapshot that cannot be read, one holding a store this binary has no module for, an unknown option; `econ help` over the verb | 0 for no differences, 1 for differences listed, 2 for a usage error and 3 for a snapshot that could not be read, each with the file and where reading stopped, and the verb listed with those codes | 16 passed, 0 failed; the reruns here show both halves of it: exit 1 with the one difference (DB3) and exit 0 for two equal states (DB4) | `evidence/t4/tests-Cli.txt`, `evidence/t4/cli/diff-split.json` |
+| DB9 | Bisect's report, its snapshots at the split and its `--json` | `Cli.Tests/BisectCommandTests` | the verb over two run folders, with `--limit`, `--from`, `--snapshots` and `--threads` | the report carries the tick, the stores, the interval it searched, the re-simulation counts and the page of differences, and `--snapshots` writes both worlds as they stood at that tick | 15 passed, 0 failed; the rerun here wrote `snapshot-first-tick537.esnap` and `snapshot-second-tick537.esnap`, which `econ diff` reads back to the same single difference the report held | `evidence/t4/tests-Cli.txt`, `evidence/t4/cli/bisect-desync.json` |
+| DB11 | A mod can diff and bisect | `Cli.Tests/ModStoreDiffTests`, `ModRunBisectTests` | TestMod's stores diffed between two snapshots, and two recordings of its scenario bisected, through the public module API only | the mod's stores are named by their pack-qualified names in both reports | 2 passed, 0 failed | `evidence/t4/tests-Cli.txt` |
 
 #### `m2-invariants-bundles`
 
 | # | Proof family | Proof (test, command or artifact) | Inputs | Expected | Actual | Evidence |
 |---|--------------|-----------------------------------|--------|----------|--------|----------|
-| IB1 | Registration | - | - | - | unrun | - |
-| IB2 | Order | - | - | - | unrun | - |
-| IB3 | Intervals | - | - | - | unrun | - |
-| IB4 | Read-only checks | - | - | - | unrun | - |
-| IB5 | Overflow on sim and worker threads | - | - | - | unrun | - |
-| IB6 | Unchanged trails with checks on and off | - | - | - | unrun | - |
-| IB7 | Ten-invariant overhead | - | - | - | unrun | - |
-| IB8 | Report and sweep exit codes | - | - | - | unrun | - |
-| IB9 | Bounded failure bundles | - | - | - | unrun | - |
-| IB10 | Exactly one reconstruction | - | - | - | unrun | - |
-| IB11 | One-command reproduction of every failure kind | - | - | - | unrun | - |
+| IB1 | Registration and order | `Sim.Tests/WorldInvariantTests`, `WorldBuilderInvariantErrorTests` | invariants registered by two modules, the same set registered in reverse order, a rule asked for past the last one | every invariant is listed with its ID and the module that registered it, the check order is the same whichever order they were registered in, and a bad registration fails the build by name | 12 passed, 0 failed | `evidence/t4/tests-Sim.txt` |
+| IB3 | Intervals and what a failure reports | `Sim.Tests/WorldInvariantCheckTests` | an interval of 1 and of 7, an invariant reading what a system wrote this tick, two broken rules at once, the same break in three cultures, a rule that throws | checks run on exactly the ticks the interval names, two breaks are reported in check order, the message is the same in every culture, the tick is left unfinished, and a throwing rule is an engine error rather than a break | 16 passed, 0 failed | `evidence/t4/tests-Sim.txt` |
+| IB4 | Read-only checks | `Sim.Tests/WorldInvariantStoreAccessTests` | a check that reads a store it did not declare, one that writes, and one that names a store no module registered | each is refused naming the store and the invariant, and the world says so rather than carrying on | 5 passed, 0 failed | `evidence/t4/tests-Sim.txt` |
+| IB5 | Overflow on sim and worker threads | `Sim.Tests/WorldOverflowTests` | an overflow on a tick that checks nothing, one inside an invariant, one on a chunk a system scheduled on a worker (1 and 8 threads), with checks on and with them off, in three cultures | the overflow is reported against the system that scheduled the work, with the operation named, the tick left unfinished, and the same words in every culture; with checks off it escapes as the engine error it is | 13 passed, 0 failed | `evidence/t4/tests-Sim.txt` |
+| IB6 | Unchanged trails with checks on and off | `Sim.Tests/WorldInvariantStoreAccessTests` (`Advance_WithTheRulesCheckedAndWithThemOff_LeavesTheSameHashTrail`) | the same world advanced with the rules checked and with them off | the hash trail is identical, hash for hash: checking changes nothing a player or a peer would see | counted in IB4's 5 passed | `evidence/t4/tests-Sim.txt` |
+| IB7 | Ten-invariant overhead | `econ bench engine` scenarios `engine:core-load-invariants` and `engine:core-load-invariants-off`, read against `engine:core-load-debug-run` and `engine:core-load`; `Cli.Tests/EngineSuiteTests` (`Scenarios_TheEnginesSuite_HoldTheRuleCheckingCoreLoadsAtATenthOverTheWorldTheyAreReadAgainst`, `Scenarios_TheRuleCheckingCoreLoads_BuildTheirWorldsToCheckWhatTheirNamesSay`, `Scenarios_ThatRunAWorld_BuildItToCheckNeitherStoreAccessNorItsRules`) | the full-size `core-load` world with ten invariants checked every tick over 100,000 live entities, and the same world with the checks off; Release, 16 processors, three passes | ten invariants checked every tick add at most a tenth to the tick they are read against, and with the checks off add nothing | **over budget, and recorded as a failure**: `engine:core-load-invariants` medians 2,505,700, 2,416,500 and 2,509,100 ns against its 2,090,300 ns baseline, adding 502,300 ns over `engine:core-load-debug-run`'s 2,003,400 ns where it may add 200,340; `engine:core-load-invariants-off` passes at 1,968,200-2,001,600 ns and 0 bytes. The child recorded 2,152,400 ns, adding 153,300 ns (7.7 %) of a 199,910 ns allowance (`work/m2-invariants-bundles/progress.md:868`). T1 recorded it as one of the two scenarios over budget on this build and gave it task T11; nothing was loosened here. All three shape checks passed | `evidence/t1/bench-engine*.json`, `evidence/t4/tests-Cli.txt` lines 1473, 1508 and 1512, this file's T1 entry |
+| IB8 | Report and sweep exit codes | `Cli.Tests/RunInvariantTests`; `econ run --json` rerun here | a run whose rule breaks, one whose rule overflows with checks on and with them off, one whose rule throws, an interval of 7, a bundle log-line count that is too large, a negative rule setting, `--json` paging | exit 1 names the rule and the tick, exit 3 covers an engine error, exit 2 covers each refusal, and the report lists every rule with the number of checks it ran | 20 passed, 0 failed; the full-size run here reports interval 1, 200 checks, 0 broken rules and exit 0 | `evidence/t4/tests-Cli.txt`, `evidence/t4/cli/autosave-watch-run.json` |
+| IB9 | Bounded failure bundles | `Persistence.Tests/FailureBundleTests`, `FailureBundleRefusalTests`, `FailureBundleFuzzTests` (fast 300 cases, slow 100,000); `Cli.Tests/RunBundleTests` | a broken rule, a failed claim, an engine error, a first-tick failure, an oversized message, 100,000 generated bundle files | every failure kind is bundled with its world and its reason inside the bundle's limits, and every malformed bundle is refused by name without crashing | 33 passed, 0 failed, the 100,000-case slow variant ran here in Release | `evidence/t4/tests-Persistence.txt`, `evidence/t4/tests-Cli.txt` |
+| IB10 | Exactly one reconstruction | `Cli.Tests/RunBundleTests` (`Run_OfAScenarioThatHeld_WritesNoBundle_AndReSimulatesNothing`, `Run_OfAModuleThatDriftsOnItsSecondBuild_SaysSoInTheBundle_AndKeepsTheRunsOwnExitCode`) | a run that held, a run that failed, and a module that builds a different world the second time | a run that held writes no bundle and re-simulates nothing; a failed run reconstructs its world exactly once, and a module that drifts on that one rebuild says so in the bundle and leaves the run's own exit code | counted in IB9's 33 passed | `evidence/t4/tests-Cli.txt` |
+| IB11 | One-command reproduction of every failure kind | `Cli.Tests/ReplayBundleTests`, `ReplayBundleRefusalTests` | a bundle of each failure kind (broken rule, failed claim, engine error, first-tick failure, entity-capacity fault) replayed by `econ replay <bundle>`; a bundle cut short, one of another engine version, one naming a module the catalog lacks, two with a forged field | one command brings each failure back the same way, and a bundle that cannot be trusted is refused as a usage error instead | 17 passed, 0 failed | `evidence/t4/tests-Cli.txt` |
+| IB12 | A passing check costs nothing | `Sim.Tests/WorldAllocationTests` (ten invariants, checked every tick) | a world of ten invariants advanced after warm-up with every rule checked | the tick thread allocates nothing while the checks pass | 22 passed, 0 failed; IB7's measured passes confirm it at full size, 0 bytes over 10,000 measured ticks with the checks on, as the child recorded (`work/m2-invariants-bundles/progress.md:578`) | `evidence/t4/tests-Sim.txt`, `evidence/t1/bench-engine*.json` |
+| IB14 | One switch and the debug-run default | `Sim.Tests/WorldInvariantDefaultTests` | a world built with no interval asked for, one with the store-access check off, and one with an interval of zero | the default checks every tick, the switch off never checks, and an interval of zero never checks: one setting governs it all | 5 passed, 0 failed | `evidence/t4/tests-Sim.txt` |
+| IB15 | A mod's invariant and its failure through the CLI | IB8's `RunInvariantTests`, IB10's `RunBundleTests` and IB11's `ReplayBundleTests`, each over TestMod's `WorkshopModule` rule (`testmods/TestMod/WorkshopModule.cs:76`) | the mod's capacity rule registered through the public module API, broken through `econ run`, bundled, and replayed from that bundle | a mod's own rule is checked, reported, bundled and reproduced by the same commands the engine's own rules use | counted in IB8, IB10 and IB11 | `evidence/t4/tests-Cli.txt` |
 
 #### `m2-queries-watches`
 
 | # | Proof family | Proof (test, command or artifact) | Inputs | Expected | Actual | Evidence |
 |---|--------------|-----------------------------------|--------|----------|--------|----------|
-| QW1 | Query grammar and refusals | - | - | - | unrun | - |
-| QW2 | Complete stable paging | - | - | - | unrun | - |
-| QW3 | A default page and total from 1,000,000 rows | - | - | - | unrun | - |
-| QW4 | Exact values across cultures | - | - | - | unrun | - |
-| QW5 | Equal live and snapshot JSON | - | - | - | unrun | - |
-| QW6 | Snapshot retention and inspection | - | - | - | unrun | - |
-| QW7 | Decoded image pixels | - | - | - | unrun | - |
-| QW8 | Watch attribution and removal | - | - | - | unrun | - |
-| QW9 | Query and watch budgets | - | - | - | unrun | - |
+| QW1 | Query grammar and refusals | `Sim.Tests/WorldStateJsonTests`; `Core.Tests/StateQueryTests`; `docs/formats/state-query.md` | every shape the grammar takes (store, row, field, entity, component, series) and every refusal kind: an unknown store, a row or field past the end, a malformed path, an entity that is not alive | each shape answers in the documented JSON, and each refusal names what it could not find rather than guessing | 87 passed, 0 failed | `evidence/t4/tests-Sim.txt`, `evidence/t4/tests-Core.txt` |
+| QW2 | Complete stable paging | `Sim.Tests/TableStorePageReadTests`; `Core.Tests/StatePageTests` | every page of a store read from the first upward, with `--limit` and `--from` | each row is given once and in the same order, and a page says its total and where the next one starts | 17 passed, 0 failed | `evidence/t4/tests-Sim.txt`, `evidence/t4/tests-Core.txt` |
+| QW3 | A default page and total from 1,000,000 rows | `Sim.Tests/WorldStateJsonTests` (`Write_AStoreOfAMillionRows_GivesOneDefaultPageAndTheTotalInsideTheBudget`, the same class as QW1) | a 1,000,000-row by 4-column store, the default page of 20 after one warm-up call | the default page and the total come back inside the query budget, without reading the whole store | passed, 0 failed, the whole case in 33 ms here; the child measured the page itself at 0.025 ms against a 100 ms budget on the owner's PC (`work/m2-queries-watches/progress.md:187-189`) | `evidence/t4/tests-Sim.txt` line 871 |
+| QW4 | Exact values across cultures | `Sim.Tests/DecimalStateQueryTests` and QW1's culture cases; `Cli.Tests/DecimalQueryTests` | decimal and fixed-point state queried under several cultures | the same bytes come back whatever the culture, with no value rounded or reformatted | 16 passed, 0 failed | `evidence/t4/tests-Sim.txt`, `evidence/t4/tests-Cli.txt` |
+| QW5 | Equal live and snapshot JSON | `Persistence.Tests/SavedWorldStateJsonTests`, `SavedWorldPageQueryTests` | the same query put to a running world and to a snapshot of it on disk | the answer is the same JSON, word for word, from either | 35 passed, 0 failed | `evidence/t4/tests-Persistence.txt` |
+| QW6 | Snapshot retention and inspection | `Cli.Tests/InspectSummaryTests`, `InspectQueryTests`, `InspectRefusalTests`, `RunSnapshotTests`; `Persistence.Tests/SnapshotRangeTests`; `econ run --snapshot` and `econ inspect` rerun here | a run asked to keep the world it ends with, then its summary, a field query and each refusal kind over the kept file | the run keeps `world.snapshot`, the summary lists every store with its bytes and hash, and a query answers word for word as a running world does | 41 passed, 0 failed; the full-size rerun here passes at 200 ticks, 13 systems, 4 of 4 claims, 200 invariant checks and 0 broken rules, and `econ inspect` answers `engine:autosave-grid/1/0` with the long 7 the scenario asserts | `evidence/t4/tests-Cli.txt`, `evidence/t4/tests-Persistence.txt`, `evidence/t4/cli/autosave-watch-run.json`, `evidence/t4/cli/inspect-query.json` |
+| QW7 | Decoded image pixels | `Cli.Tests/InspectImageTests`, `RunSnapshotImageTests`; `Sim.Tests/GridStoreImageTests`; `econ inspect --image` rerun here | a grid store written as a picture and read back pixel by pixel, and a column that is no grid of numbers | the picture's width, height and every pixel follow the store's values through the named mapping, and a store it cannot draw is refused | 37 passed, 0 failed; the picture written here of `engine:autosave-grid` column 0 is a 1,000 by 1,000 8-bit colour PNG of 9,614 bytes over values 0 to 6,999,993 in the `viridis-9` mapping | `evidence/t4/tests-Cli.txt`, `evidence/t4/tests-Sim.txt`, `evidence/t4/cli/inspect-image.json` |
+| QW8 | Watch attribution and removal | `Sim.Tests/WatchTests`, `WatchedEntityTests`, `WatchAllocationTests`; `Cli.Tests/RunWatchTests` | a watch set on a field and on an entity, a watch removed, a watch asked for while the world's checks are off, a watched world advanced after warm-up | every change is logged against the system that made it, a removed watch logs nothing more, a watch with the checks off is refused saying why, and a watched tick allocates nothing | 28 passed, 0 failed; the run here reports its watch set, with 0 changes because nothing writes that cell | `evidence/t4/tests-Sim.txt`, `evidence/t4/tests-Cli.txt`, `evidence/t4/cli/autosave-watch-run.json` |
+| QW9 | Query and watch budgets | `econ bench engine` scenarios `engine:live-query`, `engine:snapshot-query`, `engine:watch-load` and `engine:watch-load-no-watch`; `Cli.Tests/SnapshotQueryCostTests`, `EngineSuiteWatchLoadTests` | a live query of the full-size world; the default page of its largest store from a snapshot on disk; the full-size world ticked with a watch set and with none; Release, 16 processors, three passes | a query answers inside its budget, and one watch costs a tick a fraction of it with nothing allocated | `live-query` 3,200, 6,400 and 3,200 ns against a 4,300 ns baseline (543,784 of 620,544 bytes allowed); `snapshot-query` 4,429,500 ns against 3,828,800 (7,301,616 bytes); `watch-load` 2,017,800, 2,010,300 and 2,008,700 ns against 1,903,600 with 256 watched changes and 1,301 logged, `watch-load-no-watch` 1,999,400-2,007,100 ns against 1,892,600, both at 0 bytes a tick; all four passed. The child recorded a live query at 3.8-4.3 µs and 5,376 bytes, a snapshot query it first parked at 94.8-125.4 ms and then brought to 3.8 ms against the same 100 ms budget, and a watch costing 1,700 ns a tick (`work/m2-queries-watches/progress.md:484-501`). 4 shipped checks passed | `evidence/t1/bench-engine*.json`, `evidence/t4/tests-Cli.txt` line 1015 |
+| QW10 | Scenario assertions, documented and listed | `Cli.Tests/ScenarioAssertionTests`, `CommittedScenarioTests`; `docs/formats/scenario-file.md`; RP10's `HelpCommandTests` | every claim form a scenario file may make, over every scenario the repo ships | each claim reads the value through the same query path and is listed in the report, and the form is documented and shown by the verb's help | 32 passed, 0 failed | `evidence/t4/tests-Cli.txt` |
+| QW11 | Metric series | `Core.Tests/MetricJsonTests` | a metric series queried as state | the series answers in the documented JSON with its values in order | 9 passed, 0 failed | `evidence/t4/tests-Core.txt` |
+| QW13 | A mod can query, image and watch | `Cli.Tests/TestModQueryAndWatchTests` | TestMod's stores queried, drawn and watched through the public module API only | the mod's state is reachable by its pack-qualified names through all three | 10 passed, 0 failed | `evidence/t4/tests-Cli.txt` |
 
 #### `m2-control-api`
 
@@ -674,3 +685,114 @@ checks, 0 broken rules) and `econ inspect` over the snapshot it wrote (tick 200,
   that child's own record if anyone revisits it; nothing here depends on it.
 - 31. `scenarios/desync-table.json` is named for a drift it does not itself produce when run as peers. A
   scenario that drifts on its own would make the peer mismatch path visible from the CLI.
+
+## 2026-12-17 - T4: the replay, diff, bisect, invariant and inspection proofs rerun at full size
+
+The four children `m2-replays`, `m2-diff-bisect`, `m2-invariants-bundles` and `m2-queries-watches` now have 36
+filled matrix rows (RP1-RP11 and RP14, DB1-DB9 and DB11, IB1-IB15, QW1-QW11 and QW13) and none says `unrun`.
+The epic's `unrun` count fell from 86 to 50. Seventeen rows beyond T1's skeleton were added where a *Done
+when* subclause had no row of its own: RP10 (the verb listed and a later version refused), RP11 (recording
+costs nothing per tick), RP14, DB8 (diff's exit codes and refusals), DB9 (bisect's report and its snapshots at
+the split), DB11, IB12 (a passing check costs nothing), IB14 (one switch and the debug-run default), IB15,
+QW10 (scenario assertions), QW11 (metric series) and QW13 (the four mod rows cover acceptance's
+"a mod can reach it" subclause for each child). Six skeleton numbers fold into another row rather than
+standing alone, and each is written into that row: RP12 into RP5 and RP13 into RP4 (both are cases of the same
+classes), DB5 into DB4 and DB10 into DB3/DB9, IB2 into IB1, IB6 into IB4, IB10 into IB9, IB13 into IB3,
+QW3 into QW1 and QW12 into QW8.
+
+**The build the rows are measured on.** `dotnet build -c Release` then `dotnet test -c Release --no-build` per
+project, transcripts in `evidence/t4/tests-{Persistence,Sim,Cli,Core,Content,Analyzers,Benchmarks}.txt` with
+the exit codes in `tests-exit.txt`. Every project exited 0: Persistence 322/322 (17.86 s), Sim 1113/1113
+(10.59 s), Cli 1704/1704 (4.39 min), Core 4515/4515 (47.81 s), Content 1201/1201 (1.11 min), Analyzers 341/341
+(11.50 s) and Benchmarks 35/35 (1.92 s) - 9,231 tests, 0 failed, 0 skipped, nothing inconclusive. Slow tests
+are included, so the full-size cases acceptance 2 lists all ran here: the 100,000-case replay fuzz, the
+100,000-case failure-bundle fuzz, checkpoint verification at 1 and 8 threads in both directions, the
+snapshot-start replay, every shipped scenario recorded and replayed (`autosave-load` recorded in 4 s and
+replayed in 8 s), and all six 10,000-tick bisect cases.
+
+Per-row counts were derived from those transcripts the way T2 and T3 did it: `evidence/t4/rows/filters.txt`
+maps each row to its test classes and `rows/count.py` counts Passed/Failed/Skipped out of the transcripts. It
+runs clean over all 51 row keys: 0 failed, 0 skipped, nothing `NOT RUN`. Rows that live inside
+`EngineSuiteTests` were read line by line instead, because counting that whole class would say nothing: RP9 at
+`tests-Cli.txt:1444` and `:1511`, IB7 at `:1473`, `:1508` and `:1512`, QW3 at `tests-Sim.txt:871`, QW9's
+snapshot half at `tests-Cli.txt:1015`, DB2's shipped-scenario case at `tests-Cli.txt:260`, all Passed.
+
+Acceptance 3 (refusals and deliberate failures) is covered row by row: RP2 (bad and cut-short replays), RP5
+(the changed-command mismatch and every exit code), RP6 and RP10 (version and module refusals), DB4 and DB5
+(the no-divergence case, the checkpoint edges and every bisect refusal), DB8 (diff's exit codes and an
+unreadable snapshot), IB3 and IB4 (a throwing rule and a check that reads or writes what it did not declare),
+IB8 (report and sweep exit codes), IB9 and IB11 (bounded bundles, exactly one reconstruction, and one-command
+reproduction of all five failure kinds plus four bundle refusals), QW1 (every query-grammar refusal), QW6
+(inspection refusals), QW7 (a store it cannot draw) and QW8 with QW12 (watch removal and a watch asked for
+with the world's checks off).
+
+Acceptance 4 (each child's historical measurement linked and rerun): RP9, DB6, IB7 and QW9 each carry this
+run's numbers beside the child's, with the child's `progress.md` line range in the Actual cell. Three of the
+four come in at or below their children's figures. **IB7 does not, and is recorded as a failure, not
+loosened**: `engine:core-load-invariants` reports medians of 2,505,700, 2,416,500 and 2,509,100 ns against its
+2,090,300 ns baseline, adding 502,300 ns over `engine:core-load-debug-run` where the suite lets it add
+200,340. The child recorded 2,152,400 ns, adding 153,300 ns (7.7 %) of a 199,910 ns allowance. T1 already
+recorded this scenario as one of the two over budget on this build and gave it task T11; nothing was changed
+here to make it pass, and its companion `engine:core-load-invariants-off` still passes at 1,968,200-2,001,600
+ns and 0 bytes.
+
+Acceptance 5: **every row of all four children is already covered by a shipped test, so no new slow-tier
+integration test was added by this task.** The combined paths these children share were each checked for a
+gap and each already has one: replay over the bundle path is `Cli.Tests/ReplayBundleTests` (IB11), bisect
+writing snapshots that `econ diff` then reads is `Cli.Tests/DesyncDemoTests` (DB3), a mod's invariant broken,
+bundled and replayed through the CLI is `RunInvariantTests`/`RunBundleTests`/`ReplayBundleTests` over
+TestMod's `WorkshopModule` rule (IB15), and query-against-snapshot equality is
+`Persistence.Tests/SavedWorldStateJsonTests` (QW5). The rows with no class of their own (RP8, RP9, DB6, IB7,
+QW9) are a CI job and bench scenarios, which is what their *Done when* items ask for.
+
+Looked at the work, not only the tests, all in Release with `--no-build`, outputs in `evidence/t4/cli/`:
+
+- `econ run scenarios/desync-off.json --json --threads 1`, `desync-table.json`, then `desync-off.json` again:
+  three passing runs, 600 ticks each.
+- `econ bisect` over the first two run folders with `--json --snapshots --threads 1`: exit 1 at **tick 537**,
+  store `engine:desync-ledger`, row 2, field 0, 1,614 against 1,615, inside checkpoint interval 501-599, 7
+  checkpoints compared, 2 re-simulations each stopping at tick 538, 151 ms. One difference, total 1.
+- `econ diff` over the two snapshots that bisect wrote at the split: exit 1 with that same single difference
+  and nothing else - the report and the snapshots agree.
+- `econ replay` over the unplanted run's own recording, at `--threads 1` and at `--threads 8`: both exit 0, 7
+  of 7 checkpoints compared, the same final hash `93b1cfc03da264f7`, 600 ticks, 43 ms.
+- the same recording cut to its first 200 bytes: exit 2, `At byte 197, reading chunk (Block): needs 4 bytes, 3
+  left`. (The whole 600-tick recording is 342 bytes, so an earlier 4,000-byte cut truncated nothing.)
+- `econ bisect` over the two runs of the unplanted scenario: exit 0, no tick, no stores, 7 checkpoints
+  compared, **0 re-simulations** - the no-divergence case costs nothing.
+- `econ run scenarios/autosave-load.json --snapshot --watch "engine:autosave-grid/1/0" --json`: pass, 200
+  ticks, 13 systems, 4 of 4 claims, invariants at interval 1 with 200 checks and 0 broken rules, the watch
+  listed with 0 changes (nothing in that scenario writes that cell).
+- `econ inspect` over the snapshot it kept, querying `engine:autosave-grid/1/0`: the long 7 the scenario
+  asserts.
+- `econ inspect` again over `engine:autosave-grid` with `--image --column 0`: 1,000 by 1,000, element type
+  long, 0 to 6,999,993, mapping `viridis-9` with its nine stops; the picture reads back as a valid
+  1,000x1,000 8-bit colour file of 9,614 bytes.
+
+`ECONOMICON_CI_ENTITIES` is unset here, so every scenario ran at shipped full size.
+
+### Decisions and notes (T4)
+
+- Chose to fold ten skeleton numbers into neighbouring rows rather than give each its own row: RP12, RP13,
+  DB5, DB10, IB2, IB6, IB10, IB13, QW3 and QW12 are each a *case* of a class another row already names, so a
+  separate row would have repeated the same Proof, Inputs and Evidence cells with a different title. Each is
+  written into the row that holds it, named, so no subclause lost its trace. Cheap to split later if the
+  adversary wants one row per subclause.
+- Chose to count IB7 as a failed row rather than leave it `unrun` or read it against a different scenario:
+  the measurement ran, at full size, and it is over budget. Loosening the budget or re-recording the baseline
+  is the owner's call and T11 exists for the fix.
+- Chose the transcript-derived counts again over 51 `dotnet test --filter` invocations: same evidence, one
+  build, no `obj/bin` contention with other sessions. Mapping and counter committed beside the transcripts.
+- Branch CI: run 49986476428 (`check`) is in progress on the latest commit; the two before it were **cancelled
+  by the hosted queue, not failed**, so by the skill's rule there is nothing to act on. The local fast check
+  is green and the full Release suite above is green on this machine.
+- The CLI runs wrote their run folders under `tmp/t4/`, which `.gitignore` ignores; only the JSON outputs are
+  committed. Nothing was deleted outside `tmp/t4/`.
+- No "Notes for review" lines were added by this task: it wrote only the goal's own files.
+
+### Follow-ups (T4)
+
+- 32. `engine:snapshot-diff` ran 6-22 % over its recorded baseline here (282.5-325.8 ms against 267.2 ms) but
+  inside its budget, so it passes. If T11 revisits budgets, this one is the next closest to its edge.
+- 33. `engine:snapshot-query` is 16 % over its own baseline (4.43 ms against 3.83 ms) while sitting 22-fold
+  inside its 100 ms budget. Worth a baseline refresh if the owner ever asks for one; not worth a task.
