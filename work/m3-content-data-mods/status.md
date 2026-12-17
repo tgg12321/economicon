@@ -1,3 +1,3 @@
-**Now:** Game worlds built from content is finished; spotting when two setups' mods differ is next
+**Now:** Spotting when two setups' mods differ is finished; editor help and mod-mismatch refusals are next
 **Health:** on-track
-**Updated:** 2026-12-17T14:58:00Z
+**Updated:** 2026-12-17T19:25:00Z
