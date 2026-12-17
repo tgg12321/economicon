@@ -1478,3 +1478,9 @@ use one module at the other version, rather than a near-duplicate.
 different limits and wording; a shared codec in `Economicon.Sim` is mechanical if a third writer appears.
 A recording in `ReplayFuzzTests.Recordings` is still recorded over no packs, so the playback fuzz damages a
 fingerprint only through the reading cases; a packed recording there would also exercise the comparison.
+A gate run right after this entry was red on timing alone: the background-load test that proves nothing reads
+a save unless the host drives it waits 250 ms by design, and under load from the rest of the fast suite it
+came in at 3.0 s, the fast tier's ceiling. On its own it runs in 268 ms and the next gate run was green in
+31.1s. Nothing in M3 touches it; the test is from M2's load work, and the wait is what makes it a test at
+all, so shortening it weakens what it proves. If it flakes again, the fix is to have the loader say it was
+never driven instead of waiting on a clock.
