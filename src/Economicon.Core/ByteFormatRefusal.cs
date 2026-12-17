@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 
 namespace Economicon.Core;
@@ -40,6 +41,19 @@ internal static class ByteFormatRefusal
         var what = $"{name} ({kind})";
         throw new ByteFormatException(
             FormattableString.Invariant($"At byte {offset}, reading {what}: {reason}."),
+            offset,
+            what);
+    }
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void BadNamespacedId(int offset, string name, string text, string reason)
+    {
+        var what = $"{name} (NamespacedId)";
+        // A damaged length can include the rest of a record: quote it only in the final message, so refusing
+        // it does not allocate another copy of that text in an intermediate diagnostic.
+        throw new ByteFormatException(
+            string.Create(CultureInfo.InvariantCulture, $"At byte {offset}, reading {what}: '{text}' is not an ID: {reason}."),
             offset,
             what);
     }

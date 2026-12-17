@@ -37,7 +37,10 @@ public sealed class Tunable<T>
     /// <summary>The highest value a set may give it.</summary>
     public T Maximum => Unsafe.BitCast<long, T>(_slot.Maximum);
 
-    /// <summary>What it is set to until a command sets it, which its module named in its own code.</summary>
+    /// <summary>
+    /// What it is set to until a command sets it: the def of the loaded content that names this tunable,
+    /// or what the module named in its own code where no pack gives it one (goal.md, T5).
+    /// </summary>
     public T Default => Unsafe.BitCast<long, T>(_slot.Default);
 
     /// <summary>

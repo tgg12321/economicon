@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.FloatMath</RootNamespace>
+    <!-- The first tier A assembly: floating point is allowed here, and every function gives the same bits on
+         every machine because it is built from IEEE 754 operations in source order (work/m2-decimal-math). -->
+    <EconomiconSimTier>A</EconomiconSimTier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt, which the package
+         finds beside the project: an undeclared, removed or changed public member fails the build. Private,
+         so projects that reference Economicon.FloatMath are not checked. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The tests measure the reduction and the series against the accuracy reference, so they reach the
+         parts a public call hides. -->
+    <InternalsVisibleTo Include="Economicon.FloatMath.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- A simulation assembly needs Economicon.Core for its tier stamp. -->
+    <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
+  </ItemGroup>
+</Project>

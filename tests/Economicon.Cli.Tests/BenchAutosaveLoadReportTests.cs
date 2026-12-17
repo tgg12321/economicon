@@ -1,7 +1,5 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Buffers.Binary;
-using System.IO.Hashing;
 using System.Text.Json;
 using Economicon.Core;
 using Economicon.Core.Jobs;
@@ -179,7 +177,7 @@ public class BenchAutosaveLoadReportTests
         {
             var bytes = ((MemoryStream)load.SaveStream(save)).ToArray();
             load.ReadBack(new MemoryStream(bytes, writable: false)).RestoreInto(into.Load.World);
-            restored[save] = StateHashOf(into.Load.World);
+            restored[save] = WorldState.HashOf(into.Load.World);
             ofTheRun[save] = load.StateHashAtSave(save);
         }
 
@@ -207,17 +205,6 @@ public class BenchAutosaveLoadReportTests
         return (exitCode, output.ToString(), error.ToString());
     }
 
-    private static ulong StateHashOf(World world)
-    {
-        var hashes = new byte[world.StoreCount * sizeof(ulong)];
-        for (var store = 0; store < world.StoreCount; store++)
-        {
-            BinaryPrimitives.WriteUInt64LittleEndian(
-                hashes.AsSpan(store * sizeof(ulong)), world.GetStore(store).Hash());
-        }
-
-        return XxHash3.HashToUInt64(hashes);
-    }
 
     private static JsonElement[] SavesIn(string json) =>
         [.. JsonDocument.Parse(json).RootElement

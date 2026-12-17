@@ -65,7 +65,8 @@ internal sealed class PlayedWorld : IDisposable
                 logFile,
                 replayFile,
                 replay,
-                OnePlayerSession.Over(world, replay.CommandLog, slotCount));
+                OnePlayerSession.Over(
+                    world, replay.CommandLog, slotCount, inputs.CommandPayloadByteLimit));
         }
         catch
         {

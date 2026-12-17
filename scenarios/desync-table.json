@@ -1,0 +1,21 @@
+{
+  "formatVersion": 2,
+  "name": "engine:desync-table",
+  "modules": [{ "id": "engine:desync-demo", "version": "1.0.0" }],
+  "seed": 1,
+  "ticks": 600,
+  "slots": 1,
+  "settings": {
+    "checkpointInterval": 100,
+    "maximumEntities": 4,
+    "pageSize": 20
+  },
+  "commands": [
+    { "slot": 0, "afterTick": 536, "type": "engine:desync-plant", "payload": "01000000" }
+  ],
+  "assertions": [
+    { "select": "engine:desync-ledger/0/0", "expected": 600, "tick": 599 },
+    { "select": "engine:desync-ledger/1/0", "expected": 1200, "tick": 599 },
+    { "select": "engine:desync-ledger/3/0", "expected": 2400, "tick": 599 }
+  ]
+}

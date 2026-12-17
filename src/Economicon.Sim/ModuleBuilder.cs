@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using Economicon.Content;
 using Economicon.Core;
 
 namespace Economicon.Sim;
@@ -12,13 +13,16 @@ namespace Economicon.Sim;
 /// that module's ID into the world's load errors, and it carries the log, metric sampler and profiler of the
 /// world being built, so a module makes its systems and their instruments for that one world.
 /// </summary>
-public sealed class ModuleBuilder
+public sealed partial class ModuleBuilder
 {
     private readonly List<SystemRegistration> _systems;
     private readonly List<PartRegistration> _parts;
+    private readonly List<InvariantRegistration> _invariants;
     private readonly List<StoreRegistration> _stores;
     private readonly List<PublicationRegistration> _publications;
     private readonly List<HashIntervalRegistration> _hashIntervals;
+    private readonly List<StoreVersionRegistration> _storeVersions;
+    private readonly List<StoreMigrationRegistration> _storeMigrations;
     private readonly RegisteredCommands _commands;
     private readonly WorldEvents _events;
     private readonly WorldTunables _tunables;
@@ -28,13 +32,17 @@ public sealed class ModuleBuilder
         NamespacedId module,
         List<SystemRegistration> systems,
         List<PartRegistration> parts,
+        List<InvariantRegistration> invariants,
         List<StoreRegistration> stores,
         List<PublicationRegistration> publications,
         List<HashIntervalRegistration> hashIntervals,
+        List<StoreVersionRegistration> storeVersions,
+        List<StoreMigrationRegistration> storeMigrations,
         RegisteredCommands commands,
         WorldEvents events,
         WorldTunables tunables,
         EntityTables entities,
+        DefDatabase defs,
         JsonLinesLog log,
         MetricSampler metrics,
         Profiler profiler)
@@ -42,13 +50,17 @@ public sealed class ModuleBuilder
         Module = module;
         _systems = systems;
         _parts = parts;
+        _invariants = invariants;
         _stores = stores;
         _publications = publications;
         _hashIntervals = hashIntervals;
+        _storeVersions = storeVersions;
+        _storeMigrations = storeMigrations;
         _commands = commands;
         _events = events;
         _tunables = tunables;
         _entities = entities;
+        Defs = defs;
         Log = log;
         Metrics = metrics;
         Profiler = profiler;
@@ -56,6 +68,14 @@ public sealed class ModuleBuilder
 
     /// <summary>The ID of the module whose <see cref="IModule.Register"/> is running.</summary>
     public NamespacedId Module { get; }
+
+    /// <summary>
+    /// The defs of the world being built: the one database the host loaded, which a module keeps and hands
+    /// to the systems it registers, so a system reads content without the world carrying a copy or a
+    /// per-tick lookup. The same database is handed to every module of every world built on it, and nobody
+    /// changes it, so a system may hold a slot it resolved here for as long as the world lives.
+    /// </summary>
+    public DefDatabase Defs { get; }
 
     /// <summary>
     /// The log of the world being built, so a module gives its systems loggers of that world and nothing is
@@ -141,6 +161,42 @@ public sealed class ModuleBuilder
     }
 
     /// <summary>
+    /// Says that <paramref name="store"/> holds its values at <paramref name="version"/>, the version a save
+    /// records beside the store's bytes (design section 6). A store no module versions is at version 1. Raise
+    /// it whenever the store's columns or what its values mean change, and register the step that brings the
+    /// version before it up (<see cref="MigrateStore"/>), so a save written by an older build keeps loading.
+    /// </summary>
+    /// <exception cref="WorldLoadException">
+    /// <paramref name="version"/> is under 1, two versions were given for one store, or the store is not one
+    /// the world's modules registered. Refused once every module has registered, naming the store and this
+    /// module.
+    /// </exception>
+    public void VersionStore(IStateStore store, int version)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        _storeVersions.Add(new StoreVersionRegistration(store.Id, version, Module));
+    }
+
+    /// <summary>
+    /// Registers the step that brings <paramref name="store"/> up from <paramref name="fromVersion"/> to the
+    /// version after it. Loading a save that holds the store at an older version runs every step from the
+    /// version it was saved at up to the one <see cref="VersionStore"/> gave, in order, each handed what the
+    /// one before it gave back. A save of a store this build has no whole chain for is refused naming the
+    /// store and both versions, so no world is loaded half way.
+    /// </summary>
+    /// <exception cref="WorldLoadException">
+    /// <paramref name="fromVersion"/> is under 1 or is not a version the store is past, two steps were
+    /// registered from one version of one store, or the store is not one the world's modules registered.
+    /// Refused once every module has registered, naming the store and this module.
+    /// </exception>
+    public void MigrateStore(TableStore store, int fromVersion, StoreMigration migration)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(migration);
+        _storeMigrations.Add(new StoreMigrationRegistration(store.Id, fromVersion, migration, Module));
+    }
+
+    /// <summary>
     /// Registers a publication of the world being built: the store columns the sim copies into a reader's
     /// own rows at every tick boundary, for whatever view subscribes to the publication's ID
     /// (design section 4.2). The same call for engine and mod code. The world copies it only while a view is
@@ -220,6 +276,17 @@ public sealed class ModuleBuilder
     }
 
     /// <summary>
+    /// Adds one of the module's invariants to the world being built: a rule the world must always keep,
+    /// which the world checks every N ticks once it is given a check interval. Where it comes in check order
+    /// is worked out once every module has registered, from its ID.
+    /// </summary>
+    public void AddInvariant(InvariantDeclaration invariant)
+    {
+        ArgumentNullException.ThrowIfNull(invariant);
+        _invariants.Add(new InvariantRegistration(invariant, Module));
+    }
+
+    /// <summary>
     /// Adds one of the module's actions to the world being built, and hands back the action as that world
     /// holds it: what the module names to the command types that run it.
     /// </summary>
@@ -232,56 +299,6 @@ public sealed class ModuleBuilder
             new CommandRegistration(action.Id, Module) { Reads = action.Reads, Writes = action.Writes });
         return new WorldAction<TInput>(action.Id, index, action.Action);
     }
-
-    /// <summary>
-    /// Registers one of the module's sim event types under <paramref name="id"/> and hands it back as the
-    /// world being built holds it: the module's systems and actions publish through what they get back, and
-    /// any other module reaches the same type by its ID (<see cref="GetEventType"/>). Two modules
-    /// registering one ID fail the world's load, naming the ID and both modules.
-    /// </summary>
-    /// <typeparam name="T">
-    /// What one event carries: an unmanaged struct, so an event holds no reference into a world.
-    /// </typeparam>
-    /// <exception cref="ArgumentException">
-    /// Another module registered <paramref name="id"/>, or named it with another payload type. Thrown out of
-    /// <see cref="IModule.Register"/>, it fails the load naming the module.
-    /// </exception>
-    public WorldEvent<T> AddEventType<T>(NamespacedId id)
-        where T : unmanaged =>
-        _events.Of<T>(id, Module, registering: true);
-
-    /// <summary>
-    /// The same registration as <see cref="AddEventType{T}"/>, and the tick's events of the type are handed
-    /// to the host as well: once <see cref="World.Advance"/> has returned, the host reads them from
-    /// <see cref="WorldEvent{T}.OutboundLastTick"/> until the next Advance. They are what presentation, logs
-    /// and metrics receive; the sim never reads back what the host did with them, and they are not world
-    /// state, so no hash and no snapshot holds them.
-    /// </summary>
-    /// <typeparam name="T">
-    /// What one event carries: an unmanaged struct, so an event holds no reference into a world.
-    /// </typeparam>
-    /// <exception cref="ArgumentException">
-    /// Another module registered <paramref name="id"/>, or named it with another payload type. Thrown out of
-    /// <see cref="IModule.Register"/>, it fails the load naming the module.
-    /// </exception>
-    public WorldEvent<T> AddOutboundEventType<T>(NamespacedId id)
-        where T : unmanaged =>
-        _events.Outbound<T>(id, Module);
-
-    /// <summary>
-    /// The sim event type another module registers under <paramref name="id"/>, as the world being built
-    /// holds it: how a pack reads or publishes another pack's events knowing nothing but the type's ID and
-    /// its payload. The modules may register in either order; a type no module registers fails the world's
-    /// load, naming the type and this module.
-    /// </summary>
-    /// <typeparam name="T">What one event carries, the same type the registering module named.</typeparam>
-    /// <exception cref="ArgumentException">
-    /// The type is named with another payload than the one it was registered with. Thrown out of
-    /// <see cref="IModule.Register"/>, it fails the load naming the module.
-    /// </exception>
-    public WorldEvent<T> GetEventType<T>(NamespacedId id)
-        where T : unmanaged =>
-        _events.Of<T>(id, Module, registering: false);
 
     /// <summary>
     /// Registers one of the module's tunables under <paramref name="id"/>: a number a game or a mod sets

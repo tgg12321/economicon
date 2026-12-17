@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Text.Json;
+using Economicon.Content;
+using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Sim;
 
@@ -9,9 +12,11 @@ namespace Economicon.Cli;
 /// <summary>
 /// The verb <c>econ run &lt;scenario&gt;</c>: reads the scenario file, builds its world from the modules the
 /// catalog has for the ones it names, runs its ticks, and leaves a run folder holding the report, the log
-/// and the trace it was asked for. <see cref="Program"/> dispatches to it.
+/// and the trace it was asked for. With <c>--peers N</c> it plays the same file as N peers of one game
+/// instead and compares their state at every checkpoint (<see cref="ScenarioPeers"/>).
+/// <see cref="Program"/> dispatches to it.
 /// </summary>
-internal static class RunCommand
+internal static partial class RunCommand
 {
     internal static int Run(
         string[] options, TextWriter output, TextWriter error, TimeProvider time, ModuleCatalog catalog)
@@ -22,12 +27,31 @@ internal static class RunCommand
             return ExitCode.UsageError;
         }
 
+        if (line.Peers is { } asked && !APeerCountOneRunPlays(asked, error))
+        {
+            return ExitCode.UsageError;
+        }
+
+        if (line.Peers is not null && line.Options.WritesTrace)
+        {
+            error.WriteLine("Cannot run as peers with --trace: a peered run writes no run folder to hold a trace.");
+            return ExitCode.UsageError;
+        }
+
+        if (line.Peers is not null && (line.KeepsSnapshot || line.Watches.Count > 0))
+        {
+            error.WriteLine("Cannot run as peers with --snapshot or --watch: a peered run writes no run folder to hold them.");
+            return ExitCode.UsageError;
+        }
+
         ScenarioFile scenario;
-        IModule[] modules;
         try
         {
-            scenario = ScenarioFile.ReadFrom(line.Scenario);
-            modules = catalog.Build(scenario);
+            scenario = ScenarioFile.ReadFrom(line.Options.Scenario);
+
+            // Looked up and not made: a scenario naming a module the catalog has not is refused before a
+            // run folder exists, and the run then builds a module of its own for every world it plays.
+            catalog.RefuseWhatItHasNot(scenario);
         }
         catch (InvalidOperationException refused)
         {
@@ -35,37 +59,40 @@ internal static class RunCommand
             return ExitCode.UsageError;
         }
 
-        return RunTheScenario(scenario, modules, line, output, error, time);
+        return line.Peers is { } peerCount
+            ? RunTheScenarioAsPeers(scenario, catalog, peerCount, line.Options, output, error, time)
+            : RunTheScenario(scenario, catalog, line, output, error, time);
     }
 
     private static int RunTheScenario(
-        ScenarioFile scenario, IModule[] modules, RunOptions line, TextWriter output, TextWriter error,
+        ScenarioFile scenario, ModuleCatalog catalog, RunCommandLine line, TextWriter output, TextWriter error,
         TimeProvider time)
     {
-        using var jobs = new JobScheduler(line.JobThreads ?? scenario.Settings.WorkerThreads ?? JobThreads.Default);
-        var folder = RunFolder.New(line.RunsFolder, time);
-        ScenarioRun run;
-
-        // A world that cannot be built from the modules the scenario named is a scenario that cannot run: the
-        // modules are its own, so what is wrong with them is wrong with the file.
+        var shared = line.Options;
+        using var jobs = new JobScheduler(
+            shared.JobThreads ?? scenario.Settings.WorkerThreads ?? JobThreads.Default);
+        var folder = RunFolder.New(shared.RunsFolder, time);
+        ScenarioRun? run;
         try
         {
-            run = ScenarioRun.Start(
-                scenario, modules, folder, time, jobs, line.WritesTrace, line.CapturesHitches);
+            run = TheRunStarted(scenario, catalog, folder, time, jobs, line, error);
         }
-        catch (WorldLoadException cannotLoad)
+        catch (ScenarioContentException cannotLoadTheContent)
         {
-            error.WriteLine($"Cannot run '{scenario.Path}': {cannotLoad.Message}");
-            return ExitCode.UsageError;
+            return TheContentFaultsOf(cannotLoadTheContent, scenario, shared, output, error);
         }
-        catch (InvalidOperationException claimsWhatIsNotThere)
+        if (run is null)
         {
-            // A claim about state the world has not is wrong with the scenario file, as a module it does not
-            // have is: the message already names the file, the selector and the part that is wrong.
-            error.WriteLine(claimsWhatIsNotThere.Message);
             return ExitCode.UsageError;
         }
 
+        return TheTicksOf(run, scenario, shared, output);
+    }
+
+    // Every tick the scenario asked for, and then what the run leaves behind it: the summary a tool reads or
+    // the lines a person does, over the report the run has been writing as it went.
+    private static int TheTicksOf(ScenarioRun run, ScenarioFile scenario, RunOptions line, TextWriter output)
+    {
         using (run)
         {
             for (var tick = 0; tick < scenario.Ticks && run.AdvanceTick(); tick++)
@@ -90,6 +117,58 @@ internal static class RunCommand
         }
     }
 
+    // A page of the faults for a person to read, and the same page as the record a tool reads, bounded as
+    // econ content validate bounds its own fault list.
+    private static int TheContentFaultsOf(
+        ScenarioContentException refused, ScenarioFile scenario, RunOptions line, TextWriter output,
+        TextWriter error)
+    {
+        var faults = FaultListing.Of(refused.Faults, skipped: 0, scenario.Settings.PageSize);
+        error.WriteLine(refused.Message);
+        foreach (var fault in faults.Shown)
+        {
+            error.WriteLine($"  {ContentError.NameOf(fault.Stage)} {fault}");
+        }
+
+        if (line.AnswersInJson)
+        {
+            JsonAnswer.Write(
+                output, JsonSerializer.Serialize(RunRefusal.Of(faults), EconJsonContext.Default.RunRefusal));
+        }
+
+        return ExitCode.ContentFaults;
+    }
+
+    // What a run cannot start on is wrong with what it was asked for, not with the engine: the scenario's
+    // own modules, a claim or a watch on state the world has not, an order the world cannot take. Each
+    // message already names the file or the query and the part of it that is wrong.
+    private static ScenarioRun? TheRunStarted(
+        ScenarioFile scenario, ModuleCatalog catalog, RunFolder folder, TimeProvider time, JobScheduler jobs,
+        RunCommandLine line, TextWriter error)
+    {
+        try
+        {
+            return ScenarioRun.Start(
+                scenario, catalog, folder, time, jobs, line.Options.WritesTrace,
+                line.Options.CapturesHitches, line.KeepsSnapshot, line.Watches, line.From);
+        }
+        catch (WorldLoadException cannotLoad)
+        {
+            error.WriteLine($"Cannot run '{scenario.Path}': {cannotLoad.Message}");
+        }
+        catch (InvalidOperationException claimsWhatIsNotThere)
+            when (claimsWhatIsNotThere is not ScenarioContentException)
+        {
+            error.WriteLine(claimsWhatIsNotThere.Message);
+        }
+        catch (ArgumentException cannotBeWatched)
+        {
+            error.WriteLine(cannotBeWatched.Message);
+        }
+
+        return null;
+    }
+
     // The same facts the JSON summary holds, for a person to read, and bounded the same way.
     private static void Say(ScenarioRun run, ScenarioFile scenario, TextWriter output)
     {
@@ -97,7 +176,15 @@ internal static class RunCommand
             $"{run.TicksRun} of {scenario.Ticks} ticks of {run.SystemCount} systems, seed {scenario.Seed.Value}");
         output.WriteLine($"Ran '{scenario.Name}': {ticks}. {(run.Passed ? "Pass" : "Fail")}.");
         output.WriteLine($"Run {run.Folder.RunId} written to {run.Folder.Path}");
-        SayWhatDidNotHold(run, scenario.Settings.PageSize, output);
+        SayWhichPacksBuiltIt(PackListing.Of(run.Packs, skipped: 0, scenario.Settings.PageSize), output);
+        if (run.KeptSnapshot is { } snapshot)
+        {
+            output.WriteLine($"World kept as {snapshot}, which econ inspect answers queries on");
+        }
+
+        SayWhatTheWatchesSaw(run.Watches, output);
+        SayWhatDidNotHold(run.Claims, peer: null, scenario.Settings.PageSize, output);
+        SayWhatWasBroken(run, scenario.Settings.PageSize, output);
         foreach (var error in run.Errors)
         {
             var where = FormattableString.Invariant(
@@ -106,13 +193,53 @@ internal static class RunCommand
         }
     }
 
+    // Which content the run read, in load order and bounded like every other list a run prints: a scenario
+    // that names no pack says so, so the line reads the same whether or not there was content.
+    private static void SayWhichPacksBuiltIt(PackListing packs, TextWriter output)
+    {
+        var counted = Counted.Line(packs.Total, "pack", packs.Skipped, packs.Shown.Length);
+        var named = packs.Shown.IsEmpty
+            ? string.Empty
+            : ": " + string.Join(", ", packs.Shown.Select(pack => $"{pack.Id} {pack.Version}"));
+        output.WriteLine($"World built from {counted}{named}");
+    }
+
+    // Bounded the same way as the claims: a page of the changes the watches saw and then how many there
+    // were in all, so a watch on state that changes every tick does not fill a shell. Every change is
+    // in log.jsonl whatever is printed.
+    private static void SayWhatTheWatchesSaw(RunWatches? watches, TextWriter output)
+    {
+        if (watches is null)
+        {
+            return;
+        }
+
+        var page = watches.Page;
+        for (var at = 0; at < page.Listed.Count; at++)
+        {
+            var change = page.Listed[at];
+            var values = change.Was is null
+                ? FormattableString.Invariant($"{change.Changed} is gone")
+                : FormattableString.Invariant($"{change.Changed} {change.Was} -> {change.Now}");
+            output.WriteLine(FormattableString.Invariant(
+                $"Watch {change.Watched} at tick {change.Tick} in '{change.System}': {values}"));
+        }
+
+        output.WriteLine(
+            Counted.Line(page.Total, "watch change", page.Skipped, page.Listed.Count));
+    }
+
     // Bounded (.claude/rules/visibility.md): a page of the claims that did not hold and then how many there
     // were in all, so a scenario of a thousand claims does not fill a shell with them. Every claim is in
     // report.json whatever is printed.
-    private static void SayWhatDidNotHold(ScenarioRun run, int pageSize, TextWriter output)
+    private static void SayWhatDidNotHold(
+        ReadOnlySpan<JudgedAssertion> claims, int? peer, int pageSize, TextWriter output)
     {
+        // The same claims judged once per peer, so each line says whose they are; one world's run has no
+        // peer to name and reads as it always has.
+        var whose = peer is { } which ? FormattableString.Invariant($"of peer {which} ") : string.Empty;
         var failed = 0;
-        foreach (var claim in run.Claims)
+        foreach (var claim in claims)
         {
             if (claim.Held)
             {
@@ -122,14 +249,36 @@ internal static class RunCommand
             failed++;
             if (failed <= pageSize)
             {
-                output.WriteLine($"Claim '{claim.Selector}' {Said(claim)}");
+                output.WriteLine($"Claim {whose}'{claim.Query}' {Said(claim)}");
             }
         }
 
         if (failed > 0)
         {
             output.WriteLine(FormattableString.Invariant(
-                $"{failed} of {run.Claims.Length} claims did not hold, {int.Min(failed, pageSize)} of them listed."));
+                $"{failed} of {claims.Length} claims {whose}did not hold, {int.Min(failed, pageSize)} of them listed."));
+        }
+    }
+
+    // Bounded as the claims are: a page of the rules the world broke and then how many there were in all.
+    // Every one of them is in report.json whatever is printed.
+    private static void SayWhatWasBroken(ScenarioRun run, int pageSize, TextWriter output)
+    {
+        var broken = run.BrokenRules;
+        for (var i = 0; i < broken.Count && i < pageSize; i++)
+        {
+            var failure = broken[i];
+            var where = failure.Source == failure.Invariant
+                ? FormattableString.Invariant($"of module '{failure.Module}'")
+                : FormattableString.Invariant($"in '{failure.Source}' of module '{failure.Module}'");
+            output.WriteLine(FormattableString.Invariant(
+                $"Rule '{failure.Invariant}' {where} broke on tick {failure.Tick}: {failure.Message}"));
+        }
+
+        if (broken.Count > pageSize)
+        {
+            output.WriteLine(FormattableString.Invariant(
+                $"{broken.Count} rules broke, {pageSize} of them listed."));
         }
     }
 
@@ -147,21 +296,64 @@ internal static class RunCommand
             : FormattableString.Invariant($"was never judged: the run did not reach tick {claim.Tick}");
     }
 
-    private static bool TheCommandLine(string[] options, out RunOptions line)
+    // The options econ run alone takes, taken here, and the ones it shares with econ sweep taken by
+    // RunOptions, as the sweep takes its own seed range (SweepCommand.TheCommandLine).
+    private static bool TheCommandLine(string[] options, out RunCommandLine line)
     {
-        line = new RunOptions();
+        var shared = new RunOptions();
+        var peers = default(int?);
+        var keepsSnapshot = false;
+        var watches = new List<StateQuery>();
+        var from = 0L;
         var rest = options.AsSpan();
         while (rest.Length > 0)
         {
-            var took = line.Take(rest);
+            int took;
+            switch (rest)
+            {
+                case ["--peers", var count, ..] when APeerCount(count, out var asked):
+                    peers = asked;
+                    took = 2;
+                    break;
+                case ["--snapshot", ..]:
+                    keepsSnapshot = true;
+                    took = 1;
+                    break;
+
+                // A watch that is not a query falls through to the usage line, as every other option
+                // whose value is not what it takes does (questions.md, A6).
+                case ["--watch", var watched, ..]
+                    when StateQuery.ReasonItIsNotAQuery(watched, out var query) is null:
+                    watches.Add(query);
+                    took = 2;
+                    break;
+                case ["--from", var index, ..] when IsACount(index, out from):
+                    took = 2;
+                    break;
+                default:
+                    took = shared.Take(rest);
+                    break;
+            }
+
             if (took == 0)
             {
+                line = new RunCommandLine(shared, keepsSnapshot, watches, from, peers);
                 return false;
             }
 
             rest = rest[took..];
         }
 
-        return line.Scenario.Length > 0;
+        line = new RunCommandLine(shared, keepsSnapshot, watches, from, peers);
+        return shared.Scenario.Length > 0;
     }
+
+    private static bool APeerCount(string text, out int count) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out count);
+
+    private static bool IsACount(string text, out long count) =>
+        long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out count);
+
+    private sealed record RunCommandLine(
+        RunOptions Options, bool KeepsSnapshot, IReadOnlyList<StateQuery> Watches, long From, int? Peers);
 }

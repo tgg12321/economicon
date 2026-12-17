@@ -2,6 +2,7 @@
 
 using System.Collections.Immutable;
 using Economicon.Content;
+using Economicon.Sim;
 
 namespace Economicon.Cli;
 
@@ -60,7 +61,7 @@ public sealed class ContentReadLoad
 
         // The def types are registered once, in the start, as the other loads build their world there: a
         // tick measures reading and binding and not the registration a game does once at launch.
-        _defTypes = DefTypeRegistry();
+        _defTypes = ModuleDefTypes.Of(new ContentReadModule());
     }
 
     /// <summary>The folder the pack is read from: the pack's own folder, its manifest at the top of it.</summary>
@@ -89,20 +90,6 @@ public sealed class ContentReadLoad
     /// </summary>
     public string Produced => FormattableString.Invariant(
         $"{DefsBound} defs bound{(WrotePack ? ", pack written by this pass" : string.Empty)}");
-
-    /// <summary>
-    /// The scenario's four def types, registered through the one public call the engine's own def types, a
-    /// sample pack's and a mod's all go through (design principle 3).
-    /// </summary>
-    public static DefTypeRegistry DefTypeRegistry()
-    {
-        var registry = new DefTypeRegistry();
-        registry.Add<ContentReadThing>(ContentReadPack.TypeId(0), ContentReadDefs.Default);
-        registry.Add<ContentReadGroup>(ContentReadPack.TypeId(1), ContentReadDefs.Default);
-        registry.Add<ContentReadPart>(ContentReadPack.TypeId(2), ContentReadDefs.Default);
-        registry.Add<ContentReadSpan>(ContentReadPack.TypeId(3), ContentReadDefs.Default);
-        return registry;
-    }
 
     /// <summary>Reads, binds and validates the pack's 20,000 defs, as a game's own load does.</summary>
     /// <exception cref="InvalidOperationException">

@@ -4,6 +4,8 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using Economicon.Core;
 using Economicon.Net;
+using Economicon.Persistence;
+using Economicon.Sim;
 
 namespace Economicon.Session;
 
@@ -21,8 +23,12 @@ namespace Economicon.Session;
 /// </remarks>
 internal sealed class OrderingPeer
 {
+    // What a save holds instead of the peer that sent a command, since a save sent none.
+    private const int FromASave = -1;
+
     private readonly ITransport _transport;
     private readonly ulong[] _typeKeys;
+    private readonly NamespacedId[] _types;
     private readonly int _slotCount;
     private readonly int _turnDelay;
     private readonly int _payloadByteLimit;
@@ -36,10 +42,11 @@ internal sealed class OrderingPeer
     private int _count;
     private int _payloadTail;
 
-    internal OrderingPeer(ITransport transport, PlaySessionBuilder setup, ulong[] typeKeys)
+    internal OrderingPeer(ITransport transport, PlaySessionBuilder setup, ulong[] typeKeys, NamespacedId[] types)
     {
         _transport = transport;
         _typeKeys = typeKeys;
+        _types = types;
         _slotCount = setup.SlotCount;
         _turnDelay = setup.TurnDelay;
         _payloadByteLimit = setup.CommandPayloadByteLimit;
@@ -75,20 +82,63 @@ internal sealed class OrderingPeer
         var sequence = reader.ReadInt64("sequence");
         var payload = reader.ReadBlock("payload", _payloadByteLimit);
         reader.ExpectEnd();
-        RefuseWhatNoCommandOfThisSessionSays(typeKey, playerSlot, targetTick, fromPeer);
-        RefuseWhatThereIsNoRoomFor(payload.Length, fromPeer);
+        Pile(typeKey, playerSlot, targetTick, sequence, payload, fromPeer);
+    }
 
-        payload.CopyTo(_payloads.AsSpan(_payloadTail));
-        _commands[_count++] = new Gathered
+    /// <summary>
+    /// Adds every command kept for a tick that has not come to <paramref name="saved"/>, in the order they
+    /// arrived in, so a save carries the pile no other part of a save holds.
+    /// </summary>
+    internal void AddKeptCommandsTo(SaveSession saved)
+    {
+        for (var i = 0; i < _count; i++)
         {
-            TypeKey = typeKey,
-            PlayerSlot = playerSlot,
-            TargetTick = targetTick,
-            Sequence = sequence,
-            PayloadAt = _payloadTail,
-            PayloadBytes = payload.Length,
-        };
-        _payloadTail += payload.Length;
+            ref readonly var command = ref _commands[i];
+            saved.Add(new Command(
+                _types[Array.BinarySearch(_typeKeys, command.TypeKey)],
+                command.PlayerSlot,
+                command.TargetTick,
+                command.Sequence,
+                _payloads.AsSpan(command.PayloadAt, command.PayloadBytes)));
+        }
+    }
+
+    /// <summary>
+    /// Replaces the pile with the commands <paramref name="saved"/> holds and takes
+    /// <paramref name="lastGatheredTurnTick"/> as the last tick a turn was gathered for, which a load gives
+    /// as the tick before the restored world's: every tick the world ran had its turn gathered, and the tick
+    /// it is about to run cannot have (<see cref="PlaySession.StateToSave"/> refuses a session that has
+    /// gathered it).
+    /// </summary>
+    /// <remarks>
+    /// A save is untrusted input, so each of its commands must say what a command a peer sent must say, and
+    /// the save is read whole and judged before the pile is emptied: a save this peer cannot hold leaves it
+    /// holding exactly what it held, the way a refused restore leaves a world's stores.
+    /// </remarks>
+    /// <exception cref="ByteFormatException">
+    /// A command of the save says something no command of this session can say.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The save holds more commands, or more payload bytes, than this session has room for.
+    /// </exception>
+    internal void TakeBack(SaveSession saved, long lastGatheredTurnTick)
+    {
+        RefuseASaveThisPileCannotHold(saved, lastGatheredTurnTick);
+
+        _count = 0;
+        _payloadTail = 0;
+        LastGatheredTurnTick = lastGatheredTurnTick;
+        for (var at = 0; at < saved.CommandCount; at++)
+        {
+            var command = saved.GetCommand(at);
+            Pile(
+                command.Type.Key,
+                command.PlayerSlot,
+                command.TargetTick,
+                command.Sequence,
+                command.Payload,
+                FromASave);
+        }
     }
 
     /// <summary>
@@ -126,12 +176,55 @@ internal sealed class OrderingPeer
 
     private static ByteFormatException Refusal(string what, string field, int fromPeer) =>
         new(
-            string.Create(CultureInfo.InvariantCulture, $"A command peer {fromPeer} sent {what}."),
+            string.Create(CultureInfo.InvariantCulture, $"A command {Who(fromPeer)} {what}."),
             PeerMessage.CommandHeaderBytes,
             field);
 
+    // Built here rather than passed in, so the check every kept command goes through allocates nothing and
+    // only a refusal pays for its sentence (.claude/rules/performance.md).
+    private static string Who(int fromPeer) => fromPeer == FromASave
+        ? "a save holds"
+        : string.Create(CultureInfo.InvariantCulture, $"peer {fromPeer} sent");
+
+    // Every command of a save judged against what this peer would hold it as, before any of it is held.
+    private void RefuseASaveThisPileCannotHold(SaveSession saved, long lastGatheredTurnTick)
+    {
+        var payloadBytes = 0;
+        for (var at = 0; at < saved.CommandCount; at++)
+        {
+            var command = saved.GetCommand(at);
+            RefuseWhatNoCommandOfThisSessionSays(
+                command.Type.Key, command.PlayerSlot, command.TargetTick, lastGatheredTurnTick, FromASave);
+            payloadBytes += command.Payload.Length;
+        }
+
+        RefuseWhatThereIsNoRoomFor(held: 0, heldPayloadBytes: 0, saved.CommandCount, payloadBytes, FromASave);
+    }
+
+    private void Pile(
+        ulong typeKey, int playerSlot, long targetTick, long sequence, ReadOnlySpan<byte> payload, int fromPeer)
+    {
+        RefuseWhatNoCommandOfThisSessionSays(
+            typeKey, playerSlot, targetTick, LastGatheredTurnTick, fromPeer);
+        RefuseWhatThereIsNoRoomFor(_count, _payloadTail, commands: 1, payload.Length, fromPeer);
+
+        payload.CopyTo(_payloads.AsSpan(_payloadTail));
+        _commands[_count++] = new Gathered
+        {
+            TypeKey = typeKey,
+            PlayerSlot = playerSlot,
+            TargetTick = targetTick,
+            Sequence = sequence,
+            PayloadAt = _payloadTail,
+            PayloadBytes = payload.Length,
+        };
+        _payloadTail += payload.Length;
+    }
+
+    // lastGatheredTurnTick is passed in rather than read off the peer, so a save can be judged against the
+    // tick it would be taken back at before the pile it would replace is touched.
     private void RefuseWhatNoCommandOfThisSessionSays(
-        ulong typeKey, int playerSlot, long targetTick, int fromPeer)
+        ulong typeKey, int playerSlot, long targetTick, long lastGatheredTurnTick, int fromPeer)
     {
         if (Array.BinarySearch(_typeKeys, typeKey) < 0)
         {
@@ -153,12 +246,12 @@ internal sealed class OrderingPeer
                 fromPeer);
         }
 
-        if (targetTick <= LastGatheredTurnTick)
+        if (targetTick <= lastGatheredTurnTick)
         {
             throw Refusal(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"targets tick {targetTick}, and the turn for tick {LastGatheredTurnTick} was gathered "
+                    $"targets tick {targetTick}, and the turn for tick {lastGatheredTurnTick} was gathered "
                     + $"already"),
                 "target tick",
                 fromPeer);
@@ -169,36 +262,40 @@ internal sealed class OrderingPeer
         // that comes next, plus k. The bound is what keeps the pile below bounded by the ticks in flight: a
         // peer could otherwise fill it with commands for a tick that never comes, and every tick after that
         // would walk over them.
-        var furthestTick = LastGatheredTurnTick + 1 + _turnDelay;
+        var furthestTick = lastGatheredTurnTick + 1 + _turnDelay;
         if (targetTick > furthestTick)
         {
             throw Refusal(
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"targets tick {targetTick}, and the furthest tick a command can reach is {furthestTick}: "
-                    + $"a turn delay of {_turnDelay} ticks past tick {LastGatheredTurnTick + 1}, the tick the "
+                    + $"a turn delay of {_turnDelay} ticks past tick {lastGatheredTurnTick + 1}, the tick the "
                     + $"turn that comes next is for"),
                 "target tick",
                 fromPeer);
         }
     }
 
-    private void RefuseWhatThereIsNoRoomFor(int payloadBytes, int fromPeer)
+    // held and heldPayloadBytes are what the pile would hold when the commands arrive, which is what it holds
+    // now for a peer's command and nothing at all for a save's, since a save replaces the pile.
+    private void RefuseWhatThereIsNoRoomFor(
+        int held, int heldPayloadBytes, int commands, int payloadBytes, int fromPeer)
     {
-        if (_count == _commands.Length)
+        if (commands > _commands.Length - held)
         {
             throw new InvalidOperationException(string.Create(
                 CultureInfo.InvariantCulture,
-                $"The ordering peer holds the {_commands.Length} commands for ticks to come that it has room "
-                + $"for, and peer {fromPeer} sent another."));
+                $"The ordering peer holds {held} of the {_commands.Length} commands for ticks to come that it "
+                + $"has room for, and {Who(fromPeer)} {commands} more."));
         }
 
-        if (payloadBytes > _payloads.Length - _payloadTail)
+        if (payloadBytes > _payloads.Length - heldPayloadBytes)
         {
             throw new InvalidOperationException(string.Create(
                 CultureInfo.InvariantCulture,
-                $"The ordering peer holds {_payloadTail} of the {_payloads.Length} payload bytes of commands "
-                + $"for ticks to come that it has room for, and peer {fromPeer} sent {payloadBytes} more."));
+                $"The ordering peer holds {heldPayloadBytes} of the {_payloads.Length} payload bytes of "
+                + $"commands for ticks to come that it has room for, and {Who(fromPeer)} {payloadBytes} "
+                + $"more."));
         }
     }
 

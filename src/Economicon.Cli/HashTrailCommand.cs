@@ -18,7 +18,8 @@ internal static class HashTrailCommand
     private const char LineFeed = '\n';
 
     private const string Usage =
-        "Usage: econ hash-trail <trail> --out <file> [--json]. Trails: " + EngineTrail.Name
+        "Usage: econ hash-trail <trail> --out <file> [--json]. Trails: " + EngineTrail.Name + ", "
+        + ContentTrail.Name
         + ". Exit codes: 0 the trail was written, 2 a usage error, 3 the trail could not be written.";
 
     // The trail first, then the options, as the usage line says and as econ bench reads its suite: a word
@@ -26,8 +27,7 @@ internal static class HashTrailCommand
     internal static int Run(
         string[] options, TextWriter output, TextWriter error, ReadOnlySpan<HashTrailSection> mods)
     {
-        if (options is not [var trail, .. var afterTheTrail]
-            || !string.Equals(trail, EngineTrail.Name, StringComparison.Ordinal))
+        if (options is not [var trail, .. var afterTheTrail] || SectionsOf(trail) is not { } sections)
         {
             return UsageError(error, options);
         }
@@ -37,8 +37,17 @@ internal static class HashTrailCommand
             return UsageError(error, options);
         }
 
-        return Write(trail, asked, output, error, mods);
+        return Write(trail, sections, asked, output, error, mods);
     }
+
+    // The trails econ writes, by the word the verb is given, and none for a word that is no trail of its
+    // own. A mod's sections follow whichever trail was asked for, as they followed the one trail there was.
+    private static HashTrailSection[]? SectionsOf(string trail) => trail switch
+    {
+        EngineTrail.Name => EngineTrail.Sections(),
+        ContentTrail.Name => ContentTrail.Sections(),
+        _ => null,
+    };
 
     /// <summary>
     /// What the options after the trail asked for, or none when one of them is not this verb's or the path is
@@ -70,7 +79,12 @@ internal static class HashTrailCommand
     }
 
     private static int Write(
-        string trail, TrailToWrite asked, TextWriter output, TextWriter error, ReadOnlySpan<HashTrailSection> mods)
+        string trail,
+        HashTrailSection[] sections,
+        TrailToWrite asked,
+        TextWriter output,
+        TextWriter error,
+        ReadOnlySpan<HashTrailSection> mods)
     {
         string summary;
         try
@@ -78,7 +92,7 @@ internal static class HashTrailCommand
             long bytes;
             using (var file = File.Create(asked.Path))
             {
-                HashTrail.Write(file, [.. EngineTrail.Sections(), .. mods]);
+                HashTrail.Write(file, [.. sections, .. mods]);
                 bytes = file.Length;
             }
 

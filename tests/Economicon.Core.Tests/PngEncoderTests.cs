@@ -114,6 +114,84 @@ public class PngEncoderTests
         Assert.That(PngFile.Read(stream.ToArray().AsSpan(1)).Height, Is.EqualTo(2));
     }
 
+    [Test]
+    public void WriteRgba_AnImage_DeclaresItsSizeAsEightBitTruecolourWithAlphaAndNoInterlacing()
+    {
+        var png = WrittenRgba(width: 3, height: 2);
+
+        Assert.That(png.Width, Is.EqualTo(3));
+        Assert.That(png.Height, Is.EqualTo(2));
+        Assert.That(png.BitDepth, Is.EqualTo(8));
+        Assert.That(png.ColourType, Is.EqualTo(6));
+        Assert.That(png.CompressionMethod, Is.EqualTo(0));
+        Assert.That(png.FilterMethod, Is.EqualTo(0));
+        Assert.That(png.Interlace, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void WriteRgba_AnImage_FiltersEveryRowWithSub() =>
+        Assert.That(WrittenRgba(width: 3, height: 2).RowFilters, Is.EqualTo(new byte[] { 1, 1 }));
+
+    [TestCase(1, 1, TestName = "WriteRgba_OnePixel_RoundTripsIt")]
+    [TestCase(3, 2, TestName = "WriteRgba_ThreeByTwo_RoundTripsEveryPixelInRowOrder")]
+    [TestCase(5, 3, TestName = "WriteRgba_ARowOfTwentyBytes_RoundTripsEveryPixel")]
+    [TestCase(1, 7, TestName = "WriteRgba_OnePixelWide_RoundTripsEveryPixel")]
+    [TestCase(7, 1, TestName = "WriteRgba_OnePixelTall_RoundTripsEveryPixel")]
+    public void WriteRgba_AnImage_RoundTripsEveryPixel(int width, int height)
+    {
+        var pixels = Ramp(width * height * 4);
+
+        var png = WrittenRgba(width, height, pixels);
+
+        Assert.That(png.Pixels, Is.EqualTo(pixels));
+    }
+
+    // A readback of a target drawn with transparency carries alpha that is neither 0 nor 255; if the encoder
+    // dropped or saturated the fourth channel, the picture would no longer be the pixels the target held.
+    [Test]
+    public void WriteRgba_PixelsWithEveryKindOfAlpha_RoundTripsTheAlphaChannel()
+    {
+        byte[] pixels =
+        [
+            10, 20, 30, 0,
+            40, 50, 60, 1,
+            70, 80, 90, 128,
+            100, 110, 120, 254,
+            130, 140, 150, 255,
+            160, 170, 180, 77,
+        ];
+
+        var png = WrittenRgba(width: 3, height: 2, pixels);
+
+        Assert.That(png.Pixels, Is.EqualTo(pixels));
+    }
+
+    // The two methods share the encoder's row buffer, and a row of four-byte pixels is wider than a row of
+    // three-byte ones at the same width: a buffer sized for the first write must not be reused for the second.
+    [Test]
+    public void WriteRgba_AfterAnImageWithNoAlphaOfTheSameSize_RoundTripsEveryPixel()
+    {
+        var encoder = new PngEncoder();
+        var pixels = Ramp(4 * 4 * 4);
+        _ = Written(width: 4, height: 4, Ramp(4 * 4 * 3), encoder);
+
+        var png = WrittenRgba(width: 4, height: 4, pixels, encoder);
+
+        Assert.That(png.Pixels, Is.EqualTo(pixels));
+    }
+
+    [Test]
+    public void Write_AfterAnImageWithAlphaOfTheSameSize_RoundTripsEveryPixel()
+    {
+        var encoder = new PngEncoder();
+        var pixels = Ramp(4 * 4 * 3);
+        _ = WrittenRgba(width: 4, height: 4, Ramp(4 * 4 * 4), encoder);
+
+        var png = Written(width: 4, height: 4, pixels, encoder);
+
+        Assert.That(png.Pixels, Is.EqualTo(pixels));
+    }
+
     /// <summary>Where two pixel buffers first differ, or -1 when they do not.</summary>
     private static int FirstDifference(byte[] read, byte[] written)
     {
@@ -129,6 +207,13 @@ public class PngEncoderTests
     {
         using var stream = new MemoryStream();
         (encoder ?? new PngEncoder()).Write(stream, width, height, pixels ?? Ramp(width * height * 3));
+        return Read(stream);
+    }
+
+    private static PngFile WrittenRgba(int width, int height, byte[]? pixels = null, PngEncoder? encoder = null)
+    {
+        using var stream = new MemoryStream();
+        (encoder ?? new PngEncoder()).WriteRgba(stream, width, height, pixels ?? Ramp(width * height * 4));
         return Read(stream);
     }
 

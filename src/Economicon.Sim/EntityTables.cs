@@ -42,6 +42,9 @@ internal sealed class EntityTables
     /// <summary>The most entities the world may hold at once: what bounds every row count read back.</summary>
     internal int MaximumRows => _maximumRows;
 
+    /// <summary>One table per archetype, in the one order tables are visited in: by their components' IDs.</summary>
+    internal ReadOnlySpan<ArchetypeTable> Tables => _tables;
+
     /// <summary>
     /// Replaces the rows of <paramref name="table"/> with <paramref name="ids"/>, which a component read
     /// back out of its own byte form: the IDs are in every one of the table's components' bytes, so each of

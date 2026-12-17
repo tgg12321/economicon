@@ -8,7 +8,7 @@ namespace Economicon.Render.Tests;
 public class RenderReferencesTests
 {
     [Test]
-    public void EconomiconRender_DeclaresAReferenceToEconomiconPlatformAndEconomiconCore()
+    public void EconomiconRender_DeclaresAReferenceToEconomiconPlatformEconomiconCoreAndEconomiconContent()
     {
         // What the build resolved for each project the tests run against: a project's own references, those
         // its code does not use yet included.
@@ -21,7 +21,8 @@ public class RenderReferencesTests
         Assert.That(
             string.Join(", ", render.Value.GetProperty("dependencies").EnumerateObject().Select(reference => reference.Name)),
             // Economicon.Platform for the GPU device, Economicon.Core for the structured log the renderer
-            // writes its backend, GPU and refused targets to.
-            Is.EqualTo("Economicon.Core, Economicon.Platform"));
+            // writes its backend, GPU and refused targets to, Economicon.Content for the layered lookup a
+            // texture's picture comes out of (PackArt).
+            Is.EqualTo("Economicon.Content, Economicon.Core, Economicon.Platform"));
     }
 }

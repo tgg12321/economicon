@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Microsoft.Extensions.Logging;
@@ -32,6 +33,8 @@ internal sealed class WorldHost : IDisposable
     private readonly int _commandPayloadBytes;
     private readonly int _commandPayloadByteLimit;
     private readonly int _eventCapacity;
+    private readonly int _watchedChanges;
+    private readonly int? _checkInterval;
 
     // The host's own scheduler; none when the test handed in a pool several worlds share, which stays the
     // test's to dispose.
@@ -47,9 +50,12 @@ internal sealed class WorldHost : IDisposable
         int hashTicks = 128, int threads = 1, int chunkSize = 16, int ticksPerSample = 1,
         JobScheduler? sharedJobs = null, int? logLinesPerTick = null, int startingEntityRows = 16,
         int startingEntityCommands = 16, int commands = 64, int commandPayloadBytes = 1024,
-        int commandPayloadByteLimit = 64, int eventCapacity = 64, bool realClock = false)
+        int commandPayloadByteLimit = 64, int eventCapacity = 64, bool realClock = false,
+        int watchedChanges = 256, int? checkInterval = null)
     {
+        _watchedChanges = watchedChanges;
         _eventCapacity = eventCapacity;
+        _checkInterval = checkInterval;
         _commands = commands;
         _commandPayloadBytes = commandPayloadBytes;
         _commandPayloadByteLimit = commandPayloadByteLimit;
@@ -89,6 +95,9 @@ internal sealed class WorldHost : IDisposable
 
     internal JobScheduler Jobs { get; }
 
+    /// <summary>The defs the host hands its worlds: none unless the test loaded a pack.</summary>
+    internal DefDatabase Defs { get; init; } = DefDatabase.None();
+
     /// <summary>A builder of a world with these things, for a test that wants to watch the build itself.</summary>
     internal WorldBuilder Builder(IReadOnlyList<IModule> modules) =>
         new(modules)
@@ -99,6 +108,7 @@ internal sealed class WorldHost : IDisposable
             Metrics = Metrics,
             Profiler = Profiler,
             Jobs = Jobs,
+            Defs = Defs,
             ChunkSize = _chunkSize,
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = _timedTicks,
@@ -113,6 +123,8 @@ internal sealed class WorldHost : IDisposable
             CommandPayloadByteCapacity = _commandPayloadBytes,
             CommandPayloadByteLimit = _commandPayloadByteLimit,
             EventCapacity = _eventCapacity,
+            WatchedChangeCapacity = _watchedChanges,
+            CheckInterval = _checkInterval,
         };
 
     internal World Build(IReadOnlyList<IModule> modules) => Builder(modules).Build();

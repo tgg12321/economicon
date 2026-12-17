@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Sim;
+using Economicon.Sim.Tests;
 using Economicon.Testing;
 using NUnit.Framework;
 
@@ -76,6 +77,40 @@ public class BackgroundSaveAllocationTests
             Assert.That(allocated.OnTheCallingThread, Is.Zero, "bytes on the thread the world ticks on");
             Assert.That(allocated.OnOtherThreads, Is.Zero, "bytes on the tick workers");
             Assert.That(writer.SavesRefused, Is.EqualTo(WarmUpRuns + MeasuredRuns), "saves refused");
+        });
+    }
+
+    /// <summary>
+    /// A tier A world autosaves while its decimal stores are being written every tick, so the save must cost
+    /// that world's sim thread nothing either (work/m2-tier-a-stores/goal.md, "Cost and mods"). Catches a
+    /// copy of a decimal column, a component of decimals or a decimal in a header that goes through a boxed
+    /// value, a per-value loop over a growing buffer or a culture-aware conversion on the way into a
+    /// snapshot.
+    /// </summary>
+    [Test]
+    public void TrySave_OfAWorldHoldingDecimalStores_AllocatesNothingOnTheSimThreadOrTheTickWorkers()
+    {
+        using var host = new SnapshotHost(Threads);
+        var drifting = new DriftModule();
+        var world = host.Build(drifting);
+        Advance(world, FewTicks);
+
+        // The world the copies are taken from really does hold decimals a save could normalise: a value that
+        // is not a number sits in the wide column, and the entities hold the same values as components.
+        Assert.That(drifting.Drift.Read<double>(DriftModule.WideColumn)[SpecialDecimals.NaNAt], Is.NaN);
+
+        using var writer = new SnapshotWriter(world, PooledCopies, ChunkBytes);
+        using var saving = new SavingThread(writer);
+
+        var allocated = Allocation.MeasureEveryThread(
+            WarmUpRuns, MeasuredRuns, _ => Taken(writer), host.Workers.Read);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated.OnTheCallingThread, Is.Zero, "bytes on the thread the world ticks on");
+            Assert.That(allocated.OnOtherThreads, Is.Zero, "bytes on the tick workers");
+            Assert.That(writer.SavesRefused, Is.Zero, "saves refused");
+            Assert.That(saving.WaitUntilItHasWritten(saves: PooledCopies), Is.True, $"saves ({saving.Failure})");
         });
     }
 

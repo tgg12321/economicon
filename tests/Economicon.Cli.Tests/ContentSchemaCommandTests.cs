@@ -4,7 +4,8 @@ using System.Globalization;
 using System.Text.Json;
 using Economicon.Content;
 using Economicon.Core;
-using Economicon.Core.Tests;
+using Economicon.Sim;
+using Economicon.Testing;
 using NUnit.Framework;
 using SampleBasePack;
 using TestMod;
@@ -364,10 +365,7 @@ public partial class ContentSchemaCommandTests
     /// </summary>
     private static DefTypeRegistry Registered()
     {
-        var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
-        WidgetPack.Register(registry);
-        return registry;
+        return ModuleDefTypes.Of(new SampleModule(), new WidgetModule());
     }
 
     /// <summary>
@@ -376,13 +374,13 @@ public partial class ContentSchemaCommandTests
     /// </summary>
     private static DefTypeRegistry OneDefTypePerId(params string[] typeIds)
     {
-        var registry = new DefTypeRegistry();
-        foreach (var typeId in typeIds)
+        return ModuleDefTypes.Of(new DefTypesOnlyModule(registry =>
         {
-            registry.Add<ThingDef>(new NamespacedId(typeId), SampleDefs.Default);
-        }
-
-        return registry;
+            foreach (var typeId in typeIds)
+            {
+                registry.Add<ThingDef>(new NamespacedId(typeId), SampleDefs.Default);
+            }
+        }));
     }
 
     private static (int ExitCode, string Output, string Error) Run(

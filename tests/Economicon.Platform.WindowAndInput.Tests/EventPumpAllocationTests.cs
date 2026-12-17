@@ -57,7 +57,7 @@ public class EventPumpAllocationTests(LogLevel level)
     [OneTimeSetUp]
     public void CreateTheAppTheLogAHiddenWindowThePumpAndAGamepad()
     {
-        _app = new App(createGpuDevice: false, readGamepads: true);
+        _app = VirtualGamepadApp.Create();
 
         // Nowhere, because what is measured is the thread that logs: the lines themselves are copied into
         // the log's own buffers and written by a thread of its own.

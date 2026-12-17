@@ -15,9 +15,9 @@
     <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The two test helpers these tests share with Economicon.Core.Tests, rather than a copy of each: a
-         culture held for the length of a test, and several threads reading one thing at once. -->
-    <Compile Include="../Economicon.Core.Tests/WhileTheCultureIs.cs" Link="WhileTheCultureIs.cs" />
+    <!-- The test helper these tests share with Economicon.Core.Tests, rather than a copy of it: several
+         threads reading one thing at once. The culture held for the length of a test, WhileTheCultureIs,
+         comes from Economicon.Testing, referenced below. -->
     <Compile Include="../Economicon.Core.Tests/Jobs/CallerThreads.cs" Link="CallerThreads.cs" />
   </ItemGroup>
   <ItemGroup>

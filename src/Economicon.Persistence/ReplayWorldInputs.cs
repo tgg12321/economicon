@@ -45,6 +45,14 @@ public sealed record ReplayWorldInputs
     /// <summary>How many sim events of one type the world's systems may publish in one tick.</summary>
     public required int EventCapacity { get; init; }
 
+    /// <summary>
+    /// How many defs the content the world was built over came to: a world's systems read the defs its
+    /// database holds, so a run over other content is another run. The defs themselves are not here - a
+    /// replay does not carry a pack - so a playback's host brings the database and this is what it is held
+    /// to.
+    /// </summary>
+    public required int DefCount { get; init; }
+
     /// <summary>The inputs <paramref name="world"/> builds a world from.</summary>
     public static ReplayWorldInputs Of(WorldBuilder world)
     {
@@ -61,6 +69,7 @@ public sealed record ReplayWorldInputs
             CommandPayloadByteCapacity = world.CommandPayloadByteCapacity,
             CommandPayloadByteLimit = world.CommandPayloadByteLimit,
             EventCapacity = world.EventCapacity,
+            DefCount = world.Defs.Count,
         };
     }
 }

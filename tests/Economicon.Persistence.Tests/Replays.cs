@@ -30,7 +30,7 @@ internal static class Replays
     internal const int ChunkHeaderBytes = sizeof(byte) + sizeof(uint);
 
     /// <summary>How many numbers after the seed a replay records a world's inputs as.</summary>
-    private const int WorldInputCount = 9;
+    private const int WorldInputCount = 10;
 
     /// <summary>The most payload bytes a command of these replays carries.</summary>
     private const int PayloadByteLimit = 1024;
@@ -79,6 +79,7 @@ internal static class Replays
             CommandPayloadByteCapacity = 4096,
             CommandPayloadByteLimit = PayloadByteLimit,
             EventCapacity = 64,
+            DefCount = 0,
         };
 
     /// <summary>

@@ -90,16 +90,30 @@ public class SamplePackNamesTests
     {
         var names = SampleDataPackNames();
         var root = Path.Combine(Worktree.Root, folder);
-        var found = new List<string>();
-        foreach (var file in FilesUnder(root))
-        {
-            var text = File.ReadAllText(file);
-            found.AddRange(names
-                .Where(name => text.Contains(name, StringComparison.OrdinalIgnoreCase))
-                .Select(name => $"{RepoPathOf(file)}: names '{name}'"));
-        }
 
-        return [.. found];
+        // Opening the files is all this costs: over a thousand of them under tests/, at several milliseconds
+        // each while a virus scanner watches, which took the scan to 6.3 s on a loaded PC and over the
+        // 3 s fast-test limit (2026-12-17). Read in parallel it is well inside it again. Sorted afterwards,
+        // because the order threads finish in is not the order a failure should read in.
+        var found = FilesUnder(root)
+            .AsParallel()
+            .SelectMany(file => NamesNamedIn(file, names))
+            .ToArray();
+
+        Array.Sort(found, StringComparer.Ordinal);
+        return found;
+    }
+
+    /// <summary>
+    /// Every name of <paramref name="names"/> that <paramref name="file"/> holds, with its file in front so
+    /// a failure says where.
+    /// </summary>
+    private static IEnumerable<string> NamesNamedIn(string file, string[] names)
+    {
+        var text = File.ReadAllText(file);
+        return names
+            .Where(name => text.Contains(name, StringComparison.OrdinalIgnoreCase))
+            .Select(name => $"{RepoPathOf(file)}: names '{name}'");
     }
 
     /// <summary>

@@ -28,7 +28,9 @@ internal sealed class PngFile
         FilterMethod = header[11];
         Interlace = header[12];
 
-        var stride = 1 + (Width * 3);
+        Channels = ColourType == 6 ? 4 : 3;
+        var rowBytes = Width * Channels;
+        var stride = 1 + rowBytes;
         if (inflated.Length != Height * stride)
         {
             throw new InvalidDataException(
@@ -37,11 +39,15 @@ internal sealed class PngFile
         }
 
         RowFilters = new byte[Height];
-        Pixels = new byte[Height * Width * 3];
+        Pixels = new byte[Height * rowBytes];
         for (var y = 0; y < Height; y++)
         {
             RowFilters[y] = inflated[y * stride];
-            Unfilter(inflated.AsSpan((y * stride) + 1, Width * 3), Pixels.AsSpan(y * Width * 3, Width * 3), RowFilters[y]);
+            Unfilter(
+                inflated.AsSpan((y * stride) + 1, rowBytes),
+                Pixels.AsSpan(y * rowBytes, rowBytes),
+                RowFilters[y],
+                Channels);
         }
     }
 
@@ -62,10 +68,13 @@ internal sealed class PngFile
 
     internal byte Interlace { get; }
 
+    /// <summary>The bytes a pixel, read from the colour type: three without an alpha channel, four with one.</summary>
+    internal int Channels { get; }
+
     /// <summary>The filter type byte each row was written with.</summary>
     internal byte[] RowFilters { get; }
 
-    /// <summary>The pixels, three bytes each, row by row from the top.</summary>
+    /// <summary>The pixels, <see cref="Channels"/> bytes each, row by row from the top.</summary>
     internal byte[] Pixels { get; }
 
     internal static PngFile Read(ReadOnlySpan<byte> file)
@@ -170,7 +179,7 @@ internal sealed class PngFile
         return raw.ToArray();
     }
 
-    private static void Unfilter(ReadOnlySpan<byte> filtered, Span<byte> row, byte filter)
+    private static void Unfilter(ReadOnlySpan<byte> filtered, Span<byte> row, byte filter, int channels)
     {
         switch (filter)
         {
@@ -180,7 +189,7 @@ internal sealed class PngFile
             case 1:
                 for (var i = 0; i < row.Length; i++)
                 {
-                    row[i] = (byte)(filtered[i] + (i >= 3 ? row[i - 3] : 0));
+                    row[i] = (byte)(filtered[i] + (i >= channels ? row[i - channels] : 0));
                 }
 
                 return;

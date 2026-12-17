@@ -187,7 +187,7 @@ internal sealed class DefSchemaOperationTests
     private static DefTypeRegistry Registered()
     {
         var registry = new DefTypeRegistry();
-        SampleBasePack.BasePack.Register(registry);
+        SamplePackTypes.Register(registry);
         return registry;
     }
 

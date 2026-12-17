@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 
@@ -92,25 +93,30 @@ public sealed partial class EngineSuite
         (latestPass ?? throw new InvalidOperationException(
             "The scenario has not run, so its worlds have no hashes.")).StateHashes();
 
+    // The three variants' worlds are built on the numbers the host names, which is what every world the
+    // engine's own scenarios build runs on (progress.md, T4). The variant that reads its settings out of a
+    // loaded database is the fourth (EngineSuite.CoreLoadWorldsFromContent.cs).
     private Action<long> StartWithNoDiagnostics(TimeProvider time) =>
-        ANewPassOf(ref _withNoDiagnostics, time, withDiagnostics: false, capturing: false);
+        ANewPassOf(
+            ref _withNoDiagnostics, time, withDiagnostics: false, capturing: false, DefDatabase.None());
 
     private Action<long> StartWithCaptureOff(TimeProvider time) =>
-        ANewPassOf(ref _withCaptureOff, time, withDiagnostics: true, capturing: false);
+        ANewPassOf(ref _withCaptureOff, time, withDiagnostics: true, capturing: false, DefDatabase.None());
 
     private Action<long> StartWithCaptureOn(TimeProvider time) =>
-        ANewPassOf(ref _withCaptureOn, time, withDiagnostics: true, capturing: true);
+        ANewPassOf(ref _withCaptureOn, time, withDiagnostics: true, capturing: true, DefDatabase.None());
 
     // A pass of its own for every start, as the scenarios of EngineSuite.cs have: eight worlds built and
     // filled here, which is the pass's setup and no tick it measures. The pass before it is disposed first,
     // so its samplers' meters and its logs' threads are gone before the next eight are measured.
     private Action<long> ANewPassOf(
-        ref CoreLoadWorlds? latestPass, TimeProvider time, bool withDiagnostics, bool capturing)
+        ref CoreLoadWorlds? latestPass, TimeProvider time, bool withDiagnostics, bool capturing,
+        DefDatabase defs)
     {
         latestPass?.Dispose();
         var pass = new CoreLoadWorlds(
             _coreLoadJobs, CoreLoadThreads, time, withDiagnostics, capturing, SampleCapacity,
-            CoreLoadWorldsMeasuredTicks);
+            CoreLoadWorldsMeasuredTicks, defs);
         latestPass = pass;
         pass.Filled();
 
@@ -123,6 +129,7 @@ public sealed partial class EngineSuite
         _withNoDiagnostics?.Dispose();
         _withCaptureOff?.Dispose();
         _withCaptureOn?.Dispose();
+        _fromContent?.Dispose();
         _coreLoadJobs.Dispose();
     }
 

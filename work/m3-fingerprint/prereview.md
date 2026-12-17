@@ -1,0 +1,7 @@
+# Pre-review findings (Codex run 20261216-230914-fingerprint-review, checked by the orchestrator)
+
+Fix these before the goal's final review. Each needs a failing test first.
+
+1. **Unordered collections in the fingerprint (high).** `CanonicalContent.cs` WriteList enumerates whatever collection the def field holds. DefFieldType accepts any enumerable. A `HashSet<string>` field enumerates in per-process randomized hash order, so the canonical bytes and the fingerprint change from run to run. (A SortedSet's culture order is moot here because InvariantGlobalization is on, but it still depends on a comparer.) Fix: refuse unordered or comparer-dependent collection types when the field is registered, or sort them ordinally when written.
+2. **Escaping grows text past the loader limit (medium).** `CanonicalText.Quoted` writes U+2028/U+2029 (and the other escapes) as `\uXXXX`. `DefBinding.Values.cs` measures the *escaped* source length against `DefSet.MaxTextBytes`. A string of 2,000 U+2028 characters (6,000 UTF-8 bytes) loads, but its canonical form is 12,000 bytes and fails to reload with TextTooLong. Fix: measure decoded UTF-8 bytes, or bound the written form.
+3. **One canonical file can exceed the file-size limit (medium).** `CanonicalContent.cs:75` writes every def into a single `defs/defs.json`. A valid pack near the limits (many defs spread across files) can produce one file over the loader's per-file limit, which then fails to reopen. Fix: split deterministically at def boundaries into numbered files in slot order, or document and test the bound.

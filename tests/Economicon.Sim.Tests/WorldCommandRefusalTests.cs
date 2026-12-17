@@ -182,9 +182,10 @@ public class WorldCommandRefusalTests
         });
     }
 
-    // After a tick that failed inside a system, the host is nobody's system again and may submit.
+    // A tick that failed inside a system faults the world, which refuses a command until it is restored
+    // (work/m2-faulted-world); after the restore the host is nobody's system again and may submit.
     [Test]
-    public void Submit_BetweenTicksAfterASystemThrew_IsTaken()
+    public void Submit_AfterARestoreFollowingASystemThatThrew_IsTaken()
     {
         using var host = new WorldHost();
         var world = host.Build([new PostingsModule((_, _) =>
@@ -194,7 +195,9 @@ public class WorldCommandRefusalTests
                 SystemPhase.Update,
                 new ActingSystem(_ => throw new InvalidOperationException("The system failed."))),
         ])]);
+        var saved = SavedWorldState.SnapshotOf(world);
         Assert.Throws<InvalidOperationException>(world.Advance);
+        world.Restore(saved);
 
         Commands.Post(world, tick: 1, slot: 0, sequence: 0, row: 0, amount: 5);
 

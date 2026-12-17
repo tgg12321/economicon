@@ -25,4 +25,7 @@ internal enum ContentVerb
     /// pack: what a def file may hold comes from the def types alone.
     /// </summary>
     Schema,
+
+    /// <summary>Write the loaded content back out as packs in the canonical form.</summary>
+    Write,
 }

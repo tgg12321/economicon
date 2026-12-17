@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core.Jobs;
+using Economicon.Testing;
 using NUnit.Framework;
 
 namespace Economicon.Core.Tests.Jobs;

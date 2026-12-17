@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using Economicon.Core;
@@ -25,17 +25,8 @@ namespace Economicon.Persistence;
 /// of two runs walks with.
 /// </para>
 /// </remarks>
-public sealed class ReplayedRun
+public sealed partial class ReplayedRun
 {
-    // A playback times no tick and compares the hash of the tick it has just run, so the world keeps one of
-    // each, as a scenario run does.
-    // What a refusal says differs, which is also what its reader groups by.
-    private const string TheEngineVersion = "engine version";
-    private const string TheModuleList = "module list";
-
-    private const int TheLatestTickAlone = 1;
-    private const int TheLatestHashTickAlone = 1;
-
     // CommandLogReader and Command are ref structs, which no field may hold, so the log is read once here
     // into records and one array of payload bytes. A tick of the playback then reads it and allocates nothing.
     private readonly LoggedCommand[] _commands;
@@ -131,7 +122,7 @@ public sealed class ReplayedRun
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(host);
 
-        RefuseUnlessRecordedHere(replay, playing);
+        RefuseUnlessRecordedHere(replay, playing, host);
         var world = TheWorldOf(replay, modules, host);
         replay.Snapshot?.RestoreInto(world);
         var commands = TheCommandsOf(replay.CommandLog.Span, out var payloads);
@@ -154,118 +145,18 @@ public sealed class ReplayedRun
     /// </summary>
     public void PlayToTheEnd() => PlayUpTo(Ticks - 1);
 
-    // A replay means nothing on an engine or a module list it was not recorded on (design section 6), so it
-    // is refused here, before a world is built and therefore before any tick runs.
-    private static void RefuseUnlessRecordedHere(Replay replay, IReadOnlyList<ReplayModule>? playing)
+    /// <summary>
+    /// Plays this many ticks on from where the world stands, or stops early at the first checkpoint that
+    /// differs. Unlike <see cref="PlayTo"/> this is not bounded by the checkpoints the replay recorded,
+    /// because a run that failed between two checkpoints logged the commands of every tick it played and
+    /// hashed only the checkpoints it got past: a caller re-simulating such a run asks for the ticks it ran.
+    /// </summary>
+    public void PlayTicks(long ticks)
     {
-        if (replay.SimulationVersion != EngineInfo.SimulationVersion)
-        {
-            throw ReplayRecordedElsewhereException.Of(
-                TheEngineVersion,
-                Text(replay.SimulationVersion),
-                Text(EngineInfo.SimulationVersion));
-        }
-
-        if (playing is not null)
-        {
-            RefuseUnlessTheseModules(replay.Modules, playing);
-        }
+        ArgumentOutOfRangeException.ThrowIfNegative(ticks);
+        PlayUpTo(World.Tick + ticks - 1);
     }
 
-    // The ids and versions on both sides, not their order: the playback's order is the replay's own, because
-    // the world is built from the list the replay records.
-    private static void RefuseUnlessTheseModules(
-        IReadOnlyList<ReplayModule> recorded, IReadOnlyList<ReplayModule> playing)
-    {
-        foreach (var module in recorded)
-        {
-            var here = ModuleIn(playing, module.Id);
-            if (here is null)
-            {
-                throw ReplayRecordedElsewhereException.Of(
-                    TheModuleList, Text(module), $"no module '{module.Id}'");
-            }
-
-            if (here.Value.Version != module.Version)
-            {
-                throw ReplayRecordedElsewhereException.Of(TheModuleList, Text(module), Text(here.Value));
-            }
-        }
-
-        foreach (var module in playing)
-        {
-            if (ModuleIn(recorded, module.Id) is null)
-            {
-                throw ReplayRecordedElsewhereException.Of(
-                    TheModuleList, $"no module '{module.Id}'", Text(module));
-            }
-        }
-    }
-
-    private static ReplayModule? ModuleIn(IReadOnlyList<ReplayModule> modules, NamespacedId id)
-    {
-        foreach (var module in modules)
-        {
-            if (module.Id == id)
-            {
-                return module;
-            }
-        }
-
-        return null;
-    }
-
-    private static string Text(ReplayModule module) => $"module '{module.Id}' version {module.Version}";
-
-    private static string Text(int version) => version.ToString(CultureInfo.InvariantCulture);
-
-    private static World TheWorldOf(Replay replay, Func<NamespacedId, IModule?> modules, ReplayWorldHost host)
-    {
-        var inputs = replay.WorldInputs;
-        return new WorldBuilder(TheModulesOf(replay.Modules, modules))
-        {
-            Seed = inputs.Seed,
-            Time = host.Time,
-            Log = host.Log,
-            Metrics = host.Metrics,
-            Profiler = host.Profiler,
-            Jobs = host.Jobs,
-            ChunkSize = inputs.ChunkSize,
-            MaximumLiveEntityIds = inputs.MaximumLiveEntityIds,
-            StartingEntityRows = inputs.StartingEntityRows,
-            StartingEntityCommands = inputs.StartingEntityCommands,
-            CheckpointInterval = inputs.CheckpointInterval,
-            CommandCapacity = inputs.CommandCapacity,
-            CommandPayloadByteCapacity = inputs.CommandPayloadByteCapacity,
-            CommandPayloadByteLimit = inputs.CommandPayloadByteLimit,
-            EventCapacity = inputs.EventCapacity,
-            TimedTickCapacity = TheLatestTickAlone,
-            HashTickCapacity = TheLatestHashTickAlone,
-        }.Build();
-    }
-
-    // What the caller answers for each recorded module, refused where it has none of that id or one at
-    // another version: a module's version is part of what the run was, as the engine version is.
-    private static IModule[] TheModulesOf(
-        IReadOnlyList<ReplayModule> recorded, Func<NamespacedId, IModule?> modules)
-    {
-        var built = new IModule[recorded.Count];
-        for (var order = 0; order < recorded.Count; order++)
-        {
-            var module = recorded[order];
-            built[order] = modules(module.Id) ?? throw ReplayRecordedElsewhereException.Of(
-                TheModuleList, Text(module), $"no module '{module.Id}'");
-            if (built[order].Version != module.Version)
-            {
-                throw ReplayRecordedElsewhereException.Of(
-                    TheModuleList,
-                    Text(module),
-                    $"module '{module.Id}' version {built[order].Version}");
-            }
-        }
-
-        return built;
-    }
 
     // Two passes over the log: one to size the arrays, one to fill them. The payloads are copied, because a
     // record read by the log reader is a view over bytes the replay owns.
@@ -301,8 +192,30 @@ public sealed class ReplayedRun
         return commands;
     }
 
+    // One past the last tick any run the replay could be of played. A checkpoint is written as a tick closes,
+    // every _checkpointInterval ticks, so a run that stopped before its next checkpoint was due stopped no
+    // further than that interval past the last checkpoint it took - and a run whose very first tick failed
+    // took none, leaving tick 0 as the one tick to play. Nothing beyond is in the replay at all.
+    private long TicksTheRecordingHolds =>
+        (_checkpoints.Count == 0 ? -1 : _checkpoints[^1].Tick) + _checkpointInterval + 1;
+
     private void PlayUpTo(long last)
     {
+        // The second line of defence behind the head of a failure bundle, which travels beside the replay
+        // and so can name a tick the run it carries never played: whatever a caller asks for, a playback
+        // stops at the run the replay recorded.
+        if (last >= TicksTheRecordingHolds)
+        {
+            throw new ByteFormatException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The replay holds no tick past {TicksTheRecordingHolds - 1}: it holds "
+                    + $"{_checkpoints.Count} checkpoints, the last at tick {Ticks - 1}, and checkpointed "
+                    + $"every {_checkpointInterval} ticks, but playback requested tick {last}."),
+                offset: 0,
+                "playback tick");
+        }
+
         while (World.Tick <= last && FirstDifference is null)
         {
             PlayOneTick();

@@ -21,10 +21,7 @@ public class ReplayTests
     /// documented bytes come to, written out by hand so a change to the layout fails a test rather than
     /// hiding behind it.
     /// </summary>
-    private const int ChunksOfOneModulesRunAt = 80;
-
-    /// <summary>What a snapshot's own chunk spends on its byte counts and hash before its bytes.</summary>
-    private const int SnapshotChunkHeaderBytes = sizeof(uint) + sizeof(uint) + sizeof(ulong);
+    private const int ChunksOfOneModulesRunAt = 84;
 
     private const byte CommandLogChunk = 1;
 
@@ -148,7 +145,7 @@ public class ReplayTests
     // them.
     [Test]
     public void Record_OfARun_WritesTheBytesOfTheGoldenFile() =>
-        Golden.Verify(Described(BytesOfAShortRun()), "Replay.Bytes");
+        Golden.Verify(FileLook.Described(BytesOfAShortRun()), "Replay.Bytes");
 
     // The sections of a run recorded from a snapshot, frozen as far as they are this format's own: the head's
     // length, the snapshot's own form with every chunk by the bytes it holds and their hash, then the run's
@@ -251,7 +248,7 @@ public class ReplayTests
 
     private static string DescribedSections(byte[] replay)
     {
-        var chunks = ChunksIn(replay);
+        var chunks = FileLook.ChunksIn(replay, ChunksOfOneModulesRunAt);
         var lines = new StringBuilder(
             string.Create(CultureInfo.InvariantCulture, $"head: {ChunksOfOneModulesRunAt} bytes\n"));
         var snapshotDescribed = false;
@@ -263,7 +260,7 @@ public class ReplayTests
             }
             else if (!snapshotDescribed)
             {
-                lines.Append(DescribedSnapshot(SnapshotIn(chunks)));
+                lines.Append(FileLook.DescribedSnapshot(FileLook.BytesOfKind(chunks, SnapshotChunk)));
                 snapshotDescribed = true;
             }
         }
@@ -281,48 +278,6 @@ public class ReplayTests
             + $"{BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(sizeof(long))):x16}\n"),
         _ => string.Create(CultureInfo.InvariantCulture, $"chunk of kind {kind}: {bytes.Length} bytes\n"),
     };
-
-    // The snapshot section as a saved world's own form reads it: the form's version, then each chunk by its
-    // uncompressed bytes and their hash, which are the parts that are the same on every machine.
-    private static string DescribedSnapshot(byte[] snapshot)
-    {
-        var lines = new StringBuilder(string.Create(
-            CultureInfo.InvariantCulture,
-            $"snapshot section: form version {BinaryPrimitives.ReadUInt32LittleEndian(snapshot)}\n"));
-        var at = sizeof(uint);
-        while (at < snapshot.Length)
-        {
-            var uncompressed = BinaryPrimitives.ReadUInt32LittleEndian(snapshot.AsSpan(at));
-            var compressed = BinaryPrimitives.ReadUInt32LittleEndian(snapshot.AsSpan(at + sizeof(uint)));
-            var hash = BinaryPrimitives.ReadUInt64LittleEndian(snapshot.AsSpan(at + (2 * sizeof(uint))));
-            lines.Append(string.Create(
-                CultureInfo.InvariantCulture,
-                $"  {(uncompressed == 0 ? "end marker" : "world chunk")}: {uncompressed} bytes, "
-                + $"hash {hash:x16}\n"));
-            at += SnapshotChunkHeaderBytes + (int)compressed;
-        }
-
-        return lines.ToString();
-    }
-
-    // The snapshot's own bytes, which are its chunks of this file joined in the order they appear.
-    private static byte[] SnapshotIn(List<(byte Kind, byte[] Bytes)> chunks) =>
-        [.. chunks.Where(static one => one.Kind == SnapshotChunk).SelectMany(static one => one.Bytes)];
-
-    private static List<(byte Kind, byte[] Bytes)> ChunksIn(byte[] replay)
-    {
-        var chunks = new List<(byte, byte[])>();
-        var at = ChunksOfOneModulesRunAt;
-        while (at < replay.Length)
-        {
-            var length = (int)BinaryPrimitives.ReadUInt32LittleEndian(replay.AsSpan(at + sizeof(byte)));
-            var bytes = at + Replays.ChunkHeaderBytes;
-            chunks.Add((replay[at], replay[bytes..(bytes + length)]));
-            at = bytes + length;
-        }
-
-        return chunks;
-    }
 
     private static Command PostingOf(long targetTick, long sequence)
     {
@@ -344,21 +299,5 @@ public class ReplayTests
         }
 
         return [.. read];
-    }
-
-    private static string Described(byte[] bytes)
-    {
-        var lines = new StringBuilder();
-        for (var at = 0; at < bytes.Length; at += 8)
-        {
-            var row = bytes.AsSpan(at, int.Min(8, bytes.Length - at));
-            lines.Append(string.Create(CultureInfo.InvariantCulture, $"{at:x4}: "))
-                .Append(string.Join(
-                    ' ',
-                    row.ToArray().Select(static one => one.ToString("x2", CultureInfo.InvariantCulture))))
-                .Append('\n');
-        }
-
-        return lines.ToString();
     }
 }

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
 
@@ -32,9 +31,4 @@ internal sealed record VerbHost(TextWriter Output, TextWriter Error, TimeProvide
     /// </summary>
     public Func<BenchmarkHost>? Machine { get; init; }
 
-    /// <summary>
-    /// The def types <c>content</c> checks the packs' defs against, or null when the host handed in none:
-    /// without them nothing says what fields a def has, so the defs are reported as not checked.
-    /// </summary>
-    public DefTypeRegistry? DefTypes { get; init; }
 }

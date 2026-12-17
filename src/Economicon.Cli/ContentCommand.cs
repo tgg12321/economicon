@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Text.Json;
 using Economicon.Content;
 using Economicon.Core;
+using Economicon.Sim;
 
 namespace Economicon.Cli;
 
@@ -19,10 +20,15 @@ internal static partial class ContentCommand
     /// Runs one <c>econ content</c> command line. <paramref name="defTypes"/> are the def types the packs'
     /// defs are checked against, or null when none were handed in: without them nothing says what fields a
     /// def has, so stage (b) is reported as not run rather than reporting every def of every pack as one of a
-    /// type nobody registered.
+    /// type nobody registered. <paramref name="modules"/> are the modules of the host running the verb, which
+    /// are one of the three parts of the fingerprint it prints.
     /// </summary>
     public static int Run(
-        string[] options, TextWriter output, TextWriter error, DefTypeRegistry? defTypes = null)
+        string[] options,
+        TextWriter output,
+        TextWriter error,
+        DefTypeRegistry? defTypes = null,
+        IReadOnlyList<FingerprintedModule>? modules = null)
     {
         if (ContentOptions.Parse(options) is not { } asked)
         {
@@ -33,11 +39,12 @@ internal static partial class ContentCommand
         // schema of every def type this run knows and reads nothing.
         return asked.Verb == ContentVerb.Schema
             ? WriteSchemas(asked, output, error, defTypes)
-            : ReadPacks(asked, options, output, error, defTypes);
+            : ReadPacks(asked, options, output, error, defTypes, modules ?? []);
     }
 
     private static int ReadPacks(
-        ContentOptions asked, string[] options, TextWriter output, TextWriter error, DefTypeRegistry? defTypes)
+        ContentOptions asked, string[] options, TextWriter output, TextWriter error, DefTypeRegistry? defTypes,
+        IReadOnlyList<FingerprintedModule> modules)
     {
         PackSet packs;
         try
@@ -67,16 +74,22 @@ internal static partial class ContentCommand
             // The values a rule may name are a game's modules' to register, and this verb runs no game, so
             // the catalogue it hands in is empty: a pack whose rules name only their own def's fields loads,
             // and a modifier or an effect is reported as naming a value nothing registered (goal.md, Risks).
-            var load = defTypes is not null && asked.Verb != ContentVerb.File
-                ? ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]))
+            var load = defTypes is { Count: > 0 } && asked.Verb != ContentVerb.File
+                ? ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]), WorldSettingsDef.Check)
                 : null;
 
-            return Written(asked, Reported(asked, packs, load, defTypes), output, error);
+            if (ReasonItCouldNotWrite(asked, packs, load, defTypes, out var wrote) is { } why)
+            {
+                return AnEngineError(error, why);
+            }
+
+            return Reported(
+                asked, Report(asked, packs, load, defTypes ?? ModuleDefTypes.Of(), wrote, modules), output, error);
         }
     }
 
     /// <summary>Writes what the run found, as JSON or as text, and says how the run ended.</summary>
-    private static int Written(
+    private static int Reported(
         ContentOptions asked, ContentReport report, TextWriter output, TextWriter error)
     {
         if (asked.Json)
@@ -96,14 +109,21 @@ internal static partial class ContentCommand
         return report.Ok ? ExitCode.Ok : ExitCode.ContentFaults;
     }
 
-    private static ContentReport Reported(
-        ContentOptions asked, PackSet packs, ContentLoad? load, DefTypeRegistry? defTypes) => new()
+    private static ContentReport Report(
+        ContentOptions asked,
+        PackSet packs,
+        ContentLoad? load,
+        DefTypeRegistry defTypes,
+        ContentWritten? wrote,
+        IReadOnlyList<FingerprintedModule> modules) => new()
         {
             Ok = load?.Ok ?? packs.Ok,
             GameVersion = asked.Game?.ToString(),
             GameVersionsChecked = asked.Game is not null,
             DefsChecked = load?.DefsChecked ?? false,
-            Packs = asked.Verb == ContentVerb.Validate ? Listed(packs.Packs, asked) : null,
+            Packs = asked.Verb == ContentVerb.Validate
+                ? PackListing.Of(packs.Packs, asked.Skipped, asked.Limit)
+                : null,
 
             // A pack set with a fault has no load order, so there is no layered view to answer over either.
             File = asked.Verb == ContentVerb.File && packs.Ok ? Answered(asked, packs) : null,
@@ -112,7 +132,10 @@ internal static partial class ContentCommand
             // A def nobody loaded is left out rather than reported as an empty one, and the run exits with the
             // verb's own code for a name it could not find.
             Def = asked.Verb == ContentVerb.Def ? Printed(asked, load, defTypes, asked.Id!.Value) : null,
+            EngineDefs = asked.Verb == ContentVerb.Validate ? EngineDefsOf(asked, load, defTypes) : null,
             Ids = IdsOf(asked, load),
+            Written = wrote,
+            Fingerprint = Fingerprinted(asked, packs, load, defTypes, modules),
             Errors = Reported(load?.Errors ?? packs.Errors, asked),
         };
 
@@ -176,35 +199,8 @@ internal static partial class ContentCommand
         _ => "effect",
     };
 
-    private static PackListing Listed(ImmutableArray<OrderedPack> packs, ContentOptions asked)
-    {
-        var shown = ImmutableArray.CreateBuilder<PackListed>();
-        for (var at = asked.Skipped; at < packs.Length && shown.Count < asked.Limit; at++)
-        {
-            var pack = packs[at];
-            shown.Add(new PackListed(
-                pack.Manifest.Id,
-                pack.Manifest.Version.ToString(),
-                [.. pack.Manifest.Dependencies.Select(
-                    each => new DependencyListed(each.Id, each.Versions?.ToString()))],
-                NameOf(pack.Reason),
-                pack.Reason == PackOrderReason.FollowsDependency ? pack.Follows : null,
-                pack.Manifest.CarriesCode));
-        }
-
-        return new PackListing(packs.Length, asked.Skipped, asked.Limit, shown.DrainToImmutable());
-    }
-
-    private static FaultListing Reported(ImmutableArray<ContentError> faults, ContentOptions asked)
-    {
-        var shown = ImmutableArray.CreateBuilder<ContentError>();
-        for (var at = asked.Skipped; at < faults.Length && shown.Count < asked.Limit; at++)
-        {
-            shown.Add(faults[at]);
-        }
-
-        return new FaultListing(faults.Length, asked.Skipped, asked.Limit, shown.DrainToImmutable());
-    }
+    private static FaultListing Reported(ImmutableArray<ContentError> faults, ContentOptions asked) =>
+        FaultListing.Of(faults, asked.Skipped, asked.Limit);
 
     private static LayeredFileAnswer Answered(ContentOptions asked, PackSet packs)
     {
@@ -213,20 +209,11 @@ internal static partial class ContentCommand
             asked.Path, found.Ok, found.File?.Pack.Pack, found.Ok ? found.Overrides : []);
     }
 
-    /// <summary>The name a pack's place is reported under, which a tool reading this output matches on.</summary>
-    private static string NameOf(PackOrderReason reason) => reason switch
-    {
-        PackOrderReason.FollowsDependency => "follows-dependency",
-        PackOrderReason.IdTieBreak => "id-tie-break",
-        PackOrderReason.PlayerOrder => "player-order",
-        _ => "none",
-    };
-
     private static void WriteText(ContentReport report, TextWriter output)
     {
         if (report.Packs is { } packs)
         {
-            output.WriteLine(Counted(packs.Total, "pack", packs.Skipped, packs.Shown.Length) + " in load order");
+            output.WriteLine(Counted.Line(packs.Total, "pack", packs.Skipped, packs.Shown.Length) + " in load order");
             for (var at = 0; at < packs.Shown.Length; at++)
             {
                 output.WriteLine($"  {packs.Skipped + at + 1} {OneLineOf(packs.Shown[at])}");
@@ -238,13 +225,22 @@ internal static partial class ContentCommand
             output.WriteLine(report.DefsChecked
                 ? "defs: read and checked against the def types this run knows"
                 : "defs: not checked, no def types reached this run");
+            output.WriteLine(OneLineOf(report));
         }
+        WriteDetails(report, output);
+        WriteFaults(report.Errors, output);
+    }
 
+    private static void WriteDetails(ContentReport report, TextWriter output)
+    {
+        if (report.EngineDefs is { } engineDefs)
+        {
+            WriteEngineDefs(engineDefs, report.DefsChecked, output);
+        }
         if (report.File is { } file)
         {
             output.WriteLine(OneLineOf(file));
         }
-
         if (report.Def is { } def)
         {
             WriteDef(def, output);
@@ -260,7 +256,10 @@ internal static partial class ContentCommand
             WriteIds(ids, report.DefsChecked, output);
         }
 
-        WriteFaults(report.Errors, output);
+        if (report.Written is { } wrote)
+        {
+            WriteWritten(wrote, output);
+        }
     }
 
     /// <summary>
@@ -275,7 +274,7 @@ internal static partial class ContentCommand
             return;
         }
 
-        output.WriteLine(Counted(rules.Total, "rule", rules.Skipped, rules.Shown.Length));
+        output.WriteLine(Counted.Line(rules.Total, "rule", rules.Skipped, rules.Shown.Length));
         foreach (var rule in rules.Shown)
         {
             output.WriteLine(FormattableString.Invariant(
@@ -291,7 +290,7 @@ internal static partial class ContentCommand
             return;
         }
 
-        output.WriteLine(Counted(faults.Total, "fault", faults.Skipped, faults.Shown.Length));
+        output.WriteLine(Counted.Line(faults.Total, "fault", faults.Skipped, faults.Shown.Length));
         foreach (var fault in faults.Shown)
         {
             output.WriteLine($"  {ContentError.NameOf(fault.Stage)} {fault}");
@@ -317,21 +316,6 @@ internal static partial class ContentCommand
         ? $"{file.Path}: {file.Pack}{(file.Overrides.IsEmpty ? string.Empty : $", over {string.Join(",", file.Overrides)}")}"
         : $"{file.Path}: in no pack of the load order";
 
-    // Bounded output says what it holds in all and which part of it this is (.claude/rules/visibility.md).
-    private static string Counted(int total, string thing, int skipped, int shown)
-    {
-        var counted = FormattableString.Invariant($"{total} {thing}{(total == 1 ? string.Empty : "s")}");
-        if (shown == total)
-        {
-            return counted;
-        }
-
-        // Paged past the end of the list: saying "showing 201 to 200" would be a line nobody can read.
-        return shown == 0
-            ? counted + FormattableString.Invariant($" (none shown, {skipped} passed over)")
-            : counted + FormattableString.Invariant($" (showing {skipped + 1} to {skipped + shown})");
-    }
-
     private static int Usage(TextWriter error, string[] options)
     {
         error.WriteLine(
@@ -341,7 +325,9 @@ internal static partial class ContentCommand
         error.WriteLine("       econ content rules <pack>... [the same options]");
         error.WriteLine("       econ content def --id <pack:name> <pack>... [the same options]");
         error.WriteLine("       econ content ids <pack>... [the same options]");
+        error.WriteLine("       econ content fingerprint <pack>... [the same options as validate]");
         error.WriteLine("       econ content schema <folder> [--json] [--limit <n>] [--skip <n>]");
+        error.WriteLine("       econ content write --out <folder> <pack>... [the same options]");
         error.WriteLine($"Got: econ content {string.Join(' ', options)}");
 
         // A pack's own kind and the game's version are things only the caller knows: the engine has no game
@@ -356,6 +342,9 @@ internal static partial class ContentCommand
             "schema takes one folder and reads no pack: it writes the JSON Schema of every def type this "
             + "run knows into it, one file each, plus one for a whole def file. The folder is made if it is "
             + "not there, a file of the same name is replaced, and nothing else in it is touched.");
+        error.WriteLine(
+            "--out <folder> is where write puts the packs it writes, one folder per pack of the load; it is "
+            + "made if it does not exist, and a file already there under a pack's name is overwritten.");
         error.WriteLine(
             "Exit codes: 0 no faults, 1 content faults, 2 usage error, 3 engine error, 4 no def of that name.");
         return ExitCode.UsageError;

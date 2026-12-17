@@ -15,6 +15,28 @@ Economicon.Content.BoundField.Path.get -> string!
 Economicon.Content.BoundField.Path.init -> void
 Economicon.Content.BoundField.Where.get -> Economicon.Content.ContentLocation
 Economicon.Content.BoundField.Where.init -> void
+Economicon.Content.CanonicalContent
+Economicon.Content.CanonicalContent.Files.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.CanonicalFile>
+Economicon.Content.CanonicalContent.Packs.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.CanonicalPack>
+Economicon.Content.CanonicalContent.WriteTo(string! folder) -> void
+Economicon.Content.CanonicalFile
+Economicon.Content.CanonicalFile.CanonicalFile() -> void
+Economicon.Content.CanonicalFile.CanonicalFile(string! Path, string! Text) -> void
+Economicon.Content.CanonicalFile.Deconstruct(out string! Path, out string! Text) -> void
+Economicon.Content.CanonicalFile.Equals(Economicon.Content.CanonicalFile other) -> bool
+Economicon.Content.CanonicalFile.Path.get -> string!
+Economicon.Content.CanonicalFile.Path.init -> void
+Economicon.Content.CanonicalFile.Text.get -> string!
+Economicon.Content.CanonicalFile.Text.init -> void
+Economicon.Content.CanonicalPack
+Economicon.Content.CanonicalPack.CanonicalPack() -> void
+Economicon.Content.CanonicalPack.CanonicalPack(string! Id, int Defs) -> void
+Economicon.Content.CanonicalPack.Deconstruct(out string! Id, out int Defs) -> void
+Economicon.Content.CanonicalPack.Defs.get -> int
+Economicon.Content.CanonicalPack.Defs.init -> void
+Economicon.Content.CanonicalPack.Equals(Economicon.Content.CanonicalPack other) -> bool
+Economicon.Content.CanonicalPack.Id.get -> string!
+Economicon.Content.CanonicalPack.Id.init -> void
 Economicon.Content.CheckedEffect
 Economicon.Content.CheckedEffect.Kind.get -> Economicon.Content.RuleEffectKind
 Economicon.Content.CheckedEffect.Target.get -> Economicon.Content.RuleValue!
@@ -69,12 +91,14 @@ Economicon.Content.ContentErrorKind.ArchiveCorrupt = 34 -> Economicon.Content.Co
 Economicon.Content.ContentErrorKind.ArchiveTooLarge = 35 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.CompressesTooWell = 37 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.ControlCharacterInString = 14 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.DefIdAlreadyDeclared = 57 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.DefIdTwiceInPack = 44 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.DependencyCycle = 40 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.DependencyVersionMismatch = 51 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.DuplicatePackId = 33 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.EmptyDocument = 1 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.ExpectedMemberName = 4 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.FieldOutOfRange = 59 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.FileNotInPack = 20 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.FileTooLarge = 24 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.GameVersionMismatch = 41 -> Economicon.Content.ContentErrorKind
@@ -91,20 +115,20 @@ Economicon.Content.ContentErrorKind.MissingColon = 5 -> Economicon.Content.Conte
 Economicon.Content.ContentErrorKind.MissingComma = 7 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.MissingDependency = 39 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.MissingField = 28 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.MissingReference = 52 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.MissingParent = 53 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.ParentCycle = 54 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.ParentChainTooLong = 55 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.OperationOnMissingDef = 56 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.DefIdAlreadyDeclared = 57 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.MissingReference = 52 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.MissingValue = 6 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.NestingTooDeep = 17 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.None = 0 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.OperationOnMissingDef = 56 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.PackHoldsLink = 22 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.PackNotFound = 19 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.ParentChainTooLong = 55 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.ParentCycle = 54 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.PathNotInsidePack = 21 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.PathTwiceInPack = 38 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.PathsDifferOnlyInCase = 23 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.PictureUnreadable = 58 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.PlayerOrderBreaksDependency = 42 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.RepeatedKey = 18 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.ReservedFieldName = 45 -> Economicon.Content.ContentErrorKind
@@ -123,6 +147,9 @@ Economicon.Content.ContentErrorKind.UnknownDefType = 43 -> Economicon.Content.Co
 Economicon.Content.ContentErrorKind.UnknownField = 26 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.UnpairedSurrogate = 13 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.WrongFieldType = 27 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentException
+Economicon.Content.ContentException.ContentException(Economicon.Content.ContentError! error) -> void
+Economicon.Content.ContentException.Error.get -> Economicon.Content.ContentError!
 Economicon.Content.ContentFile
 Economicon.Content.ContentFile.Pack.get -> string!
 Economicon.Content.ContentFile.Path.get -> string!
@@ -195,8 +222,8 @@ Economicon.Content.ContentStage.None = 0 -> Economicon.Content.ContentStage
 Economicon.Content.ContentStage.Ordering = 2 -> Economicon.Content.ContentStage
 Economicon.Content.ContentStage.Reading = 1 -> Economicon.Content.ContentStage
 Economicon.Content.ContentStage.References = 5 -> Economicon.Content.ContentStage
-Economicon.Content.ContentStage.Rules = 4 -> Economicon.Content.ContentStage
 Economicon.Content.ContentStage.Resolving = 6 -> Economicon.Content.ContentStage
+Economicon.Content.ContentStage.Rules = 4 -> Economicon.Content.ContentStage
 Economicon.Content.ContentValue
 Economicon.Content.ContentValue.Child(int index) -> Economicon.Content.ContentValue
 Economicon.Content.ContentValue.ChildCount.get -> int
@@ -223,6 +250,7 @@ Economicon.Content.DefDatabase.Count.get -> int
 Economicon.Content.DefDatabase.FillContentSection(Economicon.Content.IdTableBuilder! ids) -> void
 Economicon.Content.DefDatabase.Get<TDef>(Economicon.Content.ContentRef reference) -> TDef!
 Economicon.Content.DefDatabase.Get<TDef>(int slot) -> TDef!
+Economicon.Content.DefDatabase.TheOnly<TDef>() -> TDef?
 Economicon.Content.DefDatabase.TryGetSlot(Economicon.Core.NamespacedId id, out int slot) -> bool
 Economicon.Content.DefEffect
 Economicon.Content.DefEffect.<Clone>$() -> Economicon.Content.DefEffect!
@@ -273,7 +301,7 @@ Economicon.Content.DefSet.Errors.get -> System.Collections.Immutable.ImmutableAr
 Economicon.Content.DefSet.Ok.get -> bool
 Economicon.Content.DefTypeRegistry
 Economicon.Content.DefTypeRegistry.Add<TDef>(Economicon.Core.NamespacedId typeId, System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver! metadata) -> void
-Economicon.Content.DefTypeRegistry.DefTypeRegistry() -> void
+Economicon.Content.DefTypeRegistry.Count.get -> int
 Economicon.Content.DefTypeRegistry.TypeIds.get -> System.Collections.Immutable.ImmutableArray<Economicon.Core.NamespacedId>
 Economicon.Content.FolderPack
 Economicon.Content.IRuleValues
@@ -602,6 +630,22 @@ Economicon.Content.RuleValueType.Whole = 1 -> Economicon.Content.RuleValueType
 Economicon.Content.StepFormula
 Economicon.Content.TargetFormula
 Economicon.Content.WholeFormula
+Economicon.Content.WorldSettingsDef
+Economicon.Content.WorldSettingsDef.<Clone>$() -> Economicon.Content.WorldSettingsDef!
+Economicon.Content.WorldSettingsDef.ChunkSize.get -> long
+Economicon.Content.WorldSettingsDef.ChunkSize.init -> void
+Economicon.Content.WorldSettingsDef.CommandCapacity.get -> long
+Economicon.Content.WorldSettingsDef.CommandCapacity.init -> void
+Economicon.Content.WorldSettingsDef.CommandPayloadByteCapacity.get -> long
+Economicon.Content.WorldSettingsDef.CommandPayloadByteCapacity.init -> void
+Economicon.Content.WorldSettingsDef.CommandPayloadByteLimit.get -> long
+Economicon.Content.WorldSettingsDef.CommandPayloadByteLimit.init -> void
+Economicon.Content.WorldSettingsDef.Equals(Economicon.Content.WorldSettingsDef? other) -> bool
+Economicon.Content.WorldSettingsDef.EventCapacity.get -> long
+Economicon.Content.WorldSettingsDef.EventCapacity.init -> void
+Economicon.Content.WorldSettingsDef.StoreHashInterval.get -> long
+Economicon.Content.WorldSettingsDef.StoreHashInterval.init -> void
+Economicon.Content.WorldSettingsDef.WorldSettingsDef() -> void
 Economicon.Content.WrittenRule
 Economicon.Content.WrittenRule.Text.get -> string!
 Economicon.Content.ZipPack
@@ -618,6 +662,8 @@ const Economicon.Content.PackVersion.MaxPart = 999999999 -> int
 const Economicon.Content.RuleParser.MaxDepth = 32 -> int
 const Economicon.Content.RuleParser.MaxLength = 1024 -> int
 override Economicon.Content.BoundField.GetHashCode() -> int
+override Economicon.Content.CanonicalFile.GetHashCode() -> int
+override Economicon.Content.CanonicalPack.GetHashCode() -> int
 override Economicon.Content.ContentError.Equals(object? obj) -> bool
 override Economicon.Content.ContentError.GetHashCode() -> int
 override Economicon.Content.ContentError.ToString() -> string!
@@ -668,10 +714,18 @@ override Economicon.Content.RuleModifier.ToString() -> string!
 override Economicon.Content.RulePosition.GetHashCode() -> int
 override Economicon.Content.RuleReference.ToString() -> string!
 override Economicon.Content.RuleUnary.ToString() -> string!
+override Economicon.Content.WorldSettingsDef.Equals(object? obj) -> bool
+override Economicon.Content.WorldSettingsDef.GetHashCode() -> int
+override Economicon.Content.WorldSettingsDef.ToString() -> string!
 override Economicon.Content.WrittenRule.ToString() -> string!
 override abstract Economicon.Content.RuleSyntax.ToString() -> string!
 static Economicon.Content.BoundField.operator !=(Economicon.Content.BoundField left, Economicon.Content.BoundField right) -> bool
 static Economicon.Content.BoundField.operator ==(Economicon.Content.BoundField left, Economicon.Content.BoundField right) -> bool
+static Economicon.Content.CanonicalContent.Of(Economicon.Content.ContentLoad! load, Economicon.Content.PackSet! packs, Economicon.Content.DefTypeRegistry! defTypes) -> Economicon.Content.CanonicalContent!
+static Economicon.Content.CanonicalFile.operator !=(Economicon.Content.CanonicalFile left, Economicon.Content.CanonicalFile right) -> bool
+static Economicon.Content.CanonicalFile.operator ==(Economicon.Content.CanonicalFile left, Economicon.Content.CanonicalFile right) -> bool
+static Economicon.Content.CanonicalPack.operator !=(Economicon.Content.CanonicalPack left, Economicon.Content.CanonicalPack right) -> bool
+static Economicon.Content.CanonicalPack.operator ==(Economicon.Content.CanonicalPack left, Economicon.Content.CanonicalPack right) -> bool
 static Economicon.Content.ContentError.NameOf(Economicon.Content.ContentErrorKind kind) -> string!
 static Economicon.Content.ContentError.NameOf(Economicon.Content.ContentStage stage) -> string!
 static Economicon.Content.ContentError.operator !=(Economicon.Content.ContentError? left, Economicon.Content.ContentError? right) -> bool
@@ -693,6 +747,7 @@ static Economicon.Content.ContentRef.operator !=(Economicon.Content.ContentRef l
 static Economicon.Content.ContentRef.operator ==(Economicon.Content.ContentRef left, Economicon.Content.ContentRef right) -> bool
 static Economicon.Content.ContentValue.operator !=(Economicon.Content.ContentValue left, Economicon.Content.ContentValue right) -> bool
 static Economicon.Content.ContentValue.operator ==(Economicon.Content.ContentValue left, Economicon.Content.ContentValue right) -> bool
+static Economicon.Content.DefDatabase.None() -> Economicon.Content.DefDatabase!
 static Economicon.Content.DefEffect.operator !=(Economicon.Content.DefEffect? left, Economicon.Content.DefEffect? right) -> bool
 static Economicon.Content.DefEffect.operator ==(Economicon.Content.DefEffect? left, Economicon.Content.DefEffect? right) -> bool
 static Economicon.Content.DefModifier.operator !=(Economicon.Content.DefModifier? left, Economicon.Content.DefModifier? right) -> bool
@@ -759,10 +814,17 @@ static Economicon.Content.RulePrinter.ToJson(Economicon.Content.CompiledRule! ru
 static Economicon.Content.RulePrinter.ToText(Economicon.Content.CompiledEffect! effect) -> string!
 static Economicon.Content.RulePrinter.ToText(Economicon.Content.CompiledModifier! modifier) -> string!
 static Economicon.Content.RulePrinter.ToText(Economicon.Content.CompiledRule! rule) -> string!
+static Economicon.Content.WorldSettingsDef.Check(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
+static Economicon.Content.WorldSettingsDef.operator !=(Economicon.Content.WorldSettingsDef? left, Economicon.Content.WorldSettingsDef? right) -> bool
+static Economicon.Content.WorldSettingsDef.operator ==(Economicon.Content.WorldSettingsDef? left, Economicon.Content.WorldSettingsDef? right) -> bool
 static Economicon.Content.ZipPack.Open(string! pack, string! path, Economicon.Content.ContentLimits? limits = null) -> Economicon.Content.PackOpenResult
 virtual Economicon.Content.ContentCheck.Invoke(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
 ~override Economicon.Content.BoundField.Equals(object obj) -> bool
 ~override Economicon.Content.BoundField.ToString() -> string
+~override Economicon.Content.CanonicalFile.Equals(object obj) -> bool
+~override Economicon.Content.CanonicalFile.ToString() -> string
+~override Economicon.Content.CanonicalPack.Equals(object obj) -> bool
+~override Economicon.Content.CanonicalPack.ToString() -> string
 ~override Economicon.Content.ContentLocation.Equals(object obj) -> bool
 ~override Economicon.Content.ContentReadResult.Equals(object obj) -> bool
 ~override Economicon.Content.ContentReadResult.ToString() -> string

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Sim;
 using System.Text.Json;
-using Economicon.Content;
 using NUnit.Framework;
 using SampleBasePack;
 
@@ -51,7 +51,7 @@ public class ContentValidateRulesTests
         using var folder = PackFolder.Create();
         var pack = folder.Pack("base", PackFolder.Manifest("base"), (Things, DefsSeededWith(seed)));
 
-        var run = Run(["content", "validate", pack, "--json"], Registered());
+        var run = Run(["content", "validate", pack, "--json"], Catalog());
 
         using var report = JsonDocument.Parse(run.Output);
         var errors = report.RootElement.GetProperty("errors");
@@ -84,7 +84,7 @@ public class ContentValidateRulesTests
             ("defs/syntax.json", Named("defs/syntax.json", DefsSeededWith("a rule nobody can read"))),
             ("defs/types.json", Named("defs/types.json", DefsSeededWith("a rule that mixes types"))));
 
-        var run = Run(["content", "validate", pack, "--json"], Registered());
+        var run = Run(["content", "validate", pack, "--json"], Catalog());
 
         Assert.Multiple(() =>
         {
@@ -105,7 +105,7 @@ public class ContentValidateRulesTests
         var early = folder.Pack(
             "zzz", PackFolder.Manifest("zzz.base"), (Things, DefsSeededWith("a rule nobody can read")));
 
-        var run = Run(["content", "validate", late, early, "--json"], Registered());
+        var run = Run(["content", "validate", late, early, "--json"], Catalog());
 
         Assert.That(PacksReported(run.Output), Is.EqualTo(TheBasePackThenTheMod));
     }
@@ -120,7 +120,7 @@ public class ContentValidateRulesTests
             ("defs/syntax.json", Named("defs/syntax.json", OneThing)),
             ("defs/types.json", Named("defs/types.json", OneThing)));
 
-        var run = Run(["content", "validate", pack, "--json"], Registered());
+        var run = Run(["content", "validate", pack, "--json"], Catalog());
 
         using var report = JsonDocument.Parse(run.Output);
         Assert.Multiple(() =>
@@ -140,7 +140,7 @@ public class ContentValidateRulesTests
         var pack = folder.Pack(
             "base", PackFolder.Manifest("base"), (Things, DefsSeededWith("a faulty rule and a faulty field")));
 
-        var run = Run(["content", "validate", pack, "--json"], Registered());
+        var run = Run(["content", "validate", pack, "--json"], Catalog());
 
         using var report = JsonDocument.Parse(run.Output);
         var errors = report.RootElement.GetProperty("errors");
@@ -174,12 +174,10 @@ public class ContentValidateRulesTests
     private static string Named(string path, string defs) =>
         defs.Replace("sample:thing-001", $"sample:{path[5..^5]}", StringComparison.Ordinal);
 
-    private static DefTypeRegistry Registered()
-    {
-        var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
-        return registry;
-    }
+    /// <summary>
+    /// The modules whose def types the run has: the only place a verb's def types come from, as a mod's are.
+    /// </summary>
+    private static ModuleCatalog Catalog() => new(() => new SampleModule(), () => new EngineDefsModule());
 
     private static string[] Ids(JsonElement fault) =>
         [.. fault.GetProperty("ids").EnumerateArray().Select(id => id.GetString()!)];
@@ -204,11 +202,11 @@ public class ContentValidateRulesTests
     /// exists, so there is no command line that shows this (.claude/rules/visibility.md).
     /// </summary>
     private static (int ExitCode, string Output, string Error) Run(
-        string[] arguments, DefTypeRegistry? defTypes)
+        string[] arguments, ModuleCatalog catalog)
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
-        var exitCode = Program.Run(arguments, output, error, defTypes);
+        var exitCode = Program.Run(arguments, output, error, TimeProvider.System, catalog);
         TestContext.Out.WriteLine($"econ {string.Join(' ', arguments)} -> {exitCode}");
         TestContext.Out.WriteLine(output.ToString());
         return (exitCode, output.ToString(), error.ToString());

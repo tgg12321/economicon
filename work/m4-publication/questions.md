@@ -134,6 +134,6 @@ agent's to change, and marking another lane's test slow to get green is forbidde
   hook cannot be satisfied deterministically on a busy PC.
 - **(c) Raise the constant.** One number, but it loosens the rule on a quiet machine too, where it is doing
   real work.
-**Answer:** _(owner)_
+**Answer:** Settled, recorded by the orchestrator with the owner's OK on 2026-12-14: a fast test gets 3 s before the gate fails it (332855f), and a gate nested inside another no longer judges the limit (b7c18ec). The limit does not scale with load; together these stopped the red runs.
 
 No task is blocked by this: T3 to T8 need nothing from it, and the gate is green on a quiet minute.

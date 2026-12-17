@@ -26,6 +26,7 @@ namespace Economicon.Persistence;
 ///   i32   command payload byte capacity
 ///   i32   command payload byte limit
 ///   i32   event capacity
+///   i32   def count                how many defs the content the world was built over came to
 ///
 /// then chunks to the end of the file, each:
 ///   u8    kind
@@ -47,7 +48,7 @@ namespace Economicon.Persistence;
 internal static class ReplayFormat
 {
     /// <summary>The version of this layout, raised when a change breaks a reader of the version before.</summary>
-    internal const int Version = 1;
+    internal const int Version = 2;
 
     /// <summary>A chunk of the command log's own bytes.</summary>
     internal const byte CommandLogChunk = 1;
@@ -66,7 +67,7 @@ internal static class ReplayFormat
     internal const int SnapshotChunkSizeBytes = 256 * 1024;
 
     /// <summary>How many bytes a chunk takes before its own: its kind and its length.</summary>
-    internal const int ChunkHeaderBytes = sizeof(byte) + sizeof(uint);
+    internal const int ChunkHeaderBytes = FileChunks.HeaderBytes;
 
     /// <summary>How many bytes a checkpoint chunk carries: the tick and the hash of it.</summary>
     internal const int CheckpointBytes = sizeof(long) + sizeof(ulong);

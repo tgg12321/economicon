@@ -48,10 +48,10 @@ public class ReplayCommandTests
     // Where a recording of the turn-order scenario ends its command log, before the first checkpoint it
     // wrote: a file cut off there is a whole replay to the reader and holds nothing to compare (adversary
     // round 1, finding 1).
-    private const int TheLogOnlyHeadBytes = 156;
+    private const int TheLogOnlyHeadBytes = 160;
 
     // How many numbers a replay's head records a world's inputs as, and one of them no world can be built at.
-    private const int WorldInputCount = 9;
+    private const int WorldInputCount = 10;
 
     private const int RoomForNoEntities = -1;
 
@@ -610,7 +610,7 @@ public class ReplayCommandTests
 
     /// <summary>
     /// The recording with the number of entities its world could hold at once overwritten with one no world
-    /// can have. The nine numbers a world is built from are the last of a replay's head, and that one is the
+    /// can have. The ten numbers a world is built from are the last of a replay's head, and that one is the
     /// second of them.
     /// </summary>
     private static byte[] WithRoomForNoEntities(byte[] replay)

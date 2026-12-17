@@ -17,12 +17,23 @@ namespace Economicon.Session;
 ///                                             bytes payload
 /// </code>
 /// A record inside a turn does not repeat the target tick: the turn's own tick is it, so no message can
-/// contradict itself.
+/// contradict itself. One more kind travels before any of them, from each peer to the ordering peer
+/// (work/m2-multi-peer-checks/progress.md, T3):
+/// <code>
+/// session start (a peer -> the ordering peer)
+///   u8     kind = 3
+///   u32    module count, then that many records of
+///            u32   id length, then that many ASCII bytes
+///            i32   major
+///            i32   minor
+///            i32   patch
+/// </code>
 /// </summary>
 internal static class PeerMessage
 {
     internal const byte CommandKind = 1;
     internal const byte TurnKind = 2;
+    internal const byte SessionStartKind = 3;
 
     /// <summary>The bytes a command message takes before its payload.</summary>
     internal const int CommandHeaderBytes =

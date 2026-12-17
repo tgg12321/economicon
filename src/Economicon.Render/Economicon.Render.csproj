@@ -15,6 +15,17 @@
          *Visibility*). Presentation sits above the foundation, so design section 3's dependency rule allows
          it. -->
     <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
+    <!-- A texture's picture comes out of the packs a load has, through the layered lookup every mod goes
+         through (PackArt). Presentation sits above content, so design section 3's dependency rule allows
+         it. -->
+    <ProjectReference Include="../Economicon.Content/Economicon.Content.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- A test waits between frames for the upload thread to stage a chunk, so a frame counted as carrying
+         nothing means the thread is not staging rather than not yet run; no game needs that wait. The text
+         drawing tests share that upload helper. -->
+    <InternalsVisibleTo Include="Economicon.Render.Tests" />
+    <InternalsVisibleTo Include="Economicon.UI.Rendering.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ShaderSource Include="Shaders/*.hlsl" />

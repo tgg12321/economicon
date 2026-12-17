@@ -11,6 +11,11 @@
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The chunk framing and the chunk index are internal: their tests read them directly, since a page
+         read's cost is in which chunks it takes and the public API does not show that. -->
+    <InternalsVisibleTo Include="Economicon.Persistence.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- A simulation assembly needs Economicon.Core for its tier stamp. -->
     <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
     <!-- Every snapshot carries the table that maps its dense integers back to pack:name (design section

@@ -2,7 +2,10 @@
 
 Every run of `econ run` leaves a folder of its own, `runs/<id>/`, under the runs folder the verb was given
 (`--runs <folder>`, `runs` by default). `--threads <count>` says how many threads its systems may split
-their work across (the machine's logical processors less one by default), and `--trace` asks for the trace.
+their work across (the machine's logical processors less one by default), `--trace` asks for the trace and
+`--snapshot` keeps the world the run ended with. `--watch <query>` logs every change a system makes to the
+state a query answers for, once per query watched, and `--from <index>` says which of those changes the
+printed page of them starts at.
 `econ help --json` lists the verb's options and its exit codes; `econ help` prints the same for a person.
 The folder holds:
 
@@ -13,6 +16,7 @@ The folder holds:
 | `commands.ecmd` | always | Every command of every turn the run's session gathered, in the order the ticks applied them (the command log's format). A run nobody gave an order to leaves its header alone. |
 | `replay.erpl` | always | What the run's world was built from, the commands its ticks applied and the hash of every checkpoint tick (the replay file's format). A run that failed leaves the replay of everything it played up to the failure. |
 | `trace.json` | with `--trace` | The zones the ticks opened, in the Chrome trace event format Perfetto opens. |
+| `world.snapshot` | with `--snapshot`, unless the run's world faulted | The world the run ended with, in the snapshot format: `econ inspect <this file> <query>` answers a query on it. A run whose tick did not finish leaves none, and the report's `snapshot` says why. |
 
 Every world of a run is played inside a session, single-player included: a one-player session over a loopback
 transport at a turn delay of one tick, so a tick runs only once its turn has been gathered and every run
@@ -40,7 +44,8 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
     "report": "report.json",
     "commands": "commands.ecmd",
     "replay": "replay.erpl",
-    "trace": null
+    "trace": null,
+    "snapshot": "world.snapshot"
   },
   "scenario": {
     "name": "engine:diag-load",
@@ -50,6 +55,8 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
     "modules": [{ "id": "diag:load", "version": "1.0.0" }],
     "settings": {
       "checkpointInterval": 100,
+      "checkInterval": null,
+      "bundleLogLines": 100,
       "hitchBudgetMicroseconds": 13900,
       "hitchLimit": 64,
       "pageSize": 20,
@@ -67,6 +74,11 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
     { "select": "testmod:order/0#1/0", "tick": 9, "expected": 1, "actual": 1, "pass": true },
     { "select": "hash", "tick": 9, "expected": "c40b7e2a16f9d835", "actual": "c40b7e2a16f9d835", "pass": true }
   ],
+  "watches": {
+    "set": ["testmod:stock/0/0"],
+    "changes": 4,
+    "logged": 4
+  },
   "commands": {
     "submitted": 3,
     "applied": 2,
@@ -98,7 +110,22 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
     }
   ],
   "metrics": [{ "name": "diag:series0", "last": 100, "least": 100, "greatest": 100 }],
+  "invariants": {
+    "interval": 1,
+    "checks": 10,
+    "total": 1,
+    "registered": [{ "invariant": "testmod:within-capacity", "module": "testmod:mod" }]
+  },
+  "storesOfDecimalNumbers": [],
+  "brokenRules": [],
   "errors": [],
+  "bundle": {
+    "file": "failure.ebun",
+    "milliseconds": 6,
+    "reSimulations": 1,
+    "checkpointsCompared": 3,
+    "difference": null
+  },
   "hitchCapture": { "budgetMicroseconds": 13900, "limit": 64, "captured": 1, "total": 1 },
   "hitches": [
     {
@@ -109,7 +136,8 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
         { "name": "diag:system0", "thread": 0, "startNanoseconds": 1200, "durationNanoseconds": 20980000 }
       ]
     }
-  ]
+  ],
+  "snapshot": { "file": null, "why": null }
 }
 ```
 
@@ -119,19 +147,25 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
 |-------|------------|
 | `formatVersion` | The format the file is written in, read before anything else, as the scenario file's is. This engine writes `1`. |
 | `engine` | The engine's name and the version of the data contract it exposes to games (bumped on breaking changes). |
-| `run` | The run's ID, the folder it wrote into, and the files it holds. `commands` is the run's command log, always written. `trace` is `null` when the run was not asked for one. |
+| `run` | The run's ID, the folder it wrote into, and the files it holds. `commands` is the run's command log, always written. `trace` is `null` when the run was not asked for one, and `snapshot` is `null` unless the run was asked to keep the world it ended with - the `snapshot` at the end of the report says whether it really left one. |
 | `scenario` | The scenario as the run read it: its `pack:name`, the file it came from, the seed, the tick count, its modules with the exact versions the run used, and the settings that were in force (the file's, or the engine's default where the file was silent). `settings.workerThreads` is the count the run really ran on, which is the verb's `--threads` where it was given, so the times beside it say which threads they were measured on. |
 | `hashTrail` | The world's state as one number at every checkpoint tick and at the run's last tick, oldest first. A checkpoint tick is one whose number is a multiple of `checkpointInterval`, tick 0 first. `hash` is the sixteen lower-case hexadecimal digits of a 64-bit xxHash3 of every store's hash, which is what `econ hash-trail` writes too. |
-| `pass` | Whether the run held: no engine error stopped it, and every assertion it made was true. |
+| `pass` | Whether the run held: no engine error stopped it, no rule of the world was broken, and every assertion it made was true. |
 | `assertions` | Every claim the scenario made, in the order it made them (the scenario file's format has the claims themselves). `select` is the claim's selector, or `hash` for a claim about the world hash; `tick` is the tick it was judged at; `expected` and `actual` are written as the field's own type - a whole number, a decimal to ten places, or a hash's sixteen digits. A claim about a tick the run never reached, and one about an entity that was not in the world at its tick, both have `actual` `null` and `pass` `false`. A run with any `pass` `false` here and no error exits 1. |
+| `watches` | What the run's watches saw: `set` is every query watched, in the order the verb was given them; `changes` is how many changes they saw over the whole run and `logged` how many the log holds. `null` for a run that was asked to watch nothing. Each change is also a line in `log.jsonl`, in the category `watch`, carrying the tick it happened on and the system that made it. |
 | `commands` | What the run's orders came to: `submitted` is how many the run gave its session, `applied` how many a tick applied and `rejected` how many a tick's own checks refused, over the whole run and then slot by slot in `slots`, one entry for each player slot the scenario has. `rejectedLimit` is how many refused orders the report holds in full and `rejectedListed` how many it holds. A run nobody gave an order to has zeros and an empty `slots` of one entry a slot. |
 | `rejectedCommands` | The orders the run's world refused, in the order its ticks refused them, the `rejectedLimit` earliest of them: the tick that refused it, the player slot it came from, its sequence number among that slot's orders, its command type and the reason, both as `pack:name`. The reason is the refusing action's own, or one of the engine's (`engine:no-such-command-type`, `engine:unreadable-payload`, `engine:no-such-entity`, `engine:no-such-tunable`, `engine:tunable-wrong-type`, `engine:tunable-out-of-range`). A refused order does not fail a run: it is play, and the run's exit code is what its claims and its errors say. |
 | `tickTimes` | How many ticks ran, and the median, 99th percentile and maximum of a whole tick in nanoseconds. |
 | `systems` | Every system the world ran, in the order it ran them, each with the module that brought it, the phase it runs in, and its own three times. The module is what says which module - the engine's or a mod's - spent the tick. |
 | `metrics` | Every metric series the run's modules registered, in ordinal order of their names: the value of its last sample, and the least and greatest value it was sampled at over the whole run. |
-| `errors` | The engine errors the run met, each with the tick, the system, that system's module and what the exception said. A run with any of these exits 3. |
+| `invariants` | The rules the world is held to: `interval` is how many ticks apart it checked them (0 for a world that never did), `checks` is how many checks ran, the one that found a broken rule included, `total` is how many rules it has, and `registered` lists every one with its ID and the module that registered it, in the world's check order. `settings.checkInterval` says what the scenario asked for, which may be nothing; `interval` is what the world really did. |
+| `storesOfDecimalNumbers` | The stores of the world that hold decimal numbers, by `pack:name`, in the ordinal order of their names, and empty for a world whose state is whole numbers only. A world with one of them reaches the same state only on the machine and the build that ran it (design section 5), so two reports to be compared across machines are comparable only where this is empty. A table store of a `float` or `double` column and a component of such a field are both here; the entity IDs of a world never are. |
+| `brokenRules` | The rules the world broke, in the check order of the check that found them: `invariant` is the rule's ID, `source` the part of the world it came out of, `module` that part's module, `tick` the tick, and `message` what was said. A number a tick could not hold is here as the engine's own rule `engine:overflow` broken, with the system it came out of as its `source` and the operation's own message (design section 5); the original exception is the inner one of the failure the world threw. A run with any of these and no error exits 1. |
+| `errors` | The engine errors the run met, each with the tick, the system, that system's module and what the exception said. A bug inside an invariant is one of these, and then `system` is that invariant's ID. A run with any of these exits 3. |
+| `bundle` | The failure bundle the run left (`failure-bundle-file.md`): `file` is its name in the run's folder, or `null` for a run every tick of which held. `milliseconds` is what writing it cost, `reSimulations` how many worlds the run played again to make it (none for a run that held, exactly one for a run that failed) and `checkpointsCompared` how many of the run's own checkpoints that world reached and matched on the way. `difference` is the first checkpoint it did not match, as the `tick` and the two hashes `recorded` (the run's) and `played` (the world played again), and `null` where it matched every one; a difference means the run's world is not a function of its inputs, and it does not change the run's exit code, which stays what the failure itself earned. |
 | `hitchCapture` | The budget a tick had to pass to be a hitch, how many hitches the report holds in full, how many it holds and how many there were in all. `null` for a run that captured no hitches at all (`--no-hitches`), and then `hitches` is empty. |
 | `hitches` | The ticks that went over the budget, in the order they came, the `limit` earliest of them. |
+| `snapshot` | The world the run kept: `file` is its name in the run's folder and `why` is `null`. Both are `null` for a run that was asked to keep no world. A run whose tick did not finish faulted its world, and a faulted world cannot be read into a snapshot, so a run asked for one keeps none: `file` is `null` and `why` says which tick and which system or engine step it faulted in. The run still ends on the exit code the failure earned, and `errors` still names that tick, system and module. `run.snapshot` in the head says what the run was asked for, before any tick ran; this says what it left. |
 
 ### How the times are taken
 
@@ -173,17 +207,20 @@ but for:
   computed.
 
 Everything else - the format, the engine, the scenario, `pass`, `assertions`, `commands`,
-`rejectedCommands`, `metrics`, `hashTrail` and
-`errors` - is the run's result and is the same on every run and every machine.
+`rejectedCommands`, `metrics`, `hashTrail`, `invariants`, `storesOfDecimalNumbers`, `brokenRules` and
+`errors` - is the run's result and is the same on every run and every machine. `storesOfDecimalNumbers` is
+the exception's own list: where it names a store, the run's state - and so `hashTrail`, and any claim about a
+hash - is the same only on the machine and build that ran it.
 
 ## What the verb prints
 
 Without `--json` the verb prints the same facts for a person: what ran and whether it passed, the run folder,
-the claims that did not hold, and any engine error.
+the claims that did not hold, the rules the world broke, and any engine error.
 
-With `--json` it prints one object - a summary of the run, not the report. Its two lists are bounded by the
-scenario's `pageSize` setting, with the total beside each, so a scenario of a thousand claims cannot fill a
-shell; `report.json` in the folder it names holds every claim and every error in full.
+With `--json` it prints one object - a summary of the run, not the report. Its lists are bounded by the
+scenario's `pageSize` setting, which each reports as its `limit`, with the total beside it, so a scenario of a
+thousand claims or a world of a thousand rules cannot fill a shell; `report.json` in the folder it names holds
+every claim, every rule and every error in full.
 
 ```json
 {
@@ -192,6 +229,7 @@ shell; `report.json` in the folder it names holds every claim and every error in
   "runId": "20261210-180405-9a1c7f",
   "folder": "/tmp/runs/20261210-180405-9a1c7f",
   "report": "report.json",
+  "snapshot": null,
   "seed": 7,
   "ticksRun": 6,
   "ticks": 6,
@@ -202,7 +240,47 @@ shell; `report.json` in the folder it names holds every claim and every error in
     "listed": [{ "select": "hash", "tick": 0, "expected": "0000000000000000", "actual": "9f2c1b4e55a07d31" }]
   },
   "errors": { "total": 0, "listed": [] },
-  "commands": { "submitted": 3, "applied": 2, "rejected": 1 }
+  "commands": { "submitted": 3, "applied": 2, "rejected": 1 },
+  "watches": {
+    "set": ["testmod:stock/0/0"],
+    "changes": 4,
+    "logged": {
+      "total": 4,
+      "skipped": 0,
+      "limit": 20,
+      "listed": [
+        {
+          "tick": 0,
+          "system": "testmod:restock",
+          "module": "testmod:stockroom",
+          "watched": "testmod:stock/0/0",
+          "changed": "testmod:stock/0/0",
+          "was": "0",
+          "now": "1"
+        }
+      ]
+    }
+  },
+  "invariants": {
+    "interval": 1,
+    "checks": 4,
+    "total": 1,
+    "limit": 20,
+    "listed": [{ "invariant": "testmod:within-capacity", "module": "testmod:mod" }]
+  },
+  "brokenRules": {
+    "total": 1,
+    "limit": 20,
+    "listed": [
+      {
+        "invariant": "testmod:within-capacity",
+        "source": "testmod:within-capacity",
+        "module": "testmod:mod",
+        "tick": 3,
+        "message": "the workshop built 4 widgets on tick 3, more than the 3 it has room for"
+      }
+    ]
+  }
 }
 ```
 
@@ -212,5 +290,14 @@ in the world at its tick.
 `commands` is how many orders the run gave its session, how many a tick applied and how many a tick's own
 checks refused; which slot each came from and which were refused are in the report's `commands` and
 `rejectedCommands`.
-`ticksRun` is how far the run got, which is below `ticks` only when an engine error stopped it. One `econ run`
-meets at most one engine error, because the tick a system threw on is the run's last.
+`ticksRun` is how far the run got, which is below `ticks` only when an engine error stopped it or a rule of
+the world broke. One `econ run` meets at most one engine error, because the tick a system threw on is the
+run's last, and the rules it reports broken are the ones of one check, for the same reason.
+
+`snapshot` names the world the run kept, and is `null` for a run that was not asked to keep one and for one
+whose world faulted on a tick that did not finish.
+`watches` is `null` unless the run was asked to watch something. Its `logged` is a page of the changes the
+watches saw, the `--from` index onwards: `total` is how many the log holds, `skipped` how many the page starts
+past, `limit` the scenario's `pageSize` and `listed` the changes themselves, each with the tick it happened
+on, the system and module that made it, the query watched, the one state that moved and its text before and
+after. A change that removed the watched entity has no `was` and no `now`: both are `null`.

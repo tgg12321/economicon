@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TestMod.Authority</RootNamespace>
+    <!-- An authority-tier module: its results hold on one machine and reach the others as snapshots, so a
+         lockstep session must refuse a world that runs it (design section 5). The session's refusal needs
+         one to refuse (work/m2-multi-peer-checks/goal.md, Risks), and this one is a mod's, which is what
+         shows a mod can reach the tier at all; the engine's own is Economicon.Authority. -->
+    <EconomiconSimTier>A</EconomiconSimTier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Core for the tier stamp the property asks for (ECON0001), Sim for the module and system API. -->
+    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- The decimal maths, referenced the way a game references it and with no registration of any kind:
+         what a mod has to do to reach the functions is this line (work/m2-decimal-math/goal.md,
+         "Moddability"). -->
+    <ProjectReference Include="../../src/Economicon.FloatMath/Economicon.FloatMath.csproj" />
+  </ItemGroup>
+</Project>

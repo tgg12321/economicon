@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 
@@ -28,4 +29,22 @@ public sealed record ReplayWorldHost
 
     /// <summary>The thread pool the world's systems run their chunks on. Stays the host's to dispose.</summary>
     public required JobScheduler Jobs { get; init; }
+
+    /// <summary>
+    /// The content the played-back world reads, which a replay records only the size of: a replay does not
+    /// carry a pack, so the host loads the packs the recording ran over and hands the database in here. Null,
+    /// the default, is a playback with no content, and a replay recorded over any is refused on it.
+    /// </summary>
+    public DefDatabase? Defs { get; init; }
+
+    /// <summary>
+    /// How often the played-back world checks its invariants, with the meaning of
+    /// <see cref="Economicon.Sim.WorldBuilder.CheckInterval"/>: null for the engine's own switch to decide, 0
+    /// for a world that never checks, n for every nth tick. A replay does not record the interval the run
+    /// used, so a host reproducing a run's failure passes the interval the run had; a host that plays a run
+    /// back only to photograph the world it left passes 0, because a world checking oftener than the run did
+    /// would stop at a tick the run got past. A check reads state and never changes it, so a playback reaches
+    /// the same checkpoint hashes whichever interval it is given.
+    /// </summary>
+    public int? CheckInterval { get; init; }
 }

@@ -40,24 +40,32 @@ public class WindowTargetTests
     [OneTimeSetUp]
     public void CreateTheAppTheRendererAndTheTexture()
     {
-        // A window shown on screen must not take the keyboard from whatever the owner is doing.
-        SDL.SDL3.SDL_SetHint(SDL.SDL3.SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0"u8);
+        try
+        {
+            // A window shown on screen must not take the keyboard from whatever the owner is doing.
+            SDL.SDL3.SDL_SetHint(SDL.SDL3.SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0"u8);
 
-        // A swapchain needs the display's own window, which SDL's offscreen driver has none of: measured on
-        // the owner's PC, claiming a window there fails on both the Direct3D 12 and the Vulkan backend
-        // (progress.md, T10). So this fixture asks for the drivers of the display itself.
-        var drivers = TheDisplaysOwnDrivers();
-        TestContext.Out.WriteLine($"video drivers asked for: {drivers}");
-        _app = new App(videoDriver: drivers);
-        _pump = new EventPump(_app);
-        _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
-        _renderer = new Renderer(_app, Settings, _log);
+            // A swapchain needs the display's own window, which SDL's offscreen driver has none of: measured on
+            // the owner's PC, claiming a window there fails on both the Direct3D 12 and the Vulkan backend
+            // (progress.md, T10). So this fixture asks for the drivers of the display itself.
+            var drivers = TheDisplaysOwnDrivers();
+            TestContext.Out.WriteLine($"video drivers asked for: {drivers}");
+            _app = new App(videoDriver: drivers);
+            _pump = new EventPump(_app);
+            _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+            _renderer = new Renderer(_app, Settings, _log);
 
-        // The frames that carry the texture's pixels to the GPU run against a target of their own, so no test
-        // below has its first frames spent waiting for an upload.
-        _offscreen = _renderer.CreateOffscreenTarget(WindowWidth, WindowHeight);
-        _white = _renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
-        Uploads.Finish(_renderer, _offscreen, _white);
+            // The frames that carry the texture's pixels to the GPU run against a target of their own, so no test
+            // below has its first frames spent waiting for an upload.
+            _offscreen = _renderer.CreateOffscreenTarget(WindowWidth, WindowHeight);
+            _white = _renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
+            Uploads.Finish(_renderer, _offscreen, _white);
+        }
+        catch
+        {
+            DisposeTheTextureTheRendererAndTheApp();
+            throw;
+        }
     }
 
     // Every video driver SDL lists for this system, in its own order, leaving out the two that have no
@@ -83,11 +91,29 @@ public class WindowTargetTests
     [OneTimeTearDown]
     public void DisposeTheTextureTheRendererAndTheApp()
     {
-        _white.Dispose();
-        _offscreen.Dispose();
-        _renderer.Dispose();
-        _log.Dispose();
-        _app.Dispose();
+        try
+        {
+            try
+            {
+                _white?.Dispose();
+                _offscreen?.Dispose();
+            }
+            finally
+            {
+                try
+                {
+                    _renderer?.Dispose();
+                }
+                finally
+                {
+                    _log?.Dispose();
+                }
+            }
+        }
+        finally
+        {
+            _app?.Dispose();
+        }
     }
 
     private static RendererSettings Settings =>

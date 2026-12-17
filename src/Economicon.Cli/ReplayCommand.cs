@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Persistence;
@@ -15,7 +16,7 @@ namespace Economicon.Cli;
 /// recording took (design section 6). It leaves no run folder: a playback produces an answer, not a
 /// recording of its own. <see cref="Program"/> dispatches to it.
 /// </summary>
-internal static class ReplayCommand
+internal static partial class ReplayCommand
 {
     // A playback keeps the latest tick's zones and metric samples alone, as a scenario run does: nothing
     // reads an earlier tick's, and a playback of a million ticks holds no more than one of ten.
@@ -30,23 +31,46 @@ internal static class ReplayCommand
             return ExitCode.UsageError;
         }
 
-        if (!TheReplayIn(line.ReplayFile, error, out var replay))
+        if (!TheFileIn(line.ReplayFile, error, out var replay, out var bundle))
         {
             return ExitCode.UsageError;
         }
 
-        return PlayItBack(replay, line, output, error, time, catalog);
+        // A recording holds how many defs its run read and never the defs themselves, so the content a
+        // playback needs comes from the command line. The packs are read before any world is built: a pack
+        // that does not load is the fault, not a playback refused for reading no content.
+        var defs = NamedPacks.Read(
+            line.Packs, $"Cannot play '{line.ReplayFile}' back", catalog.DefTypes(), error,
+            SnapshotBounds.DefaultLimit);
+        if (defs is null)
+        {
+            return ExitCode.ContentFaults;
+        }
+
+        return bundle is null
+            ? PlayItBack(replay, line, output, error, time, catalog, defs)
+            : ReproduceTheFailure(bundle, line, output, error, time, catalog, defs);
     }
 
-    // A replay comes off a disk, out of a bug report or from another player: a path that is no file, a
-    // folder, and bytes that are no replay this build reads are all wrong with what the command line named,
-    // and every message says which path it was.
-    private static bool TheReplayIn(string path, TextWriter error, out Replay replay)
+    // A replay or the failure bundle of a run comes off a disk, out of a bug report or from another player:
+    // which of the two the file is is read off its opening bytes, and a path that is no file, a folder, and
+    // bytes that are neither are all wrong with what the command line named, with every message saying which
+    // path it was.
+    private static bool TheFileIn(
+        string path, TextWriter error, out Replay replay, out FailureBundle? bundle)
     {
         try
         {
             using var file = File.OpenRead(path);
+            if (FailureBundle.IsABundle(file))
+            {
+                bundle = FailureBundle.ReadFrom(file, new FailureBundleReadLimits());
+                replay = null!;
+                return true;
+            }
+
             replay = Replay.ReadFrom(file, new ReplayReadLimits());
+            bundle = null;
             return true;
         }
         catch (IOException cannotRead)
@@ -63,54 +87,81 @@ internal static class ReplayCommand
         }
 
         replay = null!;
+        bundle = null;
         return false;
     }
 
     private static int PlayItBack(
         Replay replay, ReplayOptions line, TextWriter output, TextWriter error, TimeProvider time,
-        ModuleCatalog catalog)
+        ModuleCatalog catalog, DefDatabase defs)
     {
         using var jobs = new JobScheduler(line.JobThreads ?? JobThreads.Default);
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         using var metrics = new MetricSampler(TheLatestTickAlone);
-        var host = new ReplayWorldHost
+
+        // No interval of its own: a plain playback checks the rules as a world of these modules checks them
+        // by default, because a replay does not record what the run that wrote it was checking.
+        var host = TheHost(time, log, metrics, jobs, checkInterval: null, defs);
+        var played = TheRunOf(
+            () => ReplayedRun.Of(replay, catalog.New, host), line, output, error, catalog, out var refused);
+        return played is null ? refused : PlayToTheEnd(replay, played, line, output, error, time, log);
+    }
+
+    // Everything a playback is given but the recording itself: one pool of job threads, a log nothing reads,
+    // the latest tick's samples alone, how often its world checks its rules, and the content the recorded
+    // run read, which the playback is held to def for def.
+    private static ReplayWorldHost TheHost(
+        TimeProvider time, JsonLinesLog log, MetricSampler metrics, JobScheduler jobs, int? checkInterval,
+        DefDatabase defs) =>
+        new()
         {
             Time = time,
             Log = log,
             Metrics = metrics,
             Profiler = new Profiler(time, TheLatestTickAlone, jobs.ThreadCount),
             Jobs = jobs,
+            CheckInterval = checkInterval,
+            Defs = defs,
         };
 
-        ReplayedRun played;
+    // What no playback can be built from, said the same way for a replay and for a bundle: a recording of
+    // another engine version or another module list, a module the catalog lacks, a snapshot no world of
+    // those modules takes, and damage a reader of the head could not see. Null where it was refused, and
+    // then <paramref name="exitCode"/> is what the verb leaves the shell.
+    private static ReplayedRun? TheRunOf(
+        Func<ReplayedRun> build,
+        ReplayOptions line,
+        TextWriter output,
+        TextWriter error,
+        ModuleCatalog catalog,
+        out int exitCode)
+    {
+        exitCode = ExitCode.UsageError;
         try
         {
-            played = ReplayedRun.Of(replay, catalog.New, host);
+            return build();
         }
         catch (ReplayRecordedElsewhereException refused)
         {
-            return TheRefusalOf(refused, line, output, error);
+            exitCode = TheRefusalOf(refused, line, output, error);
         }
         catch (InvalidOperationException refused)
         {
             error.WriteLine(
                 $"Cannot play '{line.ReplayFile}' back: {refused.Message} It has: {catalog.NamesWithVersions}.");
-            return ExitCode.UsageError;
         }
         catch (WorldLoadException cannotLoad)
         {
             error.WriteLine($"Cannot play '{line.ReplayFile}' back: {cannotLoad.Message}");
-            return ExitCode.UsageError;
         }
         catch (ByteFormatException damaged)
         {
-            // Damage a reader of a replay cannot see: it does not read inside a chunk, so a command log or a
+            // Damage a reader of a head cannot see: it does not read inside a chunk, so a command log or a
             // snapshot start that is not what it says is first read where the run is built (T12).
             error.WriteLine($"Cannot play '{line.ReplayFile}' back: {damaged.Message}");
-            return ExitCode.UsageError;
         }
 
-        return PlayToTheEnd(replay, played, line, output, error, time, log);
+        return null;
     }
 
     // A replay recorded on something this build is not: refused before the world was built, so no tick of a

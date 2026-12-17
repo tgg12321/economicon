@@ -115,7 +115,7 @@ public abstract partial class Component : IStateStore, IWorldStore
             return false;
         }
 
-        value = Widened(bytes.Slice(at.Offset, at.Bytes), at.Signed);
+        value = StoredFields.Widened(bytes.Slice(at.Offset, at.Bytes), at.Signed);
         return true;
     }
 
@@ -157,6 +157,8 @@ public abstract partial class Component : IStateStore, IWorldStore
 
     public bool WrittenSinceItsLastHash => _writtenSinceItsLastHash;
 
+    bool IWorldStore.HoldsDecimalNumbers => HoldsDecimalNumbers();
+
     void IWorldStore.CheckedBy(SystemStoreAccess check) => _check = check;
 
     void IWorldStore.DeclaredAs(DeclaredAccess access) => _declared = access;
@@ -166,10 +168,39 @@ public abstract partial class Component : IStateStore, IWorldStore
     void IWorldStore.CheckItCanBeRestoredFrom(ReadOnlySpan<byte> bytes) => CheckItCanBeRestoredFrom(bytes);
 
     /// <summary>
+    /// Whether <paramref name="entity"/> is alive in this world and its archetype has the component, which
+    /// is what makes its fields readable. Whatever names state as text asks this before it reads a field, so
+    /// that an entity nothing holds is told apart from one whose field is zero.
+    /// </summary>
+    /// <exception cref="StoreAccessException">
+    /// The world checks store access, and the system now running did not declare the component.
+    /// </exception>
+    internal bool Holds(EntityId entity)
+    {
+        CheckRead();
+
+        return Tables.TryLocate(entity, out var where) && !ValueBytes(where.Table, where.Row).IsEmpty;
+    }
+
+    /// <summary>
     /// Marks the component written, so its next hash hashes it again: when a value is handed out to write,
     /// and when an entity comes to or leaves one of its tables, because the entity IDs are in its bytes.
     /// </summary>
     internal void MarkWritten() => _writtenSinceItsLastHash = true;
+
+    // A component holds decimal numbers when any field of its value type is one.
+    private bool HoldsDecimalNumbers()
+    {
+        foreach (var field in _fields)
+        {
+            if (DecimalNumber.Is(field.Type))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// A system is recording a spawn or a removal (<paramref name="act"/>: "spawns" or "removes") of an
@@ -262,16 +293,6 @@ public abstract partial class Component : IStateStore, IWorldStore
 
         return _hasher.GetCurrentHashAsUInt64();
     }
-
-    // Read where the value is, in the machine's own byte order: these are live bytes of the column and not
-    // the component's byte form, which is little-endian whatever the machine.
-    private static long Widened(ReadOnlySpan<byte> bytes, bool signed) => bytes.Length switch
-    {
-        sizeof(byte) => signed ? (sbyte)bytes[0] : bytes[0],
-        sizeof(short) => signed ? MemoryMarshal.Read<short>(bytes) : MemoryMarshal.Read<ushort>(bytes),
-        sizeof(int) => signed ? MemoryMarshal.Read<int>(bytes) : MemoryMarshal.Read<uint>(bytes),
-        _ => MemoryMarshal.Read<long>(bytes),
-    };
 
     private ComponentField Field(int field)
     {

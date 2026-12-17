@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core.Jobs;
 using Economicon.Sim;
@@ -8,7 +8,8 @@ namespace Economicon.Cli.Tests;
 
 /// <summary>
 /// What a save costs the thread it is written on as the world grows: the managed bytes a save allocates there
-/// must not grow with the world, which is what one compressor a save buys (questions.md, A3;
+/// are a compressor for each of its chunks and nothing besides, since every chunk is compressed on its own so
+/// that a query can read one store's page (questions.md, Q26's answer, which reverses A3's flat bound;
 /// work/m2-snapshots/goal.md, <c>autosave-load</c>, "Background cost").
 /// </summary>
 // Apart from the fixtures that run in parallel: both runs read their own threads' byte counts.
@@ -39,18 +40,33 @@ public class AutosaveLoadAllocationTests
     /// <summary>Long enough that only a save that is never written runs it out.</summary>
     private static readonly TimeSpan LongEnoughForASave = TimeSpan.FromSeconds(30);
 
+    private const int SaveChunkBytes = 64 * 1024;
+
     private static readonly AutosaveSaving Saving = new(
         EveryTicks: SaveEveryTicks,
         PooledCopies: PooledCopies,
-        ChunkSizeBytes: 64 * 1024,
-        MaxChunkBytes: 64 * 1024,
+        ChunkSizeBytes: SaveChunkBytes,
+        MaxChunkBytes: SaveChunkBytes,
         MaxUncompressedBytes: 1 << 24);
 
-    // The bug this catches is a compressor made for every chunk of a save instead of one for the save: the
-    // allocation per save would then rise with the chunks, and so with the world (questions.md, A3).
+    /// <summary>
+    /// What one chunk's compressor costs the writing thread: the handle Brotli keeps its state behind, which
+    /// came to exactly this for both world sizes on the owner's PC (progress.md, T9).
+    /// </summary>
+    private const long BytesAChunksCompressorAllocates = 32;
+
+    /// <summary>
+    /// Room for whatever a save allocates once whatever the world, which measured as none. Small enough that
+    /// a second object for every chunk still passes the bound at the larger world.
+    /// </summary>
+    private const long BytesASaveAllocatesBesides = 256;
+
+    // The bug this catches is a save that allocates with the world rather than with its chunks: a buffer or a
+    // copy of a chunk's bytes, or a second object for every chunk, each of which passes the bound at the
+    // larger world even though the smaller world's save stays under it.
     [Test]
     [Category("Slow")]
-    public void Saves_OfAWorldSixteenTimesTheSize_AllocateNoMoreOnTheWritingThreadPerSave()
+    public void Saves_OfAWorldSixteenTimesTheSize_AllocateOnTheWritingThreadOnlyForTheirChunks()
     {
         var small = SavesOfAGridOf(SmallGrid);
         var large = SavesOfAGridOf(LargeGrid);
@@ -64,12 +80,26 @@ public class AutosaveLoadAllocationTests
                 Is.GreaterThan(4 * small.UncompressedBytes),
                 "the larger world's snapshot is more than four times the smaller's");
             Assert.That(
+                small.MostAllocatedPerSave,
+                Is.LessThanOrEqualTo(BoundFor(small.UncompressedBytes)),
+                Told(small.UncompressedBytes, small.MostAllocatedPerSave));
+            Assert.That(
                 large.MostAllocatedPerSave,
-                Is.LessThanOrEqualTo(small.MostAllocatedPerSave),
-                FormattableString.Invariant(
-                    $"a save of {large.UncompressedBytes} bytes allocated {large.MostAllocatedPerSave} bytes where one of {small.UncompressedBytes} allocated {small.MostAllocatedPerSave}"));
+                Is.LessThanOrEqualTo(BoundFor(large.UncompressedBytes)),
+                Told(large.UncompressedBytes, large.MostAllocatedPerSave));
         });
     }
+
+    // A compressor for every chunk the save's bytes fill, and room for nothing else that grows with them.
+    private static long BoundFor(long uncompressedBytes) =>
+        BytesASaveAllocatesBesides + (BytesAChunksCompressorAllocates * ChunksOf(uncompressedBytes));
+
+    private static long ChunksOf(long uncompressedBytes) =>
+        (uncompressedBytes + SaveChunkBytes - 1) / SaveChunkBytes;
+
+    private static string Told(long uncompressedBytes, long mostAllocatedPerSave) =>
+        FormattableString.Invariant(
+            $"a save of {uncompressedBytes} bytes in {ChunksOf(uncompressedBytes)} chunks allocated {mostAllocatedPerSave} bytes, against the {BoundFor(uncompressedBytes)} a compressor a chunk comes to");
 
     // One run at a grid of that width and height, and what its measured saves cost the writing thread.
     private static (long UncompressedBytes, long MostAllocatedPerSave, int Saves) SavesOfAGridOf(int side)

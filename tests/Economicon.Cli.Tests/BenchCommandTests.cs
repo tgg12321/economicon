@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using Economicon.Core;
 using NUnit.Framework;
 
@@ -21,8 +22,8 @@ public class BenchCommandTests
     private const int EngineError = 3;
 
     private const string UsageLine =
-        "Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>]. "
-        + "Got: econ bench ";
+        "Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>] "
+        + "[--pictures <folder>] [--only <scenario>] (repeatable). Got: econ bench ";
 
     /// <summary>
     /// The line under the usage line that says what <c>--against</c> does, which is the only option of the
@@ -56,6 +57,58 @@ public class BenchCommandTests
     private const string CannotReadTheCpuModel =
         "Cannot read the CPU model on linux arm64: an x86 processor answers CPUID and macOS answers sysctl, "
         + "and this machine is neither.";
+
+    [TestCase(false, false, 0)]
+    [TestCase(true, false, 0)]
+    [TestCase(false, true, ScenarioFailed)]
+    [TestCase(true, true, ScenarioFailed)]
+    public void Bench_ASuiteWithAScenarioFault_ExitsWithTheWorstOutcome(
+        bool json, bool hasFault, int expectedExitCode)
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        var baselines = BaselineFile.ReadFrom(path);
+        baselines.Record(TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
+        baselines.Record(TestBench.Machine, "test:two", new ScenarioBaseline(50_000, 50_000, 50_000));
+        string[] faults = hasFault ? ["the scenario's claim did not hold"] : [];
+        string[] options = json ? ["--json"] : [];
+
+        var (exitCode, output, error) = TestBench.Run(
+            ["bench", "test", "--baselines", path, .. options],
+            clock =>
+            [
+                new BenchmarkScenario(
+                    "test:one", TestBench.WarmUpTicks, TestBench.MeasuredTicks, TestBench.Budget,
+                    _ => _ => clock.Advance(49)) { Faults = () => faults },
+                TestBench.FiftyMicrosecondTicks(clock, "test:two"),
+            ]);
+
+        Assert.That(exitCode, Is.EqualTo(expectedExitCode));
+        Assert.That(error, Is.Empty);
+        Assert.That(output, Does.Contain("test:one").And.Contain("test:two"));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void Bench_AScenarioThrowsAfterAFailedScenario_ExitsThree(bool json)
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        string[] options = json ? ["--json"] : [];
+
+        var (exitCode, _, error) = TestBench.Run(
+            ["bench", "test", "--baselines", path, .. options],
+            clock =>
+            [
+                TestBench.ScenarioOf(clock, "test:slow", static _ => 3_000),
+                new BenchmarkScenario(
+                    "test:throws", TestBench.WarmUpTicks, TestBench.MeasuredTicks, TestBench.Budget,
+                    static _ => throw new InvalidOperationException("cannot run the scenario")),
+            ]);
+
+        Assert.That(exitCode, Is.EqualTo(EngineError));
+        Assert.That(error, Does.Contain("test:throws").And.Contain("cannot run the scenario"));
+    }
 
     [Test]
     public void Bench_ASuiteOfTwoScenariosWithinTheirBudgetsAndBaselines_PrintsEachOnesNumbers_AndExitsZero()
@@ -257,6 +310,10 @@ public class BenchCommandTests
     [TestCase("test", "extra")]
     [TestCase("test", "--against")]
     [TestCase("test", "--against", "--json")]
+    [TestCase("test", "--only")]
+    [TestCase("test", "--only", "--json")]
+    [TestCase("test", "--pictures")]
+    [TestCase("test", "--pictures", "--json")]
     public void Bench_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndMeasuresNothing(params string[] options)
     {
         var clock = new FakeClock(default);
@@ -273,12 +330,13 @@ public class BenchCommandTests
         Assert.That(output.ToString(), Is.Empty);
     }
 
-    // --against judges this build against another build of the code and reads no stored baseline at all
-    // (work/bench-ab/questions.md, A2), so an option that says something only about a stored baseline is a
-    // mistake here rather than something quietly ignored.
+    // --against judges this build against another build of the code in builds of its own and reads no stored
+    // baseline at all (work/bench-ab/questions.md, A2), so an option about a stored baseline, or about what
+    // a pass in this process leaves behind, is a mistake here rather than something quietly ignored.
     [TestCase("--record", "--record")]
     [TestCase("--baselines", "x.jsonl")]
-    public void Bench_AgainstACommitTogetherWithAnOptionAboutAStoredBaseline_ExitsTwo_AndMeasuresNothing(
+    [TestCase("--pictures", "shots")]
+    public void Bench_AgainstACommitTogetherWithAnOptionThatSaysNothingInThatMode_ExitsTwo_AndMeasuresNothing(
         string option, string andItsValue)
     {
         var clock = new FakeClock(default);
@@ -300,6 +358,101 @@ public class BenchCommandTests
                 .And.Contain($"'{option}' says nothing in this mode")
                 .And.Contain("Nothing was measured."));
         Assert.That(output.ToString(), Is.Empty);
+    }
+
+    // The pictures of a pass are written under where --pictures says, once, after the pass and before the
+    // scenario's own report is read, so the paths the writing left behind are in that report (goal.md,
+    // *Visibility*). Each scenario gets a folder of its own, named as its ID is: two scenes of one suite
+    // name their pages alike, and in one folder the second pass would write over the first, leaving the
+    // first scenario's report naming pictures of the second's. The scenarios here write no picture and only
+    // say what they were handed and when; what a rendering scenario writes there is proved over a real atlas
+    // (Economicon.Cli.Rendering.Tests).
+    [Test]
+    public void Bench_AskedForPictures_HandsEachScenarioAFolderOfItsOwn_BeforeItsReportIsRead()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        var baselines = BaselineFile.ReadFrom(path);
+        baselines.Record(TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
+        baselines.Record(TestBench.Machine, "test:two", new ScenarioBaseline(50_000, 50_000, 50_000));
+        var askedFor = new List<string>();
+
+        var (exitCode, output, error) = TestBench.Run(
+            ["bench", "test", "--json", "--baselines", path, "--pictures", folder.Path],
+            clock =>
+            [
+                TestBench.FiftyMicrosecondTicks(
+                    clock,
+                    "test:one",
+                    lastTickJson: () => FormattableString.Invariant($$"""{"picturesWritten":{{askedFor.Count}}}"""),
+                    writePictures: askedFor.Add),
+                TestBench.FiftyMicrosecondTicks(clock, "test:two", writePictures: askedFor.Add),
+            ]);
+
+        Assert.That(error, Is.Empty);
+        using var report = JsonDocument.Parse(output);
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.Zero);
+            Assert.That(
+                askedFor,
+                Is.EqualTo(new[]
+                {
+                    Path.Combine(folder.Path, "test", "one"),
+                    Path.Combine(folder.Path, "test", "two"),
+                }));
+            Assert.That(askedFor, Is.All.Matches<string>(Directory.Exists), "the folders are there to write in");
+            Assert.That(
+                report.RootElement.GetProperty("scenarios")[0]
+                    .GetProperty("lastTick").GetProperty("picturesWritten").GetInt32(),
+                Is.EqualTo(1));
+        });
+    }
+
+    // Main creates the requested folder before measurement; atlas exporters receive their own folder in it.
+    [Test]
+    public void Bench_AskedForPicturesInAFolderThatIsNotThere_CreatesItBeforeWritingTheAtlas()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        BaselineFile.ReadFrom(path)
+            .Record(TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
+        var missing = Path.Combine(folder.Path, "pictures");
+        var askedFor = new List<string>();
+
+        var (exitCode, _, error) = TestBench.Run(
+            ["bench", "test", "--baselines", path, "--pictures", missing],
+            clock => [TestBench.FiftyMicrosecondTicks(clock, "test:one", writePictures: askedFor.Add)]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.Zero, error);
+            Assert.That(askedFor, Is.EqualTo(new[] { Path.Combine(missing, "test", "one") }));
+            Assert.That(askedFor, Is.All.Matches<string>(Directory.Exists));
+        });
+    }
+
+    // Against another build, each build measures the suite in a process of its own (BenchComparison), so two
+    // passes would write their pictures over each other in the one folder with nothing to tell them apart.
+    [Test]
+    public void Bench_AgainstACommitTogetherWithPictures_ExitsTwo_AndMeasuresNothing()
+    {
+        using var folder = BaselinesFolder.Create();
+
+        var (exitCode, output, error) = TestBench.Run(
+            ["bench", "test", "--against", "HEAD~1", "--pictures", folder.Path],
+            clock => [TestBench.FiftyMicrosecondTicks(clock, "test:one")]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(
+                error,
+                Does.Contain("econ bench --against HEAD~1")
+                    .And.Contain("'--pictures'")
+                    .And.Contain("Nothing was measured."));
+            Assert.That(output, Is.Empty);
+        });
     }
 
     // The one line --against adds to the verb itself: with it, nothing is measured in this process at all,

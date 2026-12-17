@@ -27,7 +27,7 @@ public sealed class ReplayWriter : IDisposable
             ReplayFormat.ChunkHeaderBytes + ReplayFormat.CheckpointBytes);
 
     private readonly Stream _output;
-    private readonly Chunks _chunks;
+    private readonly FileChunks _chunks;
     private readonly CommandLogWriter _commands;
 
     /// <summary>
@@ -63,7 +63,7 @@ public sealed class ReplayWriter : IDisposable
         _output = output;
         WriteTheHead(inputs, modules);
         WriteTheStart(start);
-        _chunks = new Chunks(output, ReplayFormat.CommandLogChunk, commandLogCopy);
+        _chunks = new FileChunks(output, ReplayFormat.CommandLogChunk, commandLogCopy);
         _commands = new CommandLogWriter(
             _chunks,
             commandTypes,
@@ -132,6 +132,7 @@ public sealed class ReplayWriter : IDisposable
         head.WriteInt32(inputs.CommandPayloadByteCapacity);
         head.WriteInt32(inputs.CommandPayloadByteLimit);
         head.WriteInt32(inputs.EventCapacity);
+        head.WriteInt32(inputs.DefCount);
         _output.Write(head.Written);
     }
 
@@ -144,62 +145,7 @@ public sealed class ReplayWriter : IDisposable
             return;
         }
 
-        using var chunks = new Chunks(_output, ReplayFormat.SnapshotChunk, copy: null);
+        using var chunks = new FileChunks(_output, ReplayFormat.SnapshotChunk, copy: null);
         start.WriteTo(chunks, ReplayFormat.SnapshotChunkSizeBytes);
-    }
-
-    /// <summary>
-    /// A stream that frames what is written to it as chunks of one kind: every write becomes one chunk of the
-    /// replay, and the same bytes unframed in the copy where the host asked for one, so the writer's own
-    /// buffer is the only one in the way and its bytes reach both files unchanged.
-    /// </summary>
-    private sealed class Chunks(Stream output, byte kind, Stream? copy) : Stream
-    {
-        private readonly ByteWriter _header =
-            new(ReplayFormat.ChunkHeaderBytes, ReplayFormat.ChunkHeaderBytes);
-
-        public override bool CanRead => false;
-
-        public override bool CanSeek => false;
-
-        public override bool CanWrite => true;
-
-        public override long Length => throw new NotSupportedException();
-
-        public override long Position
-        {
-            get => throw new NotSupportedException();
-            set => throw new NotSupportedException();
-        }
-
-        public override void Write(ReadOnlySpan<byte> buffer)
-        {
-            if (buffer.IsEmpty)
-            {
-                return;
-            }
-
-            _header.Clear();
-            _header.WriteByte(kind);
-            _header.WriteUInt32((uint)buffer.Length);
-            output.Write(_header.Written);
-            output.Write(buffer);
-            copy?.Write(buffer);
-        }
-
-        public override void Write(byte[] buffer, int offset, int count) =>
-            Write(buffer.AsSpan(offset, count));
-
-        public override void Flush()
-        {
-            output.Flush();
-            copy?.Flush();
-        }
-
-        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-
-        public override void SetLength(long value) => throw new NotSupportedException();
     }
 }

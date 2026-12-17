@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using Economicon.Sim;
@@ -57,9 +57,10 @@ public class RunReportTests
     private static readonly string[] TheReportTheLogAndTheCommands =
         ["commands.ecmd", "log.jsonl", "replay.erpl", "report.json"];
 
-    // The files a run that was asked for a trace leaves, in ordinal order of their names.
-    private static readonly string[] TheReportTheLogTheCommandsAndTheTrace =
-        ["commands.ecmd", "log.jsonl", "replay.erpl", "report.json", "trace.json"];
+    // The files a run that failed and was asked for a trace leaves, in ordinal order of their names: a run
+    // that failed bundles its first failure as well (work/m2-invariants-bundles, T8).
+    private static readonly string[] TheFilesOfARunThatBrokeWithATrace =
+        ["commands.ecmd", "failure.ebun", "log.jsonl", "replay.erpl", "report.json", "trace.json"];
 
     // The engine's diagnostics load: ten systems, each a hundredth of the load (DiagModule).
     private static readonly string[] DiagLoadModule = ["diag:load 1.0.0"];
@@ -351,7 +352,7 @@ public class RunReportTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(FilesOfTheRun(), Is.EqualTo(TheReportTheLogTheCommandsAndTheTrace));
+            Assert.That(FilesOfTheRun(), Is.EqualTo(TheFilesOfARunThatBrokeWithATrace));
             Assert.That(() => TheRunsFile("report.json"), Throws.Nothing);
             Assert.That(() => TheRunsFile("trace.json"), Throws.Nothing);
             Assert.That(() => TheLogLines(), Throws.Nothing);
@@ -405,6 +406,41 @@ public class RunReportTests
             Assert.That(error, Does.Contain("diag:load"));
             Assert.That(FilesOfTheRun(), Does.Not.Contain("report.json"));
         });
+    }
+
+    /// <summary>
+    /// The stores of decimal numbers a run's world holds are read off its report, by <c>pack:name</c>, in
+    /// the order the world holds them: a reader of the report knows the run's results hold on the machine
+    /// and build that ran it alone (design section 5), without opening the world. A table store of a
+    /// decimal column and a component of a decimal field are both in the list.
+    /// </summary>
+    [Test]
+    public void Report_OfARunOfAWorldOfDecimalStores_NamesEveryStoreThatHoldsThem_InTheWorldsOrder()
+    {
+        var path = _scenarios.Write(ScenarioOfTicks(2, checkpointInterval: 1, modules: $$"""
+            { "id": "{{WarmthModule.Named}}", "version": "1.0.0" }
+            """));
+
+        var exitCode = RunTheVerb(
+            path, new FakeClock(Now), new ModuleCatalog(() => new WarmthModule()), out _, out _);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(Ok));
+            Assert.That(
+                TheStoresOfDecimalNumbers(),
+                Is.EqualTo(new[] { WarmthModule.DriftRate, WarmthModule.Warmth }));
+        });
+    }
+
+    // A world whose state is whole numbers holds none of them, and says so with an empty list rather than
+    // leaving the field out: a reader never has to tell a world of whole numbers from an older report.
+    [Test]
+    public void Report_OfARunOfAWorldOfWholeNumbersOnly_NamesNoStoreOfDecimalNumbers()
+    {
+        RunScenario(DiagLoad, out _, out _);
+
+        Assert.That(TheStoresOfDecimalNumbers(), Is.Empty);
     }
 
 
@@ -482,6 +518,12 @@ public class RunReportTests
         [.. Directory.GetFiles(_runs.Runs()[0]).Select(Path.GetFileName).Order(StringComparer.Ordinal)!];
 
     private JsonElement TheReport() => ReportIn(_runs.Runs()[0]);
+
+    private string[] TheStoresOfDecimalNumbers() =>
+    [
+        .. TheReport().GetProperty("storesOfDecimalNumbers").EnumerateArray()
+            .Select(store => store.GetString()!),
+    ];
 
     private JsonElement TheRunsFile(string name) =>
         JsonDocument.Parse(File.ReadAllBytes(Path.Combine(_runs.Runs()[0], name))).RootElement;

@@ -83,7 +83,7 @@ internal static partial class ContentCommand
         }
 
         output.WriteLine(
-            Counted(schemas.Total, "def type", schemas.Skipped, schemas.Shown.Length) + $" in {schemas.Folder}");
+            Counted.Line(schemas.Total, "def type", schemas.Skipped, schemas.Shown.Length) + $" in {schemas.Folder}");
         foreach (var schema in schemas.Shown)
         {
             output.WriteLine($"  {schema.Type} {schema.File}");

@@ -16,7 +16,11 @@ The owner hands over goals and expects agents to work for long stretches without
   whether the work functions (a goal item not met, a bug, important untested behavior, a broken speed budget,
   different results on different machines, something a mod cannot reach or an agent cannot see, a guardrail
   crossed). Wording, comments, naming and notes never
-  block and never cost another review round.
+  block and never cost another review round. The first round is the thorough one; a second round only
+  confirms the first round's fixes, each with a test that fails when the fix is reverted, and sweeps nothing new.
+- **Spend context on the task, not the repo.** A session reads its own task from plan.json, the latest
+  progress entries and the goal.md sections the task names, and reads code by search and line range rather
+  than whole files. Two small tasks in the same area may share a session; never more.
 - **Your own branch, your own worktree, always.** Agents never work in the main checkout or on `main`, and never
   share a checkout. A goal gets branch `goal/<name>` in its own worktree (`pwsh scripts/worktree.ps1 new <name>`);
   so does any other change the owner asks for in a session.
@@ -85,8 +89,10 @@ owner answers, or the repo cannot be made green.
 
 ## Decide with evidence
 
-Whenever you choose how to build a mechanism (a tick loop, metrics gathering, a serialization format, a data
-layout), research it before you choose. A first instinct from memory is not a decision.
+Whenever you choose how to build a mechanism with a real trade-off (a tick loop, metrics gathering, a
+serialization format, a data layout), research it before you choose. A first instinct from memory is not a
+decision. A routine choice, where one option clearly fits and the repo already does it that way or it is cheap
+to change later, needs no research and gets one line in the progress entry: what you chose over what, and why.
 
 - Look at how it is actually done: official documentation, the source of established libraries and engines,
   write-ups and postmortems, published measurements. Run a small experiment yourself when one would settle it.
@@ -132,9 +138,6 @@ Park a question in `questions.md` and leave the task blocked only when a change 
 
 - make a **game-design or creative decision**: what the game is, its mechanics, content, balance, names, text,
   look or feel. Never decide or suggest these. Implement what the goal says and ask where it is unclear;
-- make a **design decision with a significant trade-off** in performance, portability, moddability,
-  multiplayer and determinism, or how the engine works for players, game makers or modders, **and** would be
-  costly to change later. Bring the options with their consequences and your recommendation;
 - **weaken a check to get green**: delete, skip or loosen a test, suppress an analyzer or lower a rule,
   or switch a setting off because the work does not pass it; or **loosen a performance budget or re-record a
   baseline**, whatever the reason;
@@ -142,9 +145,14 @@ Park a question in `questions.md` and leave the task blocked only when a change 
   `scripts/`, licensing (`LICENSE`, `CLA.md`), a goal's `goal.md`, or the guard's own two lists
   (`quality/protected-paths.txt`, `quality/approved-exceptions.txt`). The guard hook asks the owner before
   any write to them and `check.ps1` is red on a goal branch that changes them;
-- add a package goal.md does not name: a new dependency is a trade-off, and its licence must be
-  AGPL-compatible;
 - change something goal.md lists under *Owner decides*, or depart from the design doc.
+
+**Big trade-offs: decide, log, keep going (owner, 2026-12-15).** The owner does not want work waiting on him
+unless it is a showstopper. A design decision with a significant trade-off that would be costly to change
+later, or a new package goal.md does not name (its licence must be AGPL-compatible), is not parked: research
+it, take your recommended option, and record it in `questions.md` as an assumption whose heading starts
+`A<n> (<task>, <date>): Owner review:` so it stands out when he reads the list. Prefer the option that is
+cheaper to reverse when the evidence is close.
 
 ## Settings and test changes are yours, with a reason
 

@@ -16,4 +16,14 @@ public enum FieldElementType
     /// the minimum and the maximum of the description are raw counts too.
     /// </summary>
     Fixed64,
+
+    /// <summary>
+    /// Decimal numbers of 64 bits, mixed over the range of the grid's finite cells, with the cells that are
+    /// no number and the cells that are endless in <see cref="FieldRamp.OffScale"/> and counted apart. Named
+    /// for the IEEE 754 form and not for the C# type, which a simulation assembly may not name at all.
+    /// </summary>
+    Binary64,
+
+    /// <summary>The same, of 32 bits.</summary>
+    Binary32,
 }

@@ -10,7 +10,20 @@
   <ItemGroup>
     <!-- The culture helper the Core tests use, linked rather than copied: one definition of what it costs to
          set a culture under invariant globalization. -->
-    <Compile Include="../Economicon.Core.Tests/WhileTheCultureIs.cs" Link="WhileTheCultureIs.cs" />
+    <!-- What a round trip of the canonical form is judged by, linked rather than copied: the content tests
+         and this verb's tests compare two loads by the same rule, and the message a break prints is one text. -->
+    <Compile Include="../Economicon.Content.Tests/RoundTrip.cs" Link="RoundTrip.cs" />
+    <!-- The PNG reader the Core tests check the encoder with, linked rather than copied: one reader says what
+         a written picture holds, whoever wrote it (InspectImageTests). -->
+    <Compile Include="../Economicon.Core.Tests/PngFile.cs" Link="PngFile.cs" />
+    <!-- The golden checker, linked for the same reason: the committed pictures stay in one folder beside it,
+         whichever assembly drew one (DecimalFieldImageGoldenTests). -->
+    <Compile Include="../Economicon.Core.Tests/PngGolden.cs" Link="PngGolden.cs" />
+    <!-- The decimal module the save tests drift, linked rather than copied: one fixture holds the values a
+         decimal store must keep as they lie, whichever tool reads them (DecimalQueryTests). -->
+    <Compile Include="../Economicon.Sim.Tests/SpecialDecimals.cs" Link="SpecialDecimals.cs" />
+    <Compile Include="../Economicon.Persistence.Tests/DriftModule.cs" Link="DriftModule.cs" />
+    <Compile Include="../Economicon.Persistence.Tests/DriftingSystem.cs" Link="DriftingSystem.cs" />
     <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
     <ProjectReference Include="../../testmods/TestMod/TestMod.csproj" />

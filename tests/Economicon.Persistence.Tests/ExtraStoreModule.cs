@@ -15,7 +15,10 @@ internal sealed class ExtraStoreModule : IModule
     /// <summary>The ID of the module's one store, which sorts after every store of the trade module.</summary>
     internal static readonly NamespacedId StockId = new("b:stock");
 
-    public NamespacedId Id { get; } = new("b:extra");
+    /// <summary>The module's own ID, which a recording names when a run was recorded beside it.</summary>
+    internal static readonly NamespacedId ExtraId = new("b:extra");
+
+    public NamespacedId Id => ExtraId;
 
     public ModuleVersion Version => new(1, 0, 0);
 

@@ -168,7 +168,9 @@ public sealed record BenchComparison(
         }
     }
 
-    private BenchPass PassOf(string econ) => new(econ, Suite, PassTimeout);
+    internal IReadOnlyList<string> Only { get; init; } = [];
+
+    private BenchPass PassOf(string econ) => new(econ, Suite, PassTimeout) { Only = Only };
 
     private static void WriteTo(ComparisonReport report, TextWriter output, bool json)
     {

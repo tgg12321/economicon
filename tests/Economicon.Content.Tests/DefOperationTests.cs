@@ -2,9 +2,8 @@
 
 using System.Globalization;
 using Economicon.Core;
-using Economicon.Core.Tests;
+using Economicon.Testing;
 using NUnit.Framework;
-using SampleBasePack;
 using SampleThing = SampleBasePack.ThingDef;
 
 namespace Economicon.Content.Tests;
@@ -692,7 +691,7 @@ public class DefOperationTests
     private static DefTypeRegistry BothSampleTypes()
     {
         var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
+        SamplePackTypes.Register(registry);
         return registry;
     }
 

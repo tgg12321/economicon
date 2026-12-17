@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using NUnit.Framework;
-using SampleBasePack;
 using SampleThing = SampleBasePack.ThingDef;
 
 namespace Economicon.Content.Tests;
@@ -171,7 +170,7 @@ public class DefResolvingScaleTests
     private static DefTypeRegistry BothSampleTypes()
     {
         var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
+        SamplePackTypes.Register(registry);
         return registry;
     }
 
