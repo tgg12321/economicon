@@ -91,8 +91,8 @@ Economicon.Persistence.LoadedSave.Metadata.get -> Economicon.Persistence.SaveMet
 Economicon.Persistence.LoadedSave.Session.get -> Economicon.Persistence.SaveSession?
 Economicon.Persistence.Replay
 Economicon.Persistence.Replay.Checkpoints.get -> System.Collections.Generic.IReadOnlyList<Economicon.Persistence.ReplayCheckpoint>!
-Economicon.Persistence.Replay.Content.get -> Economicon.Sim.ContentFingerprint!
 Economicon.Persistence.Replay.CommandLog.get -> System.ReadOnlyMemory<byte>
+Economicon.Persistence.Replay.Content.get -> Economicon.Sim.ContentFingerprint!
 Economicon.Persistence.Replay.Modules.get -> System.Collections.Generic.IReadOnlyList<Economicon.Persistence.ReplayModule>!
 Economicon.Persistence.Replay.SimulationVersion.get -> int
 Economicon.Persistence.Replay.Snapshot.get -> Economicon.Persistence.SavedWorld?
@@ -144,10 +144,14 @@ Economicon.Persistence.ReplayReadLimits.MaxWorldInput.get -> int
 Economicon.Persistence.ReplayReadLimits.MaxWorldInput.init -> void
 Economicon.Persistence.ReplayReadLimits.ReplayReadLimits() -> void
 Economicon.Persistence.ReplayRecordedElsewhereException
+Economicon.Persistence.ReplayRecordedElsewhereException.ContentHere.get -> string?
+Economicon.Persistence.ReplayRecordedElsewhereException.ContentHere.init -> void
 Economicon.Persistence.ReplayRecordedElsewhereException.Here.get -> string!
 Economicon.Persistence.ReplayRecordedElsewhereException.Here.init -> void
 Economicon.Persistence.ReplayRecordedElsewhereException.Recorded.get -> string!
 Economicon.Persistence.ReplayRecordedElsewhereException.Recorded.init -> void
+Economicon.Persistence.ReplayRecordedElsewhereException.RecordedContent.get -> string?
+Economicon.Persistence.ReplayRecordedElsewhereException.RecordedContent.init -> void
 Economicon.Persistence.ReplayRecordedElsewhereException.ReplayRecordedElsewhereException(string! message, System.Exception? innerException = null) -> void
 Economicon.Persistence.ReplayRecordedElsewhereException.What.get -> string!
 Economicon.Persistence.ReplayRecordedElsewhereException.What.init -> void
@@ -155,6 +159,10 @@ Economicon.Persistence.ReplayWorldHost
 Economicon.Persistence.ReplayWorldHost.<Clone>$() -> Economicon.Persistence.ReplayWorldHost!
 Economicon.Persistence.ReplayWorldHost.CheckInterval.get -> int?
 Economicon.Persistence.ReplayWorldHost.CheckInterval.init -> void
+Economicon.Persistence.ReplayWorldHost.Content.get -> Economicon.Sim.ContentFingerprint?
+Economicon.Persistence.ReplayWorldHost.Content.init -> void
+Economicon.Persistence.ReplayWorldHost.Defs.get -> Economicon.Content.DefDatabase?
+Economicon.Persistence.ReplayWorldHost.Defs.init -> void
 Economicon.Persistence.ReplayWorldHost.Equals(Economicon.Persistence.ReplayWorldHost? other) -> bool
 Economicon.Persistence.ReplayWorldHost.Jobs.get -> Economicon.Core.Jobs.JobScheduler!
 Economicon.Persistence.ReplayWorldHost.Jobs.init -> void
@@ -179,6 +187,8 @@ Economicon.Persistence.ReplayWorldInputs.CommandPayloadByteCapacity.get -> int
 Economicon.Persistence.ReplayWorldInputs.CommandPayloadByteCapacity.init -> void
 Economicon.Persistence.ReplayWorldInputs.CommandPayloadByteLimit.get -> int
 Economicon.Persistence.ReplayWorldInputs.CommandPayloadByteLimit.init -> void
+Economicon.Persistence.ReplayWorldInputs.DefCount.get -> int
+Economicon.Persistence.ReplayWorldInputs.DefCount.init -> void
 Economicon.Persistence.ReplayWorldInputs.Equals(Economicon.Persistence.ReplayWorldInputs? other) -> bool
 Economicon.Persistence.ReplayWorldInputs.EventCapacity.get -> int
 Economicon.Persistence.ReplayWorldInputs.EventCapacity.init -> void
@@ -210,6 +220,18 @@ Economicon.Persistence.ReplayedRun.Rejected.get -> int
 Economicon.Persistence.ReplayedRun.Rejections.get -> System.ReadOnlySpan<Economicon.Sim.RejectedCommand>
 Economicon.Persistence.ReplayedRun.Ticks.get -> long
 Economicon.Persistence.ReplayedRun.World.get -> Economicon.Sim.World!
+Economicon.Persistence.RunDivergence
+Economicon.Persistence.RunDivergence.CheckpointsCompared.get -> int
+Economicon.Persistence.RunDivergence.Differences.get -> Economicon.Sim.StateDifferences!
+Economicon.Persistence.RunDivergence.FirstTicks.get -> long
+Economicon.Persistence.RunDivergence.IntervalFrom.get -> long?
+Economicon.Persistence.RunDivergence.IntervalTo.get -> long?
+Economicon.Persistence.RunDivergence.ReSimulations.get -> int
+Economicon.Persistence.RunDivergence.SecondTicks.get -> long
+Economicon.Persistence.RunDivergence.Stores.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Persistence.RunDivergence.Tick.get -> long?
+Economicon.Persistence.RunsCannotBeComparedException
+Economicon.Persistence.RunsCannotBeComparedException.RunsCannotBeComparedException(string! message) -> void
 Economicon.Persistence.SaveContents
 Economicon.Persistence.SaveContents.<Clone>$() -> Economicon.Persistence.SaveContents!
 Economicon.Persistence.SaveContents.Equals(Economicon.Persistence.SaveContents? other) -> bool
@@ -222,6 +244,11 @@ Economicon.Persistence.SaveContents.Snapshot.get -> Economicon.Persistence.World
 Economicon.Persistence.SaveContents.Snapshot.init -> void
 Economicon.Persistence.SaveContents.Stores.get -> System.Collections.Generic.IReadOnlyList<Economicon.Persistence.SavedStoreVersion>!
 Economicon.Persistence.SaveContents.Stores.init -> void
+Economicon.Persistence.SaveLoad
+Economicon.Persistence.SaveLoad.Progress.get -> Economicon.Persistence.SaveProgress
+Economicon.Persistence.SaveLoad.ReadTheSave() -> void
+Economicon.Persistence.SaveLoad.RestoreTheWorld() -> Economicon.Persistence.LoadedSave!
+Economicon.Persistence.SaveLoad.SaveLoad(System.IO.Stream! from, Economicon.Sim.World! into, Economicon.Persistence.SaveReadLimits! limits) -> void
 Economicon.Persistence.SaveMetadata
 Economicon.Persistence.SaveMetadata.ContentFingerprint.get -> System.ReadOnlyMemory<byte>
 Economicon.Persistence.SaveMetadata.FormatVersion.get -> int
@@ -230,11 +257,6 @@ Economicon.Persistence.SaveMetadata.PackCount.get -> int
 Economicon.Persistence.SaveMetadata.SimulationVersion.get -> uint
 Economicon.Persistence.SaveMetadata.Stores.get -> System.Collections.Generic.IReadOnlyList<Economicon.Persistence.SavedStoreVersion>!
 Economicon.Persistence.SaveMetadata.Tick.get -> long
-Economicon.Persistence.SaveLoad
-Economicon.Persistence.SaveLoad.Progress.get -> Economicon.Persistence.SaveProgress
-Economicon.Persistence.SaveLoad.ReadTheSave() -> void
-Economicon.Persistence.SaveLoad.RestoreTheWorld() -> Economicon.Persistence.LoadedSave!
-Economicon.Persistence.SaveLoad.SaveLoad(System.IO.Stream! from, Economicon.Sim.World! into, Economicon.Persistence.SaveReadLimits! limits) -> void
 Economicon.Persistence.SaveProgress
 Economicon.Persistence.SaveProgress.Deconstruct(out long DoneBytes, out long TotalBytes, out int DoneChunks, out int TotalChunks) -> void
 Economicon.Persistence.SaveProgress.DoneBytes.get -> long
@@ -306,6 +328,7 @@ Economicon.Persistence.SavedWorld.Seed.get -> Economicon.Core.WorldSeed
 Economicon.Persistence.SavedWorld.StoreCount.get -> int
 Economicon.Persistence.SavedWorld.Summary() -> Economicon.Persistence.SnapshotSummary!
 Economicon.Persistence.SavedWorld.Tick.get -> long
+Economicon.Persistence.SavedWorldStateDiff
 Economicon.Persistence.SavedWorldStateJson
 Economicon.Persistence.SnapshotStore
 Economicon.Persistence.SnapshotStore.Bytes.get -> System.ReadOnlySpan<byte>
@@ -412,6 +435,7 @@ static Economicon.Persistence.ReplayWorldInputs.Of(Economicon.Sim.WorldBuilder! 
 static Economicon.Persistence.ReplayWorldInputs.operator !=(Economicon.Persistence.ReplayWorldInputs? left, Economicon.Persistence.ReplayWorldInputs? right) -> bool
 static Economicon.Persistence.ReplayWorldInputs.operator ==(Economicon.Persistence.ReplayWorldInputs? left, Economicon.Persistence.ReplayWorldInputs? right) -> bool
 static Economicon.Persistence.ReplayedRun.Of(Economicon.Persistence.Replay! replay, System.Func<Economicon.Core.NamespacedId, Economicon.Sim.IModule?>! modules, Economicon.Persistence.ReplayWorldHost! host, System.Collections.Generic.IReadOnlyList<Economicon.Persistence.ReplayModule>? playing = null) -> Economicon.Persistence.ReplayedRun!
+static Economicon.Persistence.RunDivergence.Between(Economicon.Persistence.Replay! first, Economicon.Persistence.Replay! second, System.Func<Economicon.Core.NamespacedId, Economicon.Sim.IModule?>! modules, Economicon.Persistence.ReplayWorldHost! firstHost, Economicon.Persistence.ReplayWorldHost! secondHost, Economicon.Core.StatePage page, System.Action<long, Economicon.Sim.World!, Economicon.Sim.World!>? atTheSplit = null) -> Economicon.Persistence.RunDivergence!
 static Economicon.Persistence.SaveContents.operator !=(Economicon.Persistence.SaveContents? left, Economicon.Persistence.SaveContents? right) -> bool
 static Economicon.Persistence.SaveContents.operator ==(Economicon.Persistence.SaveContents? left, Economicon.Persistence.SaveContents? right) -> bool
 static Economicon.Persistence.SaveProgress.operator !=(Economicon.Persistence.SaveProgress left, Economicon.Persistence.SaveProgress right) -> bool
@@ -421,13 +445,15 @@ static Economicon.Persistence.SaveReadLimits.operator ==(Economicon.Persistence.
 static Economicon.Persistence.SaveReader.Load(System.IO.Stream! from, Economicon.Sim.World! into, Economicon.Persistence.SaveReadLimits! limits) -> Economicon.Persistence.LoadedSave!
 static Economicon.Persistence.SaveReader.ReadMetadata(System.IO.Stream! from, Economicon.Persistence.SaveReadLimits! limits) -> Economicon.Persistence.SaveMetadata!
 static Economicon.Persistence.SaveWriter.Write(System.IO.Stream! output, Economicon.Persistence.SaveContents! contents) -> void
+static Economicon.Persistence.SavedModule.AllOf(Economicon.Sim.World! world) -> Economicon.Persistence.SavedModule[]!
 static Economicon.Persistence.SavedModule.operator !=(Economicon.Persistence.SavedModule left, Economicon.Persistence.SavedModule right) -> bool
 static Economicon.Persistence.SavedModule.operator ==(Economicon.Persistence.SavedModule left, Economicon.Persistence.SavedModule right) -> bool
-static Economicon.Persistence.SavedModule.AllOf(Economicon.Sim.World! world) -> Economicon.Persistence.SavedModule[]!
 static Economicon.Persistence.SavedStoreVersion.AllOf(Economicon.Sim.World! world) -> Economicon.Persistence.SavedStoreVersion[]!
 static Economicon.Persistence.SavedStoreVersion.operator !=(Economicon.Persistence.SavedStoreVersion left, Economicon.Persistence.SavedStoreVersion right) -> bool
 static Economicon.Persistence.SavedStoreVersion.operator ==(Economicon.Persistence.SavedStoreVersion left, Economicon.Persistence.SavedStoreVersion right) -> bool
 static Economicon.Persistence.SavedWorld.ReadFrom(System.IO.Stream! from, int maxChunkBytes, int maxUncompressedBytes) -> Economicon.Persistence.SavedWorld!
+static Economicon.Persistence.SavedWorldStateDiff.Between(Economicon.Persistence.SavedWorld! first, Economicon.Persistence.SavedWorld! second, Economicon.Sim.World! firstWorld, Economicon.Sim.World! secondWorld, Economicon.Core.StatePage page) -> Economicon.Sim.StateDifferences!
+static Economicon.Persistence.SavedWorldStateDiff.Between(System.IO.Stream! first, System.IO.Stream! second, int maxChunkBytes, int maxUncompressedBytes, Economicon.Sim.World! firstWorld, Economicon.Sim.World! secondWorld, Economicon.Core.StatePage page) -> Economicon.Sim.StateDifferences!
 static Economicon.Persistence.SavedWorldStateJson.Write(Economicon.Persistence.SavedWorld! saved, Economicon.Sim.World! into, Economicon.Core.StateQuery query, Economicon.Core.StatePage page, System.IO.Stream! output, Economicon.Core.DecimalNumberText? asText = null) -> void
 static Economicon.Persistence.SavedWorldStateJson.WriteFrom(System.IO.Stream! snapshot, int maxChunkBytes, int maxUncompressedBytes, Economicon.Sim.World! into, Economicon.Core.StateQuery query, Economicon.Core.StatePage page, System.IO.Stream! output, Economicon.Core.DecimalNumberText? asText = null) -> long
 static Economicon.Persistence.WorldSnapshot.Of(Economicon.Sim.World! world) -> Economicon.Persistence.WorldSnapshot!
@@ -443,23 +469,3 @@ static Economicon.Persistence.WorldSnapshot.Of(Economicon.Sim.World! world) -> E
 ~override Economicon.Persistence.SavedModule.ToString() -> string
 ~override Economicon.Persistence.SavedStoreVersion.Equals(object obj) -> bool
 ~override Economicon.Persistence.SavedStoreVersion.ToString() -> string
-Economicon.Persistence.RunDivergence
-Economicon.Persistence.RunDivergence.CheckpointsCompared.get -> int
-Economicon.Persistence.RunDivergence.Differences.get -> Economicon.Sim.StateDifferences!
-Economicon.Persistence.RunDivergence.FirstTicks.get -> long
-Economicon.Persistence.RunDivergence.IntervalFrom.get -> long?
-Economicon.Persistence.RunDivergence.IntervalTo.get -> long?
-Economicon.Persistence.RunDivergence.ReSimulations.get -> int
-Economicon.Persistence.RunDivergence.SecondTicks.get -> long
-Economicon.Persistence.RunDivergence.Stores.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
-Economicon.Persistence.RunDivergence.Tick.get -> long?
-Economicon.Persistence.RunsCannotBeComparedException
-Economicon.Persistence.RunsCannotBeComparedException.RunsCannotBeComparedException(string! message) -> void
-Economicon.Persistence.SavedWorldStateDiff
-static Economicon.Persistence.RunDivergence.Between(Economicon.Persistence.Replay! first, Economicon.Persistence.Replay! second, System.Func<Economicon.Core.NamespacedId, Economicon.Sim.IModule?>! modules, Economicon.Persistence.ReplayWorldHost! firstHost, Economicon.Persistence.ReplayWorldHost! secondHost, Economicon.Core.StatePage page, System.Action<long, Economicon.Sim.World!, Economicon.Sim.World!>? atTheSplit = null) -> Economicon.Persistence.RunDivergence!
-static Economicon.Persistence.SavedWorldStateDiff.Between(Economicon.Persistence.SavedWorld! first, Economicon.Persistence.SavedWorld! second, Economicon.Sim.World! firstWorld, Economicon.Sim.World! secondWorld, Economicon.Core.StatePage page) -> Economicon.Sim.StateDifferences!
-static Economicon.Persistence.SavedWorldStateDiff.Between(System.IO.Stream! first, System.IO.Stream! second, int maxChunkBytes, int maxUncompressedBytes, Economicon.Sim.World! firstWorld, Economicon.Sim.World! secondWorld, Economicon.Core.StatePage page) -> Economicon.Sim.StateDifferences!
-Economicon.Persistence.ReplayWorldHost.Defs.get -> Economicon.Content.DefDatabase?
-Economicon.Persistence.ReplayWorldHost.Defs.init -> void
-Economicon.Persistence.ReplayWorldInputs.DefCount.get -> int
-Economicon.Persistence.ReplayWorldInputs.DefCount.init -> void

@@ -20,7 +20,6 @@ public class ReplayRecordedElsewhereTests
     private const int AnotherEngineVersion = EngineInfo.SimulationVersion + 1;
 
     private static readonly ModuleVersion TheRecordedVersion = new(1, 0, 0);
-    private static readonly ModuleVersion AnotherModuleVersion = new(2, 0, 0);
     private static readonly NamespacedId AModuleTheReplayDoesNotName = new("a:money");
 
     [Test]
@@ -106,7 +105,10 @@ public class ReplayRecordedElsewhereTests
         Assert.Multiple(() =>
         {
             Assert.That(refused!.Recorded, Does.Contain(TheRecordedVersion.ToString()), "the recorded version");
-            Assert.That(refused.Here, Does.Contain(AnotherModuleVersion.ToString()), "the version here");
+            Assert.That(
+                refused.Here,
+                Does.Contain(ATradeModuleAtAnotherVersion.TheOtherVersion.ToString()),
+                "the version here");
             Assert.That(refused.Message, Does.Contain(RecordedRuns.TradeId.ToString()), "the module");
         });
     }
@@ -174,17 +176,4 @@ public class ReplayRecordedElsewhereTests
     }
 
     private static string Text(int version) => version.ToString(CultureInfo.InvariantCulture);
-
-    // The module the replay names, at another version. Nothing registers: the refusal comes first.
-    private sealed class ATradeModuleAtAnotherVersion : IModule
-    {
-        public NamespacedId Id => RecordedRuns.TradeId;
-
-        public ModuleVersion Version => AnotherModuleVersion;
-
-        public IReadOnlyList<NamespacedId> DependsOn => [];
-
-        public void Register(ModuleBuilder builder) =>
-            throw new NotSupportedException("A refused replay builds no world.");
-    }
 }

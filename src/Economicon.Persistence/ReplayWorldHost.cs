@@ -3,6 +3,7 @@
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
+using Economicon.Sim;
 
 namespace Economicon.Persistence;
 
@@ -36,6 +37,16 @@ public sealed record ReplayWorldHost
     /// the default, is a playback with no content, and a replay recorded over any is refused on it.
     /// </summary>
     public DefDatabase? Defs { get; init; }
+
+    /// <summary>
+    /// The fingerprint of the content the host loaded, which the playback is held to: a replay records the
+    /// fingerprint of the load it ran over, and a playback over anything else is refused before a world is
+    /// built. Null, the default, is a playback that loaded no pack, and a replay recorded over one is
+    /// refused naming it. The module list of this fingerprint is not read: a replay's world is built from
+    /// the module list the replay itself records, so that list is the same on both sides and a module at
+    /// another version is refused once, as a module difference.
+    /// </summary>
+    public ContentFingerprint? Content { get; init; }
 
     /// <summary>
     /// How often the played-back world checks its invariants, with the meaning of
