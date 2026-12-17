@@ -795,3 +795,8 @@ against the day-old base commit, which wants a verdict from the nightly job on a
 - The text limit counted the source characters as written, escapes included, while canonical writing escapes characters such as U+2028 as six characters. A value of 2,000 U+2028 characters loaded but its canonical form failed to reload with TextTooLong.
 - Fix: the limit now counts the decoded value's UTF-8 bytes. A value with no backslash is counted from the source bytes as-is (no allocation); only an escaped value is decoded to count. The written form handed on is unchanged.
 - Tests (TextValueLimitTests): canonical round trip of 2,000 U+2028; escaped source over the limit whose decoded text is within it loads; 4,097 two-byte characters, raw and escaped, are refused at 8,194 bytes. Three of the four fail on the old code. Fast check green.
+
+## T9 pre-review finding 3: canonical defs split across files (2026-12-17)
+- Canonical form wrote all of a pack's defs into one file, which could pass the 64 MiB per-file load limit and fail to reopen.
+- Fix: defs are split at def boundaries, in order, into files of at most 16 MiB of UTF-8 (a def bigger than that goes alone). The threshold is a fixed constant, not the configurable load limit, so the canonical bytes and the fingerprint never depend on settings. One file keeps the name defs/defs.json (no golden changed); more are defs/defs-0001.json onward, zero-padded so the ordinal load order is the written order.
+- Tests (CanonicalDefSplittingTests, small threshold through an internal overload): split output reloads with every def in order and the same fields; writing twice gives identical files; content exactly at the threshold keeps the single name. Content tests 1,242 green, fast check green. T9 done.

@@ -147,8 +147,9 @@
       "depends": [
         "T4"
       ],
-      "passes": false,
-      "blocked_by": null
+      "passes": true,
+      "blocked_by": null,
+      "notes": "All three findings fixed: set-typed fields refused (98bb77bd); text limit counts decoded UTF-8 bytes (4c5ba015); canonical defs split at def boundaries into numbered files under a fixed 16 MiB threshold. Fast check green."
     }
   ]
 }

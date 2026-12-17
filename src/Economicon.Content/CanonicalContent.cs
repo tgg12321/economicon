@@ -15,11 +15,8 @@ namespace Economicon.Content;
 /// content gives the same bytes on every machine and in any working directory, which is what makes it the
 /// form the content fingerprint is taken over.
 /// </summary>
-public sealed class CanonicalContent
+public sealed partial class CanonicalContent
 {
-    /// <summary>The one def file a pack is written as, holding that pack's defs in slot order.</summary>
-    private const string DefsFile = "defs/defs.json";
-
     private CanonicalContent(ImmutableArray<CanonicalFile> files, ImmutableArray<CanonicalPack> packs)
     {
         Files = files;
@@ -42,11 +39,16 @@ public sealed class CanonicalContent
     /// The canonical form of content that has loaded without faults. The packs are needed beside the load
     /// because a pack writes a manifest of its own, which is what makes each written folder a pack again.
     /// </summary>
-    public static CanonicalContent Of(ContentLoad load, PackSet packs, DefTypeRegistry defTypes)
+    public static CanonicalContent Of(ContentLoad load, PackSet packs, DefTypeRegistry defTypes) =>
+        Of(load, packs, defTypes, DefsFileByteThreshold);
+
+    internal static CanonicalContent Of(
+        ContentLoad load, PackSet packs, DefTypeRegistry defTypes, int defsFileByteThreshold)
     {
         ArgumentNullException.ThrowIfNull(load);
         ArgumentNullException.ThrowIfNull(packs);
         ArgumentNullException.ThrowIfNull(defTypes);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(defsFileByteThreshold);
         if (!load.Ok || load.Database is not { } database)
         {
             throw new ArgumentException(
@@ -72,7 +74,7 @@ public sealed class CanonicalContent
             var id = pack.Manifest.Id;
             var defs = byPack.TryGetValue(id, out var held) ? held : [];
             files.Add(new CanonicalFile($"{id}/{PackManifest.FileName}", ManifestText(pack.Manifest)));
-            files.Add(new CanonicalFile($"{id}/{DefsFile}", DefsText(defs, bySlot, defTypes, fields)));
+            files.AddRange(DefsFiles(id, defs, bySlot, defTypes, fields, defsFileByteThreshold));
             written.Add(new CanonicalPack(id, defs.Count));
         }
 
@@ -234,20 +236,6 @@ public sealed class CanonicalContent
         }
 
         text.EndArray();
-    }
-
-    private static string DefsText(
-        List<BoundDef> defs, BoundDef[] bySlot, DefTypeRegistry defTypes, CanonicalFields fields)
-    {
-        var text = new CanonicalText();
-        text.StartArray();
-        foreach (var def in defs)
-        {
-            WriteDef(text, def, bySlot, defTypes, fields);
-        }
-
-        text.EndArray();
-        return text.Done();
     }
 
     // One def: what type it is, what it is called, and then its own fields. Its parent is not written -
