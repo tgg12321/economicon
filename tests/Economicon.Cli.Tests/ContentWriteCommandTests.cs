@@ -206,6 +206,32 @@ public class ContentWriteCommandTests
         });
     }
 
+    // A mod chooses its own ID, and the ID rule allows '.', so '..' is an ID a pack can declare. Written
+    // through, its folder is the parent of the one asked for: the run would overwrite a pack already there
+    // and still say ok. The refusal is the same whichever way the verb reports.
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ContentWrite_APackWhoseIdIsNotOnePlainFolderName_SaysWhyAndWritesNothing(bool json)
+    {
+        using var folder = PackFolder.Create();
+        var into = folder.PathOf(Path.Combine("written", "keep"));
+        var pack = folder.Pack("dots", PackFolder.Manifest(".."));
+        string[] asking = json
+            ? ["content", "write", "--out", into, pack, "--json"]
+            : ["content", "write", "--out", into, pack];
+
+        var run = Run(asking);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(EngineError), run.Output);
+            Assert.That(run.Error, Does.Contain("'..'").And.Contain("folder name"));
+            Assert.That(run.Output, Is.Empty);
+            Assert.That(File.Exists(folder.PathOf(Path.Combine("written", "pack.json"))), Is.False);
+            Assert.That(Directory.Exists(into), Is.False);
+        });
+    }
+
     /// <summary>
     /// The sample base pack and a data-only mod that depends on it and brings one widget, written into
     /// <paramref name="into"/>. The two pack paths are the last two words before the options, which a test

@@ -83,11 +83,22 @@ public sealed partial class CanonicalContent
 
     /// <summary>
     /// Writes the files under <paramref name="folder"/>, making the folders they need. The paths are
-    /// relative, so the bytes are the same wherever the folder is.
+    /// relative, so the bytes are the same wherever the folder is. A pack whose ID is not one plain folder
+    /// name is refused before anything is written, so no pack reaches outside <paramref name="folder"/>.
     /// </summary>
     public void WriteTo(string folder)
     {
         ArgumentException.ThrowIfNullOrEmpty(folder);
+
+        // Every pack first: a refusal halfway through would leave the folder holding part of a write, and a
+        // pack reaching outside it would already have written there.
+        foreach (var pack in Packs)
+        {
+            if (ReasonItIsNotAPackFolderName(pack.Id) is { } reason)
+            {
+                throw new NotSupportedException(reason);
+            }
+        }
 
         // No byte order mark: the bytes of a file are what the fingerprint is taken over, and a mark would
         // make the same content hash differently depending on who wrote the file.
@@ -98,6 +109,30 @@ public sealed partial class CanonicalContent
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, file.Text, utf8);
         }
+    }
+
+    /// <summary>
+    /// Why <paramref name="packId"/> cannot be the name of the folder a pack is written into, or null when
+    /// it can. A pack ID becomes that folder's name, and a mod chooses its own ID: the ID rule allows '.',
+    /// so a pack calling itself <c>..</c> would otherwise be written into the parent of the folder the
+    /// caller gave. The writer keeps its own rule here rather than trusting the ID rule, because the two
+    /// answer different questions and the cost of them drifting apart is a write outside the folder asked
+    /// for. Separators and drives cannot reach a manifest today; they are refused the same way so the
+    /// answer does not depend on what the ID rule happens to allow or on which machine is writing.
+    /// </summary>
+    internal static string? ReasonItIsNotAPackFolderName(string packId)
+    {
+        ArgumentNullException.ThrowIfNull(packId);
+
+        // The separators and the drive marker of both families, not the running machine's: the same content
+        // is refused on every machine rather than written on one and refused on another.
+        if (packId is "" or "." or ".." || packId.AsSpan().IndexOfAny('/', '\\', ':') >= 0)
+        {
+            return $"Pack '{packId}' cannot be written: a pack is written into a folder of its own, "
+                + "so its ID must be one plain folder name.";
+        }
+
+        return null;
     }
 
     /// <summary>

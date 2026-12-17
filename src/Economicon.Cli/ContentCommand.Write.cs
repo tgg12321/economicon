@@ -53,6 +53,13 @@ internal static partial class ContentCommand
                 asked.Out, [.. form.Packs.Select(pack => new PackWritten(pack.Id, pack.Defs))]);
             return null;
         }
+        catch (NotSupportedException refused)
+        {
+            // What the writer refuses: a def type holding a field kind it has no form for, or a pack whose
+            // ID is not one plain folder name. Neither is a fault of a file the loader read, so it is an
+            // engine error rather than a content fault, and nothing has been written.
+            return refused.Message;
+        }
         catch (IOException cannotWrite)
         {
             return cannotWrite.Message;

@@ -194,7 +194,7 @@
       "depends": [
         "T10"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 3. `NamespacedId.ReasonItIsNotAPackId` allows `.`, so a pack id of `..` made `econ content write --out tmp/adv/out/keep` overwrite `tmp/adv/out/pack.json` and report success with exit 0. This is the boundary the workflow doc asks for on a mechanism whose inputs cannot all be listed, on a public mod-facing call."
     },

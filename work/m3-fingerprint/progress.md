@@ -1062,3 +1062,72 @@ from the shipped Release CLI rather than from test code.
 **Follow-up noticed.** The bench reports `allocatedBytes` for every scenario but has no allowance to hold it
 to (`bytesAllowed` is 0 and the scenario passes at 2 GB). A per-scenario allocation allowance, like the median
 budget, would have caught T9's doubling on the first run after it.
+
+## 2026-12-17 - T12: a pack ID the writer would write outside the folder it was given
+
+**What changed.** `CanonicalContent.WriteTo` now checks every pack of the form before it writes any file,
+and refuses one whose ID is not a single plain folder name: `""`, `.`, `..`, or an ID holding `/`, `\` or
+`:`. The reason is a `NotSupportedException` naming the pack - the same way the writer already refuses a def
+type whose field kind it has no form for - and `ContentCommand.Write` catches it as an engine error, so
+`econ content write` exits 3 with the message on stderr and prints nothing on stdout. The catch covers the
+def-type refusal too, which until now would have escaped the CLI as an unhandled exception.
+
+The check runs over every pack before the first file is written, not per file: a refusal halfway through
+would leave a half-written folder, and a pack reaching outside it would already have written there.
+
+Chose the writer's own rule over widening `NamespacedId.ReasonItIsNotAPackId`: the two answer different
+questions (what a mod may call itself, against what may name a folder), and loading a pack called `..` is
+not itself wrong - only writing one into a folder of that name is. Chose the separators and drive marker of
+both OS families, not `Path.GetInvalidFileNameChars()` of the running machine, so the same content is
+refused on every machine rather than written on one and refused on another.
+
+**Evidence.**
+
+```
+pwsh -NoProfile -File scripts/check.ps1
+  -> GREEN in 47.6s  (build 13.7s, tests (fast) 29.1s, guard scan 4.8s)
+
+dotnet test tests/Economicon.Content.Tests --filter "FullyQualifiedName~CanonicalPackFolderName"
+  -> Failed: 0, Passed: 10, Total: 10
+dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~ContentWriteCommandTests"
+  -> Failed: 0, Passed: 10, Total: 10
+```
+
+`CanonicalPackFolderNameTests.WriteTo_APackCalledDotDot_RefusesAndWritesNothingOutsideTheFolderItWasGiven`
+loads a pack whose manifest declares `"id": ".."`, writes it into `out/keep`, and asserts the refusal, that
+`out/pack.json` was not made, and that `out/keep` was not made either.
+`ContentWriteCommandTests.ContentWrite_APackWhoseIdIsNotOnePlainFolderName_SaysWhyAndWritesNothing` runs the
+verb over the same pack with and without `--json` and asserts exit 3, the message on stderr, empty stdout
+and no file outside `--out`. `ReasonItIsNotAPackFolderName` has its own cases for the forms no manifest can
+carry today (an empty ID, a separator, a drive) beside the three plain IDs it must accept.
+
+**Both tests fail when the check is reverted.** With the `foreach` in `WriteTo` removed:
+
+```
+dotnet test tests/Economicon.Content.Tests --filter "FullyQualifiedName~CanonicalPackFolderName"
+  -> Failed: 1 (Expected: <System.NotSupportedException> But was: null)
+dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~APackWhoseIdIsNotOnePlainFolderName"
+  -> Failed: 2; stdout held "1 pack written to ...\written\keep / .. 0 defs / no faults" at exit 0
+```
+
+**Looked at, not only the tests.** The shipped Release CLI, over a pack folder holding only a manifest with
+`"id": ".."` and an `out/pack.json` already there:
+
+```
+dotnet run -c Release --project src/Economicon.Cli -- content write --out tmp/t12/out/keep tmp/t12/dots --json
+  -> Pack '..' cannot be written: a pack is written into a folder of its own, so its ID must be one plain
+     folder name.
+  -> exit 3; tmp/t12/out/pack.json still held its own text; tmp/t12/out/keep was not made
+
+dotnet run -c Release --project src/Economicon.Cli -- content write --out tmp/t12/out/keep samples/SampleBasePack/pack --json
+  -> {"ok":true,...,"written":{"folder":"tmp/t12/out/keep","packs":[{"id":"sample","defs":10}]},...}
+  -> exit 0, tmp/t12/out/keep/sample written
+```
+
+This task adds no "Notes for review" of its own: two source files changed, one test file added, one test
+added to an existing file.
+
+**Follow-up noticed.** A pack ID ending in a dot (`mod.`) or made only of dots (`...`) is a plain segment by
+this rule but not a folder name Windows keeps: it trims trailing dots, so `mod.` would be written into a
+folder named `mod` and the two would collide. Nothing reaches outside the folder asked for, so it is not
+this task's boundary; worth refusing when the mod loader lands.
