@@ -24,6 +24,10 @@ public class TestModSessionContinuationTests
     private const int SavedAt = 300;
     private const int RunTo = 600;
 
+    // The mod's run submits nothing over the orders its own script holds; the engine's multi-slot scenario
+    // carries the case where the save holds orders for a tick the world has not run.
+    private const int NoOrdersBeyondTheScript = 0;
+
     [TestCase(1, 1)]
     [TestCase(8, 8)]
     [TestCase(1, 8)]
@@ -36,5 +40,6 @@ public class TestModSessionContinuationTests
             savedWith,
             loadedWith,
             SavedAt,
-            RunTo);
+            RunTo,
+            NoOrdersBeyondTheScript);
 }
