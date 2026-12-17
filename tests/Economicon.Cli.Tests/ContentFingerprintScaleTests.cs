@@ -11,7 +11,7 @@ namespace Economicon.Cli.Tests;
 /// <summary>
 /// What a fingerprint of a real content set costs: the load <c>engine:patched-content-load</c> measures,
 /// 24,500 defs with a mod's 8,500 changes over them, fingerprinted the way a save or a joining client would
-/// (work/m3-fingerprint/goal.md, <c>Performance</c>: a median of 50 ms). Nothing here asserts a wall-clock
+/// (work/m3-fingerprint/goal.md, <c>Performance</c>: a median of 70 ms). Nothing here asserts a wall-clock
 /// time, so a busy or slow machine cannot turn it red; the numbers go in progress.md, and the budget is held
 /// by the bench scenario (<see cref="EngineSuite"/>). Slow, because it writes a pack of 20,000 defs and a mod
 /// of 8,500 changes once for the class and loads them.

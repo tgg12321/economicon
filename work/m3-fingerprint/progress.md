@@ -858,3 +858,79 @@ only the mod's own `samples/SampleDataMod/pack/pack.json` and `defs/changes.json
 
 No new notes for review, no follow-ups. Every task in the plan now passes; the goal is ready for
 `finish-goal`.
+
+## Adversary round 1 (finish-goal, 2026-12-17)
+
+Reviewed commit `34a58f5e` on `goal/m3-fingerprint`. **Verdict: FIX FIRST.** Four findings, all of them real
+and all confirmed here; four tasks added (T10-T13). This session added no code beyond one comment fix: a
+review session that also builds outgrows its context.
+
+My own `pwsh -NoProfile -File scripts/check.ps1 -Full` at the same commit agrees: **RED in 1,242.8s**
+(`[ok] build 50.3s`, `[FAIL] tests (all) 1,188.0s` with the same two failures, `[ok] guard scan 4.5s`, 9 notes
+for review). CI on the branch head (run 50102308386) failed too. The fast gate is green, which is how this
+went unnoticed after the `main` merge.
+
+### Findings and what each became
+
+1. **The full gate is red** (`tests/Economicon.Content.Tests/CanonicalRoundTripTests.cs:199,210`). The `main`
+   merge `6155b726` added `engine:world-settings` and `engine:tunable-default-whole` defs to the sample base
+   pack, and two `[Category("Slow")]` round-trip tests still hard-code the pre-merge def count (8/7, now 10/9)
+   and slot 0's id (`sample:group-001`, now `sample:autosave-fill-step-default`). Only the fast gate was
+   re-run after the merge. Blocks the *Gates* item and the *round trip* item's CI clause. -> **T10**.
+2. **The fingerprint bench is over budget** (`src/Economicon.Content/CanonicalContent.DefsFiles.cs:31`,
+   `SplitDefsText`). T9's splitting fix (`979efe4b`) builds each def's text in its own `CanonicalText`,
+   substrings it and holds every body before joining; allocation went from 947,421,728 bytes at `4c5ba015` -
+   exactly T7's recorded 947.4 MB - to ~2,010,260,000 at HEAD (+112 %). Five Release runs on the owner's PC
+   all exited 1: medians 78.8, 140.6, 178.7, 216.3 and 97.0 ms against the 70 ms budget, best run 77.8 ms,
+   +36.1 % over the 57.9 ms baseline. The bench was never re-run after T9 or after the merge. Blocks *The
+   fingerprint budget*. -> **T11**. The fix is to make it cheaper (stream the split into one builder); the
+   budget is not loosened and the baseline is not re-recorded - those are the owner's.
+3. **The canonical writer can write outside the folder it was given**
+   (`src/Economicon.Content/CanonicalContent.cs:97`). Pack ids are joined into the output path unchecked and
+   `NamespacedId.ReasonItIsNotAPackId` allows `.`, so a pack whose id is `..` writes through the target:
+   `econ content write tmp/adv/dotdot --out tmp/adv/out/keep --json` returned `{"ok":true,...}` with exit 0
+   while overwriting `tmp/adv/out/pack.json` and writing nothing under `keep`. The same hole is in the public
+   mod-facing `CanonicalContent.WriteTo`. This is the boundary the workflow doc asks for on a mechanism whose
+   inputs cannot all be listed, and it destroys data silently, so it is a task, not a follow-up. -> **T12**.
+4. **CI fingerprints the wrong packs** (`.github/workflows/ci.yml:11,112-116`, `src/Economicon.Cli/ContentTrail.cs`).
+   *Done when* "The same fingerprint on every machine" names the sample base pack with and without the sample
+   data mod; the four jobs collect the CLI's generated bench fixtures instead. A12, the assumption that allowed
+   that, rests on two premises that are false at HEAD: `Program.Main` does hand `ContentCommand` a
+   `DefTypeRegistry` (`src/Economicon.Cli/Verbs.cs:122-123` passes `host.Catalog.DefTypes()`), and the CLI does
+   reference the samples (`src/Economicon.Cli/Economicon.Cli.csproj:65`). The shipped Release `econ` already
+   prints both required values today (`0x1C6B718E74CE60AF`, and `0x8EFD20665B4C915A` with the mod), so the
+   item can simply be met. -> **T13**, which also corrects A12.
+
+No finding is disagreed with.
+
+### Fixed in this session
+
+- `tests/Economicon.Cli.Tests/ContentFingerprintScaleTests.cs:14` said the budget is a median of 50 ms; the
+  owner set 70 ms (Q11/A11). A misleading comment, fixed here without another review round.
+
+### Follow-ups from the round (not tasks)
+
+- The `fingerprint` block in `econ content validate --json` prints `packs` and `modules` in full and ignores
+  `--limit`, unlike every other section, which carries total/skipped/limit/shown.
+- `ContentFingerprint.ById` uses an unstable `Array.Sort`. Harmless today, because `ModuleCatalog` refuses
+  duplicate ids, but it is the one place module order could become machine-dependent.
+- Still standing from the re-review: a single def whose canonical text exceeds the 64 MiB load limit is
+  written as one file that cannot reload, with no clear error.
+- Pre-existing, not this goal: leftover pack folders under a worktree's `tmp/` turn
+  `Economicon.Quality.Tests.CommittedPackTests` red, because it scans the working folder rather than tracked
+  files.
+
+### Probes that held (the round found nothing wrong with these)
+
+All three pre-review fixes are genuinely guarded (reverting each fails 4, 3 and 2 tests). Dropping the module
+sort fails a test. The same packs copied elsewhere on disk, and their def files renamed to change enumeration
+order, give the identical fingerprint. The full CLI round trip through `content write` then `content validate`
+gives the same value and content hash. `econ hash-trail content --out` run twice is byte-identical.
+`.github/compare-trails.ps1` fails on a count mismatch, an empty file, a missing reference and any byte
+difference. No process file is touched by the branch diff, and `git grep` finds no engine, test-helper or
+base-pack file naming the data mod or TestMod. The owner's check-it steps 1 and 2 behave as goal.md promises.
+
+### Not re-verified
+
+The cross-repo gate (`check.ps1 -Full` green in `../tradegame-game` built against this worktree) was recorded
+at T7 and has not been re-run since the `main` merge. T10 should re-run it once the gate is green here.

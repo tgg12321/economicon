@@ -150,6 +150,70 @@
       "passes": true,
       "blocked_by": null,
       "notes": "All three findings fixed: set-typed fields refused (98bb77bd); text limit counts decoded UTF-8 bytes (4c5ba015); canonical defs split at def boundaries into numbered files under a fixed 16 MiB threshold. Fast check green."
+    },
+    {
+      "id": "T10",
+      "title": "Make check.ps1 -Full green again: the two round-trip tests still expect the pre-merge sample pack",
+      "acceptance": [
+        "`ReasonTheWrittenContentDiffers_ADefMissingFromTheWrittenFiles_NamesBothDefCounts` and `ReasonTheWrittenContentDiffers_ADefIdAlteredInTheWrittenFiles_NamesTheSlotAndBothIds` in `tests/Economicon.Content.Tests/CanonicalRoundTripTests.cs` pass: their expected def counts and slot-0 id come from the loaded pack rather than from hard-coded numbers and ids, so a later base-pack change does not break them again.",
+        "`dotnet test tests/Economicon.Content.Tests -c Release --filter \"FullyQualifiedName~CanonicalRoundTripTests\"` passes with no failures.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green in this worktree, with its summary line in progress.md.",
+        "The two reason messages are still asserted to name the def counts, and the slot with both ids, so the diagnosability the task was written for is not lost."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 1. The main merge (6155b726) added engine:world-settings and engine:tunable-default-whole defs to the sample base pack; only the fast gate was re-run after it, so the slow tier went red unnoticed. CI on the branch head failed for the same two tests."
+    },
+    {
+      "id": "T11",
+      "title": "Bring the fingerprint bench back inside its 70 ms budget after the def-splitting fix doubled its allocation",
+      "acceptance": [
+        "`SplitDefsText` in `src/Economicon.Content/CanonicalContent.DefsFiles.cs` no longer materialises a string per def and joins them: the split streams into one builder, tracking UTF-8 bytes as each def is written and cutting at the last def boundary under the threshold.",
+        "`dotnet run -c Release --project src/Economicon.Cli -- bench engine --only engine:content-fingerprint --json` exits 0 on the owner's PC with the median at or under the 70 ms budget; five runs and their medians, 99th percentiles and allocation go in progress.md.",
+        "Allocation for the scenario is back near T7's recorded 947.4 MB rather than the ~2.01 GB at this commit, and the number is in progress.md.",
+        "The existing baseline in `benchmarks/baselines.jsonl` is NOT re-recorded and the budget is NOT loosened; if the scenario cannot be brought inside the budget, the task parks a `Q` entry for the owner with the numbers instead.",
+        "`CanonicalDefSplittingTests` still passes, and the canonical goldens are unchanged, so the split's behaviour is the same and only its cost moved."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 2. T9's splitting fix (979efe4b) raised the scenario's allocation from 947,421,728 to ~2,010,260,000 bytes; measured medians at HEAD on the owner's PC were 78.8-216.3 ms, best run 77.8 ms, against the 70 ms budget and a 57.9 ms baseline."
+    },
+    {
+      "id": "T12",
+      "title": "Refuse a pack id the canonical writer would write outside the folder it was given",
+      "acceptance": [
+        "`CanonicalContent.WriteTo` (`src/Economicon.Content/CanonicalContent.cs`) refuses a pack id that is not a single plain path segment - `..`, `.`, an empty segment, or one holding a path separator or a drive - with a clear content error naming the pack, instead of writing through it.",
+        "A test writes a database whose pack id is `..` and asserts the refusal and its message; the test fails when the check is reverted.",
+        "`econ content write` reports that refusal as a non-zero exit code with the error in both its text and `--json` output, with a CLI test over both; it no longer prints `ok` while writing elsewhere.",
+        "No file outside the `--out` folder is created or overwritten by the probe case, asserted by the test."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 3. `NamespacedId.ReasonItIsNotAPackId` allows `.`, so a pack id of `..` made `econ content write --out tmp/adv/out/keep` overwrite `tmp/adv/out/pack.json` and report success with exit 0. This is the boundary the workflow doc asks for on a mechanism whose inputs cannot all be listed, on a public mod-facing call."
+    },
+    {
+      "id": "T13",
+      "title": "Put the sample base pack's fingerprint, with and without the data mod, in the cross-machine CI check",
+      "acceptance": [
+        "Each of the three OS check jobs and the NativeAOT job writes the sample base pack's fingerprint and the sample base pack plus sample data mod fingerprint into its `fingerprint-<trail>.txt` artifact, from a documented `econ` command that can be run by hand on any machine.",
+        "The comparison job fails unless those values are byte-identical across all four trails, and fails on a missing or empty value; the script is run locally over a folder with a missing file and over one with an empty file, with both commands and exit codes in progress.md.",
+        "No existing CI step is removed or allowed to fail and the `ci.yml` change stays as narrow as the work needs, with a one-line reason in progress.md.",
+        "questions.md's A12 is corrected or replaced: its two premises (that `econ` gets no def-type registry and that the CLI does not reference the samples) are false at this commit - `src/Economicon.Cli/Verbs.cs` passes `host.Catalog.DefTypes()` and `src/Economicon.Cli/Economicon.Cli.csproj` references `SampleBasePack`.",
+        "The moddability clause still holds: `git grep` finds no engine file, test helper or base-pack file naming the sample data mod or TestMod, with the command and output in progress.md."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 4. *Done when* 'The same fingerprint on every machine' names the sample base pack with and without the sample data mod; CI collects the CLI's generated bench fixtures instead. The shipped Release `econ` already prints both required values (0x1C6B718E74CE60AF and 0x8EFD20665B4C915A)."
     }
   ]
 }
