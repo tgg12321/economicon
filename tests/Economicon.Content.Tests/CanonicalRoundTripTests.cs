@@ -196,9 +196,13 @@ public class CanonicalRoundTripTests
     [Category("Slow")]
     public void ReasonTheWrittenContentDiffers_ADefMissingFromTheWrittenFiles_NamesBothDefCounts()
     {
+        var pack = TheSampleBasePackAsLoaded();
+
         var reason = ReasonTheWrittenPackDiffers(WithoutTheDefNothingElseRefersTo);
 
-        Assert.That(reason, Is.EqualTo("the content holds 8 defs and the written files 7."));
+        Assert.That(
+            reason,
+            Is.EqualTo($"the content holds {pack.Defs} defs and the written files {pack.Defs - 1}."));
     }
 
     // Slots are handed out by def ID inside a pack, so a def written under another name takes another slot
@@ -207,13 +211,15 @@ public class CanonicalRoundTripTests
     [Category("Slow")]
     public void ReasonTheWrittenContentDiffers_ADefIdAlteredInTheWrittenFiles_NamesTheSlotAndBothIds()
     {
+        var pack = TheSampleBasePackAsLoaded();
+
         var reason = ReasonTheWrittenPackDiffers(
             text => text.Replace("sample:thing-spare", "sample:aaa-spare", StringComparison.Ordinal));
 
         Assert.That(
             reason,
             Is.EqualTo(
-                "slot 0 holds 'sample:group-001' in the content"
+                $"slot 0 holds '{pack.AtSlotZero}' in the content"
                 + " and 'sample:aaa-spare' in the written files."));
     }
 
@@ -245,6 +251,22 @@ public class CanonicalRoundTripTests
         Assert.That(
             reason,
             Is.EqualTo("the written files hold field 'note' of def 'sample:thing-002' and the content does not."));
+    }
+
+    /// <summary>
+    /// What the sample base pack holds as it loads: how many defs, and the def at slot 0. The difference
+    /// messages name both, and the pack grows, so the tests that assert those messages read them from the
+    /// pack rather than holding a copy that a later def added to the pack makes wrong.
+    /// </summary>
+    private static (int Defs, string AtSlotZero) TheSampleBasePackAsLoaded()
+    {
+        var registry = new DefTypeRegistry();
+        SamplePackTypes.Register(registry);
+        using var packs = PackSet.Open([BasePack.Folder]);
+        var content = Loaded(packs, registry);
+        var database = content.Database!;
+        var atSlotZero = content.Defs.Single(def => database.TryGetSlot(def.Id, out var slot) && slot == 0);
+        return (database.Count, atSlotZero.Id.ToString());
     }
 
     /// <summary>
