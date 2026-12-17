@@ -1721,3 +1721,9 @@ Follow-ups:
 48. `resolve` allocates 15 MB for a pack that declares no parent and no operation, where the pre-sized
     dictionaries and arrays of `DefOperations` and `DefParents` account for about 4 MB of it. Worth a look if
     the pair needs more headroom.
+49. `TheSameSequenceOfRequests_SentToTwoServes_LeavesBothWorldsAtTheSameStateHash` takes 161 ms on its own but
+    was measured at 4.3 s once in the parallel fast suite on a busy PC, over the 3 s fast-tier limit, and made
+    `check.ps1` red for one run. It starts three serves and waits on each, so it contends with the rest of the
+    suite for processes rather than for CPU; the same run of `check.ps1` repeated came back green in 33.3 s.
+    Worth either cutting a serve out of it or moving it to the slow tier before it flakes CI. Nothing was
+    changed here: the limit and the test are as they were.
