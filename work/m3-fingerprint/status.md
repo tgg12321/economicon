@@ -1,3 +1,3 @@
-**Now:** All steps pass; a mod changing one world setting now moves the number, ready to wrap up
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-17T16:30:00Z
+**Updated:** 2026-12-17T16:40:00Z
