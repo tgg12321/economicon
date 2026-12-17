@@ -9,7 +9,7 @@ namespace Economicon.Cli;
 /// The verb <c>econ bench &lt;suite&gt;</c>: one pass over the scenarios of one suite, each measured, judged
 /// against the baseline stored for this machine, and reported. <see cref="Program"/> dispatches to it.
 /// </summary>
-internal static class BenchCommand
+internal static partial class BenchCommand
 {
     // Said in the usage and again in the report, from here, so the two cannot drift apart: without --against
     // the stored baseline is information and a difference from it fails nothing (goal.md, *Done when*,
@@ -366,77 +366,5 @@ internal static class BenchCommand
         }
 
         text.WriteLine();
-    }
-
-    private static List<BenchmarkScenario> ScenariosOfTheSuite(string suite, ReadOnlySpan<BenchmarkScenario> scenarios)
-    {
-        var ofTheSuite = new List<BenchmarkScenario>();
-        foreach (var scenario in scenarios)
-        {
-            if (string.Equals(SuiteOf(scenario), suite, StringComparison.Ordinal))
-            {
-                ofTheSuite.Add(scenario);
-            }
-        }
-
-        return ofTheSuite;
-    }
-
-    // Validate every name before reading the host or measuring: a typo must never turn into an empty pass.
-    private static List<BenchmarkScenario>? SelectedScenarios(
-        string[] only, List<BenchmarkScenario> ofTheSuite, TextWriter error)
-    {
-        if (only.Length == 0)
-        {
-            return ofTheSuite;
-        }
-
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var scenario in ofTheSuite)
-        {
-            names.Add(scenario.Name);
-        }
-
-        foreach (var name in only)
-        {
-            if (!names.Contains(name))
-            {
-                var available = string.Join(", ", ofTheSuite.ConvertAll(scenario => scenario.Name));
-                error.WriteLine($"Unknown scenario '{name}'. Scenarios: {available}");
-                return null;
-            }
-        }
-
-        // Preserve suite order and measure repeated selections once, so reports keep unique scenario names.
-        var selected = new List<BenchmarkScenario>();
-        var requested = new HashSet<string>(only, StringComparer.Ordinal);
-        foreach (var scenario in ofTheSuite)
-        {
-            if (requested.Contains(scenario.Name))
-            {
-                selected.Add(scenario);
-            }
-        }
-
-        return selected;
-    }
-
-    // A suite is a pack: the part of a scenario's pack:name before the colon, which BenchmarkScenario has
-    // already checked is there.
-    private static string SuiteOf(BenchmarkScenario scenario) => scenario.Name[..scenario.Name.IndexOf(':')];
-
-    private static string SuiteNames(ReadOnlySpan<BenchmarkScenario> scenarios)
-    {
-        var suites = new List<string>();
-        foreach (var scenario in scenarios)
-        {
-            var suite = SuiteOf(scenario);
-            if (!suites.Contains(suite, StringComparer.Ordinal))
-            {
-                suites.Add(suite);
-            }
-        }
-
-        return suites.Count == 0 ? "none" : string.Join(", ", suites);
     }
 }
