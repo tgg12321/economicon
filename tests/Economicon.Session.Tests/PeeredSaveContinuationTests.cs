@@ -27,6 +27,11 @@ internal sealed class PeeredSaveContinuationTests
     // The bug it catches is a load that gives the peers worlds or sessions that differ - a dropped kept
     // command, a sequence number, the turn that was waiting - which no single-peer load test sees: the peers
     // then gather or apply different commands and part from each other and from the run they came out of.
+    // The save tick is the tick a dropped kept command shows in, so its checkpoint is compared too, and the
+    // commands every peer applied from that tick on are compared against the run the save came out of: a
+    // command pending for the save tick that the load drops is lost on every peer alike, and the ledger's
+    // rows read the same again a tick later, so neither the later checkpoints nor the state they end on
+    // would show it.
     [Test]
     public void Scenario_FourPeersCarryingOnFromASaveOfEveryPeer_AgreeAndEndOnTheUninterruptedRunsState()
     {
@@ -46,12 +51,18 @@ internal sealed class PeeredSaveContinuationTests
                 Is.EqualTo((RunTo - SavedAt) / Checkpoint),
                 "every checkpoint of the ticks after the save was compared");
             Assert.That(
-                TrailAfter(loaded.Worlds[PeerGroup.OrderingPeer], SavedAt),
-                Is.EqualTo(TrailAfter(played.Worlds[PeerGroup.OrderingPeer], SavedAt)),
+                TrailFrom(loaded.Worlds[PeerGroup.OrderingPeer], SavedAt),
+                Is.EqualTo(TrailFrom(played.Worlds[PeerGroup.OrderingPeer], SavedAt)),
                 "the loaded game ran other ticks than the run it was saved out of");
         });
         for (var peer = 0; peer < PeerCount; peer++)
         {
+            Assert.That(
+                loaded.CommandsAppliedFrom(peer, SavedAt),
+                Is.EqualTo(played.CommandsAppliedFrom(peer, SavedAt)),
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"peer {peer} applied other commands than the run it was saved out of"));
             Assert.That(
                 loaded.Worlds[peer].StateHashNow(),
                 Is.EqualTo(played.Worlds[peer].StateHashNow()),
@@ -59,15 +70,16 @@ internal sealed class PeeredSaveContinuationTests
         }
     }
 
-    // The checkpoints of the ticks after the save, as lines of text: the loaded worlds are built empty, so
-    // their trail holds those ticks alone and the run it is compared against holds the whole game.
-    private static string[] TrailAfter(World world, long tick)
+    // The checkpoints of the save tick and the ticks after it, as lines of text: the loaded worlds are built
+    // empty and record the save tick as the first tick they run, so their trail holds those ticks alone and
+    // the run it is compared against holds the whole game.
+    private static string[] TrailFrom(World world, long tick)
     {
         var checkpoints = new List<string>();
         for (var at = 0; at < world.HashTrail.Count; at++)
         {
             var (ran, store, hash) = world.HashTrail[at];
-            if (ran > tick)
+            if (ran >= tick)
             {
                 checkpoints.Add(string.Create(CultureInfo.InvariantCulture, $"tick {ran} {store} {hash:x16}"));
             }
@@ -92,6 +104,8 @@ internal sealed class PeeredSaveContinuationTests
     private sealed class PeeredGame : IDisposable
     {
         private readonly WorldHost[] _hosts = new WorldHost[PeerCount];
+        private readonly MemoryStream[] _logged = new MemoryStream[PeerCount];
+        private readonly CommandLogWriter[] _logs = new CommandLogWriter[PeerCount];
 
         internal PeeredGame(byte[][]? saves = null)
         {
@@ -101,6 +115,8 @@ internal sealed class PeeredSaveContinuationTests
                 var sessions = saves is null ? null : new SaveSession[PeerCount];
                 for (var peer = 0; peer < PeerCount; peer++)
                 {
+                    _logged[peer] = new MemoryStream();
+                    _logs[peer] = Plays.LogWriter(_logged[peer]);
                     _hosts[peer] = new WorldHost { CheckpointInterval = Checkpoint };
                     Worlds[peer] = _hosts[peer].Build(new OrdersModule());
                     if (saves is not null)
@@ -118,6 +134,7 @@ internal sealed class PeeredSaveContinuationTests
                     TurnDelay = TurnDelay,
                     CommandTypes = [Plays.PostType],
                     Modules = OneOrdersModulePerPeer(),
+                    CommandLogs = _logs,
                 }.Build();
 
                 for (var peer = 0; sessions is not null && peer < PeerCount; peer++)
@@ -171,8 +188,28 @@ internal sealed class PeeredSaveContinuationTests
             return saves;
         }
 
+        /// <summary>
+        /// The commands every tick from <paramref name="tick"/> on applied on <paramref name="peer"/>, in the
+        /// order it applied them, read back out of the log that peer recorded.
+        /// </summary>
+        internal string[] CommandsAppliedFrom(int peer, long tick)
+        {
+            _logs[peer].Flush();
+            return Plays.CommandsLoggedIn(_logged[peer].ToArray(), tick);
+        }
+
         public void Dispose()
         {
+            foreach (var log in _logs)
+            {
+                log?.Dispose();
+            }
+
+            foreach (var stream in _logged)
+            {
+                stream?.Dispose();
+            }
+
             foreach (var host in _hosts)
             {
                 host?.Dispose();

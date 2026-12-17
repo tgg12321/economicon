@@ -100,15 +100,21 @@ internal static class Plays
         new(into, [PostType], payloadByteLimit, CommandLogWriter.DefaultBufferByteCapacity);
 
     /// <summary>
-    /// Every command of <paramref name="log"/> as one line of text: the tick, the player slot, the sequence,
-    /// the command type and the payload, which is everything a record of the log holds.
+    /// Every command of <paramref name="log"/> targeting <paramref name="fromTick"/> or a later tick, as one
+    /// line of text each: the tick, the player slot, the sequence, the command type and the payload, which is
+    /// everything a record of the log holds.
     /// </summary>
-    internal static string[] CommandsLoggedIn(byte[] log)
+    internal static string[] CommandsLoggedIn(byte[] log, long fromTick = 0)
     {
         var read = new List<string>();
         var reader = new CommandLogReader(log);
         while (reader.TryReadNext(out var command))
         {
+            if (command.TargetTick < fromTick)
+            {
+                continue;
+            }
+
             read.Add(string.Create(
                 CultureInfo.InvariantCulture,
                 $"tick {command.TargetTick} slot {command.PlayerSlot} sequence {command.Sequence} "
