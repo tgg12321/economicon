@@ -1,3 +1,3 @@
-**Now:** Approved; starts once decimal numbers and decimal maths are on main
+**Now:** Planned in 10 steps; starting with the speed and memory runs on your PC
 **Health:** on-track
-**Updated:** 2026-12-16T20:28:39Z
+**Updated:** 2026-12-17T03:54:29Z
