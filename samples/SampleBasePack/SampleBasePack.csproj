@@ -16,7 +16,9 @@
   </ItemGroup>
   <ItemGroup>
     <!-- The pack ships beside the binaries, as a game's own content pack does, so whatever loads it finds it
-         next to itself. -->
-    <Content Include="pack/**/*.json" CopyToOutputDirectory="PreserveNewest" />
+         next to itself. It keeps the path it has in the repository, so the one relative path a scenario file
+         names reaches it both in a checkout and beside the binaries. -->
+    <Content Include="pack/**/*.json" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleBasePack/pack/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

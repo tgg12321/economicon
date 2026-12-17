@@ -262,17 +262,21 @@ jobs:
       # different builds of the engine here. The loop walks the shipped folder itself, so a scenario file
       # added later joins this step with nothing to change. Each run gets a runs folder of its own, so the
       # folder holds exactly one run and the path needs no run id; test -f fails the step when a run wrote no
-      # replay at all. Two worker threads and not the eight some of the files ask for, as above: a hosted
+      # replay at all. A playback is handed the packs its recording was made from, read out of the scenario
+      # file itself and resolved against that file's own folder, because a recording of a world built from
+      # content is refused without them (work/m3-world-content/progress.md, T12); a file that names no pack
+      # adds no option. Two worker threads and not the eight some of the files ask for, as above: a hosted
       # runner has four logical CPUs, and a thread count never reaches a result. No pipe after either
       # command: the step must fail on the program's own exit code.
       - name: Replay every shipped scenario with the native binary
         run: |
           for scenario in scenarios/*.json; do
             name=$(basename "$scenario" .json)
+            packs=$(jq -r --arg dir "$(dirname "$scenario")" '(.packs // [])[] | "--pack \($dir)/\(.)"' "$scenario" | tr '\n' ' ')
             dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll run "$scenario" --runs "$RUNNER_TEMP/replays/$name" --threads 2 --json
             replay=$(echo "$RUNNER_TEMP/replays/$name"/*/replay.erpl)
             test -f "$replay"
-            "$RUNNER_TEMP/econ-aot/econ" replay "$replay" --threads 2 --json
+            "$RUNNER_TEMP/econ-aot/econ" replay "$replay" --threads 2 --json $packs
           done
       # The shipping path is NativeAOT (design section 9), so the diag-load benchmark is published and run the
       # same way. A shared runner's ticks are too noisy to judge a time, so the binary is run with
