@@ -15,8 +15,8 @@ internal sealed class ContentFingerprintPartsTests
     private const ulong AContentHash = 0x0123_4567_89AB_CDEF;
     private const ulong AnotherContentHash = 0xFEDC_BA98_7654_3210;
 
-    private static readonly FingerprintedPack BasePack = Pack("sample", 1, 0, 0);
-    private static readonly FingerprintedPack DataMod = Pack("sample.mod", 2, 1, 0);
+    private static readonly FingerprintedPack BasePack = Pack("testpack.base", 1, 0, 0);
+    private static readonly FingerprintedPack DataMod = Pack("testpack.mod", 2, 1, 0);
     private static readonly FingerprintedModule Stockroom = Module("testmod:stockroom", 1, 0, 0);
 
     [Test]
@@ -30,8 +30,8 @@ internal sealed class ContentFingerprintPartsTests
         Assert.Multiple(() =>
         {
             Assert.That(difference?.Part, Is.EqualTo("the pack list"));
-            Assert.That(difference?.Expected, Is.EqualTo("pack 'sample.mod' 2.1.0"));
-            Assert.That(difference?.Found, Is.EqualTo("pack 'sample.mod' missing"));
+            Assert.That(difference?.Expected, Is.EqualTo("pack 'testpack.mod' 2.1.0"));
+            Assert.That(difference?.Found, Is.EqualTo("pack 'testpack.mod' missing"));
         });
     }
 
@@ -45,8 +45,8 @@ internal sealed class ContentFingerprintPartsTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(difference?.Expected, Is.EqualTo("pack 'sample.mod' missing"));
-            Assert.That(difference?.Found, Is.EqualTo("pack 'sample.mod' 2.1.0"));
+            Assert.That(difference?.Expected, Is.EqualTo("pack 'testpack.mod' missing"));
+            Assert.That(difference?.Found, Is.EqualTo("pack 'testpack.mod' 2.1.0"));
         });
     }
 
@@ -61,8 +61,8 @@ internal sealed class ContentFingerprintPartsTests
         Assert.Multiple(() =>
         {
             Assert.That(difference?.Part, Is.EqualTo("the pack list"));
-            Assert.That(difference?.Expected, Is.EqualTo("pack 'sample' 1.0.0 at position 1 of 2"));
-            Assert.That(difference?.Found, Is.EqualTo("pack 'sample.mod' 2.1.0 at position 1 of 2"));
+            Assert.That(difference?.Expected, Is.EqualTo("pack 'testpack.base' 1.0.0 at position 1 of 2"));
+            Assert.That(difference?.Found, Is.EqualTo("pack 'testpack.mod' 2.1.0 at position 1 of 2"));
         });
     }
 
@@ -70,14 +70,14 @@ internal sealed class ContentFingerprintPartsTests
     public void FirstDifferenceFrom_APacksVersionChanged_NamesBothVersionsAtItsPosition()
     {
         var older = ContentFingerprint.Of([BasePack, DataMod], [Stockroom], AContentHash);
-        var newer = ContentFingerprint.Of([BasePack, Pack("sample.mod", 2, 2, 0)], [Stockroom], AContentHash);
+        var newer = ContentFingerprint.Of([BasePack, Pack("testpack.mod", 2, 2, 0)], [Stockroom], AContentHash);
 
         var difference = older.FirstDifferenceFrom(newer);
 
         Assert.Multiple(() =>
         {
-            Assert.That(difference?.Expected, Is.EqualTo("pack 'sample.mod' 2.1.0 at position 2 of 2"));
-            Assert.That(difference?.Found, Is.EqualTo("pack 'sample.mod' 2.2.0 at position 2 of 2"));
+            Assert.That(difference?.Expected, Is.EqualTo("pack 'testpack.mod' 2.1.0 at position 2 of 2"));
+            Assert.That(difference?.Found, Is.EqualTo("pack 'testpack.mod' 2.2.0 at position 2 of 2"));
         });
     }
 
@@ -152,7 +152,7 @@ internal sealed class ContentFingerprintPartsTests
         Assert.That(
             with.ReasonItDiffersFrom(without),
             Is.EqualTo(with.FirstDifferenceFrom(without)?.Reason).And.EqualTo(
-                "the pack list differs: pack 'sample.mod' 2.1.0 here and pack 'sample.mod' missing in the "
+                "the pack list differs: pack 'testpack.mod' 2.1.0 here and pack 'testpack.mod' missing in the "
                 + "other fingerprint."));
     }
 
@@ -164,7 +164,7 @@ internal sealed class ContentFingerprintPartsTests
         Assert.That(
             fingerprint.WithItsParts(),
             Is.EqualTo(
-                fingerprint + " (packs: 'sample' 1.0.0, 'sample.mod' 2.1.0; modules: 'testmod:stockroom' "
+                fingerprint + " (packs: 'testpack.base' 1.0.0, 'testpack.mod' 2.1.0; modules: 'testmod:stockroom' "
                 + "1.0.0; content 0x0123456789ABCDEF)"));
     }
 

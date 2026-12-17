@@ -22,13 +22,38 @@ internal static class ScenarioContent
     /// <param name="scenario">The scenario whose packs to read.</param>
     /// <param name="modules">The modules it named, whose def types say what its packs may hold.</param>
     /// <param name="packs">The packs in load order, which the run says it was built from.</param>
+    /// <param name="fingerprint">
+    /// What the run was made with - those packs and these modules - which is what a peer claims at the start
+    /// of a game and what a save or a replay of the run records.
+    /// </param>
     /// <exception cref="ScenarioContentException">A pack it names is missing or holds a fault.</exception>
     public static DefDatabase LoadedFor(
-        ScenarioFile scenario, IModule[] modules, out ImmutableArray<OrderedPack> packs)
+        ScenarioFile scenario,
+        IModule[] modules,
+        out ImmutableArray<OrderedPack> packs,
+        out ContentFingerprint fingerprint)
     {
-        var read = LoadedFrom(scenario.Packs, ModuleDefTypes.Of(modules));
+        var read = LoadedFrom(scenario.Packs, modules);
         packs = read.Packs;
-        return read.Defs ?? throw ScenarioContentException.Of(scenario.Path, read.Faults);
+        if (read.Defs is not { } defs || read.Fingerprint is not { } taken)
+        {
+            throw ScenarioContentException.Of(scenario.Path, read.Faults);
+        }
+
+        fingerprint = taken;
+        return defs;
+    }
+
+    /// <summary>
+    /// What these pack folders hold, read for a world that <paramref name="modules"/> will run: the same
+    /// read as below, and the fingerprint of it, which only a caller that knows the modules can have.
+    /// </summary>
+    /// <param name="folders">Where each pack lies, in the order they were named.</param>
+    /// <param name="modules">The modules of the run, whose def types say what its packs may hold.</param>
+    public static ContentRead LoadedFrom(IReadOnlyList<string> folders, IReadOnlyList<IModule> modules)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        return Read(folders, ModuleDefTypes.Of([.. modules]), modules);
     }
 
     /// <summary>
@@ -38,12 +63,18 @@ internal static class ScenarioContent
     /// </summary>
     /// <param name="folders">Where each pack lies, in the order they were named.</param>
     /// <param name="defTypes">The def types the modules of the program register.</param>
-    public static ContentRead LoadedFrom(IReadOnlyList<string> folders, DefTypeRegistry defTypes)
+    public static ContentRead LoadedFrom(IReadOnlyList<string> folders, DefTypeRegistry defTypes) =>
+        Read(folders, defTypes, []);
+
+    // One read for both ways in: the fingerprint is taken while the pack set is still open, because it is
+    // of the load and the packs together (ContentFingerprint.Of).
+    private static ContentRead Read(
+        IReadOnlyList<string> folders, DefTypeRegistry defTypes, IReadOnlyList<IModule> modules)
     {
         ArgumentNullException.ThrowIfNull(folders);
         if (folders.Count == 0)
         {
-            return new ContentRead(DefDatabase.None(), [], []);
+            return new ContentRead(DefDatabase.None(), [], [], ContentFingerprint.OfNoPacks(modules));
         }
 
         // No player order: the order the packs load in is the one their dependencies and their IDs give, so
@@ -54,7 +85,23 @@ internal static class ScenarioContent
         // catalogue handed in is empty, as econ content hands it in empty.
         var load = ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]), WorldSettingsDef.Check);
         return load.Database is { } database && load.Ok
-            ? new ContentRead(database, packs.Packs, [])
-            : new ContentRead(null, packs.Packs, load.Errors);
+            ? new ContentRead(
+                database, packs.Packs, [], ContentFingerprint.Of(load, packs, defTypes, Fingerprinted(modules)))
+            : new ContentRead(null, packs.Packs, load.Errors, null);
+    }
+
+    /// <summary>
+    /// The modules as the fingerprint names them: ID and version, in the order handed in, which the
+    /// fingerprint sorts by ID itself.
+    /// </summary>
+    internal static FingerprintedModule[] Fingerprinted(IReadOnlyList<IModule> modules)
+    {
+        var listed = new FingerprintedModule[modules.Count];
+        for (var at = 0; at < modules.Count; at++)
+        {
+            listed[at] = new FingerprintedModule(modules[at].Id, modules[at].Version);
+        }
+
+        return listed;
     }
 }

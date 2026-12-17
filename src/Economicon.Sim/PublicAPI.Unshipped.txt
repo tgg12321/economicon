@@ -94,12 +94,26 @@ Economicon.Sim.Component<T>.Read(Economicon.Core.EntityId entity) -> T
 Economicon.Sim.Component<T>.Read(Economicon.Sim.EntityRows rows) -> System.ReadOnlySpan<T>
 Economicon.Sim.Component<T>.Write(Economicon.Core.EntityId entity) -> T
 Economicon.Sim.Component<T>.Write(Economicon.Sim.EntityRows rows) -> System.Span<T>
+Economicon.Sim.ContentDifference
+Economicon.Sim.ContentDifference.ContentDifference() -> void
+Economicon.Sim.ContentDifference.ContentDifference(string! Part, string! Expected, string! Found) -> void
+Economicon.Sim.ContentDifference.Deconstruct(out string! Part, out string! Expected, out string! Found) -> void
+Economicon.Sim.ContentDifference.Equals(Economicon.Sim.ContentDifference other) -> bool
+Economicon.Sim.ContentDifference.Expected.get -> string!
+Economicon.Sim.ContentDifference.Expected.init -> void
+Economicon.Sim.ContentDifference.Found.get -> string!
+Economicon.Sim.ContentDifference.Found.init -> void
+Economicon.Sim.ContentDifference.Part.get -> string!
+Economicon.Sim.ContentDifference.Part.init -> void
+Economicon.Sim.ContentDifference.Reason.get -> string!
 Economicon.Sim.ContentFingerprint
 Economicon.Sim.ContentFingerprint.ContentHash.get -> ulong
+Economicon.Sim.ContentFingerprint.FirstDifferenceFrom(Economicon.Sim.ContentFingerprint! other) -> Economicon.Sim.ContentDifference?
 Economicon.Sim.ContentFingerprint.Modules.get -> System.Collections.Immutable.ImmutableArray<Economicon.Sim.FingerprintedModule>
 Economicon.Sim.ContentFingerprint.Packs.get -> System.Collections.Immutable.ImmutableArray<Economicon.Sim.FingerprintedPack>
 Economicon.Sim.ContentFingerprint.ReasonItDiffersFrom(Economicon.Sim.ContentFingerprint! other) -> string?
 Economicon.Sim.ContentFingerprint.Value.get -> ulong
+Economicon.Sim.ContentFingerprint.WithItsParts() -> string!
 Economicon.Sim.CoreLoadModule
 Economicon.Sim.CoreLoadModule.ChunksPerTick(int chunkSize) -> int
 Economicon.Sim.CoreLoadModule.ChurnPerTick.get -> int
@@ -677,6 +691,9 @@ const Economicon.Sim.CommandRejections.EventType = "engine:command-rejected" -> 
 const Economicon.Sim.CommandRejections.NoSuchCommandType = "engine:no-such-command-type" -> string!
 const Economicon.Sim.CommandRejections.NoSuchEntity = "engine:no-such-entity" -> string!
 const Economicon.Sim.CommandRejections.UnreadablePayload = "engine:unreadable-payload" -> string!
+const Economicon.Sim.ContentDifference.TheContentHash = "the content hash" -> string!
+const Economicon.Sim.ContentDifference.TheModuleList = "the module list" -> string!
+const Economicon.Sim.ContentDifference.ThePackList = "the pack list" -> string!
 const Economicon.Sim.CoreLoadModule.Archetypes = 4 -> int
 const Economicon.Sim.CoreLoadModule.ScenarioChunkSize = 1024 -> int
 const Economicon.Sim.CoreLoadModule.ScenarioChurnPerTick = 1000 -> int
@@ -724,6 +741,7 @@ const Economicon.Sim.World.PublicationSimWaitSeries = "engine:publications.sim_w
 override Economicon.Sim.CommandLoadEvent.GetHashCode() -> int
 override Economicon.Sim.CommandLoadOrder.GetHashCode() -> int
 override Economicon.Sim.CommandRejected.GetHashCode() -> int
+override Economicon.Sim.ContentDifference.GetHashCode() -> int
 override Economicon.Sim.ContentFingerprint.ToString() -> string!
 override Economicon.Sim.DesyncPlant.GetHashCode() -> int
 override Economicon.Sim.FingerprintedModule.GetHashCode() -> int
@@ -762,7 +780,11 @@ static Economicon.Sim.CommandLoadOrder.operator !=(Economicon.Sim.CommandLoadOrd
 static Economicon.Sim.CommandLoadOrder.operator ==(Economicon.Sim.CommandLoadOrder left, Economicon.Sim.CommandLoadOrder right) -> bool
 static Economicon.Sim.CommandRejected.operator !=(Economicon.Sim.CommandRejected left, Economicon.Sim.CommandRejected right) -> bool
 static Economicon.Sim.CommandRejected.operator ==(Economicon.Sim.CommandRejected left, Economicon.Sim.CommandRejected right) -> bool
+static Economicon.Sim.ContentDifference.operator !=(Economicon.Sim.ContentDifference left, Economicon.Sim.ContentDifference right) -> bool
+static Economicon.Sim.ContentDifference.operator ==(Economicon.Sim.ContentDifference left, Economicon.Sim.ContentDifference right) -> bool
 static Economicon.Sim.ContentFingerprint.Of(Economicon.Content.ContentLoad! content, Economicon.Content.PackSet! packs, Economicon.Content.DefTypeRegistry! defTypes, System.Collections.Generic.IReadOnlyList<Economicon.Sim.FingerprintedModule>! modules) -> Economicon.Sim.ContentFingerprint!
+static Economicon.Sim.ContentFingerprint.Of(System.Collections.Generic.IReadOnlyList<Economicon.Sim.FingerprintedPack>! packs, System.Collections.Generic.IReadOnlyList<Economicon.Sim.FingerprintedModule>! modules, ulong contentHash) -> Economicon.Sim.ContentFingerprint!
+static Economicon.Sim.ContentFingerprint.OfNoPacks(System.Collections.Generic.IReadOnlyList<Economicon.Sim.IModule!>! modules) -> Economicon.Sim.ContentFingerprint!
 static Economicon.Sim.CoreLoadModule.ChurnId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.CoreLoadModule.ExtentId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.CoreLoadModule.FieldBoundId(int bound) -> Economicon.Core.NamespacedId
@@ -853,6 +875,8 @@ virtual Economicon.Sim.StoreMigration.Invoke(Economicon.Sim.TableStore! from) ->
 ~override Economicon.Sim.CommandLoadOrder.ToString() -> string
 ~override Economicon.Sim.CommandRejected.Equals(object obj) -> bool
 ~override Economicon.Sim.CommandRejected.ToString() -> string
+~override Economicon.Sim.ContentDifference.Equals(object obj) -> bool
+~override Economicon.Sim.ContentDifference.ToString() -> string
 ~override Economicon.Sim.DesyncPlant.Equals(object obj) -> bool
 ~override Economicon.Sim.DesyncPlant.ToString() -> string
 ~override Economicon.Sim.FingerprintedModule.Equals(object obj) -> bool
@@ -876,24 +900,3 @@ virtual Economicon.Sim.StoreMigration.Invoke(Economicon.Sim.TableStore! from) ->
 ~override Economicon.Sim.TurnOrderMark.Equals(object obj) -> bool
 ~override Economicon.Sim.TurnOrderMark.ToString() -> string
 ~override Economicon.Sim.WatchedChange.Equals(object obj) -> bool
-Economicon.Sim.ContentDifference
-Economicon.Sim.ContentDifference.ContentDifference() -> void
-Economicon.Sim.ContentDifference.ContentDifference(string! Part, string! Expected, string! Found) -> void
-Economicon.Sim.ContentDifference.Deconstruct(out string! Part, out string! Expected, out string! Found) -> void
-Economicon.Sim.ContentDifference.Equals(Economicon.Sim.ContentDifference other) -> bool
-Economicon.Sim.ContentDifference.Expected.get -> string!
-Economicon.Sim.ContentDifference.Expected.init -> void
-Economicon.Sim.ContentDifference.Found.get -> string!
-Economicon.Sim.ContentDifference.Found.init -> void
-Economicon.Sim.ContentDifference.Part.get -> string!
-Economicon.Sim.ContentDifference.Part.init -> void
-Economicon.Sim.ContentDifference.Reason.get -> string!
-Economicon.Sim.ContentFingerprint.FirstDifferenceFrom(Economicon.Sim.ContentFingerprint! other) -> Economicon.Sim.ContentDifference?
-Economicon.Sim.ContentFingerprint.WithItsParts() -> string!
-~override Economicon.Sim.ContentDifference.Equals(object obj) -> bool
-override Economicon.Sim.ContentDifference.GetHashCode() -> int
-~override Economicon.Sim.ContentDifference.ToString() -> string
-static Economicon.Sim.ContentDifference.operator !=(Economicon.Sim.ContentDifference left, Economicon.Sim.ContentDifference right) -> bool
-static Economicon.Sim.ContentDifference.operator ==(Economicon.Sim.ContentDifference left, Economicon.Sim.ContentDifference right) -> bool
-static Economicon.Sim.ContentFingerprint.Of(System.Collections.Generic.IReadOnlyList<Economicon.Sim.FingerprintedPack>! packs, System.Collections.Generic.IReadOnlyList<Economicon.Sim.FingerprintedModule>! modules, ulong contentHash) -> Economicon.Sim.ContentFingerprint!
-static Economicon.Sim.ContentFingerprint.OfNoPacks(System.Collections.Generic.IReadOnlyList<Economicon.Sim.IModule!>! modules) -> Economicon.Sim.ContentFingerprint!

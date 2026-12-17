@@ -14,6 +14,18 @@ namespace Economicon.Sim;
 /// <param name="Found">What the other fingerprint has there.</param>
 public readonly record struct ContentDifference(string Part, string Expected, string Found)
 {
+    /// <summary>The <see cref="Part"/> of a difference in which packs were loaded, or at which versions.</summary>
+    public const string ThePackList = "the pack list";
+
+    /// <summary>The <see cref="Part"/> of a difference in which modules ran, or at which versions.</summary>
+    public const string TheModuleList = "the module list";
+
+    /// <summary>
+    /// The <see cref="Part"/> of a difference inside the packs themselves: the same packs and modules, and a
+    /// def edited in one of them.
+    /// </summary>
+    public const string TheContentHash = "the content hash";
+
     /// <summary>The difference as one sentence, which is what a log line or a message reads.</summary>
     public string Reason => Invariant($"{Part} differs: {Expected} here and {Found} in the other fingerprint.");
 }

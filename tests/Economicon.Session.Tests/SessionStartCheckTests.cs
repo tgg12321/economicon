@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Sim;
 using NUnit.Framework;
 using TestMod.Authority;
@@ -8,8 +9,9 @@ namespace Economicon.Session.Tests;
 
 /// <summary>
 /// What a group of peers refuses before any peer has ticked: a world that runs a system of the authority
-/// tier or holds decimal numbers, whose results hold on one machine alone, and peers that do not run the
-/// same modules at the same versions (goal.md, Done when 3).
+/// tier or holds decimal numbers, whose results hold on one machine alone, and peers whose content is not
+/// the same game: another pack, another load order, the same packs and modules with something edited inside
+/// one of them, or another version of a module (goal.md, Done when 3).
 /// </summary>
 [TestFixture]
 internal sealed class SessionStartCheckTests
@@ -20,6 +22,11 @@ internal sealed class SessionStartCheckTests
     private const int TooManyModules = 257;
 
     private static readonly ModuleVersion Patched = new(1, 1, 0);
+
+    private static readonly FingerprintedPack SampleMod =
+        new("testpack.mod", new PackVersion(1, 0, 0));
+
+    private static readonly FingerprintedPack Core = new("core", new PackVersion(2, 0, 0));
 
     [Test]
     public void Build_AWorldRunningAnAuthorityTierSystem_RefusesTheGroupNamingTheSystem()
@@ -156,6 +163,89 @@ internal sealed class SessionStartCheckTests
         });
     }
 
+    [Test]
+    public void Build_APeerMissingAPackTheOrderingPeerLoaded_RefusesTheGroupNamingThePackAndItsVersion()
+    {
+        using var ordering = new WorldHost();
+        using var other = new WorldHost();
+        var setup = Setup(
+            [ordering.Build(new DriftModule()), other.Build(new DriftModule())],
+            [Loaded([Core, SampleMod]), Loaded([Core])]);
+
+        var refused = Assert.Throws<SessionStartRefusedException>(() => setup.Build());
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused!.What, Is.EqualTo(ContentDifference.ThePackList));
+            Assert.That(refused.Peer, Is.EqualTo(1));
+            Assert.That(refused.Expected, Is.EqualTo("pack \'testpack.mod\' 1.0.0"));
+            Assert.That(refused.Found, Is.EqualTo("pack \'testpack.mod\' missing"));
+        });
+    }
+
+    [Test]
+    public void Build_APeerLoadingTheSamePacksInAnotherOrder_RefusesTheGroupNamingThePosition()
+    {
+        using var ordering = new WorldHost();
+        using var other = new WorldHost();
+        var setup = Setup(
+            [ordering.Build(new DriftModule()), other.Build(new DriftModule())],
+            [Loaded([Core, SampleMod]), Loaded([SampleMod, Core])]);
+
+        var refused = Assert.Throws<SessionStartRefusedException>(() => setup.Build());
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused!.What, Is.EqualTo(ContentDifference.ThePackList));
+            Assert.That(refused.Expected, Does.Contain("\'core\'").And.Contains("position 1 of 2"));
+            Assert.That(refused.Found, Does.Contain("\'testpack.mod\'").And.Contains("position 1 of 2"));
+        });
+    }
+
+    /// <summary>
+    /// Catches a session that compares only the names of what was loaded: two peers with the same packs at
+    /// the same versions, one of them with a number edited inside a def, play two different games.
+    /// </summary>
+    [Test]
+    public void Build_APeerWhoseDefsDifferUnderTheSamePacks_RefusesTheGroupNamingTheContentHash()
+    {
+        using var ordering = new WorldHost();
+        using var other = new WorldHost();
+        var setup = Setup(
+            [ordering.Build(new DriftModule()), other.Build(new DriftModule())],
+            [Loaded([SampleMod], contentHash: 0x1111_1111_1111_1111),
+             Loaded([SampleMod], contentHash: 0x2222_2222_2222_2222)]);
+
+        var refused = Assert.Throws<SessionStartRefusedException>(() => setup.Build());
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused!.What, Is.EqualTo(ContentDifference.TheContentHash));
+            Assert.That(refused.Expected, Is.EqualTo("0x1111111111111111"));
+            Assert.That(refused.Found, Is.EqualTo("0x2222222222222222"));
+        });
+    }
+
+    [Test]
+    public void Build_APeerClaimingOtherContent_CarriesBothWholeFingerprintsInTheRefusal()
+    {
+        using var ordering = new WorldHost();
+        using var other = new WorldHost();
+        var loaded = new[] { Loaded([Core, SampleMod]), Loaded([Core]) };
+        var setup = Setup([ordering.Build(new DriftModule()), other.Build(new DriftModule())], loaded);
+
+        var refused = Assert.Throws<SessionStartRefusedException>(() => setup.Build());
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused!.ExpectedContent, Is.EqualTo(loaded[0].WithItsParts()));
+            Assert.That(refused.FoundContent, Is.EqualTo(loaded[1].WithItsParts()));
+            Assert.That(refused.Message, Does.Contain(loaded[0].WithItsParts()));
+            Assert.That(refused.Message, Does.Contain(loaded[1].WithItsParts()));
+        });
+    }
+
+    // What a peer claims when it loaded packs: the modules of these tests, under the packs the case names.
+    private static ContentFingerprint Loaded(
+        IReadOnlyList<FingerprintedPack> packs, ulong contentHash = 0xABCD_EF01_2345_6789) =>
+        ContentFingerprint.Of(packs, Plays.Named([new DriftModule()]), contentHash);
+
     // One content module over and over, each at the same version: the count is what the claim refuses, not
     // what the modules are.
     private static IModule[] ManyTradeRules(int count)
@@ -170,11 +260,14 @@ internal sealed class SessionStartCheckTests
     }
 
     private static PeerGroupBuilder Setup(World[] worlds, IReadOnlyList<IReadOnlyList<IModule>> modules) =>
+        Setup(worlds, Plays.FingerprintsOf(modules));
+
+    private static PeerGroupBuilder Setup(World[] worlds, IReadOnlyList<ContentFingerprint> fingerprints) =>
         new(worlds)
         {
             SlotCount = worlds.Length,
             TurnDelay = 2,
             CommandTypes = [],
-            Modules = modules,
+            Fingerprints = fingerprints,
         };
 }

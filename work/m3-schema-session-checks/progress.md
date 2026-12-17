@@ -1272,7 +1272,7 @@ walk serves the message, the refusal's fields and the JSON.
 - Packs, by membership first: a pack one side has and the other has not is named with its version on the side
   that has it and `missing` on the other, whatever position it sits at, so one added mod does not read as
   every pack after it being out of place.
-- Packs, then by position: `pack '<id>' <version>, loaded <n> of <m>` on both sides. One walk covers a changed
+- Packs, then by position: `pack '<id>' <version> at position <n> of <m>` on both sides. One walk covers a changed
   pack version and the same packs in a different load order (load order is part of the number: A6).
 - Modules, by a merge walk over the two ID-sorted lists: the first ID that is in one list and not the other, or
   the first ID whose versions differ, in M2's words.
@@ -1288,3 +1288,90 @@ and an optional `Fingerprints` beside it.
 bring back the double refusal. `ContentFingerprint.OfNoPacks(modules)` gives callers that load no packs the
 fingerprint of a packless run - no packs and the hash of an empty canonical form, which is what the hash of a
 load with no files already is, not a stand-in value.
+
+### What changed
+- `Economicon.Sim`: `ContentDifference` names its three parts as constants (`ThePackList`, `TheModuleList`,
+  `TheContentHash`) so a caller can tell which part refused without matching prose; `ContentFingerprint` gained
+  `Of(packs, modules, contentHash)`, `OfNoPacks(modules)`, `FirstDifferenceFrom` and `WithItsParts()`.
+- `Economicon.Session`: the claim carries a whole fingerprint. `SessionStartClaim.Write`/`Read` write and read
+  packs (ID as text under the pack-ID rule, three version parts), modules (namespaced ID, three version parts)
+  and the content hash, inside `MostBytes` (53,265) which stays under a session's own message limit.
+  `PeerGroupBuilder.Modules` became `Fingerprints`, one per peer, and `PeerGroup` refuses on the first part
+  that differs. `SessionStartRefusedException` gained `ExpectedContent`/`FoundContent`: each side's whole
+  fingerprint with its parts, in the message and on the exception.
+- `Economicon.Cli`: `ScenarioContent.LoadedFor`/`LoadedFrom` take the modules and hand back the fingerprint of
+  the load (taken while the pack set is open), `ContentRead` carries it, `ScenarioPeers` and `CoreLoadPeers`
+  claim one fingerprint per peer, and `PeersRefused` prints `expectedContent`/`foundContent` in the JSON.
+- `ScenarioPeers.cs` was over the 400-line limit after the change, so the three builders (`TheWorldOf`,
+  `RecorderOf`, `TheGroupOf`, `WhatEachPeerLoaded`) moved to a new partial `ScenarioPeers.Build.cs`.
+
+Chose `MostPacks = 256` over a smaller number: it is `MostModules`, which the replay reader already fixes at
+256, and a claim of 256 of each still fits a session's message limit with room over.
+
+### T7 evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 32.5s** (build 7.8s, fast tests 21.4s, guard scan 3.2s).
+- Slow tests this task touched: `SessionStartClaimFuzzTests` 2 passed (the `Slow` case on its own, 672 ms),
+  `TestModPeersTests` 10 passed.
+- Tests that prove each acceptance item:
+  - packs: `SessionStartCheckTests.Build_APeerMissingAPackTheOrderingPeerLoaded_RefusesTheGroupNamingThePackAndItsVersion`,
+    `Build_APeerLoadingTheSamePacksInAnotherOrder_RefusesTheGroupNamingThePosition`.
+  - a def edited under the same packs and versions:
+    `Build_APeerWhoseDefsDifferUnderTheSamePacks_RefusesTheGroupNamingTheContentHash`.
+  - modules, once: `Build_APeerAtAnotherVersionOfAModule_RefusesTheGroupNamingTheModuleAndBothVersions` and the CLI's
+    `TestModPeersTests.Run_WithAPeerHoldingTheModAtAnotherVersion_RefusesTheRun_NamingTheModAndBothVersions`;
+    there is one check left to refuse, so a module drift cannot refuse twice.
+  - equal fingerprints still start:
+    `TryAdvance_PeersOfWholeNumberStoresAndNoAuthorityTierSystem_RunsEveryTickOnEveryPeer`, and the four-peer
+    CLI run below.
+  - both fingerprints carried: `Build_APeerClaimingOtherContent_CarriesBothWholeFingerprintsInTheRefusal` and the
+    CLI test's assertions on `expectedContent`/`foundContent`.
+  - the bytes: `SessionStartClaimTests` (8 tests: the largest claim round-trips inside `MostBytes` and under the
+    message limit, a claim cut short, a claim over the limit, a poked pack count, a poked module count, another
+    message kind, a negative version part, a pack ID that is not one) and `SessionStartClaimFuzzTests`
+    (CsCheck over pack counts, module counts, IDs, version parts and content hashes; 100,000 cases in the slow
+    case, 2,000 in the fast one, both with each side of the split asserted to be more than 1 in 200).
+
+### What was looked at
+- `econ run scenarios/turn-order.json --peers 4 --json`: exit 0, `"pass":true`, `"peers":4`,
+  `"checkpointsAgreed":true` - four peers of equal fingerprints still start and run.
+- The refusal as a tool and a person read it, printed from the CLI drift run:
+  `{"pass":false,"peer":1,"what":"the module list","found":"module 'testmod:stockroom' version 1.0.0",`
+  `"expected":"module 'testmod:stockroom' version 1.0.1","expectedContent":"0xF8DD76FD1252035C (packs: none;`
+  `modules: 'testmod:stockroom' 1.0.1; content 0x2D06800538D394C2)","foundContent":"0xF424A0FA4CDFD518 (...`
+  `1.0.0; ...)","message":"Peer 1 has module 'testmod:stockroom' version 1.0.0 where peer 0 has module`
+  `'testmod:stockroom' version 1.0.1, so the two would not simulate the same game. Peer 0 loaded ...; peer 1`
+  `loaded ...."}` - exit 3, both whole fingerprints in the JSON and in the line a person reads.
+- How the second version is presented without changing TestMod itself: the CLI test hands the run a catalog
+  that builds the mod's module per peer and gives one peer the module at `Version with { Patch = 1 }`
+  (`TestModPeersTests.TheModsCatalogDriftingInItsVersion`). TestMod ships one version; the drift is in what the
+  host builds, which is exactly the case the check exists for.
+
+### The tests this task changed, and why
+- `SessionStartClaimTests`: rewritten around the fingerprint claim, so its three module-only tests are listed
+  under "Notes for review" as removed or renamed. The behavior they pinned is pinned by the rewritten tests
+  (`Read_AClaimCutShortOfItsContentHash_...`, `Read_AClaimWhoseModuleVersionIsNegative_...`,
+  `Read_TheLargestClaimAPeerCanSend_ReadsEveryPartBackWithinTheLimit`); the claim they read no longer exists,
+  so their names could not stay.
+- `SessionStartCheckTests`, `PeerGroupTests`, `PeerHashCheckTests`, `Plays`, `TestModPeersTests`,
+  `WorldSettingsValidationTests`: call sites follow `Modules` becoming `Fingerprints`.
+- `SessionStartClaimFuzzTests`: the generator grew pack counts, pack IDs and a content hash, because the bytes
+  it fuzzes grew those fields.
+- `ContentFingerprintPartsTests` and `SessionStartCheckTests` name their packs `testpack.base` and
+  `testpack.mod` rather than the sample packs' own names: no test but a sample data pack's own may name one
+  (`SamplePackNamesTests`), and these tests need a pack ID, not that pack.
+
+### Reasons for the "Notes for review" lines this task added
+- `src/Economicon.Session/PublicAPI.Unshipped.txt`: `PeerGroupBuilder.Modules` became `Fingerprints`, and the
+  refusal gained `ExpectedContent`/`FoundContent`.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: `ContentDifference` and the new `ContentFingerprint` members
+  (`Of(packs, modules, hash)`, `OfNoPacks`, `FirstDifferenceFrom`, `WithItsParts`) are public API.
+- The three removed or renamed tests: see the section above.
+
+### Follow-ups (not tasks)
+- No CLI path gives two peers different *packs*: a scenario run opens one load and every peer reads it, and the
+  drifting catalog drifts modules alone. The pack and content-hash refusals are reached through the Session API
+  and are tested there. A CLI case would need a peered run that loads per peer, which is what a joining client
+  is - the network's work, not this goal's.
+- `ScenarioContent.LoadedFrom(folders, defTypes)` still returns a `ContentRead` with no fingerprint, for callers
+  that read packs without saying which modules run (`econ content validate`). Those callers could pass their
+  modules and drop the overload once every one of them has a module list to hand.

@@ -45,7 +45,7 @@ internal sealed partial class ScenarioRun
         // Before any file is opened: a scenario naming a pack that is not there or holds a fault cannot run,
         // and the only thing its host is handed is the faults, not a half-written folder.
         var modules = catalog.Build(scenario);
-        var defs = ScenarioContent.LoadedFor(scenario, modules, out var packs);
+        var defs = ScenarioContent.LoadedFor(scenario, modules, out var packs, out _);
         return Opened(
             scenario, catalog, modules, defs, packs, folder, time, jobs, writesTrace, capturesHitches,
             keepsSnapshot, watches, watchesFrom);

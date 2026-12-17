@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
-using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Persistence;
@@ -143,7 +142,7 @@ internal sealed partial class ScenarioPeers : IDisposable
         // one database (progress.md, T2), so a peered run reads the content a single-world run of the same
         // file reads instead of playing an empty world. The module set here is built for the def types its
         // modules register and is not a peer's; each peer builds its own below.
-        var defs = ScenarioContent.LoadedFor(scenario, catalog.Build(scenario), out _);
+        var defs = ScenarioContent.LoadedFor(scenario, catalog.Build(scenario), out _, out var loaded);
 
         var logs = new JsonLinesLog[peerCount];
         var metrics = new MetricSampler[peerCount];
@@ -177,7 +176,7 @@ internal sealed partial class ScenarioPeers : IDisposable
             var scripted = ScriptedCommands.Over(scenario, worlds[PeerGroup.OrderingPeer]);
             var peers = new ScenarioPeers(
                 turnDelay, logs, metrics, worlds, claims, recorded, recorders, scripted,
-                TheGroupOf(scenario, turnDelay, worlds, modules, recorders));
+                TheGroupOf(scenario, turnDelay, worlds, WhatEachPeerLoaded(loaded, modules), recorders));
             peers.SubmitTheOrdersDueAt(peers.TicksRun);
             return peers;
         }
@@ -331,49 +330,6 @@ internal sealed partial class ScenarioPeers : IDisposable
                     + $"expect it. A peered run takes a turn delay of 1 to {LongestTurnDelay}."));
         }
     }
-
-    private static World TheWorldOf(
-        IReadOnlyList<IModule> modules, ScenarioFile scenario, DefDatabase defs, TimeProvider time,
-        JobScheduler jobs, JsonLinesLog log, MetricSampler metrics, Profiler profiler) =>
-        new WorldBuilder(modules)
-        {
-            Seed = scenario.Seed,
-            Defs = defs,
-            Time = time,
-            Log = log,
-            Metrics = metrics,
-            Profiler = profiler,
-            Jobs = jobs,
-            ChunkSize = ChunkSize,
-            MaximumLiveEntityIds = scenario.Settings.MaximumEntities,
-            StartingEntityRows = scenario.Settings.MaximumEntities,
-            StartingEntityCommands = scenario.Settings.MaximumEntities,
-            TimedTickCapacity = TheLatestTickAlone,
-            CheckInterval = scenario.Settings.CheckInterval,
-            CheckpointInterval = scenario.Settings.CheckpointInterval,
-            HashTickCapacity = TheLatestTickAlone,
-        }.Build();
-
-    // The log a peer records its turns' commands into, carrying the command types its own world's modules
-    // registered, so one peer's records read back as another's do.
-    private static CommandLogWriter RecorderOf(World world, MemoryStream into) =>
-        new(
-            into,
-            OnePlayerSession.CommandTypesOf(world),
-            PlaySessionBuilder.DefaultCommandPayloadByteLimit,
-            CommandLogWriter.DefaultBufferByteCapacity);
-
-    private static PeerGroup TheGroupOf(
-        ScenarioFile scenario, int turnDelay, World[] worlds, IReadOnlyList<IModule>[] modules,
-        CommandLogWriter[]? recorders) =>
-        new PeerGroupBuilder(worlds)
-        {
-            SlotCount = scenario.Slots,
-            TurnDelay = turnDelay,
-            CommandTypes = OnePlayerSession.CommandTypesOf(worlds[PeerGroup.OrderingPeer]),
-            Modules = modules,
-            CommandLogs = recorders,
-        }.Build();
 
     // The orders of the tick the file names, submitted k - 1 ticks early: a command submitted while the
     // worlds stand at tick W lands on tick W + k - 1, which is the tick after the one the file wrote it

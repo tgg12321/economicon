@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using CsCheck;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Tests;
 using Economicon.Sim;
@@ -12,11 +13,11 @@ namespace Economicon.Session.Tests;
 /// <summary>
 /// The claim a peer opens a game with is untrusted input like every other message (design section 8): bytes
 /// of no meaning, or a claim with a bit flipped, its end cut off, or bytes added or lost. Whatever the bytes
-/// are, reading them either gives the modules back or refuses them with <see cref="ByteFormatException"/>,
-/// never another exception.
+/// are, reading them either gives the fingerprint back or refuses them with
+/// <see cref="ByteFormatException"/>, never another exception.
 /// </summary>
 /// <remarks>
-/// A case builds a claim of a few modules whose IDs are as long as the case draws, damages it, and reads it
+/// A case builds a claim of a few packs and modules whose IDs are as long as the case draws, damages it, and reads it
 /// as if it had arrived from another peer. Any exception but <see cref="ByteFormatException"/> comes out of
 /// the sample as a failure, and the seed CsCheck prints beside a failing case reproduces it.
 /// </remarks>
@@ -34,6 +35,7 @@ public class SessionStartClaimFuzzTests
 
     private const int MostRandomBytes = 48;
     private const int MostClaimedModules = 4;
+    private const int MostClaimedPacks = 3;
 
     // The peer and tick a refusal names, which here only have to be told apart from the message's own numbers.
     private const int FromPeer = 1;
@@ -87,15 +89,17 @@ public class SessionStartClaimFuzzTests
         Gen.Select(
             Gen.Int[0, Shapes - 1],
             Gen.Int[0, MostClaimedModules],
+            Gen.Int[0, MostClaimedPacks],
             Gen.Int[1, NamespacedId.MaxPackIdLength],
             Gen.Int[1, NamespacedId.MaxLength],
             Gen.Int[0, int.MaxValue - MostClaimedModules - 2],
+            Gen.ULong,
             Gen.Byte.Array[1, MostRandomBytes],
             MessageDamage.Any,
             Gen.Int[0, int.MaxValue],
             Gen.Byte.Array[1, MessageDamage.MostBytesAddedOrLost],
-            static (shape, modules, packLength, nameLength, version, random, damage, where, with) =>
-                new Case(shape, modules, packLength, nameLength, version, random, damage, where, with));
+            static (shape, modules, packs, packLength, nameLength, version, hash, random, damage, where, with) =>
+                new Case(shape, modules, packs, packLength, nameLength, version, hash, random, damage, where, with));
 
     private static byte[] BytesOf(in Case plan) => plan.Damage(Whole(in plan), plan.Where, plan.With);
 
@@ -109,8 +113,29 @@ public class SessionStartClaimFuzzTests
         }
 
         var writer = new ByteWriter(SessionStartClaim.MostBytes);
-        SessionStartClaim.Write(writer, ModulesOf(in plan));
+        SessionStartClaim.Write(writer, FingerprintOf(in plan));
         return writer.Written.ToArray();
+    }
+
+    // The content a case claims, as a peer's own load would give it: the packs it opened, the modules it
+    // runs, and the hash of everything they resolved to.
+    private static ContentFingerprint FingerprintOf(in Case plan) =>
+        ContentFingerprint.Of(PacksOf(in plan), Plays.Named(ModulesOf(in plan)), plan.ContentHash);
+
+    // The packs a case claims, each a letter further along the alphabet so that no two of them are the same
+    // pack, at versions a peer could have written.
+    private static FingerprintedPack[] PacksOf(in Case plan)
+    {
+        var packs = new FingerprintedPack[plan.PackCount];
+        var part = plan.Version % (PackVersion.MaxPart + 1);
+        for (var pack = 0; pack < packs.Length; pack++)
+        {
+            packs[pack] = new FingerprintedPack(
+                new string((char)('a' + ((plan.Version + pack) % Letters)), plan.PackLength),
+                new PackVersion(part, (part + pack) % (PackVersion.MaxPart + 1), part));
+        }
+
+        return packs;
     }
 
     // The modules a case claims: IDs of the lengths it drew, each module a letter further along the alphabet
@@ -136,17 +161,20 @@ public class SessionStartClaimFuzzTests
     private static string Text(Case plan) =>
         string.Create(
             CultureInfo.InvariantCulture,
-            $"shape {plan.Shape}, {plan.ModuleCount} modules, pack of {plan.PackLength}, name of "
-            + $"{plan.NameLength}, version {plan.Version}, damaged at {plan.Where} with "
+            $"shape {plan.Shape}, {plan.ModuleCount} modules, {plan.PackCount} packs of {plan.PackLength}, "
+            + $"name of {plan.NameLength}, version {plan.Version}, hash {plan.ContentHash}, damaged at "
+            + $"{plan.Where} with "
             + $"{Convert.ToHexString(plan.With)}, over {Convert.ToHexString(plan.RandomBytes)}");
 
     // What one case reads: the shape of the message, the numbers written into it, and the damage done to it.
     private readonly record struct Case(
         int Shape,
         int ModuleCount,
+        int PackCount,
         int PackLength,
         int NameLength,
         int Version,
+        ulong ContentHash,
         byte[] RandomBytes,
         MessageDamage.Damage Damage,
         int Where,

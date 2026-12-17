@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.Sim;
 
 namespace Economicon.Session;
 
 /// <summary>
 /// A group of peers that cannot play the game it was built for, refused before any peer has run a tick: a
-/// world that runs a system no lockstep session may run, or peers whose modules are not the same game
+/// world that runs a system no lockstep session may run, or peers whose content is not the same game
 /// (design section 8). The fields are the refusal a host reports as JSON without reading the message
 /// (.claude/rules/visibility.md).
 /// </summary>
@@ -26,6 +27,17 @@ public sealed class SessionStartRefusedException(string message) : InvalidOperat
     /// one peer's world on its own.
     /// </summary>
     public string? Expected { get; init; }
+
+    /// <summary>
+    /// The whole content fingerprint of the ordering peer, with its three parts, where the refusal is a
+    /// difference in content, and null where it is one peer's world on its own. One line of text rather than
+    /// a shape of its own, so a host reports it as JSON without a type per part
+    /// (work/m3-schema-session-checks/questions.md, A15).
+    /// </summary>
+    public string? ExpectedContent { get; init; }
+
+    /// <summary>The whole content fingerprint of <see cref="Peer"/>, with its three parts, or null as above.</summary>
+    public string? FoundContent { get; init; }
 
     /// <summary>The system of <paramref name="tier"/> that no lockstep session runs, on <paramref name="peer"/>.</summary>
     internal static SessionStartRefusedException OfASystemsTier(int peer, string system, string tier) =>
@@ -55,18 +67,35 @@ public sealed class SessionStartRefusedException(string message) : InvalidOperat
         };
 
     /// <summary>
-    /// The module <paramref name="peer"/> has where the peer that orders the turns has another, each named
-    /// as "module 'pack:name' version 1.2.3" or as "no module 'pack:name'".
+    /// The first part of the content <paramref name="peer"/> and the ordering peer do not agree on, with
+    /// both fingerprints spelled out so a log line says what each peer loaded without another lookup.
     /// </summary>
-    internal static SessionStartRefusedException OfAModuleList(int peer, string expected, string found) =>
+    internal static SessionStartRefusedException OfTheContent(
+        int peer, ContentDifference difference, ContentFingerprint ordering, ContentFingerprint claimed) =>
         new(string.Create(
             CultureInfo.InvariantCulture,
-            $"Peer {peer} has {found} where peer {PeerGroup.OrderingPeer} has {expected}, so the two would "
-            + $"not simulate the same game."))
+            $"{Sentence(peer, difference)} Peer {PeerGroup.OrderingPeer} loaded {ordering.WithItsParts()}; "
+            + $"peer {peer} loaded {claimed.WithItsParts()}."))
         {
             Peer = peer,
-            What = "the module list",
-            Expected = expected,
-            Found = found,
+            What = difference.Part,
+            Expected = difference.Expected,
+            Found = difference.Found,
+            ExpectedContent = ordering.WithItsParts(),
+            FoundContent = claimed.WithItsParts(),
         };
+
+    // Packs and modules are named things a reader can look for; the content hash is a number, and a peer
+    // whose number alone differs loaded the same packs and modules with something edited inside one of them.
+    private static string Sentence(int peer, ContentDifference difference) =>
+        string.Equals(difference.Part, ContentDifference.TheContentHash, StringComparison.Ordinal)
+            ? string.Create(
+                CultureInfo.InvariantCulture,
+                $"Peer {peer} loaded the same packs and modules as peer {PeerGroup.OrderingPeer} and other "
+                + $"content: {difference.Found} where peer {PeerGroup.OrderingPeer} has {difference.Expected}, "
+                + $"so the two would not simulate the same game.")
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $"Peer {peer} has {difference.Found} where peer {PeerGroup.OrderingPeer} has "
+                + $"{difference.Expected}, so the two would not simulate the same game.");
 }

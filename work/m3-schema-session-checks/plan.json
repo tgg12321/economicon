@@ -123,7 +123,7 @@
         "Every refusal carries both fingerprints and their parts - pack list with versions in load order, module list with versions, content hash - in its message and in its JSON form, with a test; if a fingerprint crosses M2's transport as bytes, its decoding is bounds-checked and fuzz-tested with CsCheck. `pwsh scripts/check.ps1` is green here."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 5 and the session half of outcome 8; goal.md, *Approach* step 5, and the risk \"Double refusals\". Neither dependency exists yet: nothing in `src/` computes a content fingerprint, `m3-fingerprint` and `m2-multi-peer-checks` have no goal folder, and `m2-play-sessions` (which they build on) is approved but not started, so this is blocked on work reaching `main`, not on an owner answer. It depends on no task of this goal - nothing here reads the schema - but goal.md orders it after the schema tasks and that order stands. `ModuleVersion` is in `src/Economicon.Sim`. Refusals are untrusted-input territory (design section 8): bounds-checked and size-limited."
     },

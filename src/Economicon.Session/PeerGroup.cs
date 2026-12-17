@@ -45,7 +45,7 @@ public sealed class PeerGroup
     internal PeerGroup(World[] worlds, PeerGroupBuilder setup)
     {
         RefuseLogsThatAreNotOnePerPeer(worlds.Length, setup);
-        RefuseModulesThatAreNotOnePerPeer(worlds.Length, setup);
+        RefuseFingerprintsThatAreNotOnePerPeer(worlds.Length, setup);
         RefuseWorldsOfDifferentStores(worlds);
         RefuseWorldsOfDifferentCheckpointIntervals(worlds);
         RefuseWorldsRunningAnAuthorityTierSystem(worlds);
@@ -67,7 +67,7 @@ public sealed class PeerGroup
             worlds.Length,
             messageByteLimit,
             LoopbackNetwork.DefaultInboxByteCapacity);
-        RefusePeersClaimingOtherModules(network, setup.Modules, worlds[OrderingPeer].Tick);
+        RefusePeersClaimingOtherContent(network, setup.Fingerprints, worlds[OrderingPeer].Tick);
         _peers = new PlaySession[worlds.Length];
         for (var peer = 0; peer < _peers.Length; peer++)
         {
@@ -316,16 +316,16 @@ public sealed class PeerGroup
     // its own: on a real network that is the only way it can know, and the message is read back under the
     // bounded reader just as it would be off a socket (design section 11). The claims are sent and taken out
     // of the inbox here, before the sessions exist, so no session ever meets a kind byte it does not know.
-    private static void RefusePeersClaimingOtherModules(
-        LoopbackNetwork network, IReadOnlyList<IReadOnlyList<IModule>> modules, long tick)
+    private static void RefusePeersClaimingOtherContent(
+        LoopbackNetwork network, IReadOnlyList<ContentFingerprint> fingerprints, long tick)
     {
-        var ordering = SessionStartClaim.Of(modules[OrderingPeer]);
+        var ordering = fingerprints[OrderingPeer];
         var claim = new ByteWriter(PlaySessionBuilder.DefaultMessageByteLimit);
-        for (var peer = 0; peer < modules.Count; peer++)
+        for (var peer = 0; peer < fingerprints.Count; peer++)
         {
             if (peer != OrderingPeer)
             {
-                SessionStartClaim.Write(claim, modules[peer]);
+                SessionStartClaim.Write(claim, fingerprints[peer]);
                 network.PeerAt(peer).Send(OrderingPeer, claim.Written);
             }
         }
@@ -339,15 +339,15 @@ public sealed class PeerGroup
         }
     }
 
-    private static void RefuseModulesThatAreNotOnePerPeer(int peerCount, PeerGroupBuilder setup)
+    private static void RefuseFingerprintsThatAreNotOnePerPeer(int peerCount, PeerGroupBuilder setup)
     {
-        if (setup.Modules.Count != peerCount)
+        if (setup.Fingerprints.Count != peerCount)
         {
             throw new ArgumentException(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The group was given {setup.Modules.Count} module lists over {peerCount} peers, and it "
-                    + $"takes one per peer: each peer claims what it loaded."),
+                    $"The group was given {setup.Fingerprints.Count} content fingerprints over {peerCount} "
+                    + $"peers, and it takes one per peer: each peer claims what it loaded."),
                 nameof(setup));
         }
     }

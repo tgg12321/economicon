@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using System.Text;
 using Economicon.Content;
 using Economicon.Core;
+using static Economicon.Sim.ContentDifference;
 using static System.FormattableString;
 
 namespace Economicon.Sim;
@@ -24,9 +25,6 @@ namespace Economicon.Sim;
 /// </summary>
 public sealed class ContentFingerprint
 {
-    private const string ThePackList = "the pack list";
-    private const string TheModuleList = "the module list";
-
     private ContentFingerprint(
         ImmutableArray<FingerprintedPack> packs,
         ImmutableArray<FingerprintedModule> modules,
@@ -216,6 +214,11 @@ public sealed class ContentFingerprint
         }
     }
 
+    // Positions as a reader counts them, from one, and with the length beside each so two lists of
+    // different lengths read as what they are.
+    private static string AtPosition(FingerprintedPack pack, int at, int of) =>
+        Invariant($"pack '{pack.Id}' {pack.Version} at position {at + 1} of {of}");
+
     private static string Text(FingerprintedModule module) =>
         Invariant($"module '{module.Id}' version {module.Version}");
 
@@ -269,9 +272,8 @@ public sealed class ContentFingerprint
             {
                 return new ContentDifference(
                     ThePackList,
-                    Invariant($"pack '{Packs[at].Id}' {Packs[at].Version} at position {at + 1} of {Packs.Length}"),
-                    Invariant(
-                        $"pack '{other.Packs[at].Id}' {other.Packs[at].Version} at position {at + 1} of {other.Packs.Length}"));
+                    AtPosition(Packs[at], at, Packs.Length),
+                    AtPosition(other.Packs[at], at, other.Packs.Length));
             }
         }
 
@@ -324,7 +326,7 @@ public sealed class ContentFingerprint
         ContentHash == other.ContentHash
             ? null
             : new ContentDifference(
-                "the content hash",
+                TheContentHash,
                 Invariant($"0x{ContentHash:X16}"),
                 Invariant($"0x{other.ContentHash:X16}"));
 }

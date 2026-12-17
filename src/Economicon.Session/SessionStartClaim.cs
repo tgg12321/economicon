@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
 
 namespace Economicon.Session;
 
 /// <summary>
-/// What a peer tells the peer that orders the turns before the first tick: the modules it loaded, each with
-/// its version. The ordering peer compares every claim with its own and refuses the game where one differs,
-/// so a peer running another build is caught at the start rather than as a drifted hash (design section 8).
+/// What a peer tells the peer that orders the turns before the first tick: the content fingerprint of its
+/// run, which is the packs it loaded with their versions in load order, the modules it registered with their
+/// versions, and the hash over every resolved def. The ordering peer compares every claim with its own and
+/// refuses the game at the first part that differs, so a peer running other content or another build is
+/// caught at the start rather than as a drifted hash (design section 8).
 /// </summary>
 /// <remarks>
-/// It is the one message a session starts with, and the place the content fingerprint joins it (M3): a claim
-/// read whole and compared field by field reports the first difference and refuses once, however many parts
-/// it grows. Read with the bounded reader like every other message off a transport, because on a real
-/// network it comes from a peer nothing here controls (design section 11).
+/// One claim carries all three parts and is compared part by part, so one difference refuses once however
+/// many parts the fingerprint grows. Read with the bounded reader like every other message off a transport,
+/// because on a real network it comes from a peer nothing here controls (design section 11).
 /// </remarks>
 internal static class SessionStartClaim
 {
@@ -26,65 +28,85 @@ internal static class SessionStartClaim
     /// </summary>
     internal const int MostModules = 256;
 
+    /// <summary>
+    /// The most packs a claim carries, as many as its modules: a load of more packs than this is refused
+    /// where the claim is written rather than where it is read.
+    /// </summary>
+    internal const int MostPacks = 256;
+
     // A module takes its length, one character of text and its three version numbers at the very least, so a
-    // claim cannot ask for an array larger than the message it came in.
-    private const int SmallestModuleBytes = sizeof(uint) + 1 + (3 * sizeof(int));
+    // claim cannot ask for an array larger than the message it came in. A pack entry is built the same way.
+    private const int SmallestEntryBytes = sizeof(uint) + 1 + (3 * sizeof(int));
 
     // The most one module of a claim takes: an ID as long as an ID may be, with its length and its versions.
     private const int LargestModuleBytes = sizeof(uint) + NamespacedId.MaxLength + (3 * sizeof(int));
 
+    // The most one pack of a claim takes: a pack ID is one part, so it is the shorter limit of the two.
+    private const int LargestPackBytes = sizeof(uint) + NamespacedId.MaxPackIdLength + (3 * sizeof(int));
+
     /// <summary>
-    /// The most bytes a claim can take: the kind byte, the module count and <see cref="MostModules"/>
-    /// modules whose IDs are each as long as an ID may be. A message longer than this is refused before a
-    /// single field of it is read, so what a peer sends is bounded whatever it says about itself; a session
-    /// of the engine's own capacities carries more than this in one message
-    /// (<see cref="PlaySessionBuilder.DefaultMessageByteLimit"/>), which the claim's tests pin.
+    /// The most bytes a claim can take: the kind byte, the two counts, <see cref="MostPacks"/> packs and
+    /// <see cref="MostModules"/> modules whose IDs are each as long as an ID may be, and the content hash. A
+    /// message longer than this is refused before a single field of it is read, so what a peer sends is
+    /// bounded whatever it says about itself; a session of the engine's own capacities carries more than this
+    /// in one message (<see cref="PlaySessionBuilder.DefaultMessageByteLimit"/>), which the claim's tests pin.
     /// </summary>
     internal const int MostBytes =
-        sizeof(byte) + sizeof(uint) + (MostModules * LargestModuleBytes);
+        sizeof(byte)
+        + sizeof(uint) + (MostPacks * LargestPackBytes)
+        + sizeof(uint) + (MostModules * LargestModuleBytes)
+        + sizeof(ulong);
 
-    /// <summary>The <paramref name="modules"/> of a peer as the claim it sends, written into <paramref name="into"/>.</summary>
+    /// <summary>
+    /// The <paramref name="fingerprint"/> of a peer's run as the claim it sends, written into
+    /// <paramref name="into"/>.
+    /// </summary>
     /// <exception cref="ArgumentException">
-    /// More modules than a claim carries. A game of that many is refused where it is built rather than where
-    /// it is read, so no peer can send a claim no peer could take back.
+    /// More packs or modules than a claim carries. A game of that many is refused where it is built rather
+    /// than where it is read, so no peer can send a claim no peer could take back.
     /// </exception>
-    internal static void Write(ByteWriter into, IReadOnlyList<IModule> modules)
+    internal static void Write(ByteWriter into, ContentFingerprint fingerprint)
     {
-        if (modules.Count > MostModules)
-        {
-            throw new ArgumentException(
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"A peer loaded {modules.Count} modules, and a peer claims at most {MostModules} at the "
-                    + $"start of a game."),
-                nameof(modules));
-        }
+        ArgumentNullException.ThrowIfNull(fingerprint);
+        RefuseMoreThanAClaimCarries("packs", fingerprint.Packs.Length, MostPacks, nameof(fingerprint));
+        RefuseMoreThanAClaimCarries("modules", fingerprint.Modules.Length, MostModules, nameof(fingerprint));
 
         into.Clear();
         into.WriteByte(PeerMessage.SessionStartKind);
-        into.WriteCount(modules.Count);
-        for (var module = 0; module < modules.Count; module++)
+        into.WriteCount(fingerprint.Packs.Length);
+        foreach (var pack in fingerprint.Packs)
         {
-            into.WriteNamespacedId(modules[module].Id);
-            var version = modules[module].Version;
-            into.WriteInt32(version.Major);
-            into.WriteInt32(version.Minor);
-            into.WriteInt32(version.Patch);
+            into.WriteText(pack.Id);
+            into.WriteInt32(pack.Version.Major);
+            into.WriteInt32(pack.Version.Minor);
+            into.WriteInt32(pack.Version.Patch);
         }
+
+        into.WriteCount(fingerprint.Modules.Length);
+        foreach (var module in fingerprint.Modules)
+        {
+            into.WriteNamespacedId(module.Id);
+            into.WriteInt32(module.Version.Major);
+            into.WriteInt32(module.Version.Minor);
+            into.WriteInt32(module.Version.Patch);
+        }
+
+        into.WriteUInt64(fingerprint.ContentHash);
     }
 
     /// <summary>
-    /// The modules <paramref name="message"/> claims, read as untrusted bytes. A refusal names
+    /// The fingerprint <paramref name="message"/> claims, read as untrusted bytes. A refusal names
     /// <paramref name="fromPeer"/> and <paramref name="tick"/>, so an agent reading the error sees which peer
     /// sent what and when (visibility rule, <em>Errors say where</em>).
     /// </summary>
     /// <exception cref="ByteFormatException">
-    /// The message takes more than <see cref="MostBytes"/> bytes, is not a session start, claims more modules
-    /// than <see cref="MostModules"/> or than its own bytes hold, carries an ID that is not <c>pack:name</c>
-    /// or a version part below zero, or does not end where its modules do. Nothing else: the bytes are a
-    /// peer's, and every way they can be wrong is this one exception.
+    /// The message takes more than <see cref="MostBytes"/> bytes, is not a session start, claims more packs
+    /// or modules than the limit or than its own bytes hold, carries a pack ID that is not a pack's name or a
+    /// module ID that is not <c>pack:name</c>, carries a version part outside what a version holds, or does
+    /// not end where its content hash does. Nothing else: the bytes are a peer's, and every way they can be
+    /// wrong is this one exception.
     /// </exception>
-    internal static ClaimedModule[] Read(ReadOnlySpan<byte> message, int fromPeer, long tick)
+    internal static ContentFingerprint Read(ReadOnlySpan<byte> message, int fromPeer, long tick)
     {
         try
         {
@@ -99,7 +121,19 @@ internal static class SessionStartClaim
         }
     }
 
-    private static ClaimedModule[] ReadClaim(ReadOnlySpan<byte> message)
+    /// <summary>
+    /// Refuses <paramref name="peer"/> where its <paramref name="claimed"/> fingerprint is not the
+    /// <paramref name="ordering"/> peer's, naming the first part that differs and what each side has there.
+    /// </summary>
+    internal static void RefuseADifference(int peer, ContentFingerprint ordering, ContentFingerprint claimed)
+    {
+        if (ordering.FirstDifferenceFrom(claimed) is { } difference)
+        {
+            throw SessionStartRefusedException.OfTheContent(peer, difference, ordering, claimed);
+        }
+    }
+
+    private static ContentFingerprint ReadClaim(ReadOnlySpan<byte> message)
     {
         if (message.Length > MostBytes)
         {
@@ -124,27 +158,73 @@ internal static class SessionStartClaim
                 "message kind");
         }
 
-        var count = reader.ReadCount("claimed modules", MostModules, SmallestModuleBytes);
-        var claimed = new ClaimedModule[count];
+        var packs = ReadPacks(ref reader, message.Length);
+        var modules = ReadModules(ref reader, message.Length);
+        var contentHash = reader.ReadUInt64("claimed content hash");
+        reader.ExpectEnd();
+        return ContentFingerprint.Of(packs, modules, contentHash);
+    }
+
+    private static FingerprintedPack[] ReadPacks(ref ByteReader reader, int messageBytes)
+    {
+        var count = reader.ReadCount("claimed packs", MostPacks, SmallestEntryBytes);
+        var packs = new FingerprintedPack[count];
+        for (var pack = 0; pack < count; pack++)
+        {
+            var id = ReadPackId(ref reader, messageBytes, "claimed pack");
+            var major = ReadVersionPart(ref reader, messageBytes, "claimed pack version major", PackVersion.MaxPart);
+            var minor = ReadVersionPart(ref reader, messageBytes, "claimed pack version minor", PackVersion.MaxPart);
+            var patch = ReadVersionPart(ref reader, messageBytes, "claimed pack version patch", PackVersion.MaxPart);
+            packs[pack] = new FingerprintedPack(id, new PackVersion(major, minor, patch));
+        }
+
+        return packs;
+    }
+
+    private static FingerprintedModule[] ReadModules(ref ByteReader reader, int messageBytes)
+    {
+        var count = reader.ReadCount("claimed modules", MostModules, SmallestEntryBytes);
+        var modules = new FingerprintedModule[count];
         for (var module = 0; module < count; module++)
         {
             var id = reader.ReadNamespacedId("claimed module");
-            var major = ReadVersionPart(ref reader, message.Length, "claimed module version major");
-            var minor = ReadVersionPart(ref reader, message.Length, "claimed module version minor");
-            var patch = ReadVersionPart(ref reader, message.Length, "claimed module version patch");
-            claimed[module] = new ClaimedModule(id, new ModuleVersion(major, minor, patch));
+            var major = ReadVersionPart(ref reader, messageBytes, "claimed module version major", int.MaxValue);
+            var minor = ReadVersionPart(ref reader, messageBytes, "claimed module version minor", int.MaxValue);
+            var patch = ReadVersionPart(ref reader, messageBytes, "claimed module version patch", int.MaxValue);
+            modules[module] = new FingerprintedModule(id, new ModuleVersion(major, minor, patch));
         }
 
-        reader.ExpectEnd();
-        return claimed;
+        return modules;
     }
 
-    // A version a peer parsed cannot be negative, but a version read off damaged bytes can be: ModuleVersion
-    // holds whatever numbers it is given, so the refusal belongs here, where the bytes are untrusted.
-    private static int ReadVersionPart(ref ByteReader reader, int messageBytes, string what)
+    // A pack ID is text, not a namespaced ID: it is the first part of one on its own, and the type that
+    // holds it is a string, so the rule it follows is checked here where the bytes are untrusted.
+    private static string ReadPackId(ref ByteReader reader, int messageBytes, string what)
+    {
+        var offset = messageBytes - reader.Remaining;
+        var text = reader.ReadText(what, NamespacedId.MaxPackIdLength);
+        var reason = NamespacedId.ReasonItIsNotAPackId(text);
+        if (reason is not null)
+        {
+            var named = what + " (Text)";
+            throw new ByteFormatException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"At byte {offset}, reading {named}: '{text}' is not a pack ID: {reason}."),
+                offset,
+                named);
+        }
+
+        return text;
+    }
+
+    // A version a peer parsed is within what its type holds, but a version read off damaged bytes need not
+    // be: a module version holds whatever numbers it is given and a pack version refuses its own, so the
+    // refusal belongs here, where the bytes are untrusted and only one exception may leave.
+    private static int ReadVersionPart(ref ByteReader reader, int messageBytes, string what, int most)
     {
         var part = reader.ReadInt32(what);
-        if (part < 0)
+        if (part < 0 || part > most)
         {
             // Worded as the reader's own refusals are, so every refusal of a claim reads the same way.
             var offset = messageBytes - reader.Remaining - sizeof(int);
@@ -152,7 +232,7 @@ internal static class SessionStartClaim
             throw new ByteFormatException(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"At byte {offset}, reading {named}: a version part cannot be negative, found {part}."),
+                    $"At byte {offset}, reading {named}: a version part is from 0 to {most}, found {part}."),
                 offset,
                 named);
         }
@@ -160,66 +240,15 @@ internal static class SessionStartClaim
         return part;
     }
 
-    /// <summary>The same list read off the modules themselves, which is the claim a peer compares against.</summary>
-    internal static ClaimedModule[] Of(IReadOnlyList<IModule> modules)
+    private static void RefuseMoreThanAClaimCarries(string what, int count, int most, string parameter)
     {
-        var claimed = new ClaimedModule[modules.Count];
-        for (var module = 0; module < modules.Count; module++)
+        if (count > most)
         {
-            claimed[module] = new ClaimedModule(modules[module].Id, modules[module].Version);
-        }
-
-        return claimed;
-    }
-
-    /// <summary>
-    /// Refuses <paramref name="peer"/> where its claim is not the modules the ordering peer loaded, naming the
-    /// first module the two do not agree on and both versions, or the one version where only one peer has it.
-    /// </summary>
-    /// <remarks>
-    /// Ids and versions, not their order: the order modules register in changes a world's stores, and peers
-    /// whose stores differ are already refused (<see cref="PeerGroup"/>).
-    /// </remarks>
-    internal static void RefuseADifference(int peer, ClaimedModule[] ordering, ClaimedModule[] claimed)
-    {
-        foreach (var module in ordering)
-        {
-            var here = In(claimed, module.Id);
-            if (here is null)
-            {
-                throw SessionStartRefusedException.OfAModuleList(peer, Text(module), $"no module '{module.Id}'");
-            }
-
-            if (here.Value.Version != module.Version)
-            {
-                throw SessionStartRefusedException.OfAModuleList(peer, Text(module), Text(here.Value));
-            }
-        }
-
-        foreach (var module in claimed)
-        {
-            if (In(ordering, module.Id) is null)
-            {
-                throw SessionStartRefusedException.OfAModuleList(peer, $"no module '{module.Id}'", Text(module));
-            }
+            throw new ArgumentException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"A peer loaded {count} {what}, and a peer claims at most {most} at the start of a game."),
+                parameter);
         }
     }
-
-    private static ClaimedModule? In(ClaimedModule[] modules, NamespacedId id)
-    {
-        foreach (var module in modules)
-        {
-            if (module.Id == id)
-            {
-                return module;
-            }
-        }
-
-        return null;
-    }
-
-    private static string Text(ClaimedModule module) => $"module '{module.Id}' version {module.Version}";
-
-    /// <summary>One module of a peer's claim: what it is and which build of it the peer loaded.</summary>
-    internal readonly record struct ClaimedModule(NamespacedId Id, ModuleVersion Version);
 }
