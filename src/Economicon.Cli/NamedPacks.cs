@@ -27,14 +27,15 @@ internal static class NamedPacks
     {
         ArgumentNullException.ThrowIfNull(error);
 
-        var defs = ScenarioContent.LoadedFrom(folders, defTypes, out var faults);
-        if (defs is not null)
+        var read = ScenarioContent.LoadedFrom(folders, defTypes);
+        if (read.Defs is { } defs)
         {
             return defs;
         }
 
         // A pack that does not load is said to be the fault, naming the pack and the file, rather than an
         // answer that quietly holds no defs.
+        var faults = read.Faults;
         var listed = FaultListing.Of(faults, skipped: 0, limit);
         var counted = FormattableString.Invariant($"{faults.Length} fault{(faults.Length == 1 ? "" : "s")}");
         error.WriteLine($"{cannot}: the packs named hold {counted}, so no content was read.");

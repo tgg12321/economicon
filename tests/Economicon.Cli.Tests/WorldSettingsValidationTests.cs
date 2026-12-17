@@ -68,7 +68,7 @@ public class WorldSettingsValidationTests
         var scenario = ScenarioFile.ReadFrom(path);
         IModule[] modules = [new EngineDefsModule()];
 
-        var refused = Assert.Throws<ScenarioContentException>(() => ScenarioContent.LoadedFor(scenario, modules));
+        var refused = Assert.Throws<ScenarioContentException>(() => ScenarioContent.LoadedFor(scenario, modules, out _));
 
         Assert.Multiple(() =>
         {

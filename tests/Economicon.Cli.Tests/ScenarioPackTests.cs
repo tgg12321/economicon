@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using Economicon.Sim;
 using Economicon.Testing;
 using NUnit.Framework;
@@ -193,6 +194,124 @@ public class ScenarioPackTests
                 "the pack, the file, and the def whose field refers to what is gone");
             Assert.That(output, Is.Empty);
             Assert.That(TheFilesWrittenUnder(_runs), Is.Empty, "no world was built, so no run wrote anything");
+        });
+    }
+
+    // A group is refused over its packs the way one world is: the same faults and the same exit code, and
+    // not the usage error a scenario the modules cannot build gives. No peer is started, so this is fast.
+    [Test]
+    public void Run_WithPeersOfAScenarioNamingAPackThatIsNotThere_ExitsOne_AndSaysWhereItLookedForIt()
+    {
+        using var packs = PackFolder.Create();
+        using var scenarios = ScenarioFolder.Create();
+        var path = scenarios.Write(ShelfScenario(
+            format: 3,
+            packs: Named(packs.PathOf("gone")),
+            defCount: DefsOfTheSamplePack,
+            thingCount: CountOfTheThing));
+
+        var exitCode = RunScenario(path, out var output, out var error, "--peers", "2");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ContentFaults));
+            Assert.That(error, Does.Contain("pack-not-found").And.Contain("gone"));
+            Assert.That(output, Is.Empty);
+        });
+    }
+
+    /// <summary>
+    /// The same scenario played as a group: every peer's world is built over the database the scenario's
+    /// packs hold, so the claims the shelf module answers hold on all of them. The bug this catches is a
+    /// peer built with no content at all, which answers nothing of what the packs brought and desyncs from
+    /// a single-world run of the same file. Slow-tier, as every multi-peer run is (goal.md, Constraints).
+    /// </summary>
+    [Test]
+    [Category("Slow")]
+    public void Run_WithPeersOfAScenarioNamingAPack_ExitsZero_AndEveryPeersWorldReadsThatPacksDefs()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        var path = scenarios.Write(ShelfScenario(
+            format: 3,
+            packs: $"\"{RelativeToTheScenario(scenarios, BasePack.Folder)}\"",
+            defCount: DefsOfTheSamplePack,
+            thingCount: CountOfTheThing));
+
+        var exitCode = RunScenario(path, out var output, out var error, "--peers", "2");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, error), Is.EqualTo((Ok, string.Empty)));
+            Assert.That(output, Does.Contain("as 2 peers"));
+        });
+    }
+
+    /// <summary>
+    /// What a run says its world was built from: the packs the scenario named, in load order, as the page
+    /// econ content validate lists them in, so an agent reading a run's answer sees which content it ran on
+    /// without opening the scenario file (.claude/rules/visibility.md).
+    /// </summary>
+    [Test]
+    public void Run_WithJsonOfAScenarioNamingAPack_SaysWhichPacksTheWorldWasBuiltFrom()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        var path = scenarios.Write(ShelfScenario(
+            format: 3,
+            packs: $"\"{RelativeToTheScenario(scenarios, BasePack.Folder)}\"",
+            defCount: DefsOfTheSamplePack,
+            thingCount: CountOfTheThing));
+
+        var exitCode = RunScenario(path, out var output, out _, "--json");
+
+        using var summary = JsonDocument.Parse(output);
+        var packs = summary.RootElement.GetProperty("packs");
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(Ok));
+            Assert.That(packs.GetProperty("total").GetInt32(), Is.EqualTo(1));
+            Assert.That(
+                packs.GetProperty("shown")[0].GetProperty("id").GetString(),
+                Is.EqualTo(ThePackTheRemovalIsAbout));
+        });
+    }
+
+    // A run of a scenario that names no pack says so rather than leaving the field out: a tool reading two
+    // runs' answers tells content-free from content-backed by the same field in both.
+    [Test]
+    public void Run_WithJsonOfAScenarioNamingNoPack_SaysItsWorldWasBuiltFromNoPack()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        var path = scenarios.Write(ShelfScenario(format: 2, packs: null, defCount: 0, thingCount: 0));
+
+        var exitCode = RunScenario(path, out var output, out _, "--json");
+
+        using var summary = JsonDocument.Parse(output);
+        var packs = summary.RootElement.GetProperty("packs");
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(Ok));
+            Assert.That(packs.GetProperty("total").GetInt32(), Is.Zero);
+            Assert.That(packs.GetProperty("shown").GetArrayLength(), Is.Zero);
+        });
+    }
+
+    // The same fact for a person: the line a run prints names the packs its world was built from.
+    [Test]
+    public void Run_WithAScenarioNamingAPack_PrintsThePacksTheWorldWasBuiltFrom()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        var path = scenarios.Write(ShelfScenario(
+            format: 3,
+            packs: $"\"{RelativeToTheScenario(scenarios, BasePack.Folder)}\"",
+            defCount: DefsOfTheSamplePack,
+            thingCount: CountOfTheThing));
+
+        var exitCode = RunScenario(path, out var output, out _);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(Ok));
+            Assert.That(output, Does.Contain("1 pack: sample 1.0.0"));
         });
     }
 

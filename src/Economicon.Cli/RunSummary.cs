@@ -6,8 +6,10 @@ namespace Economicon.Cli;
 /// What <c>econ run --json</c> prints: a short summary of the run and not its report. Whether it passed,
 /// where its folder is, how far it got, and its two lists - the claims that did not hold and the engine
 /// errors, and the watches it was asked for - each a page at most with the total beside it. The world it
-/// kept is named where it kept one and null where it did not, as the report names it. Everything in full,
-/// in each field's own type, is in <c>report.json</c> in the folder this names.
+/// kept is named where it kept one and null where it did not, as the report names it. The packs its world was
+/// built from are listed as <c>econ content validate</c> lists them, so a reader of the answer alone sees
+/// which content the run read. Everything in full, in each field's own type, is in <c>report.json</c> in the
+/// folder this names.
 /// </summary>
 internal sealed record RunSummary(
     string Scenario,
@@ -21,6 +23,7 @@ internal sealed record RunSummary(
     long TicksRun,
     int Ticks,
     int Systems,
+    PackListing Packs,
     RunClaims Assertions,
     RunErrors Errors,
     CommandCounts Commands,
@@ -47,6 +50,7 @@ internal sealed record RunSummary(
             run.TicksRun,
             scenario.Ticks,
             run.SystemCount,
+            PackListing.Of(run.Packs, skipped: 0, pageSize),
             RunClaims.Of(run.Claims, pageSize),
             RunErrors.Of(run.Errors, pageSize),
             CommandCounts.Of(run.Commands),

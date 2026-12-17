@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
@@ -44,18 +45,19 @@ internal sealed partial class ScenarioRun
         // Before any file is opened: a scenario naming a pack that is not there or holds a fault cannot run,
         // and the only thing its host is handed is the faults, not a half-written folder.
         var modules = catalog.Build(scenario);
-        var defs = ScenarioContent.LoadedFor(scenario, modules);
+        var defs = ScenarioContent.LoadedFor(scenario, modules, out var packs);
         return Opened(
-            scenario, catalog, modules, defs, folder, time, jobs, writesTrace, capturesHitches,
+            scenario, catalog, modules, defs, packs, folder, time, jobs, writesTrace, capturesHitches,
             keepsSnapshot, watches, watchesFrom);
     }
 
     // The run's own files, its world and the writers over them, in the order a reader of the folder expects
     // them: everything here is undone again by the catch below if anything in it throws.
     private static ScenarioRun Opened(
-        ScenarioFile scenario, ModuleCatalog catalog, IModule[] modules, DefDatabase defs, RunFolder folder,
-        TimeProvider time, JobScheduler jobs, bool writesTrace, bool capturesHitches, bool keepsSnapshot,
-        IReadOnlyList<StateQuery>? watches, long watchesFrom)
+        ScenarioFile scenario, ModuleCatalog catalog, IModule[] modules, DefDatabase defs,
+        ImmutableArray<OrderedPack> packs, RunFolder folder, TimeProvider time, JobScheduler jobs,
+        bool writesTrace, bool capturesHitches, bool keepsSnapshot, IReadOnlyList<StateQuery>? watches,
+        long watchesFrom)
     {
         var logFile = folder.CreateFile(RunFiles.Log);
         var log = new JsonLinesLog(logFile, world: 1, LogLevel.Information);
@@ -73,7 +75,10 @@ internal sealed partial class ScenarioRun
             {
                 return new ScenarioRun(
                     scenario, catalog, folder, time, writesTrace, capturesHitches, keepsSnapshot, jobs,
-                    logFile, log, metrics, profiler, world, claims, watching, played, scripted);
+                    logFile, log, metrics, profiler, world, claims, watching, played, scripted)
+                {
+                    Packs = packs,
+                };
             }
             catch
             {

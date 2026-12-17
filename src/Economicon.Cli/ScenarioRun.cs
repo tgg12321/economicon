@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Persistence;
@@ -105,6 +107,12 @@ internal sealed partial class ScenarioRun : IDisposable
 
     /// <summary>The folder the run writes into.</summary>
     public RunFolder Folder { get; }
+
+    /// <summary>
+    /// The packs the world was built from, in the order they loaded in: empty for a scenario that names
+    /// none, which is a world with no content.
+    /// </summary>
+    public ImmutableArray<OrderedPack> Packs { get; private init; }
 
     /// <summary>
     /// The file the run leaves the world it ended with in, or null where it was not asked to keep one or

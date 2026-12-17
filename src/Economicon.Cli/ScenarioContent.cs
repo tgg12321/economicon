@@ -19,29 +19,31 @@ internal static class ScenarioContent
     /// scenario that names none is a world with no content, which is every scenario of a format before the
     /// packs were in it.
     /// </summary>
+    /// <param name="scenario">The scenario whose packs to read.</param>
+    /// <param name="modules">The modules it named, whose def types say what its packs may hold.</param>
+    /// <param name="packs">The packs in load order, which the run says it was built from.</param>
     /// <exception cref="ScenarioContentException">A pack it names is missing or holds a fault.</exception>
-    public static DefDatabase LoadedFor(ScenarioFile scenario, IModule[] modules)
+    public static DefDatabase LoadedFor(
+        ScenarioFile scenario, IModule[] modules, out ImmutableArray<OrderedPack> packs)
     {
-        var database = LoadedFrom(scenario.Packs, ModuleDefTypes.Of(modules), out var faults);
-        return database ?? throw ScenarioContentException.Of(scenario.Path, faults);
+        var read = LoadedFrom(scenario.Packs, ModuleDefTypes.Of(modules));
+        packs = read.Packs;
+        return read.Defs ?? throw ScenarioContentException.Of(scenario.Path, read.Faults);
     }
 
     /// <summary>
-    /// The database these pack folders hold, or null with <paramref name="faults"/> saying what is wrong with
-    /// them. A caller that names no folder reads a world with no content, which is what a world built before
-    /// packs were in the scenario format holds.
+    /// What these pack folders hold: their defs and their load order, or the faults that stopped them. A
+    /// caller that names no folder reads a world with no content, which is what a world built before packs
+    /// were in the scenario format holds.
     /// </summary>
     /// <param name="folders">Where each pack lies, in the order they were named.</param>
     /// <param name="defTypes">The def types the modules of the program register.</param>
-    /// <param name="faults">What is wrong with the packs, empty where the load is good.</param>
-    public static DefDatabase? LoadedFrom(
-        IReadOnlyList<string> folders, DefTypeRegistry defTypes, out ImmutableArray<ContentError> faults)
+    public static ContentRead LoadedFrom(IReadOnlyList<string> folders, DefTypeRegistry defTypes)
     {
         ArgumentNullException.ThrowIfNull(folders);
-        faults = [];
         if (folders.Count == 0)
         {
-            return DefDatabase.None();
+            return new ContentRead(DefDatabase.None(), [], []);
         }
 
         // No player order: the order the packs load in is the one their dependencies and their IDs give, so
@@ -51,12 +53,8 @@ internal static class ScenarioContent
         // The values a rule may name are a game's modules' to register, and nothing registers one yet, so the
         // catalogue handed in is empty, as econ content hands it in empty.
         var load = ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]), WorldSettingsDef.Check);
-        if (load.Database is { } database && load.Ok)
-        {
-            return database;
-        }
-
-        faults = load.Errors;
-        return null;
+        return load.Database is { } database && load.Ok
+            ? new ContentRead(database, packs.Packs, [])
+            : new ContentRead(null, packs.Packs, load.Errors);
     }
 }

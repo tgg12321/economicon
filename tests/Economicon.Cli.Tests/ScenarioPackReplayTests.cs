@@ -225,12 +225,13 @@ public class ScenarioPackReplayTests
 
     // The database the run was built from, loaded the way the run loaded it: the same packs through the same
     // public call, so a test never builds a database a scenario could not.
-    private static DefDatabase TheDefsOfTheSamplePack() =>
-        ScenarioContent.LoadedFrom(
+    private static DefDatabase TheDefsOfTheSamplePack()
+    {
+        var read = ScenarioContent.LoadedFrom(
             [BasePack.Folder],
-            ModuleDefTypes.Of([new SampleModule(), new ShelfModule(), new EngineDefsModule()]),
-            out var faults)
-        ?? throw new InvalidOperationException(string.Join("; ", faults));
+            ModuleDefTypes.Of([new SampleModule(), new ShelfModule(), new EngineDefsModule()]));
+        return read.Defs ?? throw new InvalidOperationException(string.Join("; ", read.Faults));
+    }
 
     // One pack named in the JSON of a scenario file, where the separators of this machine are not the
     // escape JSON reads a backslash as.

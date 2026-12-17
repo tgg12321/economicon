@@ -176,6 +176,7 @@ internal static partial class RunCommand
             $"{run.TicksRun} of {scenario.Ticks} ticks of {run.SystemCount} systems, seed {scenario.Seed.Value}");
         output.WriteLine($"Ran '{scenario.Name}': {ticks}. {(run.Passed ? "Pass" : "Fail")}.");
         output.WriteLine($"Run {run.Folder.RunId} written to {run.Folder.Path}");
+        SayWhichPacksBuiltIt(PackListing.Of(run.Packs, skipped: 0, scenario.Settings.PageSize), output);
         if (run.KeptSnapshot is { } snapshot)
         {
             output.WriteLine($"World kept as {snapshot}, which econ inspect answers queries on");
@@ -190,6 +191,17 @@ internal static partial class RunCommand
                 $"tick {error.Tick} in system '{error.System}' of module '{error.Module}'");
             output.WriteLine($"Engine error at {where}: {error.Message}");
         }
+    }
+
+    // Which content the run read, in load order and bounded like every other list a run prints: a scenario
+    // that names no pack says so, so the line reads the same whether or not there was content.
+    private static void SayWhichPacksBuiltIt(PackListing packs, TextWriter output)
+    {
+        var counted = Counted.Line(packs.Total, "pack", packs.Skipped, packs.Shown.Length);
+        var named = packs.Shown.IsEmpty
+            ? string.Empty
+            : ": " + string.Join(", ", packs.Shown.Select(pack => $"{pack.Id} {pack.Version}"));
+        output.WriteLine($"World built from {counted}{named}");
     }
 
     // Bounded the same way as the claims: a page of the changes the watches saw and then how many there

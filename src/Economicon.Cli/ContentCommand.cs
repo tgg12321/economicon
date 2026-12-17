@@ -95,7 +95,9 @@ internal static partial class ContentCommand
             GameVersion = asked.Game?.ToString(),
             GameVersionsChecked = asked.Game is not null,
             DefsChecked = load?.DefsChecked ?? false,
-            Packs = asked.Verb == ContentVerb.Validate ? Listed(packs.Packs, asked) : null,
+            Packs = asked.Verb == ContentVerb.Validate
+                ? PackListing.Of(packs.Packs, asked.Skipped, asked.Limit)
+                : null,
 
             // A pack set with a fault has no load order, so there is no layered view to answer over either.
             File = asked.Verb == ContentVerb.File && packs.Ok ? Answered(asked, packs) : null,
@@ -169,25 +171,6 @@ internal static partial class ContentCommand
         _ => "effect",
     };
 
-    private static PackListing Listed(ImmutableArray<OrderedPack> packs, ContentOptions asked)
-    {
-        var shown = ImmutableArray.CreateBuilder<PackListed>();
-        for (var at = asked.Skipped; at < packs.Length && shown.Count < asked.Limit; at++)
-        {
-            var pack = packs[at];
-            shown.Add(new PackListed(
-                pack.Manifest.Id,
-                pack.Manifest.Version.ToString(),
-                [.. pack.Manifest.Dependencies.Select(
-                    each => new DependencyListed(each.Id, each.Versions?.ToString()))],
-                NameOf(pack.Reason),
-                pack.Reason == PackOrderReason.FollowsDependency ? pack.Follows : null,
-                pack.Manifest.CarriesCode));
-        }
-
-        return new PackListing(packs.Length, asked.Skipped, asked.Limit, shown.DrainToImmutable());
-    }
-
     private static FaultListing Reported(ImmutableArray<ContentError> faults, ContentOptions asked) =>
         FaultListing.Of(faults, asked.Skipped, asked.Limit);
 
@@ -197,15 +180,6 @@ internal static partial class ContentCommand
         return new LayeredFileAnswer(
             asked.Path, found.Ok, found.File?.Pack.Pack, found.Ok ? found.Overrides : []);
     }
-
-    /// <summary>The name a pack's place is reported under, which a tool reading this output matches on.</summary>
-    private static string NameOf(PackOrderReason reason) => reason switch
-    {
-        PackOrderReason.FollowsDependency => "follows-dependency",
-        PackOrderReason.IdTieBreak => "id-tie-break",
-        PackOrderReason.PlayerOrder => "player-order",
-        _ => "none",
-    };
 
     private static void WriteText(ContentReport report, TextWriter output)
     {
