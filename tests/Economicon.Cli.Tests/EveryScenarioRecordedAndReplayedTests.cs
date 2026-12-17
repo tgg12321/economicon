@@ -73,6 +73,11 @@ public class EveryScenarioRecordedAndReplayedTests
         var exitCode = Replay(folder, catalog, playedWith, out var output, out var error);
 
         var summary = JsonDocument.Parse(output).RootElement;
+
+        // The hash the trail ends on, written out so the goal's proof matrix can cite one per sample: the
+        // mod's two samples name modules only this test's catalog holds, so no run of the binary reaches them.
+        TestContext.Out.WriteLine($"{Path.GetFileName(scenario)} ends on {trail[^1]}");
+
         Assert.Multiple(() =>
         {
             Assert.That((exitCode, error), Is.EqualTo((Ok, string.Empty)));
