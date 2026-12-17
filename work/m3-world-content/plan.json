@@ -173,6 +173,51 @@
       "depends": [],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Let the shipped `econ` read the sample packs, so the owner's content check runs",
+      "acceptance": [
+        "`dotnet run --project src/Economicon.Cli -- content validate samples/SampleBasePack/pack samples/SampleDataMod/pack --json` exits 0 and lists the world-settings and tunable-default defs with the data mod's patched values (goal.md *How the owner will check it*, item 3), with the output quoted in progress.md.",
+        "A test runs that exact verb over both sample packs through the shipped catalog and asserts exit 0 and the patched values, failing when the sample module is taken back out of the catalog.",
+        "`econ inspect <run or snapshot of a world built from the sample packs> <a def by pack:name> --json` prints that def's fields (owner check 5), with a test.",
+        "progress.md records the decision with the code read: whether the sample base pack's module joins the shipped catalog or the content verbs take a module, and what each means for a mod shipping its own def types.",
+        "`git grep` still shows no engine file, test helper or base-pack file naming the sample data mod, with the output in progress.md; any member added to a public assembly is declared in its `PublicAPI.Unshipped.txt` with a one-line reason."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Give a playback the content its run read, so a pack-backed replay can be played back",
+      "acceptance": [
+        "`econ replay` and `econ bisect` take the packs a playback needs the way `econ inspect --pack` does, built on one helper both verbs and `inspect` share rather than a third copy of the `DefDatabase` building code in CLI code.",
+        "A test runs a scenario that names packs, replays the recorded replay with those packs and gets the same hash trail; a test replaying it without them still gets the refusal A15 records, naming both counts.",
+        "`econ help --json`'s golden covers the new flag on both verbs.",
+        "progress.md records the decision with the code read: where the shared helper lives, and whether `bisect` re-simulating a divergence needs the same content.",
+        "Members added to a public assembly are declared in its `PublicAPI.Unshipped.txt` with a one-line reason in progress.md."
+      ],
+      "depends": [
+        "T11"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Ship a scenario whose world is built from the packs it names, and say so in the run's output",
+      "acceptance": [
+        "`dotnet run --project src/Economicon.Cli -- run scenarios/core-load.json --json` exits 0 and its output says which packs the run's world was built from (goal.md *How the owner will check it*, item 2), with the output quoted in progress.md and `econ run --json`'s golden updated.",
+        "At least one shipped scenario names a pack under format 3 and its world is built from it, with a test asserting the world reads a def from that pack.",
+        "Any committed hash trail or baseline the change moves is listed in progress.md with its reason; a scenario that names no packs still runs exactly as today, proven by the unchanged trails of those that do not.",
+        "progress.md records the decision with the code read: which scenario names which pack, and how this sits with the T4 entry's conclusion that the engine ships no content pack of its own."
+      ],
+      "depends": [
+        "T11"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

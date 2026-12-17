@@ -1246,3 +1246,62 @@ to `ReplayedRun.Start.cs` (one partial class, no behaviour changed).
 may teach `econ replay` to load the packs a recording names; the count then becomes a cheap first check or is
 dropped. Still open from T7: `tests/Economicon.Sim.Tests/SampleContent.cs` does not hand `WorldSettingsDef.Check`
 to `ContentLoad.Of`, so its worlds are built from unchecked settings.
+
+## Adversary round 1 (2026-12-17, commit 39e02448)
+
+**Verdict: FIX FIRST.** Three findings block, all of them about what the owner can do from the command line
+rather than about the mechanisms the tasks built. The adversary's probes of the mechanisms held: determinism
+across thread counts (identical trails and byte-identical snapshot at `--threads 1` and `--threads 8`), the
+many-worlds bench in Release (median 18.52 ms, p99 21.13 ms against a 32 / 55.2 / 111.2 ms budget,
+`allocatedBytes: 0`, `defsHeldByTheWorlds: 20001` = `defsLoaded: 20001`), three mutations each caught by a
+named test, out-of-range world settings refused with pack/file/line/column/def/field, and both `git grep`
+claims (no engine file names the sample data mod or TestMod).
+
+### Findings that became tasks
+
+- **F1 → T11. The shipped `econ` cannot read the sample packs.** goal.md *How the owner will check it* item 3
+  says `econ content validate samples/SampleBasePack/pack samples/SampleDataMod/pack --json` exits 0 listing
+  the world-settings and tunable-default defs with the mod's patched values. Reproduced here: exit 1 with 13
+  `unknown-def-type` faults (`sample:thing`, `sample:group`), because `SampleModule` is in no shipped catalog
+  and no content verb takes a module. Owner check 5 (`inspect <run> <a def by pack:name>`) is unreachable for
+  the sample packs for the same reason. The T7 follow-up recorded this as out of scope; it is not, because an
+  owner check depends on it.
+- **F2 → T12. A pack-backed run writes a replay the CLI can never play back.** `ReplayedRun.Start` refuses
+  unless the playback's def count matches the recorded one, and neither `econ replay` nor `econ bisect` takes
+  content (`--pack` exists only on `econ inspect`). `econ run <scenario naming packs>` writes a replay by
+  default, so this is the goal's own use: the refusal added in `38143c33` tells the user to hand the content
+  to the playback, which no verb can do. A15 defends the refusal and that still stands; what it does not
+  cover is leaving no way at all to play one back.
+- **F3 → T13. No shipped scenario names a pack, so owner check 2 shows nothing.** goal.md item 2 asks for
+  `econ run scenarios/core-load.json --json` to exit 0 **with its world built from the packs the scenario
+  names**. `scenarios/core-load.json` is still format 2 and names no packs; no committed scenario uses format
+  3; and `econ run --json` never says which packs a run read. The T3 entry promised a shipped scenario would
+  name the sample base pack and the T4 entry reversed it, which leaves the check vacuous.
+
+### Findings recorded as follow-ups, not tasks
+
+Each is true and none is reached by a *Done when* item or by the goal's own use (workflow doc, *Keep the goal
+the size it was approved at*). They go to the owner in the summary.
+
+- A scenario whose pack uses the engine's own def types must also name module `engine:defs`; the id appears in
+  no document and the `unknown-def-type` fault does not hint at it.
+- Two `WorldSettingsDef` defs across packs pass `econ content validate` but are refused at run time: a
+  cardinality rule the validate verb cannot catch.
+- No cross-field check on world settings (`commandPayloadByteLimit` above `commandPayloadByteCapacity`
+  validates clean). Pre-existing shape, now reachable from content.
+- A tunable default naming a tunable no loaded module registered is ignored and nothing in `content validate`
+  flags it (A8's recorded decision; the silence is the follow-up).
+- `InspectOptions`/`InspectCommand` build a `DefDatabase` from `--pack` in CLI code that replay, bisect and
+  serve would each have to repeat; the next goal that needs content in a playback will want one helper. T12
+  should extract it rather than copy it.
+- `samples/SampleBasePack` now references `Economicon.Sim` and `testmods/TestMod` references the sample base
+  pack, so the sample base pack is no longer an example of a code-free pack.
+- `BaseBuildCacheTests` times out at its 2-minute base-build limit on a loaded machine (seen in this
+  session's `check.ps1 -Full` and on the adversary's machine; passes 8/8 in isolation). Pre-existing, not
+  touched by this branch, but it will flake again under the owner's "the PC is never quiet" rule.
+
+### Notes for review from `check.ps1 -Full`
+
+The adversary checked every line and found none that hides a failure: two renamed
+`…WithNoDefTypesHandedIn_` tests (T1 removed the handed-in registry), four `PublicAPI.Unshipped.txt` files and
+six goldens, each with its reason in the task entry above.
