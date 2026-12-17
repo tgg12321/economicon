@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Content;
+using Economicon.Sim;
 using Economicon.Core;
 
 namespace Economicon.Cli;
@@ -139,7 +140,7 @@ public sealed class DefsLookupLoad
     private static DefDatabase DatabaseOf(ContentReadLoad content)
     {
         using var packs = PackSet.Open(content.Sources);
-        var load = ContentLoad.Of(packs, ContentReadLoad.DefTypeRegistry(), new RuleValueCatalogue([]));
+        var load = ContentLoad.Of(packs, ModuleDefTypes.Of(new ContentReadModule()), new RuleValueCatalogue([]));
         if (!load.Ok)
         {
             throw new InvalidOperationException(

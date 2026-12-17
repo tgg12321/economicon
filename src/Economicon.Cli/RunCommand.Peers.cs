@@ -44,6 +44,12 @@ internal static partial class RunCommand
             // Before InvalidOperationException, which this is one of: a refused start names the peer.
             return TheRefusalOf(refused, line, output, error);
         }
+        catch (ScenarioContentException refusedOverItsPacks)
+        {
+            // Before InvalidOperationException, which this is one of: a group is refused over its content
+            // with the faults and the code a single world's run is refused with, not as a usage error.
+            return TheContentFaultsOf(refusedOverItsPacks, scenario, line, output, error);
+        }
         catch (WorldLoadException cannotLoad)
         {
             error.WriteLine($"Cannot run '{scenario.Path}': {cannotLoad.Message}");

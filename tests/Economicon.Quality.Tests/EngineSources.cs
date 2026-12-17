@@ -9,17 +9,33 @@ namespace Economicon.Quality.Tests;
 /// </summary>
 internal static class EngineSources
 {
+    private static readonly string[] TheBuildsOwnFolders = ["bin", "obj"];
+
     /// <summary>Every C# file of <paramref name="project"/>, in path order.</summary>
-    public static IReadOnlyList<string> Of(string project) =>
-        [.. Directory
-            .EnumerateFiles(Path.Combine(Worktree.Root, "src", project), "*.cs", SearchOption.AllDirectories)
+    public static IReadOnlyList<string> Of(string project)
+    {
+        var root = Path.Combine(Worktree.Root, "src", project);
+        return [.. Directory
+            .EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
+            .Where(path => IsSource(Path.GetRelativePath(root, path)))
             .Select(RepoPathOf)
             .Order(StringComparer.Ordinal)];
+    }
 
     public static IReadOnlyList<string> Declaring(string project, string[] declarations) =>
         [.. Of(project).Where(path => Declares(Text(path), declarations))];
 
     public static string Text(string repoPath) => File.ReadAllText(Path.Combine(Worktree.Root, repoPath));
+
+    /// <summary>
+    /// Whether a path relative to a project lies outside the two folders at its top that the build writes
+    /// generated code into. A bin or obj folder deeper down is compiled like any other, so it is scanned.
+    /// </summary>
+    internal static bool IsSource(string relativePath)
+    {
+        var parts = relativePath.Split(['/', '\\']);
+        return parts.Length == 1 || !TheBuildsOwnFolders.Contains(parts[0], StringComparer.OrdinalIgnoreCase);
+    }
 
     private static bool Declares(string source, string[] declarations) =>
         declarations.Any(declaration => source.Contains(declaration, StringComparison.Ordinal));

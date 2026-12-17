@@ -94,8 +94,8 @@ internal static class DefReferences
             ContentStage.References,
             def.WhereOf(field) ?? def.Where,
             took is { } where
-                ? $"The field '{field}' refers to '{target}', and the pack '{where.Pack}' removed it."
-                : $"The field '{field}' refers to '{target}', and no pack of this load declares a def of that name.")
+                ? $"'{def.Id}' refers to '{target}' in its field '{field}', and the pack '{where.Pack}' removed it."
+                : $"'{def.Id}' refers to '{target}' in its field '{field}', and no pack of this load declares a def of that name.")
         {
             Ids = [def.TypeId.ToString(), def.Id.ToString(), field, target.ToString()],
         };

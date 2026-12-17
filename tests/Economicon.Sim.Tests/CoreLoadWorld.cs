@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 
@@ -24,7 +25,7 @@ internal sealed class CoreLoadWorld : IDisposable
     internal CoreLoadWorld(
         CoreLoadModule module, int threads, int chunkSize, int hashTicks = 128, ulong seed = 1,
         JobScheduler? sharedJobs = null, IReadOnlyList<IModule>? beside = null, int timedTicks = 1,
-        bool checksStoreAccess = true, int? checkInterval = null)
+        bool checksStoreAccess = true, int? checkInterval = null, DefDatabase? defs = null)
     {
         _ownJobs = sharedJobs is null ? new JobScheduler(threads) : null;
         _log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
@@ -37,6 +38,7 @@ internal sealed class CoreLoadWorld : IDisposable
             Metrics = _metrics,
             Profiler = new Profiler(TimeProvider.System, capacity: 4),
             Jobs = sharedJobs ?? _ownJobs!,
+            Defs = defs ?? DefDatabase.None(),
             ChunkSize = chunkSize,
             MaximumLiveEntityIds = module.Entities,
             StartingEntityRows = module.EntitiesPerArchetype,

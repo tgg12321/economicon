@@ -87,6 +87,48 @@ public class CiWorkflowTests
         });
     }
 
+    // Each machine's fingerprint file is two writes: the generated packs the CLI makes, then the sample packs
+    // the engine ships. A job that did only the first would upload a file the comparison is happy with and
+    // the sample packs would go unchecked on that machine, which is the half the goal asks for.
+    [Test]
+    public void Workflows_WriteTheSampleFingerprintsIntoEveryFingerprintFileTheyCompare()
+    {
+        var generated = FingerprintFilesWrittenBy("hash-trail");
+        var samples = FingerprintFilesWrittenBy("sample-fingerprints.ps1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(generated, Is.Not.Empty);
+            Assert.That(samples, Is.EqualTo(generated));
+        });
+    }
+
+    /// <summary>
+    /// Every fingerprint file a command writes, by name, so two commands that must write the same files can
+    /// be held against each other.
+    /// </summary>
+    private static string[] FingerprintFilesWrittenBy(string command) =>
+    [
+        .. WorkflowLines()
+            .Where(line => !line.Text.TrimStart().StartsWith('#'))
+            .Where(line => line.Text.Contains(command, StringComparison.Ordinal))
+            .Select(line => FingerprintFileIn(line.Text))
+            .OfType<string>()
+            .Order(StringComparer.Ordinal),
+    ];
+
+    private static string? FingerprintFileIn(string text)
+    {
+        var start = text.IndexOf("fingerprint-", StringComparison.Ordinal);
+        if (start < 0)
+        {
+            return null;
+        }
+
+        var end = text.IndexOf(".txt", start, StringComparison.Ordinal);
+        return end < 0 ? null : text[start..(end + ".txt".Length)];
+    }
+
     private static IEnumerable<(string File, int Number, string Text)> WorkflowLines() =>
         from path in Directory
             .EnumerateFiles(Path.Combine(Worktree.Root, ".github", "workflows"), "*.yml")

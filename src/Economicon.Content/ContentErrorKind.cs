@@ -198,4 +198,7 @@ public enum ContentErrorKind
 
     /// <summary>A pack's picture is not a PNG the reader understands, or is larger than it allows.</summary>
     PictureUnreadable = 58,
+
+    /// <summary>A field holds a number outside the bounds its def type allows.</summary>
+    FieldOutOfRange = 59,
 }

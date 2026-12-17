@@ -183,6 +183,20 @@ public class ControlConnectionTests
         });
     }
 
+    // A client that connects and closes without sending anything has sent no request, so there is nothing to
+    // answer and nothing to refuse: Serve returns having written not one byte back. The fuzz tests' claim that
+    // every request is answered or refused is stated against this, since a damage can cut a message to nothing.
+    [Test]
+    public void Serve_AConnectionCarryingNoBytes_WritesNothingBack()
+    {
+        using var client = ControlRequests.ClientSending([]);
+        using var connection = new ControlConnection(client, ControlRequests.TokenBytes, Served);
+
+        Assert.DoesNotThrow(connection.Serve);
+
+        Assert.That(client.Received, Is.Empty);
+    }
+
     private static Dictionary<string, ControlMethod> Advancing(World world) =>
         new(StringComparer.Ordinal)
         {

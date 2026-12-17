@@ -403,33 +403,58 @@ M:System.Numerics.Complex.Tan(System.Numerics.Complex);Economicon has no complex
 M:System.Numerics.Complex.Tanh(System.Numerics.Complex);Economicon has no complex numbers; FMath from Economicon.FloatMath gives the real functions
 
 // System.Numerics.Quaternion
-M:System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3,System.Single);Built on system trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and write the rotation
-M:System.Numerics.Quaternion.CreateFromRotationMatrix(System.Numerics.Matrix4x4);Built on system trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and write the rotation
-M:System.Numerics.Quaternion.CreateFromYawPitchRoll(System.Single,System.Single,System.Single);Built on system trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and write the rotation
-M:System.Numerics.Quaternion.Slerp(System.Numerics.Quaternion,System.Numerics.Quaternion,System.Single);Built on system trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and write the rotation
-M:System.Numerics.Quaternion.Normalize(System.Numerics.Quaternion);Divide by a length you took with float.Sqrt yourself
-M:System.Numerics.Quaternion.Length;Take the square root of LengthSquared with float.Sqrt yourself
+M:System.Numerics.Quaternion.CreateFromRotationMatrix(System.Numerics.Matrix4x4);FMath has no Quaternion CreateFromRotationMatrix; conservatively retain the existing ban pending cross-platform validation of branch and rounding behavior
+M:System.Numerics.Quaternion.Concatenate(System.Numerics.Quaternion,System.Numerics.Quaternion);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Quaternion Concatenate; use explicit scalar products and sums
+M:System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3,System.Single);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Quaternion.CreateFromYawPitchRoll(System.Single,System.Single,System.Single);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Quaternion.Divide(System.Numerics.Quaternion,System.Numerics.Quaternion);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Quaternion Divide; use explicit scalar products and sums
+M:System.Numerics.Quaternion.Dot(System.Numerics.Quaternion,System.Numerics.Quaternion);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Quaternion Dot; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Quaternion.Inverse(System.Numerics.Quaternion);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Quaternion Inverse; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Quaternion.Length;Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Quaternion Length; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Quaternion.LengthSquared;Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Quaternion LengthSquared; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Quaternion.Lerp(System.Numerics.Quaternion,System.Numerics.Quaternion,System.Single);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Quaternion Lerp; use explicit scalar products and sums
+M:System.Numerics.Quaternion.Multiply(System.Numerics.Quaternion,System.Numerics.Quaternion);FMath has no Quaternion multiplication; the multiplication family may fuse or use hardware-dependent reductions; use explicit scalar products and sums (scalar scaling can use the scalar operator)
+M:System.Numerics.Quaternion.Multiply(System.Numerics.Quaternion,System.Single);FMath has no Quaternion multiplication; the multiplication family may fuse or use hardware-dependent reductions; use explicit scalar products and sums (scalar scaling can use the scalar operator)
+M:System.Numerics.Quaternion.Normalize(System.Numerics.Quaternion);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Quaternion Normalize; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Quaternion.op_Division(System.Numerics.Quaternion,System.Numerics.Quaternion);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Quaternion op_Division; use explicit scalar products and sums
+M:System.Numerics.Quaternion.op_Multiply(System.Numerics.Quaternion,System.Numerics.Quaternion);FMath has no Quaternion multiplication; the multiplication family may fuse or use hardware-dependent reductions; use explicit scalar products and sums (scalar scaling can use the scalar operator)
+M:System.Numerics.Quaternion.Slerp(System.Numerics.Quaternion,System.Numerics.Quaternion,System.Single);Platform trigonometry and SIMD reduction; FMath has no Slerp; build it with FMath.Acos and FMath.Sin from Economicon.FloatMath and an explicitly ordered scalar dot product
 
 // System.Numerics.Matrix4x4
-M:System.Numerics.Matrix4x4.CreateFromAxisAngle(System.Numerics.Vector3,System.Single);Built on system trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and write the matrix
-M:System.Numerics.Matrix4x4.CreateFromYawPitchRoll(System.Single,System.Single,System.Single);Built on system trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and write the matrix
-M:System.Numerics.Matrix4x4.CreateRotationX(System.Single);Built on system trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and write the matrix
-M:System.Numerics.Matrix4x4.CreateRotationX(System.Single,System.Numerics.Vector3);Built on system trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and write the matrix
-M:System.Numerics.Matrix4x4.CreateRotationY(System.Single);Built on system trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and write the matrix
-M:System.Numerics.Matrix4x4.CreateRotationY(System.Single,System.Numerics.Vector3);Built on system trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and write the matrix
-M:System.Numerics.Matrix4x4.CreateRotationZ(System.Single);Built on system trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and write the matrix
-M:System.Numerics.Matrix4x4.CreateRotationZ(System.Single,System.Numerics.Vector3);Built on system trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and write the matrix
-M:System.Numerics.Matrix4x4.Decompose(System.Numerics.Matrix4x4,System.Numerics.Vector3@,System.Numerics.Quaternion@,System.Numerics.Vector3@);Built on system trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and write the matrix
-M:System.Numerics.Matrix4x4.CreatePerspectiveFieldOfView(System.Single,System.Single,System.Single,System.Single);Built on the system tangent; widen to double and use FMath.Tan from Economicon.FloatMath, then write the matrix
-M:System.Numerics.Matrix4x4.CreatePerspectiveFieldOfViewLeftHanded(System.Single,System.Single,System.Single,System.Single);Built on the system tangent; widen to double and use FMath.Tan from Economicon.FloatMath, then write the matrix
-M:System.Numerics.Matrix4x4.Lerp(System.Numerics.Matrix4x4,System.Numerics.Matrix4x4,System.Single);Write a + ((b - a) * t) yourself; Lerp is free to use a fused multiply-add
+M:System.Numerics.Matrix4x4.CreateBillboard(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Matrix4x4 CreateBillboard; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Matrix4x4.CreateBillboardLeftHanded(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Matrix4x4 CreateBillboardLeftHanded; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Matrix4x4.CreateConstrainedBillboard(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Matrix4x4 CreateConstrainedBillboard; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Matrix4x4.CreateConstrainedBillboardLeftHanded(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Matrix4x4 CreateConstrainedBillboardLeftHanded; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Matrix4x4.CreateFromAxisAngle(System.Numerics.Vector3,System.Single);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Matrix4x4.CreateFromYawPitchRoll(System.Single,System.Single,System.Single);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Matrix4x4.CreateLookAt(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Matrix4x4 CreateLookAt; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Matrix4x4.CreateLookAtLeftHanded(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Matrix4x4 CreateLookAtLeftHanded; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Matrix4x4.CreateLookTo(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Matrix4x4 CreateLookTo; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Matrix4x4.CreateLookToLeftHanded(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Matrix4x4 CreateLookToLeftHanded; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Matrix4x4.CreatePerspectiveFieldOfView(System.Single,System.Single,System.Single,System.Single);Platform tangent; widen to double and use FMath.Tan from Economicon.FloatMath with explicit unfused arithmetic
+M:System.Numerics.Matrix4x4.CreatePerspectiveFieldOfViewLeftHanded(System.Single,System.Single,System.Single,System.Single);Platform tangent; widen to double and use FMath.Tan from Economicon.FloatMath with explicit unfused arithmetic
+M:System.Numerics.Matrix4x4.CreateReflection(System.Numerics.Plane);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Matrix4x4 CreateReflection; use explicit scalar products and sums
+M:System.Numerics.Matrix4x4.CreateRotationX(System.Single,System.Numerics.Vector3);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Matrix4x4.CreateRotationX(System.Single);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Matrix4x4.CreateRotationY(System.Single,System.Numerics.Vector3);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Matrix4x4.CreateRotationY(System.Single);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Matrix4x4.CreateRotationZ(System.Single,System.Numerics.Vector3);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Matrix4x4.CreateRotationZ(System.Single);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Matrix4x4.CreateShadow(System.Numerics.Vector3,System.Numerics.Plane);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Matrix4x4 CreateShadow; use explicit scalar products and sums
+M:System.Numerics.Matrix4x4.CreateWorld(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Matrix4x4 CreateWorld; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Matrix4x4.Decompose(System.Numerics.Matrix4x4,System.Numerics.Vector3@,System.Numerics.Quaternion@,System.Numerics.Vector3@);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Matrix4x4 Decompose; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Matrix4x4.Invert(System.Numerics.Matrix4x4,System.Numerics.Matrix4x4@);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Matrix4x4 Invert; use explicit scalar products and sums
+M:System.Numerics.Matrix4x4.Lerp(System.Numerics.Matrix4x4,System.Numerics.Matrix4x4,System.Single);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Matrix4x4 Lerp; use explicit scalar products and sums
+M:System.Numerics.Matrix4x4.Multiply(System.Numerics.Matrix4x4,System.Numerics.Matrix4x4);FMath has no Matrix4x4 multiplication; the multiplication family may fuse or use hardware-dependent reductions; use explicit scalar products and sums (scalar scaling can use the scalar operator)
+M:System.Numerics.Matrix4x4.Multiply(System.Numerics.Matrix4x4,System.Single);FMath has no Matrix4x4 multiplication; the multiplication family may fuse or use hardware-dependent reductions; use explicit scalar products and sums (scalar scaling can use the scalar operator)
+M:System.Numerics.Matrix4x4.op_Multiply(System.Numerics.Matrix4x4,System.Numerics.Matrix4x4);FMath has no Matrix4x4 multiplication; the multiplication family may fuse or use hardware-dependent reductions; use explicit scalar products and sums (scalar scaling can use the scalar operator)
 
 // System.Numerics.Matrix3x2
-M:System.Numerics.Matrix3x2.CreateRotation(System.Single);Built on system trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and write the matrix
-M:System.Numerics.Matrix3x2.CreateRotation(System.Single,System.Numerics.Vector2);Built on system trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and write the matrix
-M:System.Numerics.Matrix3x2.CreateSkew(System.Single,System.Single);Built on the system tangent; widen to double and use FMath.Tan from Economicon.FloatMath, then write the matrix
-M:System.Numerics.Matrix3x2.CreateSkew(System.Single,System.Single,System.Numerics.Vector2);Built on the system tangent; widen to double and use FMath.Tan from Economicon.FloatMath, then write the matrix
-M:System.Numerics.Matrix3x2.Lerp(System.Numerics.Matrix3x2,System.Numerics.Matrix3x2,System.Single);Write a + ((b - a) * t) yourself; Lerp is free to use a fused multiply-add
+M:System.Numerics.Matrix3x2.CreateRotation(System.Single,System.Numerics.Vector2);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Matrix3x2.CreateRotation(System.Single);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Matrix3x2.CreateSkew(System.Single,System.Single,System.Numerics.Vector2);Platform tangent; widen to double and use FMath.Tan from Economicon.FloatMath with explicit unfused arithmetic
+M:System.Numerics.Matrix3x2.CreateSkew(System.Single,System.Single);Platform tangent; widen to double and use FMath.Tan from Economicon.FloatMath with explicit unfused arithmetic
+M:System.Numerics.Matrix3x2.Lerp(System.Numerics.Matrix3x2,System.Numerics.Matrix3x2,System.Single);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Matrix3x2 Lerp; use explicit scalar products and sums
 
 // System.Numerics.BigInteger
 M:System.Numerics.BigInteger.Log(System.Numerics.BigInteger);Returns a double from system mathematics; use FMath.Log from Economicon.FloatMath on a double you converted yourself
@@ -437,67 +462,97 @@ M:System.Numerics.BigInteger.Log(System.Numerics.BigInteger,System.Double);Retur
 M:System.Numerics.BigInteger.Log10(System.Numerics.BigInteger);Returns a double from system mathematics; use FMath.Log10 from Economicon.FloatMath on a double you converted yourself
 
 // System.Numerics.Vector2
+M:System.Numerics.Vector2.ClampNative(System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Vector2);Platform NaN ordering; FMath has no vector ClampNative; use the plain Min, Max or Clamp
 M:System.Numerics.Vector2.Cos(System.Numerics.Vector2);Use FMath.Cos from Economicon.FloatMath on each component
+M:System.Numerics.Vector2.DegreesToRadians(System.Numerics.Vector2);FMath has no vector DegreesToRadians; multiply each component by a named constant with explicit rounding
+M:System.Numerics.Vector2.Distance(System.Numerics.Vector2,System.Numerics.Vector2);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector2 Distance; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector2.DistanceSquared(System.Numerics.Vector2,System.Numerics.Vector2);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector2 DistanceSquared; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector2.Dot(System.Numerics.Vector2,System.Numerics.Vector2);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector2 Dot; use explicitly ordered scalar arithmetic and float.Sqrt where needed
 M:System.Numerics.Vector2.Exp(System.Numerics.Vector2);Use FMath.Exp from Economicon.FloatMath on each component
-M:System.Numerics.Vector2.Hypot(System.Numerics.Vector2,System.Numerics.Vector2);FMath (Economicon.FloatMath) has no Hypot; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Numerics.Vector2.FusedMultiplyAdd(System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Vector2);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector2 FusedMultiplyAdd; use explicit scalar products and sums
+M:System.Numerics.Vector2.Hypot(System.Numerics.Vector2,System.Numerics.Vector2);FMath (Economicon.FloatMath) has no Hypot; build it from FMath functions with explicit scalar arithmetic and accuracy tests
+M:System.Numerics.Vector2.Length;Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector2 Length; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector2.LengthSquared;Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector2 LengthSquared; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector2.Lerp(System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Vector2);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector2 Lerp; use explicit scalar products and sums
+M:System.Numerics.Vector2.Lerp(System.Numerics.Vector2,System.Numerics.Vector2,System.Single);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector2 Lerp; use explicit scalar products and sums
 M:System.Numerics.Vector2.Log(System.Numerics.Vector2);Use FMath.Log from Economicon.FloatMath on each component
-M:System.Numerics.Vector2.Log2(System.Numerics.Vector2);FMath (Economicon.FloatMath) has no Log2; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Numerics.Vector2.Log2(System.Numerics.Vector2);FMath (Economicon.FloatMath) has no Log2; build it from FMath functions with explicit scalar arithmetic and accuracy tests
+M:System.Numerics.Vector2.MaxNative(System.Numerics.Vector2,System.Numerics.Vector2);Platform NaN ordering; FMath has no vector MaxNative; use the plain Min, Max or Clamp
+M:System.Numerics.Vector2.MinNative(System.Numerics.Vector2,System.Numerics.Vector2);Platform NaN ordering; FMath has no vector MinNative; use the plain Min, Max or Clamp
+M:System.Numerics.Vector2.MultiplyAddEstimate(System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Vector2);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector2 MultiplyAddEstimate; use explicit scalar products and sums
+M:System.Numerics.Vector2.Normalize(System.Numerics.Vector2);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector2 Normalize; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector2.RadiansToDegrees(System.Numerics.Vector2);FMath has no vector RadiansToDegrees; multiply each component by a named constant with explicit rounding
+M:System.Numerics.Vector2.Reflect(System.Numerics.Vector2,System.Numerics.Vector2);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector2 Reflect; use explicit scalar products and sums
 M:System.Numerics.Vector2.Sin(System.Numerics.Vector2);Use FMath.Sin from Economicon.FloatMath on each component
-M:System.Numerics.Vector2.SinCos(System.Numerics.Vector2);FMath has no float SinCos; widen to double and use FMath.SinCos on each component
-M:System.Numerics.Vector2.DegreesToRadians(System.Numerics.Vector2);Multiply by a named constant yourself; this rounds the constant and then the product
-M:System.Numerics.Vector2.RadiansToDegrees(System.Numerics.Vector2);Multiply by a named constant yourself; this rounds the constant and then the product
-M:System.Numerics.Vector2.FusedMultiplyAdd(System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Vector2);Write (a * b) + c; a fused multiply-add rounds once and is a different function
-M:System.Numerics.Vector2.MultiplyAddEstimate(System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Vector2);Write (a * b) + c; a fused multiply-add rounds once and is a different function
-M:System.Numerics.Vector2.ClampNative(System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Vector2);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
-M:System.Numerics.Vector2.MaxNative(System.Numerics.Vector2,System.Numerics.Vector2);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
-M:System.Numerics.Vector2.MinNative(System.Numerics.Vector2,System.Numerics.Vector2);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
-M:System.Numerics.Vector2.Lerp(System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Vector2);Write a + ((b - a) * t) yourself; Lerp is free to use a fused multiply-add
-M:System.Numerics.Vector2.Lerp(System.Numerics.Vector2,System.Numerics.Vector2,System.Single);Write a + ((b - a) * t) yourself; Lerp is free to use a fused multiply-add
-M:System.Numerics.Vector2.Normalize(System.Numerics.Vector2);Divide by a length you took with float.Sqrt yourself
-M:System.Numerics.Vector2.Length;Take the square root of LengthSquared with float.Sqrt yourself
-M:System.Numerics.Vector2.Distance(System.Numerics.Vector2,System.Numerics.Vector2);Take the square root of DistanceSquared with float.Sqrt yourself
+M:System.Numerics.Vector2.SinCos(System.Numerics.Vector2);Use FMath.SinCos from Economicon.FloatMath on each component; widen to double first
+M:System.Numerics.Vector2.Sum(System.Numerics.Vector2);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector2 Sum; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector2.Transform(System.Numerics.Vector2,System.Numerics.Matrix3x2);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector2 Transform; use explicit scalar products and sums
+M:System.Numerics.Vector2.Transform(System.Numerics.Vector2,System.Numerics.Matrix4x4);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector2 Transform; use explicit scalar products and sums
+M:System.Numerics.Vector2.Transform(System.Numerics.Vector2,System.Numerics.Quaternion);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector2 Transform; use explicit scalar products and sums
+M:System.Numerics.Vector2.TransformNormal(System.Numerics.Vector2,System.Numerics.Matrix3x2);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector2 TransformNormal; use explicit scalar products and sums
+M:System.Numerics.Vector2.TransformNormal(System.Numerics.Vector2,System.Numerics.Matrix4x4);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector2 TransformNormal; use explicit scalar products and sums
 
 // System.Numerics.Vector3
+M:System.Numerics.Vector3.ClampNative(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Platform NaN ordering; FMath has no vector ClampNative; use the plain Min, Max or Clamp
 M:System.Numerics.Vector3.Cos(System.Numerics.Vector3);Use FMath.Cos from Economicon.FloatMath on each component
+M:System.Numerics.Vector3.DegreesToRadians(System.Numerics.Vector3);FMath has no vector DegreesToRadians; multiply each component by a named constant with explicit rounding
+M:System.Numerics.Vector3.Distance(System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector3 Distance; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector3.DistanceSquared(System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector3 DistanceSquared; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector3.Dot(System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector3 Dot; use explicitly ordered scalar arithmetic and float.Sqrt where needed
 M:System.Numerics.Vector3.Exp(System.Numerics.Vector3);Use FMath.Exp from Economicon.FloatMath on each component
-M:System.Numerics.Vector3.Hypot(System.Numerics.Vector3,System.Numerics.Vector3);FMath (Economicon.FloatMath) has no Hypot; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Numerics.Vector3.FusedMultiplyAdd(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector3 FusedMultiplyAdd; use explicit scalar products and sums
+M:System.Numerics.Vector3.Hypot(System.Numerics.Vector3,System.Numerics.Vector3);FMath (Economicon.FloatMath) has no Hypot; build it from FMath functions with explicit scalar arithmetic and accuracy tests
+M:System.Numerics.Vector3.Length;Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector3 Length; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector3.LengthSquared;Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector3 LengthSquared; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector3.Lerp(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector3 Lerp; use explicit scalar products and sums
+M:System.Numerics.Vector3.Lerp(System.Numerics.Vector3,System.Numerics.Vector3,System.Single);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector3 Lerp; use explicit scalar products and sums
 M:System.Numerics.Vector3.Log(System.Numerics.Vector3);Use FMath.Log from Economicon.FloatMath on each component
-M:System.Numerics.Vector3.Log2(System.Numerics.Vector3);FMath (Economicon.FloatMath) has no Log2; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Numerics.Vector3.Log2(System.Numerics.Vector3);FMath (Economicon.FloatMath) has no Log2; build it from FMath functions with explicit scalar arithmetic and accuracy tests
+M:System.Numerics.Vector3.MaxNative(System.Numerics.Vector3,System.Numerics.Vector3);Platform NaN ordering; FMath has no vector MaxNative; use the plain Min, Max or Clamp
+M:System.Numerics.Vector3.MinNative(System.Numerics.Vector3,System.Numerics.Vector3);Platform NaN ordering; FMath has no vector MinNative; use the plain Min, Max or Clamp
+M:System.Numerics.Vector3.MultiplyAddEstimate(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector3 MultiplyAddEstimate; use explicit scalar products and sums
+M:System.Numerics.Vector3.Normalize(System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector3 Normalize; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector3.RadiansToDegrees(System.Numerics.Vector3);FMath has no vector RadiansToDegrees; multiply each component by a named constant with explicit rounding
+M:System.Numerics.Vector3.Reflect(System.Numerics.Vector3,System.Numerics.Vector3);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector3 Reflect; use explicit scalar products and sums
 M:System.Numerics.Vector3.Sin(System.Numerics.Vector3);Use FMath.Sin from Economicon.FloatMath on each component
-M:System.Numerics.Vector3.SinCos(System.Numerics.Vector3);FMath has no float SinCos; widen to double and use FMath.SinCos on each component
-M:System.Numerics.Vector3.DegreesToRadians(System.Numerics.Vector3);Multiply by a named constant yourself; this rounds the constant and then the product
-M:System.Numerics.Vector3.RadiansToDegrees(System.Numerics.Vector3);Multiply by a named constant yourself; this rounds the constant and then the product
-M:System.Numerics.Vector3.FusedMultiplyAdd(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Write (a * b) + c; a fused multiply-add rounds once and is a different function
-M:System.Numerics.Vector3.MultiplyAddEstimate(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Write (a * b) + c; a fused multiply-add rounds once and is a different function
-M:System.Numerics.Vector3.ClampNative(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
-M:System.Numerics.Vector3.MaxNative(System.Numerics.Vector3,System.Numerics.Vector3);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
-M:System.Numerics.Vector3.MinNative(System.Numerics.Vector3,System.Numerics.Vector3);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
-M:System.Numerics.Vector3.Lerp(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Write a + ((b - a) * t) yourself; Lerp is free to use a fused multiply-add
-M:System.Numerics.Vector3.Lerp(System.Numerics.Vector3,System.Numerics.Vector3,System.Single);Write a + ((b - a) * t) yourself; Lerp is free to use a fused multiply-add
-M:System.Numerics.Vector3.Normalize(System.Numerics.Vector3);Divide by a length you took with float.Sqrt yourself
-M:System.Numerics.Vector3.Length;Take the square root of LengthSquared with float.Sqrt yourself
-M:System.Numerics.Vector3.Distance(System.Numerics.Vector3,System.Numerics.Vector3);Take the square root of DistanceSquared with float.Sqrt yourself
+M:System.Numerics.Vector3.SinCos(System.Numerics.Vector3);Use FMath.SinCos from Economicon.FloatMath on each component; widen to double first
+M:System.Numerics.Vector3.Sum(System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector3 Sum; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector3.Transform(System.Numerics.Vector3,System.Numerics.Matrix4x4);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector3 Transform; use explicit scalar products and sums
+M:System.Numerics.Vector3.Transform(System.Numerics.Vector3,System.Numerics.Quaternion);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector3 Transform; use explicit scalar products and sums
+M:System.Numerics.Vector3.TransformNormal(System.Numerics.Vector3,System.Numerics.Matrix4x4);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector3 TransformNormal; use explicit scalar products and sums
 
 // System.Numerics.Vector4
+M:System.Numerics.Vector4.Cross(System.Numerics.Vector4,System.Numerics.Vector4);Uses MultiplyAddEstimate, which may fuse depending on hardware; FMath has no vector Cross; use explicit scalar products and subtraction
+M:System.Numerics.Vector4.ClampNative(System.Numerics.Vector4,System.Numerics.Vector4,System.Numerics.Vector4);Platform NaN ordering; FMath has no vector ClampNative; use the plain Min, Max or Clamp
 M:System.Numerics.Vector4.Cos(System.Numerics.Vector4);Use FMath.Cos from Economicon.FloatMath on each component
+M:System.Numerics.Vector4.DegreesToRadians(System.Numerics.Vector4);FMath has no vector DegreesToRadians; multiply each component by a named constant with explicit rounding
+M:System.Numerics.Vector4.Distance(System.Numerics.Vector4,System.Numerics.Vector4);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector4 Distance; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector4.DistanceSquared(System.Numerics.Vector4,System.Numerics.Vector4);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector4 DistanceSquared; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector4.Dot(System.Numerics.Vector4,System.Numerics.Vector4);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector4 Dot; use explicitly ordered scalar arithmetic and float.Sqrt where needed
 M:System.Numerics.Vector4.Exp(System.Numerics.Vector4);Use FMath.Exp from Economicon.FloatMath on each component
-M:System.Numerics.Vector4.Hypot(System.Numerics.Vector4,System.Numerics.Vector4);FMath (Economicon.FloatMath) has no Hypot; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Numerics.Vector4.FusedMultiplyAdd(System.Numerics.Vector4,System.Numerics.Vector4,System.Numerics.Vector4);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector4 FusedMultiplyAdd; use explicit scalar products and sums
+M:System.Numerics.Vector4.Hypot(System.Numerics.Vector4,System.Numerics.Vector4);FMath (Economicon.FloatMath) has no Hypot; build it from FMath functions with explicit scalar arithmetic and accuracy tests
+M:System.Numerics.Vector4.Length;Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector4 Length; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector4.LengthSquared;Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector4 LengthSquared; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector4.Lerp(System.Numerics.Vector4,System.Numerics.Vector4,System.Numerics.Vector4);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector4 Lerp; use explicit scalar products and sums
+M:System.Numerics.Vector4.Lerp(System.Numerics.Vector4,System.Numerics.Vector4,System.Single);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector4 Lerp; use explicit scalar products and sums
 M:System.Numerics.Vector4.Log(System.Numerics.Vector4);Use FMath.Log from Economicon.FloatMath on each component
-M:System.Numerics.Vector4.Log2(System.Numerics.Vector4);FMath (Economicon.FloatMath) has no Log2; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Numerics.Vector4.Log2(System.Numerics.Vector4);FMath (Economicon.FloatMath) has no Log2; build it from FMath functions with explicit scalar arithmetic and accuracy tests
+M:System.Numerics.Vector4.MaxNative(System.Numerics.Vector4,System.Numerics.Vector4);Platform NaN ordering; FMath has no vector MaxNative; use the plain Min, Max or Clamp
+M:System.Numerics.Vector4.MinNative(System.Numerics.Vector4,System.Numerics.Vector4);Platform NaN ordering; FMath has no vector MinNative; use the plain Min, Max or Clamp
+M:System.Numerics.Vector4.MultiplyAddEstimate(System.Numerics.Vector4,System.Numerics.Vector4,System.Numerics.Vector4);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector4 MultiplyAddEstimate; use explicit scalar products and sums
+M:System.Numerics.Vector4.Normalize(System.Numerics.Vector4);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector4 Normalize; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector4.RadiansToDegrees(System.Numerics.Vector4);FMath has no vector RadiansToDegrees; multiply each component by a named constant with explicit rounding
 M:System.Numerics.Vector4.Sin(System.Numerics.Vector4);Use FMath.Sin from Economicon.FloatMath on each component
-M:System.Numerics.Vector4.SinCos(System.Numerics.Vector4);FMath has no float SinCos; widen to double and use FMath.SinCos on each component
-M:System.Numerics.Vector4.DegreesToRadians(System.Numerics.Vector4);Multiply by a named constant yourself; this rounds the constant and then the product
-M:System.Numerics.Vector4.RadiansToDegrees(System.Numerics.Vector4);Multiply by a named constant yourself; this rounds the constant and then the product
-M:System.Numerics.Vector4.FusedMultiplyAdd(System.Numerics.Vector4,System.Numerics.Vector4,System.Numerics.Vector4);Write (a * b) + c; a fused multiply-add rounds once and is a different function
-M:System.Numerics.Vector4.MultiplyAddEstimate(System.Numerics.Vector4,System.Numerics.Vector4,System.Numerics.Vector4);Write (a * b) + c; a fused multiply-add rounds once and is a different function
-M:System.Numerics.Vector4.ClampNative(System.Numerics.Vector4,System.Numerics.Vector4,System.Numerics.Vector4);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
-M:System.Numerics.Vector4.MaxNative(System.Numerics.Vector4,System.Numerics.Vector4);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
-M:System.Numerics.Vector4.MinNative(System.Numerics.Vector4,System.Numerics.Vector4);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
-M:System.Numerics.Vector4.Lerp(System.Numerics.Vector4,System.Numerics.Vector4,System.Numerics.Vector4);Write a + ((b - a) * t) yourself; Lerp is free to use a fused multiply-add
-M:System.Numerics.Vector4.Lerp(System.Numerics.Vector4,System.Numerics.Vector4,System.Single);Write a + ((b - a) * t) yourself; Lerp is free to use a fused multiply-add
-M:System.Numerics.Vector4.Normalize(System.Numerics.Vector4);Divide by a length you took with float.Sqrt yourself
-M:System.Numerics.Vector4.Length;Take the square root of LengthSquared with float.Sqrt yourself
-M:System.Numerics.Vector4.Distance(System.Numerics.Vector4,System.Numerics.Vector4);Take the square root of DistanceSquared with float.Sqrt yourself
+M:System.Numerics.Vector4.SinCos(System.Numerics.Vector4);Use FMath.SinCos from Economicon.FloatMath on each component; widen to double first
+M:System.Numerics.Vector4.Sum(System.Numerics.Vector4);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector4 Sum; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector4.Transform(System.Numerics.Vector2,System.Numerics.Matrix4x4);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector4 Transform; use explicit scalar products and sums
+M:System.Numerics.Vector4.Transform(System.Numerics.Vector2,System.Numerics.Quaternion);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector4 Transform; use explicit scalar products and sums
+M:System.Numerics.Vector4.Transform(System.Numerics.Vector3,System.Numerics.Matrix4x4);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector4 Transform; use explicit scalar products and sums
+M:System.Numerics.Vector4.Transform(System.Numerics.Vector3,System.Numerics.Quaternion);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector4 Transform; use explicit scalar products and sums
+M:System.Numerics.Vector4.Transform(System.Numerics.Vector4,System.Numerics.Matrix4x4);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector4 Transform; use explicit scalar products and sums
+M:System.Numerics.Vector4.Transform(System.Numerics.Vector4,System.Numerics.Quaternion);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector4 Transform; use explicit scalar products and sums
+
 // The same functions once more through generic math: a method constrained to one of these interfaces calls
 // the platform's function through the interface's static abstract member, which a ban on double and float
 // alone leaves open. The integer types share some of these members, so a ban here costs a generic method
@@ -585,3 +640,12 @@ M:System.Numerics.INumberBase`1.MultiplyAddEstimate(`0,`0,`0);Write (a * b) + c;
 // System.Runtime.Intrinsics.X86 and System.Runtime.Intrinsics.Arm
 N:System.Runtime.Intrinsics.X86;Use DMath in tier L, or FMath from Economicon.FloatMath in tier A; a hardware instruction answers differently on another CPU
 N:System.Runtime.Intrinsics.Arm;Use DMath in tier L, or FMath from Economicon.FloatMath in tier A; a hardware instruction answers differently on another CPU
+
+// System.Numerics.Plane
+M:System.Numerics.Plane.CreateFromVertices(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Plane CreateFromVertices; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Plane.Dot(System.Numerics.Plane,System.Numerics.Vector4);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Plane Dot; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Plane.DotCoordinate(System.Numerics.Plane,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Plane DotCoordinate; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Plane.DotNormal(System.Numerics.Plane,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Plane DotNormal; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Plane.Normalize(System.Numerics.Plane);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Plane Normalize; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Plane.Transform(System.Numerics.Plane,System.Numerics.Matrix4x4);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Plane Transform; use explicit scalar products and sums
+M:System.Numerics.Plane.Transform(System.Numerics.Plane,System.Numerics.Quaternion);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Plane Transform; use explicit scalar products and sums

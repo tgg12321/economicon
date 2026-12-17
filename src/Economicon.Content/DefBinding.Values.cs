@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Economicon.Core;
 
@@ -180,7 +181,7 @@ internal sealed partial class DefBinding
         }
 
         var written = value.QuotedText;
-        var bytes = written.Length - 2;
+        var bytes = DecodedTextBytes(value);
         if (bytes > DefSet.MaxTextBytes)
         {
             Fault(ContentErrorKind.TextTooLong, value.Where, at.Text,
@@ -191,11 +192,25 @@ internal sealed partial class DefBinding
 
         // The text exactly as the file wrote it, quotes and escapes included: the escapes are the
         // platform's to resolve when the hand-off is read, so no text is escaped or unescaped twice and
-        // a value with no escape in it is copied straight across.
+        // a value with no escape in it is copied straight across. The limit counts the decoded text, so
+        // the same value has the same length however a file escapes it.
         if (IsClean)
         {
             writer.WriteRawValue(written);
         }
+    }
+
+    private static int DecodedTextBytes(ContentValue value)
+    {
+        // Unescaped text already holds exactly its decoded UTF-8 bytes, so the common case allocates nothing.
+        if (!value.RawText.Contains((byte)'\\'))
+        {
+            return value.RawText.Length;
+        }
+
+        var reader = new Utf8JsonReader(value.QuotedText);
+        reader.Read();
+        return Encoding.UTF8.GetByteCount(reader.GetString()!);
     }
 
     private void WriteReference(FieldPath at, ContentValue value)

@@ -20,5 +20,8 @@
     <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
     <!-- Content's public API, for the def type this mod brings: the registry it registers through. -->
     <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
+    <!-- The sample base pack, as a mod sees the base game it is built on: its def types are how this mod
+         follows a reference its own defs write into content it did not bring. -->
+    <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
   </ItemGroup>
 </Project>

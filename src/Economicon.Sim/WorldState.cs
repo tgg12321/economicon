@@ -28,11 +28,12 @@ public static class WorldState
     public static IStateStore? WhatAnswers(World world, StateQuery query, int pageSize, out string? whyNot)
     {
         ArgumentNullException.ThrowIfNull(world);
-        if (query.Shape is StateQueryShape.Entity or StateQueryShape.Series)
+        if (query.Shape is StateQueryShape.Entity or StateQueryShape.Series
+            or StateQueryShape.Def or StateQueryShape.Ids)
         {
             throw new ArgumentException(
                 FormattableString.Invariant(
-                    $"Query '{query}' names an entity or a metric series, which is no one store of a world."),
+                    $"Query '{query}' names an entity, a metric series, a def or the ID table, which is no one store of a world."),
                 nameof(query));
         }
 

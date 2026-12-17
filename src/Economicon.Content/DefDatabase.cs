@@ -2,6 +2,7 @@
 
 using System.Collections.Frozen;
 using System.Collections.Immutable;
+using System.Text.Json;
 using Economicon.Core;
 
 namespace Economicon.Content;
@@ -40,12 +41,30 @@ public sealed class DefDatabase
     // no order the content decides (.claude/rules/determinism.md) - so the names are kept here as well.
     private readonly NamespacedId[] _idBySlot;
 
-    private DefDatabase(object[] bySlot, FrozenDictionary<NamespacedId, int> slotOf, NamespacedId[] idBySlot)
+    // What each def record's fields are, from the def types the load was handed: built once here, because
+    // building it costs a pass over every registered def type and reading a def's fields must not. Null for
+    // a database of no defs, which has no slot to read fields of.
+    private readonly JsonSerializerOptions? _reading;
+
+    private DefDatabase(
+        object[] bySlot,
+        FrozenDictionary<NamespacedId, int> slotOf,
+        NamespacedId[] idBySlot,
+        JsonSerializerOptions? reading)
     {
         _bySlot = bySlot;
         _slotOf = slotOf;
         _idBySlot = idBySlot;
+        _reading = reading;
     }
+
+    /// <summary>
+    /// A database of no defs: what a world runs on when its host loaded no content. A read of any slot is
+    /// refused the way a read past a loaded database's last slot is, so a world with no content fails where
+    /// it reads rather than where it was built. A new one each call, because a simulation assembly holds no
+    /// static a world could reach (.claude/rules/determinism.md); it costs nothing a world is not built with.
+    /// </summary>
+    public static DefDatabase None() => new([], FrozenDictionary<NamespacedId, int>.Empty, [], null);
 
     /// <summary>How many defs the load left: the slots are 0 to this less one.</summary>
     public int Count => _bySlot.Length;
@@ -104,6 +123,98 @@ public sealed class DefDatabase
         where TDef : class => Get<TDef>(reference.DenseId);
 
     /// <summary>
+    /// The one def of type <typeparamref name="TDef"/> the loaded packs hold, or nothing where no pack holds
+    /// one. For a def type a world may run on only one of - the engine's own settings are one - so that a
+    /// pack naming a second is a fault the author is told about rather than one of the two quietly winning.
+    /// Reads every slot, so it is asked once while a world is built and never on a read path.
+    /// </summary>
+    /// <typeparam name="TDef">The record type of the def type to look for.</typeparam>
+    /// <exception cref="InvalidOperationException">
+    /// Two or more defs of that type are loaded; the message names the first two by their <c>pack:name</c>.
+    /// </exception>
+    public TDef? TheOnly<TDef>()
+        where TDef : class
+    {
+        TDef? only = null;
+        for (var slot = 0; slot < _bySlot.Length; slot++)
+        {
+            if (_bySlot[slot] is not TDef def)
+            {
+                continue;
+            }
+
+            if (only is not null)
+            {
+                throw TwoOfThatType<TDef>(slot);
+            }
+
+            only = def;
+        }
+
+        return only;
+    }
+
+    /// <summary>
+    /// Every def of type <typeparamref name="TDef"/> the loaded packs hold, each with its own
+    /// <c>pack:name</c>, in slot order - so the same content gives the same order whatever machine read it.
+    /// For a def type a world acts on each def of and has to name the one at fault in a message; the engine's
+    /// tunable defaults are one (work/m3-world-content/goal.md, T5). Reads every slot and allocates, so it is
+    /// asked once while a world is built and never on a read path.
+    /// </summary>
+    /// <typeparam name="TDef">The record type of the def type to look for.</typeparam>
+    internal ImmutableArray<(NamespacedId Id, TDef Def)> AllOf<TDef>()
+        where TDef : class
+    {
+        var found = ImmutableArray.CreateBuilder<(NamespacedId, TDef)>();
+        for (var slot = 0; slot < _bySlot.Length; slot++)
+        {
+            if (_bySlot[slot] is TDef def)
+            {
+                found.Add((_idBySlot[slot], def));
+            }
+        }
+
+        return found.DrainToImmutable();
+    }
+
+    /// <summary>
+    /// The <c>pack:name</c> of the def at <paramref name="slot"/>, which is what a dense ID stands for
+    /// outside the run that assigned it (.claude/rules/moddability.md). Read one slot at a time, so that a
+    /// query over the ID table pages through the content section without building a table of its own.
+    /// </summary>
+    /// <param name="slot">The def's slot, which is its dense ID.</param>
+    /// <exception cref="ArgumentOutOfRangeException">No def has that slot.</exception>
+    internal NamespacedId IdAt(int slot)
+    {
+        if ((uint)slot >= (uint)_idBySlot.Length)
+        {
+            throw NoDefHasThatSlot(slot);
+        }
+
+        return _idBySlot[slot];
+    }
+
+    /// <summary>
+    /// Every field of the def at <paramref name="slot"/>, in the order its def type declares them, each
+    /// with its value as text and a reference named by the <c>pack:name</c> of the def it points at. What a
+    /// state query over a running world answers from: the world holds this database and no bound def, so
+    /// nothing here says which file a value was written in - a load tells a reader that
+    /// (<see cref="DefPrinter"/>).
+    /// </summary>
+    /// <param name="slot">The def's slot, as a lookup by ID gave it.</param>
+    /// <exception cref="ArgumentOutOfRangeException">No def has that slot.</exception>
+    internal ImmutableArray<DefField> FieldsOf(int slot)
+    {
+        if ((uint)slot >= (uint)_bySlot.Length)
+        {
+            throw NoDefHasThatSlot(slot);
+        }
+
+        var def = _bySlot[slot];
+        return DefWalk.FieldsOf(def.GetType(), def, _reading!, (_, target) => NameOfTarget(target));
+    }
+
+    /// <summary>
     /// Adds every def of this database to <paramref name="ids"/> under
     /// <see cref="IdTable.ContentSection"/>: its slot, which is the dense ID state refers to it by, under
     /// its own <c>pack:name</c>. Entries arrive in slot order and nothing outside that section is touched,
@@ -133,7 +244,11 @@ public sealed class DefDatabase
     /// The slots that load gave them, which the references in those defs were already bound to: the index of
     /// names is the one the load resolved its references through, built once and kept here.
     /// </param>
-    internal static DefDatabase Of(ImmutableArray<BoundDef> defs, DefSlots slots)
+    /// <param name="defTypes">
+    /// The def types the load was handed, which say what each def's fields are: kept so that a def's fields
+    /// can be read out of a running world, which holds this database and no bound def.
+    /// </param>
+    internal static DefDatabase Of(ImmutableArray<BoundDef> defs, DefSlots slots, DefTypeRegistry defTypes)
     {
         var bySlot = new object[slots.Count];
         var idBySlot = new NamespacedId[slots.Count];
@@ -144,8 +259,13 @@ public sealed class DefDatabase
             idBySlot[slot] = def.Id;
         }
 
-        return new DefDatabase(bySlot, slots.ByName, idBySlot);
+        return new DefDatabase(bySlot, slots.ByName, idBySlot, defTypes.Reading());
     }
+
+    // A reference points at a def of this database by its slot, so the name it stands for is the one this
+    // database already holds. A reference the load left pointing at nothing names nothing.
+    private string NameOfTarget(ContentRef target) =>
+        target.HasContent ? _idBySlot[target.DenseId].ToString() : string.Empty;
 
     // Both messages are built in methods of their own, never in Get itself: a read is a bounds check, an
     // array load and a type check, and it is only that fast where the compiler puts the whole of Get into its
@@ -157,6 +277,15 @@ public sealed class DefDatabase
             nameof(slot),
             slot,
             FormattableString.Invariant($"No def has slot {slot}; this database holds {_bySlot.Length}."));
+
+    private InvalidOperationException TwoOfThatType<TDef>(int second)
+    {
+        var first = _idBySlot[Array.FindIndex(_bySlot, def => def is TDef)];
+        return new InvalidOperationException(
+            FormattableString.Invariant(
+                $"The loaded content holds more than one {typeof(TDef).Name}: '{first}' and '{_idBySlot[second]}'.")
+            + " Patch the one the base pack declares instead of adding another.");
+    }
 
     private InvalidOperationException NotOfThatType<TDef>(int slot) =>
         new(FormattableString.Invariant(

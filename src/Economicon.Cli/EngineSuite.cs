@@ -148,7 +148,7 @@ public sealed partial class EngineSuite : IDisposable
         .. ScenariosOnTheTickThread(), .. JobsLoadOnOneThreadAndOnEight(), CoreLoadScenario(),
         CommandLoadScenarioOf(), CoreLoadInSessionScenario(), CoreLoadRunReportScenario(),
         CoreLoadServedScenario(), CoreLoadReplayScenario(),
-        .. CoreLoadWorldsVariants(), .. PeersLoadPair(), .. SweepLoadPair(), .. PublishLoadPair(),
+        .. CoreLoadWorldsVariants(), CoreLoadWorldsFromContentScenario(), .. PeersLoadPair(), .. SweepLoadPair(), .. PublishLoadPair(),
         AutosaveLoadScenario(), .. QueryAndWatchScenarios(), SaveLoadScenario(),
         SpritesLoadScenario(), ArtLoadScenario(), .. CoreLoadInvariantsVariants(),
 
@@ -207,6 +207,7 @@ public sealed partial class EngineSuite : IDisposable
         DefsLookupScenario(),
         ContentLoadScenario(),
         PatchedContentLoadScenario(),
+        ContentFingerprintScenario(),
     ];
 
     // A pass's schedulers and its logs have threads of their own, which end with the suite.
@@ -231,6 +232,7 @@ public sealed partial class EngineSuite : IDisposable
         DisposeEveryRenderScene();
         DisposeTheGeneratedArt();
         _autosaveLoad?.Dispose();
+        DisposeContentFingerprint();
         DisposeJobsLoad();
         DisposePeersLoad();
         DisposeCoreLoadInvariants();

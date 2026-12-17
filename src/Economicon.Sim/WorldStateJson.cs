@@ -54,6 +54,20 @@ public static partial class WorldStateJson
             return;
         }
 
+        if (query.Shape == StateQueryShape.Def)
+        {
+            WriteTheFieldsOfTheDef(world, query, page, output);
+
+            return;
+        }
+
+        if (query.Shape == StateQueryShape.Ids)
+        {
+            WriteTheIdTable(world, query, page, output);
+
+            return;
+        }
+
         if (query.Shape == StateQueryShape.Entity)
         {
             WriteTheComponentsOf(world, TheLiveEntityOf(world, query), query, page, output, asText);
@@ -372,6 +386,8 @@ public static partial class WorldStateJson
         StateQueryShape.Row => "row",
         StateQueryShape.Entity => "entity",
         StateQueryShape.Series => "series",
+        StateQueryShape.Def => "def",
+        StateQueryShape.Ids => "ids",
         _ => "field",
     };
 }

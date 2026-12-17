@@ -25,9 +25,19 @@ public readonly record struct StateQuery
     /// <summary>The shape that names a metric series.</summary>
     public const string SeriesForm = SeriesKind + "/pack:name";
 
-    // The word that makes a first part a kind and not a store. No pack ID can be mistaken for it, since an
-    // ID holds a colon and this does not: a pack really called "metric" still names its own stores.
+    /// <summary>The shape that names one def of the content the world was built from.</summary>
+    public const string DefForm = DefKind + "/pack:name";
+
+    /// <summary>The shape that names the whole ID table, which is the word on its own.</summary>
+    public const string IdsForm = IdsKind;
+
+    // The words that make a first part a kind and not a store. No pack ID can be mistaken for one, since an
+    // ID holds a colon and these do not: a pack really called "metric" still names its own stores.
     private const string SeriesKind = "metric";
+
+    private const string DefKind = "def";
+
+    private const string IdsKind = "ids";
 
     private const char Separator = '/';
 
@@ -58,6 +68,8 @@ public readonly record struct StateQuery
         "pack:name/" + EntityId.Form,
         EntityForm,
         SeriesForm,
+        DefForm,
+        IdsForm,
     ];
 
     /// <summary>What the query names, and so what answering it reads.</summary>
@@ -126,7 +138,8 @@ public readonly record struct StateQuery
         query = default;
         if (string.IsNullOrWhiteSpace(text))
         {
-            return "it is empty, and a query names a store, a row, a field, an entity or a metric series";
+            return "it is empty, and a query names a store, a row, a field, an entity, a metric series, "
+                + "a def or the ID table";
         }
 
         var parts = text.Split(Separator);
@@ -139,11 +152,15 @@ public readonly record struct StateQuery
             }
         }
 
-        return string.Equals(parts[0], SeriesKind, StringComparison.Ordinal)
-            ? ASeries(parts, out query)
-            : parts[0].Contains(ReuseMark, StringComparison.Ordinal)
+        return parts[0] switch
+        {
+            SeriesKind => ASeries(parts, out query),
+            DefKind => ADef(parts, out query),
+            IdsKind => TheIdTable(parts, out query),
+            _ => parts[0].Contains(ReuseMark, StringComparison.Ordinal)
                 ? AnEntityOnItsOwn(parts, out query)
-                : OfAStore(parts, out query);
+                : OfAStore(parts, out query),
+        };
     }
 
     /// <summary>The query as the text it was read from, which is the text it is written back as.</summary>
@@ -155,6 +172,8 @@ public readonly record struct StateQuery
             : FormattableString.Invariant($"{Id}{Separator}{Row}"),
         StateQueryShape.Entity => Entity.HasValue ? Entity.Value.ToString() : "",
         StateQueryShape.Series => FormattableString.Invariant($"{SeriesKind}{Separator}{Id}"),
+        StateQueryShape.Def => FormattableString.Invariant($"{DefKind}{Separator}{Id}"),
+        StateQueryShape.Ids => IdsKind,
         _ => Entity.HasValue
             ? FormattableString.Invariant($"{Id}{Separator}{Entity.Value}{Separator}{Field}")
             : FormattableString.Invariant($"{Id}{Separator}{Row}{Separator}{Field}"),
@@ -176,6 +195,37 @@ public readonly record struct StateQuery
         }
 
         query = new StateQuery(StateQueryShape.Series, new NamespacedId(parts[1]), 0, null, 0);
+        return null;
+    }
+
+    // def/pack:name and nothing else: a def is read whole, so it has no row or field to follow it.
+    private static string? ADef(string[] parts, out StateQuery query)
+    {
+        query = default;
+        if (parts.Length != 2)
+        {
+            return $"'{DefKind}' names one def, '{DefForm}', and nothing more";
+        }
+
+        if (NamespacedId.ReasonItIsNotAnId(parts[1]) is { } reason)
+        {
+            return $"its def '{parts[1]}' must be a 'pack:name' ID: {reason}";
+        }
+
+        query = new StateQuery(StateQueryShape.Def, new NamespacedId(parts[1]), 0, null, 0);
+        return null;
+    }
+
+    // The ID table is the whole table of the world it is asked of, so the word names it on its own.
+    private static string? TheIdTable(string[] parts, out StateQuery query)
+    {
+        query = default;
+        if (parts.Length != 1)
+        {
+            return $"'{IdsKind}' names the whole ID table, '{IdsForm}', and nothing more";
+        }
+
+        query = new StateQuery(StateQueryShape.Ids, default, 0, null, 0);
         return null;
     }
 

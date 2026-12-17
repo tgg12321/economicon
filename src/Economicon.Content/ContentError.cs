@@ -76,6 +76,7 @@ public sealed record ContentError
         "operation-on-missing-def",
         "def-id-already-declared",
         "picture-unreadable",
+        "field-out-of-range",
     ];
 
     // Indexed by ContentStage, for the same reason: by the stage's value, which is not the order the stages

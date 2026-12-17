@@ -132,6 +132,7 @@ public sealed class ReplayWriter : IDisposable
         head.WriteInt32(inputs.CommandPayloadByteCapacity);
         head.WriteInt32(inputs.CommandPayloadByteLimit);
         head.WriteInt32(inputs.EventCapacity);
+        head.WriteInt32(inputs.DefCount);
         _output.Write(head.Written);
     }
 

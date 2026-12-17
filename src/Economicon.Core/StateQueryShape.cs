@@ -19,4 +19,10 @@ public enum StateQueryShape
 
     /// <summary>One metric series, over the ticks that were sampled.</summary>
     Series,
+
+    /// <summary>One def of the content the world was built from, with every field it holds.</summary>
+    Def,
+
+    /// <summary>The whole ID table: every dense ID of the run against the <c>pack:name</c> it stands for.</summary>
+    Ids,
 }

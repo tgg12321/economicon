@@ -37,6 +37,9 @@ internal sealed record ContentOptions
     /// <summary>The def to print, for <see cref="ContentVerb.Def"/>, and null for every other verb.</summary>
     public required NamespacedId? Id { get; init; }
 
+    /// <summary>The folder to write under, for <see cref="ContentVerb.Write"/>, and empty for the rest.</summary>
+    public required string Out { get; init; }
+
     /// <summary>
     /// The command line, or null when it is not one. Nothing is read from disk until it holds up, so a usage
     /// error is reported as one even where no pack could have been read.
@@ -68,6 +71,7 @@ internal sealed record ContentOptions
         "rules" => ContentVerb.Rules,
         "def" => ContentVerb.Def,
         "ids" => ContentVerb.Ids,
+        "write" => ContentVerb.Write,
         _ => null,
     };
 
@@ -86,6 +90,7 @@ internal sealed record ContentOptions
         private int _skipped;
         private string _path = string.Empty;
         private NamespacedId? _id;
+        private string _out = string.Empty;
 
         /// <summary>Reads the option or the pack at <paramref name="at"/> and moves past it.</summary>
         public bool Read(string[] options, ref int at)
@@ -120,7 +125,8 @@ internal sealed record ContentOptions
         {
             if (_sources.Count == 0
                 || (verb == ContentVerb.File && _path.Length == 0)
-                || (verb == ContentVerb.Def && _id is null))
+                || (verb == ContentVerb.Def && _id is null)
+                || (verb == ContentVerb.Write && _out.Length == 0))
             {
                 return null;
             }
@@ -136,6 +142,7 @@ internal sealed record ContentOptions
                 Skipped = _skipped,
                 Path = _path,
                 Id = _id,
+                Out = _out,
             };
         }
 
@@ -147,6 +154,7 @@ internal sealed record ContentOptions
             "--skip" => SetSkipped(value),
             "--path" => SetPath(value),
             "--id" => SetId(value),
+            "--out" => SetOut(value),
             _ => false,
         };
 
@@ -211,6 +219,19 @@ internal sealed record ContentOptions
             }
 
             _id = new NamespacedId(value);
+            return true;
+        }
+
+        // Where to write is the one thing the verb cannot guess, and no other verb writes anything, so
+        // --out beside one of them is a mistake in what was asked for rather than an option to pass over.
+        private bool SetOut(string value)
+        {
+            if (verb != ContentVerb.Write || value.Length == 0)
+            {
+                return false;
+            }
+
+            _out = value;
             return true;
         }
 

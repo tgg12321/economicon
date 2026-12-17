@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Sim;
 using System.Text.Json;
-using Economicon.Content;
 using NUnit.Framework;
 using SampleBasePack;
 
@@ -22,6 +22,8 @@ public class SampleDataModDefPrintTests
     private const string Changes = "defs/changes.json";
     private const string Parent = "sample:thing-parent";
     private const string Heir = "sample:thing-heir";
+    private const string World = "defs/world.json";
+    private const string WorldSettings = "sample:world";
 
     /// <summary>How much of a list one page holds where the command line asks for no other size.</summary>
     private const int DefaultPage = 50;
@@ -74,6 +76,32 @@ public class SampleDataModDefPrintTests
         });
     }
 
+    // The engine's own numbers for a world, printed the way any other def is: the one the mod patched comes
+    // from the mod's file and line, the five it left alone from the base pack's. This is how an agent or a
+    // modder sees which pack a world's chunk size really came from (goal.md, T4).
+    [TestCase("chunkSize", "128", Mod, Changes, 60)]
+    [TestCase("storeHashInterval", "3", Pack, World, 10)]
+    [TestCase("commandCapacity", "32", Pack, World, 11)]
+    [TestCase("commandPayloadByteCapacity", "512", Pack, World, 12)]
+    [TestCase("commandPayloadByteLimit", "48", Pack, World, 13)]
+    [TestCase("eventCapacity", "24", Pack, World, 14)]
+    public void ContentDef_TheWorldSettingsTheDataModPatched_PrintsEachFieldWhereItsValueCameFrom(
+        string path, string value, string pack, string file, int line)
+    {
+        var run = Print(WorldSettings);
+
+        using var report = JsonDocument.Parse(run.Output);
+        var field = Field(report.RootElement.GetProperty("def"), path);
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.Zero, run.Error);
+            Assert.That(field.GetProperty("value").GetString(), Is.EqualTo(value));
+            Assert.That(field.GetProperty("pack").GetString(), Is.EqualTo(pack));
+            Assert.That(field.GetProperty("file").GetString(), Is.EqualTo(file));
+            Assert.That(field.GetProperty("line").GetInt32(), Is.EqualTo(line));
+        });
+    }
+
     // Bounded output: a page of the fields, how many there are in all and which part of it this is
     // (.claude/rules/visibility.md).
     [Test]
@@ -108,11 +136,10 @@ public class SampleDataModDefPrintTests
     {
         string[] arguments =
             ["content", "def", "--id", id, BasePack.Folder, SampleDataModValidateTests.Folder, "--json"];
-        var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
         using var output = new StringWriter();
         using var error = new StringWriter();
-        var exitCode = Program.Run(arguments, output, error, registry);
+        var exitCode = Program.Run(
+            arguments, output, error, TimeProvider.System, new ModuleCatalog(() => new SampleModule(), () => new EngineDefsModule()));
         TestContext.Out.WriteLine($"econ {string.Join(' ', arguments)} -> {exitCode}");
         TestContext.Out.WriteLine(output.ToString());
         return (exitCode, output.ToString(), error.ToString());

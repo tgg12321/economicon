@@ -49,11 +49,35 @@ internal sealed record ContentReport
     public DefPrinted? Def { get; init; }
 
     /// <summary>
+    /// The defs of the def types the engine itself brings - a world's settings and the starting value of
+    /// each registered tunable - as this set loaded them, so the check says what a world built from these
+    /// packs would run on and which pack every number came from. Left out for every verb but
+    /// <c>validate</c>.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DefListing? EngineDefs { get; init; }
+
+    /// <summary>
     /// The dense ID of every loaded def beside its <c>pack:name</c>, in dense-ID order. Left out where the
     /// table was not asked about.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IdListing? Ids { get; init; }
+
+    /// <summary>
+    /// The folder the loaded content was written to and the packs written there. Left out where no write was
+    /// asked for, and where the content has faults and so has no canonical form.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ContentWritten? Written { get; init; }
+
+    /// <summary>
+    /// What a run on this content would be made with, and the three parts it is made of. Left out where no
+    /// pack set was validated, where nothing said what fields a def has, and where the content has faults and
+    /// so has no canonical form to hash.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ContentFingerprinted? Fingerprint { get; init; }
 
     /// <summary>Every fault of the pack set.</summary>
     public required FaultListing Errors { get; init; }

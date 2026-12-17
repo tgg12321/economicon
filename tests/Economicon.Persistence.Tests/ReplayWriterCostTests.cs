@@ -60,6 +60,7 @@ public class ReplayWriterCostTests
             CommandPayloadByteCapacity = 1024,
             CommandPayloadByteLimit = Logs.PayloadByteLimit,
             EventCapacity = 64,
+            DefCount = 0,
         };
 
     private static void RecordATick(ReplayWriter writer, long tick)

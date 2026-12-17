@@ -28,6 +28,8 @@ public class StateQueryTests
         "pack:name/slot#reuse",
         "pack:name/slot#reuse/field",
         "metric/pack:name",
+        "def/pack:name",
+        "ids",
     ];
 
     // One text of each shape the form has, as a scenario file or a command line writes it.
@@ -38,6 +40,8 @@ public class StateQueryTests
     private const string OneEntitysComponent = "testmod:order/7#1";
     private const string OneFieldOfAnEntity = "testmod:order/7#1/1";
     private const string OneMetricSeries = "metric/engine:tick-count";
+    private const string OneDef = "def/testmod:iron";
+    private const string TheIdTable = "ids";
 
     [TestCase(EveryRowOfAStore, StateQueryShape.Store)]
     [TestCase(OneRow, StateQueryShape.Row)]
@@ -46,6 +50,8 @@ public class StateQueryTests
     [TestCase(OneEntitysComponent, StateQueryShape.Row)]
     [TestCase(OneFieldOfAnEntity, StateQueryShape.Field)]
     [TestCase(OneMetricSeries, StateQueryShape.Series)]
+    [TestCase(OneDef, StateQueryShape.Def)]
+    [TestCase(TheIdTable, StateQueryShape.Ids)]
     public void ReasonItIsNotAQuery_OfAShapeOfTheForm_IsNoReason_AndTheQueryIsOfThatShape(
         string text, StateQueryShape shape)
     {
@@ -67,6 +73,8 @@ public class StateQueryTests
     [TestCase(OneEntitysComponent)]
     [TestCase(OneFieldOfAnEntity)]
     [TestCase(OneMetricSeries)]
+    [TestCase(OneDef)]
+    [TestCase(TheIdTable)]
     public void ToString_OfEveryShapeOfTheForm_IsTheTextItWasWrittenIn(string text)
     {
         StateQuery.ReasonItIsNotAQuery(text, out var query);
@@ -136,6 +144,29 @@ public class StateQueryTests
         Assert.That(query.Id.ToString(), Is.EqualTo("engine:tick-count"));
     }
 
+    [Test]
+    public void ReasonItIsNotAQuery_OfOneDef_NamesTheDef()
+    {
+        StateQuery.ReasonItIsNotAQuery(OneDef, out var query);
+
+        Assert.That(query.Id.ToString(), Is.EqualTo("testmod:iron"));
+    }
+
+    // The ID table is the whole table of the world it is asked of, so the query names nothing beside itself.
+    [Test]
+    public void ReasonItIsNotAQuery_OfTheIdTable_NamesNoStoreRowOrField()
+    {
+        StateQuery.ReasonItIsNotAQuery(TheIdTable, out var query);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(query.Id.ToString(), Is.Empty);
+            Assert.That(query.Row, Is.Zero);
+            Assert.That(query.Field, Is.Zero);
+            Assert.That(query.NamesAnEntity, Is.False);
+        });
+    }
+
     // Every kind of mistake the text alone can be wrong about, with one case for each: the message names the
     // part that is wrong and the form that was expected, so a reader is told what to type.
     [TestCase("", "empty", TestName = "ReasonItIsNotAQuery_OfAnEmptyQuery_SaysSo")]
@@ -156,6 +187,10 @@ public class StateQueryTests
     [TestCase("metric/stock", "metric", "'pack:name'", TestName = "ReasonItIsNotAQuery_OfAMetricSeriesThatIsNoId_NamesTheForm")]
     [TestCase("metric", "metric", TestName = "ReasonItIsNotAQuery_OfTheWordMetricOnItsOwn_NamesTheSeriesForm")]
     [TestCase("metric/engine:tick-count/0", "metric", TestName = "ReasonItIsNotAQuery_OfAMetricSeriesWithAnExtraPart_NamesTheSeriesForm")]
+    [TestCase("def/iron", "def", "'pack:name'", TestName = "ReasonItIsNotAQuery_OfADefThatIsNoId_NamesTheForm")]
+    [TestCase("def", "def", TestName = "ReasonItIsNotAQuery_OfTheWordDefOnItsOwn_NamesTheDefForm")]
+    [TestCase("def/testmod:iron/0", "def", TestName = "ReasonItIsNotAQuery_OfADefWithAnExtraPart_NamesTheDefForm")]
+    [TestCase("ids/engine:content", "ids", TestName = "ReasonItIsNotAQuery_OfTheIdTableWithAnExtraPart_NamesTheIdsForm")]
     public void ReasonItIsNotAQuery_OfTextOfNoShapeOfTheForm_IsARefusalNamingThePart(
         string text, params string[] whatItMustSay)
     {

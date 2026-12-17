@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The engine's own numbers for a world, which the engine brings the def type of and the base pack writes the
+// values of: a world built from this pack runs on these and not on whatever its host named. A data mod
+// patches them as it patches any other def.
+[
+  {
+    "type": "engine:world-settings",
+    "id": "sample:world",
+    "chunkSize": 64,
+    "storeHashInterval": 3,
+    "commandCapacity": 32,
+    "commandPayloadByteCapacity": 512,
+    "commandPayloadByteLimit": 48,
+    "eventCapacity": 24
+  },
+  {
+    // A number a module of the game names in its own code and the pack sets: the engine's autosave
+    // module registers how many rows one load step fills, and a world built from this pack starts it
+    // here rather than at the number the module wrote. One def per tunable, so a mod patches exactly
+    // the one it means to.
+    "type": "engine:tunable-default-whole",
+    "id": "sample:autosave-fill-step-default",
+    "tunable": "engine:autosave-fill-step",
+    "value": 11
+  }
+]

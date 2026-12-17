@@ -2,6 +2,7 @@
 
 using System.Diagnostics.Metrics;
 using System.Reflection;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 
@@ -63,22 +64,11 @@ public sealed partial class World
     private int _running = NoSystem;
 
     internal World(
-        Schedule schedule,
-        Invariants invariants,
-        WorldStores stores,
-        int[] storeHashIntervals,
-        StoreVersions storeVersions,
-        WorldPublications publications,
-        SystemStoreAccess access,
-        CommandQueue commandQueue,
-        RegisteredCommands registeredCommands,
-        RejectedCommands rejectedCommands,
-        WorldEvents events,
-        WorldTunables tunables,
-        EntityTables entities,
-        EntityIdStore entityIds,
-        RegisteredModule[] modules,
-        WorldBuilder built)
+        Schedule schedule, Invariants invariants, WorldStores stores, int[] storeHashIntervals,
+        StoreVersions storeVersions, WorldPublications publications, SystemStoreAccess access,
+        CommandQueue commandQueue, RegisteredCommands registeredCommands, RejectedCommands rejectedCommands,
+        WorldEvents events, WorldTunables tunables, EntityTables entities, EntityIdStore entityIds,
+        RegisteredModule[] modules, WorldBuilder built)
     {
         _modules = modules;
         _schedule = schedule;
@@ -99,6 +89,7 @@ public sealed partial class World
         CheckInterval = built.CheckIntervalOfTheWorld;
         _times = new long[schedule.Count * built.TimedTickCapacity];
         Seed = built.Seed;
+        Defs = built.Defs;
         Log = built.Log;
         Metrics = built.Metrics;
         Profiler = built.Profiler;
@@ -113,7 +104,6 @@ public sealed partial class World
         _storeHashIntervals = storeHashIntervals;
         _storeVersions = storeVersions;
         HashTrail = new HashTrail(stores, built.HashTickCapacity);
-
         // Last of the world's series, after the engine's command step made its own: a module's series keep
         // the places its registration gave them whatever the engine adds.
         _eventsPublished = built.Metrics.CreateMeter(EnginePack).CreateCounter<long>(PublishedEventSeries);
@@ -121,6 +111,13 @@ public sealed partial class World
 
     /// <summary>The world's random root: every draw its systems take is keyed by it.</summary>
     public WorldSeed Seed { get; }
+
+    /// <summary>
+    /// The defs this world's content came to, as its host loaded them. The same database serves any number
+    /// of worlds: the world holds a reference to it and never a copy, and nothing changes it while the world
+    /// runs.
+    /// </summary>
+    public DefDatabase Defs { get; }
 
     /// <summary>The entity IDs of this world, which no other world shares.</summary>
     public WorldEntityIds Entities { get; }

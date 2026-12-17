@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using System.Text.Json;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Sim;
@@ -71,12 +72,27 @@ internal static partial class RunCommand
         using var jobs = new JobScheduler(
             shared.JobThreads ?? scenario.Settings.WorkerThreads ?? JobThreads.Default);
         var folder = RunFolder.New(shared.RunsFolder, time);
-        var run = TheRunStarted(scenario, catalog, folder, time, jobs, line, error);
+        ScenarioRun? run;
+        try
+        {
+            run = TheRunStarted(scenario, catalog, folder, time, jobs, line, error);
+        }
+        catch (ScenarioContentException cannotLoadTheContent)
+        {
+            return TheContentFaultsOf(cannotLoadTheContent, scenario, shared, output, error);
+        }
         if (run is null)
         {
             return ExitCode.UsageError;
         }
 
+        return TheTicksOf(run, scenario, shared, output);
+    }
+
+    // Every tick the scenario asked for, and then what the run leaves behind it: the summary a tool reads or
+    // the lines a person does, over the report the run has been writing as it went.
+    private static int TheTicksOf(ScenarioRun run, ScenarioFile scenario, RunOptions line, TextWriter output)
+    {
         using (run)
         {
             for (var tick = 0; tick < scenario.Ticks && run.AdvanceTick(); tick++)
@@ -86,7 +102,7 @@ internal static partial class RunCommand
             }
 
             var exitCode = run.Finish();
-            if (shared.AnswersInJson)
+            if (line.AnswersInJson)
             {
                 JsonAnswer.Write(
                     output,
@@ -99,6 +115,28 @@ internal static partial class RunCommand
 
             return exitCode;
         }
+    }
+
+    // A page of the faults for a person to read, and the same page as the record a tool reads, bounded as
+    // econ content validate bounds its own fault list.
+    private static int TheContentFaultsOf(
+        ScenarioContentException refused, ScenarioFile scenario, RunOptions line, TextWriter output,
+        TextWriter error)
+    {
+        var faults = FaultListing.Of(refused.Faults, skipped: 0, scenario.Settings.PageSize);
+        error.WriteLine(refused.Message);
+        foreach (var fault in faults.Shown)
+        {
+            error.WriteLine($"  {ContentError.NameOf(fault.Stage)} {fault}");
+        }
+
+        if (line.AnswersInJson)
+        {
+            JsonAnswer.Write(
+                output, JsonSerializer.Serialize(RunRefusal.Of(faults), EconJsonContext.Default.RunRefusal));
+        }
+
+        return ExitCode.ContentFaults;
     }
 
     // What a run cannot start on is wrong with what it was asked for, not with the engine: the scenario's
@@ -119,6 +157,7 @@ internal static partial class RunCommand
             error.WriteLine($"Cannot run '{scenario.Path}': {cannotLoad.Message}");
         }
         catch (InvalidOperationException claimsWhatIsNotThere)
+            when (claimsWhatIsNotThere is not ScenarioContentException)
         {
             error.WriteLine(claimsWhatIsNotThere.Message);
         }
@@ -137,6 +176,7 @@ internal static partial class RunCommand
             $"{run.TicksRun} of {scenario.Ticks} ticks of {run.SystemCount} systems, seed {scenario.Seed.Value}");
         output.WriteLine($"Ran '{scenario.Name}': {ticks}. {(run.Passed ? "Pass" : "Fail")}.");
         output.WriteLine($"Run {run.Folder.RunId} written to {run.Folder.Path}");
+        SayWhichPacksBuiltIt(PackListing.Of(run.Packs, skipped: 0, scenario.Settings.PageSize), output);
         if (run.KeptSnapshot is { } snapshot)
         {
             output.WriteLine($"World kept as {snapshot}, which econ inspect answers queries on");
@@ -151,6 +191,17 @@ internal static partial class RunCommand
                 $"tick {error.Tick} in system '{error.System}' of module '{error.Module}'");
             output.WriteLine($"Engine error at {where}: {error.Message}");
         }
+    }
+
+    // Which content the run read, in load order and bounded like every other list a run prints: a scenario
+    // that names no pack says so, so the line reads the same whether or not there was content.
+    private static void SayWhichPacksBuiltIt(PackListing packs, TextWriter output)
+    {
+        var counted = Counted.Line(packs.Total, "pack", packs.Skipped, packs.Shown.Length);
+        var named = packs.Shown.IsEmpty
+            ? string.Empty
+            : ": " + string.Join(", ", packs.Shown.Select(pack => $"{pack.Id} {pack.Version}"));
+        output.WriteLine($"World built from {counted}{named}");
     }
 
     // Bounded the same way as the claims: a page of the changes the watches saw and then how many there

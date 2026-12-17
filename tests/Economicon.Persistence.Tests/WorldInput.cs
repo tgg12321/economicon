@@ -17,4 +17,5 @@ public enum WorldInput
     CommandPayloadByteCapacity,
     CommandPayloadByteLimit,
     EventCapacity,
+    DefCount,
 }

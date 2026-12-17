@@ -250,7 +250,7 @@ public class DefResolvingFuzzTests
     public void Of_TheSamplePacksWithAFileGarbled_LoadsThemOrReportsEveryFaultWithPackFileAndLine()
     {
         var defTypes = new DefTypeRegistry();
-        BasePack.Register(defTypes);
+        SamplePackTypes.Register(defTypes);
         using var packs = PackSet.Open([.. TheSamplePacks()]);
         Assert.That(packs.Errors, Is.Empty, Faults(packs.Errors));
 
@@ -586,7 +586,7 @@ public class DefResolvingFuzzTests
     private static DefTypeRegistry BothSampleTypes()
     {
         var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
+        SamplePackTypes.Register(registry);
         return registry;
     }
 

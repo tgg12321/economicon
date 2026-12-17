@@ -15,19 +15,19 @@ public class GamepadInputTests
     private const string Title = "Economicon gamepad test";
     private const int Width = 320;
     private const int Height = 180;
-
     private const string PadName = "Economicon test pad";
-
     private const string WheelName = "Economicon test wheel";
-
     private readonly List<InjectedDevice> _pluggedIn = [];
-
     private App _app;
     private Window _window;
     private MemoryStream _logged;
     private JsonLinesLog _log;
     private EventPump _pump;
-
+    // SDL reads the pads the machine itself has, and the owner games on this PC while agents work, so a real
+    // controller may be plugged in while these run. The first frame below takes in whatever the machine
+    // reports and this holds how many of those there were; every count below is the pads the test injected
+    // on top of them, so the fixture reads the same on a PC with a pad and on a build server with none.
+    private int _padsTheMachineReports;
     [OneTimeSetUp]
     public void CreateTheAppAHiddenWindowAndThePump()
     {
@@ -36,8 +36,9 @@ public class GamepadInputTests
         _logged = new MemoryStream();
         _log = new JsonLinesLog(_logged, world: 1, LogLevel.Information);
         _pump = new EventPump(_app, _log.CreateLogger("economicon.platform.input"));
+        _pump.NextFrame();
+        _padsTheMachineReports = _pump.Input.GamepadCount;
     }
-
     [OneTimeTearDown]
     public void DisposeTheWindowTheLogAndTheApp()
     {
@@ -46,7 +47,6 @@ public class GamepadInputTests
         _logged.Dispose();
         _app.Dispose();
     }
-
     // Every test leaves the next one a state with no device plugged in and nothing waiting.
     [TearDown]
     public void UnplugEveryDeviceTheTestPluggedIn()
@@ -55,19 +55,15 @@ public class GamepadInputTests
         {
             device.Unplug();
         }
-
         _pluggedIn.Clear();
         _pump.NextFrame();
         _pump.NextFrame();
     }
-
     [Test]
     public void AddGamepad_InTheFirstFrameAfterIt_IsConnectedUnderItsIdWithItsName()
     {
         var pad = AddGamepad(PadName);
-
         _pump.NextFrame();
-
         var arrived = _pump.Input.FindGamepad(pad.Id);
         Assert.That(arrived, Is.Not.Null);
         Assert.Multiple(() =>
@@ -76,22 +72,21 @@ public class GamepadInputTests
             Assert.That(arrived.Name, Is.EqualTo(PadName));
             Assert.That(arrived.Connected, Is.True);
             Assert.That(arrived.WasAdded, Is.True);
+            Assert.That(_pump.Input.GamepadCount, Is.EqualTo(_padsTheMachineReports + 1));
             Assert.That(PadsTheTestPluggedIn(), Is.EqualTo(1));
         });
     }
-
     [Test]
     public void AddGamepad_UntilThePumpRuns_IsInNoInputState()
     {
         var pad = AddGamepad(PadName);
-
         Assert.Multiple(() =>
         {
+            Assert.That(_pump.Input.GamepadCount, Is.EqualTo(_padsTheMachineReports));
             Assert.That(PadsTheTestPluggedIn(), Is.Zero);
             Assert.That(_pump.Input.FindGamepad(pad.Id), Is.Null);
         });
     }
-
     // A pad pulled out while a game runs: whoever reads the state must see it go once, with nothing of it
     // left held, or a character would run on because a stick was last reported pushed over.
     [Test]
@@ -102,10 +97,8 @@ public class GamepadInputTests
         pad.PressButton(GamepadButton.South);
         pad.MoveAxis(GamepadAxis.LeftX, 1f);
         _pump.NextFrame();
-
         Unplug(pad);
         _pump.NextFrame();
-
         var gone = _pump.Input.FindGamepad(pad.Id);
         Assert.That(gone, Is.Not.Null);
         Assert.Multiple(() =>
@@ -116,7 +109,6 @@ public class GamepadInputTests
             Assert.That(gone.Axis(GamepadAxis.LeftX), Is.Zero);
         });
     }
-
     [Test]
     public void Unplug_InTheFrameAfterThatOne_IsGoneFromTheState()
     {
@@ -124,16 +116,14 @@ public class GamepadInputTests
         _pump.NextFrame();
         Unplug(pad);
         _pump.NextFrame();
-
         _pump.NextFrame();
-
         Assert.Multiple(() =>
         {
             Assert.That(_pump.Input.FindGamepad(pad.Id), Is.Null);
+            Assert.That(_pump.Input.GamepadCount, Is.EqualTo(_padsTheMachineReports));
             Assert.That(PadsTheTestPluggedIn(), Is.Zero);
         });
     }
-
     // The same pad plugged back in is a new pad to the engine, because the system never gives one device's
     // id to another: a host that kept the old id finds nothing under it rather than the wrong pad.
     [Test]
@@ -144,10 +134,8 @@ public class GamepadInputTests
         Unplug(first);
         _pump.NextFrame();
         _pump.NextFrame();
-
         var again = AddGamepad(PadName);
         _pump.NextFrame();
-
         var arrived = _pump.Input.FindGamepad(again.Id);
         Assert.That(arrived, Is.Not.Null);
         Assert.Multiple(() =>
@@ -157,50 +145,42 @@ public class GamepadInputTests
             Assert.That(_pump.Input.FindGamepad(first.Id), Is.Null);
         });
     }
-
     [Test]
     public void PressButton_WithTwoPadsPluggedIn_HoldsItOnThatPadAlone()
     {
         var one = AddGamepad("First test pad");
         var two = AddGamepad("Second test pad");
         _pump.NextFrame();
-
         one.PressButton(GamepadButton.South);
         _pump.NextFrame();
-
         Assert.Multiple(() =>
         {
+            Assert.That(_pump.Input.GamepadCount, Is.EqualTo(_padsTheMachineReports + 2));
             Assert.That(PadsTheTestPluggedIn(), Is.EqualTo(2));
             Assert.That(_pump.Input.FindGamepad(one.Id)!.IsButtonHeld(GamepadButton.South), Is.True);
             Assert.That(_pump.Input.FindGamepad(two.Id)!.IsButtonHeld(GamepadButton.South), Is.False);
             Assert.That(_pump.Input.FindGamepad(two.Id)!.Name, Is.EqualTo("Second test pad"));
         });
     }
-
     [Test]
     public void PressButton_UntilThePumpRuns_IsInNoInputState()
     {
         var pad = AddGamepad(PadName);
         _pump.NextFrame();
-
         pad.PressButton(GamepadButton.South);
-
         Assert.Multiple(() =>
         {
             Assert.That(_pump.Input.FindGamepad(pad.Id)!.WasButtonPressed(GamepadButton.South), Is.False);
             Assert.That(_pump.Input.FindGamepad(pad.Id)!.IsButtonHeld(GamepadButton.South), Is.False);
         });
     }
-
     [Test]
     public void PressButton_InTheFirstFrameAfterIt_IsPressedAndHeld()
     {
         var pad = AddGamepad(PadName);
         _pump.NextFrame();
-
         pad.PressButton(GamepadButton.South);
         _pump.NextFrame();
-
         var pushed = _pump.Input.FindGamepad(pad.Id)!;
         Assert.Multiple(() =>
         {
@@ -211,7 +191,6 @@ public class GamepadInputTests
             Assert.That(pushed.IsButtonHeld(GamepadButton.Unknown), Is.False);
         });
     }
-
     [Test]
     public void IsButtonHeld_InTheFrameAfterThePress_StaysHeldAndIsNoLongerPressed()
     {
@@ -219,7 +198,6 @@ public class GamepadInputTests
         _pump.NextFrame();
         pad.PressButton(GamepadButton.South);
         _pump.NextFrame();
-
         _pump.NextFrame();
 
         var pushed = _pump.Input.FindGamepad(pad.Id)!;
@@ -344,6 +322,7 @@ public class GamepadInputTests
             Assert.That(said[0], Does.Contain(WheelName));
             Assert.That(said[0], Does.Contain(wheel.Id.Number.ToString(CultureInfo.InvariantCulture)));
             Assert.That(_pump.Input.FindGamepad(wheel.Id), Is.Null);
+            Assert.That(_pump.Input.GamepadCount, Is.EqualTo(_padsTheMachineReports));
             Assert.That(PadsTheTestPluggedIn(), Is.Zero);
             Assert.That(LinesAbout(WheelName, before), Has.Length.EqualTo(1), "nothing more in the next frame");
         });

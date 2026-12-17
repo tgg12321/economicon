@@ -15,12 +15,12 @@ internal static partial class ContentCommand
     /// <summary>
     /// The def called <paramref name="id"/> as this run loaded it, or null when no def of that name is
     /// loaded - which includes a load that found a fault, because nothing loads from content a stage
-    /// refused, and a run that was handed no def types at all.
+    /// refused, and a run whose modules brought no def types at all.
     /// </summary>
     private static DefPrinted? Printed(
-        ContentOptions asked, ContentLoad? load, DefTypeRegistry? defTypes, NamespacedId id)
+        ContentOptions asked, ContentLoad? load, DefTypeRegistry defTypes, NamespacedId id)
     {
-        if (load?.Database is not { } database || defTypes is null || !database.TryGetSlot(id, out var slot))
+        if (load?.Database is not { } database || !database.TryGetSlot(id, out var slot))
         {
             return null;
         }
@@ -36,6 +36,73 @@ internal static partial class ContentCommand
             def.Where.Path,
             def.Where.Line,
             Listed(DefPrinter.FieldsOf(def, defTypes), asked));
+    }
+
+    /// <summary>
+    /// A page of the defs of the def types the engine itself brings. Each is printed in full, because these
+    /// are the numbers a world built from the set runs on and a pack set holds a handful of them, not a
+    /// store's worth; the page keeps the output bounded all the same (.claude/rules/visibility.md).
+    /// </summary>
+    private static DefListing EngineDefsOf(
+        ContentOptions asked, ContentLoad? load, DefTypeRegistry defTypes)
+    {
+        var ids = TheEnginesOwnDefIds(load);
+        var shown = ImmutableArray.CreateBuilder<DefPrinted>();
+        for (var at = asked.Skipped; at < ids.Length && shown.Count < asked.Limit; at++)
+        {
+            // Printed finds the def the slot holds for itself, so a def of one of these types is read here
+            // exactly as econ content def reads it, patches of every later pack and all.
+            if (Printed(asked, load, defTypes, ids[at]) is { } def)
+            {
+                shown.Add(def);
+            }
+        }
+
+        return new DefListing(ids.Length, asked.Skipped, asked.Limit, shown.DrainToImmutable());
+    }
+
+    /// <summary>
+    /// The ID of every def whose type the engine itself brings, once each and in the order the packs declare
+    /// them. A def declared or patched again by a later pack is in the load twice and listed where it was
+    /// first declared, which keeps the order of the list the order of the base pack's own files.
+    /// </summary>
+    private static ImmutableArray<NamespacedId> TheEnginesOwnDefIds(ContentLoad? load)
+    {
+        var ids = ImmutableArray.CreateBuilder<NamespacedId>();
+        if (load is null)
+        {
+            return ids.DrainToImmutable();
+        }
+
+        foreach (var def in load.Defs)
+        {
+            if (string.Equals(def.TypeId.Pack, PackManifest.ReservedId, StringComparison.Ordinal)
+                && !ids.Contains(def.Id))
+            {
+                ids.Add(def.Id);
+            }
+        }
+
+        return ids.DrainToImmutable();
+    }
+
+    /// <summary>
+    /// The engine's own defs as text: each in full under a count, so the line a reader looks for - what this
+    /// set makes a world's chunk size, or where a tunable starts - is beside the pack it came from.
+    /// </summary>
+    private static void WriteEngineDefs(DefListing defs, bool defsChecked, TextWriter output)
+    {
+        if (!defsChecked)
+        {
+            output.WriteLine("engine defs: not read, no def types reached this run");
+            return;
+        }
+
+        output.WriteLine(Counted.Line(defs.Total, "engine def", defs.Skipped, defs.Shown.Length));
+        foreach (var def in defs.Shown)
+        {
+            WriteDef(def, output);
+        }
     }
 
     private static FieldListing Listed(ImmutableArray<PrintedDefField> fields, ContentOptions asked)

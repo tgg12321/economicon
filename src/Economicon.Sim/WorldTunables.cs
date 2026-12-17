@@ -10,7 +10,7 @@ namespace Economicon.Sim;
 /// The tunables of one world: what its modules registered, the store their values live in, and the engine's
 /// set-tunable action, which is the only thing that writes that store (design section 9).
 /// </summary>
-internal sealed class WorldTunables
+internal sealed class WorldTunables(TunableDefaults defaults)
 {
     private const int ValueColumn = 0;
 
@@ -57,30 +57,77 @@ internal sealed class WorldTunables
                 nameof(id));
         }
 
+        var lowest = Unsafe.BitCast<T, long>(minimum);
+        var highest = Unsafe.BitCast<T, long>(maximum);
+        var starting = Unsafe.BitCast<T, long>(@default);
+
+        // Here rather than at the build, so a default no set could ever give names the module that wrote it.
+        if (starting < lowest || starting > highest)
+        {
+            throw new ArgumentException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Tunable '{id}' has the default {starting}, which is outside its range of "
+                    + $"{lowest} to {highest}."),
+                nameof(@default));
+        }
+
+        // Before the slot is made, so the module reads the content's value out of Tunable{T}.Default for its
+        // own setting-up too: a default means one thing wherever it is read (goal.md, T5).
+        if (defaults.TryGet(id, out var given))
+        {
+            starting = FromContent(id, given, type, lowest, highest);
+        }
+
         var slot = new TunableSlot
         {
             Id = id,
             Module = module,
             Type = type,
-            Minimum = Unsafe.BitCast<T, long>(minimum),
-            Maximum = Unsafe.BitCast<T, long>(maximum),
-            Default = Unsafe.BitCast<T, long>(@default),
+            Minimum = lowest,
+            Maximum = highest,
+            Default = starting,
         };
-
-        // Here rather than at the build, so a default no set could ever give names the module that wrote it.
-        if (slot.Default < slot.Minimum || slot.Default > slot.Maximum)
-        {
-            throw new ArgumentException(
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"Tunable '{id}' has the default {slot.Default}, which is outside its range of "
-                    + $"{slot.Minimum} to {slot.Maximum}."),
-                nameof(@default));
-        }
 
         _registered.Add(slot);
         return new Tunable<T>(slot, this);
     }
+
+    /// <summary>
+    /// The starting value a def of the loaded content gives <paramref name="id"/>, checked against what the
+    /// module registered: a pack tunes a game's numbers, and cannot give a tunable a kind of value it does
+    /// not hold or one outside the range its module allows.
+    /// </summary>
+    /// <exception cref="WorldLoadException">
+    /// The def's value is of another kind than the tunable's, or outside the tunable's range. Thrown out of
+    /// <see cref="IModule.Register"/>, it fails the load naming the module as well.
+    /// </exception>
+    private static long FromContent(
+        NamespacedId id, TunableDefault given, TunableValueType type, long lowest, long highest)
+    {
+        if (given.Type != type)
+        {
+            throw new WorldLoadException(
+                $"Def '{given.Def}' gives tunable '{id}' a {Plainly(given.Type)} default, but the tunable "
+                + $"holds {Plainly(type)}.");
+        }
+
+        if (given.Value < lowest || given.Value > highest)
+        {
+            throw new WorldLoadException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Def '{given.Def}' gives tunable '{id}' the default {given.Value}, which is outside its "
+                    + $"range of {lowest} to {highest}."));
+        }
+
+        return given.Value;
+    }
+
+    // What a refusal calls each kind of value, in the words a def file writes it in rather than the engine's
+    // type names.
+    private static string Plainly(TunableValueType type) =>
+        type == TunableValueType.Whole ? "whole-number" : "Fixed64";
 
     /// <summary>
     /// Adds the tunables to the world being built, once every module has registered: the store their values

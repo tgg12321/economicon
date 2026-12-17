@@ -347,7 +347,7 @@ const Economicon.Persistence.BundledFailure.FailedClaim = "claim" -> string!
 const Economicon.Persistence.CommandLogWriter.DefaultBufferByteCapacity = 65536 -> int
 const Economicon.Persistence.CommandLogWriter.Format = 1 -> int
 const Economicon.Persistence.FailureBundleWriter.Format = 1 -> int
-const Economicon.Persistence.ReplayWriter.Format = 1 -> int
+const Economicon.Persistence.ReplayWriter.Format = 2 -> int
 const Economicon.Persistence.ReplayedRun.RejectionsKept = 64 -> int
 const Economicon.Persistence.SaveWriter.Format = 1 -> int
 const Economicon.Persistence.SaveZones.Check = "save:check" -> string!
@@ -456,3 +456,7 @@ Economicon.Persistence.SavedWorldStateDiff
 static Economicon.Persistence.RunDivergence.Between(Economicon.Persistence.Replay! first, Economicon.Persistence.Replay! second, System.Func<Economicon.Core.NamespacedId, Economicon.Sim.IModule?>! modules, Economicon.Persistence.ReplayWorldHost! firstHost, Economicon.Persistence.ReplayWorldHost! secondHost, Economicon.Core.StatePage page, System.Action<long, Economicon.Sim.World!, Economicon.Sim.World!>? atTheSplit = null) -> Economicon.Persistence.RunDivergence!
 static Economicon.Persistence.SavedWorldStateDiff.Between(Economicon.Persistence.SavedWorld! first, Economicon.Persistence.SavedWorld! second, Economicon.Sim.World! firstWorld, Economicon.Sim.World! secondWorld, Economicon.Core.StatePage page) -> Economicon.Sim.StateDifferences!
 static Economicon.Persistence.SavedWorldStateDiff.Between(System.IO.Stream! first, System.IO.Stream! second, int maxChunkBytes, int maxUncompressedBytes, Economicon.Sim.World! firstWorld, Economicon.Sim.World! secondWorld, Economicon.Core.StatePage page) -> Economicon.Sim.StateDifferences!
+Economicon.Persistence.ReplayWorldHost.Defs.get -> Economicon.Content.DefDatabase?
+Economicon.Persistence.ReplayWorldHost.Defs.init -> void
+Economicon.Persistence.ReplayWorldInputs.DefCount.get -> int
+Economicon.Persistence.ReplayWorldInputs.DefCount.init -> void

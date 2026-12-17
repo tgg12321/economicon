@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Content;
-using Economicon.Core;
+using Economicon.Sim;
 
 namespace Economicon.Platform.WindowAndInput.Tests;
 
@@ -45,10 +45,8 @@ internal sealed class BindingPack : IDisposable
     /// </summary>
     public static ContentLoad Load(InputBindings bindings, params string[] folders)
     {
-        var registry = new DefTypeRegistry();
-        registry.Add<InputBindingDef>(InputBindings.DefType, BindingDefs.Default);
-        registry.Add<OtherDef>(new NamespacedId(OtherType), BindingDefs.Default);
         using var packs = PackSet.Open([.. folders]);
+        var registry = ModuleDefTypes.Of(new BindingModule());
         return ContentLoad.Of(packs, registry, new RuleValueCatalogue([]), bindings.Load);
     }
 

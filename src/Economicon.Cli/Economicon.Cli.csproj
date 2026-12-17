@@ -57,5 +57,11 @@
          among them (work/m4-text/goal.md, *Listed by econ*). The anchor is the font interface, whose own
          code calls nothing, so a verb that does not draw loads no rasterizer. -->
     <ProjectReference Include="../Economicon.UI/Economicon.UI.csproj" />
+    <!-- The sample base pack's module, so the shipped binary knows the def types its pack declares: a pack's
+         def types come from a module in the catalog and nowhere else (m3-world-content T1), and until the mod
+         loader reads a pack's own assembly the only catalog the owner's command line has is this one
+         (work/m3-world-content/progress.md, T11). Its files travel with the binary too, so econ run and econ
+         content reach a real pack wherever econ was published. -->
+    <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
   </ItemGroup>
 </Project>

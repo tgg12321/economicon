@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Persistence;
@@ -136,13 +137,13 @@ internal sealed partial class ScenarioPeers : IDisposable
         ScenarioFile scenario, ModuleCatalog catalog, TimeProvider time, JobScheduler jobs, int peerCount,
         int turnDelay, bool recordsCommands)
     {
-        ArgumentNullException.ThrowIfNull(scenario);
-        ArgumentNullException.ThrowIfNull(catalog);
-        ArgumentNullException.ThrowIfNull(time);
-        ArgumentNullException.ThrowIfNull(jobs);
-        ArgumentOutOfRangeException.ThrowIfLessThan(peerCount, PeerGroup.FewestPeers);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(peerCount, MostPeers);
-        RefuseATurnDelayNoOrderCouldReach(turnDelay);
+        RefuseWhatNoPeeredRunCouldPlay(scenario, catalog, time, jobs, peerCount, turnDelay);
+
+        // Before any world: the packs the scenario names, read once and shared by every peer. Many worlds,
+        // one database (progress.md, T2), so a peered run reads the content a single-world run of the same
+        // file reads instead of playing an empty world. The module set here is built for the def types its
+        // modules register and is not a peer's; each peer builds its own below.
+        var defs = ScenarioContent.LoadedFor(scenario, catalog.Build(scenario), out _);
 
         var logs = new JsonLinesLog[peerCount];
         var metrics = new MetricSampler[peerCount];
@@ -161,7 +162,8 @@ internal sealed partial class ScenarioPeers : IDisposable
                 logs[peer] = new JsonLinesLog(Stream.Null, world: peer + 1, LogLevel.Information);
                 metrics[peer] = new MetricSampler(TheLatestTickAlone);
                 modules[peer] = catalog.Build(scenario);
-                worlds[peer] = TheWorldOf(modules[peer], scenario, time, jobs, logs[peer], metrics[peer], profiler);
+                worlds[peer] = TheWorldOf(
+                    modules[peer], scenario, defs, time, jobs, logs[peer], metrics[peer], profiler);
                 claims[peer] = ScenarioAssertions.Over(scenario, worlds[peer]);
                 if (recorded is not null && recorders is not null)
                 {
@@ -302,6 +304,19 @@ internal sealed partial class ScenarioPeers : IDisposable
         }
     }
 
+    private static void RefuseWhatNoPeeredRunCouldPlay(
+        ScenarioFile scenario, ModuleCatalog catalog, TimeProvider time, JobScheduler jobs, int peerCount,
+        int turnDelay)
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(time);
+        ArgumentNullException.ThrowIfNull(jobs);
+        ArgumentOutOfRangeException.ThrowIfLessThan(peerCount, PeerGroup.FewestPeers);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(peerCount, MostPeers);
+        RefuseATurnDelayNoOrderCouldReach(turnDelay);
+    }
+
     private static void RefuseATurnDelayNoOrderCouldReach(int turnDelay)
     {
         if (turnDelay is < 1 or > LongestTurnDelay)
@@ -318,11 +333,12 @@ internal sealed partial class ScenarioPeers : IDisposable
     }
 
     private static World TheWorldOf(
-        IReadOnlyList<IModule> modules, ScenarioFile scenario, TimeProvider time, JobScheduler jobs,
-        JsonLinesLog log, MetricSampler metrics, Profiler profiler) =>
+        IReadOnlyList<IModule> modules, ScenarioFile scenario, DefDatabase defs, TimeProvider time,
+        JobScheduler jobs, JsonLinesLog log, MetricSampler metrics, Profiler profiler) =>
         new WorldBuilder(modules)
         {
             Seed = scenario.Seed,
+            Defs = defs,
             Time = time,
             Log = log,
             Metrics = metrics,

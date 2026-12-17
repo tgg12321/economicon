@@ -1,8 +1,11 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using Economicon.Authority;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
+using SampleBasePack;
 
 namespace Economicon.Cli;
 
@@ -43,7 +46,12 @@ public sealed class ModuleCatalog
         }
     }
 
-    /// <summary>The catalog the <c>econ</c> binary runs with: the engine's own synthetic modules, and nothing else.</summary>
+    /// <summary>
+    /// The catalog the <c>econ</c> binary runs with: the engine's own synthetic modules, the one that brings
+    /// the engine's own def types, so that every verb reading content knows a def type the engine itself
+    /// declares without a game having to name it, and the sample base pack's module, so that the pack the
+    /// engine ships beside the binary is one the binary can read.
+    /// </summary>
     public static ModuleCatalog OfTheEngine { get; } =
         new(
             () => new DiagModule(),
@@ -51,10 +59,24 @@ public sealed class ModuleCatalog
             () => new CoreLoadModule(),
             () => new AutosaveLoadModule(),
             () => new TurnOrderModule(),
+            () => new EngineDefsModule(),
             () => new DesyncDemoModule(),
             // The one module of the authority tier the engine ships: the decimal load, whose scenario is kept
             // out of the lockstep folder because what it computes holds on one machine alone.
-            () => new DecimalLoadModule());
+            () => new DecimalLoadModule(),
+            // The sample base pack, the one real pack econ is handed: a pack's def types reach a run only
+            // through a module of the catalog, so without this the sample content a scenario names, a check
+            // validates or a query prints would be defs of a type nobody registered. A game's own packs join
+            // a catalog of its own the same way.
+            () => new SampleModule());
+
+    /// <summary>
+    /// Every module in the catalog with its version, which is the module part of the content fingerprint a
+    /// run on this catalog would have. The order is the one the host handed in; the fingerprint sorts them by
+    /// ID, so a host's own order cannot change the number.
+    /// </summary>
+    internal ImmutableArray<FingerprintedModule> IdsWithVersions =>
+        [.. _modules.Select(module => new FingerprintedModule(module.Id, module.Version))];
 
     /// <summary>Every module in the catalog as <c>pack:name version</c>, in the order it was handed in.</summary>
     internal string NamesWithVersions => string.Join(", ", _modules.Select(module => module.ToString()));
@@ -100,6 +122,21 @@ public sealed class ModuleCatalog
         }
 
         return Array.FindAll(made, module => module is not null)!;
+    }
+
+    /// <summary>
+    /// The def types the catalog's modules bring, gathered before anything is loaded: a verb that reads
+    /// content has no world, so this is where its def types come from and nothing is handed in beside it.
+    /// </summary>
+    internal DefTypeRegistry DefTypes()
+    {
+        var modules = new IModule[_modules.Length];
+        for (var i = 0; i < modules.Length; i++)
+        {
+            modules[i] = _modules[i].New();
+        }
+
+        return ModuleDefTypes.Of(modules);
     }
 
     /// <summary>

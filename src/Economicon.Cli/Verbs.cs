@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace Economicon.Cli;
 
@@ -33,6 +33,7 @@ internal static partial class Verbs
                 new("--baselines", "file", "Read and write the baselines in this file instead of the default one."),
                 new("--against", "commit", "Build that commit and judge this build against it over pairs of runs."),
                 new("--pictures", "folder", "Write the pictures each scenario draws of its pass into this folder."),
+                new("--only", "scenario", "Run only this full scenario name; repeat to select several scenarios."),
             ],
             [
                 VerbExit.Ok("every scenario stayed within its budget and allocated nothing per tick"),
@@ -59,12 +60,20 @@ internal static partial class Verbs
                     "folder",
                     "Write both worlds as they stood at that tick there, to diff with econ diff."),
                 new("--threads", "count", "How many tick workers each playback runs on."),
+                new(
+                    "--pack",
+                    "folder",
+                    "A content pack both runs' worlds were built from, once per pack, so the two "
+                        + "re-simulations read the content the runs read."),
             ],
             [
                 VerbExit.Ok(
                     "the two runs never part ways over the ticks both of them ran: every checkpoint they "
                         + "share holds the same hash, and so does every tick after the last of those"),
-                new(ExitCode.DifferencesFound, "the two runs part ways, and the report says where"),
+                new(
+                    ExitCode.DifferencesFound,
+                    "the two runs part ways, and the report says where; or a pack named holds a fault and "
+                        + "so was not read"),
                 VerbExit.UsageError(
                     $"{TheCommandLineWasWrong}, a run whose replay cannot be read, two runs that cannot be "
                         + "lined up tick for tick, or a run that does not play its own recording back"),
@@ -94,11 +103,12 @@ internal static partial class Verbs
             "Loads a set of content packs through the API a game uses and shows what it found: the load "
                 + "order, where one path comes from, the rules the defs carry, one def as it was loaded, "
                 + "every def ID, and every fault with its place.",
-            "validate|file|rules|def|ids <pack>...",
+            "validate|file|rules|def|ids|write <pack>...",
             [
                 VerbOption.Alone("--json", "Print the report as JSON instead of as text."),
                 new("--path", "path", "The path 'file' answers for, over the set's load order."),
                 new("--id", "pack:name", "The def 'def' answers for, as it stands after the whole set loaded."),
+                new("--out", "folder", "Where 'write' writes the canonical packs."),
                 new("--game", "version", "The version of the game that is running, as major.minor.patch."),
                 new("--player-order", "id,id,...", "Every pack exactly once, replacing the pack ID tie-break."),
                 new("--limit", "n", "How many entries of a list to print before the total."),
@@ -111,7 +121,8 @@ internal static partial class Verbs
                 VerbExit.EngineError("a pack could not be read at all"),
                 new(ExitCode.NothingOfThatName, "'def' was asked for an ID the loaded set has no def of"),
             ],
-            (options, host) => ContentCommand.Run(options, host.Output, host.Error, host.DefTypes)),
+            (options, host) => ContentCommand.Run(
+                options, host.Output, host.Error, host.Catalog.DefTypes(), host.Catalog.IdsWithVersions)),
         new(
             "diag",
             "Runs the engine's fixed diagnostics workload and leaves a run folder holding its log, its "
@@ -152,7 +163,9 @@ internal static partial class Verbs
         new(
             "hash-trail",
             "Writes the hash trail of one named trail: every value it hashes, each beside its hash, as the "
-                + "file two builds or two machines are compared by.",
+                + "file two builds or two machines are compared by. The trail 'engine' writes the engine's "
+                + "own numbers, IDs and one world's every tick; the trail 'content' writes the content "
+                + "fingerprint of the engine's generated pack, with and without a mod pack over it.",
             "<trail>",
             [
                 new("--out", "file", "Where the trail is written."),
@@ -199,13 +212,19 @@ internal static partial class Verbs
                 new("--entities", "count", "The most entity IDs the world a query is answered on may hold."),
                 new("--image", "file", "Write a picture of the grid store the query names to this file."),
                 new("--column", "index", "Which column of that store the picture is of, 0 where not given."),
+                new(
+                    "--pack",
+                    "folder",
+                    "A content pack the snapshot's world was built from, once per pack, so a query of a def "
+                        + "or of the ID table is answered."),
             ],
             [
                 VerbExit.Ok(NothingWasWrong),
                 new(
                     ExitCode.NothingInTheSnapshot,
-                    "the snapshot holds no store, row, field, entity or series of the name the query gives, "
-                        + "or the store a picture was asked of is no grid of numbers in that column"),
+                    "the snapshot holds no store, row, field, entity, series or def of the name the query "
+                        + "gives, the store a picture was asked of is no grid of numbers in that column, or "
+                        + "a pack named holds a fault and so was not read"),
                 VerbExit.UsageError(TheCommandLineWasWrong),
                 VerbExit.EngineError("the snapshot could not be read; the message says where reading stopped"),
             ],
@@ -220,16 +239,23 @@ internal static partial class Verbs
             [
                 VerbOption.Alone("--json", "Print what the playback found as JSON instead of as text."),
                 new("--threads", "count", "How many threads the systems may split their work across."),
+                new(
+                    "--pack",
+                    "folder",
+                    "A content pack the recorded run's world was built from, once per pack, so the playback "
+                        + "reads the content the run read."),
             ],
             [
                 VerbExit.Ok("every checkpoint the recording holds was compared and every hash was equal"),
                 new(
                     ExitCode.ScenarioFailed,
                     "a checkpoint's hash differs, or one of them is at no tick this world hashes; of a "
-                        + "bundle, the failure in it came back, or it did not come back the same way"),
+                        + "bundle, the failure in it came back, or it did not come back the same way; or a "
+                        + "pack named holds a fault and so was not read"),
                 VerbExit.UsageError(
                     "a usage error: an unknown option, a replay or bundle this build cannot read, or one "
-                        + "recorded on another engine version or another module list, which means nothing here"),
+                        + "recorded on another engine version, another module list or content of another "
+                        + "size, which means nothing here"),
                 VerbExit.EngineError(
                     "a system threw while the replay played back; the message says where. Of a bundle, the "
                         + "engine error it holds came back as it was recorded"),
@@ -340,54 +366,4 @@ internal static partial class Verbs
             ],
             (options, host) => SweepCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
     ];
-
-    /// <summary>Every verb's name, as the unknown-verb message and the human help list say them.</summary>
-    public static string Names { get; } = string.Join(", ", All.Select(verb => verb.Name));
-
-    /// <summary>The verb of that name, or null where the binary has none.</summary>
-    public static CommandVerb? Named(string name)
-    {
-        foreach (var verb in All)
-        {
-            if (string.Equals(verb.Name, name, StringComparison.Ordinal))
-            {
-                return verb;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>The verb <c>econ run</c>, whose own usage line is the table's entry for it.</summary>
-    public static CommandVerb Run => Named("run")!;
-
-    /// <summary>The verb <c>econ help</c>, whose own usage line is the table's entry for it.</summary>
-    public static CommandVerb Help => Named("help")!;
-
-    /// <summary>The verb <c>econ info</c>, which is what the binary runs when it is given no verb at all.</summary>
-    public static CommandVerb Info => Named("info")!;
-
-    /// <summary>The verb <c>econ inspect</c>, whose own usage line is the table's entry for it.</summary>
-    public static CommandVerb Inspect => Named("inspect")!;
-
-    /// <summary>The verb <c>econ diff</c>, whose own usage line is the table's entry for it.</summary>
-    public static CommandVerb Diff => Named("diff")!;
-
-    /// <summary>The verb <c>econ bisect</c>, whose own usage line is the table's entry for it.</summary>
-    public static CommandVerb Bisect => Named("bisect")!;
-
-    /// <summary>The verb <c>econ diag</c>, whose own usage line is the table's entry for it.</summary>
-    public static CommandVerb Diag => Named("diag")!;
-
-    /// <summary>The verb <c>econ replay</c>, whose own usage line is the table's entry for it.</summary>
-    public static CommandVerb Replay => Named("replay")!;
-
-    /// <summary>The verb <c>econ serve</c>, whose own usage line is the table's entry for it.</summary>
-    public static CommandVerb Serve => Named("serve")!;
-
-    /// <summary>The verb <c>econ call</c>, whose own usage line is the table's entry for it.</summary>
-    public static CommandVerb Call => Named("call")!;
-
-    /// <summary>The verb <c>econ sweep</c>, whose own usage line is the table's entry for it.</summary>
-    public static CommandVerb Sweep => Named("sweep")!;
 }

@@ -69,6 +69,45 @@ public class DefTypeRegistryTests
                 .And.Message.Contains(csharpType));
     }
 
+    [TestCase(TypeArgs = [typeof(HashSet<string>)])]
+    [TestCase(TypeArgs = [typeof(SortedSet<string>)])]
+    [TestCase(TypeArgs = [typeof(ISet<string>)])]
+    [TestCase(TypeArgs = [typeof(IReadOnlySet<string>)])]
+    public void Add_ASetField_ThrowsNamingTheFieldAndAskingForAnOrderedList<T>()
+    {
+        Assert.That(() => new DefTypeRegistry().Add<CollectionFieldDef<T>>(ThingType, CollectionFieldDefs.Default),
+            Throws.ArgumentException
+                .With.Message.Contains("'items'")
+                .And.Message.Contains(typeof(T).Name)
+                .And.Message.Contains("ordered list")
+                .And.Message.Contains("every run"));
+    }
+
+    // The items as the file above writes them, a repeat included, so a list that sorts or drops one differs.
+    private static readonly string[] TheWrittenOrder = ["z", "a", "m", "a"];
+
+    [TestCase(TypeArgs = [typeof(string[])])]
+    [TestCase(TypeArgs = [typeof(List<string>)])]
+    [TestCase(TypeArgs = [typeof(IList<string>)])]
+    [TestCase(TypeArgs = [typeof(IReadOnlyList<string>)])]
+    [TestCase(TypeArgs = [typeof(IReadOnlyCollection<string>)])]
+    [TestCase(TypeArgs = [typeof(IEnumerable<string>)])]
+    public void Add_AnOrderedListField_RegistersAndBindsInWrittenOrder<T>()
+        where T : IEnumerable<string>
+    {
+        var registry = new DefTypeRegistry();
+        registry.Add<CollectionFieldDef<T>>(ThingType, CollectionFieldDefs.Default);
+        var written = new WrittenFields(ContentFiles.ReadWithoutFault("""
+            [{ "items": ["z", "a", "m", "a"] }]
+            """).Root.Child(0));
+        var faults = new List<ContentError>();
+
+        var bound = registry.Binder().BindOne(ThingType, Things.Id, written, faults);
+
+        Assert.That(faults, Is.Empty);
+        Assert.That(((CollectionFieldDef<T>)bound!.Value).Items.ToArray(), Is.EqualTo(TheWrittenOrder));
+    }
+
     [Test]
     public void Add_AFieldOfANumberTypeTheEngineDoesNotUse_ThrowsNamingThatType()
     {

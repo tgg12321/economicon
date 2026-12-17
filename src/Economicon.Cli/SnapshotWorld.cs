@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Persistence;
@@ -53,6 +54,13 @@ internal sealed class SnapshotWorld : IDisposable
         // nowhere to go that a reader of the answer would want them.
         _log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Warning);
     }
+
+    /// <summary>
+    /// The content the world a snapshot is read back into was built from. A snapshot holds state and not the
+    /// defs its dense IDs stand for, so a query of a def or of the ID table is answered from the packs the
+    /// command line names, and a world given none holds no defs.
+    /// </summary>
+    public DefDatabase Defs { get; init; } = DefDatabase.None();
 
     /// <summary>
     /// A world of the modules that registered the stores <paramref name="saved"/> holds, with the saved
@@ -186,6 +194,7 @@ internal sealed class SnapshotWorld : IDisposable
         _samplers.Add(sampler);
         return new WorldBuilder(_catalog.MadeWithWhatTheyDependOn(modules))
         {
+            Defs = Defs,
             Seed = seed,
             Time = _time,
             Log = _log,

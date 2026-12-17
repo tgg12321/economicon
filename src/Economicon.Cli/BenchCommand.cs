@@ -9,7 +9,7 @@ namespace Economicon.Cli;
 /// The verb <c>econ bench &lt;suite&gt;</c>: one pass over the scenarios of one suite, each measured, judged
 /// against the baseline stored for this machine, and reported. <see cref="Program"/> dispatches to it.
 /// </summary>
-internal static class BenchCommand
+internal static partial class BenchCommand
 {
     // Said in the usage and again in the report, from here, so the two cannot drift apart: without --against
     // the stored baseline is information and a difference from it fails nothing (goal.md, *Done when*,
@@ -78,7 +78,7 @@ internal static class BenchCommand
     {
         error.WriteLine(
             $"Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>] "
-            + "[--pictures <folder>]. "
+            + "[--pictures <folder>] [--only <scenario>] (repeatable). "
             + "Got: econ bench "
             + string.Join(' ', options));
 
@@ -103,6 +103,11 @@ internal static class BenchCommand
             return UnknownSuite(error, options.Suite, SuiteNames(scenarios));
         }
 
+        if (SelectedScenarios(options.Only, ofTheSuite, error) is not { } selected)
+        {
+            return ExitCode.UsageError;
+        }
+
         // The host and the baselines are read only once the command line and the suite hold up, so a usage
         // error is reported as one even on a machine the verb could not have measured on.
         BenchmarkHost host;
@@ -125,13 +130,25 @@ internal static class BenchCommand
             return ExitCode.UsageError;
         }
 
+        return RunOnTheHost(options, host, selected, output, error, time);
+    }
+
+    private static int RunOnTheHost(
+        BenchOptions options, BenchmarkHost host, List<BenchmarkScenario> selected, TextWriter output,
+        TextWriter error, TimeProvider time)
+    {
         // Against another build, nothing is measured in this process: both builds measure the suite in
         // processes of their own, and this machine's stored baseline takes no part in it (questions.md, A2).
-        return options.Against is { } commitish
-            ? BenchComparison
-                .Against(commitish, options.Suite, host.Machine, host.AllowedProcessors, ofTheSuite)
-                .Run(output, error, options.Json)
-            : MeasureOnTheHost(options, host, ofTheSuite, output, error, time);
+        if (options.Against is { } commitish)
+        {
+            var comparison = BenchComparison.Against(
+                commitish, options.Suite, host.Machine, host.AllowedProcessors, selected)
+                with
+            { Only = options.Only };
+            return comparison.Run(output, error, options.Json);
+        }
+
+        return MeasureOnTheHost(options, host, selected, output, error, time);
     }
 
     // The baselines of this machine, and what recording asks of them, are read before anything is measured:
@@ -349,38 +366,5 @@ internal static class BenchCommand
         }
 
         text.WriteLine();
-    }
-
-    private static List<BenchmarkScenario> ScenariosOfTheSuite(string suite, ReadOnlySpan<BenchmarkScenario> scenarios)
-    {
-        var ofTheSuite = new List<BenchmarkScenario>();
-        foreach (var scenario in scenarios)
-        {
-            if (string.Equals(SuiteOf(scenario), suite, StringComparison.Ordinal))
-            {
-                ofTheSuite.Add(scenario);
-            }
-        }
-
-        return ofTheSuite;
-    }
-
-    // A suite is a pack: the part of a scenario's pack:name before the colon, which BenchmarkScenario has
-    // already checked is there.
-    private static string SuiteOf(BenchmarkScenario scenario) => scenario.Name[..scenario.Name.IndexOf(':')];
-
-    private static string SuiteNames(ReadOnlySpan<BenchmarkScenario> scenarios)
-    {
-        var suites = new List<string>();
-        foreach (var scenario in scenarios)
-        {
-            var suite = SuiteOf(scenario);
-            if (!suites.Contains(suite, StringComparer.Ordinal))
-            {
-                suites.Add(suite);
-            }
-        }
-
-        return suites.Count == 0 ? "none" : string.Join(", ", suites);
     }
 }

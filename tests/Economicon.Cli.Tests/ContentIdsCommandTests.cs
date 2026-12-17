@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Sim;
 using System.Text.Json;
-using Economicon.Content;
 using NUnit.Framework;
 using SampleBasePack;
 using TestMod;
@@ -29,18 +29,23 @@ public class ContentIdsCommandTests
     private const string Widget = "testmod:widget-001";
 
     /// <summary>
-    /// Every def of the two packs in dense-ID order: the sample pack's eight by their own IDs, then the
+    /// Every def of the two packs in dense-ID order: the sample pack's ten by their own IDs, then the
     /// mod's, which loads after the pack it depends on (questions.md, A4).
     /// </summary>
     private static readonly string[] TheSamplePacksDefsThenTheMods =
     [
-        "sample:group-001", "sample:thing-001", "sample:thing-002", "sample:thing-heir", "sample:thing-own",
-        "sample:thing-parent", "sample:thing-spare", "sample:thing-swap", Widget,
+        "sample:autosave-fill-step-default", "sample:group-001", "sample:thing-001", "sample:thing-002",
+        "sample:thing-heir", "sample:thing-own", "sample:thing-parent", "sample:thing-spare",
+        "sample:thing-swap", "sample:world", Widget,
     ];
 
-    private static readonly int[] TheNineDenseIds = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+    private static readonly int[] TheElevenDenseIds = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
-    private static readonly string[] TheTwoAfterTheFirst = ["sample:thing-001", "sample:thing-002"];
+    // A catalog whose one module brings no def type: the engine's own catalog no longer is one, because it
+    // brings the world-settings def type (work/m3-world-content/progress.md, T4).
+    private static ModuleCatalog NoModuleBringsADefType => new(() => new DiagModule());
+
+    private static readonly string[] TheTwoAfterTheFirst = ["sample:group-001", "sample:thing-001"];
 
     private static readonly int[] TheTwoDenseIdsAfterTheFirst = [1, 2];
 
@@ -59,10 +64,10 @@ public class ContentIdsCommandTests
         Assert.Multiple(() =>
         {
             Assert.That(run.ExitCode, Is.Zero, run.Error);
-            Assert.That(ids.GetProperty("total").GetInt32(), Is.EqualTo(9), run.Output);
+            Assert.That(ids.GetProperty("total").GetInt32(), Is.EqualTo(11), run.Output);
             Assert.That(NamesIn(ids), Is.EqualTo(TheSamplePacksDefsThenTheMods),
                 "the sample pack's defs, then the mod's, in dense-ID order");
-            Assert.That(DenseIdsIn(ids), Is.EqualTo(TheNineDenseIds));
+            Assert.That(DenseIdsIn(ids), Is.EqualTo(TheElevenDenseIds));
             Assert.That(NamesOf(ids.GetProperty("shown")[0]), Is.EqualTo(WhatAnEntrySays));
         });
     }
@@ -79,7 +84,7 @@ public class ContentIdsCommandTests
         Assert.Multiple(() =>
         {
             Assert.That(run.ExitCode, Is.Zero, run.Error);
-            Assert.That(ids.GetProperty("total").GetInt32(), Is.EqualTo(9));
+            Assert.That(ids.GetProperty("total").GetInt32(), Is.EqualTo(11));
             Assert.That(ids.GetProperty("skipped").GetInt32(), Is.EqualTo(1));
             Assert.That(ids.GetProperty("limit").GetInt32(), Is.EqualTo(2));
             Assert.That(NamesIn(ids), Is.EqualTo(TheTwoAfterTheFirst));
@@ -98,9 +103,9 @@ public class ContentIdsCommandTests
         Assert.Multiple(() =>
         {
             Assert.That(run.ExitCode, Is.Zero, run.Error);
-            Assert.That(run.Output, Does.Contain("9 content ids"));
-            Assert.That(run.Output, Does.Contain("  0 sample:group-001"));
-            Assert.That(run.Output, Does.Contain($"  8 {Widget}"));
+            Assert.That(run.Output, Does.Contain("11 content ids"));
+            Assert.That(run.Output, Does.Contain("  0 sample:autosave-fill-step-default"));
+            Assert.That(run.Output, Does.Contain($"  10 {Widget}"));
         });
     }
 
@@ -111,7 +116,7 @@ public class ContentIdsCommandTests
     {
         using var folder = PackFolder.Create();
 
-        var run = Run(Asking(folder, "--json"), defTypes: null);
+        var run = Run(Asking(folder, "--json"), NoModuleBringsADefType);
 
         using var report = JsonDocument.Parse(run.Output);
         Assert.Multiple(() =>
@@ -179,13 +184,11 @@ public class ContentIdsCommandTests
         }
         """;
 
-    private static DefTypeRegistry Registered()
-    {
-        var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
-        WidgetPack.Register(registry);
-        return registry;
-    }
+    /// <summary>
+    /// The modules whose def types the run has: the only place a verb's def types come from, as a mod's are.
+    /// </summary>
+    private static ModuleCatalog Catalog() =>
+        new(() => new SampleModule(), () => new WidgetModule(), () => new EngineDefsModule());
 
     private static string[] NamesIn(JsonElement ids) =>
         [.. ids.GetProperty("shown").EnumerateArray().Select(entry => entry.GetProperty("id").GetString()!)];
@@ -202,14 +205,14 @@ public class ContentIdsCommandTests
     /// exists, so there is no command line that shows this (.claude/rules/visibility.md).
     /// </summary>
     private static (int ExitCode, string Output, string Error) Run(string[] arguments) =>
-        Run(arguments, Registered());
+        Run(arguments, Catalog());
 
     private static (int ExitCode, string Output, string Error) Run(
-        string[] arguments, DefTypeRegistry? defTypes)
+        string[] arguments, ModuleCatalog catalog)
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
-        var exitCode = Program.Run(arguments, output, error, defTypes);
+        var exitCode = Program.Run(arguments, output, error, TimeProvider.System, catalog);
         TestContext.Out.WriteLine($"econ {string.Join(' ', arguments)} -> {exitCode}");
         TestContext.Out.WriteLine(output.ToString());
         return (exitCode, output.ToString(), error.ToString());

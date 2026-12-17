@@ -98,6 +98,11 @@ internal sealed partial class ScenarioRun
                 Metrics = metrics,
                 Profiler = new Profiler(_time, TheLatestTickAlone, _jobs.ThreadCount),
                 Jobs = _jobs,
+
+                // The defs the run itself read: a world's systems compute from its content, so a re-run
+                // over an empty database would differ from the run at its first tick and say so about the
+                // wrong thing.
+                Defs = _world.Defs,
                 CheckInterval = 0,
             });
 

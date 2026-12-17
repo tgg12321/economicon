@@ -28,9 +28,27 @@ public static class Program
     /// mod loader exists (M6), this is where a sample pack's or a mod's def types are handed in, as a mod's
     /// module is handed to <c>diag</c> and its scenario to <c>bench</c>; without them nothing says what fields
     /// a def has, so the defs are reported as not checked rather than as a pack full of unknown types.
+    /// <paramref name="catalog"/> are the modules the run is made with, which <c>content</c> prints as one
+    /// part of the fingerprint; without one the engine's own modules are what a run would have.
     /// </summary>
-    public static int Run(string[] args, TextWriter output, TextWriter error, DefTypeRegistry? defTypes) =>
-        Dispatch(args, TheHost(output, error, TimeProvider.System) with { DefTypes = defTypes });
+    public static int Run(
+        string[] args,
+        TextWriter output,
+        TextWriter error,
+        DefTypeRegistry? defTypes,
+        ModuleCatalog? catalog = null)
+    {
+        var host = TheHost(output, error, TimeProvider.System) with
+        {
+            Catalog = catalog ?? ModuleCatalog.OfTheEngine,
+        };
+        if (args is ["content", .. var options])
+        {
+            return ContentCommand.Run(options, output, error, defTypes, host.Catalog.IdsWithVersions);
+        }
+
+        return Dispatch(args, host);
+    }
 
     /// <summary>
     /// Runs one command line with the given clock. The engine reads no clock itself; this program is where

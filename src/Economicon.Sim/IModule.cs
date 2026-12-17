@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 
 namespace Economicon.Sim;
@@ -28,4 +29,14 @@ public interface IModule
     /// depends on has registered.
     /// </summary>
     public void Register(ModuleBuilder builder);
+
+    /// <summary>
+    /// Declares the def types the module brings, if it brings any. Called once over a module list before
+    /// anything is loaded and before any world exists, because the def types a pack's files are read against
+    /// have to be known to read them at all - which is why this is not part of <see cref="Register"/>, where
+    /// a world is already being built. A module that brings no def types leaves this alone.
+    /// </summary>
+    public void RegisterDefTypes(DefTypeRegistry defTypes)
+    {
+    }
 }

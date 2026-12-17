@@ -25,16 +25,8 @@ namespace Economicon.Persistence;
 /// of two runs walks with.
 /// </para>
 /// </remarks>
-public sealed class ReplayedRun
+public sealed partial class ReplayedRun
 {
-    // A playback times no tick and compares the hash of the tick it has just run, so the world keeps one of
-    // each, as a scenario run does.
-    // What a refusal says differs, which is also what its reader groups by.
-    private const string TheModuleList = "module list";
-
-    private const int TheLatestTickAlone = 1;
-    private const int TheLatestHashTickAlone = 1;
-
     // CommandLogReader and Command are ref structs, which no field may hold, so the log is read once here
     // into records and one array of payload bytes. A tick of the playback then reads it and allocates nothing.
     private readonly LoggedCommand[] _commands;
@@ -130,7 +122,7 @@ public sealed class ReplayedRun
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(host);
 
-        RefuseUnlessRecordedHere(replay, playing);
+        RefuseUnlessRecordedHere(replay, playing, host);
         var world = TheWorldOf(replay, modules, host);
         replay.Snapshot?.RestoreInto(world);
         var commands = TheCommandsOf(replay.CommandLog.Span, out var payloads);
@@ -165,115 +157,6 @@ public sealed class ReplayedRun
         PlayUpTo(World.Tick + ticks - 1);
     }
 
-    // A replay means nothing on an engine or a module list it was not recorded on (design section 6), so it
-    // is refused here, before a world is built and therefore before any tick runs.
-    private static void RefuseUnlessRecordedHere(Replay replay, IReadOnlyList<ReplayModule>? playing)
-    {
-        if (replay.SimulationVersion != EngineInfo.SimulationVersion)
-        {
-            throw ReplayRecordedElsewhereException.OfTheEngineVersion(
-                replay.SimulationVersion, EngineInfo.SimulationVersion);
-        }
-
-        if (playing is not null)
-        {
-            RefuseUnlessTheseModules(replay.Modules, playing);
-        }
-    }
-
-    // The ids and versions on both sides, not their order: the playback's order is the replay's own, because
-    // the world is built from the list the replay records.
-    private static void RefuseUnlessTheseModules(
-        IReadOnlyList<ReplayModule> recorded, IReadOnlyList<ReplayModule> playing)
-    {
-        foreach (var module in recorded)
-        {
-            var here = ModuleIn(playing, module.Id);
-            if (here is null)
-            {
-                throw ReplayRecordedElsewhereException.Of(
-                    TheModuleList, Text(module), $"no module '{module.Id}'");
-            }
-
-            if (here.Value.Version != module.Version)
-            {
-                throw ReplayRecordedElsewhereException.Of(TheModuleList, Text(module), Text(here.Value));
-            }
-        }
-
-        foreach (var module in playing)
-        {
-            if (ModuleIn(recorded, module.Id) is null)
-            {
-                throw ReplayRecordedElsewhereException.Of(
-                    TheModuleList, $"no module '{module.Id}'", Text(module));
-            }
-        }
-    }
-
-    private static ReplayModule? ModuleIn(IReadOnlyList<ReplayModule> modules, NamespacedId id)
-    {
-        foreach (var module in modules)
-        {
-            if (module.Id == id)
-            {
-                return module;
-            }
-        }
-
-        return null;
-    }
-
-    private static string Text(ReplayModule module) => $"module '{module.Id}' version {module.Version}";
-
-    private static World TheWorldOf(Replay replay, Func<NamespacedId, IModule?> modules, ReplayWorldHost host)
-    {
-        var inputs = replay.WorldInputs;
-        return new WorldBuilder(TheModulesOf(replay.Modules, modules))
-        {
-            Seed = inputs.Seed,
-            Time = host.Time,
-            Log = host.Log,
-            Metrics = host.Metrics,
-            Profiler = host.Profiler,
-            Jobs = host.Jobs,
-            ChunkSize = inputs.ChunkSize,
-            MaximumLiveEntityIds = inputs.MaximumLiveEntityIds,
-            StartingEntityRows = inputs.StartingEntityRows,
-            StartingEntityCommands = inputs.StartingEntityCommands,
-            CheckpointInterval = inputs.CheckpointInterval,
-            CheckInterval = host.CheckInterval,
-            CommandCapacity = inputs.CommandCapacity,
-            CommandPayloadByteCapacity = inputs.CommandPayloadByteCapacity,
-            CommandPayloadByteLimit = inputs.CommandPayloadByteLimit,
-            EventCapacity = inputs.EventCapacity,
-            TimedTickCapacity = TheLatestTickAlone,
-            HashTickCapacity = TheLatestHashTickAlone,
-        }.Build();
-    }
-
-    // What the caller answers for each recorded module, refused where it has none of that id or one at
-    // another version: a module's version is part of what the run was, as the engine version is.
-    private static IModule[] TheModulesOf(
-        IReadOnlyList<ReplayModule> recorded, Func<NamespacedId, IModule?> modules)
-    {
-        var built = new IModule[recorded.Count];
-        for (var order = 0; order < recorded.Count; order++)
-        {
-            var module = recorded[order];
-            built[order] = modules(module.Id) ?? throw ReplayRecordedElsewhereException.Of(
-                TheModuleList, Text(module), $"no module '{module.Id}'");
-            if (built[order].Version != module.Version)
-            {
-                throw ReplayRecordedElsewhereException.Of(
-                    TheModuleList,
-                    Text(module),
-                    $"module '{module.Id}' version {built[order].Version}");
-            }
-        }
-
-        return built;
-    }
 
     // Two passes over the log: one to size the arrays, one to fill them. The payloads are copied, because a
     // record read by the log reader is a view over bytes the replay owns.

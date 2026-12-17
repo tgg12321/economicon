@@ -1,7 +1,8 @@
 # The state query
 
 A state query is one line of text that names state of a world: a whole store, one row of it, one field of
-one row, one entity in every component it is in, or one metric series. Every verb that reads state is given
+one row, one entity in every component it is in, one metric series, one def of the content the world was
+built from, or the table of every dense ID the run gave out. Every verb that reads state is given
 one of these, and a scenario file's claims are written in the same text (`docs/formats/scenario-file.md`), so
 one text means the same state wherever it is written down.
 
@@ -20,6 +21,8 @@ appear in an ID: what a part is never depends on what a store is called.
 | `pack:name/slot#reuse` | One entity's component, every field of it. |
 | `pack:name/slot#reuse/field` | One field of one entity's component. |
 | `metric/pack:name` | One metric series, over the ticks that were sampled. |
+| `def/pack:name` | One def of the world's content, every field of it. |
+| `ids` | The whole ID table: every dense ID the run gave, and the `pack:name` it stands for. |
 
 `econ help --json` lists these under `stateQuery`, with this file as where they are written down, so a tool
 reads the forms off the binary it is about to run.
@@ -39,14 +42,19 @@ reads the forms off the binary it is about to run.
   field, `0`, and a component of a value of three numbers has fields `0`, `1` and `2`.
 - **A metric series** is named after `metric/`, by the `pack:name` the sampler created the series under.
   `metric` is a word, not an ID: it has no colon, and no store can be called it.
+- **A def** is named after `def/`, by the `pack:name` it was loaded under, the same ID a mod patches it by.
+  `def` is a word, not an ID, as `metric` is, and nothing follows the def: its fields are named by the path
+  they have in the def, not by a number, so they are in the answer rather than in the query.
+- **The ID table** is the word `ids` on its own. It is of the whole run, not of one store or one pack, so it
+  takes no second part.
 
 ## The answers
 
 Every answer is one JSON object, bounded: it never holds a whole store, every component of an entity or a
-whole series. It opens with `query`, the text that was asked, and `shape`, which of the seven forms it was
-read as (`store`, `row`, `field`, `entity`, `series`). A listing then carries `total`, `from` where the page
-started, its rows under their own name, and `next`, where the next page starts, or null when the page reached
-the end. What a page may hold comes from the host's limits, not from the query.
+whole series. It opens with `query`, the text that was asked, and `shape`, which of the nine forms it
+was read as (`store`, `row`, `field`, `entity`, `series`, `def`, `ids`). A listing then carries `total`,
+`from` where the page started, its rows under their own name, and `next`, where the next page starts, or
+null when the page reached the end. What a page may hold comes from the host's limits, not from the query.
 
 | Shape | What the answer holds |
 |-------|-----------------------|
@@ -55,6 +63,8 @@ the end. What a page may hold comes from the host's limits, not from the query.
 | `field` | `field`, its `type` and its one `value`. |
 | `entity` | `entity`, then `components`, a page of them, each with its `store`, its `columns` and its `values`. |
 | `series` | `series`, then `samples`, a page of them, each a `tick` and the `value` of that tick. |
+| `def` | `def`, its `slot`, then `fields`, a page of them, each a `path`, a `kind` and a `value`. |
+| `ids` | `ids`, a page of entries, each a `section`, the `dense` number inside it and the `name` it stands for. |
 
 A whole entity's answer is paged over the components the entity is in, in the order the world holds its
 stores, which is the order the modules registered them: the same entity in the same run always answers in the
@@ -62,6 +72,25 @@ same order, and a component a mod registers takes its place among them with no c
 many of the world's components hold the entity, so a reader knows how far the pages go before it reads the
 first one. A component of one entity answers in the `entity` shape of the row the entity has in it, not the
 `row` shape: a component has no row numbers to name.
+
+A def and the ID table are of the content the world was built from, not of one of its stores, and a world
+built from no pack holds neither. A def's `slot` is the dense ID this run gave it, which is what a content
+reference in a store's column holds, so a reader that found a `3` in a column finds the def it stands for by
+that number. Its fields are every field the def type declares, in declaration order, each with the `path` it
+has inside the def (`measure.weight` for a field of a field, `steps[0]` for an item of a list), a `kind`
+saying what sort of value it is, and the `value` as text. A reference prints as the `pack:name` it points at,
+never as a number, so a def reads the same whatever order the packs happened to load in. Where a def came
+from - its pack, its file and its line - is what `econ content def` says; a query answers what the loaded def
+holds, which is what the world ran with after every patch was applied.
+
+The ID table lists the stores first and then the defs, each numbered inside its own section
+(`engine:stores`, `engine:content`), so one page walk reads the whole table and no number is given twice.
+
+A query of a def or of the ID table is answered from a running world by the world's own content. A snapshot
+holds state and the dense numbers it was written with, never the defs they stand for, so `econ inspect` is
+told which packs the world was built from, with `--pack <folder>` once per pack, and answers from those.
+Named none, it inspects a world with no content and says so; named a pack that does not load, it says what is
+wrong with the pack, naming the pack and the file, and answers nothing.
 
 A metric series is answered from the running world's sampler, which holds only its last samples - older ones
 are dropped as the world ticks on, and a tick the sampler never sampled was never held. So a series answer is
@@ -104,6 +133,8 @@ message names the part that is wrong and the form that was expected. Examples, a
 - `7#1/0` - `its first part '7#1' is an entity, and an entity is named on its own, 'slot#reuse', or after
   the store of its component, 'pack:name/slot#reuse/field'`
 - `metric` - `'metric' names a metric series, 'metric/pack:name', and nothing more`
+- `def/iron` - `its def 'iron' must be a 'pack:name' ID: ...`
+- `ids/engine:content` - `'ids' names the whole ID table, 'ids', and nothing more`
 
 Whether a store of that name exists, whether the row is in range and whether the entity was ever spawned
 depend on the world, not on the text, and are refused by the verb that answers the query. Those refusals name

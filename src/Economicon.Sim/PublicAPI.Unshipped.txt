@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 Economicon.Sim.ActionDeclaration<TInput>
 Economicon.Sim.ActionDeclaration<TInput>.Action.get -> Economicon.Sim.IAction<TInput>!
 Economicon.Sim.ActionDeclaration<TInput>.ActionDeclaration(Economicon.Core.NamespacedId id, Economicon.Sim.IAction<TInput>! action) -> void
@@ -94,6 +94,12 @@ Economicon.Sim.Component<T>.Read(Economicon.Core.EntityId entity) -> T
 Economicon.Sim.Component<T>.Read(Economicon.Sim.EntityRows rows) -> System.ReadOnlySpan<T>
 Economicon.Sim.Component<T>.Write(Economicon.Core.EntityId entity) -> T
 Economicon.Sim.Component<T>.Write(Economicon.Sim.EntityRows rows) -> System.Span<T>
+Economicon.Sim.ContentFingerprint
+Economicon.Sim.ContentFingerprint.ContentHash.get -> ulong
+Economicon.Sim.ContentFingerprint.Modules.get -> System.Collections.Immutable.ImmutableArray<Economicon.Sim.FingerprintedModule>
+Economicon.Sim.ContentFingerprint.Packs.get -> System.Collections.Immutable.ImmutableArray<Economicon.Sim.FingerprintedPack>
+Economicon.Sim.ContentFingerprint.ReasonItDiffersFrom(Economicon.Sim.ContentFingerprint! other) -> string?
+Economicon.Sim.ContentFingerprint.Value.get -> ulong
 Economicon.Sim.CoreLoadModule
 Economicon.Sim.CoreLoadModule.ChunksPerTick(int chunkSize) -> int
 Economicon.Sim.CoreLoadModule.ChurnPerTick.get -> int
@@ -109,6 +115,7 @@ Economicon.Sim.CoreLoadModule.FillTicks.get -> int
 Economicon.Sim.CoreLoadModule.Id.get -> Economicon.Core.NamespacedId
 Economicon.Sim.CoreLoadModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
 Economicon.Sim.CoreLoadModule.Version.get -> Economicon.Sim.ModuleVersion
+Economicon.Sim.DecimalFieldDrawing
 Economicon.Sim.DesyncDemoModule
 Economicon.Sim.DesyncDemoModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
 Economicon.Sim.DesyncDemoModule.DesyncDemoModule() -> void
@@ -124,6 +131,13 @@ Economicon.Sim.DesyncPlant.DesyncPlant(int Plants) -> void
 Economicon.Sim.DesyncPlant.Equals(Economicon.Sim.DesyncPlant other) -> bool
 Economicon.Sim.DesyncPlant.Plants.get -> int
 Economicon.Sim.DesyncPlant.Plants.init -> void
+Economicon.Sim.EngineDefsModule
+Economicon.Sim.EngineDefsModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.EngineDefsModule.EngineDefsModule() -> void
+Economicon.Sim.EngineDefsModule.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.EngineDefsModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
+Economicon.Sim.EngineDefsModule.RegisterDefTypes(Economicon.Content.DefTypeRegistry! defTypes) -> void
+Economicon.Sim.EngineDefsModule.Version.get -> Economicon.Sim.ModuleVersion
 Economicon.Sim.EntityQuery
 Economicon.Sim.EntityQuery.Enumerator
 Economicon.Sim.EntityQuery.Enumerator.Current.get -> Economicon.Sim.EntityRows
@@ -133,6 +147,24 @@ Economicon.Sim.EntityQuery.GetEnumerator() -> Economicon.Sim.EntityQuery.Enumera
 Economicon.Sim.EntityRows
 Economicon.Sim.EntityRows.EntityRows() -> void
 Economicon.Sim.EntityRows.Ids.get -> System.ReadOnlySpan<Economicon.Core.EntityId>
+Economicon.Sim.FingerprintedModule
+Economicon.Sim.FingerprintedModule.Deconstruct(out Economicon.Core.NamespacedId Id, out Economicon.Sim.ModuleVersion Version) -> void
+Economicon.Sim.FingerprintedModule.Equals(Economicon.Sim.FingerprintedModule other) -> bool
+Economicon.Sim.FingerprintedModule.FingerprintedModule() -> void
+Economicon.Sim.FingerprintedModule.FingerprintedModule(Economicon.Core.NamespacedId Id, Economicon.Sim.ModuleVersion Version) -> void
+Economicon.Sim.FingerprintedModule.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.FingerprintedModule.Id.init -> void
+Economicon.Sim.FingerprintedModule.Version.get -> Economicon.Sim.ModuleVersion
+Economicon.Sim.FingerprintedModule.Version.init -> void
+Economicon.Sim.FingerprintedPack
+Economicon.Sim.FingerprintedPack.Deconstruct(out string! Id, out Economicon.Content.PackVersion Version) -> void
+Economicon.Sim.FingerprintedPack.Equals(Economicon.Sim.FingerprintedPack other) -> bool
+Economicon.Sim.FingerprintedPack.FingerprintedPack() -> void
+Economicon.Sim.FingerprintedPack.FingerprintedPack(string! Id, Economicon.Content.PackVersion Version) -> void
+Economicon.Sim.FingerprintedPack.Id.get -> string!
+Economicon.Sim.FingerprintedPack.Id.init -> void
+Economicon.Sim.FingerprintedPack.Version.get -> Economicon.Content.PackVersion
+Economicon.Sim.FingerprintedPack.Version.init -> void
 Economicon.Sim.GridShape
 Economicon.Sim.GridShape.Deconstruct(out int Width, out int Height) -> void
 Economicon.Sim.GridShape.Equals(Economicon.Sim.GridShape other) -> bool
@@ -142,7 +174,6 @@ Economicon.Sim.GridShape.Height.get -> int
 Economicon.Sim.GridShape.Height.init -> void
 Economicon.Sim.GridShape.Width.get -> int
 Economicon.Sim.GridShape.Width.init -> void
-Economicon.Sim.DecimalFieldDrawing
 Economicon.Sim.GridStoreImage
 Economicon.Sim.HashTrail
 Economicon.Sim.HashTrail.Count.get -> int
@@ -169,6 +200,7 @@ Economicon.Sim.IModule
 Economicon.Sim.IModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
 Economicon.Sim.IModule.Id.get -> Economicon.Core.NamespacedId
 Economicon.Sim.IModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
+Economicon.Sim.IModule.RegisterDefTypes(Economicon.Content.DefTypeRegistry! defTypes) -> void
 Economicon.Sim.IModule.Version.get -> Economicon.Sim.ModuleVersion
 Economicon.Sim.IPublicationWriter<T>
 Economicon.Sim.IPublicationWriter<T>.Write(System.ReadOnlySpan<Economicon.Core.EntityId> ids, System.Span<T> rows) -> void
@@ -236,6 +268,7 @@ Economicon.Sim.ModuleBuilder.AddSystem(Economicon.Sim.SystemDeclaration! system)
 Economicon.Sim.ModuleBuilder.AddTableStore(Economicon.Core.NamespacedId id, int rowCount, Economicon.Sim.GridShape shape, params System.ReadOnlySpan<System.Type!> columnTypes) -> Economicon.Sim.TableStore!
 Economicon.Sim.ModuleBuilder.AddTableStore(Economicon.Core.NamespacedId id, int rowCount, params System.ReadOnlySpan<System.Type!> columnTypes) -> Economicon.Sim.TableStore!
 Economicon.Sim.ModuleBuilder.AddTunable<T>(Economicon.Core.NamespacedId id, T minimum, T maximum, T default) -> Economicon.Sim.Tunable<T>!
+Economicon.Sim.ModuleBuilder.Defs.get -> Economicon.Content.DefDatabase!
 Economicon.Sim.ModuleBuilder.GetEventType<T>(Economicon.Core.NamespacedId id) -> Economicon.Sim.WorldEvent<T>!
 Economicon.Sim.ModuleBuilder.HashEvery(Economicon.Sim.IStateStore! store, int ticks) -> void
 Economicon.Sim.ModuleBuilder.Log.get -> Economicon.Core.JsonLinesLog!
@@ -244,6 +277,7 @@ Economicon.Sim.ModuleBuilder.MigrateStore(Economicon.Sim.TableStore! store, int 
 Economicon.Sim.ModuleBuilder.Module.get -> Economicon.Core.NamespacedId
 Economicon.Sim.ModuleBuilder.Profiler.get -> Economicon.Core.Profiler!
 Economicon.Sim.ModuleBuilder.VersionStore(Economicon.Sim.IStateStore! store, int version) -> void
+Economicon.Sim.ModuleDefTypes
 Economicon.Sim.ModuleVersion
 Economicon.Sim.ModuleVersion.Deconstruct(out int Major, out int Minor, out int Patch) -> void
 Economicon.Sim.ModuleVersion.Equals(Economicon.Sim.ModuleVersion other) -> bool
@@ -481,6 +515,7 @@ Economicon.Sim.World.ChunkSize.get -> int
 Economicon.Sim.World.CommandPayloadReads(Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> bool
 Economicon.Sim.World.CommandTypeCount.get -> int
 Economicon.Sim.World.CopyCountOf(Economicon.Core.NamespacedId publication) -> long
+Economicon.Sim.World.Defs.get -> Economicon.Content.DefDatabase!
 Economicon.Sim.World.Entities.get -> Economicon.Sim.WorldEntityIds!
 Economicon.Sim.World.EntityCommandBufferIsEmpty.get -> bool
 Economicon.Sim.World.EventQueueIsEmpty.get -> bool
@@ -556,6 +591,8 @@ Economicon.Sim.WorldBuilder.CommandPayloadByteCapacity.get -> int
 Economicon.Sim.WorldBuilder.CommandPayloadByteCapacity.init -> void
 Economicon.Sim.WorldBuilder.CommandPayloadByteLimit.get -> int
 Economicon.Sim.WorldBuilder.CommandPayloadByteLimit.init -> void
+Economicon.Sim.WorldBuilder.Defs.get -> Economicon.Content.DefDatabase!
+Economicon.Sim.WorldBuilder.Defs.init -> void
 Economicon.Sim.WorldBuilder.EventCapacity.get -> int
 Economicon.Sim.WorldBuilder.EventCapacity.init -> void
 Economicon.Sim.WorldBuilder.HashTickCapacity.get -> int
@@ -687,7 +724,10 @@ const Economicon.Sim.World.PublicationSimWaitSeries = "engine:publications.sim_w
 override Economicon.Sim.CommandLoadEvent.GetHashCode() -> int
 override Economicon.Sim.CommandLoadOrder.GetHashCode() -> int
 override Economicon.Sim.CommandRejected.GetHashCode() -> int
+override Economicon.Sim.ContentFingerprint.ToString() -> string!
 override Economicon.Sim.DesyncPlant.GetHashCode() -> int
+override Economicon.Sim.FingerprintedModule.GetHashCode() -> int
+override Economicon.Sim.FingerprintedPack.GetHashCode() -> int
 override Economicon.Sim.GridShape.GetHashCode() -> int
 override Economicon.Sim.HashTrailEntry.GetHashCode() -> int
 override Economicon.Sim.ModuleVersion.GetHashCode() -> int
@@ -722,6 +762,7 @@ static Economicon.Sim.CommandLoadOrder.operator !=(Economicon.Sim.CommandLoadOrd
 static Economicon.Sim.CommandLoadOrder.operator ==(Economicon.Sim.CommandLoadOrder left, Economicon.Sim.CommandLoadOrder right) -> bool
 static Economicon.Sim.CommandRejected.operator !=(Economicon.Sim.CommandRejected left, Economicon.Sim.CommandRejected right) -> bool
 static Economicon.Sim.CommandRejected.operator ==(Economicon.Sim.CommandRejected left, Economicon.Sim.CommandRejected right) -> bool
+static Economicon.Sim.ContentFingerprint.Of(Economicon.Content.ContentLoad! content, Economicon.Content.PackSet! packs, Economicon.Content.DefTypeRegistry! defTypes, System.Collections.Generic.IReadOnlyList<Economicon.Sim.FingerprintedModule>! modules) -> Economicon.Sim.ContentFingerprint!
 static Economicon.Sim.CoreLoadModule.ChurnId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.CoreLoadModule.ExtentId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.CoreLoadModule.FieldBoundId(int bound) -> Economicon.Core.NamespacedId
@@ -739,12 +780,20 @@ static Economicon.Sim.DesyncPlant.Read(ref Economicon.Core.ByteReader reader) ->
 static Economicon.Sim.DesyncPlant.Write(Economicon.Core.ByteWriter! writer, in Economicon.Sim.DesyncPlant value) -> void
 static Economicon.Sim.DesyncPlant.operator !=(Economicon.Sim.DesyncPlant left, Economicon.Sim.DesyncPlant right) -> bool
 static Economicon.Sim.DesyncPlant.operator ==(Economicon.Sim.DesyncPlant left, Economicon.Sim.DesyncPlant right) -> bool
+static Economicon.Sim.EngineDefsModule.TunableDefaultFixedType.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.EngineDefsModule.TunableDefaultWholeType.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.EngineDefsModule.WorldSettingsType.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.FingerprintedModule.operator !=(Economicon.Sim.FingerprintedModule left, Economicon.Sim.FingerprintedModule right) -> bool
+static Economicon.Sim.FingerprintedModule.operator ==(Economicon.Sim.FingerprintedModule left, Economicon.Sim.FingerprintedModule right) -> bool
+static Economicon.Sim.FingerprintedPack.operator !=(Economicon.Sim.FingerprintedPack left, Economicon.Sim.FingerprintedPack right) -> bool
+static Economicon.Sim.FingerprintedPack.operator ==(Economicon.Sim.FingerprintedPack left, Economicon.Sim.FingerprintedPack right) -> bool
 static Economicon.Sim.GridShape.operator !=(Economicon.Sim.GridShape left, Economicon.Sim.GridShape right) -> bool
 static Economicon.Sim.GridShape.operator ==(Economicon.Sim.GridShape left, Economicon.Sim.GridShape right) -> bool
 static Economicon.Sim.GridStoreImage.Of(Economicon.Core.FieldRasterizer! rasterizer, Economicon.Sim.World! world, Economicon.Core.NamespacedId store, int column, Economicon.Sim.DecimalFieldDrawing? drawingDecimals = null) -> Economicon.Core.FieldImage
 static Economicon.Sim.HashTrailEntry.operator !=(Economicon.Sim.HashTrailEntry left, Economicon.Sim.HashTrailEntry right) -> bool
 static Economicon.Sim.HashTrailEntry.operator ==(Economicon.Sim.HashTrailEntry left, Economicon.Sim.HashTrailEntry right) -> bool
 static Economicon.Sim.InvariantFailure.Overflow.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.ModuleDefTypes.Of(params System.ReadOnlySpan<Economicon.Sim.IModule!> modules) -> Economicon.Content.DefTypeRegistry!
 static Economicon.Sim.ModuleVersion.TryParse(string? text, out Economicon.Sim.ModuleVersion version) -> bool
 static Economicon.Sim.ModuleVersion.operator !=(Economicon.Sim.ModuleVersion left, Economicon.Sim.ModuleVersion right) -> bool
 static Economicon.Sim.ModuleVersion.operator ==(Economicon.Sim.ModuleVersion left, Economicon.Sim.ModuleVersion right) -> bool
@@ -806,6 +855,10 @@ virtual Economicon.Sim.StoreMigration.Invoke(Economicon.Sim.TableStore! from) ->
 ~override Economicon.Sim.CommandRejected.ToString() -> string
 ~override Economicon.Sim.DesyncPlant.Equals(object obj) -> bool
 ~override Economicon.Sim.DesyncPlant.ToString() -> string
+~override Economicon.Sim.FingerprintedModule.Equals(object obj) -> bool
+~override Economicon.Sim.FingerprintedModule.ToString() -> string
+~override Economicon.Sim.FingerprintedPack.Equals(object obj) -> bool
+~override Economicon.Sim.FingerprintedPack.ToString() -> string
 ~override Economicon.Sim.GridShape.Equals(object obj) -> bool
 ~override Economicon.Sim.GridShape.ToString() -> string
 ~override Economicon.Sim.HashTrailEntry.Equals(object obj) -> bool

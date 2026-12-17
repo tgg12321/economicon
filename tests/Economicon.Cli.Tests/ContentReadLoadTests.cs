@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Content;
+using Economicon.Sim;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -85,7 +86,7 @@ public class ContentReadLoadTests
     {
         using var packs = PackSet.Open(_load.Sources);
 
-        var load = ContentLoad.Of(packs, ContentReadLoad.DefTypeRegistry(), new RuleValueCatalogue([]));
+        var load = ContentLoad.Of(packs, ModuleDefTypes.Of(new ContentReadModule()), new RuleValueCatalogue([]));
 
         Assert.That(load.Errors, Is.Empty);
         Assert.That(load.Defs, Has.Exactly(ContentReadLoad.Defs).Items);
@@ -97,7 +98,7 @@ public class ContentReadLoadTests
     public void Load_TheLoadsPack_BindsAValueOfEverySupportedFieldKind()
     {
         using var packs = PackSet.Open(_load.Sources);
-        var load = ContentLoad.Of(packs, ContentReadLoad.DefTypeRegistry(), new RuleValueCatalogue([]));
+        var load = ContentLoad.Of(packs, ModuleDefTypes.Of(new ContentReadModule()), new RuleValueCatalogue([]));
 
         var thing = (ContentReadThing)load.Defs.First(def => def.Value is ContentReadThing).Value;
         var group = (ContentReadGroup)load.Defs.First(def => def.Value is ContentReadGroup).Value;

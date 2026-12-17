@@ -426,8 +426,10 @@ Economicon.Core.StateQuery.Row.get -> int
 Economicon.Core.StateQuery.Shape.get -> Economicon.Core.StateQueryShape
 Economicon.Core.StateQuery.StateQuery() -> void
 Economicon.Core.StateQueryShape
+Economicon.Core.StateQueryShape.Def = 5 -> Economicon.Core.StateQueryShape
 Economicon.Core.StateQueryShape.Entity = 3 -> Economicon.Core.StateQueryShape
 Economicon.Core.StateQueryShape.Field = 2 -> Economicon.Core.StateQueryShape
+Economicon.Core.StateQueryShape.Ids = 6 -> Economicon.Core.StateQueryShape
 Economicon.Core.StateQueryShape.Row = 1 -> Economicon.Core.StateQueryShape
 Economicon.Core.StateQueryShape.Series = 4 -> Economicon.Core.StateQueryShape
 Economicon.Core.StateQueryShape.Store = 0 -> Economicon.Core.StateQueryShape
@@ -492,8 +494,10 @@ const Economicon.Core.NamespacedId.MaxLength = 128 -> int
 const Economicon.Core.NamespacedId.MaxPackIdLength = 48 -> int
 const Economicon.Core.NumberText.MaxDigits = 256 -> int
 const Economicon.Core.PngEncoder.MaxPixels = 16777216 -> int
+const Economicon.Core.StateQuery.DefForm = "def/pack:name" -> string!
 const Economicon.Core.StateQuery.EntityForm = "pack:name/slot#reuse/field" -> string!
 const Economicon.Core.StateQuery.Form = "pack:name/row/field" -> string!
+const Economicon.Core.StateQuery.IdsForm = "ids" -> string!
 const Economicon.Core.StateQuery.SeriesForm = "metric/pack:name" -> string!
 override Economicon.Core.AddedCostLimit.Equals(object? obj) -> bool
 override Economicon.Core.AddedCostLimit.GetHashCode() -> int

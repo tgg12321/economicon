@@ -1,3 +1,3 @@
-**Now:** Mods that add, change and remove content is finished; spotting when two setups' mods differ is next
-**Health:** slowed
-**Updated:** 2026-12-12T07:05:00Z
+**Now:** Spotting when two setups' mods differ is finished; editor help and mod-mismatch refusals are next
+**Health:** on-track
+**Updated:** 2026-12-17T19:25:00Z

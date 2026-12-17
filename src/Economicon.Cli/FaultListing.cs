@@ -18,4 +18,21 @@ internal sealed record FaultListing(
     int Total,
     int Skipped,
     int Limit,
-    [property: JsonConverter(typeof(ContentFaultsJson))] ImmutableArray<ContentError> Shown);
+    [property: JsonConverter(typeof(ContentFaultsJson))] ImmutableArray<ContentError> Shown)
+{
+    /// <summary>
+    /// The page of <paramref name="faults"/> that begins after <paramref name="skipped"/> of them and holds
+    /// at most <paramref name="limit"/>, which is how every verb bounds what it prints of a fault list
+    /// (.claude/rules/visibility.md).
+    /// </summary>
+    public static FaultListing Of(ImmutableArray<ContentError> faults, int skipped, int limit)
+    {
+        var shown = ImmutableArray.CreateBuilder<ContentError>();
+        for (var at = skipped; at < faults.Length && shown.Count < limit; at++)
+        {
+            shown.Add(faults[at]);
+        }
+
+        return new FaultListing(faults.Length, skipped, limit, shown.DrainToImmutable());
+    }
+}
