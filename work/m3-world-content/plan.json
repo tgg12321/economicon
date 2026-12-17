@@ -230,7 +230,7 @@
         "`src/Economicon.Session` is unchanged unless the decision finds the host genuinely wrong, in which case the change is driven by the new test first; the change is listed in progress.md with its reason, since the gate lists a renamed or changed test under Notes for review."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

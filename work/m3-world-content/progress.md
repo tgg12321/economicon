@@ -1703,3 +1703,75 @@ not fixed in this review session: the workflow doc keeps a review session from a
 lands on a test's expectation and not on engine code, T14 is written so the host's behaviour on a connection
 that carries no bytes is proven by a new test first, and the boundary test's claim is then stated to match it,
 with every other case it draws left exactly as it is.
+
+## T14: the control fuzz test and a message damaged down to no bytes (2026-12-17)
+
+The boundary fuzz test asserted that every case it draws gets a response. One draw in it is not a request at
+all: `MessageDamage.CutShort` cuts at `where % bytes.Length`, so a `where` that is a multiple of the message's
+length leaves zero bytes, and a connection that carries no bytes is nothing for the host to answer. The claim,
+not the host, was wrong.
+
+**What was built.** `ControlConnectionTests.Serve_AConnectionCarryingNoBytes_WritesNothingBack` states what the
+host does with a client that connects and closes without sending: `Serve` returns, throws nothing and writes
+not one byte back. It is the behaviour `ControlRequestReader.HeaderBlockLength` already has (`ControlRequestReader.cs:120`:
+a fill that reads nothing with an empty buffer returns 0 without refusing), and `ControlConnection.Serve`
+(`ControlConnection.cs:53`) then writes nothing because `Refusal` is null. Written first and proved not
+vacuous: making `Serve` write an error when nothing was read turns it red
+(`Expected: <empty> But was: <Content-Length: 69 ... "code":-32600,"message":"probe">`).
+
+The boundary test (`ControlRequestFuzzTests.cs:160`) now draws its bytes once and, when a damage has cut them to
+nothing, asserts `Is.Empty` with "a message cut to no bytes is not a request" instead of `Is.Not.Empty`. Every
+other draw still has to be answered or refused, no limit or expectation moved, and the counts afterwards
+(`answered`, `refused`, and every header-block and content length round both limits) are untouched: they are
+taken before the send, or only on framed draws, which are never empty.
+
+**Evidence.** The seed that found it is green: `CsCheck_Seed=8HKkXFIRDgy3` over
+`Serve_OfManyRequestsAtTheHeaderAndContentLimits_AnswersEachInsideThemAndRefusesEachPast` passes in 633 ms. It
+is that seed's own draw that the new branch catches: with the branch's assertion turned round to
+`Is.Not.Empty`, the same seed fails on exactly the case the gate reported, "header block 257, content 65537,
+length error -2, as framed False, damaged at 1425887568 with C0". The fast gate is GREEN in 61.1s and the full
+gate `pwsh -NoProfile -File scripts/check.ps1 -Full` is **GREEN in 917.8s** (build 24.7s, tests (all) 887.0s,
+guard scan 6.2s).
+
+**Looked at, not only tested.** `econ serve scenarios/core-load.json` in its own run folder, then a named-pipe
+client that connected and closed having sent nothing, then `econ call world:tick` → `{"result":{"tick":0}}`,
+`econ call world:step` → `{"result":{"tick":1}}`, `econ call host:stop` → exit 0 and "Served
+'engine:core-load' to tick 1. Pass." The real host takes an empty connection and goes on serving.
+
+`src/Economicon.Session` is unchanged: the decision below found the host right as it stands. No test was
+removed, renamed or skipped, so the change adds no line to Notes for review.
+
+### Decision: should a damage never empty a message, or should the test name the empty draw? (T14, 2026-12-17)
+
+**Options:**
+- *Make `MessageDamage.CutShort` never empty a message* (e.g. cut at `1 + (where % (bytes.Length - 1))`). Its
+  remarks say "a damage divides by the length it is given, so the bytes handed to one are never empty", which
+  is about its input, not its output; nothing in the helper promises a non-empty result. The cost is that it
+  is shared by six fuzz tests (`tests/Economicon.Core.Tests/MessageDamage.cs`, used by
+  `ControlRequestFuzzTests`, `PeerMessageFuzzTests`, `SessionStartClaimFuzzTests`, `CommandLogFuzzTests`,
+  `FailureBundleFuzzTests`, `ReplayFuzzTests`), and for all of them zero bytes is a real input worth drawing:
+  a file of no bytes is a file a replay or a bundle can be handed. `FailureBundleFuzzTests.cs:102` and
+  `ReplayFuzzTests.cs:110` assert `read + refused == cases`, which holds over an empty draw because an empty
+  file is refused — `FailureBundleRefusalTests.cs:151` says so directly (`IsABundle` of no bytes is false). It
+  would also leave a one-byte message with no cut to make.
+- *Name the empty draw in the one test whose claim it breaks.* Only the boundary test asserts a response per
+  case, and only a stream has a zero-byte input that means "the client said nothing" rather than "the file is
+  empty". Every other fuzz test keeps the draw, and this one keeps it too, with the expectation that is true
+  of it.
+
+**Sources:** the code read in this session: `MessageDamage.cs`, `ControlRequestReader.cs:93-130`,
+`ControlConnection.cs:53-65`, the five sibling fuzz tests' assertions, `FailureBundleRefusalTests.cs:149-157`;
+the gate's own failure above and the seed run that reproduces it in 177 ms.
+
+**Chosen:** name the empty draw. The host is right — a connection carrying no bytes is not a request, and
+answering one would mean writing an error to a client that asked nothing — so the test's claim is what had to
+be stated correctly. Weakening the damage would quietly take the zero-byte input away from five other fuzz
+tests that do want it, which is a bigger change to what the suite covers than the one wrong expectation it
+would paper over.
+
+**Follow-up noticed (not this goal's).** The first full-gate run of this session came back red on
+`Economicon.Render.Tests.FrameReportTests.EndFrame_OfAFrameWhoseGpuWorkIsHeavy_ReportsAFrameTimeFarAboveItsCpuTime`
+(frame 4.333 ms against 8 × 0.614 ms of CPU to submit). It passes three times out of three on its own and the
+second full gate is green: the ratio it asserts falls when the whole suite runs beside it and the CPU's part
+of the frame inflates, where the number recorded with the test was 0.14 ms on an idle PC. Nothing on this
+branch touches the renderer. Left for the owner: the threshold is a performance budget, so only he moves it.
