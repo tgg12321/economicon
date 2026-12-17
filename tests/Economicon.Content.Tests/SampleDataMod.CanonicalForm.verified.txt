@@ -7,6 +7,12 @@
 --- sample/defs/defs.json ---
 [
   {
+    "type": "engine:tunable-default-whole",
+    "id": "sample:autosave-fill-step-default",
+    "tunable": "engine:autosave-fill-step",
+    "value": 23
+  },
+  {
     "type": "sample:group",
     "id": "sample:group-001",
     "members": [
@@ -126,6 +132,16 @@
       "limit": 6
     },
     "note": "a def that is built on is a def like any other"
+  },
+  {
+    "type": "engine:world-settings",
+    "id": "sample:world",
+    "chunkSize": 128,
+    "storeHashInterval": 3,
+    "commandCapacity": 32,
+    "commandPayloadByteCapacity": 512,
+    "commandPayloadByteLimit": 48,
+    "eventCapacity": 24
   }
 ]
 --- sample.mod/pack.json ---

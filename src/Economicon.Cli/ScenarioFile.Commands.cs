@@ -159,6 +159,13 @@ internal sealed partial record ScenarioFile
                 AtLeast(
                     path, "settings.checkpointInterval", read.CheckpointInterval, 1,
                     ScenarioSettings.DefaultCheckpointInterval),
+
+                // 0 is a world that never checks its rules, so the least an interval may be is 0 and not 1.
+                // A file silent about it leaves the engine's own switch to decide.
+                read.CheckInterval is null
+                    ? ScenarioSettings.DefaultCheckInterval
+                    : AtLeast(path, "settings.checkInterval", read.CheckInterval, least: 0),
+                BundleLogLinesOf(path, read.BundleLogLines),
                 AtLeast(
                     path, "settings.hitchBudgetMicroseconds", read.HitchBudgetMicroseconds, 1,
                     ScenarioSettings.DefaultHitchBudgetMicroseconds),
@@ -170,6 +177,17 @@ internal sealed partial record ScenarioFile
                 read.WorkerThreads is null
                     ? ScenarioSettings.DefaultWorkerThreads
                     : AtLeast(path, "settings.workerThreads", read.WorkerThreads, least: 1));
+
+    private static int BundleLogLinesOf(string path, int? value)
+    {
+        var lines = AtLeast(path, "settings.bundleLogLines", value, 0, ScenarioSettings.DefaultBundleLogLines);
+        return lines <= ScenarioSettings.MaximumBundleLogLines
+            ? lines
+            : throw CannotRead(
+                path,
+                FormattableString.Invariant(
+                    $"'settings.bundleLogLines' is {lines}, and the most it may be is {ScenarioSettings.MaximumBundleLogLines}."));
+    }
 
     // How many orders one tick has so far and what their payloads come to: counted in a long, because what
     // a file lists is bounded by nothing this engine chose.

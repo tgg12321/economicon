@@ -3,5 +3,18 @@
   2 sample.mod 1.0.0 follows-dependency sample code:no needs:sample
 game versions: not checked, no game version was given
 defs: read and checked against the def types this run knows
-fingerprint: 0xAA82A24F82893B50
+fingerprint: 0x4CB026265CD0AB51
+2 engine defs
+sample:world engine:world-settings slot 7 at sample defs/world.json:6
+6 fields
+  chunkSize whole 128 at sample.mod defs/changes.json:60
+  storeHashInterval whole 3 at sample defs/world.json:10
+  commandCapacity whole 32 at sample defs/world.json:11
+  commandPayloadByteCapacity whole 512 at sample defs/world.json:12
+  commandPayloadByteLimit whole 48 at sample defs/world.json:13
+  eventCapacity whole 24 at sample defs/world.json:14
+sample:autosave-fill-step-default engine:tunable-default-whole slot 0 at sample defs/world.json:16
+2 fields
+  tunable text engine:autosave-fill-step at sample defs/world.json:23
+  value whole 23 at sample.mod defs/changes.json:68
 no faults

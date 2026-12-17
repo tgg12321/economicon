@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Reflection;
+using System.Xml.Linq;
 using Economicon.Core;
 using Economicon.Platform;
 using Economicon.Session;
@@ -9,22 +10,40 @@ using NUnit.Framework;
 namespace Economicon.Quality.Tests;
 
 /// <summary>
-/// The rules that keep presentation apart (design section 3): nothing headless reaches it, it is never a
-/// simulation assembly, the library it adopts stays behind engine types, and it keeps no statics. They hold
-/// for the stand-in mod's two halves as they do for the engine's: a later child adds its presentation
-/// project to <see cref="PresentationProjects"/> and is held to the same rules.
+/// The rules that keep presentation apart (design section 3): nothing headless and no simulation assembly
+/// reaches it, it is never a simulation assembly itself, the library it adopts stays behind engine types, and
+/// it keeps no statics. They hold for the stand-in mod's two halves as they do for the engine's: a later
+/// presentation project is added to <see cref="PresentationProjects"/> and is held to the same rules.
 /// </summary>
+/// <remarks>
+/// <c>Economicon.Cli</c> is not one of the headless projects below: <c>econ bench</c> runs the presentation
+/// suite, whose scenarios open a window and pump input, and the engine suite's sprites-load scene, so econ
+/// holds the renderer (work/m4-render-core/questions.md, A1), and the benchmark program links econ's scenario
+/// code, so it reaches whatever econ reaches. What replaces the reference ban for both is stronger, since it
+/// checks what a run really loads rather than what a project file says: <c>Economicon.Cli.WithoutSdl.Tests</c>
+/// runs their work with SDL made unloadable.
+/// </remarks>
 public class PresentationArchitectureTests
 {
-    // Each presentation project by its folder from the repo root, which is also the name of the assembly it
-    // builds. testmods/TestMod.Presentation is the stand-in mod's own presentation side
-    // (work/m4-publication/progress.md, T6).
+    // Each presentation project by its folder from the repo's root, which is where its declared public API
+    // files sit and also the name of the assembly it builds. testmods/TestMod.Presentation is the stand-in
+    // mod's own presentation side (work/m4-publication/progress.md, T6), held to the engine's own rules: a mod
+    // ships the same way.
     private static readonly string[] PresentationProjects =
     [
         "src/Economicon.Platform",
         "src/Economicon.Render",
         "testmods/TestMod.Presentation",
+        "src/Economicon.UI",
     ];
+
+    // The headless projects, which carry no tier stamp and must still stay free of presentation.
+    private static readonly string[] HeadlessProjects =
+        ["Economicon.Core", "Economicon.Sim", "Economicon.Testing"];
+
+    // The folders the repo's layout keeps projects in (CLAUDE.md, *Layout*).
+    private static readonly string[] ProjectFolders =
+        ["src", "tests", "benchmarks", "samples", "testmods"];
 
     private static readonly string[] PresentationAssemblies =
         [.. PresentationProjects.Select(project => project.Split('/')[^1])];
@@ -42,15 +61,39 @@ public class PresentationArchitectureTests
     private static readonly string[] AssembliesThatWriteOrOrderSimState =
         ["Economicon.Sim", "Economicon.Session", "Economicon.Net", "Economicon.Persistence"];
 
-    [TestCase("src/Economicon.Core/Economicon.Core.csproj")]
-    [TestCase("src/Economicon.Sim/Economicon.Sim.csproj")]
-    [TestCase("src/Economicon.Testing/Economicon.Testing.csproj")]
-    [TestCase("testmods/TestMod/TestMod.csproj")]
-    public void HeadlessProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother(string project)
+    [TestCaseSource(nameof(ProjectsHeldApartFromPresentation))]
+    public void HeadlessOrSimulationProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother(string project)
     {
         var reached = ProjectReferences.ReachedFrom(Path.Combine(Worktree.Root, project));
 
         Assert.That(reached.Intersect(PresentationAssemblies, StringComparer.Ordinal), Is.Empty);
+    }
+
+    // Without this, the test above would pass on a search of the repo that found no project at all, and a
+    // simulation assembly added later would quietly go unchecked.
+    [Test]
+    public void ProjectsHeldApartFromPresentation_AreEveryHeadlessProjectAndEverySimulationAssembly()
+    {
+        Assert.That(
+            ProjectsHeldApartFromPresentation().Select(project => Path.GetFileNameWithoutExtension(project)),
+            Is.EquivalentTo(
+            [
+                "Economicon.Authority", "Economicon.Content", "Economicon.Core",
+                "Economicon.FloatMath", "Economicon.Persistence",
+                "Economicon.Session", "Economicon.Sim", "Economicon.Testing", "SampleBasePack", "TestMod",
+                "TestMod.Authority",
+            ]));
+    }
+
+    // Without this, a project in a folder the search does not reach would be held to no rule at all.
+    [Test]
+    public void ProjectFoldersSearched_HoldEveryProjectOfTheSolution()
+    {
+        var solution = XDocument.Load(Path.Combine(Worktree.Root, "Economicon.slnx"))
+            .Descendants("Project")
+            .Select(project => project.Attribute("Path")!.Value.Split('/')[0]);
+
+        Assert.That(solution.Distinct(StringComparer.Ordinal), Is.SubsetOf(ProjectFolders));
     }
 
     /// <summary>
@@ -82,34 +125,16 @@ public class PresentationArchitectureTests
             Is.Empty);
     }
 
-    /// <summary>
-    /// Every project in the repo that stamps a determinism tier, found by reading the project files: a tier L
-    /// or A assembly is simulation code, which never reaches presentation (design section 5). A project a
-    /// later goal stamps is held to the rule without being listed here.
-    /// </summary>
-    [TestCaseSource(nameof(SimTierProjects))]
-    public void SimTierProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother(string project)
-    {
-        var reached = ProjectReferences.ReachedFrom(project);
-
-        Assert.That(reached.Intersect(PresentationAssemblies, StringComparer.Ordinal), Is.Empty);
-    }
-
-    // Every project of the repo that stamps a tier, so the rule above needs no list of its own.
-    private static IEnumerable<string> SimTierProjects() =>
-        Directory.EnumerateFiles(Worktree.Root, "*.csproj", SearchOption.AllDirectories)
-            .Where(project => File.ReadAllText(project).Contains("<EconomiconSimTier>", StringComparison.Ordinal))
-            .Order(StringComparer.Ordinal);
-
     [Test]
     public void ProjectReferences_ReachedFromATestProject_IncludeWhatItsProjectReferencesInTurn()
     {
         var reached = ProjectReferences.ReachedFrom(
             Path.Combine(Worktree.Root, "tests/Economicon.Render.Tests/Economicon.Render.Tests.csproj"));
 
-        // Economicon.Platform is reached only through Economicon.Render, and Economicon.Core and
-        // Economicon.Content only through Economicon.Platform, which logs through the one and loads its
-        // input bindings through the other; the allocation helper directly.
+        // Economicon.Platform is reached only through Economicon.Render, which draws on its GPU device, and
+        // Economicon.Content only through Economicon.Platform, which loads its input bindings through it;
+        // Economicon.Core, whose structured log both write to, through either; the allocation helper
+        // directly. The stand-in presentation mod is reached from its own test project and from nothing else.
         Assert.That(reached, Is.EquivalentTo(
         [
             "Economicon.Render",
@@ -159,16 +184,36 @@ public class PresentationArchitectureTests
     }
 
     [TestCaseSource(nameof(PresentationProjects))]
-    public void PresentationAssembly_NamesNoSdlTypeInItsDeclaredPublicApi(string project)
+    public void PresentationAssembly_NamesNoAdoptedLibraryTypeInItsDeclaredPublicApi(string project)
     {
         var declared = PresentationAssembly.DeclaredPublicApi(project);
 
-        Assert.That(declared, Has.None.Match(PresentationAssembly.SdlTypeName));
+        Assert.That(declared, Has.None.Match(PresentationAssembly.AdoptedLibraryTypeName));
     }
 
     [TestCaseSource(nameof(PresentationAssemblies))]
     public void PresentationAssembly_HasNoStaticFieldOfItsOwn(string assembly)
     {
         Assert.That(PresentationAssembly.StaticFields(assembly), Is.Empty);
+    }
+
+    // Every project file the repo keeps whose tier stamp makes it a simulation assembly, and the headless
+    // projects beside them, each by its path from the repo's root. Only the folders the layout puts projects
+    // in are searched: build output is not source, and the slow tests write scratch projects of their own
+    // under the git-ignored tmp/ while this runs.
+    private static IEnumerable<string> ProjectsHeldApartFromPresentation()
+    {
+        var simulation = ProjectFolders
+            .SelectMany(folder => Directory.EnumerateFiles(
+                Path.Combine(Worktree.Root, folder), "*.csproj", SearchOption.AllDirectories))
+            .Select(project => Path.GetRelativePath(Worktree.Root, project).Replace('\\', '/'))
+            .Where(project => !project.Split('/').Any(folder => folder is "bin" or "obj"))
+            .Where(project => XDocument.Load(Path.Combine(Worktree.Root, project))
+                .Descendants("EconomiconSimTier").Any());
+
+        return simulation
+            .Concat(HeadlessProjects.Select(project => $"src/{project}/{project}.csproj"))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal);
     }
 }

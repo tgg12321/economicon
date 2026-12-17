@@ -103,7 +103,7 @@ public class CanonicalRoundTripTests
     public void WriteTo_TheSampleBasePackLoadedAgain_HoldsEveryFieldValueItHeldBefore()
     {
         var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
+        SamplePackTypes.Register(registry);
         using var folder = TestFolder.Create();
         using var packs = PackSet.Open([BasePack.Folder]);
         var load = Loaded(packs, registry);
@@ -122,7 +122,7 @@ public class CanonicalRoundTripTests
     public void Of_TheSampleBasePackLoadedAgain_IsTheSameCanonicalForm()
     {
         var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
+        SamplePackTypes.Register(registry);
         using var folder = TestFolder.Create();
         using var packs = PackSet.Open([BasePack.Folder]);
         var first = CanonicalContent.Of(Loaded(packs, registry), packs, registry);
@@ -254,7 +254,7 @@ public class CanonicalRoundTripTests
     private static string? ReasonTheWrittenPackDiffers(Func<string, string> alter)
     {
         var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
+        SamplePackTypes.Register(registry);
         using var folder = TestFolder.Create();
         using var packs = PackSet.Open([BasePack.Folder]);
         var content = Loaded(packs, registry);

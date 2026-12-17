@@ -8,8 +8,9 @@ namespace Economicon.Sim.Tests;
 /// <summary>
 /// A tick that threw leaves nothing of itself behind the tick boundary: the events it published are dropped
 /// rather than carried into the next tick or handed to the host, the commands it already applied leave the
-/// queue, and what its systems only recorded is dropped. So the next <see cref="World.Advance"/> runs the
-/// failed tick over from a world whose per-tick state is empty, and a tick that stays inside its world's
+/// queue, and what its systems only recorded is dropped. A failed tick also faults the world
+/// (<see cref="World.Fault"/>), so the way on is a restore: a world put back where the failed tick began runs
+/// that tick again from a world whose per-tick state is empty, and a tick that stays inside its world's
 /// capacities passes however the tick before it failed (design section 4.7).
 /// </summary>
 public class WorldFailedTickTests
@@ -46,7 +47,7 @@ public class WorldFailedTickTests
     /// capacity, naming a limit the tick it blames stayed well inside.
     /// </summary>
     [Test]
-    public void Advance_AfterATickThatFailedOnTheEventCapacity_RunsTheTickAgainAndReadsItsEvents()
+    public void Advance_AfterARestoreFollowingATickThatFailedOnTheEventCapacity_RunsTheTickAndReadsItsEvents()
     {
         const int Capacity = 4;
         const int Inside = 3;
@@ -54,8 +55,10 @@ public class WorldFailedTickTests
         using var host = new WorldHost(eventCapacity: Capacity);
         var world = host.Build([PublishingThenReading([Inside, Capacity + 1, Inside], read)]);
         world.Advance();
+        var beforeTheFailure = SavedWorldState.SnapshotOf(world);
 
         Assert.Throws<InvalidOperationException>(world.Advance);
+        world.Restore(beforeTheFailure);
         world.Advance();
 
         Assert.Multiple(() =>
@@ -97,8 +100,10 @@ public class WorldFailedTickTests
         var world = PostingThreeCommands(host, failsOnApply: 2);
         var reference = PostingThreeCommands(referenceHost, NoApplyFails);
         reference.Advance();
+        var beforeTheFailure = SavedWorldState.SnapshotOf(world);
 
         Assert.Throws<InvalidOperationException>(world.Advance);
+        world.Restore(beforeTheFailure);
         world.Advance();
 
         Assert.Multiple(() =>
@@ -119,9 +124,13 @@ public class WorldFailedTickTests
         using var twinHost = new WorldHost();
         var world = PostingThreeCommands(host, failsOnApply: 2);
         var twin = PostingThreeCommands(twinHost, failsOnApply: 2);
+        var beforeTheFailure = SavedWorldState.SnapshotOf(world);
+        var twinsBeforeTheFailure = SavedWorldState.SnapshotOf(twin);
 
         Assert.Throws<InvalidOperationException>(world.Advance);
         Assert.Throws<InvalidOperationException>(twin.Advance);
+        world.Restore(beforeTheFailure);
+        twin.Restore(twinsBeforeTheFailure);
         world.Advance();
         twin.Advance();
 
@@ -162,8 +171,11 @@ public class WorldFailedTickTests
             },
         ])]);
 
+        var beforeTheFailure = SavedWorldState.SnapshotOf(world);
+
         Assert.Throws<InvalidOperationException>(world.Advance);
         var liveAfterTheFailedTick = world.Entities.LiveCount;
+        world.Restore(beforeTheFailure);
         world.Advance();
 
         Assert.Multiple(() =>

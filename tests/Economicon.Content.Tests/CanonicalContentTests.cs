@@ -2,7 +2,6 @@
 
 using System.Text.Json;
 using Economicon.Core;
-using Economicon.Core.Tests;
 using Economicon.Testing;
 using NUnit.Framework;
 using SampleBasePack;
@@ -226,7 +225,7 @@ public class CanonicalContentTests
     public void ReasonItCannotBeWritten_ADefTypeTheSamplePacksUse_IsNothing()
     {
         var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
+        SamplePackTypes.Register(registry);
         var options = registry.Reading();
 
         Assert.That(
@@ -242,7 +241,7 @@ public class CanonicalContentTests
     private static CanonicalContent CanonicalOfTheSampleBasePack()
     {
         var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
+        SamplePackTypes.Register(registry);
         using var packs = PackSet.Open([BasePack.Folder]);
         Assert.That(packs.Errors, Is.Empty, string.Join("; ", packs.Errors.Select(fault => fault.ToString())));
         var load = ContentLoad.Of(packs, registry, new RuleValueCatalogue([]));

@@ -15,6 +15,12 @@ public static class WidgetPack
     /// <summary>The def type of <see cref="WidgetDef"/>, as a def file names it.</summary>
     public static readonly NamespacedId WidgetType = new("testmod:widget");
 
+    /// <summary>The first widget the mod's own pack declares, which its code knows by ID.</summary>
+    public static readonly NamespacedId FirstWidget = new("testmod:widget-001");
+
+    /// <summary>The second widget the mod's own pack declares.</summary>
+    public static readonly NamespacedId SecondWidget = new("testmod:widget-002");
+
     /// <summary>
     /// Registers this mod's def types, through the one public call the engine's own def types go through.
     /// </summary>

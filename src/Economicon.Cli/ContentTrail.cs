@@ -46,7 +46,7 @@ internal static class ContentTrail
 
     private static void WriteFingerprint(HashTrail trail, ImmutableArray<string> sources)
     {
-        var defTypes = ContentReadLoad.DefTypeRegistry();
+        var defTypes = ModuleDefTypes.Of(new ContentReadModule());
         using var packs = PackSet.Open(sources);
         var load = ContentLoad.Of(packs, defTypes, NoRuleValues);
         if (!load.Ok)

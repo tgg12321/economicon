@@ -21,6 +21,7 @@
 - `m4-meshes-materials`: Shapes drawn in bulk, and their colours
 - `m4-text`: Text on screen
 - `m4-publication`: The game hands the picture its data
+- `m4-frame-pacing`: The next picture is prepared while the last one draws
 - `m4-game-host`: The picture never waits for the game
 - `m4-sample`: A sample scene to look at
 - `m4-sample-ci`: The sample checked on every system
@@ -462,6 +463,10 @@ project adds its declared public API files.
     screenshot of a view `TestMod.Presentation` registers. Proves "Claude can step a running instance and
     take screenshots". On main: all M1 children. Waits on M2's `econ serve` and control API. Depends on
     `m4-sample`, `m4-game-host`, `m4-pack-art` (PNG writer).
+13. `m4-frame-pacing` (feature, added by the owner 2026-12-14; numbered last so earlier numbers stay): frames
+    really stay in flight (a fence per frame slot, staging per frame, frame time read off the frame thread);
+    scope and acceptance in its own goal.md. Depends on `m4-render-core`; starts after `m4-pack-art` and
+    `m4-text` merge. `m4-game-host` and `m4-frame-bench` wait on it.
 
 ### Parallel lanes (delegated, 2026-12-09)
 Up to five autopilots run at once across all epics, each in its own worktree. Starting M4 children before

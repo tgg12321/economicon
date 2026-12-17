@@ -1,3 +1,3 @@
-**Now:** Mods that add, change and remove content is finished; spotting when two setups' mods differ is next
-**Health:** slowed
-**Updated:** 2026-12-12T07:05:00Z
+**Now:** Game worlds built from content is finished; spotting when two setups' mods differ is next
+**Health:** on-track
+**Updated:** 2026-12-17T14:58:00Z

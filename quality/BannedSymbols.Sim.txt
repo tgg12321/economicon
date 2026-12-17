@@ -11,10 +11,641 @@ P:System.Environment.ProcessorCount;Results must not depend on core count
 T:System.Diagnostics.Stopwatch;Wall-clock time is not allowed in the sim
 T:System.Random;Use the engine's seeded RNG
 M:System.Guid.NewGuid;Use the engine's ID allocator
-T:System.Math;Use DMath (deterministic math)
-T:System.MathF;Use DMath (deterministic math)
+T:System.Math;Use DMath in tier L, or FMath from Economicon.FloatMath in tier A
+T:System.MathF;Use DMath in tier L, or FMath from Economicon.FloatMath in tier A
 T:System.Numerics.Vector`1;Width varies by CPU; use fixed-width Vector128/256 with a tested fallback
 T:System.Threading.Tasks.Parallel;Use the engine job scheduler (fixed partitioning, ordered reduction)
 M:System.Threading.Tasks.Task.Run(System.Action);Use the engine job scheduler
 T:System.Threading.ThreadLocal`1;Per-thread state breaks determinism; keep state in the world
 T:System.Console;No console output from the sim; use the world logger
+
+// Every route around the System.Math ban that the .NET 10 reference assemblies hold (progress.md, T1): the
+// transcendental members, the ones that may fuse or estimate, and the Native spellings, which take the
+// platform's own answer by design. Every overload is written out with its parameters: the banned-API
+// rule resolves a method from its exact signature, so a member name on its own stops nothing (T8).
+
+// System.Double
+M:System.Double.Acos(System.Double);Use FMath.Acos from Economicon.FloatMath
+M:System.Double.AcosPi(System.Double);FMath (Economicon.FloatMath) has no AcosPi; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.Acosh(System.Double);FMath (Economicon.FloatMath) has no Acosh; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.Asin(System.Double);Use FMath.Asin from Economicon.FloatMath
+M:System.Double.AsinPi(System.Double);FMath (Economicon.FloatMath) has no AsinPi; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.Asinh(System.Double);FMath (Economicon.FloatMath) has no Asinh; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.Atan(System.Double);FMath (Economicon.FloatMath) has no Atan; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.Atan2(System.Double,System.Double);Use FMath.Atan2 from Economicon.FloatMath
+M:System.Double.Atan2Pi(System.Double,System.Double);FMath (Economicon.FloatMath) has no Atan2Pi; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.AtanPi(System.Double);FMath (Economicon.FloatMath) has no AtanPi; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.Atanh(System.Double);FMath (Economicon.FloatMath) has no Atanh; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.Cbrt(System.Double);FMath (Economicon.FloatMath) has no Cbrt; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.Cos(System.Double);Use FMath.Cos from Economicon.FloatMath
+M:System.Double.CosPi(System.Double);FMath (Economicon.FloatMath) has no CosPi; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.Cosh(System.Double);FMath (Economicon.FloatMath) has no Cosh; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.Exp(System.Double);Use FMath.Exp from Economicon.FloatMath
+M:System.Double.Exp10(System.Double);FMath (Economicon.FloatMath) has no Exp10; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.Exp10M1(System.Double);FMath (Economicon.FloatMath) has no Exp10M1; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.Exp2(System.Double);FMath (Economicon.FloatMath) has no Exp2; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.Exp2M1(System.Double);FMath (Economicon.FloatMath) has no Exp2M1; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.ExpM1(System.Double);FMath (Economicon.FloatMath) has no ExpM1; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.Hypot(System.Double,System.Double);FMath (Economicon.FloatMath) has no Hypot; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.Log(System.Double);Use FMath.Log from Economicon.FloatMath
+M:System.Double.Log(System.Double,System.Double);Use FMath.Log from Economicon.FloatMath
+M:System.Double.Log10(System.Double);Use FMath.Log10 from Economicon.FloatMath
+M:System.Double.Log10P1(System.Double);FMath (Economicon.FloatMath) has no Log10P1; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.Log2(System.Double);FMath (Economicon.FloatMath) has no Log2; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.Log2P1(System.Double);FMath (Economicon.FloatMath) has no Log2P1; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.LogP1(System.Double);FMath (Economicon.FloatMath) has no LogP1; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.Pow(System.Double,System.Double);Use FMath.Pow from Economicon.FloatMath
+M:System.Double.RootN(System.Double,System.Int32);FMath (Economicon.FloatMath) has no RootN; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.Sin(System.Double);Use FMath.Sin from Economicon.FloatMath
+M:System.Double.SinCos(System.Double);Use FMath.SinCos from Economicon.FloatMath
+M:System.Double.SinCosPi(System.Double);FMath (Economicon.FloatMath) has no SinCosPi; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.SinPi(System.Double);FMath (Economicon.FloatMath) has no SinPi; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.Sinh(System.Double);FMath (Economicon.FloatMath) has no Sinh; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.Tan(System.Double);Use FMath.Tan from Economicon.FloatMath
+M:System.Double.TanPi(System.Double);FMath (Economicon.FloatMath) has no TanPi; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.Tanh(System.Double);FMath (Economicon.FloatMath) has no Tanh; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Double.DegreesToRadians(System.Double);Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Double.RadiansToDegrees(System.Double);Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Double.FusedMultiplyAdd(System.Double,System.Double,System.Double);Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Double.MultiplyAddEstimate(System.Double,System.Double,System.Double);Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Double.ClampNative(System.Double,System.Double,System.Double);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Double.MaxNative(System.Double,System.Double);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Double.MinNative(System.Double,System.Double);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Double.Lerp(System.Double,System.Double,System.Double);Write a + ((b - a) * t) yourself; Lerp is free to use a fused multiply-add
+M:System.Double.ReciprocalEstimate(System.Double);An estimate may differ per platform; write the division or the square root yourself
+M:System.Double.ReciprocalSqrtEstimate(System.Double);An estimate may differ per platform; write the division or the square root yourself
+M:System.Double.ConvertToIntegerNative``1(System.Double);Use the plain ConvertTo..., whose answer out of range is the same everywhere
+
+// System.Single
+M:System.Single.Acos(System.Single);Use FMath.Acos from Economicon.FloatMath
+M:System.Single.AcosPi(System.Single);FMath (Economicon.FloatMath) has no AcosPi; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.Acosh(System.Single);FMath (Economicon.FloatMath) has no Acosh; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.Asin(System.Single);FMath has no float Asin; widen to double and use FMath.Asin
+M:System.Single.AsinPi(System.Single);FMath (Economicon.FloatMath) has no AsinPi; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.Asinh(System.Single);FMath (Economicon.FloatMath) has no Asinh; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.Atan(System.Single);FMath (Economicon.FloatMath) has no Atan; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.Atan2(System.Single,System.Single);FMath has no float Atan2; widen to double and use FMath.Atan2
+M:System.Single.Atan2Pi(System.Single,System.Single);FMath (Economicon.FloatMath) has no Atan2Pi; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.AtanPi(System.Single);FMath (Economicon.FloatMath) has no AtanPi; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.Atanh(System.Single);FMath (Economicon.FloatMath) has no Atanh; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.Cbrt(System.Single);FMath (Economicon.FloatMath) has no Cbrt; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.Cos(System.Single);Use FMath.Cos from Economicon.FloatMath
+M:System.Single.CosPi(System.Single);FMath (Economicon.FloatMath) has no CosPi; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.Cosh(System.Single);FMath (Economicon.FloatMath) has no Cosh; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.Exp(System.Single);Use FMath.Exp from Economicon.FloatMath
+M:System.Single.Exp10(System.Single);FMath (Economicon.FloatMath) has no Exp10; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.Exp10M1(System.Single);FMath (Economicon.FloatMath) has no Exp10M1; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.Exp2(System.Single);FMath (Economicon.FloatMath) has no Exp2; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.Exp2M1(System.Single);FMath (Economicon.FloatMath) has no Exp2M1; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.ExpM1(System.Single);FMath (Economicon.FloatMath) has no ExpM1; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.Hypot(System.Single,System.Single);FMath (Economicon.FloatMath) has no Hypot; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.Log(System.Single);Use FMath.Log from Economicon.FloatMath
+M:System.Single.Log(System.Single,System.Single);Use FMath.Log from Economicon.FloatMath
+M:System.Single.Log10(System.Single);Use FMath.Log10 from Economicon.FloatMath
+M:System.Single.Log10P1(System.Single);FMath (Economicon.FloatMath) has no Log10P1; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.Log2(System.Single);FMath (Economicon.FloatMath) has no Log2; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.Log2P1(System.Single);FMath (Economicon.FloatMath) has no Log2P1; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.LogP1(System.Single);FMath (Economicon.FloatMath) has no LogP1; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.Pow(System.Single,System.Single);Use FMath.Pow from Economicon.FloatMath
+M:System.Single.RootN(System.Single,System.Int32);FMath (Economicon.FloatMath) has no RootN; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.Sin(System.Single);Use FMath.Sin from Economicon.FloatMath
+M:System.Single.SinCos(System.Single);FMath has no float SinCos; widen to double and use FMath.SinCos
+M:System.Single.SinCosPi(System.Single);FMath (Economicon.FloatMath) has no SinCosPi; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.SinPi(System.Single);FMath (Economicon.FloatMath) has no SinPi; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.Sinh(System.Single);FMath (Economicon.FloatMath) has no Sinh; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.Tan(System.Single);FMath has no float Tan; widen to double and use FMath.Tan
+M:System.Single.TanPi(System.Single);FMath (Economicon.FloatMath) has no TanPi; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.Tanh(System.Single);FMath (Economicon.FloatMath) has no Tanh; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Single.DegreesToRadians(System.Single);Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Single.RadiansToDegrees(System.Single);Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Single.FusedMultiplyAdd(System.Single,System.Single,System.Single);Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Single.MultiplyAddEstimate(System.Single,System.Single,System.Single);Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Single.ClampNative(System.Single,System.Single,System.Single);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Single.MaxNative(System.Single,System.Single);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Single.MinNative(System.Single,System.Single);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Single.Lerp(System.Single,System.Single,System.Single);Write a + ((b - a) * t) yourself; Lerp is free to use a fused multiply-add
+M:System.Single.ReciprocalEstimate(System.Single);An estimate may differ per platform; write the division or the square root yourself
+M:System.Single.ReciprocalSqrtEstimate(System.Single);An estimate may differ per platform; write the division or the square root yourself
+M:System.Single.ConvertToIntegerNative``1(System.Single);Use the plain ConvertTo..., whose answer out of range is the same everywhere
+
+// System.Half
+M:System.Half.Acos(System.Half);FMath has no Half functions; widen to double and use FMath.Acos
+M:System.Half.AcosPi(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.Acosh(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.Asin(System.Half);FMath has no Half functions; widen to double and use FMath.Asin
+M:System.Half.AsinPi(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.Asinh(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.Atan(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.Atan2(System.Half,System.Half);FMath has no Half functions; widen to double and use FMath.Atan2
+M:System.Half.Atan2Pi(System.Half,System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.AtanPi(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.Atanh(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.Cbrt(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.Cos(System.Half);FMath has no Half functions; widen to double and use FMath.Cos
+M:System.Half.CosPi(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.Cosh(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.Exp(System.Half);FMath has no Half functions; widen to double and use FMath.Exp
+M:System.Half.Exp10(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.Exp10M1(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.Exp2(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.Exp2M1(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.ExpM1(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.Hypot(System.Half,System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.Log(System.Half);FMath has no Half functions; widen to double and use FMath.Log
+M:System.Half.Log(System.Half,System.Half);FMath has no Half functions; widen to double and use FMath.Log
+M:System.Half.Log10(System.Half);FMath has no Half functions; widen to double and use FMath.Log10
+M:System.Half.Log10P1(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.Log2(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.Log2P1(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.LogP1(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.Pow(System.Half,System.Half);FMath has no Half functions; widen to double and use FMath.Pow
+M:System.Half.RootN(System.Half,System.Int32);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.Sin(System.Half);FMath has no Half functions; widen to double and use FMath.Sin
+M:System.Half.SinCos(System.Half);FMath has no Half functions; widen to double and use FMath.SinCos
+M:System.Half.SinCosPi(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.SinPi(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.Sinh(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.Tan(System.Half);FMath has no Half functions; widen to double and use FMath.Tan
+M:System.Half.TanPi(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.Tanh(System.Half);FMath has no Half functions; widen to double and build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Half.DegreesToRadians(System.Half);Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Half.RadiansToDegrees(System.Half);Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Half.FusedMultiplyAdd(System.Half,System.Half,System.Half);Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Half.MultiplyAddEstimate(System.Half,System.Half,System.Half);Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Half.ClampNative(System.Half,System.Half,System.Half);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Half.MaxNative(System.Half,System.Half);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Half.MinNative(System.Half,System.Half);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Half.Lerp(System.Half,System.Half,System.Half);Write a + ((b - a) * t) yourself; Lerp is free to use a fused multiply-add
+M:System.Half.ReciprocalEstimate(System.Half);An estimate may differ per platform; write the division or the square root yourself
+M:System.Half.ReciprocalSqrtEstimate(System.Half);An estimate may differ per platform; write the division or the square root yourself
+M:System.Half.ConvertToIntegerNative``1(System.Half);Use the plain ConvertTo..., whose answer out of range is the same everywhere
+
+// System.Runtime.Intrinsics.Vector64
+M:System.Runtime.Intrinsics.Vector64.Cos(System.Runtime.Intrinsics.Vector64{System.Double});Use FMath.Cos from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector64.Cos(System.Runtime.Intrinsics.Vector64{System.Single});Use FMath.Cos from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector64.Exp(System.Runtime.Intrinsics.Vector64{System.Double});Use FMath.Exp from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector64.Exp(System.Runtime.Intrinsics.Vector64{System.Single});Use FMath.Exp from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector64.Hypot(System.Runtime.Intrinsics.Vector64{System.Double},System.Runtime.Intrinsics.Vector64{System.Double});FMath (Economicon.FloatMath) has no Hypot; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Runtime.Intrinsics.Vector64.Hypot(System.Runtime.Intrinsics.Vector64{System.Single},System.Runtime.Intrinsics.Vector64{System.Single});FMath (Economicon.FloatMath) has no Hypot; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Runtime.Intrinsics.Vector64.Log(System.Runtime.Intrinsics.Vector64{System.Double});Use FMath.Log from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector64.Log(System.Runtime.Intrinsics.Vector64{System.Single});Use FMath.Log from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector64.Log2(System.Runtime.Intrinsics.Vector64{System.Double});FMath (Economicon.FloatMath) has no Log2; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Runtime.Intrinsics.Vector64.Log2(System.Runtime.Intrinsics.Vector64{System.Single});FMath (Economicon.FloatMath) has no Log2; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Runtime.Intrinsics.Vector64.Sin(System.Runtime.Intrinsics.Vector64{System.Double});Use FMath.Sin from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector64.Sin(System.Runtime.Intrinsics.Vector64{System.Single});Use FMath.Sin from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector64.SinCos(System.Runtime.Intrinsics.Vector64{System.Double});FMath has no float SinCos; widen to double and use FMath.SinCos on each lane
+M:System.Runtime.Intrinsics.Vector64.SinCos(System.Runtime.Intrinsics.Vector64{System.Single});FMath has no float SinCos; widen to double and use FMath.SinCos on each lane
+M:System.Runtime.Intrinsics.Vector64.DegreesToRadians(System.Runtime.Intrinsics.Vector64{System.Double});Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Runtime.Intrinsics.Vector64.DegreesToRadians(System.Runtime.Intrinsics.Vector64{System.Single});Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Runtime.Intrinsics.Vector64.RadiansToDegrees(System.Runtime.Intrinsics.Vector64{System.Double});Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Runtime.Intrinsics.Vector64.RadiansToDegrees(System.Runtime.Intrinsics.Vector64{System.Single});Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Runtime.Intrinsics.Vector64.FusedMultiplyAdd(System.Runtime.Intrinsics.Vector64{System.Double},System.Runtime.Intrinsics.Vector64{System.Double},System.Runtime.Intrinsics.Vector64{System.Double});Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Runtime.Intrinsics.Vector64.FusedMultiplyAdd(System.Runtime.Intrinsics.Vector64{System.Single},System.Runtime.Intrinsics.Vector64{System.Single},System.Runtime.Intrinsics.Vector64{System.Single});Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Runtime.Intrinsics.Vector64.MultiplyAddEstimate(System.Runtime.Intrinsics.Vector64{System.Double},System.Runtime.Intrinsics.Vector64{System.Double},System.Runtime.Intrinsics.Vector64{System.Double});Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Runtime.Intrinsics.Vector64.MultiplyAddEstimate(System.Runtime.Intrinsics.Vector64{System.Single},System.Runtime.Intrinsics.Vector64{System.Single},System.Runtime.Intrinsics.Vector64{System.Single});Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Runtime.Intrinsics.Vector64.ClampNative``1(System.Runtime.Intrinsics.Vector64{``0},System.Runtime.Intrinsics.Vector64{``0},System.Runtime.Intrinsics.Vector64{``0});Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Runtime.Intrinsics.Vector64.MaxNative``1(System.Runtime.Intrinsics.Vector64{``0},System.Runtime.Intrinsics.Vector64{``0});Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Runtime.Intrinsics.Vector64.MinNative``1(System.Runtime.Intrinsics.Vector64{``0},System.Runtime.Intrinsics.Vector64{``0});Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Runtime.Intrinsics.Vector64.Lerp(System.Runtime.Intrinsics.Vector64{System.Double},System.Runtime.Intrinsics.Vector64{System.Double},System.Runtime.Intrinsics.Vector64{System.Double});Write a + ((b - a) * t) yourself; Lerp is free to use a fused multiply-add
+M:System.Runtime.Intrinsics.Vector64.Lerp(System.Runtime.Intrinsics.Vector64{System.Single},System.Runtime.Intrinsics.Vector64{System.Single},System.Runtime.Intrinsics.Vector64{System.Single});Write a + ((b - a) * t) yourself; Lerp is free to use a fused multiply-add
+M:System.Runtime.Intrinsics.Vector64.ConvertToInt32Native(System.Runtime.Intrinsics.Vector64{System.Single});Use the plain ConvertTo..., whose answer out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector64.ConvertToInt64Native(System.Runtime.Intrinsics.Vector64{System.Double});Use the plain ConvertTo..., whose answer out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector64.ConvertToUInt32Native(System.Runtime.Intrinsics.Vector64{System.Single});Use the plain ConvertTo..., whose answer out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector64.ConvertToUInt64Native(System.Runtime.Intrinsics.Vector64{System.Double});Use the plain ConvertTo..., whose answer out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector64.ShuffleNative(System.Runtime.Intrinsics.Vector64{System.Byte},System.Runtime.Intrinsics.Vector64{System.Byte});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector64.ShuffleNative(System.Runtime.Intrinsics.Vector64{System.Int16},System.Runtime.Intrinsics.Vector64{System.Int16});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector64.ShuffleNative(System.Runtime.Intrinsics.Vector64{System.Int32},System.Runtime.Intrinsics.Vector64{System.Int32});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector64.ShuffleNative(System.Runtime.Intrinsics.Vector64{System.SByte},System.Runtime.Intrinsics.Vector64{System.SByte});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector64.ShuffleNative(System.Runtime.Intrinsics.Vector64{System.Single},System.Runtime.Intrinsics.Vector64{System.Int32});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector64.ShuffleNative(System.Runtime.Intrinsics.Vector64{System.UInt16},System.Runtime.Intrinsics.Vector64{System.UInt16});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector64.ShuffleNative(System.Runtime.Intrinsics.Vector64{System.UInt32},System.Runtime.Intrinsics.Vector64{System.UInt32});Use Shuffle, whose answer for an index out of range is the same everywhere
+
+// System.Runtime.Intrinsics.Vector128
+M:System.Runtime.Intrinsics.Vector128.Cos(System.Runtime.Intrinsics.Vector128{System.Double});Use FMath.Cos from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector128.Cos(System.Runtime.Intrinsics.Vector128{System.Single});Use FMath.Cos from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector128.Exp(System.Runtime.Intrinsics.Vector128{System.Double});Use FMath.Exp from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector128.Exp(System.Runtime.Intrinsics.Vector128{System.Single});Use FMath.Exp from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector128.Hypot(System.Runtime.Intrinsics.Vector128{System.Double},System.Runtime.Intrinsics.Vector128{System.Double});FMath (Economicon.FloatMath) has no Hypot; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Runtime.Intrinsics.Vector128.Hypot(System.Runtime.Intrinsics.Vector128{System.Single},System.Runtime.Intrinsics.Vector128{System.Single});FMath (Economicon.FloatMath) has no Hypot; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Runtime.Intrinsics.Vector128.Log(System.Runtime.Intrinsics.Vector128{System.Double});Use FMath.Log from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector128.Log(System.Runtime.Intrinsics.Vector128{System.Single});Use FMath.Log from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector128.Log2(System.Runtime.Intrinsics.Vector128{System.Double});FMath (Economicon.FloatMath) has no Log2; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Runtime.Intrinsics.Vector128.Log2(System.Runtime.Intrinsics.Vector128{System.Single});FMath (Economicon.FloatMath) has no Log2; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Runtime.Intrinsics.Vector128.Sin(System.Runtime.Intrinsics.Vector128{System.Double});Use FMath.Sin from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector128.Sin(System.Runtime.Intrinsics.Vector128{System.Single});Use FMath.Sin from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector128.SinCos(System.Runtime.Intrinsics.Vector128{System.Double});FMath has no float SinCos; widen to double and use FMath.SinCos on each lane
+M:System.Runtime.Intrinsics.Vector128.SinCos(System.Runtime.Intrinsics.Vector128{System.Single});FMath has no float SinCos; widen to double and use FMath.SinCos on each lane
+M:System.Runtime.Intrinsics.Vector128.DegreesToRadians(System.Runtime.Intrinsics.Vector128{System.Double});Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Runtime.Intrinsics.Vector128.DegreesToRadians(System.Runtime.Intrinsics.Vector128{System.Single});Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Runtime.Intrinsics.Vector128.RadiansToDegrees(System.Runtime.Intrinsics.Vector128{System.Double});Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Runtime.Intrinsics.Vector128.RadiansToDegrees(System.Runtime.Intrinsics.Vector128{System.Single});Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Runtime.Intrinsics.Vector128.FusedMultiplyAdd(System.Runtime.Intrinsics.Vector128{System.Double},System.Runtime.Intrinsics.Vector128{System.Double},System.Runtime.Intrinsics.Vector128{System.Double});Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Runtime.Intrinsics.Vector128.FusedMultiplyAdd(System.Runtime.Intrinsics.Vector128{System.Single},System.Runtime.Intrinsics.Vector128{System.Single},System.Runtime.Intrinsics.Vector128{System.Single});Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Runtime.Intrinsics.Vector128.MultiplyAddEstimate(System.Runtime.Intrinsics.Vector128{System.Double},System.Runtime.Intrinsics.Vector128{System.Double},System.Runtime.Intrinsics.Vector128{System.Double});Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Runtime.Intrinsics.Vector128.MultiplyAddEstimate(System.Runtime.Intrinsics.Vector128{System.Single},System.Runtime.Intrinsics.Vector128{System.Single},System.Runtime.Intrinsics.Vector128{System.Single});Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Runtime.Intrinsics.Vector128.ClampNative``1(System.Runtime.Intrinsics.Vector128{``0},System.Runtime.Intrinsics.Vector128{``0},System.Runtime.Intrinsics.Vector128{``0});Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Runtime.Intrinsics.Vector128.MaxNative``1(System.Runtime.Intrinsics.Vector128{``0},System.Runtime.Intrinsics.Vector128{``0});Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Runtime.Intrinsics.Vector128.MinNative``1(System.Runtime.Intrinsics.Vector128{``0},System.Runtime.Intrinsics.Vector128{``0});Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Runtime.Intrinsics.Vector128.Lerp(System.Runtime.Intrinsics.Vector128{System.Double},System.Runtime.Intrinsics.Vector128{System.Double},System.Runtime.Intrinsics.Vector128{System.Double});Write a + ((b - a) * t) yourself; Lerp is free to use a fused multiply-add
+M:System.Runtime.Intrinsics.Vector128.Lerp(System.Runtime.Intrinsics.Vector128{System.Single},System.Runtime.Intrinsics.Vector128{System.Single},System.Runtime.Intrinsics.Vector128{System.Single});Write a + ((b - a) * t) yourself; Lerp is free to use a fused multiply-add
+M:System.Runtime.Intrinsics.Vector128.ConvertToInt32Native(System.Runtime.Intrinsics.Vector128{System.Single});Use the plain ConvertTo..., whose answer out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector128.ConvertToInt64Native(System.Runtime.Intrinsics.Vector128{System.Double});Use the plain ConvertTo..., whose answer out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector128.ConvertToUInt32Native(System.Runtime.Intrinsics.Vector128{System.Single});Use the plain ConvertTo..., whose answer out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector128.ConvertToUInt64Native(System.Runtime.Intrinsics.Vector128{System.Double});Use the plain ConvertTo..., whose answer out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector128.ShuffleNative(System.Runtime.Intrinsics.Vector128{System.Byte},System.Runtime.Intrinsics.Vector128{System.Byte});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector128.ShuffleNative(System.Runtime.Intrinsics.Vector128{System.Double},System.Runtime.Intrinsics.Vector128{System.Int64});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector128.ShuffleNative(System.Runtime.Intrinsics.Vector128{System.Int16},System.Runtime.Intrinsics.Vector128{System.Int16});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector128.ShuffleNative(System.Runtime.Intrinsics.Vector128{System.Int32},System.Runtime.Intrinsics.Vector128{System.Int32});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector128.ShuffleNative(System.Runtime.Intrinsics.Vector128{System.Int64},System.Runtime.Intrinsics.Vector128{System.Int64});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector128.ShuffleNative(System.Runtime.Intrinsics.Vector128{System.SByte},System.Runtime.Intrinsics.Vector128{System.SByte});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector128.ShuffleNative(System.Runtime.Intrinsics.Vector128{System.Single},System.Runtime.Intrinsics.Vector128{System.Int32});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector128.ShuffleNative(System.Runtime.Intrinsics.Vector128{System.UInt16},System.Runtime.Intrinsics.Vector128{System.UInt16});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector128.ShuffleNative(System.Runtime.Intrinsics.Vector128{System.UInt32},System.Runtime.Intrinsics.Vector128{System.UInt32});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector128.ShuffleNative(System.Runtime.Intrinsics.Vector128{System.UInt64},System.Runtime.Intrinsics.Vector128{System.UInt64});Use Shuffle, whose answer for an index out of range is the same everywhere
+
+// System.Runtime.Intrinsics.Vector256
+M:System.Runtime.Intrinsics.Vector256.Cos(System.Runtime.Intrinsics.Vector256{System.Double});Use FMath.Cos from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector256.Cos(System.Runtime.Intrinsics.Vector256{System.Single});Use FMath.Cos from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector256.Exp(System.Runtime.Intrinsics.Vector256{System.Double});Use FMath.Exp from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector256.Exp(System.Runtime.Intrinsics.Vector256{System.Single});Use FMath.Exp from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector256.Hypot(System.Runtime.Intrinsics.Vector256{System.Double},System.Runtime.Intrinsics.Vector256{System.Double});FMath (Economicon.FloatMath) has no Hypot; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Runtime.Intrinsics.Vector256.Hypot(System.Runtime.Intrinsics.Vector256{System.Single},System.Runtime.Intrinsics.Vector256{System.Single});FMath (Economicon.FloatMath) has no Hypot; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Runtime.Intrinsics.Vector256.Log(System.Runtime.Intrinsics.Vector256{System.Double});Use FMath.Log from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector256.Log(System.Runtime.Intrinsics.Vector256{System.Single});Use FMath.Log from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector256.Log2(System.Runtime.Intrinsics.Vector256{System.Double});FMath (Economicon.FloatMath) has no Log2; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Runtime.Intrinsics.Vector256.Log2(System.Runtime.Intrinsics.Vector256{System.Single});FMath (Economicon.FloatMath) has no Log2; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Runtime.Intrinsics.Vector256.Sin(System.Runtime.Intrinsics.Vector256{System.Double});Use FMath.Sin from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector256.Sin(System.Runtime.Intrinsics.Vector256{System.Single});Use FMath.Sin from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector256.SinCos(System.Runtime.Intrinsics.Vector256{System.Double});FMath has no float SinCos; widen to double and use FMath.SinCos on each lane
+M:System.Runtime.Intrinsics.Vector256.SinCos(System.Runtime.Intrinsics.Vector256{System.Single});FMath has no float SinCos; widen to double and use FMath.SinCos on each lane
+M:System.Runtime.Intrinsics.Vector256.DegreesToRadians(System.Runtime.Intrinsics.Vector256{System.Double});Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Runtime.Intrinsics.Vector256.DegreesToRadians(System.Runtime.Intrinsics.Vector256{System.Single});Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Runtime.Intrinsics.Vector256.RadiansToDegrees(System.Runtime.Intrinsics.Vector256{System.Double});Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Runtime.Intrinsics.Vector256.RadiansToDegrees(System.Runtime.Intrinsics.Vector256{System.Single});Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Runtime.Intrinsics.Vector256.FusedMultiplyAdd(System.Runtime.Intrinsics.Vector256{System.Double},System.Runtime.Intrinsics.Vector256{System.Double},System.Runtime.Intrinsics.Vector256{System.Double});Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Runtime.Intrinsics.Vector256.FusedMultiplyAdd(System.Runtime.Intrinsics.Vector256{System.Single},System.Runtime.Intrinsics.Vector256{System.Single},System.Runtime.Intrinsics.Vector256{System.Single});Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Runtime.Intrinsics.Vector256.MultiplyAddEstimate(System.Runtime.Intrinsics.Vector256{System.Double},System.Runtime.Intrinsics.Vector256{System.Double},System.Runtime.Intrinsics.Vector256{System.Double});Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Runtime.Intrinsics.Vector256.MultiplyAddEstimate(System.Runtime.Intrinsics.Vector256{System.Single},System.Runtime.Intrinsics.Vector256{System.Single},System.Runtime.Intrinsics.Vector256{System.Single});Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Runtime.Intrinsics.Vector256.ClampNative``1(System.Runtime.Intrinsics.Vector256{``0},System.Runtime.Intrinsics.Vector256{``0},System.Runtime.Intrinsics.Vector256{``0});Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Runtime.Intrinsics.Vector256.MaxNative``1(System.Runtime.Intrinsics.Vector256{``0},System.Runtime.Intrinsics.Vector256{``0});Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Runtime.Intrinsics.Vector256.MinNative``1(System.Runtime.Intrinsics.Vector256{``0},System.Runtime.Intrinsics.Vector256{``0});Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Runtime.Intrinsics.Vector256.Lerp(System.Runtime.Intrinsics.Vector256{System.Double},System.Runtime.Intrinsics.Vector256{System.Double},System.Runtime.Intrinsics.Vector256{System.Double});Write a + ((b - a) * t) yourself; Lerp is free to use a fused multiply-add
+M:System.Runtime.Intrinsics.Vector256.Lerp(System.Runtime.Intrinsics.Vector256{System.Single},System.Runtime.Intrinsics.Vector256{System.Single},System.Runtime.Intrinsics.Vector256{System.Single});Write a + ((b - a) * t) yourself; Lerp is free to use a fused multiply-add
+M:System.Runtime.Intrinsics.Vector256.ConvertToInt32Native(System.Runtime.Intrinsics.Vector256{System.Single});Use the plain ConvertTo..., whose answer out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector256.ConvertToInt64Native(System.Runtime.Intrinsics.Vector256{System.Double});Use the plain ConvertTo..., whose answer out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector256.ConvertToUInt32Native(System.Runtime.Intrinsics.Vector256{System.Single});Use the plain ConvertTo..., whose answer out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector256.ConvertToUInt64Native(System.Runtime.Intrinsics.Vector256{System.Double});Use the plain ConvertTo..., whose answer out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector256.ShuffleNative(System.Runtime.Intrinsics.Vector256{System.Byte},System.Runtime.Intrinsics.Vector256{System.Byte});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector256.ShuffleNative(System.Runtime.Intrinsics.Vector256{System.Double},System.Runtime.Intrinsics.Vector256{System.Int64});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector256.ShuffleNative(System.Runtime.Intrinsics.Vector256{System.Int16},System.Runtime.Intrinsics.Vector256{System.Int16});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector256.ShuffleNative(System.Runtime.Intrinsics.Vector256{System.Int32},System.Runtime.Intrinsics.Vector256{System.Int32});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector256.ShuffleNative(System.Runtime.Intrinsics.Vector256{System.Int64},System.Runtime.Intrinsics.Vector256{System.Int64});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector256.ShuffleNative(System.Runtime.Intrinsics.Vector256{System.SByte},System.Runtime.Intrinsics.Vector256{System.SByte});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector256.ShuffleNative(System.Runtime.Intrinsics.Vector256{System.Single},System.Runtime.Intrinsics.Vector256{System.Int32});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector256.ShuffleNative(System.Runtime.Intrinsics.Vector256{System.UInt16},System.Runtime.Intrinsics.Vector256{System.UInt16});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector256.ShuffleNative(System.Runtime.Intrinsics.Vector256{System.UInt32},System.Runtime.Intrinsics.Vector256{System.UInt32});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector256.ShuffleNative(System.Runtime.Intrinsics.Vector256{System.UInt64},System.Runtime.Intrinsics.Vector256{System.UInt64});Use Shuffle, whose answer for an index out of range is the same everywhere
+
+// System.Runtime.Intrinsics.Vector512
+M:System.Runtime.Intrinsics.Vector512.Cos(System.Runtime.Intrinsics.Vector512{System.Double});Use FMath.Cos from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector512.Cos(System.Runtime.Intrinsics.Vector512{System.Single});Use FMath.Cos from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector512.Exp(System.Runtime.Intrinsics.Vector512{System.Double});Use FMath.Exp from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector512.Exp(System.Runtime.Intrinsics.Vector512{System.Single});Use FMath.Exp from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector512.Hypot(System.Runtime.Intrinsics.Vector512{System.Double},System.Runtime.Intrinsics.Vector512{System.Double});FMath (Economicon.FloatMath) has no Hypot; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Runtime.Intrinsics.Vector512.Hypot(System.Runtime.Intrinsics.Vector512{System.Single},System.Runtime.Intrinsics.Vector512{System.Single});FMath (Economicon.FloatMath) has no Hypot; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Runtime.Intrinsics.Vector512.Log(System.Runtime.Intrinsics.Vector512{System.Double});Use FMath.Log from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector512.Log(System.Runtime.Intrinsics.Vector512{System.Single});Use FMath.Log from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector512.Log2(System.Runtime.Intrinsics.Vector512{System.Double});FMath (Economicon.FloatMath) has no Log2; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Runtime.Intrinsics.Vector512.Log2(System.Runtime.Intrinsics.Vector512{System.Single});FMath (Economicon.FloatMath) has no Log2; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Runtime.Intrinsics.Vector512.Sin(System.Runtime.Intrinsics.Vector512{System.Double});Use FMath.Sin from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector512.Sin(System.Runtime.Intrinsics.Vector512{System.Single});Use FMath.Sin from Economicon.FloatMath on each lane
+M:System.Runtime.Intrinsics.Vector512.SinCos(System.Runtime.Intrinsics.Vector512{System.Double});FMath has no float SinCos; widen to double and use FMath.SinCos on each lane
+M:System.Runtime.Intrinsics.Vector512.SinCos(System.Runtime.Intrinsics.Vector512{System.Single});FMath has no float SinCos; widen to double and use FMath.SinCos on each lane
+M:System.Runtime.Intrinsics.Vector512.DegreesToRadians(System.Runtime.Intrinsics.Vector512{System.Double});Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Runtime.Intrinsics.Vector512.DegreesToRadians(System.Runtime.Intrinsics.Vector512{System.Single});Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Runtime.Intrinsics.Vector512.RadiansToDegrees(System.Runtime.Intrinsics.Vector512{System.Double});Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Runtime.Intrinsics.Vector512.RadiansToDegrees(System.Runtime.Intrinsics.Vector512{System.Single});Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Runtime.Intrinsics.Vector512.FusedMultiplyAdd(System.Runtime.Intrinsics.Vector512{System.Double},System.Runtime.Intrinsics.Vector512{System.Double},System.Runtime.Intrinsics.Vector512{System.Double});Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Runtime.Intrinsics.Vector512.FusedMultiplyAdd(System.Runtime.Intrinsics.Vector512{System.Single},System.Runtime.Intrinsics.Vector512{System.Single},System.Runtime.Intrinsics.Vector512{System.Single});Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Runtime.Intrinsics.Vector512.MultiplyAddEstimate(System.Runtime.Intrinsics.Vector512{System.Double},System.Runtime.Intrinsics.Vector512{System.Double},System.Runtime.Intrinsics.Vector512{System.Double});Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Runtime.Intrinsics.Vector512.MultiplyAddEstimate(System.Runtime.Intrinsics.Vector512{System.Single},System.Runtime.Intrinsics.Vector512{System.Single},System.Runtime.Intrinsics.Vector512{System.Single});Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Runtime.Intrinsics.Vector512.ClampNative``1(System.Runtime.Intrinsics.Vector512{``0},System.Runtime.Intrinsics.Vector512{``0},System.Runtime.Intrinsics.Vector512{``0});Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Runtime.Intrinsics.Vector512.MaxNative``1(System.Runtime.Intrinsics.Vector512{``0},System.Runtime.Intrinsics.Vector512{``0});Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Runtime.Intrinsics.Vector512.MinNative``1(System.Runtime.Intrinsics.Vector512{``0},System.Runtime.Intrinsics.Vector512{``0});Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Runtime.Intrinsics.Vector512.Lerp(System.Runtime.Intrinsics.Vector512{System.Double},System.Runtime.Intrinsics.Vector512{System.Double},System.Runtime.Intrinsics.Vector512{System.Double});Write a + ((b - a) * t) yourself; Lerp is free to use a fused multiply-add
+M:System.Runtime.Intrinsics.Vector512.Lerp(System.Runtime.Intrinsics.Vector512{System.Single},System.Runtime.Intrinsics.Vector512{System.Single},System.Runtime.Intrinsics.Vector512{System.Single});Write a + ((b - a) * t) yourself; Lerp is free to use a fused multiply-add
+M:System.Runtime.Intrinsics.Vector512.ConvertToInt32Native(System.Runtime.Intrinsics.Vector512{System.Single});Use the plain ConvertTo..., whose answer out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector512.ConvertToInt64Native(System.Runtime.Intrinsics.Vector512{System.Double});Use the plain ConvertTo..., whose answer out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector512.ConvertToUInt32Native(System.Runtime.Intrinsics.Vector512{System.Single});Use the plain ConvertTo..., whose answer out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector512.ConvertToUInt64Native(System.Runtime.Intrinsics.Vector512{System.Double});Use the plain ConvertTo..., whose answer out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector512.ShuffleNative(System.Runtime.Intrinsics.Vector512{System.Byte},System.Runtime.Intrinsics.Vector512{System.Byte});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector512.ShuffleNative(System.Runtime.Intrinsics.Vector512{System.Double},System.Runtime.Intrinsics.Vector512{System.Int64});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector512.ShuffleNative(System.Runtime.Intrinsics.Vector512{System.Int16},System.Runtime.Intrinsics.Vector512{System.Int16});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector512.ShuffleNative(System.Runtime.Intrinsics.Vector512{System.Int32},System.Runtime.Intrinsics.Vector512{System.Int32});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector512.ShuffleNative(System.Runtime.Intrinsics.Vector512{System.Int64},System.Runtime.Intrinsics.Vector512{System.Int64});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector512.ShuffleNative(System.Runtime.Intrinsics.Vector512{System.SByte},System.Runtime.Intrinsics.Vector512{System.SByte});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector512.ShuffleNative(System.Runtime.Intrinsics.Vector512{System.Single},System.Runtime.Intrinsics.Vector512{System.Int32});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector512.ShuffleNative(System.Runtime.Intrinsics.Vector512{System.UInt16},System.Runtime.Intrinsics.Vector512{System.UInt16});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector512.ShuffleNative(System.Runtime.Intrinsics.Vector512{System.UInt32},System.Runtime.Intrinsics.Vector512{System.UInt32});Use Shuffle, whose answer for an index out of range is the same everywhere
+M:System.Runtime.Intrinsics.Vector512.ShuffleNative(System.Runtime.Intrinsics.Vector512{System.UInt64},System.Runtime.Intrinsics.Vector512{System.UInt64});Use Shuffle, whose answer for an index out of range is the same everywhere
+
+// System.Numerics.Vector
+M:System.Numerics.Vector.Cos(System.Numerics.Vector{System.Double});Use FMath.Cos from Economicon.FloatMath on each lane
+M:System.Numerics.Vector.Cos(System.Numerics.Vector{System.Single});Use FMath.Cos from Economicon.FloatMath on each lane
+M:System.Numerics.Vector.Exp(System.Numerics.Vector{System.Double});Use FMath.Exp from Economicon.FloatMath on each lane
+M:System.Numerics.Vector.Exp(System.Numerics.Vector{System.Single});Use FMath.Exp from Economicon.FloatMath on each lane
+M:System.Numerics.Vector.Hypot(System.Numerics.Vector{System.Double},System.Numerics.Vector{System.Double});FMath (Economicon.FloatMath) has no Hypot; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Numerics.Vector.Hypot(System.Numerics.Vector{System.Single},System.Numerics.Vector{System.Single});FMath (Economicon.FloatMath) has no Hypot; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Numerics.Vector.Log(System.Numerics.Vector{System.Double});Use FMath.Log from Economicon.FloatMath on each lane
+M:System.Numerics.Vector.Log(System.Numerics.Vector{System.Single});Use FMath.Log from Economicon.FloatMath on each lane
+M:System.Numerics.Vector.Log2(System.Numerics.Vector{System.Double});FMath (Economicon.FloatMath) has no Log2; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Numerics.Vector.Log2(System.Numerics.Vector{System.Single});FMath (Economicon.FloatMath) has no Log2; build it from FMath's functions, or add it there with its own accuracy tests
+M:System.Numerics.Vector.Sin(System.Numerics.Vector{System.Double});Use FMath.Sin from Economicon.FloatMath on each lane
+M:System.Numerics.Vector.Sin(System.Numerics.Vector{System.Single});Use FMath.Sin from Economicon.FloatMath on each lane
+M:System.Numerics.Vector.SinCos(System.Numerics.Vector{System.Double});FMath has no float SinCos; widen to double and use FMath.SinCos on each lane
+M:System.Numerics.Vector.SinCos(System.Numerics.Vector{System.Single});FMath has no float SinCos; widen to double and use FMath.SinCos on each lane
+M:System.Numerics.Vector.DegreesToRadians(System.Numerics.Vector{System.Double});Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Numerics.Vector.DegreesToRadians(System.Numerics.Vector{System.Single});Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Numerics.Vector.RadiansToDegrees(System.Numerics.Vector{System.Double});Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Numerics.Vector.RadiansToDegrees(System.Numerics.Vector{System.Single});Multiply by a named constant yourself; this rounds the constant and then the product
+M:System.Numerics.Vector.FusedMultiplyAdd(System.Numerics.Vector{System.Double},System.Numerics.Vector{System.Double},System.Numerics.Vector{System.Double});Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Numerics.Vector.FusedMultiplyAdd(System.Numerics.Vector{System.Single},System.Numerics.Vector{System.Single},System.Numerics.Vector{System.Single});Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Numerics.Vector.MultiplyAddEstimate(System.Numerics.Vector{System.Double},System.Numerics.Vector{System.Double},System.Numerics.Vector{System.Double});Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Numerics.Vector.MultiplyAddEstimate(System.Numerics.Vector{System.Single},System.Numerics.Vector{System.Single},System.Numerics.Vector{System.Single});Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Numerics.Vector.ClampNative``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0},System.Numerics.Vector{``0});Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Numerics.Vector.MaxNative``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0});Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Numerics.Vector.MinNative``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0});Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Numerics.Vector.Lerp(System.Numerics.Vector{System.Double},System.Numerics.Vector{System.Double},System.Numerics.Vector{System.Double});Write a + ((b - a) * t) yourself; Lerp is free to use a fused multiply-add
+M:System.Numerics.Vector.Lerp(System.Numerics.Vector{System.Single},System.Numerics.Vector{System.Single},System.Numerics.Vector{System.Single});Write a + ((b - a) * t) yourself; Lerp is free to use a fused multiply-add
+M:System.Numerics.Vector.ConvertToInt32Native(System.Numerics.Vector{System.Single});Use the plain ConvertTo..., whose answer out of range is the same everywhere
+M:System.Numerics.Vector.ConvertToInt64Native(System.Numerics.Vector{System.Double});Use the plain ConvertTo..., whose answer out of range is the same everywhere
+M:System.Numerics.Vector.ConvertToUInt32Native(System.Numerics.Vector{System.Single});Use the plain ConvertTo..., whose answer out of range is the same everywhere
+M:System.Numerics.Vector.ConvertToUInt64Native(System.Numerics.Vector{System.Double});Use the plain ConvertTo..., whose answer out of range is the same everywhere
+
+// System.Numerics.Complex
+M:System.Numerics.Complex.Abs(System.Numerics.Complex);Economicon has no complex numbers; FMath from Economicon.FloatMath gives the real functions
+M:System.Numerics.Complex.Acos(System.Numerics.Complex);Economicon has no complex numbers; FMath from Economicon.FloatMath gives the real functions
+M:System.Numerics.Complex.Asin(System.Numerics.Complex);Economicon has no complex numbers; FMath from Economicon.FloatMath gives the real functions
+M:System.Numerics.Complex.Atan(System.Numerics.Complex);Economicon has no complex numbers; FMath from Economicon.FloatMath gives the real functions
+M:System.Numerics.Complex.Cos(System.Numerics.Complex);Economicon has no complex numbers; FMath from Economicon.FloatMath gives the real functions
+M:System.Numerics.Complex.Cosh(System.Numerics.Complex);Economicon has no complex numbers; FMath from Economicon.FloatMath gives the real functions
+M:System.Numerics.Complex.Exp(System.Numerics.Complex);Economicon has no complex numbers; FMath from Economicon.FloatMath gives the real functions
+M:System.Numerics.Complex.Log(System.Numerics.Complex);Economicon has no complex numbers; FMath from Economicon.FloatMath gives the real functions
+M:System.Numerics.Complex.Log(System.Numerics.Complex,System.Double);Economicon has no complex numbers; FMath from Economicon.FloatMath gives the real functions
+M:System.Numerics.Complex.Log10(System.Numerics.Complex);Economicon has no complex numbers; FMath from Economicon.FloatMath gives the real functions
+M:System.Numerics.Complex.Pow(System.Numerics.Complex,System.Double);Economicon has no complex numbers; FMath from Economicon.FloatMath gives the real functions
+M:System.Numerics.Complex.Pow(System.Numerics.Complex,System.Numerics.Complex);Economicon has no complex numbers; FMath from Economicon.FloatMath gives the real functions
+M:System.Numerics.Complex.Reciprocal(System.Numerics.Complex);Economicon has no complex numbers; FMath from Economicon.FloatMath gives the real functions
+M:System.Numerics.Complex.Sin(System.Numerics.Complex);Economicon has no complex numbers; FMath from Economicon.FloatMath gives the real functions
+M:System.Numerics.Complex.Sinh(System.Numerics.Complex);Economicon has no complex numbers; FMath from Economicon.FloatMath gives the real functions
+M:System.Numerics.Complex.Sqrt(System.Numerics.Complex);Economicon has no complex numbers; FMath from Economicon.FloatMath gives the real functions
+M:System.Numerics.Complex.Tan(System.Numerics.Complex);Economicon has no complex numbers; FMath from Economicon.FloatMath gives the real functions
+M:System.Numerics.Complex.Tanh(System.Numerics.Complex);Economicon has no complex numbers; FMath from Economicon.FloatMath gives the real functions
+
+// System.Numerics.Quaternion
+M:System.Numerics.Quaternion.CreateFromRotationMatrix(System.Numerics.Matrix4x4);FMath has no Quaternion CreateFromRotationMatrix; conservatively retain the existing ban pending cross-platform validation of branch and rounding behavior
+M:System.Numerics.Quaternion.Concatenate(System.Numerics.Quaternion,System.Numerics.Quaternion);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Quaternion Concatenate; use explicit scalar products and sums
+M:System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3,System.Single);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Quaternion.CreateFromYawPitchRoll(System.Single,System.Single,System.Single);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Quaternion.Divide(System.Numerics.Quaternion,System.Numerics.Quaternion);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Quaternion Divide; use explicit scalar products and sums
+M:System.Numerics.Quaternion.Dot(System.Numerics.Quaternion,System.Numerics.Quaternion);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Quaternion Dot; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Quaternion.Inverse(System.Numerics.Quaternion);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Quaternion Inverse; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Quaternion.Length;Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Quaternion Length; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Quaternion.LengthSquared;Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Quaternion LengthSquared; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Quaternion.Lerp(System.Numerics.Quaternion,System.Numerics.Quaternion,System.Single);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Quaternion Lerp; use explicit scalar products and sums
+M:System.Numerics.Quaternion.Multiply(System.Numerics.Quaternion,System.Numerics.Quaternion);FMath has no Quaternion multiplication; the multiplication family may fuse or use hardware-dependent reductions; use explicit scalar products and sums (scalar scaling can use the scalar operator)
+M:System.Numerics.Quaternion.Multiply(System.Numerics.Quaternion,System.Single);FMath has no Quaternion multiplication; the multiplication family may fuse or use hardware-dependent reductions; use explicit scalar products and sums (scalar scaling can use the scalar operator)
+M:System.Numerics.Quaternion.Normalize(System.Numerics.Quaternion);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Quaternion Normalize; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Quaternion.op_Division(System.Numerics.Quaternion,System.Numerics.Quaternion);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Quaternion op_Division; use explicit scalar products and sums
+M:System.Numerics.Quaternion.op_Multiply(System.Numerics.Quaternion,System.Numerics.Quaternion);FMath has no Quaternion multiplication; the multiplication family may fuse or use hardware-dependent reductions; use explicit scalar products and sums (scalar scaling can use the scalar operator)
+M:System.Numerics.Quaternion.Slerp(System.Numerics.Quaternion,System.Numerics.Quaternion,System.Single);Platform trigonometry and SIMD reduction; FMath has no Slerp; build it with FMath.Acos and FMath.Sin from Economicon.FloatMath and an explicitly ordered scalar dot product
+
+// System.Numerics.Matrix4x4
+M:System.Numerics.Matrix4x4.CreateBillboard(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Matrix4x4 CreateBillboard; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Matrix4x4.CreateBillboardLeftHanded(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Matrix4x4 CreateBillboardLeftHanded; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Matrix4x4.CreateConstrainedBillboard(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Matrix4x4 CreateConstrainedBillboard; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Matrix4x4.CreateConstrainedBillboardLeftHanded(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Matrix4x4 CreateConstrainedBillboardLeftHanded; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Matrix4x4.CreateFromAxisAngle(System.Numerics.Vector3,System.Single);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Matrix4x4.CreateFromYawPitchRoll(System.Single,System.Single,System.Single);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Matrix4x4.CreateLookAt(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Matrix4x4 CreateLookAt; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Matrix4x4.CreateLookAtLeftHanded(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Matrix4x4 CreateLookAtLeftHanded; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Matrix4x4.CreateLookTo(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Matrix4x4 CreateLookTo; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Matrix4x4.CreateLookToLeftHanded(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Matrix4x4 CreateLookToLeftHanded; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Matrix4x4.CreatePerspectiveFieldOfView(System.Single,System.Single,System.Single,System.Single);Platform tangent; widen to double and use FMath.Tan from Economicon.FloatMath with explicit unfused arithmetic
+M:System.Numerics.Matrix4x4.CreatePerspectiveFieldOfViewLeftHanded(System.Single,System.Single,System.Single,System.Single);Platform tangent; widen to double and use FMath.Tan from Economicon.FloatMath with explicit unfused arithmetic
+M:System.Numerics.Matrix4x4.CreateReflection(System.Numerics.Plane);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Matrix4x4 CreateReflection; use explicit scalar products and sums
+M:System.Numerics.Matrix4x4.CreateRotationX(System.Single,System.Numerics.Vector3);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Matrix4x4.CreateRotationX(System.Single);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Matrix4x4.CreateRotationY(System.Single,System.Numerics.Vector3);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Matrix4x4.CreateRotationY(System.Single);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Matrix4x4.CreateRotationZ(System.Single,System.Numerics.Vector3);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Matrix4x4.CreateRotationZ(System.Single);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Matrix4x4.CreateShadow(System.Numerics.Vector3,System.Numerics.Plane);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Matrix4x4 CreateShadow; use explicit scalar products and sums
+M:System.Numerics.Matrix4x4.CreateWorld(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Matrix4x4 CreateWorld; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Matrix4x4.Decompose(System.Numerics.Matrix4x4,System.Numerics.Vector3@,System.Numerics.Quaternion@,System.Numerics.Vector3@);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Matrix4x4 Decompose; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Matrix4x4.Invert(System.Numerics.Matrix4x4,System.Numerics.Matrix4x4@);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Matrix4x4 Invert; use explicit scalar products and sums
+M:System.Numerics.Matrix4x4.Lerp(System.Numerics.Matrix4x4,System.Numerics.Matrix4x4,System.Single);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Matrix4x4 Lerp; use explicit scalar products and sums
+M:System.Numerics.Matrix4x4.Multiply(System.Numerics.Matrix4x4,System.Numerics.Matrix4x4);FMath has no Matrix4x4 multiplication; the multiplication family may fuse or use hardware-dependent reductions; use explicit scalar products and sums (scalar scaling can use the scalar operator)
+M:System.Numerics.Matrix4x4.Multiply(System.Numerics.Matrix4x4,System.Single);FMath has no Matrix4x4 multiplication; the multiplication family may fuse or use hardware-dependent reductions; use explicit scalar products and sums (scalar scaling can use the scalar operator)
+M:System.Numerics.Matrix4x4.op_Multiply(System.Numerics.Matrix4x4,System.Numerics.Matrix4x4);FMath has no Matrix4x4 multiplication; the multiplication family may fuse or use hardware-dependent reductions; use explicit scalar products and sums (scalar scaling can use the scalar operator)
+
+// System.Numerics.Matrix3x2
+M:System.Numerics.Matrix3x2.CreateRotation(System.Single,System.Numerics.Vector2);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Matrix3x2.CreateRotation(System.Single);Platform trigonometry; use FMath.Sin and FMath.Cos from Economicon.FloatMath and explicit unfused arithmetic
+M:System.Numerics.Matrix3x2.CreateSkew(System.Single,System.Single,System.Numerics.Vector2);Platform tangent; widen to double and use FMath.Tan from Economicon.FloatMath with explicit unfused arithmetic
+M:System.Numerics.Matrix3x2.CreateSkew(System.Single,System.Single);Platform tangent; widen to double and use FMath.Tan from Economicon.FloatMath with explicit unfused arithmetic
+M:System.Numerics.Matrix3x2.Lerp(System.Numerics.Matrix3x2,System.Numerics.Matrix3x2,System.Single);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Matrix3x2 Lerp; use explicit scalar products and sums
+
+// System.Numerics.BigInteger
+M:System.Numerics.BigInteger.Log(System.Numerics.BigInteger);Returns a double from system mathematics; use FMath.Log from Economicon.FloatMath on a double you converted yourself
+M:System.Numerics.BigInteger.Log(System.Numerics.BigInteger,System.Double);Returns a double from system mathematics; use FMath.Log from Economicon.FloatMath on a double you converted yourself
+M:System.Numerics.BigInteger.Log10(System.Numerics.BigInteger);Returns a double from system mathematics; use FMath.Log10 from Economicon.FloatMath on a double you converted yourself
+
+// System.Numerics.Vector2
+M:System.Numerics.Vector2.ClampNative(System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Vector2);Platform NaN ordering; FMath has no vector ClampNative; use the plain Min, Max or Clamp
+M:System.Numerics.Vector2.Cos(System.Numerics.Vector2);Use FMath.Cos from Economicon.FloatMath on each component
+M:System.Numerics.Vector2.DegreesToRadians(System.Numerics.Vector2);FMath has no vector DegreesToRadians; multiply each component by a named constant with explicit rounding
+M:System.Numerics.Vector2.Distance(System.Numerics.Vector2,System.Numerics.Vector2);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector2 Distance; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector2.DistanceSquared(System.Numerics.Vector2,System.Numerics.Vector2);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector2 DistanceSquared; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector2.Dot(System.Numerics.Vector2,System.Numerics.Vector2);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector2 Dot; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector2.Exp(System.Numerics.Vector2);Use FMath.Exp from Economicon.FloatMath on each component
+M:System.Numerics.Vector2.FusedMultiplyAdd(System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Vector2);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector2 FusedMultiplyAdd; use explicit scalar products and sums
+M:System.Numerics.Vector2.Hypot(System.Numerics.Vector2,System.Numerics.Vector2);FMath (Economicon.FloatMath) has no Hypot; build it from FMath functions with explicit scalar arithmetic and accuracy tests
+M:System.Numerics.Vector2.Length;Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector2 Length; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector2.LengthSquared;Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector2 LengthSquared; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector2.Lerp(System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Vector2);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector2 Lerp; use explicit scalar products and sums
+M:System.Numerics.Vector2.Lerp(System.Numerics.Vector2,System.Numerics.Vector2,System.Single);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector2 Lerp; use explicit scalar products and sums
+M:System.Numerics.Vector2.Log(System.Numerics.Vector2);Use FMath.Log from Economicon.FloatMath on each component
+M:System.Numerics.Vector2.Log2(System.Numerics.Vector2);FMath (Economicon.FloatMath) has no Log2; build it from FMath functions with explicit scalar arithmetic and accuracy tests
+M:System.Numerics.Vector2.MaxNative(System.Numerics.Vector2,System.Numerics.Vector2);Platform NaN ordering; FMath has no vector MaxNative; use the plain Min, Max or Clamp
+M:System.Numerics.Vector2.MinNative(System.Numerics.Vector2,System.Numerics.Vector2);Platform NaN ordering; FMath has no vector MinNative; use the plain Min, Max or Clamp
+M:System.Numerics.Vector2.MultiplyAddEstimate(System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Vector2);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector2 MultiplyAddEstimate; use explicit scalar products and sums
+M:System.Numerics.Vector2.Normalize(System.Numerics.Vector2);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector2 Normalize; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector2.RadiansToDegrees(System.Numerics.Vector2);FMath has no vector RadiansToDegrees; multiply each component by a named constant with explicit rounding
+M:System.Numerics.Vector2.Reflect(System.Numerics.Vector2,System.Numerics.Vector2);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector2 Reflect; use explicit scalar products and sums
+M:System.Numerics.Vector2.Sin(System.Numerics.Vector2);Use FMath.Sin from Economicon.FloatMath on each component
+M:System.Numerics.Vector2.SinCos(System.Numerics.Vector2);Use FMath.SinCos from Economicon.FloatMath on each component; widen to double first
+M:System.Numerics.Vector2.Sum(System.Numerics.Vector2);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector2 Sum; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector2.Transform(System.Numerics.Vector2,System.Numerics.Matrix3x2);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector2 Transform; use explicit scalar products and sums
+M:System.Numerics.Vector2.Transform(System.Numerics.Vector2,System.Numerics.Matrix4x4);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector2 Transform; use explicit scalar products and sums
+M:System.Numerics.Vector2.Transform(System.Numerics.Vector2,System.Numerics.Quaternion);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector2 Transform; use explicit scalar products and sums
+M:System.Numerics.Vector2.TransformNormal(System.Numerics.Vector2,System.Numerics.Matrix3x2);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector2 TransformNormal; use explicit scalar products and sums
+M:System.Numerics.Vector2.TransformNormal(System.Numerics.Vector2,System.Numerics.Matrix4x4);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector2 TransformNormal; use explicit scalar products and sums
+
+// System.Numerics.Vector3
+M:System.Numerics.Vector3.ClampNative(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Platform NaN ordering; FMath has no vector ClampNative; use the plain Min, Max or Clamp
+M:System.Numerics.Vector3.Cos(System.Numerics.Vector3);Use FMath.Cos from Economicon.FloatMath on each component
+M:System.Numerics.Vector3.DegreesToRadians(System.Numerics.Vector3);FMath has no vector DegreesToRadians; multiply each component by a named constant with explicit rounding
+M:System.Numerics.Vector3.Distance(System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector3 Distance; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector3.DistanceSquared(System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector3 DistanceSquared; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector3.Dot(System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector3 Dot; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector3.Exp(System.Numerics.Vector3);Use FMath.Exp from Economicon.FloatMath on each component
+M:System.Numerics.Vector3.FusedMultiplyAdd(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector3 FusedMultiplyAdd; use explicit scalar products and sums
+M:System.Numerics.Vector3.Hypot(System.Numerics.Vector3,System.Numerics.Vector3);FMath (Economicon.FloatMath) has no Hypot; build it from FMath functions with explicit scalar arithmetic and accuracy tests
+M:System.Numerics.Vector3.Length;Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector3 Length; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector3.LengthSquared;Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector3 LengthSquared; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector3.Lerp(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector3 Lerp; use explicit scalar products and sums
+M:System.Numerics.Vector3.Lerp(System.Numerics.Vector3,System.Numerics.Vector3,System.Single);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector3 Lerp; use explicit scalar products and sums
+M:System.Numerics.Vector3.Log(System.Numerics.Vector3);Use FMath.Log from Economicon.FloatMath on each component
+M:System.Numerics.Vector3.Log2(System.Numerics.Vector3);FMath (Economicon.FloatMath) has no Log2; build it from FMath functions with explicit scalar arithmetic and accuracy tests
+M:System.Numerics.Vector3.MaxNative(System.Numerics.Vector3,System.Numerics.Vector3);Platform NaN ordering; FMath has no vector MaxNative; use the plain Min, Max or Clamp
+M:System.Numerics.Vector3.MinNative(System.Numerics.Vector3,System.Numerics.Vector3);Platform NaN ordering; FMath has no vector MinNative; use the plain Min, Max or Clamp
+M:System.Numerics.Vector3.MultiplyAddEstimate(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector3 MultiplyAddEstimate; use explicit scalar products and sums
+M:System.Numerics.Vector3.Normalize(System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector3 Normalize; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector3.RadiansToDegrees(System.Numerics.Vector3);FMath has no vector RadiansToDegrees; multiply each component by a named constant with explicit rounding
+M:System.Numerics.Vector3.Reflect(System.Numerics.Vector3,System.Numerics.Vector3);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector3 Reflect; use explicit scalar products and sums
+M:System.Numerics.Vector3.Sin(System.Numerics.Vector3);Use FMath.Sin from Economicon.FloatMath on each component
+M:System.Numerics.Vector3.SinCos(System.Numerics.Vector3);Use FMath.SinCos from Economicon.FloatMath on each component; widen to double first
+M:System.Numerics.Vector3.Sum(System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector3 Sum; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector3.Transform(System.Numerics.Vector3,System.Numerics.Matrix4x4);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector3 Transform; use explicit scalar products and sums
+M:System.Numerics.Vector3.Transform(System.Numerics.Vector3,System.Numerics.Quaternion);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector3 Transform; use explicit scalar products and sums
+M:System.Numerics.Vector3.TransformNormal(System.Numerics.Vector3,System.Numerics.Matrix4x4);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector3 TransformNormal; use explicit scalar products and sums
+
+// System.Numerics.Vector4
+M:System.Numerics.Vector4.Cross(System.Numerics.Vector4,System.Numerics.Vector4);Uses MultiplyAddEstimate, which may fuse depending on hardware; FMath has no vector Cross; use explicit scalar products and subtraction
+M:System.Numerics.Vector4.ClampNative(System.Numerics.Vector4,System.Numerics.Vector4,System.Numerics.Vector4);Platform NaN ordering; FMath has no vector ClampNative; use the plain Min, Max or Clamp
+M:System.Numerics.Vector4.Cos(System.Numerics.Vector4);Use FMath.Cos from Economicon.FloatMath on each component
+M:System.Numerics.Vector4.DegreesToRadians(System.Numerics.Vector4);FMath has no vector DegreesToRadians; multiply each component by a named constant with explicit rounding
+M:System.Numerics.Vector4.Distance(System.Numerics.Vector4,System.Numerics.Vector4);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector4 Distance; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector4.DistanceSquared(System.Numerics.Vector4,System.Numerics.Vector4);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector4 DistanceSquared; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector4.Dot(System.Numerics.Vector4,System.Numerics.Vector4);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector4 Dot; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector4.Exp(System.Numerics.Vector4);Use FMath.Exp from Economicon.FloatMath on each component
+M:System.Numerics.Vector4.FusedMultiplyAdd(System.Numerics.Vector4,System.Numerics.Vector4,System.Numerics.Vector4);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector4 FusedMultiplyAdd; use explicit scalar products and sums
+M:System.Numerics.Vector4.Hypot(System.Numerics.Vector4,System.Numerics.Vector4);FMath (Economicon.FloatMath) has no Hypot; build it from FMath functions with explicit scalar arithmetic and accuracy tests
+M:System.Numerics.Vector4.Length;Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector4 Length; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector4.LengthSquared;Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector4 LengthSquared; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector4.Lerp(System.Numerics.Vector4,System.Numerics.Vector4,System.Numerics.Vector4);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector4 Lerp; use explicit scalar products and sums
+M:System.Numerics.Vector4.Lerp(System.Numerics.Vector4,System.Numerics.Vector4,System.Single);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector4 Lerp; use explicit scalar products and sums
+M:System.Numerics.Vector4.Log(System.Numerics.Vector4);Use FMath.Log from Economicon.FloatMath on each component
+M:System.Numerics.Vector4.Log2(System.Numerics.Vector4);FMath (Economicon.FloatMath) has no Log2; build it from FMath functions with explicit scalar arithmetic and accuracy tests
+M:System.Numerics.Vector4.MaxNative(System.Numerics.Vector4,System.Numerics.Vector4);Platform NaN ordering; FMath has no vector MaxNative; use the plain Min, Max or Clamp
+M:System.Numerics.Vector4.MinNative(System.Numerics.Vector4,System.Numerics.Vector4);Platform NaN ordering; FMath has no vector MinNative; use the plain Min, Max or Clamp
+M:System.Numerics.Vector4.MultiplyAddEstimate(System.Numerics.Vector4,System.Numerics.Vector4,System.Numerics.Vector4);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector4 MultiplyAddEstimate; use explicit scalar products and sums
+M:System.Numerics.Vector4.Normalize(System.Numerics.Vector4);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector4 Normalize; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector4.RadiansToDegrees(System.Numerics.Vector4);FMath has no vector RadiansToDegrees; multiply each component by a named constant with explicit rounding
+M:System.Numerics.Vector4.Sin(System.Numerics.Vector4);Use FMath.Sin from Economicon.FloatMath on each component
+M:System.Numerics.Vector4.SinCos(System.Numerics.Vector4);Use FMath.SinCos from Economicon.FloatMath on each component; widen to double first
+M:System.Numerics.Vector4.Sum(System.Numerics.Vector4);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Vector4 Sum; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Vector4.Transform(System.Numerics.Vector2,System.Numerics.Matrix4x4);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector4 Transform; use explicit scalar products and sums
+M:System.Numerics.Vector4.Transform(System.Numerics.Vector2,System.Numerics.Quaternion);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector4 Transform; use explicit scalar products and sums
+M:System.Numerics.Vector4.Transform(System.Numerics.Vector3,System.Numerics.Matrix4x4);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector4 Transform; use explicit scalar products and sums
+M:System.Numerics.Vector4.Transform(System.Numerics.Vector3,System.Numerics.Quaternion);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector4 Transform; use explicit scalar products and sums
+M:System.Numerics.Vector4.Transform(System.Numerics.Vector4,System.Numerics.Matrix4x4);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector4 Transform; use explicit scalar products and sums
+M:System.Numerics.Vector4.Transform(System.Numerics.Vector4,System.Numerics.Quaternion);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Vector4 Transform; use explicit scalar products and sums
+
+// The same functions once more through generic math: a method constrained to one of these interfaces calls
+// the platform's function through the interface's static abstract member, which a ban on double and float
+// alone leaves open. The integer types share some of these members, so a ban here costs a generic method
+// over integers too; name the integer type instead (progress.md, T8).
+
+// System.Numerics.IBinaryNumber<TSelf>
+M:System.Numerics.IBinaryNumber`1.Log2(`0);Generic math reaches double.Log2 too; call an integer type's own Log2, or build one from the logarithm in FMath
+
+// System.Numerics.IFloatingPointIeee754<TSelf>
+M:System.Numerics.IFloatingPointIeee754`1.Atan2(`0,`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IFloatingPointIeee754`1.Atan2Pi(`0,`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IFloatingPointIeee754`1.FusedMultiplyAdd(`0,`0,`0);Write (a * b) + c; a fused multiply-add rounds once and is a different function
+M:System.Numerics.IFloatingPointIeee754`1.Lerp(`0,`0,`0);Write a + ((b - a) * t) yourself; Lerp is free to use a fused multiply-add
+M:System.Numerics.IFloatingPointIeee754`1.ReciprocalEstimate(`0);An estimate may differ per platform; write the division or the square root yourself
+M:System.Numerics.IFloatingPointIeee754`1.ReciprocalSqrtEstimate(`0);An estimate may differ per platform; write the division or the square root yourself
+
+// System.Numerics.IExponentialFunctions<TSelf>
+M:System.Numerics.IExponentialFunctions`1.Exp(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IExponentialFunctions`1.ExpM1(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IExponentialFunctions`1.Exp2(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IExponentialFunctions`1.Exp2M1(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IExponentialFunctions`1.Exp10(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IExponentialFunctions`1.Exp10M1(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+
+// System.Numerics.IFloatingPoint<TSelf>
+M:System.Numerics.IFloatingPoint`1.ConvertToIntegerNative``1(`0);Use the plain ConvertTo..., whose answer out of range is the same everywhere
+
+// System.Numerics.INumber<TSelf>
+M:System.Numerics.INumber`1.ClampNative(`0,`0,`0);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Numerics.INumber`1.MaxNative(`0,`0);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+M:System.Numerics.INumber`1.MinNative(`0,`0);Use the plain Min, Max or Clamp; the Native spelling takes the platform's own NaN order
+
+// System.Numerics.IHyperbolicFunctions<TSelf>
+M:System.Numerics.IHyperbolicFunctions`1.Acosh(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IHyperbolicFunctions`1.Asinh(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IHyperbolicFunctions`1.Atanh(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IHyperbolicFunctions`1.Cosh(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IHyperbolicFunctions`1.Sinh(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IHyperbolicFunctions`1.Tanh(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+
+// System.Numerics.ILogarithmicFunctions<TSelf>
+M:System.Numerics.ILogarithmicFunctions`1.Log(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ILogarithmicFunctions`1.Log(`0,`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ILogarithmicFunctions`1.LogP1(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ILogarithmicFunctions`1.Log2(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ILogarithmicFunctions`1.Log2P1(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ILogarithmicFunctions`1.Log10(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ILogarithmicFunctions`1.Log10P1(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+
+// System.Numerics.IPowerFunctions<TSelf>
+M:System.Numerics.IPowerFunctions`1.Pow(`0,`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+
+// System.Numerics.IRootFunctions<TSelf>
+M:System.Numerics.IRootFunctions`1.Cbrt(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IRootFunctions`1.Hypot(`0,`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.IRootFunctions`1.RootN(`0,System.Int32);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+
+// System.Numerics.ITrigonometricFunctions<TSelf>
+M:System.Numerics.ITrigonometricFunctions`1.Acos(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.AcosPi(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.Asin(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.AsinPi(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.Atan(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.AtanPi(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.Cos(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.CosPi(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.DegreesToRadians(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.RadiansToDegrees(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.Sin(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.SinCos(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.SinCosPi(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.SinPi(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.Tan(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+M:System.Numerics.ITrigonometricFunctions`1.TanPi(`0);Generic math reaches the platform's own function: call FMath (Economicon.FloatMath) at the width you need
+
+// System.Numerics.INumberBase<TSelf>
+M:System.Numerics.INumberBase`1.MultiplyAddEstimate(`0,`0,`0);Write (a * b) + c; a fused multiply-add rounds once and is a different function
+
+// A hardware instruction taken straight from the CPU (progress.md, T11). These namespaces are a second line
+// of defence behind the source guard in tests/Economicon.FloatMath.Tests/LibrarySourceTests.cs: a fused
+// multiply-add or a reciprocal estimate answers differently on another CPU, and tier A's accuracy is proved
+// against its own code, not against the machine it happens to run on. Whole namespaces, because every type
+// in them is one CPU's instruction set.
+
+// System.Runtime.Intrinsics.X86 and System.Runtime.Intrinsics.Arm
+N:System.Runtime.Intrinsics.X86;Use DMath in tier L, or FMath from Economicon.FloatMath in tier A; a hardware instruction answers differently on another CPU
+N:System.Runtime.Intrinsics.Arm;Use DMath in tier L, or FMath from Economicon.FloatMath in tier A; a hardware instruction answers differently on another CPU
+
+// System.Numerics.Plane
+M:System.Numerics.Plane.CreateFromVertices(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Plane CreateFromVertices; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Plane.Dot(System.Numerics.Plane,System.Numerics.Vector4);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Plane Dot; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Plane.DotCoordinate(System.Numerics.Plane,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Plane DotCoordinate; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Plane.DotNormal(System.Numerics.Plane,System.Numerics.Vector3);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Plane DotNormal; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Plane.Normalize(System.Numerics.Plane);Conservatively banned: SIMD reduction order is not established identical across CPUs; FMath has no Plane Normalize; use explicitly ordered scalar arithmetic and float.Sqrt where needed
+M:System.Numerics.Plane.Transform(System.Numerics.Plane,System.Numerics.Matrix4x4);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Plane Transform; use explicit scalar products and sums
+M:System.Numerics.Plane.Transform(System.Numerics.Plane,System.Numerics.Quaternion);May reach hardware-dependent fused multiply-add (directly or through another numerics member); FMath has no Plane Transform; use explicit scalar products and sums

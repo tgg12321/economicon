@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.Cli.Rendering.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- econ's own scenes that draw. A project of their own because they need a GPU device, which the macOS
+         build server gives only to a program's main thread, where no test runs: the macOS gate's solution
+         filter leaves these out as it leaves the render tests out (work/m4-gpu-spike, question 3). -->
+    <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <!-- The atlas pictures a scenario writes are read back here the way the other tests of them read them:
+         the PNG reader that trusts nothing the encoder wrote, and the folder that refuses to delete anything
+         but a page picture. -->
+    <Compile Include="../Economicon.Core.Tests/PngFile.cs" Link="PngFile.cs" />
+    <Compile Include="../Economicon.UI.Rendering.Tests/AtlasPagesFolder.cs" Link="AtlasPagesFolder.cs" />
+  </ItemGroup>
+</Project>

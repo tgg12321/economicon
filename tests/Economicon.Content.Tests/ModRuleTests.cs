@@ -114,7 +114,7 @@ public class ModRuleTests
         folder.Write($"mod/{PackManifest.FileName}", Manifest);
         folder.Write($"mod/{ModDefs}", $"[{def}]");
         var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
+        SamplePackTypes.Register(registry);
         using var packs = PackSet.Open([BasePack.Folder, folder.PathOf("mod")]);
         Assert.That(packs.Errors, Is.Empty, string.Join("; ", packs.Errors.Select(fault => fault.ToString())));
         return ContentLoad.Of(packs, registry, NothingRegistered);

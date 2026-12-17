@@ -31,7 +31,8 @@ public class SampleDataModTests
     internal static readonly string[] WhatTheSetLeaves =
     [
         "sample:group-001", "sample:thing-001", "sample:thing-002", "sample:thing-parent", "sample:thing-heir",
-        "sample:thing-own", "sample.mod:thing-added", "sample:thing-swap",
+        "sample:thing-own", "sample:world", "sample:autosave-fill-step-default", "sample.mod:thing-added",
+        "sample:thing-swap",
     ];
 
     [Test]
@@ -187,7 +188,7 @@ public class SampleDataModTests
     private static DefSet Loaded(bool modFirst = false)
     {
         var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
+        SamplePackTypes.Register(registry);
         using var packs = PackSet.Open(modFirst ? [Folder, BasePack.Folder] : [BasePack.Folder, Folder]);
         Assert.That(packs.Errors, Is.Empty, string.Join("; ", packs.Errors.Select(fault => fault.ToString())));
         return DefSet.Of(packs.Lookup, registry);

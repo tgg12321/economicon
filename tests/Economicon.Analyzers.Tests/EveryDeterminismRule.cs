@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace Economicon.Analyzers.Tests;
 
 /// <summary>
-/// The six determinism rules this assembly ships (design section 5), for the tests that need all of them at
+/// The determinism rules this assembly ships (design section 5), for the tests that need all of them at
 /// once: the warm-up, and the check that what the log generator writes breaks none of them. The list is
 /// written out rather than found by reflection because walking an assembly's types is not safe under
 /// trimming, which these settings hold every project to.
@@ -21,5 +21,6 @@ internal static class EveryDeterminismRule
         new HashCodeInSimLogicAnalyzer(),
         new CultureDependentTextAnalyzer(),
         new MutableStaticStateAnalyzer(),
+        new ReadonlyRandomSourceAnalyzer(),
     ];
 }

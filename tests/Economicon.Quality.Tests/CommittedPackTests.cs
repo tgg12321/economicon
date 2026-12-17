@@ -30,8 +30,11 @@ public class CommittedPackTests
     /// <summary>
     /// Where each committed pack that means to load sits in the load order, and the reason it sits there:
     /// the order `main` gives for the packs it has, with the two packs this repo gained when a dependency
-    /// could first name versions in their places (work/m3-pack-dependency-versions/progress.md, T6), and the
-    /// pair that showed a data mod changing input bindings (work/m4-platform-input/progress.md, T8). A pack
+    /// could first name versions in their places (work/m3-pack-dependency-versions/progress.md, T6), the
+    /// pair that showed a data mod changing input bindings (work/m4-platform-input/progress.md, T8), and the
+    /// two it gained when a font could be read from a pack (work/m4-text/progress.md, T8). The font pair
+    /// sorts between the bindings pair, so testpack.rebind no longer sits right after the pack it depends on
+    /// and the loader gives its place as an ID tie-break rather than as following that dependency. A pack
     /// committed later belongs in this list, unless it is a sample data mod
     /// (<see cref="TheOrderWithTheSamplesDataMods"/>).
     /// </summary>
@@ -43,7 +46,9 @@ public class CommittedPackTests
         "testpack.asks-for-any-version IdTieBreak -",
         "testpack.asks-for-versions IdTieBreak -",
         "testpack.bindings IdTieBreak -",
-        "testpack.rebind FollowsDependency testpack.bindings",
+        "testpack.fonts-base IdTieBreak -",
+        "testpack.fonts-mod FollowsDependency testpack.fonts-base",
+        "testpack.rebind IdTieBreak -",
         "testpack.z-mod IdTieBreak -",
     ];
 

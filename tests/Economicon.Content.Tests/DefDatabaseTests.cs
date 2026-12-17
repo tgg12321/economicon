@@ -8,7 +8,6 @@ using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using Economicon.Core;
-using Economicon.Core.Tests;
 using Economicon.Core.Tests.Jobs;
 using Economicon.Testing;
 using NUnit.Framework;
@@ -58,10 +57,15 @@ public class DefDatabaseTests
     /// Every public member the database has: all of them read it, none of them changes it. Get is there
     /// twice because a def is read either by its slot or by the reference a field of another def holds,
     /// which carries that same slot (goal.md, T7). Filling an ID table writes into the table the caller
-    /// hands in and changes no def of the database (T8).
+    /// hands in and changes no def of the database (T8). None makes a database of no defs for a world whose
+    /// host loaded no content: it is static and returns a new one, so it changes no database anybody holds
+    /// (T2).
     /// </summary>
     private static readonly string[] WhatTheDatabaseOffers =
-        [nameof(DefDatabase.Count), "Get", "Get", "TryGetSlot", nameof(DefDatabase.FillContentSection)];
+    [
+        nameof(DefDatabase.Count), "Get", "Get", "TryGetSlot", nameof(DefDatabase.TheOnly),
+        nameof(DefDatabase.FillContentSection), nameof(DefDatabase.None),
+    ];
 
     /// <summary>A store of a world, standing in for the entries of the table that are not content.</summary>
     private static readonly NamespacedId AStore = new("engine:core-load-level");
@@ -204,6 +208,26 @@ public class DefDatabaseTests
         });
     }
 
+    /// <summary>
+    /// A world whose host loaded no content runs on a database of no defs (T2): it holds nothing, knows no
+    /// name, and refuses every slot the way a loaded database refuses a slot past its last. A None that held
+    /// a stray def, or answered a lookup, would let a world read content nobody loaded.
+    /// </summary>
+    [Test]
+    public void None_TheDatabaseAWorldWithNoContentRunsOn_HoldsNoDefAndRefusesEverySlot()
+    {
+        var database = DefDatabase.None();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(database.Count, Is.Zero);
+            Assert.That(database.TryGetSlot(new NamespacedId("base:thing-b"), out var slot), Is.False);
+            Assert.That(slot, Is.Negative, "no slot at all, rather than the first def's");
+            Assert.That(() => database.Get<ThingDef>(0), Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(database, Is.Not.SameAs(DefDatabase.None()), "a world holds no database another world can reach");
+        });
+    }
+
     [Test]
     public void Get_ADefTypeOtherThanTheDefsOwn_ThrowsNamingTheSlotAndBothTypes()
     {
@@ -221,6 +245,39 @@ public class DefDatabaseTests
             Assert.That(database.Get<ThingDef>(1).Label, Is.EqualTo("base:thing-c"),
                 "the slot still holds its own def and never handed out another's");
         });
+    }
+
+    // Every def of one def type, with its own pack:name: how a world reads a def type it must act on each
+    // one of - the defaults registered tunables take from content are read this way (goal.md, T5) - and how
+    // it names the def at fault in a message. In slot order, so the same content gives the same order on
+    // every machine; the name index is enumerated by nothing (.claude/rules/determinism.md). Reads every
+    // slot and allocates, as TheOnly does, so it is asked while a world is built and never on a read path.
+    [Test]
+    public void AllOf_TheDefTypeTheLoadHolds_GivesEveryDefWithItsNameInSlotOrder()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = TwoPacks(folder);
+        var database = ContentLoad.Of(packs, Things.Registered(), NoValues).Database!;
+
+        var found = database.AllOf<ThingDef>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(found.Select(each => each.Id.ToString()), Is.EqualTo(TheBasePacksDefsThenTheMods));
+            Assert.That(found.Select(each => each.Def.Label), Is.EqualTo(TheBasePacksDefsThenTheMods),
+                "every name arrived with the def of its own slot");
+        });
+    }
+
+    [Test]
+    public void AllOf_ADefTypeNoPackDeclared_GivesNothing()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = TwoPacks(folder);
+        var database = ContentLoad.Of(packs, Things.Registered(), NoValues).Database!;
+
+        Assert.That(database.AllOf<PartDef>(), Is.Empty,
+            "a world whose content gives none of them reads none, rather than another type's defs");
     }
 
     // Immutable and shared: the defs are read, never written, so no lock and no copy per reader

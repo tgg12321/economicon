@@ -54,13 +54,16 @@ public class TestModTests
 
     private static readonly DateTimeOffset Now = new(2026, 12, 6, 21, 5, 7, TimeSpan.Zero);
 
-    // The engine projects the mod's own build file names, which is what the build resolves for it.
+    // The engine projects the mod's own build file names, which is what the build resolves for it, and the
+    // stand-in base game it is a mod of: a mod follows a reference its defs write into content the base game
+    // brought, which needs the assembly that declares that content's type (work/m3-world-content, T7). A
+    // fourth engine assembly is still never here.
     private static readonly string[] WhatAModDeclares =
-        ["Economicon.Core", "Economicon.Sim", "Economicon.Content"];
+        ["Economicon.Core", "Economicon.Sim", "Economicon.Content", "SampleBasePack"];
 
     // Those three, the libraries their public API speaks in (logging, metrics, and the JSON a def type's
-    // metadata is written against) and the runtime. A runtime library the stand-in comes to use is added
-    // here; a fourth engine assembly never is.
+    // metadata is written against), the runtime, and the stand-in base game the mod is a mod of. A runtime
+    // library the stand-in comes to use is added here; a fourth engine assembly never is.
     private static readonly string[] WhatAModReferences =
     [
         "Economicon.Core",
@@ -72,6 +75,7 @@ public class TestModTests
         "System.Runtime",
         "System.Text.Json",
         "System.Text.Encodings.Web",
+        "SampleBasePack",
     ];
 
     [Test]

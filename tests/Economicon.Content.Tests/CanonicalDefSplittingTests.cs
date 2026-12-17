@@ -3,7 +3,6 @@
 using System.Text;
 using System.Text.Json;
 using NUnit.Framework;
-using SampleBasePack;
 
 namespace Economicon.Content.Tests;
 
@@ -98,7 +97,7 @@ public class CanonicalDefSplittingTests
     private static DefTypeRegistry Registered()
     {
         var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
+        SamplePackTypes.Register(registry);
         return registry;
     }
 

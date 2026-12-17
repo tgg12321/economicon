@@ -48,7 +48,7 @@ public class ContentFingerprintScaleTests
     [Test]
     public void Of_ThePatchedContentLoad_FingerprintsItAndReportsWhatItTook()
     {
-        var defTypes = ContentReadLoad.DefTypeRegistry();
+        var defTypes = ModuleDefTypes.Of(new ContentReadModule());
         using var packs = PackSet.Open(_written.Sources);
         Assert.That(packs.Errors, Is.Empty, string.Join("; ", packs.Errors.Select(fault => fault.ToString())));
         var load = ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]));

@@ -10,7 +10,10 @@ namespace Economicon.Cli.Tests;
 internal sealed class RunsFolder : IDisposable
 {
     private static readonly string[] RunFiles =
-        ["commands.ecmd", "log.jsonl", "metrics.json", "report.json", "trace.json"];
+    [
+        "commands.ecmd", "control.json", "failure.ebun", "log.jsonl", "metrics.json", "replay.erpl",
+        "report.json", "trace.json", "world.snapshot",
+    ];
 
     private RunsFolder(string path) => Path = path;
 
@@ -52,5 +55,15 @@ internal sealed class RunsFolder : IDisposable
     private bool IsRunFile(string entry) =>
         File.Exists(entry)
         && IsRunFolder(System.IO.Path.GetDirectoryName(entry)!)
-        && RunFiles.Contains(System.IO.Path.GetFileName(entry), StringComparer.Ordinal);
+        && IsARunsFileName(System.IO.Path.GetFileName(entry));
+
+    // A snapshot and a picture are named after what a client asked for, so a run folder may hold any number
+    // of them under names this list cannot spell out (RunFiles.SnapshotAt, RunFiles.FieldImageOf).
+    private static bool IsARunsFileName(string name) =>
+        RunFiles.Contains(name, StringComparer.Ordinal)
+        || IsNamed(name, "snapshot-", ".esnap")
+        || IsNamed(name, "field-", ".png");
+
+    private static bool IsNamed(string name, string start, string end) =>
+        name.StartsWith(start, StringComparison.Ordinal) && name.EndsWith(end, StringComparison.Ordinal);
 }

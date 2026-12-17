@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+using System.Text.Json;
+using NUnit.Framework;
+
+namespace Economicon.Cli.Tests;
+
+/// <summary>
+/// Every scenario file the repo ships - the engine's beside the binary and the stand-in mod's beside its own
+/// assembly - played as 2 and as 4 peers of one game in one process
+/// (work/m2-multi-peer-checks/goal.md, Done when, "The multi-peer CI job"). This is the in-process twin of
+/// the workflow's multi-peer job: the job plays the engine's files through the binary on three operating
+/// systems, and this plays the same set and the mod's through the verb itself. Both find the files
+/// themselves, so a scenario shipped later is played with nothing to change.
+/// </summary>
+/// <remarks>
+/// Every test that starts peers is slow-tier, as every multi-peer run in this goal is. The mod's files are
+/// part of the set here; what only the mod proves - its own command type from two player slots, and a peer
+/// holding the mod at another version - is held to in <see cref="TestModPeersTests"/>.
+/// </remarks>
+public class EveryScenarioAsPeersTests
+{
+    private const int Ok = 0;
+
+    // Two worker threads and not the eight some of the files ask for: the hosted runners this also runs on
+    // have four logical CPUs, and four peers of one of those files on one thread each takes minutes.
+    private const string TwoThreads = "2";
+
+    // The peer counts the goal names for every shipped scenario.
+    private static readonly int[] PeerCountsTheGoalNames = [2, 4];
+
+    private static readonly DateTimeOffset Now = new(2026, 12, 15, 21, 0, 0, TimeSpan.Zero);
+
+    private RunsFolder _runs = null!;
+
+    /// <summary>Where the engine ships its scenario files, as they are published beside the binary.</summary>
+    private static string TheEnginesScenarioFolder => Path.Combine(AppContext.BaseDirectory, "scenarios");
+
+    [SetUp]
+    public void MakeTheRunsFolder() => _runs = RunsFolder.Create();
+
+    [TearDown]
+    public void RemoveTheRunsFolder() => _runs.Dispose();
+
+    /// <summary>
+    /// The guard of the case source below: both halves of the set are found where they are shipped, so a
+    /// sweep that found no file fails here instead of passing as an empty one. The workflow's job fails the
+    /// same way when it finds no scenario file.
+    /// </summary>
+    [Test]
+    public void TheScenariosTheRepoShips_AreFoundWhereTheyAreShipped()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(TheScenariosTheEngineShips(), Is.Not.Empty);
+            Assert.That(ModScenarios.Files(), Is.Not.Empty);
+        });
+    }
+
+    /// <summary>
+    /// Every scenario of the set as 2 and as 4 peers: the run passes, every checkpoint of it was compared
+    /// peer by peer and none differed, every tick the file asks for ran, and every peer answered the file's
+    /// claims the same way.
+    /// </summary>
+    [Category("Slow")]
+    [TestCaseSource(nameof(EveryScenarioAsTwoAndFourPeers))]
+    public void Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(string scenario, int peers)
+    {
+        var exitCode = Run(
+            ["run", scenario, "--peers", peers.ToString(CultureInfo.InvariantCulture), "--json"],
+            CatalogFor(scenario),
+            out var output,
+            out var error);
+
+        Assert.That(exitCode, Is.EqualTo(Ok), error);
+        var summary = JsonDocument.Parse(output).RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(summary.GetProperty("peers").GetInt32(), Is.EqualTo(peers));
+            Assert.That(summary.GetProperty("checkpointsCompared").GetInt32(), Is.Positive);
+            Assert.That(summary.GetProperty("checkpointsAgreed").GetBoolean(), Is.True);
+            Assert.That(summary.GetProperty("mismatches").GetArrayLength(), Is.Zero);
+            Assert.That(summary.GetProperty("ticksRun").GetInt64(), Is.EqualTo(summary.GetProperty("ticks").GetInt64()));
+            Assert.That(ClaimsFailedPerPeer(summary), Has.Length.EqualTo(peers));
+            Assert.That(ClaimsFailedPerPeer(summary), Is.All.Zero);
+        });
+    }
+
+    // Every scenario file the repo ships, the engine's then the mod's, crossed with the peer counts the goal
+    // names. Both folders are walked, so a file either side ships later is played here on its own.
+    private static IEnumerable<TestCaseData> EveryScenarioAsTwoAndFourPeers() =>
+        from scenario in TheScenariosTheEngineShips().Concat(ModScenarios.Files())
+        from peers in PeerCountsTheGoalNames
+        select new TestCaseData(scenario, peers)
+            .SetArgDisplayNames(Path.GetFileNameWithoutExtension(scenario), peers + " peers");
+
+    private static string[] TheScenariosTheEngineShips() =>
+        [.. Directory.GetFiles(TheEnginesScenarioFolder, "*.json").Order(StringComparer.Ordinal)];
+
+    // Whose modules the file names: the mod's own, for a file the mod ships, and the binary's otherwise. A
+    // file whose folder moved falls to the engine's catalog, where the run refuses it by name.
+    private static ModuleCatalog CatalogFor(string scenario) =>
+        string.Equals(Path.GetDirectoryName(scenario), ModScenarios.Folder, StringComparison.Ordinal)
+            ? ModScenarios.Catalog()
+            : ModuleCatalog.OfTheEngine;
+
+    // How many of the file's claims each peer answered wrongly, peer by peer: a peered run reports every
+    // peer's own claims.
+    private static int[] ClaimsFailedPerPeer(JsonElement summary) =>
+        [.. summary.GetProperty("claims").EnumerateArray()
+            .Select(peer => peer.GetProperty("claims").GetProperty("failed").GetInt32())];
+
+    private int Run(string[] options, ModuleCatalog catalog, out string output, out string error)
+    {
+        using var written = new StringWriter(CultureInfo.InvariantCulture);
+        using var problems = new StringWriter(CultureInfo.InvariantCulture);
+        var exitCode = Program.Run(
+            [.. options, "--runs", _runs.Path, "--threads", TwoThreads],
+            written,
+            problems,
+            new FakeClock(Now),
+            catalog);
+        output = written.ToString();
+        error = problems.ToString();
+        return exitCode;
+    }
+}

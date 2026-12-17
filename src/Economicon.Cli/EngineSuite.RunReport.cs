@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 using Economicon.Core.Jobs;
@@ -97,7 +97,7 @@ public sealed partial class EngineSuite
     private ScenarioRun TheRunOf(ScenarioFile scenario, TimeProvider time) =>
         ScenarioRun.Start(
             scenario,
-            ModuleCatalog.OfTheEngine.Build(scenario),
+            ModuleCatalog.OfTheEngine,
             RunFolder.New(BenchRuns.Path, time),
             time,
             _coreLoadJobs,

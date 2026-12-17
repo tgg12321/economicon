@@ -38,6 +38,11 @@ public sealed partial class EngineSuite : IDisposable
     // world has on (work/m1-table-stores-hashing/progress.md, T6).
     private const bool ChecksStoreAccess = false;
 
+    // The other switch a development run turns on and a release run does not: hashing every store on a tick
+    // no checkpoint falls on. Every world the suite builds checkpoints every tick, so this changes none of
+    // the hashes a pass compares, only the cadence it measures (work/m2-replays/goal.md, *Done when*).
+    private const bool HashesEveryStoreEveryTick = false;
+
     // No system of the suite's worlds splits its work, so the scheduler they are handed is the calling thread
     // alone and makes no thread.
     private readonly JobScheduler _worldJobs = new(threadCount: 1);
@@ -63,6 +68,19 @@ public sealed partial class EngineSuite : IDisposable
     /// until it has started. It does not: a pass measures the tick players get.
     /// </summary>
     public bool? DiagLoadChecksStoreAccess => _diagLoadWorld?.ChecksStoreAccess;
+
+    /// <summary>
+    /// How many ticks apart the world of the latest pass of <c>diag-load</c> checks its rules; nothing until
+    /// it has started. Never: the switch a debug run has is off in a measured pass, and this scenario asks
+    /// for no interval of its own.
+    /// </summary>
+    public int? DiagLoadCheckInterval => _diagLoadWorld?.CheckInterval;
+
+    /// <summary>
+    /// Whether the world of the latest pass of <c>diag-load</c> hashes every store every tick; nothing until
+    /// it has started. It does not, for the same reason it leaves the store access check out.
+    /// </summary>
+    public bool? DiagLoadHashesEveryStoreEveryTick => _diagLoadWorld?.HashesEveryStoreEveryTick;
 
     /// <summary>The log lines the latest pass of <c>diag-load</c> wrote; none until it has run.</summary>
     public long DiagLoadLinesWritten => _diagLoadLog?.LinesWritten ?? 0;
@@ -120,12 +138,26 @@ public sealed partial class EngineSuite : IDisposable
     /// </summary>
     public long HashLoadUnwrittenStoreHashCount => _hashLoad?.UnwrittenStoreHashCount ?? 0;
 
-    /// <summary>The suite's scenarios, in the order one pass of the suite runs them (questions.md, A8).</summary>
+    /// <summary>
+    /// The scenarios of both suites the engine brings, in the order one pass runs them (questions.md, A8).
+    /// <c>econ bench</c> runs the ones whose pack is the suite it was asked for, so the rendering suite's
+    /// scene (<see cref="SpritesLoadName"/>) takes no part in a pass of <see cref="Name"/>.
+    /// </summary>
     public BenchmarkScenario[] Scenarios() =>
     [
         .. ScenariosOnTheTickThread(), .. JobsLoadOnOneThreadAndOnEight(), CoreLoadScenario(),
         CommandLoadScenarioOf(), CoreLoadInSessionScenario(), CoreLoadRunReportScenario(),
-        .. CoreLoadWorldsVariants(), .. SweepLoadPair(), .. PublishLoadPair(), AutosaveLoadScenario(),
+        CoreLoadServedScenario(), CoreLoadReplayScenario(),
+        .. CoreLoadWorldsVariants(), CoreLoadWorldsFromContentScenario(), .. PeersLoadPair(), .. SweepLoadPair(), .. PublishLoadPair(),
+        AutosaveLoadScenario(), .. QueryAndWatchScenarios(), SaveLoadScenario(),
+        SpritesLoadScenario(), ArtLoadScenario(), .. CoreLoadInvariantsVariants(),
+
+        // Last of all: a comparison allocates about 269 MB of buffers and the pass holds the two worlds it
+        // restored into until the next pass replaces them, so the heap it leaves behind is paid for by
+        // whatever runs after it. Measured on the owner's busy PC: core-load-invariants, the scenario that
+        // followed it, had a median of 2.635 ms with the comparisons before it and 2.281 ms with them last
+        // (progress.md, T4).
+        SnapshotDiffScenario(),
     ];
 
     // The scenarios whose tick runs on the thread that calls it and no other. Apart from the two that hand
@@ -148,6 +180,8 @@ public sealed partial class EngineSuite : IDisposable
             Produced = () => FixedMathAccumulated.ToString(),
         },
         new($"{Name}:dmath", DMathWarmUpTicks, DMathMeasuredTicks, DMathBudget, StartDMath),
+        FMathDoubleScenario(),
+        FMathFloatScenario(),
         new($"{Name}:rng-draws", RngDrawsWarmUpTicks, RngDrawsMeasuredTicks, RngDrawsBudget, StartRngDraws)
         {
             // The sum of the pass's draws, as the 16 hex digits this goal writes a fold of random bits in:
@@ -191,13 +225,24 @@ public sealed partial class EngineSuite : IDisposable
         _commandLoadLog?.Dispose();
         DisposeCoreLoadInSession();
         _fieldImage?.Dispose();
+        DisposeCoreLoadReplay();
         _runReport?.Dispose();
+        DisposeCoreLoadServed();
         DisposeSweepLoad();
+        DisposeEveryRenderScene();
+        DisposeTheGeneratedArt();
         _autosaveLoad?.Dispose();
         DisposeContentFingerprint();
         DisposeJobsLoad();
+        DisposePeersLoad();
+        DisposeCoreLoadInvariants();
         DisposeCoreLoadWorlds();
         this.DisposePublishLoad();
+        this.DisposeLiveQuery();
+        this.DisposeSnapshotQuery();
+        this.DisposeWatchLoad();
+        this.DisposeSnapshotDiff();
+        this.DisposeSaveLoad();
         _worldJobs.Dispose();
 
         // Last: the run folders of every pass that wrote any are in it, and their files are closed above.
@@ -262,6 +307,7 @@ public sealed partial class EngineSuite : IDisposable
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = DiagLoadMeasuredTicks,
             ChecksStoreAccess = ChecksStoreAccess,
+            HashesEveryStoreEveryTick = HashesEveryStoreEveryTick,
         }.Build();
 
         // A pass of its own for every start. Nothing starts a suite twice today — the verb makes a new one

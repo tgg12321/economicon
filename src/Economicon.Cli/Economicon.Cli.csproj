@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>Economicon.Cli</RootNamespace>
@@ -11,6 +11,13 @@
     <!-- The scenarios the engine ships travel with the binary, so econ run can be handed one wherever it was
          published - a CI job, the owner's machine - without anyone locating the repository. -->
     <Content Include="../../scenarios/*.json" Link="scenarios/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The single-machine scenarios travel the same way but in a folder of their own: every file directly
+         in scenarios/ is also played as peers and replayed by the NativeAOT build, which a world of decimal
+         numbers cannot be (scenarios/single-machine/README.md). -->
+    <Content Include="../../scenarios/single-machine/*.json" Link="scenarios/single-machine/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The font the text benchmark draws in, with its licence and where it came from, travels the same way:
+         the scene has to rasterize a real font for its numbers to mean anything. -->
+    <Content Include="fonts/**/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!-- For the test assembly alone: the verb's own parts - the scenario it read, the report it writes, the
@@ -18,13 +25,23 @@
          a run through Program.Run and a catalog alone, and their tests reach them here
          (work/m2-run-reports/progress.md, T2). -->
     <InternalsVisibleTo Include="Economicon.Cli.Tests" />
+    <!-- EconProcessTests reads the one verb table to say which commands an unknown verb is answered with,
+         so adding a verb cannot leave a second list of them behind (work/m2-control-api/progress.md, T10). -->
+    <InternalsVisibleTo Include="Economicon.Quality.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
     <!-- The engine suite's hash-load scenario takes the state hash, so the NativeAOT publish of econ holds
          the hashing code (work/m1-table-stores-hashing/goal.md, Done when, item 8). -->
     <ProjectReference Include="../Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- The hash trail's float-math section runs the tier A library's functions, so the NativeAOT publish of
+         econ holds them and the comparing jobs cover them (work/m2-decimal-math/goal.md, Done when,
+         Machines). -->
+    <ProjectReference Include="../Economicon.FloatMath/Economicon.FloatMath.csproj" />
     <ProjectReference Include="../Economicon.Content/Economicon.Content.csproj" />
+    <!-- The engine's authority-tier module, which the catalog the binary runs with holds: a tier L assembly
+         could not, because ECON0100 fails a lockstep file that names a double. -->
+    <ProjectReference Include="../Economicon.Authority/Economicon.Authority.csproj" />
     <!-- The presentation bench suite econ bench runs (PresentationSuite) and the presentation assembly
          econ info names. No suite is made before the command line names one, so a verb that does not render
          loads no SDL (work/m4-platform-input/progress.md, T6). -->
@@ -32,5 +49,19 @@
     <ProjectReference Include="../Economicon.Persistence/Economicon.Persistence.csproj" />
     <ProjectReference Include="../Economicon.Net/Economicon.Net.csproj" />
     <ProjectReference Include="../Economicon.Session/Economicon.Session.csproj" />
+    <!-- The engine suite's sprites-load scenario draws a frame, so econ holds the renderer
+         (work/m4-render-core/questions.md, A1). The verbs that do not render load no SDL all the same, which
+         Economicon.Cli.WithoutSdl.Tests holds econ to. -->
+    <ProjectReference Include="../Economicon.Render/Economicon.Render.csproj" />
+    <!-- econ info names every engine assembly this build holds through a type it defines, presentation
+         among them (work/m4-text/goal.md, *Listed by econ*). The anchor is the font interface, whose own
+         code calls nothing, so a verb that does not draw loads no rasterizer. -->
+    <ProjectReference Include="../Economicon.UI/Economicon.UI.csproj" />
+    <!-- The sample base pack's module, so the shipped binary knows the def types its pack declares: a pack's
+         def types come from a module in the catalog and nowhere else (m3-world-content T1), and until the mod
+         loader reads a pack's own assembly the only catalog the owner's command line has is this one
+         (work/m3-world-content/progress.md, T11). Its files travel with the binary too, so econ run and econ
+         content reach a real pack wherever econ was published. -->
+    <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
   </ItemGroup>
 </Project>

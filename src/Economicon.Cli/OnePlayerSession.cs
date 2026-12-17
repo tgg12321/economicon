@@ -56,10 +56,17 @@ internal static class OnePlayerSession
 
     /// <summary>
     /// A session over <paramref name="world"/> holding <paramref name="slotCount"/> player slots, carrying
-    /// the command types the world's modules registered and recording every command of every turn in
-    /// <paramref name="commandLog"/>, or none where that is null.
+    /// commands of up to <paramref name="commandPayloadByteLimit"/> payload bytes and the command types the
+    /// world's modules registered, and recording every command of every turn in
+    /// <paramref name="commandLog"/>, or none where that is null. The payload limit is the world's own: a
+    /// world whose loaded content limits a command to fewer bytes than a session carries by default would
+    /// otherwise be refused a session at all (work/m3-world-content/progress.md, T4).
     /// </summary>
-    public static PlaySession Over(World world, CommandLogWriter? commandLog, int slotCount = SlotCount)
+    public static PlaySession Over(
+        World world,
+        CommandLogWriter? commandLog,
+        int slotCount = SlotCount,
+        int commandPayloadByteLimit = PlaySessionBuilder.DefaultCommandPayloadByteLimit)
     {
         ArgumentNullException.ThrowIfNull(world);
 
@@ -73,6 +80,7 @@ internal static class OnePlayerSession
             TurnDelay = TurnDelay,
             CommandTypes = CommandTypesOf(world),
             CommandLog = commandLog,
+            CommandPayloadByteLimit = commandPayloadByteLimit,
         }.Build();
     }
 

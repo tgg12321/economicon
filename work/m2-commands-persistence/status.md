@@ -1,3 +1,3 @@
-**Now:** Every game played the multiplayer way is finished; many players at once is next
+**Now:** Finding where two runs split is finished; broken rules caught and packaged is next
 **Health:** on-track
-**Updated:** 2026-12-11T07:05:00Z
+**Updated:** 2026-12-16T15:35:00Z

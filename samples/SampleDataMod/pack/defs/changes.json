@@ -50,5 +50,21 @@
     "type": "sample:thing",
     "id": "sample:thing-parent",
     "patch": { "rate": 3.5 }
+  },
+  {
+    // The engine's own numbers for a world: this mod widens the chunk of rows one unit of parallel work
+    // covers, and leaves the rest of them as the pack wrote them. A world loaded with this mod runs on the
+    // wider chunk without its host or the engine knowing the mod is there.
+    "type": "engine:world-settings",
+    "id": "sample:world",
+    "patch": { "chunkSize": 128 }
+  },
+  {
+    // A balance number of the engine itself: this mod raises how many rows one autosave load step
+    // fills. A world loaded with this mod starts that number here; one loaded without it starts at
+    // what the base pack wrote.
+    "type": "engine:tunable-default-whole",
+    "id": "sample:autosave-fill-step-default",
+    "patch": { "value": 23 }
   }
 ]

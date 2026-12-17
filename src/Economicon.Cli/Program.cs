@@ -36,14 +36,19 @@ public static class Program
         TextWriter output,
         TextWriter error,
         DefTypeRegistry? defTypes,
-        ModuleCatalog? catalog = null) =>
-        Dispatch(
-            args,
-            TheHost(output, error, TimeProvider.System) with
-            {
-                DefTypes = defTypes,
-                Catalog = catalog ?? ModuleCatalog.OfTheEngine,
-            });
+        ModuleCatalog? catalog = null)
+    {
+        var host = TheHost(output, error, TimeProvider.System) with
+        {
+            Catalog = catalog ?? ModuleCatalog.OfTheEngine,
+        };
+        if (args is ["content", .. var options])
+        {
+            return ContentCommand.Run(options, output, error, defTypes, host.Catalog.IdsWithVersions);
+        }
+
+        return Dispatch(args, host);
+    }
 
     /// <summary>
     /// Runs one command line with the given clock. The engine reads no clock itself; this program is where

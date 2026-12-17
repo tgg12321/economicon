@@ -14,29 +14,44 @@ namespace Economicon.Persistence.Tests;
 /// </summary>
 internal sealed class SnapshotHost : IDisposable
 {
-    /// <summary>The entity-ID bound every world a snapshot test builds is given.</summary>
+    /// <summary>The entity-ID bound a world a snapshot test builds is given unless it asks for another.</summary>
     internal const int MaximumLiveEntityIds = 32;
+
+    /// <summary>The most payload bytes a command of these worlds carries.</summary>
+    internal const int CommandPayloadByteLimit = 64;
 
     private readonly MemoryStream _written = new();
     private readonly JobScheduler _jobs;
-    private readonly int _hashInterval;
+    private readonly int _checkpointInterval;
+    private readonly int _storeHashInterval;
+    private readonly bool _hashesEveryStoreEveryTick;
     private readonly ulong _seed;
     private readonly int _hashTickCapacity;
     private readonly int _eventCapacity;
+    private readonly int _maximumLiveEntityIds;
+    private readonly bool _checksStoreAccess;
 
     internal SnapshotHost(
         int threads = 1,
-        int hashInterval = 1,
+        int checkpointInterval = 1,
+        int storeHashInterval = 1,
+        bool hashesEveryStoreEveryTick = true,
         ulong seed = 20_261_210,
         int hashTickCapacity = 64,
-        int eventCapacity = 64)
+        int eventCapacity = 64,
+        int maximumLiveEntityIds = MaximumLiveEntityIds,
+        bool checksStoreAccess = true)
     {
         _jobs = new JobScheduler(threads);
         Workers = new WorkerBytes(_jobs, threads);
-        _hashInterval = hashInterval;
+        _checkpointInterval = checkpointInterval;
+        _storeHashInterval = storeHashInterval;
+        _hashesEveryStoreEveryTick = hashesEveryStoreEveryTick;
         _seed = seed;
         _hashTickCapacity = hashTickCapacity;
         _eventCapacity = eventCapacity;
+        _maximumLiveEntityIds = maximumLiveEntityIds;
+        _checksStoreAccess = checksStoreAccess;
         Time = new StandingClock();
         Log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
         Metrics = new MetricSampler(capacity: 8);
@@ -54,7 +69,15 @@ internal sealed class SnapshotHost : IDisposable
 
     internal Profiler Profiler { get; }
 
-    internal World Build(params IReadOnlyList<IModule> modules) =>
+    /// <summary>The thread pool a test hands a playback of a replay, which brings its own host services.</summary>
+    internal JobScheduler Jobs => _jobs;
+
+    internal World Build(params IReadOnlyList<IModule> modules) => Builder(modules).Build();
+
+    /// <summary>
+    /// What the world is built from, for a test that records the inputs of the run as well as running it.
+    /// </summary>
+    internal WorldBuilder Builder(params IReadOnlyList<IModule> modules) =>
         new WorldBuilder(modules)
         {
             Seed = new WorldSeed(_seed),
@@ -64,15 +87,18 @@ internal sealed class SnapshotHost : IDisposable
             Profiler = Profiler,
             Jobs = _jobs,
             ChunkSize = 16,
-            MaximumLiveEntityIds = MaximumLiveEntityIds,
+            MaximumLiveEntityIds = _maximumLiveEntityIds,
             TimedTickCapacity = 8,
-            HashInterval = _hashInterval,
+            CheckpointInterval = _checkpointInterval,
+            StoreHashInterval = _storeHashInterval,
+            HashesEveryStoreEveryTick = _hashesEveryStoreEveryTick,
             HashTickCapacity = _hashTickCapacity,
             EventCapacity = _eventCapacity,
             CommandCapacity = 32,
             CommandPayloadByteCapacity = 1024,
-            CommandPayloadByteLimit = 64,
-        }.Build();
+            CommandPayloadByteLimit = CommandPayloadByteLimit,
+            ChecksStoreAccess = _checksStoreAccess,
+        };
 
     public void Dispose()
     {

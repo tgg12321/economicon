@@ -19,7 +19,7 @@ public class BaseBuildCacheTests
     /// T5). Two minutes is for a machine that has to restore packages first, and still says "stuck" rather
     /// than "slow".
     /// </summary>
-    private static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan BuildTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(2));
 
     /// <summary>
     /// Long enough for a base build to start the runtime cold and measure the whole <c>engine</c> suite,
@@ -27,9 +27,9 @@ public class BaseBuildCacheTests
     /// (<see cref="EngineSuitePass"/>). A flat two minutes stopped a healthy pass of the suite here on a
     /// hosted Linux runner once it had sixteen scenarios (work/m1-jobs/progress.md, T11).
     /// </summary>
-    private static readonly TimeSpan PassTimeout = EngineSuitePass.Limit;
+    private static readonly TimeSpan PassTimeout = ChildProcessTimeout.Of(EngineSuitePass.Limit);
 
-    private static readonly TimeSpan GitTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan GitTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
 
     /// <summary>
     /// Outside every checkout, as the production default is and for the same reason: a worktree under the

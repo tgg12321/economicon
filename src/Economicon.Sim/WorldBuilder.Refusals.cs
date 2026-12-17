@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.Content;
 
 namespace Economicon.Sim;
 
@@ -23,6 +24,58 @@ public sealed partial class WorldBuilder
         events.RefuseATypeNoModuleRegistered();
     }
 
+    // How many ticks apart each store of the world is hashed between its checkpoints, in the order the world
+    // holds its stores, so the tick reads an interval by the place of the store it is at. A run that hashes
+    // every store every tick gives every store 1, and still refuses what a module got wrong: a mistake in a
+    // pack is a load error on every run, not one a development run hides.
+    private int[] HashIntervalsOf(WorldStores stores, List<HashIntervalRegistration> asked)
+    {
+        var intervals = new int[stores.All.Length];
+        Array.Fill(intervals, HashesEveryStoreEveryTick ? 1 : StoreHashInterval);
+        var given = new bool[intervals.Length];
+        foreach (var registration in asked)
+        {
+            var at = stores.OrderOf(registration.Store);
+            if (at < 0)
+            {
+                throw new WorldLoadException(
+                    $"Module '{registration.Module}' asked for the hash of store '{registration.Store}' every "
+                    + FormattableString.Invariant($"{registration.Ticks} ticks, which no module registered."));
+            }
+
+            if (registration.Ticks < 1)
+            {
+                throw new WorldLoadException(
+                    $"Module '{registration.Module}' asked for the hash of store '{registration.Store}' every "
+                    + FormattableString.Invariant(
+                        $"{registration.Ticks} ticks; a store's hash is taken every 1 or more ticks."));
+            }
+
+            if (given[at])
+            {
+                throw new WorldLoadException(
+                    $"Module '{registration.Module}' asked for the hash of store '{registration.Store}', which "
+                    + "already has an interval of its own.");
+            }
+
+            given[at] = true;
+            if (!HashesEveryStoreEveryTick)
+            {
+                intervals[at] = registration.Ticks;
+            }
+        }
+
+        return intervals;
+    }
+
+    // Before any module runs: what the host itself or the machine got wrong is not worth running a mod's
+    // code for.
+    private void RefuseWhatNoWorldCanBeBuiltFrom()
+    {
+        RefuseABigEndianMachine();
+        RefuseSettingsNoWorldCanHave();
+    }
+
     // A store's byte form is its values as they are in memory, and that form is little-endian: a world that
     // cannot give those bytes is never built, and the tick pays nothing for the check.
     private static void RefuseABigEndianMachine()
@@ -34,7 +87,21 @@ public sealed partial class WorldBuilder
         }
     }
 
+    // The three the loaded content can give, then the ones only the host names, then its command queue.
     private void RefuseSettingsNoWorldCanHave()
+    {
+        RefuseASettingBelowItsMinimum(ChunkSize, "chunkSize");
+        RefuseASettingBelowItsMinimum(StoreHashInterval, "storeHashInterval");
+        RefuseASettingBelowItsMinimum(EventCapacity, "eventCapacity");
+
+        RefuseWhatOnlyTheHostNames();
+        RefuseACommandQueueNoWorldCanHave();
+    }
+
+    // How much of itself a world keeps for its host to read back, and how large its tables start: no pack
+    // gives these, so a wrong one is the host's own and the refusal has nothing to add about where it came
+    // from (work/m3-world-content/progress.md, T4).
+    private void RefuseWhatOnlyTheHostNames()
     {
         if (TimedTickCapacity < 1)
         {
@@ -42,16 +109,22 @@ public sealed partial class WorldBuilder
                 $"A world must keep at least one tick of its systems' times, not {TimedTickCapacity}."));
         }
 
-        if (ChunkSize < 1)
+        if (CheckInterval is < 0)
         {
             throw new WorldLoadException(FormattableString.Invariant(
-                $"A world's chunk size must be 1 element or more, not {ChunkSize}."));
+                $"A world's check interval is a number of ticks, 0 for one that never checks, not {CheckInterval}."));
         }
 
-        if (HashInterval < 1)
+        if (CheckpointInterval < 1)
         {
             throw new WorldLoadException(FormattableString.Invariant(
-                $"A world must take its stores' hashes every 1 or more ticks, not {HashInterval}."));
+                $"A world must record its stores' hashes every 1 or more ticks, not {CheckpointInterval}."));
+        }
+
+        if (WatchedChangeCapacity < 1)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world's watches must keep at least one change, not {WatchedChangeCapacity}."));
         }
 
         if (StartingEntityRows < 0)
@@ -71,35 +144,55 @@ public sealed partial class WorldBuilder
             throw new WorldLoadException(FormattableString.Invariant(
                 $"A world's hash trail must keep at least one hash tick, not {HashTickCapacity}."));
         }
+    }
 
-        if (EventCapacity < 0)
+    // A def file's whole numbers are 64-bit and a world's settings are 32-bit counts of rows, bytes and
+    // ticks. The six are checked the moment the content reaches the builder, not when the world is built, so
+    // that nothing reads a wrapped size in between.
+    private void RefuseWorldSettingsNoWorldCanHold()
+    {
+        if (_fromContent is null)
         {
-            throw new WorldLoadException(FormattableString.Invariant(
-                $"A world's tick cannot publish {EventCapacity} events of one type."));
+            return;
         }
 
-        RefuseACommandQueueNoWorldCanHave();
+        RefuseASettingTooLargeForAWorld(_fromContent.ChunkSize, "chunkSize");
+        RefuseASettingTooLargeForAWorld(_fromContent.StoreHashInterval, "storeHashInterval");
+        RefuseASettingTooLargeForAWorld(_fromContent.CommandCapacity, "commandCapacity");
+        RefuseASettingTooLargeForAWorld(_fromContent.CommandPayloadByteCapacity, "commandPayloadByteCapacity");
+        RefuseASettingTooLargeForAWorld(_fromContent.CommandPayloadByteLimit, "commandPayloadByteLimit");
+        RefuseASettingTooLargeForAWorld(_fromContent.EventCapacity, "eventCapacity");
     }
+
+    private void RefuseASettingTooLargeForAWorld(long value, string field)
+    {
+        if (WorldSettingsDef.RangeRefusalFor(value) is { } reason)
+        {
+            throw new WorldLoadException(reason + WhereItCameFrom(field));
+        }
+    }
+
+    // A number out of a def file is a modder's text: where the loaded content gave the setting, the refusal
+    // says so and names the field, so its author looks at the world-settings def and not at the host that
+    // built the world. Where no pack gave it, the number is the host's and there is nothing to add.
+    private string WhereItCameFrom(string field) =>
+        _fromContent is null
+            ? string.Empty
+            : $" The loaded content's world-settings def names it, in its '{field}' field.";
 
     // None is a queue too: a world built to take no commands refuses every one as it would a full queue's.
     private void RefuseACommandQueueNoWorldCanHave()
     {
-        if (CommandCapacity < 0)
-        {
-            throw new WorldLoadException(FormattableString.Invariant(
-                $"A world's command queue cannot hold {CommandCapacity} commands."));
-        }
+        RefuseASettingBelowItsMinimum(CommandCapacity, "commandCapacity");
+        RefuseASettingBelowItsMinimum(CommandPayloadByteCapacity, "commandPayloadByteCapacity");
+        RefuseASettingBelowItsMinimum(CommandPayloadByteLimit, "commandPayloadByteLimit");
+    }
 
-        if (CommandPayloadByteCapacity < 0)
+    private void RefuseASettingBelowItsMinimum(long value, string field)
+    {
+        if (WorldSettingsDef.MinimumRefusalFor(value, field) is { } reason)
         {
-            throw new WorldLoadException(FormattableString.Invariant(
-                $"A world's command queue cannot hold {CommandPayloadByteCapacity} payload bytes."));
-        }
-
-        if (CommandPayloadByteLimit < 0)
-        {
-            throw new WorldLoadException(FormattableString.Invariant(
-                $"A command's payload cannot be limited to {CommandPayloadByteLimit} bytes."));
+            throw new WorldLoadException(reason + WhereItCameFrom(field));
         }
     }
 

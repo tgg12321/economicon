@@ -2,6 +2,7 @@
 
 using Economicon.Core;
 using Economicon.Core.Jobs;
+using Economicon.Persistence;
 using Economicon.Sim;
 using Microsoft.Extensions.Logging;
 using TestMod;
@@ -27,13 +28,16 @@ internal sealed class ModWorld : IDisposable
     private readonly MetricSampler _metrics = new(capacity: 4);
     private readonly JsonLinesLog _log;
     private readonly JobScheduler _jobs;
+    private readonly WorldBuilder _builder;
 
-    internal ModWorld(int threads = 1, int hashTickCapacity = 64, bool withTheMod = true)
+    internal ModWorld(
+        int threads = 1, int hashTickCapacity = 64, bool withTheMod = true, IModule? alsoLoading = null)
     {
         var time = TimeProvider.System;
         _jobs = new JobScheduler(threads);
         _log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
-        World = new WorldBuilder(withTheMod ? TheModsModules() : [new GamePackModule()])
+        Modules = withTheMod ? TheModsModules(alsoLoading) : [new GamePackModule()];
+        _builder = new WorldBuilder(Modules)
         {
             Seed = new WorldSeed(20_261_211),
             Time = time,
@@ -44,16 +48,26 @@ internal sealed class ModWorld : IDisposable
             ChunkSize = 4,
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = 8,
-            HashInterval = 1,
+            CheckpointInterval = 1,
             HashTickCapacity = hashTickCapacity,
             EventCapacity = 64,
             CommandCapacity = 32,
             CommandPayloadByteCapacity = 1024,
             CommandPayloadByteLimit = 64,
-        }.Build();
+        };
+        World = _builder.Build();
     }
 
     internal World World { get; }
+
+    /// <summary>What this world was built from, for a test that records a run of it as a replay.</summary>
+    internal ReplayWorldInputs Inputs => ReplayWorldInputs.Of(_builder);
+
+    /// <summary>
+    /// The modules this world was built from, which are what a peer of it claims to the others at the start
+    /// of a session: a claim is of the modules a world holds, not of the catalog a host picked them from.
+    /// </summary>
+    internal IReadOnlyList<IModule> Modules { get; }
 
     internal void Advance(int ticks)
     {
@@ -100,13 +114,19 @@ internal sealed class ModWorld : IDisposable
         _written.Dispose();
     }
 
-    // Only the mod's own modules: the stores a snapshot keeps are the ones these registered.
-    private static IModule[] TheModsModules() =>
-    [
-        new DispatchModule(),
-        new OrdersModule(),
-        new FloorModule(),
-        new StockroomModule(),
-        new InspectionModule(WidgetsInspectedATick),
-    ];
+    // The mod's own modules, and any module a test loads beside them the way a mod is loaded: the stores a
+    // snapshot keeps are the ones these registered.
+    private static IModule[] TheModsModules(IModule? alsoLoading)
+    {
+        IModule[] theMods =
+        [
+            new DispatchModule(),
+            new OrdersModule(),
+            new FloorModule(),
+            new StockroomModule(),
+            new InspectionModule(WidgetsInspectedATick),
+        ];
+
+        return alsoLoading is null ? theMods : [.. theMods, alsoLoading];
+    }
 }

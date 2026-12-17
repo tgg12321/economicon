@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Content;
+using Economicon.Core;
+using Economicon.Core.Jobs;
+
+namespace Economicon.Persistence;
+
+/// <summary>
+/// What a host lends the world a replay is played back in: the clock its systems time their work by, the log,
+/// metric sampler and profiler they write into, and the thread pool they split their work across.
+/// </summary>
+/// <remarks>
+/// A replay records none of these, because none of them changes what a run computes (see
+/// <see cref="ReplayWorldInputs"/>), so the host playing one back brings its own. That is why a playback on
+/// another thread count than the recording still reaches the same checkpoint hashes.
+/// </remarks>
+public sealed record ReplayWorldHost
+{
+    /// <summary>The clock the world times its ticks by. Nothing a run computes reads it.</summary>
+    public required TimeProvider Time { get; init; }
+
+    /// <summary>Where the world's systems write their log lines, metrics and tick timings.</summary>
+    public required JsonLinesLog Log { get; init; }
+
+    public required MetricSampler Metrics { get; init; }
+
+    public required Profiler Profiler { get; init; }
+
+    /// <summary>The thread pool the world's systems run their chunks on. Stays the host's to dispose.</summary>
+    public required JobScheduler Jobs { get; init; }
+
+    /// <summary>
+    /// The content the played-back world reads, which a replay records only the size of: a replay does not
+    /// carry a pack, so the host loads the packs the recording ran over and hands the database in here. Null,
+    /// the default, is a playback with no content, and a replay recorded over any is refused on it.
+    /// </summary>
+    public DefDatabase? Defs { get; init; }
+
+    /// <summary>
+    /// How often the played-back world checks its invariants, with the meaning of
+    /// <see cref="Economicon.Sim.WorldBuilder.CheckInterval"/>: null for the engine's own switch to decide, 0
+    /// for a world that never checks, n for every nth tick. A replay does not record the interval the run
+    /// used, so a host reproducing a run's failure passes the interval the run had; a host that plays a run
+    /// back only to photograph the world it left passes 0, because a world checking oftener than the run did
+    /// would stop at a tick the run got past. A check reads state and never changes it, so a playback reaches
+    /// the same checkpoint hashes whichever interval it is given.
+    /// </summary>
+    public int? CheckInterval { get; init; }
+}

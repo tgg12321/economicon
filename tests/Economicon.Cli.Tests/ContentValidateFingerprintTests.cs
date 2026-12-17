@@ -159,8 +159,7 @@ public class ContentValidateFingerprintTests
 
     private static DefTypeRegistry Registered()
     {
-        var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
+        var registry = ModuleDefTypes.Of(new SampleModule(), new EngineDefsModule());
         return registry;
     }
 }

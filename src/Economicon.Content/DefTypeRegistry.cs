@@ -22,6 +22,19 @@ public sealed class DefTypeRegistry
     private readonly List<IJsonTypeInfoResolver> _metadata = [];
     private readonly List<(NamespacedId TypeId, Type Record)> _inOrder = [];
     private readonly Dictionary<NamespacedId, Type> _defTypes = [];
+    private bool _closed;
+
+    /// <summary>
+    /// A registry is made where the modules declare their def types, which is the module pass in
+    /// <c>Economicon.Sim</c> and nowhere else: a def type reaches a load only through a module, so nothing
+    /// outside can make a registry of its own to register into.
+    /// </summary>
+    internal DefTypeRegistry()
+    {
+    }
+
+    /// <summary>How many def types are registered: zero when no module brought one.</summary>
+    public int Count => _inOrder.Count;
 
     /// <summary>
     /// Registers <typeparamref name="TDef"/> as the record type of the def type <paramref name="typeId"/>.
@@ -36,10 +49,21 @@ public sealed class DefTypeRegistry
     /// The type ID is already registered, or <typeparamref name="TDef"/> is not a record a def file can be
     /// bound to: the message names the def type and what is wrong with it.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The modules have finished registering. A def type is declared while the modules register and not
+    /// afterwards, so every load of this registry knows the same def types.
+    /// </exception>
     public void Add<TDef>(NamespacedId typeId, IJsonTypeInfoResolver metadata)
         where TDef : class
     {
         ArgumentNullException.ThrowIfNull(metadata);
+        if (_closed)
+        {
+            throw new InvalidOperationException(
+                $"The def type '{typeId}' cannot be registered: the modules have finished registering their " +
+                $"def types. A module declares its def types in its own registration call.");
+        }
+
         if (_defTypes.TryGetValue(typeId, out var registered))
         {
             throw new ArgumentException(
@@ -61,9 +85,12 @@ public sealed class DefTypeRegistry
     }
 
     /// <summary>
-    /// A binder over the def types registered so far. Registration happens before a load, so a def type added
-    /// after this call belongs to the next load's binder and not to this one.
+    /// Takes no further def type: the module pass calls this when every module has registered, so a load, a
+    /// binder and an ID table all see the same def types whenever they are made.
     /// </summary>
+    internal void Close() => _closed = true;
+
+    /// <summary>A binder over the def types the modules registered.</summary>
     internal DefBinder Binder() => new(JsonTypeInfoResolver.Combine([.. _metadata]), _inOrder);
 
     /// <summary>

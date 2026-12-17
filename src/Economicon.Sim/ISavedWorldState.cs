@@ -5,7 +5,7 @@ using Economicon.Core;
 namespace Economicon.Sim;
 
 /// <summary>
-/// A saved world's state as the world that takes it back reads it (<see cref="World.Restore"/>): every
+/// A saved world's state as the world that takes it back reads it (<see cref="World.Restore(ISavedWorldState)"/>): every
 /// store's byte form with its written mark, and the state that lives outside the stores - the tick, the
 /// random root and the commands queued for ticks the saved world had not run (design section 6).
 /// </summary>
@@ -31,7 +31,9 @@ public interface ISavedWorldState
 
     /// <summary>
     /// The ID of the state's <paramref name="index"/>th store, in the saved world's own store order, which
-    /// is ordinal ID order (the order <see cref="World.GetStore(int)"/> and the hash trail walk).
+    /// is whatever order the writer numbered its stores in and need not be the order a world holds its own
+    /// (the order <see cref="World.GetStore(int)"/> and the hash trail walk). A restore pairs the two by
+    /// these names, so this is what says which store each place of the state holds.
     /// </summary>
     public NamespacedId StoreIdAt(int index);
 

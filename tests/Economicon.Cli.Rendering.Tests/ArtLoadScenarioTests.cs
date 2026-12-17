@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using Economicon.Core;
+using NUnit.Framework;
+
+namespace Economicon.Cli.Rendering.Tests;
+
+/// <summary>
+/// The scenario <c>econ bench engine-render</c> runs while a hundred pack textures load: its frames are the
+/// sprites-load scene, its art is generated before the first frame, and its report says what each texture's
+/// decode and upload cost. One suite for the whole fixture: the art is generated once, and the scene builds an
+/// App of its own, which SDL allows one of in a process at a time.
+/// </summary>
+[NonParallelizable]
+public class ArtLoadScenarioTests
+{
+    // Enough frames for 400 MiB of pixels at the renderer's own bytes a frame, and a bound so a scene that
+    // never finishes fails here instead of hanging the gate.
+    private const int MostFramesToWaitForTheArt = 1_000;
+
+    private EngineSuite _engine = null!;
+    private BenchmarkScenario _scenario = null!;
+
+    [OneTimeSetUp]
+    public void CreateTheSuite()
+    {
+        _engine = new EngineSuite();
+        _scenario = _engine.Scenarios()
+            .Single(one => string.Equals(one.Name, EngineSuite.ArtLoadName, StringComparison.Ordinal));
+    }
+
+    [OneTimeTearDown]
+    public void DisposeTheSuite() => _engine.Dispose();
+
+    // Slow: a hundred 1,024 by 1,024 files are generated, read and decoded, and a frame of 100,000 sprites at
+    // 2,560 by 1,440 is milliseconds on a GPU and seconds on a software one. The measured frames and the
+    // budget are proved by the owner's own run (progress.md, T7), not here.
+    [Test]
+    [Category("Slow")]
+    public void ArtLoadScenario_TickedWhileItsTexturesAreStillLoading_DrawsTheSceneWithoutWaitingForThem()
+    {
+        var runTick = _scenario.Start(TimeProvider.System);
+        runTick(0);
+
+        var frame = FrameOf(_scenario);
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                frame.GetProperty("spritesDrawn").GetInt32(),
+                Is.GreaterThanOrEqualTo(SpritesLoad.SceneSprites),
+                "the scene's own sprites are on the GPU before the first frame, so the frame draws them all");
+            Assert.That(
+                frame.GetProperty("spritesSkipped").GetInt32(),
+                Is.GreaterThan(0),
+                "the art cannot have loaded in one frame, so its sprites are skipped and not waited for");
+            Assert.That(
+                frame.GetProperty("spritesDrawn").GetInt32() + frame.GetProperty("spritesSkipped").GetInt32(),
+                Is.EqualTo(SpritesLoad.SceneSprites + EngineSuite.ArtLoadTextures));
+            Assert.That(frame.GetProperty("texturesFailed").GetInt32(), Is.Zero);
+        });
+    }
+
+    [Test]
+    [Category("Slow")]
+    public void ArtLoadScenario_OnceEveryTextureHasReachedTheGpu_DrawsThemAllAndSaysWhatEachCost()
+    {
+        var runTick = _scenario.Start(TimeProvider.System);
+        RunUntilTheArtIsReady(runTick);
+
+        // The frame that carried the last texture's rows to the GPU had already drawn when it became ready,
+        // so it is the frame after it that draws every texture.
+        runTick(MostFramesToWaitForTheArt);
+
+        var frame = FrameOf(_scenario);
+        var report = JsonDocument.Parse(_scenario.LastTickJson?.Invoke() ?? "null");
+        var textures = report.RootElement.GetProperty("textures");
+        Assert.Multiple(() =>
+        {
+            Assert.That(frame.GetProperty("spritesSkipped").GetInt32(), Is.Zero);
+            Assert.That(
+                frame.GetProperty("spritesDrawn").GetInt32(),
+                Is.EqualTo(SpritesLoad.SceneSprites + EngineSuite.ArtLoadTextures));
+            Assert.That(
+                frame.GetProperty("drawCalls").GetInt32(),
+                Is.EqualTo(SpritesLoad.Textures + EngineSuite.ArtLoadTextures),
+                "each art texture is a batch of its own, after the scene's own eight");
+            Assert.That(frame.GetProperty("texturesLoaded").GetInt32(), Is.EqualTo(EngineSuite.ArtLoadTextures));
+            Assert.That(textures.GetArrayLength(), Is.EqualTo(EngineSuite.ArtLoadTextures));
+            foreach (var texture in textures.EnumerateArray())
+            {
+                Assert.That(texture.GetProperty("id").GetString(), Does.StartWith("bench:"));
+                Assert.That(texture.GetProperty("decodeMilliseconds").GetDouble(), Is.GreaterThan(0));
+                Assert.That(texture.GetProperty("uploadMilliseconds").GetDouble(), Is.GreaterThan(0));
+            }
+
+            // Not 0: a frame can collide with the index work under the handoff gate, which is nanoseconds and
+            // never a load. What proves the frame path never waits on a load is that a sprite of a texture
+            // still on its way is skipped and counted above, and the scene's 13.9 ms maximum.
+            Assert.That(
+                report.RootElement.GetProperty("frameThreadBlockedOnTheTextureHandoff").GetInt64(),
+                Is.GreaterThanOrEqualTo(0));
+            Assert.That(_scenario.Faults?.Invoke(), Is.Empty);
+
+            // Where the slow frames of a pass sat and what the runtime took from them: a measurement counts
+            // hitches over the whole pass, and only these say whether they belong to the load or go on after
+            // it, and whether a garbage collection is what they were (progress.md, T7).
+            var counts = _scenario.Counts?.Invoke() ?? throw new InvalidOperationException("no counts");
+            Assert.That(counts["frames-after-the-art-arrived"], Is.GreaterThan(0));
+            Assert.That(counts["slowest-frame-after-the-art-arrived-microseconds"], Is.GreaterThan(0));
+            Assert.That(counts["slowest-frame-while-the-art-arrived-microseconds"], Is.GreaterThan(0));
+            Assert.That(counts["collections-of-generation-2"], Is.GreaterThanOrEqualTo(0));
+            Assert.That(counts["collection-pause-microseconds"], Is.GreaterThanOrEqualTo(0));
+        });
+
+        report.Dispose();
+    }
+
+    // The frame report of the last frame the scenario drew, which its JSON carries under its own name beside
+    // the per-texture times.
+    private static JsonElement FrameOf(BenchmarkScenario scenario)
+    {
+        using var report = JsonDocument.Parse(scenario.LastTickJson?.Invoke() ?? "null");
+        return report.RootElement.GetProperty("frame").Clone();
+    }
+
+    private void RunUntilTheArtIsReady(Action<long> runTick)
+    {
+        for (var frame = 0; frame < MostFramesToWaitForTheArt; frame++)
+        {
+            runTick(frame);
+            if (_engine.ArtLoadTexturesReady == EngineSuite.ArtLoadTextures)
+            {
+                return;
+            }
+        }
+
+        Assert.Fail(
+            $"Only {_engine.ArtLoadTexturesReady} of {EngineSuite.ArtLoadTextures} textures reached the GPU in {MostFramesToWaitForTheArt} frames.");
+    }
+}

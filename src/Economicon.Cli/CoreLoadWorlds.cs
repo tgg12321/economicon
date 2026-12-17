@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Sim;
@@ -20,6 +21,28 @@ internal sealed class CoreLoadWorlds : IDisposable
 {
     /// <summary>The worlds one tick of the load advances (goal.md, *Done when*).</summary>
     public const int Worlds = 8;
+
+    // The settings every world of the load is built with, which were the engine's own defaults until this
+    // load named them. Named here because the content variant's pack carries these very numbers
+    // (CoreLoadWorldsContent): the worlds that read their settings out of content and the worlds that take
+    // them from the host must run the same work, or their times say nothing about each other, and a default
+    // that moves inside the engine would otherwise move one of them and not the other. The chunk size is the
+    // module's, as it is for every core-load world.
+
+    /// <summary>How many ticks apart a world hashes a store between its checkpoints: every tick.</summary>
+    public const int WorldStoreHashInterval = 1;
+
+    /// <summary>The commands a world holds queued; no system of the load submits one.</summary>
+    public const int WorldCommandCapacity = 4_096;
+
+    /// <summary>The payload bytes those queued commands hold between them.</summary>
+    public const int WorldCommandPayloadByteCapacity = 65_536;
+
+    /// <summary>The payload bytes one of them may carry.</summary>
+    public const int WorldCommandPayloadByteLimit = 1_024;
+
+    /// <summary>The sim events of one type a world's systems may publish in a tick.</summary>
+    public const int WorldEventCapacity = 8_192;
 
     // What a world's log may write in a tick: twice what the diagnostics load writes, as diag-load's own
     // world allows, so the lines are written below the limit rather than dropped at it
@@ -64,13 +87,19 @@ internal sealed class CoreLoadWorlds : IDisposable
     /// How many ticks of its systems' times each world holds: the measured ticks of a pass, so that what the
     /// report takes a median, a 99th percentile and a maximum from is the ticks it judges and no other.
     /// </param>
+    /// <param name="defs">
+    /// The defs all eight worlds are built on, handed to every module of every one of them as it registers
+    /// and never copied (<see cref="WorldBuilder.Defs"/>). Where they hold a world settings def, the eight
+    /// read their settings out of it instead of from the numbers named here; a database of no defs, which is
+    /// what the engine's other worlds are built on, leaves those numbers standing.
+    /// </param>
     public CoreLoadWorlds(
         JobScheduler jobs, int threadCount, TimeProvider time, bool withDiagnostics, bool capturing,
-        int sampleCapacity, int timedTicks)
+        int sampleCapacity, int timedTicks, DefDatabase defs)
     {
         for (var world = 0; world < Worlds; world++)
         {
-            Build(world, jobs, threadCount, time, withDiagnostics, capturing, sampleCapacity, timedTicks);
+            Build(world, jobs, threadCount, time, withDiagnostics, capturing, sampleCapacity, timedTicks, defs);
         }
     }
 
@@ -117,6 +146,34 @@ internal sealed class CoreLoadWorlds : IDisposable
 
             return series;
         }
+    }
+
+    /// <summary>
+    /// How many defs the eight worlds were built on, as the database they were handed counts them: none
+    /// where the host handed them no content.
+    /// </summary>
+    public int DefsLoaded => _worlds[0].Defs.Count;
+
+    /// <summary>
+    /// How many def objects the eight worlds hold between them, counted by reference: the same number as
+    /// <see cref="DefsLoaded"/> for as long as the eight share the database they were handed, and eight
+    /// times it if a world ever came to hold a copy of the defs instead (work/m3-world-content/goal.md,
+    /// *Performance*, the defs held once per process and not per world). Walks every def of every world and
+    /// allocates while it counts, so it is read after a pass and never inside a tick.
+    /// </summary>
+    public int DefsHeldByTheWorlds()
+    {
+        var held = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        foreach (var world in _worlds)
+        {
+            var defs = world.Defs;
+            for (var slot = 0; slot < defs.Count; slot++)
+            {
+                held.Add(defs.Get<object>(slot));
+            }
+        }
+
+        return held.Count;
     }
 
     /// <summary>
@@ -189,7 +246,7 @@ internal sealed class CoreLoadWorlds : IDisposable
 
     private void Build(
         int world, JobScheduler jobs, int threadCount, TimeProvider time, bool withDiagnostics, bool capturing,
-        int sampleCapacity, int timedTicks)
+        int sampleCapacity, int timedTicks, DefDatabase defs)
     {
         var profiler = new Profiler(time, ZoneRingCapacity, threadCount) { Capturing = capturing };
         var log = new JsonLinesLog(Stream.Null, world + 1, LogLevel.Information, LogLinesPerTick);
@@ -206,7 +263,17 @@ internal sealed class CoreLoadWorlds : IDisposable
             Metrics = sampler,
             Profiler = profiler,
             Jobs = jobs,
+
+            // The settings of a world of this load, which its content variant's pack carries the same
+            // numbers for (the constants above). Named before the defs, so a database that holds a world
+            // settings def is what the world ends up on.
             ChunkSize = CoreLoadModule.ScenarioChunkSize,
+            StoreHashInterval = WorldStoreHashInterval,
+            CommandCapacity = WorldCommandCapacity,
+            CommandPayloadByteCapacity = WorldCommandPayloadByteCapacity,
+            CommandPayloadByteLimit = WorldCommandPayloadByteLimit,
+            EventCapacity = WorldEventCapacity,
+            Defs = defs,
             MaximumLiveEntityIds = _module.Entities,
             StartingEntityRows = _module.EntitiesPerArchetype,
             StartingEntityCommands = _module.ChurnPerTick,
@@ -217,8 +284,10 @@ internal sealed class CoreLoadWorlds : IDisposable
             TimedTickCapacity = timedTicks,
             HashTickCapacity = 1,
 
-            // A pass measures the tick players get, as every world of the suite does (EngineSuite).
+            // A pass measures the tick players get, as every world of the suite does (EngineSuite). These
+            // worlds checkpoint every tick, so leaving the per-store hash out changes no hash they compare.
             ChecksStoreAccess = false,
+            HashesEveryStoreEveryTick = false,
         }.Build();
     }
 

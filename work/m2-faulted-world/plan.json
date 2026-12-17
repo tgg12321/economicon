@@ -1,0 +1,138 @@
+{
+  "goal": "m2-faulted-world",
+  "outcomes": [
+    "A failed tick faults the world. Any exception that leaves `World.Advance` after the tick began (a system's, an action's or command's, an entity-command or event capacity failure, an invariant failure or an invariant that threw from `m2-invariants-bundles`, a failure in the engine's own steps of the tick) marks the world faulted. That first exception still leaves `Advance` unchanged, as its callers rely on today. The first fault is kept: nothing a faulted world refuses replaces it. A test per kind of failure above (one test may cover several kinds with cases).",
+    "How the fault is reported. One public exception type in `Economicon.Sim`, derived from `InvalidOperationException` so existing handlers still catch it, is what every refused operation throws. Its message and its properties name the tick that failed, the system, invariant or engine step that was running, its module, and the original exception's type and message; the original exception is its inner exception. A public read on `World` says whether the world is faulted and gives the same fields (none when it is healthy). The read is in `PublicAPI.Unshipped.txt`. Tests check every field for a system failure and for an engine-step failure.",
+    "What a faulted world refuses, each with its own test that the call throws the fault exception and changes nothing (the stores' hashes, the tick, the queues and the trail are as they were before the call): `World.Advance`; `World.Submit` (both overloads), since a restore replaces the queue and a command queued now would be lost without a word; `WorldSnapshot.Of` and `WorldSnapshot.TakeAgain`, and so `SnapshotWriter.TrySave` and every save or autosave built on them (the save writer of `m2-saves` too, if it is on `main` by then); `PlaySession.TryAdvance`, refused before it takes a turn off the session or records a command, so a restored session still has the turn; anything else that ticks or writes world state, found by the plan's review of every public member of `World`, `WorldSnapshot`, `SnapshotWriter`, `SavedWorld` and `PlaySession`, recorded in progress.md with the verdict for each.",
+    "What a faulted world still does, each with a test on a faulted world: every read of world state and diagnostics (`Tick`, each store through `GetStore` with its bytes and hash, `StateHashNow` of the partial state, `FinalStateHash` and the hash trail ending at the last finished tick, the systems, phases and modules, the system times, the log, metrics and profiler, the queued and rejected commands, tunables, the publication last handed over); `Subscribe` and `Unsubscribe`; and restoring. Reads are documented as showing the partial state of the failed tick.",
+    "A restore clears the fault. `World.Restore`, and so `WorldSnapshot.RestoreInto` and `SavedWorld.RestoreInto`, clears the fault once it has restored; a restore it refuses (a saved state of another world) leaves the world faulted with the same fault. Tests: restore from a snapshot taken before the failure, restore from a snapshot read back from bytes, and a refused restore. The tests in `WorldFailedTickTests.cs` that retry a failed tick are rewritten to restore before running on, keeping what they check (each command applied once, a spawn spawned once, events read once), with the reason in progress.md.",
+    "Same result on every machine. The fault is not world state: no store, state hash, snapshot, save, replay or command log holds it, and a failed tick adds no hash trail entry. Tests: two worlds failing the same way report the same fault at 1 and 8 worker threads; a world whose test system throws on its first attempt only, restored from a snapshot taken before the failure and run on for at least 10 ticks, gives the same hash for each of those ticks and the same `StateHashNow` as a world that never failed, at 1 and 8 threads.",
+    "No new cost per tick. A healthy world's tick pays one field check. The existing zero-allocation tests (`Advance`, `TrySave` and the others under `tests/`) stay at 0 bytes, and a new one shows ticks after a fault and a restore allocate 0 bytes. `core-load` stays within `econ bench`'s regression tolerance of its baseline on the owner's PC (numbers in progress.md).",
+    "Hosts and the CLI agree with the world. `econ run` of a scenario whose system throws still exits 3, and report.json's error names the same tick, system and module as the world's fault read (a test). The invariant failure path of `m2-invariants-bundles` (its exit code, its report and its failure bundle, which rebuilds a fresh world rather than snapshotting the failed one) is unchanged, shown by its own tests still passing unedited. TestMod's in-process test: a TestMod system made to throw faults the world, the world refuses to tick, and a restore lets it run on (see *Moddability*)."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Record the fault on a world whose tick failed, read it off the world, and refuse the next Advance",
+      "acceptance": [
+        "progress.md holds the decision record for the shape: the exception type's name, the fault read's name and whether it is one nullable record or a flag plus fields, and what text names an engine step that failed outside any system, each with the options weighed against the repo's existing exceptions (InvariantFailedException, InvariantThrewException, StoreAccessException) and against what m2-queries-watches and m2-control-api must serialise; and the verdict, read off RunTick, on whether any step can throw once the tick number has moved",
+        "A world whose system threw is faulted: the public read on World gives the tick that failed, the system that was running, its module, and the original exception's type and message; a healthy world's read gives none of them",
+        "The failing Advance itself still throws the original exception, type and message unchanged, and leaves the stores' hashes, the tick, the queues and the trail exactly as the failure path leaves them today",
+        "A second Advance throws the new public exception type, which derives from InvalidOperationException, carries the original exception as its inner exception, names in its message and its properties the same tick, system, module, original type and message, says which call was refused and says to restore the world from a save or snapshot",
+        "The fault read and the exception type are declared in src/Economicon.Sim/PublicAPI.Unshipped.txt, with the one-line reason in progress.md"
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Fault the world on every kind of failed tick and keep the first fault",
+      "acceptance": [
+        "A test per kind of failure (one test may cover several kinds with cases) shows the world faulted: a system's exception, an action's or a command's, an entity-command capacity failure, an event capacity failure, an invariant failure, an invariant that threw, and a failure in an engine step of the tick outside any system",
+        "Each kind leaves its own exception unchanged on the failing call: the invariant kinds still throw InvariantFailedException and InvariantThrewException as their tests expect today",
+        "A failure in an engine step names that step and the engine as its module in both the read and the fault exception's message, and names no system",
+        "An invariant failure's fault names the invariant and its module rather than a system, and the overflow path names the system it overflowed in",
+        "The first fault is kept: a refused Advance, Submit and snapshot taken after it leave the read naming the first failure, with its original type and message"
+      ],
+      "depends": ["T1"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Refuse Submit and every snapshot of a faulted world",
+      "acceptance": [
+        "Both World.Submit overloads throw the fault exception, each naming the call refused, and change nothing: the stores' hashes, the tick, the command queue, the rejected commands and the hash trail are as they were before the call",
+        "WorldSnapshot.Of and WorldSnapshot.TakeAgain throw the fault exception and change nothing, the snapshot's own buffers included, so a snapshot taken before the failure still holds that state",
+        "SnapshotWriter.TrySave of a faulted world throws the fault exception, writes no save and leaves SavesWritten and SavesRefused as they were; progress.md records whether the check comes before or after the writer's full-pool refusal and why",
+        "A world restored from a snapshot taken before the failure can be snapshotted and submitted to again"
+      ],
+      "depends": ["T1"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Refuse PlaySession.TryAdvance before it takes the turn, and review every public member for what else must refuse",
+      "acceptance": [
+        "PlaySession.TryAdvance on a faulted world throws the fault exception before it takes the turn off the session or records a command: the turn is still waiting, the command log holds nothing new and the world's tick and stores are unchanged, so a restored session still has that turn",
+        "progress.md records the review of every public member of World, WorldSnapshot, SnapshotWriter, SavedWorld and PlaySession with a verdict for each - refused or still allowed - and a one-line reason, PlaySession.Submit, World.Watch, World.Subscribe and SnapshotWriter's writing members among them",
+        "Anything the review finds that ticks or writes world state is refused, each with its own test that it throws the fault exception and changes nothing",
+        "A session whose world was restored advances again and the turn it kept is the one it applies"
+      ],
+      "depends": ["T1", "T3"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Clear the fault on a restore and rewrite the retry tests to restore first",
+      "acceptance": [
+        "World.Restore clears the fault once it has restored, and so do WorldSnapshot.RestoreInto and SavedWorld.RestoreInto: the read gives none and the world advances, submits and snapshots again",
+        "A restore the world refuses - a saved state of another world - leaves it faulted with the same fault, with the same tick, system, module and original message as before the refused restore",
+        "A restore from a snapshot read back from bytes clears the fault as one taken in memory does",
+        "The tests in WorldFailedTickTests.cs that retried a failed tick restore from a snapshot taken before the failure and then run on, still proving each command of the tick is applied once, a spawn is spawned once and the tick's events are read once, with the reason for the rewrite in progress.md",
+        "progress.md records whether Restore also clears the per-tick buffers the failure path already empties, and why"
+      ],
+      "depends": ["T1"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Keep every read, diagnostic and subscription working on a faulted world and document what they show",
+      "acceptance": [
+        "A test on a faulted world reads each of Tick, every store through GetStore with its bytes and its hash, StateHashNow, FinalStateHash, the hash trail, the systems, phases and modules, the system times, the queued and rejected commands, the tunables and the publication last handed over, and each answers rather than throwing",
+        "The log, the metrics and the profiler of a faulted world hold the failed tick's lines, samples and zones and can still be read and flushed",
+        "A failed tick adds no hash trail entry: the trail of a faulted world ends at the last finished tick, and FinalStateHash gives that tick's hash",
+        "Subscribe and Unsubscribe work on a faulted world, and a publication subscribed to after the fault receives nothing until a restored world ticks",
+        "The XML docs of the reads say they show the partial state of the failed tick, and Advance's docs and the failed-tick comment in World.Tick.cs say the world is faulted instead of that a retry runs"
+      ],
+      "depends": ["T1", "T5"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Prove the fault is not state, costs no allocation and holds core-load's baseline",
+      "acceptance": [
+        "Two worlds failing the same way report the same fault - tick, system, module, original type and message - at 1 and at 8 worker threads",
+        "A world whose test system throws on its first attempt only, restored from a snapshot taken before the failure and run on for at least 10 ticks, gives the same hash for each of those ticks and the same StateHashNow as a world that never failed, at 1 and at 8 threads",
+        "A test shows no store, state hash, snapshot, save, replay or command log holds the fault: a snapshot taken before the failure and a snapshot of the restored world are byte-identical to one of a world that never failed",
+        "The existing zero-allocation tests under tests/ stay at 0 bytes, and a new test shows ticks after a fault and a restore allocate 0 bytes",
+        "econ bench of core-load is within the bench's regression tolerance of its stored baseline on the owner's PC, with the numbers and the machine in progress.md and no baseline re-recorded"
+      ],
+      "depends": ["T5"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Make the run report agree with the fault read and prove a mod's system faults the world",
+      "acceptance": [
+        "econ run of a scenario whose system throws still exits 3 and report.json's error names the same tick, system and module as the faulted world's own read, shown by a test that reads both",
+        "A run that keeps a snapshot of a world whose tick failed still finishes and exits 3 rather than throwing the fault exception out of the verb, with the choice recorded in progress.md and its own test",
+        "The invariant failure path of m2-invariants-bundles - its exit code, its report and its failure bundle, which rebuilds a fresh world - is unchanged, shown by its own tests passing unedited",
+        "progress.md lists every caller of Advance checked for a catch that runs on after a failure - the CLI's load scenarios, ReplayedRun, PlaySession and the bench hosts - with the verdict for each",
+        "An in-process test over TestMod's pack, with a test-only module in the test project making one of its systems throw, shows the world faulted, Advance refused naming that system and its module by its pack:name ID, and a restore from a snapshot taken before the failure letting the world run on"
+      ],
+      "depends": ["T3", "T5"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Pin that a faulted session's refusal takes nothing off the transport",
+      "acceptance": [
+        "A test in tests/Economicon.Session.Tests/FaultedWorldSessionTests.cs asserts that PlaySession.TryAdvance of a faulted world leaves the turn on the transport: with a held transport, a refused poll, the world's own failing Advance and then a refused TryAdvance, the ordering peer has still been sent exactly the one turn for the failing tick",
+        "The test fails when World.ThrowIfFaulted is moved below ReceiveUpToATurn in PlaySession.TryAdvance and passes with it where it is, shown in progress.md by running it both ways",
+        "The command log and the world's tick and stores are still asserted unchanged by the refusal, so the Done when item's whole claim - refused before it takes a turn off the session or records a command - is pinned",
+        "scripts/check.ps1 is green"
+      ],
+      "depends": ["T4"],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

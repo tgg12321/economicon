@@ -97,7 +97,7 @@ public class SampleDataModCanonicalFormTests
     public void WriteTo_TheModdedFormLoadedAgain_HoldsEveryFieldValueItHeldBefore()
     {
         var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
+        SamplePackTypes.Register(registry);
         using var folder = TestFolder.Create();
         TheModdedForm().WriteTo(folder.Path);
 
@@ -211,7 +211,7 @@ public class SampleDataModCanonicalFormTests
     private static PackSet TheModdedPacks(out DefTypeRegistry registry, out ContentLoad load)
     {
         registry = new DefTypeRegistry();
-        BasePack.Register(registry);
+        SamplePackTypes.Register(registry);
         var packs = PackSet.Open([BasePack.Folder, DataModFolder]);
         Assert.That(packs.Errors, Is.Empty, string.Join("; ", packs.Errors.Select(fault => fault.ToString())));
         load = ContentLoad.Of(packs, registry, new RuleValueCatalogue([]));

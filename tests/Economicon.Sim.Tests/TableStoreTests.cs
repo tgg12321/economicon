@@ -87,11 +87,10 @@ public class TableStoreTests
         Assert.That(table.Read<long>(1).ToArray(), Is.All.EqualTo(2));
     }
 
-    // Types the list leaves out on purpose (progress.md, T1): a float is not the same bits on every machine,
-    // an int and a ulong have no type code yet, and a string is a reference.
-    [TestCase(typeof(int))]
+    // Types the list leaves out on purpose (progress.md, T2): a ulong and a decimal have no type code, a
+    // string is a reference, and an enum's underlying type says nothing about what the column means.
     [TestCase(typeof(ulong))]
-    [TestCase(typeof(double))]
+    [TestCase(typeof(decimal))]
     [TestCase(typeof(string))]
     public void Constructor_AColumnOfATypeOffTheList_ThrowsNamingTheTypeAndTheStore(Type unlisted)
     {

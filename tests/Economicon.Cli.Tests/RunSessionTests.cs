@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 using Economicon.Core.Jobs;
@@ -159,7 +159,7 @@ public class RunSessionTests
             new Profiler(TimeProvider.System, capacity: 1, threadCount: 1),
             metrics,
             log,
-            hashInterval: 1);
+            checkpointInterval: 1);
 
         var fold = TrailFingerprint.OffsetBasis;
         var hash = 0UL;
@@ -178,7 +178,7 @@ public class RunSessionTests
         var scenario = ScenarioFile.ReadFrom(_scenarios.Write(scenarioJson));
         return ScenarioRun.Start(
             scenario,
-            catalog.Build(scenario),
+            catalog,
             RunFolder.New(_runs.Path, TimeProvider.System),
             TimeProvider.System,
 

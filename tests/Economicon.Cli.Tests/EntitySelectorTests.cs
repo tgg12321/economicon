@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
 using NUnit.Framework;
@@ -122,6 +123,12 @@ public class EntitySelectorTests
     [TestCase("cratemod:crate/0/0", "cratemod:crate", "entity", TestName = "Run_WithARowNamedOnAComponent_ExitsTwo")]
     [TestCase("engine:entity-ids/0#1/0", "engine:entity-ids", "neither", TestName = "Run_WithAnEntityNamedOnAStoreThatIsNeitherKind_ExitsTwo")]
     [TestCase("cratemod:marked/0#1/1", "entity ID", "field 1", TestName = "Run_WithAClaimOnAComponentFieldHoldingAnEntityId_ExitsTwo")]
+    [TestCase(
+        "cratemod:marked/0#1/2", "content reference", "field 2",
+        TestName = "Run_WithAClaimOnAComponentFieldHoldingAContentReference_ExitsTwo")]
+    [TestCase(
+        "cratemod:floor/0/1", "content reference", "field 1",
+        TestName = "Run_WithAClaimOnATableColumnHoldingAContentReference_ExitsTwo")]
     public void Run_WithAnEntityClaimOnStateTheWorldCannotHave_ExitsTwo_NamingTheSelectorAndThePart(
         string selector, params string[] whatItMustSay)
     {
@@ -276,7 +283,9 @@ public class EntitySelectorTests
         {
             ArgumentNullException.ThrowIfNull(builder);
 
-            var floor = builder.AddTableStore(FloorId, rowCount: 1, typeof(long));
+            // Its second column holds a reference to content, which shows a claim cannot name a column
+            // whose number is the run's own.
+            var floor = builder.AddTableStore(FloorId, rowCount: 1, typeof(long), typeof(ContentRef));
             var crate = builder.AddComponent<Crate>(CrateId);
 
             // Registered and never spawned into: its second field is an entity ID, which is what shows a

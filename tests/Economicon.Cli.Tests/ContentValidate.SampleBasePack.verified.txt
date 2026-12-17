@@ -2,5 +2,18 @@
   1 sample 1.0.0 id-tie-break code:no needs:-
 game versions: not checked, no game version was given
 defs: read and checked against the def types this run knows
-fingerprint: 0x849A3A32D2F59731
+fingerprint: 0x870B98A4495C5AB3
+2 engine defs
+sample:world engine:world-settings slot 9 at sample defs/world.json:6
+6 fields
+  chunkSize whole 64 at sample defs/world.json:9
+  storeHashInterval whole 3 at sample defs/world.json:10
+  commandCapacity whole 32 at sample defs/world.json:11
+  commandPayloadByteCapacity whole 512 at sample defs/world.json:12
+  commandPayloadByteLimit whole 48 at sample defs/world.json:13
+  eventCapacity whole 24 at sample defs/world.json:14
+sample:autosave-fill-step-default engine:tunable-default-whole slot 0 at sample defs/world.json:16
+2 fields
+  tunable text engine:autosave-fill-step at sample defs/world.json:23
+  value whole 11 at sample defs/world.json:24
 no faults

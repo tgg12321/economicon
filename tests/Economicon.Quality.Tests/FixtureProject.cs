@@ -6,7 +6,7 @@ namespace Economicon.Quality.Tests;
 internal static class FixtureProject
 {
     /// <summary>A fixture build takes about 2 s; a minute means something is stuck.</summary>
-    public static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan BuildTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(1));
 
     /// <summary>
     /// The framework the engine's shared settings target, and so the folder the output lands in. Kept in step
@@ -43,7 +43,12 @@ internal static class FixtureProject
     /// <paramref name="executable"/> makes it a program, which is what gets a runtimeconfig.json.
     /// </summary>
     public static string Write(
-        ScratchFolder folder, string? simTier, string source, bool referencesCore = true, bool executable = false)
+        ScratchFolder folder,
+        string? simTier,
+        string source,
+        bool referencesCore = true,
+        bool executable = false,
+        bool referencesFloatMath = false)
     {
         folder.Write($"{ProjectName}.cs", source);
         var tier = simTier is null ? "" : $"<EconomiconSimTier>{simTier}</EconomiconSimTier>";
@@ -55,6 +60,12 @@ internal static class FixtureProject
         // project reference would bring along, so that assembly is referenced the same way.
         var core = Path.Combine(AppContext.BaseDirectory, "Economicon.Core.dll");
         var logging = Path.Combine(AppContext.BaseDirectory, "Microsoft.Extensions.Logging.Abstractions.dll");
+        // The float math library, for a fixture that calls it. Referenced as the built file beside these
+        // tests for the same reason Economicon.Core is.
+        var library = Path.Combine(AppContext.BaseDirectory, "Economicon.FloatMath.dll");
+        var floatMath = referencesFloatMath
+            ? $"""<Reference Include="Economicon.FloatMath" HintPath="{library}" />"""
+            : "";
         var reference = referencesCore
             ? $"""
                 <Reference Include="Economicon.Core" HintPath="{core}" />
@@ -70,6 +81,7 @@ internal static class FixtureProject
               </PropertyGroup>
               <ItemGroup>
                 {reference}
+                {floatMath}
               </ItemGroup>
             </Project>
             """);

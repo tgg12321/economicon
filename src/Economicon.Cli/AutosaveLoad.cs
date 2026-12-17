@@ -364,12 +364,14 @@ public sealed class AutosaveLoad : IDisposable
 
             // Every store hashed every tick, as core-load's world is: the large grid is hashed once, after
             // the fill, because no system of its module declares a write to it (AutosaveLoadModule).
-            HashInterval = 1,
+            CheckpointInterval = 1,
             HashTickCapacity = 1,
 
             // A pass measures the tick players get, which leaves out the check on which stores a system
-            // touches (EngineSuite).
+            // touches and the per-store hash of a tick no checkpoint falls on (EngineSuite). Every tick here
+            // is a checkpoint, so the cadence changes no hash this run saves and restores.
             ChecksStoreAccess = false,
+            HashesEveryStoreEveryTick = false,
         }.Build();
         for (var fill = 0; fill < _run.Core.FillTicks; fill++)
         {

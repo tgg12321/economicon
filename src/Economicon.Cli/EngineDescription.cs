@@ -3,6 +3,7 @@
 using Economicon.Core;
 using Economicon.Platform;
 using Economicon.Sim;
+using Economicon.UI;
 
 namespace Economicon.Cli;
 
@@ -12,11 +13,16 @@ namespace Economicon.Cli;
 /// machine: the JIT and NativeAOT builds print the same bytes there.
 /// </summary>
 internal sealed record EngineDescription(
-    string Engine, int ContractVersion, IReadOnlyList<EngineAssembly> Assemblies, int JobThreads)
+    string Engine,
+    int ContractVersion,
+    int SimulationVersion,
+    IReadOnlyList<EngineAssembly> Assemblies,
+    int JobThreads)
 {
     public static EngineDescription OfThisBuild() => new(
         EngineInfo.Name,
         EngineInfo.ContractVersion,
+        EngineInfo.SimulationVersion,
         [
             EngineAssembly.Holding(typeof(EngineInfo)),
             EngineAssembly.Holding(typeof(World)),
@@ -24,6 +30,7 @@ internal sealed record EngineDescription(
             // Anchored on the key enumeration and not on the App: an enumeration's own code calls nothing,
             // where reading the App's SDL version would load SDL's native library to ask it.
             EngineAssembly.OfPresentationHolding(typeof(Key)),
+            EngineAssembly.OfPresentationHolding(typeof(IFontFace)),
             EngineAssembly.Holding(typeof(Program)),
         ],
         Cli.JobThreads.Default);

@@ -18,11 +18,17 @@
     <!-- The damage a fuzz case does to bytes, shared with the other projects that fuzz them (see
          Economicon.Session.Tests). -->
     <Compile Include="../Economicon.Core.Tests/MessageDamage.cs" Link="MessageDamage.cs" />
+    <!-- The special decimal values and their bits, shared with the store tests that write them directly
+         (see Economicon.Sim.Tests). -->
+    <Compile Include="../Economicon.Sim.Tests/SpecialDecimals.cs" Link="SpecialDecimals.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Persistence/Economicon.Persistence.csproj" />
     <!-- Allocation.Measure, for the bounds of a refused and of a fuzzed read, and for the bytes recording a
          command costs a tick. -->
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <!-- The authority-tier mod whose decimal state these tests carry through a snapshot and a replay: a mod
+         reaches decimal stores through the public module API alone (work/m2-tier-a-stores/goal.md). -->
+    <ProjectReference Include="../../testmods/TestMod.Authority/TestMod.Authority.csproj" />
   </ItemGroup>
 </Project>

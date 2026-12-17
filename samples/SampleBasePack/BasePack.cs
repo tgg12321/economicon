@@ -18,8 +18,12 @@ public static class BasePack
     /// <summary>The def type of <see cref="GroupDef"/>, as a def file names it.</summary>
     public static readonly NamespacedId GroupType = new("sample:group");
 
-    /// <summary>Where the pack's own files are: beside the binaries, as a game's content pack ships.</summary>
-    public static string Folder => Path.Combine(AppContext.BaseDirectory, "pack");
+    /// <summary>
+    /// Where the pack's own files are: beside the binaries, as a game's content pack ships, under the path
+    /// it has in the repository so that one relative path from a scenario file reaches it in both.
+    /// </summary>
+    public static string Folder =>
+        Path.Combine(AppContext.BaseDirectory, "samples", "SampleBasePack", "pack");
 
     /// <summary>
     /// Registers this pack's def types, through the one public call the engine's own def types and a mod's go

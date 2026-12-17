@@ -2,6 +2,7 @@
 
 using System.Collections.Immutable;
 using Economicon.Content;
+using Economicon.Sim;
 using Economicon.Core;
 
 namespace Economicon.Cli;
@@ -118,7 +119,7 @@ public sealed class PatchedContentLoad
         // Registered once, here in the start, as content-read registers them: a tick measures the load a
         // game runs and not the registration it does once at launch. The mod adds defs of those same types,
         // which is what a data mod does (.claude/rules/moddability.md).
-        _defTypes = ContentReadLoad.DefTypeRegistry();
+        _defTypes = ModuleDefTypes.Of(new ContentReadModule());
     }
 
     /// <summary>The folder the mod pack is read from, its manifest at the top of it.</summary>

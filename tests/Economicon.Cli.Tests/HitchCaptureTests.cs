@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using System.Text.Json;
@@ -49,7 +49,7 @@ public class HitchCaptureTests
     // The files a run that captured hitches leaves: the file the hitches were written to while it ran is
     // spliced into the report and gone with it, and the run's command log stays.
     private static readonly string[] TheReportTheLogAndTheCommands =
-        ["commands.ecmd", "log.jsonl", "report.json"];
+        ["commands.ecmd", "log.jsonl", "replay.erpl", "report.json"];
 
     private static readonly string[] CaptureNoHitches = ["--no-hitches"];
 
@@ -320,7 +320,7 @@ public class HitchCaptureTests
         var clock = new FakeClock(Now);
         using var jobs = new JobScheduler(threadCount: 1);
         using var run = ScenarioRun.Start(
-            scenario, CatalogOfSlowTicks(clock, OverTheBudget).Build(scenario),
+            scenario, CatalogOfSlowTicks(clock, OverTheBudget),
             RunFolder.New(runs.Path, clock), clock, jobs, writesTrace: false, capturesHitches: true);
 
         for (var tick = 0; tick < hitches; tick++)

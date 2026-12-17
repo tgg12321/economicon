@@ -137,7 +137,7 @@ public sealed partial class EngineSuite
         var module = new CoreLoadModule();
         var metrics = new MetricSampler(RingCapacity);
         var log = new JsonLinesLog(Stream.Null, WorldId, LogLevel.Information);
-        var world = ACoreLoadWorldFilledToSize(time, module, metrics, log);
+        var world = ACoreLoadWorldFilledToSize(time, module, metrics, log, ChecksStoreAccess);
 
         // The log's records go to Stream.Null, as every world scenario's lines do: a tick pays for writing
         // its records and for the writer's flushes, and not for a disk. No module of this world registers a

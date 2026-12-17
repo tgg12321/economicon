@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using NUnit.Framework;
-using SampleBasePack;
 using SampleThing = SampleBasePack.ThingDef;
 
 namespace Economicon.Content.Tests;
@@ -245,7 +244,7 @@ public class DefProvenanceTests
     private static DefTypeRegistry BothSampleTypes()
     {
         var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
+        SamplePackTypes.Register(registry);
         return registry;
     }
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Content;
+using Economicon.Sim;
 using NUnit.Framework;
 using SampleBasePack;
 using TestMod;
@@ -28,8 +28,7 @@ internal static class ContentChecked
     private static (int ExitCode, string Output) Ran(string[] rest)
     {
         string[] arguments = ["content", "validate", .. rest];
-        var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
+        var registry = ModuleDefTypes.Of(new SampleModule(), new EngineDefsModule());
         using var output = new StringWriter();
         using var error = new StringWriter();
         var exitCode = Program.Run(

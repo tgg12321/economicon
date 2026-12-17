@@ -67,7 +67,7 @@ internal static partial class ContentCommand
     private static void WriteWritten(ContentWritten written, TextWriter output)
     {
         output.WriteLine(
-            Counted(written.Packs.Length, "pack", 0, written.Packs.Length) + $" written to {written.Folder}");
+            Counted.Line(written.Packs.Length, "pack", 0, written.Packs.Length) + $" written to {written.Folder}");
         foreach (var pack in written.Packs)
         {
             output.WriteLine(FormattableString.Invariant(

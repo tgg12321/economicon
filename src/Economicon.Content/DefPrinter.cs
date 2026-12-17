@@ -41,7 +41,7 @@ public static class DefPrinter
         var options = defTypes.Reading();
         var printed = ImmutableArray.CreateBuilder<PrintedDefField>();
         OfRecord(
-            printed, def, options, options.GetTypeInfo(defTypes.RecordOf(def.TypeId)), def.Value,
+            printed, def, options, options.GetTypeInfo(RecordOf(def.TypeId, defTypes)), def.Value,
             string.Empty);
         return printed.DrainToImmutable();
     }
@@ -130,6 +130,21 @@ public static class DefPrinter
     private static PrintedDefField Field(
         BoundDef def, string path, string kind, string value, ContentRef reference) =>
         new(path, kind, value, def.WhereOf(path) ?? def.Where, reference);
+
+    private static Type RecordOf(NamespacedId typeId, DefTypeRegistry defTypes)
+    {
+        foreach (var (registered, record) in defTypes.DefTypes)
+        {
+            if (registered.Equals(typeId))
+            {
+                return record;
+            }
+        }
+
+        throw new ArgumentException(
+            $"No def type '{typeId}' is registered here, so nothing says what fields a def of it has.",
+            nameof(defTypes));
+    }
 
     /// <summary>
     /// The <c>pack:name</c> the def file wrote in this reference field, which is what names the target to a

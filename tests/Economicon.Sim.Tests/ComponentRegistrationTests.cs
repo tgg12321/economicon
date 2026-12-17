@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
+using Economicon.Content;
 using Economicon.Core;
 using NUnit.Framework;
 
@@ -42,6 +43,21 @@ public class ComponentRegistrationTests
     [TestCase(TypeArgs = [typeof(Cargo)])]
     [TestCase(TypeArgs = [typeof(EveryWidth)])]
     public void Build_WithAComponentOfWholeNumbersAndIds_Loads<[DynamicallyAccessedMembers(Fields)] T>()
+        where T : unmanaged
+    {
+        using var host = new WorldHost();
+        var module = new RegisteringModule("a:port", builder => builder.AddComponent<T>(new NamespacedId("a:held")));
+
+        Assert.That(() => host.Build([module]), Throws.Nothing);
+    }
+
+    // A world that is single-machine (tier A) carries decimal numbers as the IEEE 754 bits they are: one of
+    // them alone, or a vector of them in a sequential struct with no gap between its fields
+    // (work/m2-tier-a-stores/goal.md, "Component fields").
+    [TestCase(TypeArgs = [typeof(double)])]
+    [TestCase(TypeArgs = [typeof(float)])]
+    [TestCase(TypeArgs = [typeof(Velocity)])]
+    public void Build_WithAComponentOfDecimalNumbers_Loads<[DynamicallyAccessedMembers(Fields)] T>()
         where T : unmanaged
     {
         using var host = new WorldHost();
@@ -102,10 +118,12 @@ public class ComponentRegistrationTests
     }
 
     // Each of these would give two machines, or two runs on one, different bytes for the same value: a
-    // fraction in binary floating point, a gap between fields that holds whatever was in memory, a field order
-    // the runtime chooses, and types whose own fields the engine does not look into.
-    [TestCase("Double", TypeArgs = [typeof(Heading)])]
+    // decimal number whose bytes the runtime lays out as it likes, a gap between fields that holds whatever
+    // was in memory (over a decimal field as much as a whole one), a field order the runtime chooses, and
+    // types whose own fields the engine does not look into.
+    [TestCase("Decimal", TypeArgs = [typeof(Priced)])]
     [TestCase("padding", TypeArgs = [typeof(Gapped)])]
+    [TestCase("padding", TypeArgs = [typeof(Drift)])]
     [TestCase("order", TypeArgs = [typeof(Reordered)])]
     [TestCase("Boolean", TypeArgs = [typeof(Flagged)])]
     [TestCase("Cargo", TypeArgs = [typeof(Nested)])]
@@ -124,6 +142,24 @@ public class ComponentRegistrationTests
             .And.Contain(typeof(T).ToString()).And.Contain(why));
     }
 
+    // The refusal names every type a field may hold, so whoever reads it knows what to write instead. The bug
+    // this catches: a type added to what a field holds and left out of the refusal, or named there and not
+    // held.
+    [Test]
+    public void Build_WithAComponentFieldOfATypeStorageCannotHold_NamesEveryTypeAFieldHolds()
+    {
+        using var host = new WorldHost();
+        var builder = host.Builder(
+            [new RegisteringModule("b:mod", builder => builder.AddComponent<Priced>(new NamespacedId("b:odd")))]);
+
+        var failure = Assert.Throws<WorldLoadException>(() => builder.Build());
+
+        Assert.That(failure.Message, Does.Contain(typeof(sbyte).ToString()).And.Contain(typeof(ulong).ToString())
+            .And.Contain("System.Double").And.Contain("System.Single")
+            .And.Contain(typeof(Fixed64).ToString()).And.Contain(typeof(EntityId).ToString())
+            .And.Contain(typeof(ContentRef).ToString()));
+    }
+
     private enum Mood
     {
         Calm,
@@ -136,7 +172,12 @@ public class ComponentRegistrationTests
     private readonly record struct EveryWidth(
         long A, ulong B, Fixed64 C, EntityId D, int E, uint F, short G, ushort H, sbyte I, byte J, short K);
 
-    private readonly record struct Heading(double Degrees);
+    private readonly record struct Priced(decimal Amount);
+
+    // A decimal field over a gap: 4 bytes of value, then 4 the runtime pads with to align the one that
+    // follows.
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct Drift(float Rate, double Since);
 
     [StructLayout(LayoutKind.Sequential)]
     private readonly record struct Gapped(int Small, long Large);

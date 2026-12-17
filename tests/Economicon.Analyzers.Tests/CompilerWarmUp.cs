@@ -45,6 +45,7 @@ public class CompilerWarmUp
             private readonly double _raw;
             private readonly System.Numerics.Vector3 _heading;
             private readonly Held _held;
+            private readonly Economicon.Core.RandomSource _rng;
 
             internal Rate(double raw) => _raw = raw;
 

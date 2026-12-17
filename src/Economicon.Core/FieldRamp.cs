@@ -47,6 +47,25 @@ public static class FieldRamp
     internal static ReadOnlyMemory<FieldColour> StopMemory => StopTable.AsMemory();
 
     /// <summary>
+    /// The colour of a cell the ramp has no place for: a decimal cell that is no number at all, or an endless
+    /// one. White, because it is the one colour that is both far from every colour of the ramp (217 of 255 in
+    /// red, green and blue together, against 82 for a mid grey) and brighter than the ramp's lightest stop, so
+    /// an off-scale cell still stands out in greyscale and to a colour-blind reader, which the ramp's own
+    /// lightness promises. Matplotlib colours such cells apart the same way (its <c>bad</c> colour), but
+    /// defaults it to transparent, which a field image cannot be: its pixels are three bytes with no alpha.
+    /// </summary>
+    public static FieldColour OffScale => new(255, 255, 255);
+
+    /// <summary>
+    /// A description of a <paramref name="width"/> by <paramref name="height"/> field of
+    /// <paramref name="elementType"/> drawn with this ramp, with an empty range for whoever draws it to fill
+    /// in. For a caller that colours its own cells - a decimal field, whose arithmetic may not run in a
+    /// simulation assembly - so that the ramp's name and stops have one source.
+    /// </summary>
+    public static FieldImageDescription DescriptionOf(int width, int height, FieldElementType elementType) =>
+        new(width, height, elementType, Minimum: 0, Maximum: 0, Name, StopMemory);
+
+    /// <summary>
     /// The colour the ramp gives <paramref name="value"/> on a scale running from
     /// <paramref name="minimum"/> to <paramref name="maximum"/>: the minimum is the first stop, the maximum
     /// the last, and a value between them is the weighted average of the two stops it falls between, computed

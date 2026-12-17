@@ -95,9 +95,7 @@ public class ContentFingerprintRoundTripTests
 
     private static DefTypeRegistry Registered()
     {
-        var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
-        WidgetPack.Register(registry);
+        var registry = ModuleDefTypes.Of(new SampleModule(), new WidgetModule(), new EngineDefsModule());
         return registry;
     }
 

@@ -47,21 +47,10 @@ public class WorldRestoreTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(loaded.Tick, Is.EqualTo(saved.Tick), "the tick");
-            Assert.That(loaded.Seed.Value, Is.EqualTo(saved.Seed.Value), "the world seed");
             Assert.That(
-                loaded.Entities.ReuseCounters.ToArray(),
-                Is.EqualTo(saved.Entities.ReuseCounters.ToArray()),
-                "every reuse counter");
-            Assert.That(
-                WorldLook.FreeSlotsOf(loaded),
-                Is.EqualTo(WorldLook.FreeSlotsOf(saved)),
-                "the free slots in their order");
-            Assert.That(
-                WorldLook.Queued(loaded),
-                Is.EqualTo(WorldLook.Queued(saved)),
-                "the queued commands in apply order with their bytes");
-            Assert.That(WorldLook.MarksOf(loaded), Is.EqualTo(WorldLook.MarksOf(saved)), "each store's written mark");
+                WorldLook.EveryPieceOutsideTheStores(loaded),
+                Is.EqualTo(WorldLook.EveryPieceOutsideTheStores(saved)),
+                "every piece of state outside the stores");
             Assert.That(
                 WorldLook.HexOfTheStores(loaded), Is.EqualTo(WorldLook.HexOfTheStores(saved)), "every store's bytes");
         });

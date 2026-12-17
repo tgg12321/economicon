@@ -119,6 +119,35 @@ public class FieldRasterizerTests
     }
 
     [Test]
+    public void Canvas_AGrid_IsThreeBytesACellAndStartsAtNothing()
+    {
+        var canvas = new FieldRasterizer().Canvas(width: 3, height: 2);
+
+        Assert.That(canvas.Length, Is.EqualTo(3 * 2 * 3));
+        Assert.That(canvas.ToArray(), Is.All.Zero);
+    }
+
+    [Test]
+    public void Canvas_AfterALargerPicture_IsOnlyItsOwnCellsAndReusesTheBuffer()
+    {
+        // The buffer a picture left behind is longer than the next canvas needs, and a caller that painted
+        // the whole of it would write pixels of the larger picture into the smaller one's bytes.
+        var rasterizer = new FieldRasterizer();
+        rasterizer.Render(width: 3, height: 2, Orientation);
+
+        var canvas = rasterizer.Canvas(width: 2, height: 2);
+
+        Assert.That(canvas.Length, Is.EqualTo(2 * 2 * 3));
+    }
+
+    [Test]
+    public void Canvas_AGridOfNoCells_ThrowsNamingTheSize() =>
+        Assert.That(
+            () => new FieldRasterizer().Canvas(width: 0, height: 2),
+            Throws.InstanceOf<ArgumentOutOfRangeException>().With.Message
+                .Contains("A grid is at least one cell wide."));
+
+    [Test]
     public void Render_AGridWrittenByTheEncoder_ReadsBackAsTheSamePixels()
     {
         using var stream = new MemoryStream();

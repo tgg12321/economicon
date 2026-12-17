@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.Persistence;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -16,9 +17,18 @@ public class HelpCommandTests
 {
     private const int Ok = 0;
     private const int UsageError = 2;
+    private const int EngineError = 3;
 
     // Every option econ run takes, in the order its usage line writes them.
-    private static readonly string[] TheRunVerbsOptions = ["--hitches", "--json", "--no-hitches", "--runs", "--threads", "--trace"];
+    private static readonly string[] TheRunVerbsOptions = [
+        "--from", "--hitches", "--json", "--no-hitches", "--peers", "--runs", "--snapshot", "--threads", "--trace",
+        "--watch",
+    ];
+
+    private static readonly string[] TheServeVerbsOptions =
+        ["--hitches", "--json", "--no-hitches", "--runs", "--threads", "--trace"];
+
+    private static readonly string[] TheCallVerbsOptions = ["--json", "--run", "--runs"];
 
     // What the binary answers a word that is no verb of its own with.
     private const string UnknownCommand = "Unknown command";
@@ -71,6 +81,17 @@ public class HelpCommandTests
         });
     }
 
+    // Ordinal order, not the running culture's: the list help prints and the one an unknown verb is answered
+    // with read the same on every machine, and a verb put in the table out of place is caught here rather
+    // than by a copy of the names written down in a test (progress.md, T10).
+    [Test]
+    public void Help_WithJson_ListsTheVerbsInOrdinalOrderOfTheirNames()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        Assert.That(VerbNamesOf(output), Is.Ordered.Using<string>(StringComparer.Ordinal));
+    }
+
     // Every verb is listed with what it does, the options it takes and the codes it can leave behind: an
     // agent reads this instead of the source to learn how to call one.
     [Test]
@@ -99,6 +120,111 @@ public class HelpCommandTests
         Assert.That(OptionNamesOf(output, "run"), Is.EqualTo(TheRunVerbsOptions));
     }
 
+    // The two verbs the control API adds, out of the one table the binary dispatches by: an agent that
+    // reads this knows how to host a world and how to call it without opening the source.
+    [Test]
+    public void Help_WithJson_GivesTheServeAndCallVerbsEveryOptionTheyTake()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(OptionNamesOf(output, "serve"), Is.EqualTo(TheServeVerbsOptions));
+            Assert.That(OptionNamesOf(output, "call"), Is.EqualTo(TheCallVerbsOptions));
+            Assert.That(ExitCodesOf(TheVerbNamed(output, "call")), Is.EqualTo(new[] { Ok, UsageError, EngineError }));
+        });
+    }
+
+    /// <summary>
+    /// The options a picture of a store's column is asked for with, each with the argument it takes and the
+    /// exit code a store or a column no picture can be drawn from leaves: what an agent reads before it
+    /// draws one (.claude/rules/visibility.md).
+    /// </summary>
+    [Test]
+    public void Help_WithJson_GivesTheInspectVerbThePictureOptionsAndWhatARefusalExitsWith()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        var inspect = TheVerbNamed(output, "inspect");
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                inspect.GetProperty("options").EnumerateArray()
+                    .Where(option => option.GetProperty("name").GetString() is "--image" or "--column")
+                    .Select(option => (
+                        option.GetProperty("name").GetString(), option.GetProperty("argument").GetString())),
+                Is.EqualTo(new[] { ("--image", "file"), ("--column", "index") }));
+            Assert.That(ExitCodesOf(inspect), Does.Contain(ExitCode.NothingInTheSnapshot));
+            Assert.That(MeaningOf(inspect, ExitCode.NothingInTheSnapshot), Does.Contain("picture"));
+        });
+    }
+
+    /// <summary>The options econ diff takes, in the order help lists them.</summary>
+    private static readonly string[] TheDiffOptions =
+        ["--json", "--limit", "--from", "--max-bytes", "--entities"];
+
+    /// <summary>
+    /// How a tool learns to compare two snapshots: the options that bound the listing, and the exit code
+    /// that says the two states differ, which is what a script reads the answer off
+    /// (.claude/rules/visibility.md).
+    /// </summary>
+    [Test]
+    public void Help_WithJson_GivesTheDiffVerbItsPagingOptionsAndTheCodeDifferencesLeave()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        var diff = TheVerbNamed(output, "diff");
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                diff.GetProperty("usage").GetString(),
+                Does.StartWith("econ diff <snapshot> <snapshot>"));
+            Assert.That(
+                diff.GetProperty("options").EnumerateArray()
+                    .Select(option => option.GetProperty("name").GetString()),
+                Is.EqualTo(TheDiffOptions));
+            Assert.That(
+                ExitCodesOf(diff),
+                Is.EqualTo(new[] { Ok, ExitCode.DifferencesFound, UsageError, EngineError }));
+            Assert.That(MeaningOf(diff, ExitCode.DifferencesFound), Does.Contain("differ"));
+        });
+    }
+
+    /// <summary>The options econ bisect takes, in the order help lists them.</summary>
+    private static readonly string[] TheBisectOptions =
+        ["--json", "--limit", "--from", "--snapshots", "--threads", "--pack"];
+
+    /// <summary>
+    /// How a tool learns to find where two runs part ways: the option that leaves it the two worlds at that
+    /// tick to diff, and every code the verb can leave, each with what it means - the codes a script reads
+    /// the answer off are the ones this list documents (.claude/rules/visibility.md).
+    /// </summary>
+    [Test]
+    public void Help_WithJson_GivesTheBisectVerbItsSnapshotOptionAndEveryCodeItCanLeave()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        var bisect = TheVerbNamed(output, "bisect");
+        Assert.Multiple(() =>
+        {
+            Assert.That(bisect.GetProperty("usage").GetString(), Does.StartWith("econ bisect <run> <run>"));
+            Assert.That(
+                bisect.GetProperty("options").EnumerateArray()
+                    .Select(option => option.GetProperty("name").GetString()),
+                Is.EqualTo(TheBisectOptions));
+            Assert.That(
+                bisect.GetProperty("options").EnumerateArray()
+                    .First(option => option.GetProperty("name").GetString() is "--snapshots")
+                    .GetProperty("argument").GetString(),
+                Is.EqualTo("folder"));
+            Assert.That(
+                ExitCodesOf(bisect),
+                Is.EqualTo(new[] { Ok, ExitCode.DifferencesFound, UsageError, EngineError }));
+            Assert.That(MeaningOf(bisect, ExitCode.DifferencesFound), Does.Contain("part ways"));
+            Assert.That(MeaningOf(bisect, EngineError), Does.Contain("re-simulated"));
+        });
+    }
+
     /// <summary>
     /// The file formats this goal defines, each with the version its files carry, so a tool that reads a run
     /// knows which format it is about to read before it opens one.
@@ -116,10 +242,44 @@ public class HelpCommandTests
             .ToArray();
         Assert.That(formats, Is.EqualTo(new[]
         {
+            ("commands.ecmd", CommandLogWriter.Format, "docs/formats/command-log-file.md"),
+            ("control.json", ConnectionFile.Format, "docs/formats/connection-file.md"),
+            ("failure.ebun", FailureBundleWriter.Format, "docs/formats/failure-bundle-file.md"),
+            ("replay.erpl", ReplayWriter.Format, "docs/formats/replay-file.md"),
             ("report.json", RunReport.Format, "docs/formats/report-file.md"),
+            ("save.esav", SaveWriter.Format, "docs/formats/save-file.md"),
             ("scenario file", ScenarioFile.Format, "docs/formats/scenario-file.md"),
             ("sweep report.json", SweepReport.Format, "docs/formats/sweep-report-file.md"),
         }));
+    }
+
+    /// <summary>
+    /// Every form a state query takes, so an agent writing a claim or a query learns them from the binary
+    /// itself rather than from the code (.claude/rules/visibility.md).
+    /// </summary>
+    [Test]
+    public void Help_WithJson_ListsEveryFormAStateQueryTakesAndWhereTheyAreDocumented()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        var query = TheAnswer(output).GetProperty("stateQuery");
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                query.GetProperty("forms").EnumerateArray().Select(form => form.GetString()),
+                Is.EqualTo(StateQuery.Forms));
+            Assert.That(
+                query.GetProperty("documented").GetString(), Is.EqualTo("docs/formats/state-query.md"));
+        });
+    }
+
+    // A person reading plain help sees the same forms, beside the file formats they are written in.
+    [Test]
+    public void Help_WithoutJson_PrintsEveryFormAStateQueryTakes()
+    {
+        TheBinary(["help"], out var output, out _);
+
+        Assert.That(output, Does.Contain(StateQuery.Form).And.Contain(StateQuery.SeriesForm));
     }
 
     // Without --json the same facts are printed for a person to read: every verb with its options and the
@@ -172,6 +332,70 @@ public class HelpCommandTests
         Assert.That(output, Does.EndWith("}\n").And.Not.Contain("\r"));
     }
 
+    /// <summary>
+    /// What exit 2 of <c>econ replay</c> means names every replay a playback refuses, not only a command
+    /// line it cannot take: one recorded on another engine version or another module list. A tool reads
+    /// why a playback refused out of help, without reading the engine's code.
+    /// </summary>
+    [Test]
+    public void Help_WithJson_SaysReplayExitsTwoOnAReplayRecordedElsewhere()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        var means = TheVerbNamed(output, "replay").GetProperty("exitCodes").EnumerateArray()
+            .Single(code => code.GetProperty("code").GetInt32() == UsageError)
+            .GetProperty("means").GetString();
+
+        Assert.That(means, Does.Contain("engine version").And.Contain("module list"));
+    }
+
+    /// <summary>
+    /// A replay records how many defs its run read and never the defs themselves, so a playback of a run
+    /// over content is given the packs on the command line. Both verbs that play a recording back take them
+    /// the way <c>econ inspect</c> does, and help says so for each, with what the option takes.
+    /// </summary>
+    [TestCase("replay")]
+    [TestCase("bisect")]
+    public void Help_WithJson_GivesEveryPlaybackVerbThePackOption(string verb)
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        var pack = TheVerbNamed(output, verb).GetProperty("options").EnumerateArray()
+            .Single(option => option.GetProperty("name").GetString() is "--pack");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(pack.GetProperty("argument").GetString(), Is.EqualTo("folder"));
+            Assert.That(pack.GetProperty("means").GetString(), Does.Contain("content pack"));
+        });
+    }
+
+    /// <summary>
+    /// <c>econ replay</c> takes a failure bundle as well as a replay, so help says so where a reader looks
+    /// for what the verb takes, and says what each end of a bundled failure leaves the shell: the failure
+    /// coming back as it did, and the engine error that was bundled.
+    /// </summary>
+    [Test]
+    public void Help_WithJson_SaysReplayAlsoPlaysAFailureBundleBack()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        var replay = TheVerbNamed(output, "replay");
+        var failed = MeansOf(replay, ExitCode.ScenarioFailed);
+        Assert.Multiple(() =>
+        {
+            Assert.That(replay.GetProperty("takes").GetString(), Does.Contain("bundle"));
+            Assert.That(replay.GetProperty("summary").GetString(), Does.Contain("bundle"));
+            Assert.That(failed, Does.Contain("bundle"));
+            Assert.That(MeansOf(replay, ExitCode.EngineError), Does.Contain("bundle"));
+        });
+    }
+
+    private static string MeansOf(JsonElement verb, int code) => verb.GetProperty("exitCodes")
+        .EnumerateArray()
+        .Single(entry => entry.GetProperty("code").GetInt32() == code)
+        .GetProperty("means").GetString()!;
+
     private static JsonElement TheVerbNamed(string json, string verb) => VerbsOf(json)
         .Single(entry => string.Equals(entry.GetProperty("name").GetString(), verb, StringComparison.Ordinal));
 
@@ -185,6 +409,12 @@ public class HelpCommandTests
         .. TheVerbNamed(json, verb)
             .GetProperty("options").EnumerateArray().Select(option => option.GetProperty("name").GetString()!),
     ];
+
+    // What the verb says it leaves this code behind for.
+    private static string MeaningOf(JsonElement verb, int code) =>
+        verb.GetProperty("exitCodes").EnumerateArray()
+            .Single(listed => listed.GetProperty("code").GetInt32() == code)
+            .GetProperty("means").GetString()!;
 
     private static int[] ExitCodesOf(JsonElement verb) =>
         [.. verb.GetProperty("exitCodes").EnumerateArray().Select(code => code.GetProperty("code").GetInt32())];

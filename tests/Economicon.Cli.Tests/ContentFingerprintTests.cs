@@ -265,8 +265,7 @@ public class ContentFingerprintTests
     private static ContentFingerprint Fingerprint(
         string[] sources, FingerprintedModule[] modules, ImmutableArray<string> playerOrder)
     {
-        var defTypes = new DefTypeRegistry();
-        BasePack.Register(defTypes);
+        var defTypes = ModuleDefTypes.Of(new SampleModule(), new EngineDefsModule());
         using var packs = PackSet.Open([.. sources], playerOrder: playerOrder);
         Assert.That(packs.Errors, Is.Empty, string.Join("; ", packs.Errors.Select(fault => fault.ToString())));
         var load = ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]));

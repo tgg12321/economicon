@@ -63,8 +63,8 @@ internal static partial class ContentCommand
             // The values a rule may name are a game's modules' to register, and this verb runs no game, so
             // the catalogue it hands in is empty: a pack whose rules name only their own def's fields loads,
             // and a modifier or an effect is reported as naming a value nothing registered (goal.md, Risks).
-            var load = defTypes is not null && asked.Verb != ContentVerb.File
-                ? ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]))
+            var load = defTypes is { Count: > 0 } && asked.Verb != ContentVerb.File
+                ? ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]), WorldSettingsDef.Check)
                 : null;
 
             if (ReasonItCouldNotWrite(asked, packs, load, defTypes, out var wrote) is { } why)
@@ -73,7 +73,7 @@ internal static partial class ContentCommand
             }
 
             return Reported(
-                asked, Report(asked, packs, load, defTypes, wrote, modules ?? []), output, error);
+                asked, Report(asked, packs, load, defTypes ?? ModuleDefTypes.Of(), wrote, modules ?? []), output, error);
         }
     }
 
@@ -102,7 +102,7 @@ internal static partial class ContentCommand
         ContentOptions asked,
         PackSet packs,
         ContentLoad? load,
-        DefTypeRegistry? defTypes,
+        DefTypeRegistry defTypes,
         ContentWritten? wrote,
         IReadOnlyList<FingerprintedModule> modules) => new()
         {
@@ -110,7 +110,9 @@ internal static partial class ContentCommand
             GameVersion = asked.Game?.ToString(),
             GameVersionsChecked = asked.Game is not null,
             DefsChecked = load?.DefsChecked ?? false,
-            Packs = asked.Verb == ContentVerb.Validate ? Listed(packs.Packs, asked) : null,
+            Packs = asked.Verb == ContentVerb.Validate
+                ? PackListing.Of(packs.Packs, asked.Skipped, asked.Limit)
+                : null,
 
             // A pack set with a fault has no load order, so there is no layered view to answer over either.
             File = asked.Verb == ContentVerb.File && packs.Ok ? Answered(asked, packs) : null,
@@ -119,6 +121,7 @@ internal static partial class ContentCommand
             // A def nobody loaded is left out rather than reported as an empty one, and the run exits with the
             // verb's own code for a name it could not find.
             Def = asked.Verb == ContentVerb.Def ? Printed(asked, load, defTypes, asked.Id!.Value) : null,
+            EngineDefs = asked.Verb == ContentVerb.Validate ? EngineDefsOf(asked, load, defTypes) : null,
             Ids = IdsOf(asked, load),
             Written = wrote,
             Fingerprint = Fingerprinted(asked, packs, load, defTypes, modules),
@@ -185,35 +188,8 @@ internal static partial class ContentCommand
         _ => "effect",
     };
 
-    private static PackListing Listed(ImmutableArray<OrderedPack> packs, ContentOptions asked)
-    {
-        var shown = ImmutableArray.CreateBuilder<PackListed>();
-        for (var at = asked.Skipped; at < packs.Length && shown.Count < asked.Limit; at++)
-        {
-            var pack = packs[at];
-            shown.Add(new PackListed(
-                pack.Manifest.Id,
-                pack.Manifest.Version.ToString(),
-                [.. pack.Manifest.Dependencies.Select(
-                    each => new DependencyListed(each.Id, each.Versions?.ToString()))],
-                NameOf(pack.Reason),
-                pack.Reason == PackOrderReason.FollowsDependency ? pack.Follows : null,
-                pack.Manifest.CarriesCode));
-        }
-
-        return new PackListing(packs.Length, asked.Skipped, asked.Limit, shown.DrainToImmutable());
-    }
-
-    private static FaultListing Reported(ImmutableArray<ContentError> faults, ContentOptions asked)
-    {
-        var shown = ImmutableArray.CreateBuilder<ContentError>();
-        for (var at = asked.Skipped; at < faults.Length && shown.Count < asked.Limit; at++)
-        {
-            shown.Add(faults[at]);
-        }
-
-        return new FaultListing(faults.Length, asked.Skipped, asked.Limit, shown.DrainToImmutable());
-    }
+    private static FaultListing Reported(ImmutableArray<ContentError> faults, ContentOptions asked) =>
+        FaultListing.Of(faults, asked.Skipped, asked.Limit);
 
     private static LayeredFileAnswer Answered(ContentOptions asked, PackSet packs)
     {
@@ -222,20 +198,11 @@ internal static partial class ContentCommand
             asked.Path, found.Ok, found.File?.Pack.Pack, found.Ok ? found.Overrides : []);
     }
 
-    /// <summary>The name a pack's place is reported under, which a tool reading this output matches on.</summary>
-    private static string NameOf(PackOrderReason reason) => reason switch
-    {
-        PackOrderReason.FollowsDependency => "follows-dependency",
-        PackOrderReason.IdTieBreak => "id-tie-break",
-        PackOrderReason.PlayerOrder => "player-order",
-        _ => "none",
-    };
-
     private static void WriteText(ContentReport report, TextWriter output)
     {
         if (report.Packs is { } packs)
         {
-            output.WriteLine(Counted(packs.Total, "pack", packs.Skipped, packs.Shown.Length) + " in load order");
+            output.WriteLine(Counted.Line(packs.Total, "pack", packs.Skipped, packs.Shown.Length) + " in load order");
             for (var at = 0; at < packs.Shown.Length; at++)
             {
                 output.WriteLine($"  {packs.Skipped + at + 1} {OneLineOf(packs.Shown[at])}");
@@ -249,12 +216,14 @@ internal static partial class ContentCommand
                 : "defs: not checked, no def types reached this run");
             output.WriteLine(OneLineOf(report));
         }
-
+        if (report.EngineDefs is { } engineDefs)
+        {
+            WriteEngineDefs(engineDefs, report.DefsChecked, output);
+        }
         if (report.File is { } file)
         {
             output.WriteLine(OneLineOf(file));
         }
-
         if (report.Def is { } def)
         {
             WriteDef(def, output);
@@ -290,7 +259,7 @@ internal static partial class ContentCommand
             return;
         }
 
-        output.WriteLine(Counted(rules.Total, "rule", rules.Skipped, rules.Shown.Length));
+        output.WriteLine(Counted.Line(rules.Total, "rule", rules.Skipped, rules.Shown.Length));
         foreach (var rule in rules.Shown)
         {
             output.WriteLine(FormattableString.Invariant(
@@ -306,7 +275,7 @@ internal static partial class ContentCommand
             return;
         }
 
-        output.WriteLine(Counted(faults.Total, "fault", faults.Skipped, faults.Shown.Length));
+        output.WriteLine(Counted.Line(faults.Total, "fault", faults.Skipped, faults.Shown.Length));
         foreach (var fault in faults.Shown)
         {
             output.WriteLine($"  {ContentError.NameOf(fault.Stage)} {fault}");
@@ -331,21 +300,6 @@ internal static partial class ContentCommand
     private static string OneLineOf(LayeredFileAnswer file) => file.Found
         ? $"{file.Path}: {file.Pack}{(file.Overrides.IsEmpty ? string.Empty : $", over {string.Join(",", file.Overrides)}")}"
         : $"{file.Path}: in no pack of the load order";
-
-    // Bounded output says what it holds in all and which part of it this is (.claude/rules/visibility.md).
-    private static string Counted(int total, string thing, int skipped, int shown)
-    {
-        var counted = FormattableString.Invariant($"{total} {thing}{(total == 1 ? string.Empty : "s")}");
-        if (shown == total)
-        {
-            return counted;
-        }
-
-        // Paged past the end of the list: saying "showing 201 to 200" would be a line nobody can read.
-        return shown == 0
-            ? counted + FormattableString.Invariant($" (none shown, {skipped} passed over)")
-            : counted + FormattableString.Invariant($" (showing {skipped + 1} to {skipped + shown})");
-    }
 
     private static int Usage(TextWriter error, string[] options)
     {

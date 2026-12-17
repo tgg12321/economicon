@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using Economicon.Core;
 using NUnit.Framework;
 
@@ -23,10 +24,10 @@ public class InfoCommandTests
         // builds read alike on it: the job threads econ hands a scheduler by default (work/m1-jobs/goal.md,
         // *Done when*, "Visible").
         var engine = $$"""
-            {"engine":"{{EngineInfo.Name}}","contractVersion":{{EngineInfo.ContractVersion}},
+            {"engine":"{{EngineInfo.Name}}","contractVersion":{{EngineInfo.ContractVersion}},"simulationVersion":{{EngineInfo.SimulationVersion}},
             """;
         var assemblies = $$"""
-            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"Economicon.Platform","tier":null,"presentation":true},{"name":"econ","tier":null}],"jobThreads":{{JobThreads.Default}}}
+            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"Economicon.Platform","tier":null,"presentation":true},{"name":"Economicon.UI","tier":null,"presentation":true},{"name":"econ","tier":null}],"jobThreads":{{JobThreads.Default}}}
             """;
         var expected = engine + assemblies + "\n";
         Assert.Multiple(() =>
@@ -35,6 +36,39 @@ public class InfoCommandTests
             Assert.That(output.ToString(), Is.EqualTo(expected));
             Assert.That(error.ToString(), Is.Empty);
         });
+    }
+
+    // Design section 3 keeps presentation apart from the headless engine, so a reader of this JSON - an agent,
+    // a game's build script - has to be able to tell which assemblies are which without a list of its own
+    // (work/m4-text/goal.md, *Listed by econ*).
+    [Test]
+    public void InfoJson_ParsedBack_NamesEconomiconUiAsAPresentationAssemblyWithNoSimTier()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Program.Run(["info", "--json"], output, error);
+
+        var described = JsonSerializer.Deserialize(
+            output.ToString(), EconJsonContext.Default.EngineDescription);
+
+        Assert.That(
+            described!.Assemblies,
+            Has.Exactly(1).EqualTo(new EngineAssembly("Economicon.UI", null) { Presentation = true }));
+    }
+
+    [Test]
+    public void InfoJson_ParsedBack_NamesTheSimulationAssembliesAsNoPresentation()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Program.Run(["info", "--json"], output, error);
+
+        var described = JsonSerializer.Deserialize(
+            output.ToString(), EconJsonContext.Default.EngineDescription);
+
+        Assert.That(
+            described!.Assemblies,
+            Has.Exactly(1).EqualTo(new EngineAssembly("Economicon.Sim", SimTier.L)));
     }
 
     // The M0 gap this goal closes (work/m0-build-guarantees/summary.md): the line ended with the newline the
@@ -65,6 +99,9 @@ public class InfoCommandTests
             Assert.That(exitCode, Is.Zero);
             Assert.That(output.ToString(), Does.StartWith(EngineInfo.Name).And.Not.Contain("{"));
             Assert.That(output.ToString(), Does.Contain($"Job threads by default: {JobThreads.Default}"));
+            Assert.That(
+                output.ToString(),
+                Does.Contain($"Simulation version: {EngineInfo.SimulationVersion}"));
             Assert.That(error.ToString(), Is.Empty);
         });
     }

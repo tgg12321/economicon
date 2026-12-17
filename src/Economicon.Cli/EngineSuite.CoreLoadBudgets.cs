@@ -105,6 +105,24 @@ public sealed partial class EngineSuite
     private static readonly AddedCostLimit AtMostAMillisecondOverCoreLoad =
         new(CoreLoadName, CommandLoadMayAdd);
 
+    // What the goal's ten rules may add to the median of the same world checking no rule, from this child's
+    // *Performance* row: a tenth of that median, in the same run. A share and not a time, because the
+    // promise is about what checking costs a tick and not about the frame - the tick it is measured on is a
+    // debug run's and never a player's. Provisional, set by Claude under the owner's delegation of
+    // 2026-12-09; it may be tightened and never loosened (goal.md, *Performance*).
+    private const int InvariantsMayAddPercent = 10;
+
+    private static readonly AddedCostLimit AtMostATenthOverTheDebugRun =
+        new(CoreLoadDebugRunName, InvariantsMayAddPercent);
+
+    // What the ten rules may add to plain core-load's median while nothing checks them: the median half of
+    // the tolerance a stored baseline is read against (ScenarioJudgement), which is how the goal asks for
+    // the off path to be judged - "checks off add one flag check per tick" (goal.md, *Performance*, "Checks
+    // off"). The 99th percentile half of that tolerance is reported and judged by nothing, as every
+    // allowance over another scenario's times is (AddedCostLimit).
+    private static readonly AddedCostLimit AtMostATenthOverCoreLoad =
+        new(CoreLoadName, InvariantsMayAddPercent);
+
     // The scenario's own three times: core-load's budget plus the millisecond above, since the epic gives
     // command-load no budget of its own beyond what it may add. The median and the 99th percentile are then
     // what core-load's tick may cost with a tick's commands and events in it, and the slowest tick two
@@ -126,6 +144,24 @@ public sealed partial class EngineSuite
     // The metric samples each of the eight worlds holds: the ticks of one pass, so a pass's samples are all
     // there to be read and a long fill rolls through them as diag-load's ring does.
     private const int SampleCapacity = CoreLoadWorldsWarmUpTicks + CoreLoadWorldsMeasuredTicks;
+
+    // What one tick of the eight worlds built from one loaded database may cost: the epic's per-world budget
+    // eight times over (goal.md, *Performance*, "core-load reading its settings from content stays in its M1
+    // budget: median <= 4 ms, 99th percentile <= 6.9 ms, maximum <= 13.9 ms per tick"). A tick of this
+    // scenario advances all eight on the same pool of eight threads, so eight per-world budgets is the line
+    // the goal's own numbers draw.
+    //
+    // Measured on the owner's PC the eight worlds built on the host's own numbers hold a median of 18.94 ms,
+    // 2.37 ms a world, and a 99th percentile of 23.15 ms (benchmarks/baselines.jsonl, T1 of work/m1-jobs).
+    // The suite's tightening rule - 1.9x the slowest median measured, 2.5x the worst quiet 99th percentile -
+    // would put the median at about 36 ms and the 99th percentile at about 58 ms, both looser than the
+    // owner's own numbers eight times over, so neither can be tightened by that rule, exactly as plain
+    // core-load's could not (CoreLoadBudget). The maximum is the design's ceiling for a frame, eight worlds
+    // over. A budget may be tightened and never loosened (goal.md, *Performance*).
+    private static readonly TickBudget CoreLoadWorldsFromContentBudget = new(
+        Median: CoreLoadBudget.Median * CoreLoadWorlds.Worlds,
+        Percentile99: CoreLoadBudget.Percentile99 * CoreLoadWorlds.Worlds,
+        Maximum: CoreLoadBudget.Maximum * CoreLoadWorlds.Worlds);
 
     // The chunks one tick of the eight worlds cuts its work into, and the pool it cuts them for: each world's
     // ten visit systems split its 100,000 entities, and its fold splits its 65,536-row field store, all at

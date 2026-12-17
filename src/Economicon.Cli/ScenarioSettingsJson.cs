@@ -13,6 +13,10 @@ internal sealed record ScenarioSettingsJson
 {
     public int? CheckpointInterval { get; init; }
 
+    public int? CheckInterval { get; init; }
+
+    public int? BundleLogLines { get; init; }
+
     public int? HitchBudgetMicroseconds { get; init; }
 
     public int? HitchLimit { get; init; }

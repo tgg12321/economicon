@@ -19,6 +19,9 @@ internal static class InfoCommand
             case []:
                 output.WriteLine($"{EngineInfo.Name} (contract v{EngineInfo.ContractVersion})");
                 output.WriteLine(
+                    $"Simulation version: {EngineInfo.SimulationVersion} (a recorded run plays back only on "
+                    + "a build of this version)");
+                output.WriteLine(
                     $"Runtime: {RuntimeInformation.FrameworkDescription}, {Environment.ProcessorCount} logical cores");
                 output.WriteLine(
                     $"Job threads by default: {JobThreads.Default} (the logical cores less one, at least one)");

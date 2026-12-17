@@ -80,7 +80,7 @@ public sealed class ContentFingerprintLoad : IDisposable
 
         // Registered once, here in the start, as the loads this one reads register them: a tick measures the
         // fingerprint a save takes and not the registration the host does once at launch.
-        _defTypes = ContentReadLoad.DefTypeRegistry();
+        _defTypes = ModuleDefTypes.Of(new ContentReadModule());
         _packs = PackSet.Open(patched.Sources);
         _content = ContentLoad.Of(_packs, _defTypes, NoRuleValues);
         if (!_content.Ok)

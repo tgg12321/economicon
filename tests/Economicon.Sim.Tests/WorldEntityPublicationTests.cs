@@ -57,9 +57,9 @@ public class WorldEntityPublicationTests
 
     /// <summary>
     /// The same for a publication of entities, whose copy builds up the entity of every row beside the
-    /// columns: a tick whose writer threw leaves none of it behind, so the next tick hands over every
-    /// entity once (work/m4-publication/progress.md, T9). The bug it catches: the entities of the failed
-    /// tick counted again, which fails the hand-over for naming twice the rows it copies.
+    /// columns: a tick whose writer threw leaves none of it behind, so the tick a restored world runs over
+    /// hands over every entity once (work/m4-publication/progress.md, T9). The bug it catches: the entities
+    /// of the failed tick counted again, which fails the hand-over for naming twice the rows it copies.
     /// </summary>
     [Test]
     public void Advance_AfterATickWhoseWriterThrew_StillPublishesEveryEntityTheNextTick()
@@ -69,14 +69,16 @@ public class WorldEntityPublicationTests
         var world = host.Build([caravans]);
         var carts = Spawn(world, caravans.Carts, 3);
         var handover = new PublicationHandover<PublishedPlace>(Buffers, Rows, previousValues: true);
+
+        // The entities of the carts' table are copied first and the first of its columns next, so the second
+        // call is the one that leaves a column part-copied behind it.
         world.Subscribe(
             CaravansModule.Places,
-
-            // The entities of the carts' table are copied first and the first of its columns next, so the
-            // second call is the one that leaves a column part-copied behind it.
             new Publication<PublishedPlace>(handover, new RefusingPlaceWriter(refusesCall: 2)));
+        var beforeTheFailure = SavedWorldState.SnapshotOf(world);
 
         Assert.Throws<NotSupportedException>(world.Advance);
+        world.Restore(beforeTheFailure);
         world.Advance();
 
         Assert.That(handover.TryTake(out var taken), Is.True);

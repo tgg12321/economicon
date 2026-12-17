@@ -16,9 +16,15 @@
     <!-- A stream that counts the bytes a command log puts in it and keeps none, so an allocation test can
          see the log reach a stream without a buffer that grows with the run. -->
     <Compile Include="../Economicon.Persistence.Tests/CountedBytes.cs" Link="CountedBytes.cs" />
+    <!-- The snapshot tests' list of every piece of world state outside the stores, so a session save is
+         compared against the same list rather than a copy of it. -->
+    <Compile Include="../Economicon.Persistence.Tests/WorldLook.cs" Link="WorldLook.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Session/Economicon.Session.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <!-- The authority-tier module a lockstep session must refuse: the engine ships none, so the refusal is
+         proved against a module built under that tier's rules (work/m2-multi-peer-checks/questions.md, A6). -->
+    <ProjectReference Include="../../testmods/TestMod.Authority/TestMod.Authority.csproj" />
   </ItemGroup>
 </Project>

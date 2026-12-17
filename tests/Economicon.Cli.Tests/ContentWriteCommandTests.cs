@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Economicon.Content;
+using Economicon.Sim;
 using Economicon.Content.Tests;
 using NUnit.Framework;
 using SampleBasePack;
@@ -31,7 +32,7 @@ public class ContentWriteCommandTests
     private const string Widget = "testmod:widget-001";
 
     /// <summary>The sample pack's eight defs and the mod's one, each under the pack whose file declared it.</summary>
-    private static readonly string[] TheTwoPacksAndTheirDefCounts = ["sample 8", "testmod 1"];
+    private static readonly string[] TheTwoPacksAndTheirDefCounts = ["sample 10", "testmod 1"];
 
     /// <summary>Everything the verb says about one pack it wrote, and nothing else.</summary>
     private static readonly string[] WhatAPackSays = ["id", "defs"];
@@ -145,7 +146,7 @@ public class ContentWriteCommandTests
         {
             Assert.That(run.ExitCode, Is.Zero, run.Error);
             Assert.That(run.Output, Does.Contain($"2 packs written to {into}"));
-            Assert.That(run.Output, Does.Contain("  sample 8 defs"));
+            Assert.That(run.Output, Does.Contain("  sample 10 defs"));
             Assert.That(run.Output, Does.Contain($"  {ModId} 1 def"));
         });
     }
@@ -235,9 +236,7 @@ public class ContentWriteCommandTests
 
     private static DefTypeRegistry Registered()
     {
-        var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
-        WidgetPack.Register(registry);
+        var registry = ModuleDefTypes.Of(new SampleModule(), new WidgetModule(), new EngineDefsModule());
         return registry;
     }
 

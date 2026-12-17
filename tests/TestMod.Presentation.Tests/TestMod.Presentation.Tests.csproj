@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TestMod.Presentation.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The stand-in presentation mod. A test project of its own because it needs a GPU device, which the
+         macOS build server gives only to a program's main thread, where no test runs: the macOS gate's
+         solution filter leaves these out as it leaves the render tests out (work/m4-gpu-spike, question 3).
+         It is also the only test project that may reach the mod: Economicon.Render.Tests is held to
+         reaching the engine's own projects alone. -->
+    <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Test helpers the engine's own test projects already own, compiled in rather than copied: a thread of
+         its own for the loading work the engine refuses on the frame thread, the bytes of the font the repo
+         commits, and the pixel counting every pixel-reading test here uses. -->
+    <Compile Include="../Economicon.UI.Tests/ThreadOfItsOwn.cs" Link="ThreadOfItsOwn.cs" />
+    <Compile Include="../Economicon.UI.Tests/TestFonts.cs" Link="TestFonts.cs" />
+    <Compile Include="../Economicon.Render.Tests/Pixels.cs" Link="Pixels.cs" />
+    <Compile Include="../Economicon.Render.Tests/PixelBlock.cs" Link="PixelBlock.cs" />
+    <!-- The font files the repo commits, copied beside the tests, where TestFonts reads them from. -->
+    <Content Include="../../src/Economicon.Cli/fonts/**/*" LinkBase="testfonts" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

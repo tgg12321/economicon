@@ -174,6 +174,34 @@ public class CompiledRuleTests
             Throws.InvalidOperationException.With.Message.Contains("'wa'").And.Message.Contains("3 rows"));
     }
 
+    [TestCase(new int[] { 0 })]
+    [TestCase(new int[] { 0, 0 })]
+    [TestCase(new int[] { 0, 0, 0 })]
+    public void Evaluate_AnUnknownOperation_IsRefused(int[] operands)
+    {
+        const RuleOperation UnknownOperation = (RuleOperation)int.MaxValue;
+        var rule = new CompiledRule(
+            Whole, [new RuleStep(UnknownOperation, 1, [.. operands], Compiled.Start)],
+            [0], [], [], 1, 0);
+
+        Assert.That(
+            () => Compiled.Evaluate(rule, SampleRows.OfTheCatalogue, 1),
+            Throws.InvalidOperationException.With.Message.Contains("2147483647"));
+    }
+
+    [TestCase(new int[] { })]
+    [TestCase(new int[] { 0, 0, 0, 0 })]
+    public void Evaluate_AnUnsupportedOperandCount_IsRefused(int[] operands)
+    {
+        var rule = new CompiledRule(
+            Whole, [new RuleStep(RuleOperation.Clamp, 1, [.. operands], Compiled.Start)],
+            [0], [], [], 1, 0);
+
+        Assert.That(
+            () => Compiled.Evaluate(rule, SampleRows.OfTheCatalogue, 1),
+            Throws.InvalidOperationException.With.Message.Contains("Clamp"));
+    }
+
     // A rule is untrusted text, and '1+1+...' is a tree as tall as the text is long: 512 operands in a
     // rule of the longest length. Compiling it must not depend on the stack (see RuleCheckerTests).
     [Test]

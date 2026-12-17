@@ -1,0 +1,10 @@
+// A mod that does both things a data mod can do with fonts: it holds the base pack's font path, which it
+// replaces because it loads later, and it adds a font of its own under its own ID. The damaged file beside
+// them is a font file no rasterizer can read, so a test sees what a broken font in a mod gives.
+{
+  "id": "testpack.fonts-mod",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["testpack.fonts-base"],
+  "carriesCode": false
+}

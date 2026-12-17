@@ -35,7 +35,7 @@ public sealed partial class EngineSuite
     /// started. Every tick: the scenario hands its world the interval, and the goal's shape is every store
     /// hashed every tick (goal.md, *Done when*).
     /// </summary>
-    public int? CoreLoadHashInterval => _coreLoadWorld?.HashInterval;
+    public int? CoreLoadCheckpointInterval => _coreLoadWorld?.CheckpointInterval;
 
     // The scenario as the suite hands it over, as entity-load's is. The report carries what each of its
     // twelve systems took, the state its last tick left - the world's final state hash and every store's -
@@ -67,7 +67,7 @@ public sealed partial class EngineSuite
         var module = new CoreLoadModule();
         var metrics = new MetricSampler(RingCapacity);
         var log = new JsonLinesLog(Stream.Null, WorldId, LogLevel.Information);
-        var world = ACoreLoadWorldFilledToSize(time, module, metrics, log);
+        var world = ACoreLoadWorldFilledToSize(time, module, metrics, log, ChecksStoreAccess);
 
         // A pass of its own for every start, as diag-load has: the sampler holds its meters and the log its
         // thread until they are disposed, so the pass before this one goes now and the last one on dispose.
@@ -90,7 +90,7 @@ public sealed partial class EngineSuite
     // entities, through the same command buffer a measured tick records into, and those ticks are the
     // world's setup and not ticks the pass measures.
     private World ACoreLoadWorldFilledToSize(
-        TimeProvider time, CoreLoadModule module, MetricSampler metrics, JsonLinesLog log)
+        TimeProvider time, CoreLoadModule module, MetricSampler metrics, JsonLinesLog log, bool checksStoreAccess)
     {
         var world = new WorldBuilder([module])
         {
@@ -109,9 +109,10 @@ public sealed partial class EngineSuite
             // Every store hashed every tick, which is the goal's shape (goal.md, *Done when*). The trail is
             // read once after the pass, through the world's state hashes, so it keeps the last hash tick
             // alone, as the eight worlds' trails do (CoreLoadWorlds).
-            HashInterval = CoreLoadHashesEveryTick,
+            CheckpointInterval = CoreLoadHashesEveryTick,
             HashTickCapacity = 1,
-            ChecksStoreAccess = ChecksStoreAccess,
+            ChecksStoreAccess = checksStoreAccess,
+            HashesEveryStoreEveryTick = HashesEveryStoreEveryTick,
         }.Build();
         for (var fill = 0; fill < module.FillTicks; fill++)
         {

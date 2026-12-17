@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Economicon.Content;
+using Economicon.Sim;
 using Economicon.Core;
 using NUnit.Framework;
 using SampleBasePack;
@@ -280,16 +281,41 @@ public class TestModDefsTests
         return ReportedFault.Of(errors.GetProperty("shown")[0]);
     }
 
-    /// <summary>
-    /// A registry holding the base pack's def types and the mod's, each through the one public call.
-    /// </summary>
-    private static DefTypeRegistry Registered()
+    // The catalog is where a verb's def types come from, so a mod left out of the run is a mod whose def
+    // type nothing knows: its defs are reported unknown by the name their file writes, not quietly accepted.
+    [Test]
+    public void ContentValidate_ThePacksDefsOfATypeNoModuleBrings_ReportsThatDefTypeUnknownByName()
     {
-        var registry = new DefTypeRegistry();
-        BasePack.Register(registry);
-        WidgetPack.Register(registry);
-        return registry;
+        using var folder = PackFolder.Create();
+        var pack = folder.Pack("testmod", PackFolder.Manifest("testmod"), (Defs, Mod.File()));
+
+        var withoutTheMod = Ran(
+            ["content", "validate", pack, "--json"], new ModuleCatalog(() => new SampleModule(), () => new EngineDefsModule()));
+
+        using var report = JsonDocument.Parse(withoutTheMod.Output);
+        var fault = report.RootElement.GetProperty("errors").GetProperty("shown")[0];
+        Assert.Multiple(() =>
+        {
+            Assert.That(withoutTheMod.ExitCode, Is.EqualTo(ContentFaults), withoutTheMod.Error);
+            Assert.That(fault.GetProperty("kind").GetString(), Is.EqualTo("unknown-def-type"));
+            Assert.That(
+                fault.GetProperty("ids").EnumerateArray().Select(id => id.GetString()),
+                Does.Contain(WidgetPack.WidgetType.ToString()),
+                "the def type the module left out would have brought, named as its file writes it");
+            Assert.That(Run(pack).ExitCode, Is.Zero, "and with that module in the catalog the pack validates");
+        });
     }
+
+    /// <summary>
+    /// The modules whose def types the run has: the only place a verb's def types come from, as a mod's are.
+    /// </summary>
+    private static ModuleCatalog Catalog() => new(() => new SampleModule(), () => new WidgetModule(), () => new EngineDefsModule());
+
+    /// <summary>
+    /// The def types those same modules bring, for a load that is driven without the verb.
+    /// </summary>
+    private static DefTypeRegistry Registered() =>
+        ModuleDefTypes.Of(new SampleModule(), new WidgetModule(), new EngineDefsModule());
 
     private static (int ExitCode, string Output, string Error) RunDef(NamespacedId id, params string[] packs)
         => Ran(["content", "def", "--id", id.ToString(), .. packs, "--json"]);
@@ -297,11 +323,15 @@ public class TestModDefsTests
     private static (int ExitCode, string Output, string Error) Run(params string[] packs)
         => Ran(["content", "validate", .. packs, "--json"]);
 
-    private static (int ExitCode, string Output, string Error) Ran(string[] arguments)
+    private static (int ExitCode, string Output, string Error) Ran(string[] arguments) =>
+        Ran(arguments, Catalog());
+
+    private static (int ExitCode, string Output, string Error) Ran(
+        string[] arguments, ModuleCatalog catalog)
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
-        var exitCode = Program.Run(arguments, output, error, Registered());
+        var exitCode = Program.Run(arguments, output, error, TimeProvider.System, catalog);
         TestContext.Out.WriteLine($"econ {string.Join(' ', arguments)} -> {exitCode}");
         TestContext.Out.WriteLine(output.ToString());
         return (exitCode, output.ToString(), error.ToString());

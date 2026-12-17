@@ -82,7 +82,7 @@ public sealed partial class PlaySession
         _received = new byte[transport.MessageByteLimit];
         _turn = new byte[transport.MessageByteLimit];
         _ordering = transport.LocalPeer == setup.OrderingPeer
-            ? new OrderingPeer(transport, setup, _typeKeys)
+            ? new OrderingPeer(transport, setup, _typeKeys, _types)
             : null;
         _commandLog = setup.CommandLog;
     }
@@ -132,6 +132,7 @@ public sealed partial class PlaySession
     /// session waits on a turn it has gathered itself, the tick the delay points at can carry no more
     /// commands, and the command goes to the first tick that can (see <see cref="WaitingOnTurnForTick"/>).
     /// </summary>
+    /// <returns>The tick the command was sent for, which is the first tick that can apply it.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The session has no such player slot.</exception>
     /// <exception cref="ArgumentException">
     /// The session carries no such command type, or the payload is over the limit it was built with.
@@ -139,7 +140,7 @@ public sealed partial class PlaySession
     /// <exception cref="InvalidOperationException">
     /// The ordering peer holds as many unpolled bytes as it has room for.
     /// </exception>
-    public void Submit(int playerSlot, NamespacedId type, ReadOnlySpan<byte> payload)
+    public long Submit(int playerSlot, NamespacedId type, ReadOnlySpan<byte> payload)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(playerSlot);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(playerSlot, SlotCount);
@@ -166,13 +167,15 @@ public sealed partial class PlaySession
         _command.WriteByte(PeerMessage.CommandKind);
         _command.WriteUInt64(type.Key);
         _command.WriteInt32(playerSlot);
-        _command.WriteInt64(TargetTick());
+        var targetTick = TargetTick();
+        _command.WriteInt64(targetTick);
         _command.WriteInt64(_nextSequence[playerSlot]);
         _command.WriteBlock(payload);
         _transport.Send(_orderingPeer, _command.Written);
 
         // Counted once the message is away, so a refused send leaves no gap in the slot's sequence.
         _nextSequence[playerSlot]++;
+        return targetTick;
     }
 
     /// <summary>
@@ -186,8 +189,16 @@ public sealed partial class PlaySession
     /// holds room for. It is that command that is refused: the session is where it was, so the caller may
     /// come back and the tick runs with the commands the peer did keep.
     /// </exception>
+    /// <exception cref="Economicon.Sim.WorldFaultedException">
+    /// A tick of the world failed. Refused before anything is taken off the transport or recorded, so the
+    /// turn for the broken tick is still waiting and a restored session plays it.
+    /// </exception>
     public bool TryAdvance()
     {
+        // First, before a turn is taken off the transport or a command is recorded: a turn spent on a tick
+        // that never ran is a turn the restored session cannot play, and every peer's world parts from it.
+        _world.ThrowIfFaulted(nameof(TryAdvance));
+
         var tick = _world.Tick;
         ReceiveUpToATurn();
         if (_ordering is { } ordering && ordering.LastGatheredTurnTick < tick)

@@ -83,16 +83,22 @@ internal sealed partial class DefBinding(JsonSerializerOptions options, Utf8Json
 
     /// <summary>
     /// What is wrong with the def, in the one order the whole load reports in: the line each fault is at, and
-    /// then the field path, so a def is told about its own first line before the lines of its fields and two
-    /// faults of one line always come out the same way round. Sorted here because the walk finds them in the
-    /// order the fields were written, with the fields that were left out last.
+    /// then the field path and message, so faults sharing a line and path have a fixed order too.
+    /// Sorted here because the walk finds them in the order the fields were written, with the fields that
+    /// were left out last.
     /// </summary>
     public List<ContentError> Faults()
     {
         _faults.Sort(static (left, right) =>
         {
             var line = left.Where.Line.CompareTo(right.Where.Line);
-            return line != 0 ? line : string.CompareOrdinal(FieldPathOf(left), FieldPathOf(right));
+            if (line != 0)
+            {
+                return line;
+            }
+
+            var path = string.CompareOrdinal(FieldPathOf(left), FieldPathOf(right));
+            return path != 0 ? path : string.CompareOrdinal(left.Message, right.Message);
         });
 
         return _faults;

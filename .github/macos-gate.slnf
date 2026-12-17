@@ -3,6 +3,7 @@
     "path": "../Economicon.slnx",
     "projects": [
       "src/Economicon.Core/Economicon.Core.csproj",
+      "src/Economicon.FloatMath/Economicon.FloatMath.csproj",
       "src/Economicon.Cli/Economicon.Cli.csproj",
       "src/Economicon.Testing/Economicon.Testing.csproj",
       "src/Economicon.Analyzers/Economicon.Analyzers.csproj",
@@ -14,15 +15,20 @@
       "src/Economicon.Persistence/Economicon.Persistence.csproj",
       "src/Economicon.Net/Economicon.Net.csproj",
       "src/Economicon.Session/Economicon.Session.csproj",
+      "src/Economicon.UI/Economicon.UI.csproj",
+      "src/Economicon.Authority/Economicon.Authority.csproj",
       "benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj",
       "samples/SampleBasePack/SampleBasePack.csproj",
       "testmods/TestMod/TestMod.csproj",
+      "testmods/TestMod.Authority/TestMod.Authority.csproj",
       "testmods/TestMod.Presentation/TestMod.Presentation.csproj",
       "tests/Economicon.Analyzers.Tests/Economicon.Analyzers.Tests.csproj",
       "tests/Economicon.Core.Tests/Economicon.Core.Tests.csproj",
+      "tests/Economicon.FloatMath.Tests/Economicon.FloatMath.Tests.csproj",
       "tests/Economicon.Benchmarks.Tests/Economicon.Benchmarks.Tests.csproj",
       "tests/Economicon.Cli.Tests/Economicon.Cli.Tests.csproj",
       "tests/Economicon.Cli.UnoptimisedBuild.Tests/Economicon.Cli.UnoptimisedBuild.Tests.csproj",
+      "tests/Economicon.Cli.WithoutSdl.Tests/Economicon.Cli.WithoutSdl.Tests.csproj",
       "tests/Economicon.Quality.Tests/Economicon.Quality.Tests.csproj",
       "tests/Economicon.Testing.Tests/Economicon.Testing.Tests.csproj",
       "tests/Economicon.Testing.BackgroundCollection.Tests/Economicon.Testing.BackgroundCollection.Tests.csproj",
@@ -31,7 +37,8 @@
       "tests/Economicon.Platform.WindowAndInput.Tests/Economicon.Platform.WindowAndInput.Tests.csproj",
       "tests/Economicon.Persistence.Tests/Economicon.Persistence.Tests.csproj",
       "tests/Economicon.Net.Tests/Economicon.Net.Tests.csproj",
-      "tests/Economicon.Session.Tests/Economicon.Session.Tests.csproj"
+      "tests/Economicon.Session.Tests/Economicon.Session.Tests.csproj",
+      "tests/Economicon.UI.Tests/Economicon.UI.Tests.csproj"
     ]
   }
 }

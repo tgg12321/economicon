@@ -21,6 +21,13 @@ public static class Program
     /// </summary>
     public const string SerializeLoadFlag = "--serialize-load";
 
+    /// <summary>
+    /// Runs <see cref="FontLoadCheck"/> over the font file named after it, which CI's NativeAOT job runs in
+    /// the native build beside the benchmark. The file is named and not found by a path of its own: the font
+    /// the check reads is the repository's committed one, and a published binary stands outside the checkout.
+    /// </summary>
+    public const string FontLoadFlag = "--font-load";
+
     private const int WarmUpTicks = 100;
     private const int MeasuredTicks = 10_000;
 
@@ -35,6 +42,11 @@ public static class Program
             return SerializeLoadCheck.Run(Console.Out, Console.Error);
         }
 
+        if (FontFileToLoad(args) is { } font)
+        {
+            return FontLoadCheck.Run(font, Console.Out, Console.Error);
+        }
+
         // Before the run, so a mistyped flag is said in a moment and not in a minute.
         var judgesTheTime = JudgesTheTime(args);
         var cost = DiagLoadBenchmark.Run(WarmUpTicks, MeasuredTicks);
@@ -47,13 +59,16 @@ public static class Program
     /// <summary>Whether the run as asked for is the check of the byte format and not the benchmark.</summary>
     public static bool RunsTheSerializeLoadCheck(string[] args) => args is [SerializeLoadFlag];
 
+    /// <summary>The font file the run as asked for draws from, or null when the run is not the font check.</summary>
+    public static string? FontFileToLoad(string[] args) => args is [FontLoadFlag, var file] ? file : null;
+
     /// <summary>Whether the run as asked for judges a tick's time as well as what it allocated.</summary>
     public static bool JudgesTheTime(string[] args) => args switch
     {
         [] => true,
         [AllocationOnlyFlag] => false,
         _ => throw new ArgumentException(
-            $"run it with no argument to judge the whole budget, with {AllocationOnlyFlag} to judge only what a tick allocated, or with {SerializeLoadFlag} alone to check the byte format's generated code",
+            $"run it with no argument to judge the whole budget, with {AllocationOnlyFlag} to judge only what a tick allocated, with {SerializeLoadFlag} alone to check the byte format's generated code, or with {FontLoadFlag} and a font file to draw from it",
             nameof(args)),
     };
 

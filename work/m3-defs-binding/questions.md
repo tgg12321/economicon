@@ -1,7 +1,7 @@
 # Questions for the owner
 
-One question waits on the owner: Q1, which the final review found had been answered by an agent rather
-than by him. `Q` entries are decisions only he can make; `A` entries are technical assumptions agents made
+No question waits on the owner: Q1, which the final review found had been answered by an agent rather
+than by him, was answered by him on 2026-12-14. `Q` entries are decisions only he can make; `A` entries are technical assumptions agents made
 and carried on with, for him to review at the end.
 
 ## A1 (T1, 2026-12-09): The number reader sits beside the engine's own number type
@@ -153,6 +153,8 @@ generator the engine does not own". The two are the same thing today, because th
 `Analyse_AStaticAnEngineGeneratorWroteIntoATypeAPersonDeclared_IsReportedAsItWouldBeIfWritten` pins. If an
 engine generator ever declared a whole type of its own, the exemption would cover it silently. A "yes" here
 can be read as covering either, and tightening it to a tool-name test later is one line and a test.
+
+**Answer:** Yes, by the owner on 2026-12-14 (relayed by the orchestrator): keep the first option as built. A mod adds rules and kinds of content from one project. It covers the narrow reading: only code from generators the engine does not own is skipped. The tool-name test that pins that reading is a tightening, done as a follow-up fix, not a new question.
 
 ## A7 (T5, 2026-12-10): A pack keeps its content files in a folder called defs
 **Question:** Which files of a pack hold its defs?

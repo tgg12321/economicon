@@ -4,8 +4,8 @@ namespace Economicon.Cli;
 
 /// <summary>
 /// The hash trail of one run: the hash of the world's state at every checkpoint tick and at the run's last
-/// tick, written into <c>report.json</c> as each of those ticks closes, and folded into one number as it
-/// goes. A run never holds the entries it has written (progress.md, T2).
+/// tick, written into <c>report.json</c> and into the run's replay as each of those ticks closes, and folded
+/// into one number as it goes. A run never holds the entries it has written (progress.md, T2).
 /// </summary>
 internal sealed partial class ScenarioRun
 {
@@ -41,11 +41,12 @@ internal sealed partial class ScenarioRun
         }
     }
 
-    // Into the report and into the fold, which is the whole trail as one number.
+    // Into the report, into the replay and into the fold, which is the whole trail as one number.
     private void TrailedTheHashOf(long tick)
     {
         var hash = FinalHash!.Value;
         _report.HashTick(tick, hash);
+        _played.Checkpoint(tick, hash);
         TrailFold = TrailFingerprint.Folded(TrailFingerprint.Folded(TrailFold, (ulong)tick), hash);
     }
 }
