@@ -1928,3 +1928,56 @@ goes red when the recursive enumeration is reverted.
 recursively without leaving `bin` and `obj` out. Its callers filter by a type declaration, so generated code
 falls away and nothing is wrong today, but a caller that reads all of `Of(project)` would read the build's own
 output. Not reached by this goal.
+
+## Adversary round 2 (2026-12-17)
+
+**Verdict: SHIP. No findings.** A confirmation round only (workflow doc: round 2 confirms round 1's fixes,
+each with a test that fails when the fix is reverted, and sweeps nothing new). Reviewed commit `60053ef2`; the
+fix under review is `37c8b9e3`, `564a70c3` and `8bdf40f6`. The adversary ran the fast gate in its own detached
+worktree at that commit: **GREEN in 40.0s** (build 10.1s, fast tests 25.9s, guard scan 4.0s), the same five
+notes for review as round 1. It was told not to run `check.ps1 -Full`, because this session's own full run was
+in flight and round 1 recorded that two full gates at once on this PC make a served-world test flake.
+
+**The three things round 2 had to establish, each with a revert probe:**
+
+1. *The scan reaches a subfolder.* Reverting `SearchOption.AllDirectories` to the non-recursive call in the
+   adversary's worktree turned `TheScanAndTheFileList_ReachAFileInASubfolder` red on all three of its
+   assertions (`Missing (1): < "FMath.Fused.cs" >`); restoring it turned it green (5/5). Round 1's own probe
+   was also re-run against the real library: a `src/Economicon.FloatMath/Kernels/ProbeOnly.cs` naming an
+   operation the analyzer does *not* ban (`double.Epsilon`, so the build still succeeds and the guard is what
+   has to catch it) now fails both `EveryOperationTheLibraryNames_IsOneOfTheAllowedOnes` and
+   `LibrarySources_AreEveryFileTheLibraryIsBuiltFrom`, where at `f9d66d04` all four source tests were green
+   with an `Fma.MultiplyAdd` file in the same place.
+2. *The `bin`/`obj` exclusion opens no new hole.* `FolderHolding` compares only the first path segment under
+   the library root, with exact ordinal comparison, so the filter is narrower than the SDK's own compile
+   exclusion and never wider. Probed rather than read: a top-level `obj/ObjProbe.cs` and `bin/BinProbe.cs`
+   holding `#error` are not compiled by `dotnet build` either, so what the scan skips the compiler skips too;
+   a *nested* `Kernels/obj/NestedObjProbe.cs` **is** compiled and the scan does reach it
+   (`Extra (1): < "NestedObjProbe.cs" >`), so a deeper folder named `obj` is not a bypass. A folder merely
+   containing `bin` or `obj` in its name (`Binary`, `Objects`) is not excluded.
+3. *The analyzer is a real second line of defence, in tier L and tier A.* Removing both
+   `N:System.Runtime.Intrinsics.*` lines from `quality/BannedSymbols.Sim.txt` turned
+   `Build_OfATierAProjectFusingAMultiplyAndAddInHardware` red on four assertions (the tier A fixture built
+   clean, `Missing: < "RS0030" >`); restoring them turned it green. A throwaway tier L fixture built with the
+   same intrinsic emits `RS0030` with the tier L half of the message, so the ban covers tier L as well
+   (mechanically, `quality/Economicon.props:109` adds the list whenever `EconomiconSimTier` is set). Mutating
+   a ban line to a namespace that does not exist is caught by `EveryBannedSymbol_IsOneTheCompilerResolves`,
+   so the `N:` entries are namespaces the compiler actually resolves.
+
+**Its diff sweep since round 1** (`f9d66d04..HEAD`, 7 files): no test removed, skipped or loosened; the only
+test-side change is `IsABan` accepting `'N'`, which makes the list tests cover more lines, not fewer. No budget
+raised, no suppression, no baseline re-recorded, no process file touched. The one note this task adds
+(`quality/BannedSymbols.Sim.txt : changed (quality settings)`) has its reason in the T11 entry.
+
+**Notes it raised, both non-blocking and both already known:** the fast gate's 3-second-per-test duration
+guard is load-sensitive (its first two runs were red on *different* pre-existing CLI and save tests, none of
+them FloatMath, with 46 `dotnet`/`testhost` processes alive from this session's concurrent full run; the third
+was green) - the same class of contention flake round 1 recorded, and it goes to the owner in the summary; and
+`tests/Economicon.Quality.Tests/EngineSources.cs` still enumerates without the `bin`/`obj` filter, which it
+agrees is the follow-up already logged under T11, not this goal.
+
+**Risks it logged** (no action): the `bin`/`obj` exclusion is case-sensitive while Windows paths are not, so a
+folder literally named `Obj` would be scanned though the SDK would not compile it - a false failure, not a
+bypass, and no such folder exists; the source guard is a text scan, so a route hidden behind an alias or a
+`using static` would not be seen by `QualifiedMember()`, with the analyzer ban as the backstop for the
+intrinsics case and the small-vector members still the follow-up round 1 logged.
