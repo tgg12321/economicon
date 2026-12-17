@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers.Binary;
 using System.Globalization;
+using Economicon.Content;
 using Economicon.Core;
 using NUnit.Framework;
 
@@ -177,6 +179,119 @@ public class BadReplayTests
         var refusal = Assert.Throws<ByteFormatException>(() => Replays.ReadFrom(bytes))!;
 
         Assert.That(refusal.What, Is.EqualTo("command capacity"));
+    }
+
+    /// <summary>
+    /// The pack list and the content hash are bytes a replay carries like any other, so a count larger than
+    /// the caller accepts is refused where it is read rather than turned into an array
+    /// (<see cref="Replays.PackedShape"/> is the one shape recorded over packs).
+    /// </summary>
+    [Test]
+    public void ReadFrom_OfAReplayNamingMorePacksThanTheCallersLimit_IsRefusedNamingTheLimitAndThePacks()
+    {
+        var bytes = Replays.PackedShape;
+        const int Limit = 1;
+
+        var refusal = Assert.Throws<ByteFormatException>(
+            () => Replays.ReadFrom(bytes, new ReplayReadLimits { MaxPacks = Limit }))!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal.What, Does.Contain("packs"));
+            Assert.That(refusal.Offset, Is.EqualTo(Replays.PackCountAt(bytes)));
+            Assert.That(
+                refusal.Message,
+                Does.Contain(string.Create(CultureInfo.InvariantCulture, $"over the limit of {Limit}")));
+        });
+    }
+
+    // A count no file that size could hold is refused against the bytes left, not against the limit, so a
+    // damaged number within the limit never makes room for packs the replay does not carry.
+    [Test]
+    public void ReadFrom_OfAReplayNamingMorePacksThanItsBytesCanHold_IsRefusedNamingThePacks()
+    {
+        byte[] bytes = [.. Replays.PackedShape];
+        var countAt = Replays.PackCountAt(bytes);
+        Replays.SetPackCount(bytes, (uint)new ReplayReadLimits().MaxPacks);
+
+        var refusal = Assert.Throws<ByteFormatException>(() => Replays.ReadFrom(bytes))!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal.What, Does.Contain("packs"));
+            Assert.That(refusal.Offset, Is.EqualTo(countAt));
+            Assert.That(refusal.Message, Does.Contain("left"));
+        });
+    }
+
+    // Cut with the last pack's last number gone: enough bytes left for the count to stand, too few for the
+    // packs it names.
+    [Test]
+    public void ReadFrom_OfAReplayCutShortInsideItsPackList_IsRefusedNamingWhereItStops()
+    {
+        var whole = Replays.PackedShape;
+        var cutShort = whole[..(Replays.ContentHashAt(whole) - sizeof(int))];
+
+        var refusal = Assert.Throws<ByteFormatException>(() => Replays.ReadFrom(cutShort))!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal.What, Does.Contain("pack version"));
+            Assert.That(refusal.Offset, Is.InRange(Replays.FirstPackIdAt(whole), cutShort.Length));
+            Assert.That(refusal.Message, Does.Contain("left"));
+        });
+    }
+
+    // A pack is named by the part of an ID that stands before the colon, so a colon in it is not one.
+    [Test]
+    public void ReadFrom_OfAReplayWhosePackIsNotNamedLikeAPack_IsRefusedNamingThePackAndWhyItIsNot()
+    {
+        byte[] bytes = [.. Replays.PackedShape];
+        var idAt = Replays.FirstPackIdAt(bytes);
+        bytes[idAt + sizeof(uint)] = (byte)':';
+
+        var refusal = Assert.Throws<ByteFormatException>(() => Replays.ReadFrom(bytes))!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal.What, Does.Contain("pack"));
+            Assert.That(refusal.Offset, Is.EqualTo(idAt));
+            Assert.That(refusal.Message, Does.Contain("is not a pack ID"));
+        });
+    }
+
+    [Test]
+    public void ReadFrom_OfAReplayWhosePackVersionIsLargerThanAVersionCanBe_IsRefusedNamingThePart()
+    {
+        byte[] bytes = [.. Replays.PackedShape];
+        var versionAt = Replays.FirstPackVersionAt(bytes);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(versionAt), PackVersion.MaxPart + 1);
+
+        var refusal = Assert.Throws<ByteFormatException>(() => Replays.ReadFrom(bytes))!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal.What, Does.Contain("pack version major"));
+            Assert.That(refusal.Offset, Is.EqualTo(versionAt));
+            Assert.That(
+                refusal.Message,
+                Does.Contain(
+                    string.Create(
+                        CultureInfo.InvariantCulture, $"a version part is from 0 to {PackVersion.MaxPart}")));
+        });
+    }
+
+    // The same replay read whole: the refusals above are the damage's doing, not the pack list's.
+    [Test]
+    public void ReadFrom_OfAReplayRecordedOverPacks_ReadsThePacksAndTheContentHash()
+    {
+        var replay = Replays.ReadFrom(Replays.PackedShape);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(replay.Content.Packs, Is.EqualTo(Replays.PacksRecorded));
+            Assert.That(replay.Content.ContentHash, Is.EqualTo(Replays.ContentHashRecorded));
+        });
     }
 
     [Test]

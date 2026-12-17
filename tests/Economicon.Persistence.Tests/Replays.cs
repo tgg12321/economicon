@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers.Binary;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
 
@@ -48,9 +49,34 @@ internal static class Replays
     /// <summary>The payload of every command these replays record.</summary>
     private static readonly byte[] Payload = [1, 2, 3, 4];
 
+    /// <summary>The hash over the defs of the content a packed replay was recorded over.</summary>
+    internal const ulong ContentHashRecorded = 0x0123_4567_89AB_CDEF;
+
+    /// <summary>The packs a replay of <see cref="Shapes"/> records, where it records any.</summary>
+    internal static readonly FingerprintedPack[] PacksRecorded =
+    [
+        new("sample", new PackVersion(1, 0, 0)),
+        new("weather", new PackVersion(2, 3, 4)),
+    ];
+
     /// <summary>
-    /// The replays a fuzz case starts from: one with nothing recorded, one of a single tick, and runs long
-    /// enough to hold several checkpoints among their commands.
+    /// The content a packed replay was recorded over: the packs above and a hash over their defs. The
+    /// module list of a fingerprint is not written to a replay - the head's own list is the one a playback
+    /// reads - so it is left empty here.
+    /// </summary>
+    internal static readonly ContentFingerprint ContentRecorded =
+        ContentFingerprint.Of(PacksRecorded, [], ContentHashRecorded);
+
+    /// <summary>
+    /// A replay recorded over packs, which the shapes before it are not: the pack list and the content hash
+    /// are bytes anyone may have written, so a fuzz case and a refusal test both need a replay that has
+    /// them.
+    /// </summary>
+    internal static readonly byte[] PackedShape = BytesOf(commands: 1, checkpoints: 1, ContentRecorded);
+
+    /// <summary>
+    /// The replays a fuzz case starts from: one with nothing recorded, one of a single tick, runs long
+    /// enough to hold several checkpoints among their commands, and one recorded over packs.
     /// </summary>
     internal static readonly byte[][] Shapes =
     [
@@ -60,6 +86,7 @@ internal static class Replays
         BytesOf(commands: 1, checkpoints: 1),
         BytesOf(commands: 4, checkpoints: 2),
         BytesOf(commands: 8, checkpoints: 4),
+        PackedShape,
     ];
 
     /// <summary>How many modules a replay of <see cref="Shapes"/> names.</summary>
@@ -84,12 +111,14 @@ internal static class Replays
 
     /// <summary>
     /// The bytes of a replay carrying <paramref name="commands"/> commands and
-    /// <paramref name="checkpoints"/> checkpoints, closed: what a run leaves in a file.
+    /// <paramref name="checkpoints"/> checkpoints, recorded over <paramref name="content"/>, closed: what a
+    /// run leaves in a file.
     /// </summary>
-    internal static byte[] BytesOf(int commands, int checkpoints)
+    internal static byte[] BytesOf(int commands, int checkpoints, ContentFingerprint? content = null)
     {
         using var into = new MemoryStream();
-        using (var writer = new ReplayWriter(into, Inputs, Modules, CommandTypes, commandLogCopy: null))
+        using (var writer =
+            new ReplayWriter(into, Inputs, Modules, CommandTypes, commandLogCopy: null, start: null, content))
         {
             for (var checkpoint = 0; checkpoint < checkpoints; checkpoint++)
             {
@@ -145,4 +174,37 @@ internal static class Replays
     /// </summary>
     internal static void SetWorldInput(byte[] replay, WorldInput which, int value) =>
         BinaryPrimitives.WriteInt32LittleEndian(replay.AsSpan(WorldInputAt(replay, which)), value);
+
+    /// <summary>
+    /// Where the hash over the content's defs sits: the eight bytes before the seed, which is itself the
+    /// eight bytes before the first world input.
+    /// </summary>
+    internal static int ContentHashAt(byte[] replay) =>
+        WorldInputAt(replay, WorldInput.ChunkSize) - sizeof(ulong) - sizeof(ulong);
+
+    /// <summary>
+    /// Where the replay says how many packs it was recorded over: the pack list ends at the content hash,
+    /// and the count stands in front of the packs <see cref="PacksRecorded"/> holds.
+    /// </summary>
+    internal static int PackCountAt(byte[] replay)
+    {
+        var listed = 0;
+        foreach (var pack in PacksRecorded)
+        {
+            listed += sizeof(uint) + pack.Id.Length + (3 * sizeof(int));
+        }
+
+        return ContentHashAt(replay) - listed - sizeof(uint);
+    }
+
+    /// <summary>Where the first pack's ID sits: its length, right after the count.</summary>
+    internal static int FirstPackIdAt(byte[] replay) => PackCountAt(replay) + sizeof(uint);
+
+    /// <summary>Where the first pack's major version sits: right after its ID.</summary>
+    internal static int FirstPackVersionAt(byte[] replay) =>
+        FirstPackIdAt(replay) + sizeof(uint) + PacksRecorded[0].Id.Length;
+
+    /// <summary>Writes <paramref name="count"/> as how many packs the replay was recorded over.</summary>
+    internal static void SetPackCount(byte[] replay, uint count) =>
+        BinaryPrimitives.WriteUInt32LittleEndian(replay.AsSpan(PackCountAt(replay)), count);
 }
