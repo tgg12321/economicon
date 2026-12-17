@@ -790,3 +790,8 @@ against the day-old base commit, which wants a verdict from the nightly job on a
 ## T9 finding 1 (orchestrator, 2026-12-17): unordered collections refused
 
 - `DefFieldType.Of` now classes a collection as a list only when its order is its written order (1-D arrays, `List<T>`, `IList<T>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `IEnumerable<T>`, which the binder builds as `List<T>`). Sets, dictionaries and other collections are refused at registration with a message asking for an ordered list. Chosen over sorting when written: refusing is simpler and keeps written order meaningful. Written by Codex (run fp-unordered), one test assertion fixed for analyzers, fast gate green. Findings 2 and 3 still open.
+
+## T9 pre-review finding 2: text limit measured on decoded text (2026-12-17)
+- The text limit counted the source characters as written, escapes included, while canonical writing escapes characters such as U+2028 as six characters. A value of 2,000 U+2028 characters loaded but its canonical form failed to reload with TextTooLong.
+- Fix: the limit now counts the decoded value's UTF-8 bytes. A value with no backslash is counted from the source bytes as-is (no allocation); only an escaped value is decoded to count. The written form handed on is unchanged.
+- Tests (TextValueLimitTests): canonical round trip of 2,000 U+2028; escaped source over the limit whose decoded text is within it loads; 4,097 two-byte characters, raw and escaped, are refused at 8,194 bytes. Three of the four fail on the old code. Fast check green.
