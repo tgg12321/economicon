@@ -147,6 +147,38 @@ internal sealed class DefSchemaOperationTests
         Assert.That(SchemaFit.ReasonTheSchemaRefuses(SampleThing(), heir), Is.Null);
     }
 
+    [TestCase("""{"type":"sample:thing","id":"sample:thing-001","patch":{"measure":{"limit":9}}}""")]
+    [TestCase("""{"type":"sample:thing","id":"sample:child","parent":"sample:thing-001","measure":{"limit":9}}""")]
+    [TestCase("""{"type":"sample:thing","id":"sample:child","parent":"sample:thing-001","add":{"measure":{"limit":9}}}""")]
+    [TestCase("""{"type":"sample:thing","id":"sample:thing-001","parent":"sample:thing-002","replace":{"measure":{"limit":9}}}""")]
+    public void Of_ANestedRecordMergedWithExistingFields_IsAcceptedAndLoads(string text)
+    {
+        var entry = JsonNode.Parse(text)!.AsObject();
+
+        Assert.That(SchemaFit.ReasonTheSchemaRefuses(SampleThing(), entry), Is.Null);
+
+        using var folder = TestFolder.Create();
+        var mod = TestPacks.PackAt(folder, "mod", "sample", ("defs/partial.json", $"[{text}]"));
+        using var packs = PackSet.Open([SampleBasePack.BasePack.Folder, mod]);
+        var defs = DefSet.Of(packs.Lookup, Registered());
+
+        Assert.That(defs.Errors, Is.Empty);
+        var id = new NamespacedId((string)entry["id"]!);
+        var measure = ((SampleBasePack.ThingDef)defs.Defs.Single(def => def.Id == id).Value).Measure;
+        Assert.That(measure.Limit, Is.EqualTo(9));
+    }
+
+    // A whole def is checked on every required field, a nested record's too: thing two with no weight.
+    [TestCase("""{"type":"sample:thing","id":"sample:thing-002","count":2,"rate":1.5,"enabled":false,"label":"thing two","needs":"sample:thing-001","steps":[],"measure":{"limit":8}}""")]
+    [TestCase("""{"type":"sample:thing","id":"sample:thing-002","add":{"count":2,"rate":1.5,"enabled":false,"label":"thing two","needs":"sample:thing-001","steps":[],"measure":{"limit":8}}}""")]
+    [TestCase("""{"type":"sample:thing","id":"sample:thing-002","replace":{"count":2,"rate":1.5,"enabled":false,"label":"thing two","needs":"sample:thing-001","steps":[],"measure":{"limit":8}}}""")]
+    public void Of_ANestedRecordWithoutAParent_RequiresItsRequiredFields(string text)
+    {
+        var entry = JsonNode.Parse(text)!.AsObject();
+
+        Assert.That(SchemaFit.ReasonTheSchemaRefuses(SampleThing(), entry), Is.Not.Null);
+    }
+
     // The two the loader reads off every entry before it knows what else the entry says.
     private static readonly string[] TheLoadersOwnTwo = [ReservedFieldNames.Type, ReservedFieldNames.Id];
 

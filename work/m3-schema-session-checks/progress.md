@@ -1227,3 +1227,9 @@ and `replace` (4 members each, `anyOf` for the parent), `patch` and `remove` (3 
   was replaced by the run's own `.received.txt` after reading the new structure; the fourth golden
   (`DefSchema.DefFile.verified.txt`) and `src/Economicon.Content/PublicAPI.Unshipped.txt` are T5's notes,
   unchanged here.
+
+## T10 (orchestrator, 2026-12-17): partial shapes for nested records
+
+- Pre-review finding fixed: `DefSchema` now gives each nested record a partial shape (no `required` at any depth) inside `patch` and in declarations that name a parent; whole declarations, add and replace without a parent keep the complete shape. Written by Codex (run 20261217-001518-schema-partial), reviewed, one test rewritten with inline entries (the sample file's trailing commas broke `WrittenEntries.In`), built and tested here: Content.Tests and Cli schema tests green.
+- Golden schema files (`DefSchema.SampleGroup/SampleThing/TestModWidget.verified.txt`) change because the schema now states both shapes; intended.
+- Fast gate: the one red line was `Upload_AtTheSmallestPerFrameShare_IsCarriedOverAsManyFramesAsItTakes` at 4.7 s on a loaded PC (3 s limit), unrelated to this change.

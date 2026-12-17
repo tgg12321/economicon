@@ -50,10 +50,6 @@
               "maximum": 9223372036854775807
             }
           },
-          "required": [
-            "weight",
-            "limit"
-          ],
           "additionalProperties": false
         },
         "source": {
@@ -65,9 +61,6 @@
               "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$"
             }
           },
-          "required": [
-            "from"
-          ],
           "additionalProperties": false
         },
         "output": {
@@ -144,10 +137,6 @@
               "maximum": 9223372036854775807
             }
           },
-          "required": [
-            "weight",
-            "limit"
-          ],
           "additionalProperties": false
         },
         "source": {
@@ -159,9 +148,6 @@
               "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$"
             }
           },
-          "required": [
-            "from"
-          ],
           "additionalProperties": false
         },
         "output": {
@@ -185,6 +171,81 @@
           ]
         },
         {
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": -9223372036854775808,
+              "maximum": 9223372036854775807
+            },
+            "rate": {
+              "type": "number",
+              "minimum": -2147483648.0000000000,
+              "maximum": 2147483647.9999999998
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "label": {
+              "type": "string",
+              "maxLength": 8192
+            },
+            "needs": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$"
+            },
+            "steps": {
+              "type": "array",
+              "maxItems": 4096,
+              "items": {
+                "type": "integer",
+                "minimum": -9223372036854775808,
+                "maximum": 9223372036854775807
+              }
+            },
+            "measure": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "type": "number",
+                  "minimum": -2147483648.0000000000,
+                  "maximum": 2147483647.9999999998
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": -9223372036854775808,
+                  "maximum": 9223372036854775807
+                }
+              },
+              "required": [
+                "weight",
+                "limit"
+              ],
+              "additionalProperties": false
+            },
+            "source": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$"
+                }
+              },
+              "required": [
+                "from"
+              ],
+              "additionalProperties": false
+            },
+            "output": {
+              "type": "string",
+              "maxLength": 8192
+            },
+            "note": {
+              "type": "string",
+              "maxLength": 8192
+            }
+          },
           "required": [
             "count",
             "rate",
@@ -231,6 +292,81 @@
         {
           "properties": {
             "add": {
+              "properties": {
+                "count": {
+                  "type": "integer",
+                  "minimum": -9223372036854775808,
+                  "maximum": 9223372036854775807
+                },
+                "rate": {
+                  "type": "number",
+                  "minimum": -2147483648.0000000000,
+                  "maximum": 2147483647.9999999998
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "label": {
+                  "type": "string",
+                  "maxLength": 8192
+                },
+                "needs": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$"
+                },
+                "steps": {
+                  "type": "array",
+                  "maxItems": 4096,
+                  "items": {
+                    "type": "integer",
+                    "minimum": -9223372036854775808,
+                    "maximum": 9223372036854775807
+                  }
+                },
+                "measure": {
+                  "type": "object",
+                  "properties": {
+                    "weight": {
+                      "type": "number",
+                      "minimum": -2147483648.0000000000,
+                      "maximum": 2147483647.9999999998
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": -9223372036854775808,
+                      "maximum": 9223372036854775807
+                    }
+                  },
+                  "required": [
+                    "weight",
+                    "limit"
+                  ],
+                  "additionalProperties": false
+                },
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "maxLength": 128,
+                      "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$"
+                    }
+                  },
+                  "required": [
+                    "from"
+                  ],
+                  "additionalProperties": false
+                },
+                "output": {
+                  "type": "string",
+                  "maxLength": 8192
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 8192
+                }
+              },
               "required": [
                 "count",
                 "rate",
@@ -279,6 +415,81 @@
         {
           "properties": {
             "replace": {
+              "properties": {
+                "count": {
+                  "type": "integer",
+                  "minimum": -9223372036854775808,
+                  "maximum": 9223372036854775807
+                },
+                "rate": {
+                  "type": "number",
+                  "minimum": -2147483648.0000000000,
+                  "maximum": 2147483647.9999999998
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "label": {
+                  "type": "string",
+                  "maxLength": 8192
+                },
+                "needs": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$"
+                },
+                "steps": {
+                  "type": "array",
+                  "maxItems": 4096,
+                  "items": {
+                    "type": "integer",
+                    "minimum": -9223372036854775808,
+                    "maximum": 9223372036854775807
+                  }
+                },
+                "measure": {
+                  "type": "object",
+                  "properties": {
+                    "weight": {
+                      "type": "number",
+                      "minimum": -2147483648.0000000000,
+                      "maximum": 2147483647.9999999998
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": -9223372036854775808,
+                      "maximum": 9223372036854775807
+                    }
+                  },
+                  "required": [
+                    "weight",
+                    "limit"
+                  ],
+                  "additionalProperties": false
+                },
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "maxLength": 128,
+                      "pattern": "^[a-z0-9_.-]+:[a-z0-9_.-]+$"
+                    }
+                  },
+                  "required": [
+                    "from"
+                  ],
+                  "additionalProperties": false
+                },
+                "output": {
+                  "type": "string",
+                  "maxLength": 8192
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 8192
+                }
+              },
               "required": [
                 "count",
                 "rate",

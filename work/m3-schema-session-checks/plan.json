@@ -170,8 +170,8 @@
         "`pwsh scripts/check.ps1` is green."
       ],
       "depends": [],
-      "passes": false,
-      "notes": "Found by the Codex pre-review; see prereview.md."
+      "passes": true,
+      "notes": "Done by the orchestrator via Codex run 20261217-001518-schema-partial, built and tested locally: nested records get a partial shape (no required at any depth) in patches and parented declarations."
     }
   ]
 }

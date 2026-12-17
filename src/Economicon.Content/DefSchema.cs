@@ -68,7 +68,7 @@ public static class DefSchema
                 [SharedFields] = new JsonObject
                 {
                     ["type"] = (JsonNode?)"object",
-                    ["properties"] = fields.DeepClone(),
+                    ["properties"] = Partial(fields),
                     ["additionalProperties"] = (JsonNode?)false,
                 },
             },
@@ -79,9 +79,9 @@ public static class DefSchema
             // one of the four (DefSet.Entries, OperationOf).
             ["oneOf"] = new JsonArray(
                 Declaring(typeId, fields, required),
-                Operating(typeId, DefOperation.Add, required),
-                Operating(typeId, DefOperation.Replace, required),
-                Operating(typeId, DefOperation.Patch, required),
+                Operating(typeId, DefOperation.Add, fields, required),
+                Operating(typeId, DefOperation.Replace, fields, required),
+                Operating(typeId, DefOperation.Patch, fields, required),
                 Removing(typeId)),
         };
     }
@@ -93,17 +93,18 @@ public static class DefSchema
         var form = Entry(typeId);
         var members = form["properties"]!.AsObject();
         members[ReservedFieldNames.Parent] = Id();
-        foreach (var field in fields)
+        foreach (var field in Partial(fields))
         {
             members[field.Key] = field.Value?.DeepClone();
         }
 
-        return WithoutAParent(form, required.DeepClone().AsArray(), null);
+        return WithoutAParent(form, fields, required, null);
     }
 
     // An entry that writes one operation: its body holds the fields, and 'parent' stands beside it only
     // where the operation declares a def (WrittenOperation.Declares), which is where the loader takes one.
-    private static JsonObject Operating(NamespacedId typeId, DefOperation operation, JsonArray required)
+    private static JsonObject Operating(
+        NamespacedId typeId, DefOperation operation, JsonObject fields, JsonArray required)
     {
         var name = ReservedFieldNames.NameOf(operation);
         var form = Entry(typeId);
@@ -120,7 +121,7 @@ public static class DefSchema
         // Only an operation that declares a def is judged on its required fields, and then only when the
         // entry leaves none of them to a parent.
         return declares
-            ? WithoutAParent(form, required.DeepClone().AsArray(), name)
+            ? WithoutAParent(form, fields, required, name)
             : form;
     }
 
@@ -154,23 +155,24 @@ public static class DefSchema
         ["additionalProperties"] = (JsonNode?)false,
     };
 
-    // The required fields as a choice: name a parent, or write them. A def type that requires nothing gets
-    // no choice, because either side of it would be true of every entry. 'inside' is the operation whose
-    // body holds the fields, or null where the form holds them as its own members.
-    private static JsonObject WithoutAParent(JsonObject form, JsonArray required, string? inside)
+    // Naming a parent permits partial records; otherwise every written record must be complete, even if
+    // the def type itself requires no fields. 'inside' names the operation body, or null for a whole def.
+    private static JsonObject WithoutAParent(
+        JsonObject form, JsonObject fields, JsonArray required, string? inside)
     {
-        if (required.Count == 0)
+        var complete = new JsonObject
         {
-            return form;
-        }
+            ["properties"] = fields.DeepClone(),
+            ["required"] = required.DeepClone(),
+        };
 
         JsonNode writing = inside is null
-            ? new JsonObject { ["required"] = required }
+            ? complete
             : new JsonObject
             {
                 ["properties"] = new JsonObject
                 {
-                    [inside] = new JsonObject { ["required"] = required },
+                    [inside] = complete,
                 },
             };
 
@@ -179,6 +181,36 @@ public static class DefSchema
             writing);
 
         return form;
+    }
+
+    // Patches and inherited declarations merge records field by field. Their shape keeps every value
+    // rule but drops required fields at every depth; the original shape checks complete declarations.
+    private static JsonObject Partial(JsonObject fields)
+    {
+        var partial = fields.DeepClone().AsObject();
+        foreach (var field in partial)
+        {
+            OmitRequired(field.Value!.AsObject());
+        }
+
+        return partial;
+    }
+
+    private static void OmitRequired(JsonObject shape)
+    {
+        shape.Remove("required");
+        if (shape["properties"] is JsonObject fields)
+        {
+            foreach (var field in fields)
+            {
+                OmitRequired(field.Value!.AsObject());
+            }
+        }
+
+        if (shape["items"] is JsonObject item)
+        {
+            OmitRequired(item);
+        }
     }
 
     // Every field of a record, under the camel-case name a def file writes it by and in the order the

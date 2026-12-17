@@ -53,7 +53,8 @@ public class DefSchemaDepthTests
     [Test]
     public void Of_AListOfRecords_HoldsItemsStatingTheRecordsOwnFields()
     {
-        var measure = Schemas.ItemsOf(Schemas.FieldOf(DeclaringADefOf("sample:group"), "measures"));
+        var complete = Schemas.WhenItNamesNoParent(DeclaringADefOf("sample:group"))!;
+        var measure = Schemas.ItemsOf(Schemas.FieldOf(complete, "measures"));
 
         Assert.Multiple(() =>
         {
@@ -89,11 +90,27 @@ public class DefSchemaDepthTests
         });
     }
 
+    [TestCase("""{"patch":{"shelf":{"part":{"limit":9}}}}""", true)]
+    [TestCase("""{"parent":"sample:parent","shelf":{"part":{"limit":9}}}""", true)]
+    [TestCase("""{"shelf":{"label":"shelf","part":{"limit":9}},"shelves":[]}""", false)]
+    public void Of_ARecordInsideARecord_RequiresCompleteFieldsOnlyWithoutAParent(string text, bool accepted)
+    {
+        var registry = new DefTypeRegistry();
+        registry.Add<CrateDef>(CrateType, ThingDefs.Default);
+        var entry = JsonNode.Parse(text)!.AsObject();
+        entry["type"] = (JsonNode?)CrateType.ToString();
+        entry["id"] = (JsonNode?)"sample:crate-001";
+
+        Assert.That(SchemaFit.ReasonTheSchemaRefuses(DefSchema.Of(registry, CrateType), entry) is null,
+            Is.EqualTo(accepted));
+    }
+
     [TestCase("modifiers", TestName = "a modifier")]
     [TestCase("effects", TestName = "an effect")]
     public void Of_AModifierOrAnEffect_IsTheRecordItIsWithItsRuleFieldsAsText(string field)
     {
-        var modifier = Schemas.ItemsOf(Schemas.FieldOf(DeclaringARuled(), field));
+        var complete = Schemas.WhenItNamesNoParent(DeclaringARuled())!;
+        var modifier = Schemas.ItemsOf(Schemas.FieldOf(complete, field));
 
         Assert.Multiple(() =>
         {
