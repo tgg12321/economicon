@@ -2011,3 +2011,48 @@ bound against the quiet ones. The option was sound; the window it could actually
 numbers part 1 recorded are what the soundness argument rests on: 23 of 24 quiet windows exact to the byte,
 every collected window over, and the over-count bounded (+224 whether 3 collections landed in the window or
 34,106) rather than proportional - an instrument that adds and never subtracts.
+
+## 2026-12-17 - Adversary round 2
+
+**Verdict: SHIP.** The round ran against commit `1caed97f` on `goal/m2-tooling-acceptance` and confirmed
+round 1's two findings as fixed, each with a probe that goes red when the behaviour the fix guards is broken.
+It swept nothing new, as a second round must not.
+
+**Finding 1 (CI red at the branch head) - confirmed fixed.** `gh run view 50154817240` returns
+`conclusion: success` at head sha `527abc95` with all nine jobs `success`, exactly as
+`evidence/t14/ci-nine-jobs.txt` transcribes (including `stores` 6 passed and four trails at 645,874 bytes with
+one sha256). `git diff --name-only 527abc95..HEAD` is docs and evidence only - nothing under `src/`, `tests/`,
+`.github/`, `quality/`, `scripts/`, `docs/` or `.claude/`. The bound is unchanged
+(`BytesASaveAllocatesBesides = 256`, `BytesAChunksCompressorAllocates = 32`); only the aggregation and the
+added self-proof moved. Three probes against the final form:
+- one extra object a chunk in `SnapshotChunkWriter.Compressed` → red on both worlds (`1120` against 896,
+  `17528` against 10272); reverted, green.
+- one 1 KiB allocation a save in `EmitTheEndMarker` → red on both worlds (`1688` against 896, `11064` against
+  10272), so the 256-byte allowance is not a hiding place.
+- turning off the deliberate collect-through → red on the self-proof (`Expected: greater than 640 But was:
+  640`), so that assertion is not vacuous.
+Sixteen consecutive Release runs of the test on the shared PC: 16 of 16 passed, no flake.
+
+**Finding 2 (two `unrun` matrix rows) - confirmed fixed.** The goal's own gate
+`grep -cE '^\|.*\| unrun \|' progress.md` reads **0**. E11's row is backed by what it cites
+(`evidence/t10/game-gate-local.txt`, the game's runs 50121148345 and 50121157457 and the controlled red
+50120863564). E1's row states its exemption honestly - it claims the branch half it has and says plainly that
+the merge itself waits on the owner. BF6, RR8 and TA2 are re-cited against run 50154817240.
+
+**status.md** reads correctly for the owner: the three lines, present tense, no ids or jargon. No weakened
+check anywhere in the diff since round 1: no test removed, skipped or loosened, no suppression, no raised
+budget; `plan.json`'s only change is T14 passing.
+
+**Notes it raised (non-blocking, nothing done in this session).** Holding the bound against the lowest of
+three readings could let a regression that appears in only some saves hide behind a clean one - stated and
+accepted in T14's decision record, since per-chunk work is identical every save. The fast check went red once
+under contention (`Help_AdvertisesOneFormatForEveryWriterTheEngineHas` at 5.3 s against the 3 s fast limit)
+and green at 32.6 s immediately afterwards on a quiet PC: the contention artifact, not a finding. It could not
+check summary.md, which this skill writes after the round; the two things it asked summary.md to say plainly
+(E1's post-merge half and T10's rescope) are in it. One new follow-up below. Nothing was disagreed with.
+
+Follow-ups:
+
+54. **`SaveReport` still reports `mostAllocated`, a maximum**, so the same counter inflation T14 characterised
+    can show up in the CLI and bench numbers a save reports. Harmless today and pre-existing (the budget the
+    tests hold is the one that matters), but the lowest reading is the honest one to report.
