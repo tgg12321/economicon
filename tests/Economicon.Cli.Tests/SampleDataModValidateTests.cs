@@ -20,6 +20,9 @@ public class SampleDataModValidateTests
     /// <summary>The def that gives the engine's autosave fill step its starting value.</summary>
     private const string TheFillStepDefault = "sample:autosave-fill-step-default";
 
+    /// <summary>The def holding the engine's own numbers for a world built from these packs.</summary>
+    private const string TheWorld = "sample:world";
+
     [Test]
     public void ContentValidate_TheSampleBasePackAndTheDataMod_ExitsZero_AndChecksBothPacksInLoadOrder()
     {
@@ -48,8 +51,7 @@ public class SampleDataModValidateTests
 
         using var report = JsonDocument.Parse(run.Output);
         var def = report.RootElement.GetProperty("def");
-        var fields = def.GetProperty("fields").GetProperty("shown");
-        var value = fields.EnumerateArray().Single(field => string.Equals(field.GetProperty("path").GetString(), "value", StringComparison.Ordinal));
+        var value = FieldOf(def, "value");
         Assert.Multiple(() =>
         {
             Assert.That(run.ExitCode, Is.Zero, run.Error);
@@ -76,6 +78,47 @@ public class SampleDataModValidateTests
             Assert.That(report.RootElement.GetProperty("errors").GetProperty("total").GetInt32(), Is.Zero);
         });
     }
+
+    // The bug this catches: a content check that calls a pack set sound without saying what a world built
+    // from it would run on, leaving a modder to build a world to find out whether his patch landed.
+    [Test]
+    public void ContentValidate_TheSampleBasePackAndTheDataMod_ListsTheWorldSettingsAndTunableDefaultWithTheModsValues()
+    {
+        var run = RunWith(
+            ModuleCatalog.OfTheEngine, ["content", "validate", BasePack.Folder, Folder, "--json"]);
+
+        using var report = JsonDocument.Parse(run.Output);
+        var defs = report.RootElement.GetProperty("engineDefs").GetProperty("shown").EnumerateArray().ToArray();
+        var settings = defs.Single(
+            def => string.Equals(def.GetProperty("id").GetString(), TheWorld, StringComparison.Ordinal));
+        var fillStep = defs.Single(
+            def => string.Equals(def.GetProperty("id").GetString(), TheFillStepDefault, StringComparison.Ordinal));
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.Zero, run.Error);
+            Assert.That(
+                defs.Select(def => def.GetProperty("id").GetString()),
+                Is.EqualTo(new[] { TheWorld, TheFillStepDefault }),
+                "the engine's own defs in the order the packs declare them");
+            Assert.That(settings.GetProperty("type").GetString(), Is.EqualTo("engine:world-settings"));
+            Assert.That(FieldOf(settings, "chunkSize").GetProperty("value").GetString(), Is.EqualTo("128"));
+            Assert.That(
+                FieldOf(settings, "chunkSize").GetProperty("pack").GetString(),
+                Is.EqualTo("sample.mod"),
+                "whose value a world would run on");
+            Assert.That(
+                FieldOf(settings, "storeHashInterval").GetProperty("pack").GetString(),
+                Is.EqualTo("sample"),
+                "a setting the mod left alone");
+            Assert.That(FieldOf(fillStep, "value").GetProperty("value").GetString(), Is.EqualTo("23"));
+            Assert.That(FieldOf(fillStep, "value").GetProperty("pack").GetString(), Is.EqualTo("sample.mod"));
+        });
+    }
+
+    /// <summary>One field of a printed def by the path it was written under.</summary>
+    private static JsonElement FieldOf(JsonElement def, string path) =>
+        def.GetProperty("fields").GetProperty("shown").EnumerateArray().Single(
+            field => string.Equals(field.GetProperty("path").GetString(), path, StringComparison.Ordinal));
 
     /// <summary>
     /// Where the mod's files are: copied beside the tests, as the committed test packs are, so a run reads

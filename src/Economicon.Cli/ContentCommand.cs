@@ -104,6 +104,7 @@ internal static partial class ContentCommand
             // A def nobody loaded is left out rather than reported as an empty one, and the run exits with the
             // verb's own code for a name it could not find.
             Def = asked.Verb == ContentVerb.Def ? Printed(asked, load, defTypes, asked.Id!.Value) : null,
+            EngineDefs = asked.Verb == ContentVerb.Validate ? EngineDefsOf(asked, load, defTypes) : null,
             Ids = IdsOf(asked, load),
             Errors = Reported(load?.Errors ?? packs.Errors, asked),
         };
@@ -222,6 +223,11 @@ internal static partial class ContentCommand
             output.WriteLine(report.DefsChecked
                 ? "defs: read and checked against the def types this run knows"
                 : "defs: not checked, no def types reached this run");
+        }
+
+        if (report.EngineDefs is { } engineDefs)
+        {
+            WriteEngineDefs(engineDefs, report.DefsChecked, output);
         }
 
         if (report.File is { } file)
