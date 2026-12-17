@@ -11,8 +11,9 @@
     missing rather than green with nothing proved.
 
     The rest of the workflow runs the core-load proofs at a tenth of the size through ECONOMICON_CI_ENTITIES.
-    This script refuses to run at all while that variable is set, so the job that undoes it cannot quietly
-    stop undoing it.
+    This script refuses to run the cases while that variable is set, so the job that undoes it cannot quietly
+    stop undoing it. Judging written results is independent of it: the gate jobs keep the reduced count and
+    still read a results folder.
 
     Each case leaves a .trx of its results and a line of runner-timings.json beside it. The judgement is over
     those files: a case whose results never arrived, a test that failed, or a proof that ran fewer of its
@@ -35,13 +36,6 @@ param(
 $ErrorActionPreference = 'Stop'
 # dotnet test reports a failed run as a non-zero exit code, which is a verdict here and not a script error.
 $PSNativeCommandUseErrorActionPreference = $false
-
-$reduced = $env:ECONOMICON_CI_ENTITIES
-if (-not [string]::IsNullOrEmpty($reduced)) {
-    Write-Output "ECONOMICON_CI_ENTITIES is ${reduced}: these cases only mean anything at the full size."
-    Write-Output 'Clear it for this job (ECONOMICON_CI_ENTITIES: '''') and run again.'
-    exit 1
-}
 
 $timingsName = 'runner-timings.json'
 
@@ -157,6 +151,14 @@ if (-not (Test-Path -Path $Results)) {
 }
 
 if (-not $JudgeOnly) {
+    # Only running the cases cares about the size; judging reads whatever the run wrote, wherever it runs.
+    $reduced = $env:ECONOMICON_CI_ENTITIES
+    if (-not [string]::IsNullOrEmpty($reduced)) {
+        Write-Output "ECONOMICON_CI_ENTITIES is ${reduced}: these cases only mean anything at the full size."
+        Write-Output 'Clear it for this job (ECONOMICON_CI_ENTITIES: '''') and run again.'
+        exit 1
+    }
+
     Invoke-Cases -Folder $Results
 }
 

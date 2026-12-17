@@ -118,23 +118,31 @@ public class FullSizeAcceptanceVerdictTests
     }
 
     /// <summary>
-    /// The reduced entity count is set for the whole workflow, so a job that failed to undo it would run the
-    /// full-size proofs at a tenth of the size and pass. The script refuses to be that job.
+    /// Judging is reading the results that were written, so it answers the same wherever it runs - including
+    /// the three-platform gate jobs, which keep the reduced entity count set for themselves.
     /// </summary>
     [Test]
-    public async Task FullSizeAcceptance_WhenTheReducedEntityCountIsSet_ExitsRed_AndNamesTheVariable()
+    public async Task FullSizeAcceptance_WhenJudgingWhereTheCountIsReduced_StillReadsTheWrittenResults()
     {
         using var folder = ScratchFolder.Create();
         WriteResults(folder);
 
-        var judged = await Command.RunAsync(
-            Worktree.Root,
-            RunTimeout,
-            "pwsh",
-            "-NoProfile",
-            "-Command",
-            "$env:ECONOMICON_CI_ENTITIES = '10000'; "
-                + $"./.github/full-size-acceptance.ps1 -Results '{folder.Root}' -JudgeOnly");
+        var judged = await RunWhereTheCountIsReducedAsync(folder, "-JudgeOnly");
+
+        Assert.That(judged.ExitCode, Is.EqualTo(Accepted), judged.Output);
+    }
+
+    /// <summary>
+    /// The reduced entity count is set for the whole workflow, so a job that failed to undo it would run the
+    /// full-size proofs at a tenth of the size and pass. The script refuses to be that job: it names the
+    /// variable instead of running a single case.
+    /// </summary>
+    [Test]
+    public async Task FullSizeAcceptance_WhenItWouldRunTheCasesWhereTheCountIsReduced_ExitsRed_AndNamesIt()
+    {
+        using var folder = ScratchFolder.Create();
+
+        var judged = await RunWhereTheCountIsReducedAsync(folder, string.Empty);
 
         Assert.Multiple(() =>
         {
@@ -184,6 +192,15 @@ public class FullSizeAcceptanceVerdictTests
         return "<?xml version='1.0' encoding='utf-8'?>"
             + "<TestRun xmlns='http://microsoft.com/schemas/VisualStudio/TeamTest/2010'>"
             + Invariant($"<Results>{results}</Results><TestDefinitions>{definitions}</TestDefinitions></TestRun>");
+    }
+
+    /// <summary>Runs the script with the reduced entity count set, as every gate job has it set.</summary>
+    private static Task<CommandResult> RunWhereTheCountIsReducedAsync(ScratchFolder folder, string mode)
+    {
+        var script = Invariant($"./.github/full-size-acceptance.ps1 -Results '{folder.Root}' {mode}");
+        var command = "$env:ECONOMICON_CI_ENTITIES = '10000'; " + script;
+
+        return Command.RunAsync(Worktree.Root, RunTimeout, "pwsh", "-NoProfile", "-Command", command);
     }
 
     private static string Invariant(FormattableString text) => FormattableString.Invariant(text);
