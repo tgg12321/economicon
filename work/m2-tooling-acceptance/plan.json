@@ -166,7 +166,7 @@
       "depends": [
         "T1"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Owner 2026-12-17 (Q2): the game owns its CI. The orchestrator added the game workflow; this task records it engine-side only. No writes outside this repo."
     },

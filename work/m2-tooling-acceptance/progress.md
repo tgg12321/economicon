@@ -1727,3 +1727,47 @@ Follow-ups:
     suite for processes rather than for CPU; the same run of `check.ps1` repeated came back green in 33.3 s.
     Worth either cutting a serve out of it or moving it to the slow tier before it flakes CI. Nothing was
     changed here: the limit and the test are as they were.
+
+## 2026-12-17 - T10: the trading game's CI recorded engine-side (Q2 answered)
+
+The owner answered Q2 on 2026-12-17 with neither engine-side option: **the game owns its checks.** The game
+repo runs its own CI, pinned to the engine commit it uses (`engine-version.txt`), plus a nightly run against
+engine `main`; the engine is public, so no secret and no visibility change is needed. The orchestrator added
+the workflow in `tgg12321/tradegame-game` PR #1 (`.github/workflows/check.yml`). This task only records that
+engine-side: **no engine workflow changed** (`.github/workflows/ci.yml` and `.github/full-size-acceptance.ps1`
+are untouched by this task; their "changed (CI)" notes belong to T9), and nothing outside this repo was
+written.
+
+**The checkout layout the game job uses.** The game walks up for a folder named `economicon`
+(`scripts/check.ps1` looks for `economicon/scripts/check.ps1`; `Directory.Build.props` and
+`Directory.Packages.props` look for `economicon/Economicon.slnx`), so the job checks both repos out side by
+side under the workspace: the game into `tradegame-game`, the engine into the sibling `economicon` at the
+chosen ref. The ref is `engine-version.txt` on a push or pull request, `main` on the nightly run (06:17 UTC),
+or whatever a manual run asks for. The job then names both commits and runs `pwsh scripts/check.ps1 -Full` in
+the game folder. `setup-dotnet` takes the game's `global.json`; the engine checkout supplies the package
+versions through `quality/Packages.props`, which is what follow-up 18's second half was about.
+
+**Evidence.** Both runs the acceptance names were checked with `gh run view --repo tgg12321/tradegame-game`:
+50120562519 green (push on `ci/own-check`, job `check` in 53s) and 50120863564 red (push on `ci/red-proof`, a
+deliberately failing game test; every step green up to `Full gate`, which exits 1). `gh run list` shows the
+pull-request run 50121148345 green and 50121157457 green on the game's `main` once the branch merged, so the
+job is red only for a real failure. The pin `ea53a447` is an engine `main` commit of 2026-12-17.
+
+The local proof was rerun at this branch's tip, since the earlier one (commit `774720de`) predates T11's and
+T13's engine changes: a detached worktree of `7c3b7389` as `tmp/t10/economicon` with a clone of the game
+(`ea0ed96`) beside it, `EngineRoot` and `EconomiconQualityDir` resolving into that worktree, the game's full
+gate `GREEN in 25.9s` (build 17.8s, tests (all) 7.8s, guard scan 0.3s) and no tracked game file changed. Both
+runs are in `evidence/t10/game-gate-local.txt`; the scratch folder was removed afterwards.
+
+`docs/status/follow-ups.md` item 18 now records all of this, and its "Tracked" line keeps only `m3-acceptance`
+for the engine side of a version bump. `pwsh -NoProfile -File scripts/check.ps1` is `GREEN in 79.2s` (build
+51.9s, tests (fast) 24.0s, guard scan 3.2s) with the three notes for review this goal already explained; this
+task added none and changed no code.
+
+Follow-ups:
+
+50. goal.md's *Done when* item still describes an **engine** CI job that checks out the game, which the
+    owner's answer to Q2 replaced with a game-side job. The item's substance (the game's gate runs against a
+    named engine commit in CI, both commits logged, a controlled red run, no tracked game file changed) is met
+    by the game's own job; the wording is the owner's to change. summary.md must say so plainly rather than
+    tick the item as written.

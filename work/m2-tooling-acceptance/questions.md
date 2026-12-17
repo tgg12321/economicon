@@ -1,8 +1,8 @@
 # Questions for the owner
 
-One question is parked: Q2 below, on how the engine's automatic checks may read the trading game. Every
-dependency of this goal is on `main`, and the planning decisions (matrix split, task order) are recorded in
-progress.md.
+No question is open: the owner answered Q2 (the trading game's checks) and Q3 (the two speed limits) on
+2026-12-17, and both answers are carried out. Every dependency of this goal is on `main`, and the planning
+decisions (matrix split, task order) are recorded in progress.md.
 
 ## A1 (T2, 2026-12-17): The new end-to-end picture test runs on every check, not only the slow ones
 
