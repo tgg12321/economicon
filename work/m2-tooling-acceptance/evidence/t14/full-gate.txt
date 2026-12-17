@@ -1,0 +1,8 @@
+[ok  ] build            44.3s
+[ok  ] tests (all)     791.8s
+[ok  ] guard scan        2.9s
+Notes for review (not failures): give each a one-line reason in progress.md; the adversary reads them.
+  tests : test removed or renamed: Scenarios_TheEnginesSuite_HoldTheRuleCheckingCoreLoadsAtATenthOverTheWorldTheyAreReadAgainst
+  .github/full-size-acceptance.ps1 : changed (CI)
+  .github/workflows/ci.yml : changed (CI)
+GREEN in 839.0s

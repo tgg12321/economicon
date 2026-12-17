@@ -141,7 +141,7 @@ Every row is filled by the task that runs its proof; until then the actual resul
 
 | # | Item | Proof (test, command or artifact) | Inputs | Expected | Actual | Evidence |
 |---|------|-----------------------------------|--------|----------|--------|----------|
-| E1 | All fourteen children merged, CI green on main (three OS, NativeAOT, hash comparison, multi-peer); econ bench exits 0 on the M1 and M2 suites on the owner's PC with a stored baseline for every *Performance* scenario | - | - | - | unrun | - |
+| E1 | All fourteen children merged, CI green on main (three OS, NativeAOT, hash comparison, multi-peer); econ bench exits 0 on the M1 and M2 suites on the owner's PC with a stored baseline for every *Performance* scenario | the `check` workflow over all nine jobs on this goal's branch head (T14); `econ bench engine --json` in Release on the owner's PC (T1's three passes, T11's five, T13's four); the merge itself is the owner's and cannot be proved by an agent | the branch head `527abc95`, which carries every child plus T11, T12 and T13, run once through the three `check` gates, the three `multi-peer` jobs, `native-aot`, `full-size-acceptance` and `compare-trails`; the whole engine suite's 45 scenarios at 16 processors on a quiet PC | every job green and the benchmark suite exiting 0 with a stored baseline for every *Performance* scenario | **proved on the branch; only the merge itself waits on the owner.** Run 50154817240 is green in all nine jobs - `check` ubuntu 1,844.6 s, macos 2,125.5 s, windows 2,560.6 s, all three `multi-peer` jobs, `native-aot`, `full-size-acceptance` (all three cases, every proof ran) and `compare-trails` (4 trails, the same 645,874 bytes and sha256 each). `bench engine` **exits 0, 45 of 45 scenarios inside their budgets** (T13's quiet pass `bench-engine-4.json`), and all 45 report a stored baseline for this PC, so every *Performance* scenario has one and `benchmarks/baselines.jsonl` gained no line it was missing (T1). The sixteen children already on `main` are green there; this goal's own branch reaches `main` only when the owner merges the pull request, which is the one half of this item no task can run | GitHub run 50154817240, `evidence/t14/ci-nine-jobs.txt`, `evidence/t13/bench-engine-4.json`, `evidence/t1/bench-engine*.json`, `evidence/t11/bench-engine-final-5.json` |
 | E2 | **Record and replay.** Every sample records a replay; econ replay exits 0 with equal checkpoints and final trail, at 1 and 8 threads in both directions and regular-to-NativeAOT; a changed command exits 1 naming the first differing checkpoint; a foreign version or module list is refused with a documented code | `Cli.Tests/EveryScenarioRecordedAndReplayedTests` (slow, added by this task); RP3-RP6's `RunReplayTests`, `ReplayedRunTests`, `ReplayCommandTests` and `ReplayRecordedElsewhereTests`; a NativeAOT binary published and driven here | the seven scenario files the engine ships and the two TestMod ships, each recorded at 1 worker and played back at 8 and the reverse, at the size they ship at (no entity cap set); the eight regular-build recordings replayed by a NativeAOT `econ.exe` published here; one bit flipped in a recording's last checkpoint hash | every playback exits 0 with every checkpoint and the final trail equal; the changed recording exits 1 naming the first differing checkpoint; a foreign version or module list is refused as a usage error | 19 passed, 0 failed (8.9 s, Release), the final trail equal whichever way round the thread counts are - `autosave-load c0ad091f4ee148e9`, `core-load adf0535f24c8719b`, `desync-component 8a28aa7c4baaf330`, `desync-off 93b1cfc03da264f7`, `desync-table 65a8b21b8e063e5e`, `diag-load e4f564b215f1ab88`, `dispatch d5339dee56f31073`, `stockroom 19a577a355072972`, `turn-order db328d2d95c105c5`; the NativeAOT binary (11.9 MB, tier L for Core and Sim) replayed all eight recordings with exit 0, pass true and no differing tick; the flipped bit gave pass false at tick 5, `db328d2d95c105c4` against `db328d2d95c105c5`, exit 1; the refusals stand at RP5's 27 and RP6's 8 passed | `evidence/t7/record-replay-threads.txt`, `evidence/t7/cli/aot-source-runs.jsonl`, `evidence/t7/cli/aot-replays.jsonl`, `evidence/t7/cli/replay-8-threads.json`, `evidence/t7/cli/replay-tampered.json` |
 | E3 | **Continuing a loaded world.** Multi-slot and TestMod worlds, snapshotted and saved at tick 300, match uninterrupted ticks 301-600 at 1 and 8 threads, one case with commands already received for tick 301 or later; the non-store state checklist survives the round trip; command buffers and the sim event queue are empty at a boundary | `Cli.Tests/ScenarioSessionContinuationTests` and `TestModSessionContinuationTests` (the later-tick orders case added by this task); SN3-SN5's `Persistence.Tests/WorldSnapshotTests` and `WorldRestoreTests` and `Core.Tests/EntityIdAllocatorRestoreTests` | the multi-slot scenario world and TestMod's, snapshotted and saved at tick 300 and carried on to tick 600 at the other worker count (1 then 8, and 8 then 1), one case submitting 400 orders in the tick before the save for a tick the world has not run; the nine non-store state items re-checked against this build | each loaded run gives the uninterrupted run's whole hash trail for ticks 301-600, the save carries the orders for the ticks not yet run, and every non-store item survives the round trip with the command buffers and the sim event queue empty at the boundary | 10 passed, 0 failed (182 ms); the loaded save held all 400 orders aimed at tick 300 and later; the checklist re-ran green here, 27 passed for the snapshot and restore list and 13 for the allocator, the same 40 T3 recorded; reverting the one line that copies kept orders into a save failed exactly the two new cases and nothing else | `evidence/t7/non-store-state-persistence.txt`, `evidence/t7/non-store-state-core.txt` |
 | E4 | **Desync found automatically.** Three shipped desync scenario files; econ bisect --json reports tick 537 with the store (and the entity); econ diff of the two tick-537 snapshots lists exactly the changed field by pack:name; two equal runs report no divergence and exit 0; all through the binary's entry point | `econ bisect --json` and `econ diff --json` rerun here through the published binary; DB1-DB5's `Persistence.Tests/SnapshotDiffTests`, `BisectCountTests` and `Cli.Tests/BisectCommandTests`, `DiffCommandTests`, `DiffRefusalTests` | the three shipped desync scenario files: `desync-off` against `desync-table`, against `desync-component`, and against itself, each at the size they ship at | each differing pair names tick 537 with the store and the row or the entity; `econ diff` of the two tick-537 snapshots lists exactly the one changed field by `pack:name`; the equal pair reports no divergence and exits 0; all of it through the binary's entry point | the table pair exits 1 at tick 537, store `engine:desync-ledger`, row 2, field 0, 1,614 against 1,615, inside interval 501-599, 7 checkpoints, 2 re-simulations; the component pair exits 1 at tick 537, store `engine:desync-stock`, entity `2#1`, field 0, 539 against 540; the equal pair exits 0 with a null tick and 0 re-simulations; each `econ diff` of the snapshots bisect wrote exits 1 listing that one field and nothing else; DB1-DB5 stand at 0 failed | `evidence/t7/cli/bisect-desync-table.json`, `evidence/t7/cli/bisect-desync-component.json`, `evidence/t7/cli/bisect-equal.json`, `evidence/t7/cli/diff-split-table.json`, `evidence/t7/cli/diff-split-component.json` |
@@ -177,7 +177,7 @@ Every row is filled by the task that runs its proof; until then the actual resul
 | BF3 | Canonical bytes | `ByteFormatGoldenTests` against its three recorded golden files | the fixed-size kinds, the variable-size kinds and the marked structs; win-x64, Release | the bytes equal the recorded goldens | 5 passed, no golden changed | `evidence/t2/tests-Core.txt` |
 | BF4 | Bounds and allocation checks | `ByteFormatAllocationTests`, `ByteWriterTests`, `ByteReaderRefusalTests`, `ByteReaderVariableSizeRefusalTests` | buffers too short, lengths claiming up to 2 GB, text that is not Unicode, repeated writes over one buffer | refused without a crash, under 16 KB held on a claim of 2 GB, 0 bytes over a round trip | 115 passed, 0 failed | `evidence/t2/tests-Core.txt` |
 | BF5 | 100,000-case slow fuzz runs | `ByteFormatFuzzTests` slow tier (`Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory`, `SlowCases = 100_000`) | 100,000 random and damaged cases for each of the 18 kinds, plus records with a damaged id; Release, full size | every case is refused or read inside its time and memory, never a crash | 39 of 39 passed in 6.7 s, exit 0 | `evidence/t2/bf5-fuzz.txt` |
-| BF6 | Golden bytes across platforms | the `check` job of `.github/workflows/ci.yml` on three operating systems, running the golden tests with `-Full` | ubuntu-latest, windows-latest, macos-latest on this branch | the same goldens pass on all three | all three `check` jobs green on this branch: ubuntu in 2,384.7 s, windows in 2,517.5 s, macos in 2,233.2 s | GitHub run 50039204875, `evidence/t9/ci-three-platforms.txt` |
+| BF6 | Golden bytes across platforms | the `check` job of `.github/workflows/ci.yml` on three operating systems, running the golden tests with `-Full` | ubuntu-latest, windows-latest, macos-latest on this branch | the same goldens pass on all three | all three `check` jobs green on the branch head at `527abc95`: ubuntu in 1,844.6 s, macos in 2,125.5 s, windows in 2,560.6 s (the earlier run 50039204875 had them at 2,384.7 s, 2,233.2 s and 2,517.5 s) | GitHub run 50154817240, `evidence/t14/ci-nine-jobs.txt`, `evidence/t9/ci-three-platforms.txt` |
 | BF7 | Generator diagnostics and caching | `ByteFormatRefusalTests`, `ByteFormatGeneratorCachingTests` (Analyzers) | a member of a type the format has no kind for, a member the generated reader cannot set, a name clashing with a generated method; a second compilation with nothing changed | ECON0120-0122 reported at the member; the generator's output is reused, not generated again | 27 passed, 0 failed | `evidence/t2/tests-Analyzers.txt` |
 | BF8 | NativeAOT generated serialization | the `native-aot` CI job (publish, run `Economicon.Benchmarks --serialize-load`, compare against the recorded sample); locally `SerializeLoadCheckTests` | 110,000 records through the published ahead-of-time binary | the ahead-of-time bytes equal the recorded sample | job green at the merge base and on this branch (49975340473); 4 local checks passed | GitHub runs 49970465748 and 49975340473, `evidence/t2/tests-Benchmarks.txt` |
 | BF9 | serialize-load | `econ bench engine` scenario `engine:serialize-load`; `SerializeLoadTests` | 1,000 records of a 32-byte payload a tick, 2 warm-up and 8 measured ticks; Release, 16 processors, three passes | median <= 50 us, p99 <= 100 us, max <= 300 us, 0 bytes a record | 13.5/20.5/48.0, 13.7/23.8/47.3 and 13.7/23.9/49.4 us median/p99/max, 0 bytes, 10,101,000 records written, 7.5 % under its baseline; the child recorded 14.5-16 us at the median. 17 shipped checks passed | `evidence/t1/bench-engine.json`, `bench-engine-run2.json`, `bench-engine-run3.json`, `evidence/t2/tests-Cli.txt` |
@@ -207,7 +207,7 @@ Every row is filled by the task that runs its proof; until then the actual resul
 | RR5 | Every exit path | `RunCommandTests`, `ScenarioAssertionTests`, `RunSummaryTests`, `RunReportTests`, `SweepCommandTests`, `HelpCommandTests` | a run that passes, a claim that fails, a usage error and a module that throws, for both `run` and `sweep` | exit 0, 1, 2 and 3 each reached by a test, with its message on the right stream | 47 passed, 0 failed, every exit path covered | `evidence/t2/tests-Cli.txt` |
 | RR6 | Bounded hitch capture including 10,000 captured hitches | `HitchCaptureTests`, including `MostBytesBuffered_OfARunOfTenThousandHitches_IsNoMoreThanOfARunOfAHundred` | runs capturing 100 and 10,000 hitches against a 13,900 us budget with 64 listed at most | a run of 10,000 hitches never holds more bytes waiting than a run of 100, because each goes onto the file as it is written (bound 8 KiB) | 12 passed, 0 failed; the bench run's writer held at most 4,134 bytes, the number the child recorded | `evidence/t2/tests-Cli.txt`, `evidence/t1/bench-engine*.json` |
 | RR7 | 32-world sweep-load for 100 ticks on one 8-worker pool with solo-trail equality | `econ bench engine` scenarios `engine:sweep-load` and `engine:sweep-load-solo`; `EngineSuiteTests` (the pair's definition); `SweepCommandTests` (slow, solo equality at a smaller size) | 32 worlds of seeds 1-32, 100 ticks each, on one pool of 8 workers, against the same 32 seeds run one at a time; Release, 16 processors, three passes | the swept time is at most 1.1 x the summed solo time and every swept world's trail equals that seed's trail alone | ratios 0.994, 0.995 and 1.001 of the 1.1 allowed (3.514/3.529, 3.566/3.545, 3.564/3.630 s); all 32 trail hashes byte-identical between swept and solo in every pass; the child recorded 0.994. 53 shipped checks passed | `evidence/t1/bench-engine*.json`, `evidence/t2/tests-Cli.txt` |
-| RR8 | Regular/native equality | the `native-aot` job (core-load through the managed library and the ahead-of-time binary, trails compared) and the `compare-trails` job of `.github/workflows/ci.yml`; locally `CoreLoadTrailTests`, `TestModTrailTests` | `core-load` at 2 threads through both builds; the three operating systems' trails against the linux reference | the trails are byte-identical between the managed and the ahead-of-time build and across the three operating systems | all five green on this branch: the three `check` gates, `native-aot`, and `compare-trails` reporting all 4 trails the same bytes; 8 local checks passed | GitHub run 50039204875, `evidence/t9/ci-three-platforms.txt`, `evidence/t2/tests-Cli.txt` |
+| RR8 | Regular/native equality | the `native-aot` job (core-load through the managed library and the ahead-of-time binary, trails compared) and the `compare-trails` job of `.github/workflows/ci.yml`; locally `CoreLoadTrailTests`, `TestModTrailTests` | `core-load` at 2 threads through both builds; the three operating systems' trails against the linux reference | the trails are byte-identical between the managed and the ahead-of-time build and across the three operating systems | all five green on the branch head at `527abc95`: the three `check` gates, `native-aot`, and `compare-trails` reporting all 4 trails the same bytes at 645,874 bytes and sha256 `DE615D14F1FB521AD91D0D45FCA78BE97AEA238B6C6DDCCE685460E6D16D50C0` each; 8 local checks passed | GitHub run 50154817240, `evidence/t14/ci-nine-jobs.txt`, `evidence/t9/ci-three-platforms.txt`, `evidence/t2/tests-Cli.txt` |
 | RR9 | TestMod runs and sweeps | `TestModScenarioTests`, `RunSnapshotTests` | TestMod's shipped scenarios run and swept through the public API only, one of them to a snapshot `econ inspect` then reads | the mod's runs pass their claims and its stores are reachable by `pack:name` | 12 passed, 0 failed | `evidence/t2/tests-Cli.txt` |
 
 #### `m2-commands-events`
@@ -406,7 +406,7 @@ number as its Actual and keeps the child's as history.
 | # | Proof family | Proof (test, command or artifact) | Inputs | Expected | Actual | Evidence |
 |---|--------------|-----------------------------------|--------|----------|--------|----------|
 | TA1 | Floating-point table and component layouts | `Sim.Tests/TableStoreColumnTypeTests`, `ComponentFieldTests`, `ComponentRegistrationTests` | table columns and component fields declared as `double`, `float` and the whole-number types, in every order | a tier A assembly may declare decimal columns and fields, a tier L one may not, and the layout is the declared one | 49 passed, 0 failed | `evidence/t5/tests-Sim.txt` |
-| TA2 | Unchanged existing integer-store bytes | `Sim.Tests/TableStoreByteFormTests`, `TableStoreHashSkipTests` | the whole-number stores the engine already had, before and after decimal columns existed | their bytes and their hashes are exactly what they were | 27 passed, 0 failed; `engine:hash-load`'s fingerprint is still `0xDB34E59C3CEE6BE5`, the number the child recorded. Checked per platform and against the native build on this branch: the three `check` gates and `native-aot` green, and `compare-trails` found all 4 trails the same bytes | `evidence/t5/tests-Sim.txt`, `evidence/t9/ci-three-platforms.txt`, `evidence/t1/bench-engine*.json` |
+| TA2 | Unchanged existing integer-store bytes | `Sim.Tests/TableStoreByteFormTests`, `TableStoreHashSkipTests` | the whole-number stores the engine already had, before and after decimal columns existed | their bytes and their hashes are exactly what they were | 27 passed, 0 failed; `engine:hash-load`'s fingerprint is still `0xDB34E59C3CEE6BE5`, the number the child recorded. Checked per platform and against the native build at the branch head `527abc95`: the three `check` gates and `native-aot` green, and `compare-trails` found all 4 trails the same bytes | `evidence/t5/tests-Sim.txt`, `evidence/t14/ci-nine-jobs.txt`, `evidence/t9/ci-three-platforms.txt`, `evidence/t1/bench-engine*.json` |
 | TA3 | Exact IEEE bit preservation including special values | `Sim.Tests/TableStoreDecimalBitsTests`, `ComponentDecimalBitsTests` | every IEEE 754 shape written and read back: zero and negative zero, both infinities, quiet and signalling NaN payloads, subnormals, the largest and smallest finite values | the bits come back exactly as written, with no normalising of NaN payloads or of negative zero | 10 passed, 0 failed | `evidence/t5/tests-Sim.txt` |
 | TA4 | Snapshot, save and migration round trips | `Persistence.Tests/DecimalSnapshotTests`, `DecimalSaveTests`; `Sim.Tests/StoreMigrationTests` | a world of decimal tables and components snapshotted, saved, loaded and migrated across store versions | every round trip returns the same bits and the same hashes, and a migration carries decimal columns like any other | 15 passed, 0 failed | `evidence/t5/tests-Persistence.txt`, `evidence/t5/tests-Sim.txt` |
 | TA5 | Store-based multi-peer refusal | `Session.Tests/SessionStartCheckTests`; by hand `econ run scenarios/single-machine/decimal-load.json --peers 2 --json` | a world holding a tier A store or system asked to start as several peers | the session refuses to start and names the store or system and why a lockstep game cannot run that world | 7 passed, 0 failed; by hand exit 3 with "Peer 0 runs system 'engine:decimal-step' from a tier A assembly, whose results hold on one machine alone, so the peers of a lockstep game cannot run that world (design section 5)." | `evidence/t5/tests-Session.txt`, `evidence/t5/cli/tier-a-sequence.txt` |
@@ -1908,3 +1908,106 @@ Follow-ups:
 53. **`CommittedPackTests` finds packs in gitignored scratch folders**, because it scans `Worktree.Root` for
     `pack.json` and skips only `bin/` and `obj/`. A repo copy under `tmp/` turns the fast check red on a
     duplicate pack ID that is not in the commit. The scan should skip what git ignores.
+
+## 2026-12-17 - T14 (part 2): the bound goes against the lowest reading, not the quiet windows
+
+Run 50140261930, the first run of the part-1 fix at head `0458328e`, came back with eight of nine jobs
+settled and only one real failure. Green: all three `check` jobs (macOS among them, so the queue did give it
+a runner this time), `multi-peer` on ubuntu and windows, `native-aot`, and `compare-trails` with all four
+trails the same bytes. `multi-peer (macos-latest)` was cancelled by the hosted queue again, which is not a
+failure. `full-size-acceptance` was red - on the assertion part 1 added:
+
+```
+a save of 20497169 bytes in 313 chunks has 10272 bytes to allocate, a compressor a chunk; its saves counted
+ [10016 bytes over a window 2 collections landed in] x3
+Assert.That(QuietWindows(large.Saves), Is.GreaterThan(0))  Expected: greater than 0  But was: 0
+```
+
+Every reading was 10016, the exact, in-budget number. The filter threw all three away.
+
+**Why.** Part 1 bracketed the collection count on the sim thread, around the whole tick and the wait for its
+save. That window is far wider than the one the byte counter covers: the tick itself copies twenty megabytes
+of world for the writer, so on a loaded runner a collection lands inside it almost every time while the
+writing thread's own window stays clean. The bracket over-rejected, and the same test passed in
+`check (ubuntu-latest)` on that very run, which is what a load-dependent instrument looks like.
+
+**The fix (`527abc95`).** The bracket is gone. `GC.GetAllocatedBytesForCurrentThread` is only ever too high,
+never too low - a retired allocation context adds bytes the thread never allocated and nothing ever subtracts
+- so the *lowest* of a run's readings is both the reading closest to the truth and still an upper bound on it.
+The bound is held against that, and the smaller world still collects through its last save so the run proves
+in itself that the highest reading is inflated. Nothing about the bound changed: it is still 256 bytes plus
+32 a chunk, and a save that regressed to a second object a chunk would push every reading, lowest included,
+past it.
+
+**What was tried and did not work.** Collecting through the *larger* world's last save, to make the inflated
+reading run past the bound and so make the revert fail on a number, starves the save: gen0 collections
+hammered through a five-second, twenty-megabyte save left `3 of 4 saves were written within 00:00:30` after
+three minutes. The proof stays on the smaller world, whose save finishes while being collected through.
+
+**Evidence.**
+- Windows, Release, the test alone: `Passed! - Failed: 0, Passed: 1` in 2 s.
+- Linux (WSL Ubuntu 24.04, .NET 10.0.405) at `DOTNET_PROCESSOR_COUNT=4` and `=16`, from a clean clone of the
+  branch: passed in 1 s and 935 ms. Four processors is ubuntu-latest's shape, which is where part 1 failed.
+- The CI `stores` case exactly as the workflow runs it (same filter, full size, `ECONOMICON_CI_ENTITIES`
+  unset, four processors) on Linux: `Passed! - Failed: 0, Passed: 6` in 9 s.
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 64.7s` (build 40.9 s, fast tests 21.1 s, guard 2.7 s),
+  with the three notes for review this goal already explains (the renamed invariants test in T11, the two
+  `.github/` changes in T9).
+- Reverted, the pre-fix assertion is what both red runs show: 50123335891 measured 10912 against 10272, and
+  50140261930 rejected three exact readings. Neither reproduces on a quiet PC, which is the point: the
+  assertion the fix replaces can only be judged on a loaded runner, and there it fails.
+
+**The run that closes the task: 50154817240, green in all nine jobs.** Pushed at 20:51:42Z on head
+`527abc95` and finished at 21:36:37Z, with no job cancelled and none rerun:
+
+| job | result | wall |
+|-----|--------|------|
+| `check (ubuntu-latest)` | GREEN in 1,844.6 s | 32m10s |
+| `check (windows-latest)` | GREEN in 2,560.6 s | 43m52s |
+| `check (macos-latest)` | GREEN in 2,125.5 s | 36m30s |
+| `multi-peer (ubuntu-latest)` | success | 1m09s |
+| `multi-peer (windows-latest)` | success | 1m47s |
+| `multi-peer (macos-latest)` | success | 2m10s |
+| `native-aot` | success | 3m58s |
+| `full-size-acceptance` | success | 2m15s |
+| `compare-trails` | success | 0m17s |
+
+`full-size-acceptance` ran all three cases and each reported every proof: `core-load` 6 passed,
+**`stores` 6 passed** (the case the part-1 assertion was failing), `save-round-trip` 1 passed, 0 failed
+anywhere. `compare-trails` collected all four trails at 645,874 bytes each with the same sha256
+`DE615D14F1FB521AD91D0D45FCA78BE97AEA238B6C6DDCCE685460E6D16D50C0`, so the regular Linux, NativeAOT Linux,
+macOS arm64 and Windows builds all produced byte-identical hash trails. `multi-peer (macos-latest)` got a
+runner nine minutes after the others and passed, which is the job the hosted queue had cancelled on the two
+previous runs.
+Evidence: `evidence/t14/ci-nine-jobs.txt`, GitHub run 50154817240.
+
+The three matrix rows that cited the older run 50039204875 for the three-OS and hash-trail families (BF6,
+RR8, TA2) are re-cited against this run, which carries T11, T12 and T13; E1's row is filled too, with the
+one half that waits on the owner's merge said plainly.
+
+**The full gate locally, on a quiet PC:** `pwsh -NoProfile -File scripts/check.ps1 -Full` is **GREEN in
+839.0s**, with the three notes for review this goal already explains (the renamed invariants test in T11,
+and `.github/full-size-acceptance.ps1` and `.github/workflows/ci.yml` changed in T9). That is T14's fifth
+acceptance criterion.
+Evidence: `evidence/t14/full-gate.txt`.
+
+### Decision: how to read an exact allocation bound off a counter a collection inflates (T14, 2026-12-17)
+This supersedes part 1's decision record above, which chose to record each window's collections and hold the
+bound against the quiet ones. The option was sound; the window it could actually bracket was not.
+**Options:**
+- *Hold the bound against the lowest of the run's readings* (chosen). Needs nothing from the engine, cannot be
+  made red by load, and is sound in one line: the counter only over-reports, so the lowest reading is an upper
+  bound on what the save allocated. A per-chunk or per-save regression raises every reading, so none of the
+  bound's strength is given up. The cost is that a regression appearing in only some saves would hide behind a
+  clean one - acceptable, since what the save allocates per chunk is the same work every time.
+- *Keep the collections filter, bracketed on the writing thread.* Rejected after being costed: the count has to
+  be taken inside `SnapshotWriteThread.WriteOneSaveAndWhatItCost`, around the same code the byte counter
+  brackets, which means a field on `SaveCost` and a way to carry it to the test. That is engine surface added
+  to describe a test instrument's limits, for a filter the lowest reading makes unnecessary.
+- *Allow a measured margin over the bound.* Rejected again, for the same reason as in part 1: a loosened
+  allocation budget is the owner's decision and never an agent's, and a margin that size would hide a real
+  regression of that size.
+**Sources:** the two red CI runs above and the three local reproductions, all run in this session. The probe
+numbers part 1 recorded are what the soundness argument rests on: 23 of 24 quiet windows exact to the byte,
+every collected window over, and the over-count bounded (+224 whether 3 collections landed in the window or
+34,106) rather than proportional - an instrument that adds and never subtracts.

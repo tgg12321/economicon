@@ -221,7 +221,7 @@
       "depends": [
         "T13"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "acceptance": [
         "`AutosaveLoadAllocationTests.Saves_OfAWorldSixteenTimesTheSize_AllocateOnTheWritingThreadOnlyForTheirChunks` is understood on Linux: run 50123335891's `check (ubuntu-latest)` measured 10912 bytes for a save of 20497169 bytes in 313 chunks against a bound of 10272 (256 + 32 a chunk), which is 20 compressor-sized allocations more than the bound allows. progress.md records what the extra allocations are (a probe that counts the save's allocations per chunk on the writing thread, or the same test run against a Linux runner with the count broken out), and whether the cost is per chunk, per save or per platform.",

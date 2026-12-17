@@ -1,0 +1,47 @@
+GitHub run 50154817240: the check workflow on goal/m2-tooling-acceptance at head
+527abc957bc7431ee355a79d3edf5b3147bb036b, created 2026-12-17T20:51:42Z, finished 2026-12-17T21:36:37Z.
+
+Conclusion: success. All nine jobs green.
+
+job                        | conclusion | started              | finished             | wall
+---------------------------|------------|----------------------|----------------------|--------
+check (ubuntu-latest)      | success    | 2026-12-17T20:52:09Z | 2026-12-17T21:24:19Z | 32m10s
+check (windows-latest)     | success    | 2026-12-17T20:52:09Z | 2026-12-17T21:36:01Z | 43m52s
+check (macos-latest)       | success    | 2026-12-17T20:52:10Z | 2026-12-17T21:28:40Z | 36m30s
+multi-peer (ubuntu-latest) | success    | 2026-12-17T20:52:09Z | 2026-12-17T20:53:18Z | 1m09s
+multi-peer (windows-latest)| success    | 2026-12-17T20:52:10Z | 2026-12-17T20:53:57Z | 1m47s
+multi-peer (macos-latest)  | success    | 2026-12-17T21:01:45Z | 2026-12-17T21:03:55Z | 2m10s
+native-aot                 | success    | 2026-12-17T20:52:10Z | 2026-12-17T20:56:08Z | 3m58s
+full-size-acceptance       | success    | 2026-12-17T20:52:10Z | 2026-12-17T20:54:25Z | 2m15s
+compare-trails             | success    | 2026-12-17T21:36:20Z | 2026-12-17T21:36:37Z | 0m17s
+
+The gates, as each job reported them:
+
+check (ubuntu-latest)  | GREEN in 1,844.6s
+check (macos-latest)   | GREEN in 2,125.5s
+check (windows-latest) | GREEN in 2,560.6s
+
+full-size-acceptance:
+
+  == core-load: tests/Economicon.Sim.Tests
+  Passed!  - Failed: 0, Passed: 6, Skipped: 0, Total: 6, Duration: 13 s - Economicon.Sim.Tests.dll
+  == stores: tests/Economicon.Cli.Tests
+  Passed!  - Failed: 0, Passed: 6, Skipped: 0, Total: 6, Duration: 18 s - Economicon.Cli.Tests.dll
+  == save-round-trip: tests/Economicon.Persistence.Tests
+  Passed!  - Failed: 0, Passed: 1, Skipped: 0, Total: 1, Duration: 1 s - Economicon.Persistence.Tests.dll
+  core-load: every proof ran.
+  stores: every proof ran.
+  save-round-trip: every proof ran.
+
+compare-trails:
+
+  Trails in /home/runner/work/_temp/trails :
+    trail-linux-x64-aot.txt  645874 bytes  sha256 DE615D14F1FB521AD91D0D45FCA78BE97AEA238B6C6DDCCE685460E6D16D50C0
+    trail-linux-x64.txt      645874 bytes  sha256 DE615D14F1FB521AD91D0D45FCA78BE97AEA238B6C6DDCCE685460E6D16D50C0
+    trail-macos-arm64.txt    645874 bytes  sha256 DE615D14F1FB521AD91D0D45FCA78BE97AEA238B6C6DDCCE685460E6D16D50C0
+    trail-windows-x64.txt    645874 bytes  sha256 DE615D14F1FB521AD91D0D45FCA78BE97AEA238B6C6DDCCE685460E6D16D50C0
+  Comparing every other trail against trail-linux-x64.txt.
+    trail-linux-x64-aot.txt is the same bytes.
+    trail-macos-arm64.txt is the same bytes.
+    trail-windows-x64.txt is the same bytes.
+  All 4 trails are the same bytes.
