@@ -163,7 +163,7 @@ Every row is filled by the task that runs its proof; until then the actual resul
 | E9.12 | The tier A test mod's storage and maths proofs | `Persistence.Tests/AuthorityModDecimalTests` | the authority-tier mod's decimal ice grid and melt rate saved, restored, advanced at 1 and 8 threads, and played back from a recording | every store reaches the recorded hash of its melt whatever the thread count, and the saved world's hashes come back unchanged | 8 passed, 0 failed | `evidence/t6/tests-Persistence.txt` |
 | E9.13 | The tier A test mod is refused for multi-peer play | `Session.Tests/SessionStartCheckTests` (`Build_AWorldRunningAnAuthorityTierSystem_`, `Build_AWorldWhoseStoreHoldsDecimalNumbers_`) | a peer group built over a world running an authority-tier system, and one whose store holds decimal numbers | the group is refused by name, naming the system (`authority:warming`) or the store and the tier, before any tick runs | 2 passed, 0 failed | `evidence/t6/tests-Session.txt` |
 | E9.14 | No engine file names the mod | `Quality.Tests/EngineSourcesNameNoModTests`; `git grep -in testmod -- src/` rerun in T6 | every line of `src/` searched for the mod's name, the search itself proven by a canary it does find | nothing under `src/` names the mod | 2 passed, 0 failed; the grep returns no output and exits 1, no matches | `evidence/t6/tests-Quality.txt` |
-| E10 | **Visibility.** run, sweep, replay, diff, bisect, inspect and serve each have --json and design section 9's exit codes with a test per code; econ help --json lists every verb with its options and exit codes, checked against the verbs the binary has; each run writes runs/<id>/ with report.json, log.jsonl and trace.json when asked; a slowed test tick appears as a hitch with its zones and the writer flushes as it goes; every listing has a default limit, a total and paging, shown by a 1,000,000-row query; any failed run writes a bundle that econ replay <bundle> reproduces with that one command | - | - | - | unrun | - |
+| E10 | **Visibility.** run, sweep, replay, diff, bisect, inspect and serve each have --json and design section 9's exit codes with a test per code; econ help --json lists every verb with its options and exit codes, checked against the verbs the binary has; each run writes runs/<id>/ with report.json, log.jsonl and trace.json when asked; a slowed test tick appears as a hitch with its zones and the writer flushes as it goes; every listing has a default limit, a total and paging, shown by a 1,000,000-row query; any failed run writes a bundle that econ replay <bundle> reproduces with that one command | `Cli.Tests/EveryExitCodeTests` (a row per declared verb and exit code, and one test that compares the table with the verbs the binary dispatches), `HelpAgreesWithTheBinaryTests`, `HelpCommandTests`, `RunReportTests`, `FailedRunAsAToolReadsItTests` (added by T8), `HitchCaptureTests`, `ContentIdsCommandTests`, `InspectQueryTests`, `SnapshotQueryCostTests` (slow), `BenchSystemTimesTests`, `CoreLoadWorldsTests`, `RunBundleTests`, `ReplayBundleTests`; the shipped binary driven by hand in T8 | every (verb, exit code) pair the binary declares, each reached by an input of its own; each verb's own usage text against its help entry; a failed run asked for a trace, followed from the `folder` its own JSON names; ticks the clock made slower than the budget, with and without capture and at page sizes 3 and 0; a def-ID listing paged with a limit and a skip; a query page of a million-row grid; bench reports of one and of two modules; the bundle a failed run's report names, replayed in one command | every exit code is reachable and no row reaches a code no verb declares; help names every verb, subcommand, option, exit code and format the binary has and nothing it does not; the folder the run's JSON names holds the report, the log, the commands, the replay, the trace and the bundle and no file besides; a slowed tick appears as a hitch with its zones and the log is whole however the run ended; every listing carries a limit, a total and a page; every system's three times are attributed to the module whose pack names it; and one command reproduces the failure, matching the rule, tick and module the report recorded | 160 passed, 0 failed over the eleven fast classes; the table stands at 51 verb-and-code pairs, equal to the binary's, and deleting one row fails the comparison; help was stale three ways before T8 (`content`'s `def` and `ids` subcommands, its `--id` option and its exit code 4) and the comparison caught all three; the shipped binary gave exit 4 for `content def --id nothing:here`, a paged `content ids --json` with its total, skipped and limit, and a passing `run --json --trace` whose `folder` held the five files such a run leaves with `bundle.file` null | `evidence/t8/tests-Cli.txt` |
 | E11 | pwsh scripts/check.ps1 -Full passes in tradegame-game built against main, with no file in that repo changed | - | - | - | unrun | - |
 
 ### The child goals' proof families
@@ -1137,3 +1137,83 @@ Follow-ups:
 37. `engine:autosave-fill-step` is the engine's only tunable, and it is read when the world is built, not
     during a tick, so the served proof that a tunable reaches the next tick's state rests on a rebuild-time
     value. A tunable a system reads each tick would prove it more directly when one exists.
+
+## 2026-12-17 - T8: help agrees with the binary, and every exit code and listing is reached
+
+**What changed.** `econ help --json` had come apart from the binary it describes: `content` gained its `def`
+and `ids` subcommands, its `--id` option and its exit code 4 without help saying so. A new
+`Cli.Tests/HelpAgreesWithTheBinaryTests` compares help with the binary in both directions and caught all three;
+`src/Economicon.Cli/Verbs.cs` now names them. A new `Cli.Tests/EveryExitCodeTests` holds one row per
+(verb, exit code) pair the binary declares, each row an input that reaches that code, with a test that the
+table and `Verbs.All` hold the same pairs. A new `Cli.Tests/FailedRunAsAToolReadsItTests` follows a failed run
+the way a tool would, from the `folder` its own JSON names to the bundle its report names, and reproduces the
+failure in one command.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 51.2s (build 27.1s, tests (fast) 21.4s, guard scan 2.7s).
+- The eleven classes behind E10: `Passed! - Failed: 0, Passed: 160, Skipped: 0, Total: 160`
+  (`evidence/t8/tests-Cli.txt`).
+- **The red run and the restored pass (acceptance 2).** Before the fix,
+  `--filter "FullyQualifiedName~HelpAgreesWithTheBinaryTests"` gave `Failed! - Failed: 3, Passed: 30, Total: 33`:
+  `Help_NamesEverySubcommandTheContentVerbBranchesOn` (expected `"def"`, was `"file"`),
+  `Help_NamesEveryOptionTheVerbsOwnUsageWrites("content")` (help was missing `--id`) and
+  `Help_NamesEveryExitCodeTheVerbsOwnUsageWrites("content")` (help was missing code 4). After the fix, the same
+  filter passed 33 of 33. Then, with the `--id` option deliberately deleted from `Verbs.cs` again,
+  `Help_NamesEveryOptionTheVerbsOwnUsageWrites("content")` failed once more (`Failed: 1, Passed: 32`); restoring
+  it with `git checkout --` gave `Passed! - Failed: 0, Passed: 33, Total: 33`.
+- **The table is not vacuous.** Deleting the `rules` usage-error row made the completeness test fail:
+  `Expected is <System.String[51]>, actual is <System.String[50]>`, first non-matching item `"rules 2"`. Row
+  restored and re-run green.
+- **The two new acceptance-4 tests are not vacuous.** With `RunSummary` made to name the runs root instead of
+  the run's own folder, `RunJson_OfAFailedRunAskedForATrace_NamesTheFolderHoldingEveryFileTheRunLeft` failed
+  (`actual is <System.String[0]>`); with `RunReport.Bundle` made to name a file that is not there,
+  `Replay_OfTheBundleTheRunsOwnReportNames_MeetsTheFailureTheReportRecorded` failed. Both breaks reverted.
+- **Looked at through the shipped binary** (`dotnet run --project src/Economicon.Cli -- ...`): `help --json`
+  now lists `content` with `validate|file|rules|def|ids`, its `--id pack:name` option and five exit codes;
+  `content def testmods/packs/testpack-base-game --id nothing:here --json` exits 4 and says on stderr that no
+  def of that name is loaded; `content ids ... --json --limit 2 --skip 1` answers with `total`, `skipped` and
+  `limit` beside the page; and `run scenarios/diag-load.json --json --trace` exits 0 with `folder` naming a
+  folder holding exactly `commands.ecmd`, `log.jsonl`, `replay.erpl`, `report.json` and `trace.json`, whose
+  report names eleven systems and a null `bundle.file`, which is the passing counterpart of what the new test
+  asserts for a failed run. The scratch folder those commands wrote (`tmp/t8/`) was read and deleted.
+
+**Decisions.**
+
+- Acceptance 3 is a table whose every row runs, not a registry of test names. Chose this over a list of names
+  checked by reflection: trimming analysis bans reflection over the test assembly (IL2026/IL2070), so a name
+  in a string could not be verified at runtime, while a row that runs proves itself and a two-direction
+  equality against `Verbs.All` keeps the table and the binary in step.
+- The format check counts `public const int Format =` declarations in `src/**/*.cs` rather than reading their
+  values or reflecting over the assemblies: `CommandLogWriter.Format` is declared from another constant, so a
+  value scan cannot parse it, and reflection is banned as above. The version-to-name pairs themselves stay
+  pinned by the existing exact-list test in `HelpCommandTests`.
+- The bisect rows use two seeds of one small two-module scenario rather than the shipped 538-tick desync
+  scenarios. Chose it after two failures taught the constraint: `RunDivergence.RefuseUnlessItPlayedItself`
+  refuses a pair where a run does not replay its own recording, so runs cannot be made to differ by handing
+  them different catalogs, and a pair that parts at a later tick than the one bisect re-simulates never reaches
+  a throwing system. Two seeds of one scenario part at tick 0 and each still replays itself. It also kept the
+  fast suite cheap: the new file costs about 3.6s of fast-suite time (52 tests in 13s under `--no-build`).
+- Option agreement is proven through each verb's own usage text, not by probing the parser: the CLI does not
+  tell an unknown option from an incomplete command line, so there is no uniform probe. Four verbs (`bench`,
+  `content`, `hash-trail`, `rules`) print usage of their own; the other eleven print the table's generated
+  usage and so agree by construction.
+- Three of acceptance 4's five items were already proven and got no new test: bounded listings with totals and
+  paging (`ContentIdsCommandTests.ContentIds_APageOfTheTable_ShowsThatPageAndHowManyEntriesThereAreInAll`,
+  `InspectQueryTests.Inspect_OfAQueryAtAPage_AnswersThatPageAlone`, `SnapshotQueryCostTests` at a million rows),
+  system times attributed to modules (`BenchSystemTimesTests` and `CoreLoadWorldsTests`, which tells two
+  modules' systems apart in one report and checks each system's three numbers) and hitch details
+  (`HitchCaptureTests`, capture limits included). Writing near-duplicates of them would have added fast-suite
+  seconds and no coverage.
+
+**Notes for review.** `HelpCommandTests.Help_WithJson_GivesEveryVerbItsSummaryOptionsAndExitCodes` had its
+range assertion widened from `ExitCode.EngineError` to `ExitCode.NothingOfThatName`: `content` legitimately
+advertises code 4 now that help names it, and the test pins the range of codes a verb may advertise.
+
+Follow-ups:
+
+38. `content ids` of a pack set whose defs were not checked answers `total: 0` with `ok: true`, so a reader
+    cannot tell "no defs" from "defs not checked" without also reading `defsChecked`. The field is there; only
+    the listing reads as if the answer were empty.
+39. `hash-trail`'s exit-code 0 row is in the slow tier because the only trail it can build takes seconds. A
+    smaller trail-building input would move it to the fast tier.
