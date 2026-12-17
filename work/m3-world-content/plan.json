@@ -185,7 +185,7 @@
         "`git grep` still shows no engine file, test helper or base-pack file naming the sample data mod, with the output in progress.md; any member added to a public assembly is declared in its `PublicAPI.Unshipped.txt` with a one-line reason."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

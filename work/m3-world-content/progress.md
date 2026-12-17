@@ -1315,3 +1315,154 @@ in parallel brings all four scans in the class to 59 ms together. No expectation
 catches what it is for: a file under `tests/` naming the sample data pack, planted as a probe, failed the test
 and named the file. Nothing was marked `[Category("Slow")]` — the test belongs in the fast tier and now fits
 in it.
+
+## T11: the shipped `econ` reads the sample packs (2026-12-17)
+
+The owner's own content check (goal.md *How the owner will check it*, item 3) exited with faults before this
+task: every def of the sample packs was "a def of a type nobody registered", because a pack's def types reach
+a run only through a module of the host's catalog and `ModuleCatalog.OfTheEngine` — the catalog the shipped
+binary runs with — held no module of the sample base pack. Owner check 5 (`econ inspect` of a def by
+`pack:name`) failed the same way.
+
+What changed:
+
+- `src/Economicon.Cli/Economicon.Cli.csproj` references `samples/SampleBasePack`, so the binary knows the
+  pack's def types and the pack's own `pack/**/*.json` travels into econ's output beside it.
+- `ModuleCatalog.OfTheEngine` adds `() => new SampleModule()`.
+- `econ content validate` now prints the defs of the def types the engine itself brings — `engine:world-settings`
+  and the tunable defaults — in full, each field beside the pack, file and line the value came from
+  (`EngineDefs` on `ContentReport`, `EngineDefsOf`/`TheEnginesOwnDefIds`/`WriteEngineDefs` in
+  `ContentCommand.Def.cs`, `DefListing.cs`). It is a page with a total and a skip count, so the output stays
+  bounded (.claude/rules/visibility.md). Only `validate` carries it; the other content verbs leave it out.
+
+Commits: `aea75a5e` (catalog), `5fa2b0c7` (engine defs in validate), `e34fed85` (the inspect test).
+
+### Acceptance 1: the owner's command, quoted
+
+`dotnet run --project src/Economicon.Cli -- content validate samples/SampleBasePack/pack samples/SampleDataMod/pack`
+exits **0**, and the `--json` form reports `ok: true`, `defsChecked: true`, `errors.total: 0`,
+`engineDefs.total: 2`. The text form:
+
+```
+2 packs in load order
+  1 sample 1.0.0 id-tie-break code:no needs:-
+  2 sample.mod 1.0.0 follows-dependency sample code:no needs:sample
+game versions: not checked, no game version was given
+defs: read and checked against the def types this run knows
+2 engine defs
+sample:world engine:world-settings slot 7 at sample defs/world.json:6
+6 fields
+  chunkSize whole 128 at sample.mod defs/changes.json:60
+  storeHashInterval whole 3 at sample defs/world.json:10
+  commandCapacity whole 32 at sample defs/world.json:11
+  commandPayloadByteCapacity whole 512 at sample defs/world.json:12
+  commandPayloadByteLimit whole 48 at sample defs/world.json:13
+  eventCapacity whole 24 at sample defs/world.json:14
+sample:autosave-fill-step-default engine:tunable-default-whole slot 0 at sample defs/world.json:16
+2 fields
+  tunable text engine:autosave-fill-step at sample defs/world.json:23
+  value whole 23 at sample.mod defs/changes.json:68
+no faults
+```
+
+Both patched values show the mod's numbers and the mod as their source: `chunkSize` 64 → **128**, the fill-step
+default 11 → **23**. `storeHashInterval` still names the base pack, so a reader can tell a patched setting from
+an untouched one.
+
+### Acceptance 2: the tests, and that they fail without the module
+
+`ContentValidate_ThroughTheShippedCatalog_ExitsZero_AndReadsTheSamplePacksDefs` and
+`ContentValidate_TheSampleBasePackAndTheDataMod_ListsTheWorldSettingsAndTunableDefaultWithTheModsValues`
+(`tests/Economicon.Cli.Tests/SampleDataModValidateTests.cs`) run that exact verb over both packs through
+`ModuleCatalog.OfTheEngine`. With `() => new SampleModule()` taken back out of the catalog (and the then-unused
+`using SampleBasePack;` with it, or the build fails IDE0005 before any test runs):
+
+```
+Failed!  - Failed: 3, Passed: 2, Skipped: 0, Total: 5 - Economicon.Cli.Tests.dll (net10.0)
+```
+
+The three are these two and the inspect test below; the two that still pass are the older ones that hand in
+their own catalog. The file was restored with `git checkout --`.
+
+### Acceptance 3: inspecting a def of a world built from the pack
+
+`tests/Economicon.Cli.Tests/ShippedCatalogSamplePackTests.cs` runs a format-3 scenario naming the sample base
+pack with `--snapshot`, then `inspect (the snapshot) def/sample:thing-002 --json --pack (the pack)`, both
+through `ModuleCatalog.OfTheEngine`. Looked at through the real binary, not only the test:
+
+```
+econ run (scenario) --runs ... --threads 1 --snapshot
+  Ran 'scratch:sample-pack-world': 4 of 4 ticks of 1 systems, seed 5. Pass.
+  World kept as world.snapshot, which econ inspect answers queries on
+
+econ inspect (run folder)/world.snapshot def/sample:thing-002 --json --pack samples/SampleBasePack/pack
+  {"query":"def/sample:thing-002","shape":"def","def":"sample:thing-002","slot":3,"total":9,"from":0,
+   "fields":[{"path":"count","kind":"whole","value":"2"},{"path":"rate","kind":"step","value":"1.5000000000"},
+   {"path":"enabled","kind":"truth","value":"false"},{"path":"label","kind":"text","value":"thing two"},
+   {"path":"needs","kind":"reference","value":"sample:thing-001"},{"path":"steps","kind":"list","value":"0"},
+   {"path":"measure","kind":"record","value":""},{"path":"measure.weight","kind":"step","value":"0.7500000000"},
+   {"path":"measure.limit","kind":"whole","value":"8"}],"next":null}
+```
+
+exit 0, every kind of field including the reference printed as the name of the def it points at. A pack path
+in a scenario is read relative to the scenario file, which is why the scratch scenario named the pack by
+absolute path; the shipped scenario of T13 will sit where a relative name works.
+
+### Decision: the shipped catalog, not a module flag on the content verbs (T11, 2026-12-17)
+
+**Options:**
+- *The sample base pack's module joins `ModuleCatalog.OfTheEngine`.* The owner's command line in goal.md item 3
+  carries no flag, and `InspectCommand` already takes its def types from `host.Catalog.DefTypes()`, so every
+  verb that reads content gets the pack's def types by the same route the engine's own `EngineDefsModule` does.
+  goal.md item 2 wants `econ run` to build its world from the packs a scenario names, and T4 concluded the
+  engine ships no content pack of its own, so the sample base pack is the only real pack a shipped scenario
+  can name — the binary has to know it either way.
+- *A `--module` flag on the content verbs.* Keeps the shipped catalog free of sample content, but puts a flag
+  on the owner's command line that goal.md does not have, needs the same flag on `run`, `inspect`, `replay` and
+  `bisect` to stay consistent, and still cannot load a def type the binary was not compiled against — the flag
+  would only select among modules already in the catalog, which is the problem it was meant to solve.
+
+**Sources:** the repo read this session — `ModuleCatalog.cs`, `InspectCommand`'s `host.Catalog.DefTypes()`,
+goal.md items 2, 3 and 5, and T4's entry in this file.
+
+**Chosen:** the shipped catalog. The flag buys nothing a compiled-in module does not already give, and costs a
+flag on four verbs.
+
+**What this means for a mod shipping its own def types:** nothing changes yet. Until the mod loader reads a
+pack's own assembly (M6), a pack whose defs need new def types must be run by a host whose catalog holds its
+module — a game's own binary builds its catalog the same way this one does. A pack of pure data over def
+types someone else declared already works with the shipped binary today, which is exactly what
+`samples/SampleDataMod` is.
+
+### Acceptance 5: the data mod is still named nowhere it should not be
+
+`git grep -l -i -E "SampleDataMod|sample\.mod" -- src/ samples/ tests/` returns ten files:
+
+```
+samples/SampleDataMod/pack/defs/changes.json
+samples/SampleDataMod/pack/pack.json
+tests/Economicon.Cli.Tests/SampleDataModDefPrintTests.cs
+tests/Economicon.Cli.Tests/SampleDataModScenarioTests.cs
+tests/Economicon.Cli.Tests/SampleDataModValidateTests.cs
+tests/Economicon.Content.Tests/SampleDataModDatabaseTests.cs
+tests/Economicon.Content.Tests/SampleDataModTests.cs
+tests/Economicon.Sim.Tests/SampleDataModStocktakeTests.cs
+tests/Economicon.Sim.Tests/SampleDataModTunableDefaultTests.cs
+tests/Economicon.Sim.Tests/SampleDataModWorldSettingsTests.cs
+```
+
+No file under `src/`, no file of the sample base pack and no test helper: only the mod's own two files and
+test files whose own names carry the mod's folder name, which is what `SamplePackNamesTests` allows.
+`PublicAPI.Unshipped.txt` needed no line — everything added is `internal` (`DefListing`,
+`ContentReport.EngineDefs` and the three methods are all in `Economicon.Cli`, which declares no public API).
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1` green after each step; the last run 51.0s (build 24.9s, fast tests
+21.2s, guard scan 4.9s). The 12 "Notes for review" lines are the same pre-existing ones listed above; this
+task added none, and no golden covers `econ content validate --json`, so none needed re-recording.
+
+### Follow-up noticed
+
+`econ content validate` prints the engine's own defs for every set, including a set with none, where it prints
+only the count line. Fine as it is; if a set ever holds many of them the page's skip and limit already carry it.

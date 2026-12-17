@@ -1,3 +1,3 @@
-**Now:** Fixing 3 things the final review found before it comes to you
+**Now:** The shipped command line now reads the sample content; 2 of the 3 review fixes left
 **Health:** slowed
-**Updated:** 2026-12-17T10:05:00Z
+**Updated:** 2026-12-17T10:30:00Z
