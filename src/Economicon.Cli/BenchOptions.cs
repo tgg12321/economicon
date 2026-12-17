@@ -20,47 +20,34 @@ internal readonly record struct BenchOptions(
     /// </summary>
     internal static BenchOptions? Of(string suite, string[] afterTheSuite)
     {
-        var json = false;
-        var record = false;
-        string? against = null;
-        string? pictures = null;
-        var baselineFile = DefaultBaselineFile;
-        var theDefaultBaselineFile = true;
+        var options = new BenchOptions(suite, DefaultBaselineFile, true, false, false, null, null);
         var rest = afterTheSuite.AsSpan();
         while (rest.Length > 0)
         {
-            switch (rest)
+            if (ReadOption(rest, options) is not { } next)
             {
-                case ["--json", ..]:
-                    json = true;
-                    rest = rest[1..];
-                    break;
-                case ["--record", ..]:
-                    record = true;
-                    rest = rest[1..];
-                    break;
-                case ["--baselines", var file, ..]:
-                    baselineFile = file;
-                    theDefaultBaselineFile = false;
-                    rest = rest[2..];
-                    break;
-
-                // A word starting with '-' where a folder or a commit-ish belongs is the option missing its
-                // value and not a value: neither a folder a run writes into nor a git revision starts with one.
-                case ["--pictures", var folder, ..] when !folder.StartsWith('-'):
-                    pictures = folder;
-                    rest = rest[2..];
-                    break;
-                case ["--against", var commitish, ..] when !commitish.StartsWith('-'):
-                    against = commitish;
-                    rest = rest[2..];
-                    break;
-
-                default:
-                    return null;
+                return null;
             }
+
+            options = next;
+            rest = rest[(rest[0] is "--json" or "--record" ? 1 : 2)..];
         }
 
-        return new BenchOptions(suite, baselineFile, theDefaultBaselineFile, json, record, against, pictures);
+        return options;
     }
+
+    internal string[] Only { get; init; } = [];
+
+    // A word starting with '-' is a missing value, so another option cannot become a scenario name.
+    private static BenchOptions? ReadOption(ReadOnlySpan<string> rest, BenchOptions options) => rest switch
+    {
+        ["--json", ..] => options with { Json = true },
+        ["--record", ..] => options with { Record = true },
+        ["--baselines", var file, ..] => options with { BaselineFilePath = file, TheDefaultBaselineFile = false },
+        ["--pictures", var folder, ..] when !folder.StartsWith('-') => options with { Pictures = folder },
+        ["--against", var commitish, ..] when !commitish.StartsWith('-') => options with { Against = commitish },
+        ["--only", var scenario, ..] when !scenario.StartsWith('-') =>
+            options with { Only = [.. options.Only, scenario] },
+        _ => null,
+    };
 }
