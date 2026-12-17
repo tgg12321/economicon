@@ -60,6 +60,23 @@ public class SampleDataModValidateTests
         });
     }
 
+    // The bug this catches: the shipped binary not knowing the sample packs' def types, so the owner's own
+    // content check reports every def of them as one of a type nobody registered and exits with faults.
+    [Test]
+    public void ContentValidate_ThroughTheShippedCatalog_ExitsZero_AndReadsTheSamplePacksDefs()
+    {
+        var run = RunWith(
+            ModuleCatalog.OfTheEngine, ["content", "validate", BasePack.Folder, Folder, "--json"]);
+
+        using var report = JsonDocument.Parse(run.Output);
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.Zero, run.Error);
+            Assert.That(report.RootElement.GetProperty("defsChecked").GetBoolean(), Is.True);
+            Assert.That(report.RootElement.GetProperty("errors").GetProperty("total").GetInt32(), Is.Zero);
+        });
+    }
+
     /// <summary>
     /// Where the mod's files are: copied beside the tests, as the committed test packs are, so a run reads
     /// the same bytes on every machine from a path no checkout layout decides.
@@ -70,12 +87,15 @@ public class SampleDataModValidateTests
     private static (int ExitCode, string Output, string Error) Validate() =>
         Run(["content", "validate", BasePack.Folder, Folder, "--json"]);
 
-    private static (int ExitCode, string Output, string Error) Run(string[] arguments)
+    private static (int ExitCode, string Output, string Error) Run(string[] arguments) =>
+        RunWith(new ModuleCatalog(() => new SampleModule(), () => new EngineDefsModule()), arguments);
+
+    private static (int ExitCode, string Output, string Error) RunWith(
+        ModuleCatalog catalog, string[] arguments)
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
-        var exitCode = Program.Run(
-            arguments, output, error, TimeProvider.System, new ModuleCatalog(() => new SampleModule(), () => new EngineDefsModule()));
+        var exitCode = Program.Run(arguments, output, error, TimeProvider.System, catalog);
         TestContext.Out.WriteLine($"econ {string.Join(' ', arguments)} -> {exitCode}");
         TestContext.Out.WriteLine(output.ToString());
         return (exitCode, output.ToString(), error.ToString());

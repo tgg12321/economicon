@@ -4,6 +4,7 @@ using Economicon.Authority;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
+using SampleBasePack;
 
 namespace Economicon.Cli;
 
@@ -45,9 +46,10 @@ public sealed class ModuleCatalog
     }
 
     /// <summary>
-    /// The catalog the <c>econ</c> binary runs with: the engine's own synthetic modules, and the one that
-    /// brings the engine's own def types, so that every verb reading content knows a def type the
-    /// engine itself declares without a game having to name it.
+    /// The catalog the <c>econ</c> binary runs with: the engine's own synthetic modules, the one that brings
+    /// the engine's own def types, so that every verb reading content knows a def type the engine itself
+    /// declares without a game having to name it, and the sample base pack's module, so that the pack the
+    /// engine ships beside the binary is one the binary can read.
     /// </summary>
     public static ModuleCatalog OfTheEngine { get; } =
         new(
@@ -60,7 +62,12 @@ public sealed class ModuleCatalog
             () => new DesyncDemoModule(),
             // The one module of the authority tier the engine ships: the decimal load, whose scenario is kept
             // out of the lockstep folder because what it computes holds on one machine alone.
-            () => new DecimalLoadModule());
+            () => new DecimalLoadModule(),
+            // The sample base pack, the one real pack econ is handed: a pack's def types reach a run only
+            // through a module of the catalog, so without this the sample content a scenario names, a check
+            // validates or a query prints would be defs of a type nobody registered. A game's own packs join
+            // a catalog of its own the same way.
+            () => new SampleModule());
 
     /// <summary>Every module in the catalog as <c>pack:name version</c>, in the order it was handed in.</summary>
     internal string NamesWithVersions => string.Join(", ", _modules.Select(module => module.ToString()));
