@@ -205,3 +205,27 @@ answer from the content it could read?
 line with the pack, file and position the content loader gives.
 **To change it later:** a flag would let a caller ask for the best-effort answer; the refusal text and exit
 code would stay for the default. Nothing else reads these faults, so it is a local change.
+
+## A15 (T10, 2026-12-17): Owner review: A replay now records the size of the content its run read
+**Question:** A replay carries no pack, so a run over packs played back with no content would quietly
+compute another run and report the difference as a failed comparison (pre-review finding 1). Should a
+playback load the packs itself, or be held to the content it was handed?
+**Options:**
+- Hold it to the content, and let the host bring the database. The replay head gains one number, how many
+  defs the run's world read; whoever plays it back hands a database in, and a playback whose number is not
+  the recording's is refused before a world is built, as a recording of another engine version is. The
+  failure-bundle re-run inside `econ run`, the one caller that already has the run's world, hands its own
+  defs in and replays a pack-backed run clean. A tool that loads nothing but the file, `econ replay`, is
+  refused with both numbers and exit code 2.
+- Have the playback load the packs itself, from a pack list written into the replay. That is the content
+  fingerprint and the refusals built on it, which goal.md puts out of this goal and into
+  `m3-schema-session-checks`; building a smaller version of it here would be thrown away there.
+**Chosen:** the first. It is the refusal the goal's own *Out* list leaves room for, and it makes the
+pre-review's silent divergence impossible without deciding anything the fingerprint goal has to decide. The
+head field raises the replay format version from 1 to 2 (see the decision record in progress.md); no replay
+file is committed anywhere in the repo, so nothing stored has to be read at the old version.
+**To change it later:** `m3-schema-session-checks` replaces the count with the fingerprint and may let
+`econ replay` load the packs the recording names. The count then becomes redundant and either stays as a
+cheap first check or is dropped with another version raise. The refusal's shape - `What`, `Recorded`,
+`Here`, exit code 2 - is the one the engine-version and module-list refusals already use, so a reader of it
+does not change.

@@ -1,3 +1,3 @@
-**Now:** A saved or running world now shows what its content holds and what its numbers stand for
+**Now:** All steps done; a run over packs now plays back over the same packs or says why not
 **Health:** on-track
-**Updated:** 2026-12-17T08:28:00Z
+**Updated:** 2026-12-17T08:57:56Z

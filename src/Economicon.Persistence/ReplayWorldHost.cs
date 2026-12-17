@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 
@@ -28,6 +29,13 @@ public sealed record ReplayWorldHost
 
     /// <summary>The thread pool the world's systems run their chunks on. Stays the host's to dispose.</summary>
     public required JobScheduler Jobs { get; init; }
+
+    /// <summary>
+    /// The content the played-back world reads, which a replay records only the size of: a replay does not
+    /// carry a pack, so the host loads the packs the recording ran over and hands the database in here. Null,
+    /// the default, is a playback with no content, and a replay recorded over any is refused on it.
+    /// </summary>
+    public DefDatabase? Defs { get; init; }
 
     /// <summary>
     /// How often the played-back world checks its invariants, with the meaning of

@@ -179,6 +179,8 @@ public sealed class Replay
                 ref reader, replayBytes, "command payload byte limit", NoneAtLeast, mostOfAnInput),
             EventCapacity = WorldInputIn(
                 ref reader, replayBytes, "event capacity", NoneAtLeast, mostOfAnInput),
+            DefCount = WorldInputIn(
+                ref reader, replayBytes, "def count", NoneAtLeast, mostOfAnInput),
         };
 
     private static int WorldInputIn(

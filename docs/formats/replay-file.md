@@ -10,9 +10,11 @@ log beside it is half a replay. So `replay.erpl` carries the command log's own b
 `commands.ecmd` holds them (see `command-log-file.md`), and a replay whose start is a snapshot carries the
 snapshot's own bytes inside it the same way, exactly as a saved world holds them.
 
-A replay is valid only on the engine behaviour and the module list it names. The simulation version in its
-head is raised by hand whenever a change moves a result, so a build reading a replay says which engine ran
-it rather than guessing from a result that does not match.
+A replay is valid only on the engine behaviour, the module list and the content it names. The simulation
+version in its head is raised by hand whenever a change moves a result, so a build reading a replay says
+which engine ran it rather than guessing from a result that does not match. The content is not in the file -
+a replay carries no pack - so the head records how many defs the run's world read, and whoever plays the
+replay back loads the packs and hands the database in.
 
 ## The bytes
 
@@ -22,7 +24,7 @@ that many, which is how the byte format writes a string.
 ```
 head, once, identity first so a refusal needs only the opening bytes
   bytes  "ERPL", the four bytes a replay starts with
-  u8     format version, 1
+  u8     format version, 2
   u32    simulation version, the engine behaviour the run was recorded on
   u32    how many modules the run loaded, then that many in registration order
     u32 + bytes  the module as pack:name
@@ -39,6 +41,7 @@ head, once, identity first so a refusal needs only the opening bytes
   i32    command payload byte capacity
   i32    command payload byte limit
   i32    event capacity
+  i32    def count, how many defs the content the world was built over came to
 then chunks to the end of the file, each
   u8     kind: 1 a stretch of the command log, 2 one checkpoint,
          3 a stretch of the snapshot the run started from
@@ -122,8 +125,13 @@ refused as a saved world is, naming what differs. A replay means nothing on a bu
 names, so both refuse it before the world is built, and no tick of it ever runs:
 
 - the replay's simulation version is not this build's, or
+- the def count the head records is not the number of defs the playback was handed, which includes a
+  pack-backed recording played back with no content at all, or
 - a module the head names is one the playback has not, or has at another version, or - where the caller
   declares the list it is playing on - the playback has a module the head does not name.
+
+A count is all the head records of the content, so a playback over different defs that happen to come to the
+same number is not caught here; the content fingerprint catches that.
 
 The refusal is a `ReplayRecordedElsewhereException`: its message names what differs and both values, and
 `What`, `Recorded` and `Here` carry the same three apart, so a tool branches on them without reading

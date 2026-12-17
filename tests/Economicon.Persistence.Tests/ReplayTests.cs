@@ -21,7 +21,7 @@ public class ReplayTests
     /// documented bytes come to, written out by hand so a change to the layout fails a test rather than
     /// hiding behind it.
     /// </summary>
-    private const int ChunksOfOneModulesRunAt = 80;
+    private const int ChunksOfOneModulesRunAt = 84;
 
     private const byte CommandLogChunk = 1;
 

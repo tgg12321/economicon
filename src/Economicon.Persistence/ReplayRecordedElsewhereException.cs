@@ -5,8 +5,9 @@ using System.Globalization;
 namespace Economicon.Persistence;
 
 /// <summary>
-/// A replay was recorded on something this playback is not (design section 6): another engine version, or
-/// another module list - a module missing, a module the replay does not name, or one at another version.
+/// A replay was recorded on something this playback is not (design section 6): another engine version,
+/// another module list - a module missing, a module the replay does not name, or one at another version -
+/// or other content than the playback's host brought.
 /// Thrown before the world is built, so no tick of a replay that can mean nothing here ever runs.
 /// </summary>
 /// <remarks>
@@ -20,7 +21,7 @@ namespace Economicon.Persistence;
 public sealed class ReplayRecordedElsewhereException(string message, Exception? innerException = null)
     : InvalidOperationException(message, innerException)
 {
-    /// <summary>What differs: the engine version, or the module list.</summary>
+    /// <summary>What differs: the engine version, the module list, or the content.</summary>
     public required string What { get; init; }
 
     /// <summary>What the replay records of it.</summary>
@@ -38,6 +39,25 @@ public sealed class ReplayRecordedElsewhereException(string message, Exception? 
             Recorded = recorded,
             Here = here,
         };
+
+    /// <summary>
+    /// The refusal of a run recorded over content the playback does not have. A replay carries no pack, so
+    /// all it records of the content is how many defs the run read; a playback whose host brought another
+    /// number is another run, and the defs decide what its systems compute.
+    /// </summary>
+    internal static ReplayRecordedElsewhereException OfTheContent(int recorded, int here)
+    {
+        var recordedDefs = recorded.ToString(CultureInfo.InvariantCulture);
+        var defsHere = here.ToString(CultureInfo.InvariantCulture);
+        return new($"The replay was recorded over other content: it records a def count of {recordedDefs}, "
+            + $"and the playback has {defsHere}. Load the packs the run named and hand the content to the "
+            + "playback.")
+        {
+            What = "content",
+            Recorded = recordedDefs,
+            Here = defsHere,
+        };
+    }
 
     /// <summary>The refusal of a run recorded on engine behaviour this build does not have.</summary>
     internal static ReplayRecordedElsewhereException OfTheEngineVersion(int recorded, int here) =>

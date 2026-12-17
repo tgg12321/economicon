@@ -1172,3 +1172,77 @@ deliberately empty), `src/Economicon.Cli/ScenarioContent.cs` (the load a scenari
 are read once in `Run` so a picture query reports a faulty pack too, and faults stop the inspection and are
 printed on the error stream (A14). When `m3-save-pack-changes` fills the snapshot's content section, `--pack`
 becomes the way to add or check content rather than the only way to see any.
+
+## 2026-12-17 - T10: fix the pre-review findings
+
+Finding 2 ("bad engine world settings pass `content validate`") was already fixed and re-reviewed on
+2026-12-16 (`4120eff7`, `b500898f`): `econ content validate` and `econ run` both hand `WorldSettingsDef.Check`
+to `ContentLoad.Of`, and the 16 cases of `WorldSettingsValidationTests` hold the bounds. This entry is
+finding 1 alone.
+
+**Finding 1: a replay of a run over packs played back with no content.** `ReplayWorldInputs.Of` carried
+nothing about the content, and `ReplayedRun.TheWorldOf` built the playback's world without `Defs`, so a
+pack-backed recording replayed against an empty database: the shelf test module shelves zeroes where the run
+shelved the pack's numbers, and the playback reported that as a differing checkpoint at tick 0 - the wrong
+thing said about the wrong cause. Now the replay head records how many defs the run's world read, a
+playback's host brings the database (`ReplayWorldHost.Defs`), and a playback whose count is not the
+recording's is refused before the world is built, the way a recording of another engine version is. The
+failure-bundle re-run in `econ run` hands the run's own defs in, so a pack-backed run that fails is
+re-simulated over the content it ran on. The hand-off to `m3-schema-session-checks` (which owns the
+fingerprint and loading packs on playback) is A15.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 32.9s (build 8.2s, fast tests 19.9s, guard
+scan 4.8s). New: `tests/Economicon.Cli.Tests/ScenarioPackReplayTests.cs`, six cases - the def count a run
+records over a pack and over none, a pack-backed replay reaching every checkpoint when the host brings the
+pack's database, the two refusals (recording over a pack played with none, recording over none played with a
+pack) naming both counts, and a packless recording still replaying clean on a host that brings nothing. Four
+of the six failed before the fix, with the empty-database playback differing at tick 0 and comparing 1 of 4
+checkpoints.
+
+**Looked at it.** Built a one-def pack (the engine's own world settings) and ran a scenario over it through
+`econ run`, then `econ replay` on the run's `replay.erpl`: "The replay was recorded over other content: it
+records a def count of 1, and the playback has 0. Load the packs the run named and hand the content to the
+playback.", with `--json` giving `{"pass":false,"what":"content","recorded":"1","here":"0",...}` and exit
+code 2. The same scenario with its `packs` taken out records a def count of 0 and replays clean, exit 0.
+Also saw finding 2's fix on the way: a `storeHashInterval` of 0 in that pack refused the run naming the pack,
+the file, the line and the field.
+
+### Decision: where a replay records the content its run was built over (T10, 2026-12-17)
+**Options:**
+- *A new chunk kind carrying the count.* Keeps the format at version 1, and a build of this version steps
+  over a kind it does not know, so files written before today would still read. But a replay's head is
+  "identity first so a refusal needs only the opening bytes" and a chunk is at the end of the file, so a
+  content refusal would have to read the whole recording first; and the writer's two-pass chunk sizing would
+  be run for a single integer.
+- *A tenth world input in the head, raising the format version to 1 -> 2.* The count sits with the nine
+  numbers a world is already built from, which is what it is: `WorldBuilder.Defs` is a world input like
+  `EventCapacity`. `ReplayWorldInputs.Of(WorldBuilder)` stays the one place that reads a builder, and the
+  writer's signature does not change. It breaks a reader of version 1, which the format doc says is exactly
+  when the version is raised.
+**Sources:** `src/Economicon.Persistence/ReplayFormat.cs` (the head layout and the rule for raising the
+version), `docs/formats/replay-file.md`, `src/Economicon.Persistence/ReplayWriter.cs`; `git ls-files '*.erpl'
+'*.ebun'` returns nothing, so no stored replay in the repo is read at version 1.
+**Chosen:** the head field. A refusal still needs only the opening bytes, and the cost of the version raise
+is nothing because no replay file is committed. The count alone never refuses a playback falsely; it misses
+two different contents that come to the same number of defs, which the content fingerprint in
+`m3-schema-session-checks` will catch (A15).
+
+**Reasons for the "Notes for review" lines this task added.**
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt`: `ReplayWorldInputs.DefCount` and
+  `ReplayWorldHost.Defs` are the new public surface of the fix, and `ReplayWriter.Format` is now 2.
+- `tests/Economicon.Persistence.Tests/Replay.Bytes.verified.txt` and `Replay.SnapshotBytes.verified.txt`:
+  the head's version byte is 02 and four zero bytes of def count stand before the first chunk - the intended
+  format change, and the only difference in either file.
+- `tests/Economicon.Cli.Tests/ReplayJson.verified.txt`: the `formatVersion` field of `econ replay --json` is
+  now 2, for the same reason.
+
+Chose `ReplayWorldHost.Defs` nullable with null meaning "no content" over a required `DefDatabase`: every
+existing caller brings none, and `DefDatabase.None()` is already what a world with no content holds.
+
+`ReplayedRun.cs` crossed the 400-line guard, so the refusals and the world the playback is built from moved
+to `ReplayedRun.Start.cs` (one partial class, no behaviour changed).
+
+**Follow-up (not this goal).** `m3-schema-session-checks` replaces the count with the content fingerprint and
+may teach `econ replay` to load the packs a recording names; the count then becomes a cheap first check or is
+dropped. Still open from T7: `tests/Economicon.Sim.Tests/SampleContent.cs` does not hand `WorldSettingsDef.Check`
+to `ContentLoad.Of`, so its worlds are built from unchecked settings.
