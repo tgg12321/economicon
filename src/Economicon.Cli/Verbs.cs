@@ -197,13 +197,19 @@ internal static partial class Verbs
                 new("--entities", "count", "The most entity IDs the world a query is answered on may hold."),
                 new("--image", "file", "Write a picture of the grid store the query names to this file."),
                 new("--column", "index", "Which column of that store the picture is of, 0 where not given."),
+                new(
+                    "--pack",
+                    "folder",
+                    "A content pack the snapshot's world was built from, once per pack, so a query of a def "
+                        + "or of the ID table is answered."),
             ],
             [
                 VerbExit.Ok(NothingWasWrong),
                 new(
                     ExitCode.NothingInTheSnapshot,
-                    "the snapshot holds no store, row, field, entity or series of the name the query gives, "
-                        + "or the store a picture was asked of is no grid of numbers in that column"),
+                    "the snapshot holds no store, row, field, entity, series or def of the name the query "
+                        + "gives, the store a picture was asked of is no grid of numbers in that column, or "
+                        + "a pack named holds a fault and so was not read"),
                 VerbExit.UsageError(TheCommandLineWasWrong),
                 VerbExit.EngineError("the snapshot could not be read; the message says where reading stopped"),
             ],

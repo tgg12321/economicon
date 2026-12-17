@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using System.Globalization;
 using Economicon.Core;
 
@@ -39,6 +40,13 @@ internal sealed record InspectOptions
     /// none and the picture is of the first.
     /// </summary>
     public required int? Column { get; init; }
+
+    /// <summary>
+    /// Where each content pack the snapshot's world was built from lies, in the order they were named. A
+    /// snapshot holds state and not the defs its dense IDs stand for, so a query of a def or of the ID table
+    /// is answered from these, and a command line that names none inspects a world with no content.
+    /// </summary>
+    public required ImmutableArray<string> Packs { get; init; }
 
     /// <summary>
     /// These options, or null with <paramref name="whyNot"/> saying what is wrong with the command line
@@ -118,6 +126,10 @@ internal sealed record InspectOptions
                     chosen = chosen with { Column = picked };
                     rest = rest[2..];
                     break;
+                case ["--pack", var folder, ..] when !IsAnOption(folder):
+                    chosen = chosen with { Packs = chosen.Packs.Add(folder) };
+                    rest = rest[2..];
+                    break;
                 default:
                     return null;
             }
@@ -138,6 +150,7 @@ internal sealed record InspectOptions
             Entities = SnapshotWorld.DefaultMostEntities,
             Image = null,
             Column = null,
+            Packs = [],
         };
 
     /// <summary>

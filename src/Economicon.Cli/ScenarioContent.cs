@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using Economicon.Content;
 using Economicon.Sim;
 
@@ -21,21 +22,41 @@ internal static class ScenarioContent
     /// <exception cref="ScenarioContentException">A pack it names is missing or holds a fault.</exception>
     public static DefDatabase LoadedFor(ScenarioFile scenario, IModule[] modules)
     {
-        if (scenario.Packs.Count == 0)
+        var database = LoadedFrom(scenario.Packs, ModuleDefTypes.Of(modules), out var faults);
+        return database ?? throw ScenarioContentException.Of(scenario.Path, faults);
+    }
+
+    /// <summary>
+    /// The database these pack folders hold, or null with <paramref name="faults"/> saying what is wrong with
+    /// them. A caller that names no folder reads a world with no content, which is what a world built before
+    /// packs were in the scenario format holds.
+    /// </summary>
+    /// <param name="folders">Where each pack lies, in the order they were named.</param>
+    /// <param name="defTypes">The def types the modules of the program register.</param>
+    /// <param name="faults">What is wrong with the packs, empty where the load is good.</param>
+    public static DefDatabase? LoadedFrom(
+        IReadOnlyList<string> folders, DefTypeRegistry defTypes, out ImmutableArray<ContentError> faults)
+    {
+        ArgumentNullException.ThrowIfNull(folders);
+        faults = [];
+        if (folders.Count == 0)
         {
             return DefDatabase.None();
         }
 
         // No player order: the order the packs load in is the one their dependencies and their IDs give, so
-        // the order a scenario happens to list them in never silently decides what overrides what.
-        using var packs = PackSet.Open([.. scenario.Packs]);
+        // the order they happen to be named in never silently decides what overrides what.
+        using var packs = PackSet.Open([.. folders]);
 
         // The values a rule may name are a game's modules' to register, and nothing registers one yet, so the
         // catalogue handed in is empty, as econ content hands it in empty.
-        var load = ContentLoad.Of(
-            packs, ModuleDefTypes.Of(modules), new RuleValueCatalogue([]), WorldSettingsDef.Check);
-        return load.Database is { } database && load.Ok
-            ? database
-            : throw ScenarioContentException.Of(scenario.Path, load.Errors);
+        var load = ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]), WorldSettingsDef.Check);
+        if (load.Database is { } database && load.Ok)
+        {
+            return database;
+        }
+
+        faults = load.Errors;
+        return null;
     }
 }
