@@ -60,12 +60,20 @@ internal static partial class Verbs
                     "folder",
                     "Write both worlds as they stood at that tick there, to diff with econ diff."),
                 new("--threads", "count", "How many tick workers each playback runs on."),
+                new(
+                    "--pack",
+                    "folder",
+                    "A content pack both runs' worlds were built from, once per pack, so the two "
+                        + "re-simulations read the content the runs read."),
             ],
             [
                 VerbExit.Ok(
                     "the two runs never part ways over the ticks both of them ran: every checkpoint they "
                         + "share holds the same hash, and so does every tick after the last of those"),
-                new(ExitCode.DifferencesFound, "the two runs part ways, and the report says where"),
+                new(
+                    ExitCode.DifferencesFound,
+                    "the two runs part ways, and the report says where; or a pack named holds a fault and "
+                        + "so was not read"),
                 VerbExit.UsageError(
                     $"{TheCommandLineWasWrong}, a run whose replay cannot be read, two runs that cannot be "
                         + "lined up tick for tick, or a run that does not play its own recording back"),
@@ -224,16 +232,23 @@ internal static partial class Verbs
             [
                 VerbOption.Alone("--json", "Print what the playback found as JSON instead of as text."),
                 new("--threads", "count", "How many threads the systems may split their work across."),
+                new(
+                    "--pack",
+                    "folder",
+                    "A content pack the recorded run's world was built from, once per pack, so the playback "
+                        + "reads the content the run read."),
             ],
             [
                 VerbExit.Ok("every checkpoint the recording holds was compared and every hash was equal"),
                 new(
                     ExitCode.ScenarioFailed,
                     "a checkpoint's hash differs, or one of them is at no tick this world hashes; of a "
-                        + "bundle, the failure in it came back, or it did not come back the same way"),
+                        + "bundle, the failure in it came back, or it did not come back the same way; or a "
+                        + "pack named holds a fault and so was not read"),
                 VerbExit.UsageError(
                     "a usage error: an unknown option, a replay or bundle this build cannot read, or one "
-                        + "recorded on another engine version or another module list, which means nothing here"),
+                        + "recorded on another engine version, another module list or content of another "
+                        + "size, which means nothing here"),
                 VerbExit.EngineError(
                     "a system threw while the replay played back; the message says where. Of a bundle, the "
                         + "engine error it holds came back as it was recorded"),
@@ -344,54 +359,4 @@ internal static partial class Verbs
             ],
             (options, host) => SweepCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
     ];
-
-    /// <summary>Every verb's name, as the unknown-verb message and the human help list say them.</summary>
-    public static string Names { get; } = string.Join(", ", All.Select(verb => verb.Name));
-
-    /// <summary>The verb of that name, or null where the binary has none.</summary>
-    public static CommandVerb? Named(string name)
-    {
-        foreach (var verb in All)
-        {
-            if (string.Equals(verb.Name, name, StringComparison.Ordinal))
-            {
-                return verb;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>The verb <c>econ run</c>, whose own usage line is the table's entry for it.</summary>
-    public static CommandVerb Run => Named("run")!;
-
-    /// <summary>The verb <c>econ help</c>, whose own usage line is the table's entry for it.</summary>
-    public static CommandVerb Help => Named("help")!;
-
-    /// <summary>The verb <c>econ info</c>, which is what the binary runs when it is given no verb at all.</summary>
-    public static CommandVerb Info => Named("info")!;
-
-    /// <summary>The verb <c>econ inspect</c>, whose own usage line is the table's entry for it.</summary>
-    public static CommandVerb Inspect => Named("inspect")!;
-
-    /// <summary>The verb <c>econ diff</c>, whose own usage line is the table's entry for it.</summary>
-    public static CommandVerb Diff => Named("diff")!;
-
-    /// <summary>The verb <c>econ bisect</c>, whose own usage line is the table's entry for it.</summary>
-    public static CommandVerb Bisect => Named("bisect")!;
-
-    /// <summary>The verb <c>econ diag</c>, whose own usage line is the table's entry for it.</summary>
-    public static CommandVerb Diag => Named("diag")!;
-
-    /// <summary>The verb <c>econ replay</c>, whose own usage line is the table's entry for it.</summary>
-    public static CommandVerb Replay => Named("replay")!;
-
-    /// <summary>The verb <c>econ serve</c>, whose own usage line is the table's entry for it.</summary>
-    public static CommandVerb Serve => Named("serve")!;
-
-    /// <summary>The verb <c>econ call</c>, whose own usage line is the table's entry for it.</summary>
-    public static CommandVerb Call => Named("call")!;
-
-    /// <summary>The verb <c>econ sweep</c>, whose own usage line is the table's entry for it.</summary>
-    public static CommandVerb Sweep => Named("sweep")!;
 }

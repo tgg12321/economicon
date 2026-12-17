@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Collections.Immutable;
 using System.Text;
 using System.Text.Json;
 using Economicon.Content;
@@ -61,11 +60,14 @@ internal static class InspectCommand
         }
 
         // The snapshot holds state and the dense IDs it was written with, never the defs those stand for, so
-        // a query of a def or of the ID table is answered from the packs the command line names.
-        var defs = ScenarioContent.LoadedFrom(asked.Packs, host.Catalog.DefTypes(), out var faults);
+        // a query of a def or of the ID table is answered from the packs the command line names. The faults
+        // go where this verb's every other refusal goes, which is the error stream: what it prints is the
+        // answer asked for or nothing at all, so a tool reading JSON from it never reads half an answer.
+        var defs = NamedPacks.Read(
+            asked.Packs, $"Cannot inspect '{asked.Path}'", host.Catalog.DefTypes(), host.Error, asked.Limit);
         if (defs is null)
         {
-            return TheContentFaultsOf(faults, asked, host);
+            return ExitCode.ContentFaults;
         }
 
         return (asked.Query, asked.Image) switch
@@ -74,24 +76,6 @@ internal static class InspectCommand
             ({ } query, _) => Answer(saved, query, defs, asked, host),
             _ => Summarize(saved, asked, host.Output),
         };
-    }
-
-    // The packs a command line names are read before anything is inspected, so a pack that does not load is
-    // said to be the fault, naming the pack and the file, rather than an answer that quietly holds no defs.
-    // The faults go where this verb's every other refusal goes, which is the error stream: what it prints is
-    // the answer asked for or nothing at all, so a tool reading JSON from it never reads half an answer.
-    private static int TheContentFaultsOf(
-        ImmutableArray<ContentError> faults, InspectOptions asked, VerbHost host)
-    {
-        var listed = FaultListing.Of(faults, skipped: 0, asked.Limit);
-        var counted = FormattableString.Invariant($"{faults.Length} fault{(faults.Length == 1 ? "" : "s")}");
-        host.Error.WriteLine($"Cannot inspect '{asked.Path}': the packs named hold {counted}, so no content was read.");
-        foreach (var fault in listed.Shown)
-        {
-            host.Error.WriteLine($"  {ContentError.NameOf(fault.Stage)} {fault}");
-        }
-
-        return ExitCode.ContentFaults;
     }
 
     /// <summary>

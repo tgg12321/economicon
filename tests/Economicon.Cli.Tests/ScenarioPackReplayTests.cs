@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
@@ -21,6 +22,8 @@ namespace Economicon.Cli.Tests;
 public class ScenarioPackReplayTests
 {
     private const int Ok = 0;
+    private const int ContentFaults = 1;
+    private const int UsageError = 2;
     private const string OneThread = "1";
     private const string ReplayFile = "replay.erpl";
     private const int Ticks = 6;
@@ -143,6 +146,83 @@ public class ScenarioPackReplayTests
         });
     }
 
+    /// <summary>
+    /// The verb a player reaches for. <c>econ replay</c> loads nothing but the file it is handed, so the
+    /// packs the run's world was built from are named on its command line; given them, the playback reaches
+    /// every checkpoint the recording holds and no hash differs, which is the run's own trail again.
+    /// </summary>
+    [Test]
+    public void Replay_OfARunOverAPack_GivenThatPack_ReachesEveryCheckpointWithNoHashDiffering()
+    {
+        var recording = TheRecordingOfARun(overThePack: true);
+        var checkpoints = TheReplayIn(recording).Checkpoints.Count;
+
+        var code = TheVerb(
+            ["replay", recording, "--pack", BasePack.Folder, "--threads", OneThread, "--json"],
+            out var output,
+            out var error);
+
+        var played = JsonDocument.Parse(output).RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That((code, error), Is.EqualTo((Ok, string.Empty)));
+            Assert.That(played.GetProperty("pass").GetBoolean(), Is.True, "the playback held");
+            Assert.That(checkpoints, Is.GreaterThan(0), "there is a trail to hold it to");
+            Assert.That(
+                played.GetProperty("checkpointsCompared").GetInt32(),
+                Is.EqualTo(checkpoints),
+                "every checkpoint the recording holds was compared");
+            Assert.That(played.GetProperty("firstDifferingTick").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        });
+    }
+
+    // The same recording with no pack named: refused before a world is built, naming both counts, rather
+    // than quietly computing another run and reporting the difference as a failed comparison.
+    [Test]
+    public void Replay_OfARunOverAPack_GivenNoPack_RefusesNamingBothCounts()
+    {
+        var recording = TheRecordingOfARun(overThePack: true);
+
+        var code = TheVerb(
+            ["replay", recording, "--threads", OneThread, "--json"], out var output, out var error);
+
+        var refusal = JsonDocument.Parse(output).RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(UsageError));
+            Assert.That(error, Does.Contain("content"), "what differs is said to a person too");
+            Assert.That(refusal.GetProperty("pass").GetBoolean(), Is.False);
+            Assert.That(refusal.GetProperty("what").GetString(), Is.EqualTo("content"));
+            Assert.That(refusal.GetProperty("recorded").GetString(), Is.EqualTo("10"), "the run's defs");
+            Assert.That(refusal.GetProperty("here").GetString(), Is.EqualTo("0"), "the playback's");
+        });
+    }
+
+    // A pack that is no pack is the command line's fault and is said as one, with the fault's own stage,
+    // pack and file, before anything is played back.
+    [Test]
+    public void Replay_GivenAFolderThatIsNoPack_SaysTheFaultAndReadsNoContent()
+    {
+        var recording = TheRecordingOfARun(overThePack: true);
+
+        var code = TheVerb(
+            ["replay", recording, "--pack", _scenarios.Path, "--threads", OneThread],
+            out _,
+            out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(ContentFaults));
+            Assert.That(error, Does.Contain("so no content was read"));
+        });
+    }
+
+    private static Replay TheReplayIn(string path)
+    {
+        using var file = File.OpenRead(path);
+        return Replay.ReadFrom(file, new ReplayReadLimits());
+    }
+
     // The database the run was built from, loaded the way the run loaded it: the same packs through the same
     // public call, so a test never builds a database a scenario could not.
     private static DefDatabase TheDefsOfTheSamplePack() =>
@@ -180,6 +260,13 @@ public class ScenarioPackReplayTests
 
     private Replay TheReplayOfARun(bool overThePack)
     {
+        using var file = File.OpenRead(TheRecordingOfARun(overThePack));
+        return Replay.ReadFrom(file, new ReplayReadLimits());
+    }
+
+    // The replay file a run of the shelf scenario left behind, which is the file econ replay is handed.
+    private string TheRecordingOfARun(bool overThePack)
+    {
         var path = _scenarios.Write(ShelfScenario(overThePack));
         using var written = new StringWriter();
         using var problems = new StringWriter();
@@ -191,8 +278,17 @@ public class ScenarioPackReplayTests
             Catalog);
         Assert.That((exitCode, problems.ToString()), Is.EqualTo((Ok, string.Empty)), "the recorded run");
 
-        using var file = File.OpenRead(Path.Combine(_runs.Runs()[0], ReplayFile));
-        return Replay.ReadFrom(file, new ReplayReadLimits());
+        return Path.Combine(_runs.Runs()[0], ReplayFile);
+    }
+
+    private static int TheVerb(string[] options, out string output, out string error)
+    {
+        using var written = new StringWriter();
+        using var problems = new StringWriter();
+        var code = Program.Run(options, written, problems, new FakeClock(Now), Catalog);
+        output = written.ToString();
+        error = problems.ToString();
+        return code;
     }
 
     // Everything a playback needs that a replay does not record, held open for as long as the test plays.

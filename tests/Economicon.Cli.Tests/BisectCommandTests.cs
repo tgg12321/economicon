@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Text.Json;
 using Economicon.Core;
 using Economicon.Testing;
+using SampleBasePack;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -20,8 +21,13 @@ internal sealed class BisectCommandTests
 {
     private const int Ok = 0;
     private const int DifferencesFound = 1;
+    private const int ContentFaults = 1;
     private const int UsageError = 2;
     private const int EngineError = 3;
+
+    // How many defs the sample base pack holds, which is what a recording over it records and a refusal
+    // without it names.
+    private const string DefsOfTheSamplePack = "10";
 
     // Where a replay records the engine's simulation version, and a version no engine of this build has.
     private const int SimulationVersionAt = 5;
@@ -405,6 +411,105 @@ internal sealed class BisectCommandTests
             Assert.That(error, Does.Contain("Cannot write the snapshots"));
             Assert.That(error, Does.Contain(into));
         });
+    }
+
+    /// <summary>
+    /// Two recordings of a world built from a content pack. A recording holds dense IDs and never the defs
+    /// they stand for, so both re-simulations the search runs need the pack the runs read; named on the
+    /// command line, the search gets as far as the tick the two part ways at.
+    /// </summary>
+    [Test]
+    public void Bisect_OfTwoRunsOverAPack_GivenThatPack_NamesTheTickTheyPartWaysAt()
+    {
+        using var files = ScenarioFolder.Create();
+        var planted = TheRunOverThePackOf(files, "desync-table-over-a-pack", ThePlantedPayload);
+        var unplanted = TheRunOverThePackOf(files, "desync-off-over-a-pack", TheUnplantedPayload);
+
+        var code = TheBinary(
+            [planted, unplanted, "--pack", BasePack.Folder, "--json"], out var output, out var error);
+
+        var report = TheReport(output);
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(DifferencesFound), error);
+            Assert.That(report.GetProperty("tick").GetInt64(), Is.EqualTo(ThePartingTickOfTheRunCutShort));
+            Assert.That(TheStoresOf(report), Is.EqualTo(TheLedgerOnly));
+            Assert.That(report.GetProperty("reSimulations").GetInt32(), Is.EqualTo(2), "both ran again");
+        });
+    }
+
+    // The same two runs with no pack named: the first re-simulation is refused before a world is built,
+    // naming the defs the recording holds and the none the search has, rather than parting ways everywhere.
+    [Test]
+    public void Bisect_OfTwoRunsOverAPack_GivenNoPack_RefusesNamingBothCounts()
+    {
+        using var files = ScenarioFolder.Create();
+        var planted = TheRunOverThePackOf(files, "desync-table-no-pack", ThePlantedPayload);
+        var unplanted = TheRunOverThePackOf(files, "desync-off-no-pack", TheUnplantedPayload);
+
+        var code = TheBinary([planted, unplanted], out _, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(UsageError));
+            Assert.That(error, Does.Contain("content"));
+            Assert.That(error, Does.Contain(DefsOfTheSamplePack), "the defs the recordings hold");
+        });
+    }
+
+    // A folder that is no pack is the command line's fault and is said as one, before either run is read
+    // back as a world.
+    [Test]
+    public void Bisect_GivenAFolderThatIsNoPack_SaysTheFaultAndReadsNoContent()
+    {
+        using var files = ScenarioFolder.Create();
+        var planted = TheRunOverThePackOf(files, "desync-table-bad-pack", ThePlantedPayload);
+        var unplanted = TheRunOverThePackOf(files, "desync-off-bad-pack", TheUnplantedPayload);
+
+        var code = TheBinary([planted, unplanted, "--pack", files.Path], out _, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(ContentFaults));
+            Assert.That(error, Does.Contain("so no content was read"));
+        });
+    }
+
+    /// <summary>
+    /// The run cut short, with the sample base pack named under scenario format 3: the same world and the
+    /// same plant, built over content, so what a playback of it needs is content as well as a module list.
+    /// </summary>
+    private string TheRunOverThePackOf(ScenarioFolder files, string name, string payload)
+    {
+        var file = files.Write(FormattableString.Invariant($$"""
+            {
+              "formatVersion": 3,
+              "name": "engine:{{name}}",
+              "packs": ["{{BasePack.Folder.Replace('\\', '/')}}"],
+              "modules": [
+                { "id": "engine:desync-demo", "version": "1.0.0" },
+                { "id": "sample:base", "version": "1.0.0" },
+                { "id": "engine:defs", "version": "1.0.0" }
+              ],
+              "seed": 1,
+              "ticks": {{TicksOfTheRunCutShort}},
+              "slots": 1,
+              "settings": {
+                "checkpointInterval": {{TheCheckpointInterval}},
+                "maximumEntities": 4,
+                "pageSize": 20
+              },
+              "commands": [
+                {
+                  "slot": 0,
+                  "afterTick": {{TheRunCutShortPlantsAfterTick}},
+                  "type": "engine:desync-plant",
+                  "payload": "{{payload}}"
+                }
+              ]
+            }
+            """));
+        return TheRunOfTheFileAt(file);
     }
 
     private static int TheDiffOf(string first, string second, out string output, out string error)

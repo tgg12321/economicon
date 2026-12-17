@@ -192,7 +192,7 @@ public class HelpCommandTests
 
     /// <summary>The options econ bisect takes, in the order help lists them.</summary>
     private static readonly string[] TheBisectOptions =
-        ["--json", "--limit", "--from", "--snapshots", "--threads"];
+        ["--json", "--limit", "--from", "--snapshots", "--threads", "--pack"];
 
     /// <summary>
     /// How a tool learns to find where two runs part ways: the option that leaves it the two worlds at that
@@ -347,6 +347,27 @@ public class HelpCommandTests
             .GetProperty("means").GetString();
 
         Assert.That(means, Does.Contain("engine version").And.Contain("module list"));
+    }
+
+    /// <summary>
+    /// A replay records how many defs its run read and never the defs themselves, so a playback of a run
+    /// over content is given the packs on the command line. Both verbs that play a recording back take them
+    /// the way <c>econ inspect</c> does, and help says so for each, with what the option takes.
+    /// </summary>
+    [TestCase("replay")]
+    [TestCase("bisect")]
+    public void Help_WithJson_GivesEveryPlaybackVerbThePackOption(string verb)
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        var pack = TheVerbNamed(output, verb).GetProperty("options").EnumerateArray()
+            .Single(option => option.GetProperty("name").GetString() is "--pack");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(pack.GetProperty("argument").GetString(), Is.EqualTo("folder"));
+            Assert.That(pack.GetProperty("means").GetString(), Does.Contain("content pack"));
+        });
     }
 
     /// <summary>

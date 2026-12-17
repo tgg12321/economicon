@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using System.Globalization;
 
 namespace Economicon.Cli;
@@ -29,6 +30,12 @@ internal sealed record BisectOptions
 
     /// <summary>How many tick workers each of the two playbacks runs on, or null for the default.</summary>
     public int? Threads { get; init; }
+
+    /// <summary>
+    /// Where each pack of the content both runs' worlds read lies, in the order they were named. Both
+    /// recordings are of the same scenario, so one list serves both re-simulations.
+    /// </summary>
+    public ImmutableArray<string> Packs { get; init; } = [];
 
     /// <summary>
     /// These options, or null with <paramref name="whyNot"/> saying what is wrong with the command line
@@ -71,6 +78,10 @@ internal sealed record BisectOptions
                     break;
                 case ["--threads", var count, ..] when Program.IsAThreadCount(count, out var threads):
                     chosen = chosen with { Threads = threads };
+                    rest = rest[2..];
+                    break;
+                case ["--pack", var folder, ..] when !IsAnOption(folder):
+                    chosen = chosen with { Packs = chosen.Packs.Add(folder) };
                     rest = rest[2..];
                     break;
                 default:

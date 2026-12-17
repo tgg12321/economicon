@@ -1,6 +1,7 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Persistence;
@@ -24,12 +25,12 @@ internal static partial class ReplayCommand
 {
     private static int ReproduceTheFailure(
         FailureBundle bundle, ReplayOptions line, TextWriter output, TextWriter error, TimeProvider time,
-        ModuleCatalog catalog)
+        ModuleCatalog catalog, DefDatabase defs)
     {
         using var jobs = new JobScheduler(line.JobThreads ?? JobThreads.Default);
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         using var metrics = new MetricSampler(TheLatestTickAlone);
-        var host = TheHost(time, log, metrics, jobs, bundle.CheckInterval);
+        var host = TheHost(time, log, metrics, jobs, bundle.CheckInterval, defs);
         var played = TheRunOf(
             () => TheBundledRun(bundle, catalog, host), line, output, error, catalog, out var refused);
         if (played is null)
