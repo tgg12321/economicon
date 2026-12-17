@@ -185,7 +185,7 @@
       "depends": [
         "T1"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Opened by T1, which measured both misses three times on an idle PC (progress.md, 2026-12-17): `engine:publish-load` 65 % over its baseline and 781,000 ns over its comparison scenario, `engine:core-load-invariants` 20 % over its baseline and 502,300 ns over the 10 % the *Performance* table allows. Earns a task rather than a follow-up because the epic's first *Done when* item needs `econ bench engine` to exit 0. `bench` has no scenario filter, so each remeasurement costs the whole suite (about 95 s). Loosening a budget or re-recording a baseline stays the owner's (goal.md, *Owner decides*)."
     },
@@ -201,6 +201,22 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Bring `engine:content-read` back inside its 300 ms budget so `bench engine` exits 0",
+      "acceptance": [
+        "progress.md names, by measurement, what slowed content reading, with the evidence: the quiet-PC solo medians, and a `--against` comparison that localises the change (both reports already in `evidence/t11/` measure head at 1.26-1.30 of the commits that recorded the baselines, the only paired failure of 45 scenarios).",
+        "`dotnet run --project src/Economicon.Cli -c Release -- bench engine --json` on a quiet owner's PC exits 0 with every scenario inside its budget, and the report is kept under `work/m2-tooling-acceptance/evidence/`.",
+        "The fix has a test that fails when it is reverted (an allocation test, a counted-work test or a budget assertion), and `pwsh scripts/check.ps1` stays green.",
+        "If content reading cannot be brought inside 300 ms by a small fix, the task parks a question for the owner with the measurements, the options and a recommendation, and leaves the budget and the stored baseline untouched."
+      ],
+      "depends": [
+        "T11"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Opened by T11 (progress.md, 2026-12-17). T11's quiet-PC acceptance pass is 44 of 45: `engine:content-read`'s median of 336,428,200 ns is over its 300,000,000 ns budget, and `engine:content-load` (465,212,800 ns of 400,000,000 when the PC is busy) sits just as close to its own. Not noise: `against-c3f24f64.json` 377,908,600 vs 299,977,600 ns and `against-f997135c.json` 366,534,900 vs 280,932,400 ns. This branch changes no engine code, so the slowdown came in on main, and the goal's *Full-size measurements and baselines* item needs `econ bench` to exit 0. `bench` still has no scenario filter (follow-up 43), so each remeasurement costs the whole suite and each paired run about 45 minutes; the scenario allocates 1.9 GB a pass, so start at what it allocates. Loosening the budget or re-recording the baseline stays the owner's decision."
     }
   ]
 }

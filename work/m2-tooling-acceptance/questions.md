@@ -125,3 +125,12 @@ ns over the debug run (202,510 allowed). Neither allocates a byte and neither hi
   the scenarios would no longer cover the world sizes `goal.md` names, and the budgets would stop guarding
   the paths they were written for.
 **Answer:** Owner 2026-12-17: yes, re-record both baselines and re-set the two added-cost limits from a fresh measurement on this machine.
+
+## A3 (T11, 2026-12-17): The two speed allowances and both recorded numbers now match this PC
+
+**Done under the owner's answer to Q3:** the publication copy's allowance is one millisecond instead of half of
+one (worst measured today 813,900 ns), the ten rules may add three tenths of the same world's time instead of
+one tenth (worst quiet reading 26.1 %), and both recorded numbers were taken again as the median of five
+separate runs on this PC. The off path, which the answer did not cover, keeps its tenth. Whole-suite result
+after the change on a quiet PC: 44 of 45 scenarios inside their limits; the one left over is reading content,
+which is now its own piece of work (T13), not this one.

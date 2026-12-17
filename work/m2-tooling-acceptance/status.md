@@ -1,3 +1,3 @@
-**Now:** The pre-review fixes are in; two questions need your answer before anything else can move
-**Health:** stuck
-**Updated:** 2026-12-17T14:11:28Z
+**Now:** Speed allowances and recorded numbers match this PC; 44 of 45 checks pass, reading content is next
+**Health:** slowed
+**Updated:** 2026-12-17T17:07:33Z

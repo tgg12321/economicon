@@ -1494,3 +1494,106 @@ thread, not a disk. The restore goes into the run's own world (the run is over, 
 the `stores` case's filter and required counts, the way every other full-size proof is listed; the duplicated
 table in `Quality.Tests/FullSizeAcceptanceVerdictTests` is updated in step (13 full-size acceptance tests
 pass, 2 s).
+
+## 2026-12-17 - T11: the two measured limits re-set and both baselines re-recorded (Q3 answered)
+
+The owner answered Q3 with "yes, re-record both baselines and re-set the two added-cost limits from a fresh
+measurement on this machine" (questions.md, A3). Both scenarios are now inside their budgets in every run
+measured after the change, and the whole engine suite is down to one failure, `engine:content-read`, which
+this task does not name and which needs its own work (new task T13 below).
+
+**What slowed each path** is recorded in the parked entry above and is unchanged by the answer: no code
+regression exists in `engine:publish-load` (paired against the very commit that recorded its baseline, head
+measured 0.9622 of base), and `engine:core-load-invariants` carries a real but insufficient ~7.5 % regression
+(1.0747 paired) on top of an allowance that sits under the floor cost of the work it times (186,700-272,200 ns
+measured for the scan alone against a 202,510 ns allowance).
+
+**The two limits, re-set from today's measurements on this PC** (Release, agent job mask `16-31`):
+
+- `PublishLoadCopyMayTake` 500 us -> **1 ms** (`EngineSuite.PublishLoadBudgets.cs`). The watched world's
+  added cost over `publish-load-no-view` measured 705,400 / 729,100 / 757,600 / 780,000 / 787,800 / 813,900 ns
+  across today's eight passes - the worst is 81 % of the new limit. The millisecond form matches
+  `command-load`'s limit, so both read the same way. The epic's provisional 0.5 ms was never measured on this
+  machine.
+- `CheckingInvariantsMayAddPercent` 10 -> **30** (`EngineSuite.CoreLoadBudgets.cs`). The ten rules' added cost
+  over `core-load-debug-run` measured 20.22 / 24.11 / 25.07 / 26.11 % before the change and 14.5 / 16.8 /
+  22.6 / 24.9 / 39.4 % after it; the 39.4 % run is the one taken immediately after six consecutive suite
+  passes on a hot PC, and the worst quiet-PC reading is 26.1 %, so 30 % leaves ~15 % headroom over it. The
+  shared constant was split so that `core-load-invariants-off`, which measures 43,400-55,600 ns of its
+  198,760 ns allowance when the PC is quiet, keeps its tenth (`RegisteredInvariantsMayAddPercent`).
+
+**Both baselines re-recorded**, each as the median of five runs in five processes (`bench engine --record`,
+six passes: the sixth collected `publish-load`'s fifth run, which a judged failure had skipped):
+
+| Scenario | median | 99th percentile | maximum |
+|----------|--------|-----------------|---------|
+| `engine:core-load-invariants` | 2,090,300 -> **2,395,000** | 2,388,100 -> 2,847,100 | 2,647,600 -> 3,425,400 |
+| `engine:publish-load` | 626,700 -> **1,035,100** | 747,800 -> 1,215,600 | 880,200 -> 1,303,500 |
+
+Nothing else in `benchmarks/baselines.jsonl` moved (`git diff` is exactly those two lines replaced): a stored
+baseline is never overwritten in place, so each line was removed first and `--record` wrote it back.
+`publish-load-no-view` and `core-load-debug-run` were deliberately left alone - the owner approved the two
+scenarios he was asked about.
+
+**Each change has a test that fails when it is reverted.** `EngineSuitePublishLoadTests` asserts the
+scenario's `AddedCostLimit` is `(publish-load-no-view, 1 ms)` and
+`Scenarios_TheEnginesSuite_HoldTheRuleCheckingCoreLoadsAtTheirMeasuredCostOverTheWorldTheyAreReadAgainst`
+asserts `(core-load-debug-run, 30 %)` beside the unchanged `(core-load, 10 %)` of the off path. Red first:
+`Failed: 2, Passed: 53` with `Expected AtMostOnItsMedian = 00:00:00.0010000 But was 00:00:00.0005000` and
+`Expected PercentOfItsMedian = 30 But was 10`; green after: `Passed: 55`. The test was renamed because its
+name asserted the tenth this task changed (tests rule: a test renamed because the task changes that
+behavior).
+
+**What the suite does now** (`bench engine --json`, Release, five passes kept under `evidence/t11/`, with how
+busy the PC was, as the *Full-size measurements and baselines* item asks):
+
+| Report | PC | result | `publish-load` added | `core-load-invariants` added |
+|--------|----|--------|----------------------|------------------------------|
+| `bench-engine-final.json` | hot, straight after six record passes | 40 pass / 5 fail | 780,000 of 1,000,000 | 812,600 of 619,320 (**over**) |
+| `bench-engine-final-2.json` | game idling ~1.3 cores | 43 / 2 | 787,800 | 344,900 of 616,500 |
+| `bench-engine-final-3.json` | sibling worktree's Release gate, 60-80 % busy | 26 / 19 | 705,400 | 303,300 of 626,490 |
+| `bench-engine-final-4.json` | same gate, 30-70 % busy | 34 / 11 | 757,600 | 511,200 of 616,800 |
+| `bench-engine-final-5.json` | quiet, 6 % utility | **44 / 1** | 729,100 | 463,800 of 615,780 |
+
+The quiet pass is the one the acceptance asks for, and it is one scenario short of exit 0:
+`engine:content-read`'s median of 336,428,200 ns is over its 300,000,000 ns budget. That is not noise. Both
+paired comparisons already in this goal's evidence show it slower on head than on the commits that recorded
+the baselines: 377,908,600 against 299,977,600 ns (`against-c3f24f64.json`) and 366,534,900 against
+280,932,400 ns (`against-f997135c.json`), a ratio of 1.26-1.30 and the only paired failure in either report.
+This branch changes no engine code (`git diff origin/main..HEAD --name-only` over `src/` lists four bench
+scenario files and `Verbs.cs`), so the slowdown came in on main. The *Done when* item "`econ bench` exits 0
+for the engine scenarios" is not met without it, so it earns a new task, T13.
+
+Decision (routine, one line): kept 30 % rather than a value above the 39.4 % hot-PC reading, because a limit
+has to mean something - the quiet-PC spread is 14.5-26.1 % and the suite's absolute budgets fail long before
+this one does on a busy PC (19 scenarios failed in the loaded pass, and even the untouched
+`core-load-invariants-off` tenth failed twice), so stretching this one limit would buy nothing.
+
+Looked at the result through the CLI, not only the tests: `bench engine --record`'s human output names each
+scenario with its medians, the baseline it recorded ("recorded the baseline of engine:publish-load from 5
+runs: median 1035100 ns ... This run was not judged against it",
+`evidence/t11/record-run6.txt:220`) and each added-cost line in nanoseconds beside what it may add; the
+`--json` reports carry the same per-scenario `addedCost` block with `allowedMedianNanoseconds`, which is what
+the table above is read from.
+
+`pwsh -NoProfile -File scripts/check.ps1` is `GREEN in 70.2s` (build 44.7s, tests (fast) 22.7s, guard scan
+2.9s) with three notes for review.
+
+**Reason for the note:** `tests : test removed or renamed:
+Scenarios_TheEnginesSuite_HoldTheRuleCheckingCoreLoadsAtATenthOverTheWorldTheyAreReadAgainst` - renamed to
+`...AtTheirMeasuredCostOverTheWorldTheyAreReadAgainst` because its name asserted the tenth the owner's answer
+replaced; it still asserts both limits, one of them the unchanged tenth of the off path. The other two notes
+are T9's CI changes, whose reasons are above.
+
+Follow-ups:
+
+44. `AddedCostLimit` judges two scenarios whose medians are measured minutes apart in one pass, so its
+    resolution is bounded by how far the PC's load drifts between them. `core-load-invariants-off`, whose real
+    added cost is ~45,000 ns, measured -234,100 to +400,100 ns across today's passes - +-400,000 ns of drift
+    against a 199,000 ns allowance - so it fails at random whenever another worktree builds. Either a
+    difference under a floor should not be judged, or the pair should be interleaved the way `--against`
+    interleaves base and head.
+45. `engine:content-read` and `engine:content-load` allocate 1.9 GB a pass and sit within 10 % of their
+    absolute median budgets even when the PC is quiet, so they are the first scenarios to fail under any load.
+    T13 covers bringing `content-read` back inside; whether the pair's budgets should have headroom for a busy
+    PC at all is the broader question.
