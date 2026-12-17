@@ -1797,3 +1797,74 @@ their reasons in earlier entries.
 `WorldLook` instead. If a mod-loading scenario ever ships, the ice grid would be worth a picture too.
 
 Every task in plan.json now passes. `finish-goal` is next.
+
+## Adversary round 1 (2026-12-17)
+
+**Verdict: FIX FIRST.** One blocking finding, several notes. Reviewed commit `f9d66d04`. The adversary ran
+`check.ps1 -Full` itself in a detached worktree at that commit: **GREEN in 1,107.6s** (build 66.6s, tests
+1,037.7s, guard scan 3.3s, 5 notes for review).
+
+**This session's own `check.ps1 -Full` run: RED in 1,132.8s**, on one pre-existing test unrelated to this goal
+(`EconProcessTests.Stop_WhileAClientHoldsTheConnectionFileOpen_FinishesTheRun_AndTakesTheFileWithIt`,
+"Unable to read beyond the end of the stream" reading the connection file). It ran while the adversary's own
+full gate was running in another worktree on the same PC, so two served worlds were competing; the test passes
+on its own (`dotnet test tests/Economicon.Quality.Tests --filter ~Stop_WhileAClientHoldsTheConnectionFileOpen`
+-> 1/1) and the adversary's uncontended run of the whole gate at the same commit was green. Recorded as a flake
+under a loaded machine, not a finding of this goal; the final gate run for the summary will be uncontended.
+
+**Finding 1 (blocking, becomes T11): the "basic operations only" source guard stops at the top folder.**
+`tests/Economicon.FloatMath.Tests/LibrarySourceTests.cs:103` enumerates the library's sources with
+`Directory.EnumerateFiles(..., "*.cs")` and no `SearchOption.AllDirectories`, so any file in a subfolder of
+`src/Economicon.FloatMath` is never scanned - and `LibrarySources_AreEveryFileTheLibraryIsBuiltFrom`, whose
+comment claims "a file added later is scanned without anyone remembering to list it", passes anyway. The
+repo's own precedent that goal.md names does it right (`tests/Economicon.Quality.Tests/EngineSources.cs:15`
+passes `SearchOption.AllDirectories`). The adversary's probe added a library file in a subfolder calling
+`System.Runtime.Intrinsics.X86.Fma.MultiplyAdd(...)` - a hardware fused multiply-add, exactly the
+platform-variable operation the guard exists to forbid - and the project built and all four
+`LibrarySourceTests` passed. `quality/BannedSymbols.Sim.txt` does not cover the
+`System.Runtime.Intrinsics.X86` or `System.Runtime.Intrinsics.Arm` namespaces either, so the analyzer is not a
+second line of defence here. Agreed and accepted: *Done when* "Built from basic operations only" rests
+entirely on this test, so a guard a subfolder switches off is the item not met. Confirmed in this session by
+reading both files.
+
+**Findings recorded as follow-ups, not tasks** (true, but the goal's own use does not reach them; workflow
+doc, *Keep the goal the size it was approved at*):
+- `econ bench engine --json` exits 1 on this PC with `passed 43 failed 2`, from two pre-existing relative-cost
+  allowances unrelated to this goal (`engine:core-load-invariants`, `engine:core-load-invariants-off`, both
+  15-20% *faster* than their own baselines). Already logged under T9; it goes to the owner in the summary so
+  he knows the exit code he will see.
+- `econ bench` takes whole suites only, so the owner cannot run just the two new scenarios
+  (`bench engine:decimal-math-double` -> `Unknown suite`). The `--only` filter follow-up is already logged
+  under T9; the adversary rates it higher than its one line suggests, because a real regression in the two new
+  scenarios could be mistaken for "the usual two failures". Noted for the owner in the summary.
+- `Vector2`, `Vector3` and `Vector4` members, and the hardware-intrinsics namespaces, sit outside the ban list
+  goal.md enumerated. T11's second half (adding the two intrinsics namespaces to
+  `quality/BannedSymbols.Sim.txt`) closes the part that matters; the small-vector members are a follow-up.
+
+**Note not accepted:** the adversary read status.md's `**Updated:** 2026-12-17T00:02:00Z` as ahead of the
+date. It was not: the field is ISO 8601 UTC (workflow doc, *Write for the owner*) and UTC had already passed
+midnight while the local date here was still 2026-12-16. No change.
+
+**Notes the adversary raised and this session accepts as already decided:** the kept `System.Math` members are
+proved by trail rows in `src/Economicon.Cli/KeptMathRows.cs` rather than inside `FingerprintTests.cs` as
+goal.md's letter asks ("one trail row a width, not one a member", decision record under T8). The trail is the
+stronger proof because it is the thing CI compares across the four machines; no change.
+
+**Risks the adversary logged** (no action, for the owner's eyes): the seven `float` functions were checked
+against the repo's oracle and by construction from the proven `double` layer, not re-derived against the
+adversary's independent oracle; tier A determinism is promised within a CPU family and proved on four CI
+runners, so a different x64 microarchitecture would surface only as a trail mismatch.
+
+**Probes that held** (the adversary's evidence that the rest works): an independent oracle it wrote itself
+(pure-integer Payne-Hanek, 2400 fraction bits, no `System.Math`, no outside library) over 7,978 hard cases
+found every `double` function within 1 ULP (worst: exp 0.690, sin 0.578, tan 0.582, cos 0.509, pow 0.500,
+acos 0.500, log 0.499), including `double.MaxValue`, 1e308, 1e22, k*pi/2 +/- 1 ULP for k=1..60, subnormals,
+the overflow and underflow edges and negative bases with whole exponents; that oracle also re-derived five of
+`KnownValues.cs`'s constants to 40 digits, so the repo's only oracle is itself correct. Six behaviour-changing
+mutations were all caught by the fast tier, two more were refused by the analyzers. A Release scaling probe at
+1x, 5x and 10x gave exactly linear time (double 4.599/23.052/46.236 ms, float 2.869/14.410/28.772 ms), max
+within 1.03x of median, **0 bytes at every size**. Both new bench scenarios met their baselines on this PC
+(decimal-math-double 4,893,600 ns vs 4,827,200, +1.4%; decimal-math-float 2,957,000 vs 2,951,200, +0.2%;
+0 bytes, 0 hitches). `econ hash-trail engine --json` exits 0 reporting `engine:float-math` and
+`engine:kept-math`; `git grep -i testmod -- src/` is still empty and the mod reaches the functions through the
+public API alone; no process file is in the diff and all five notes for review have a reason.

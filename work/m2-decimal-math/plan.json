@@ -179,6 +179,23 @@
       "passes": true,
       "blocked_by": null,
       "notes": "Outcome 8; goal.md *Approach* step 10, *Dependencies and blocked work*. It waits on `m2-tier-a-stores` reaching `main`, which gives the tier A test module and test mod: until then the task cannot start and that is not an owner question (goal.md *Approach*, 'Blocking rule'). Every other task runs without it, so the goal works top to bottom and finishes here. The mod reaches the functions by referencing the new library as a game does, with no registration (goal.md *Moddability*)."
+    },
+    {
+      "id": "T11",
+      "title": "The source guard scans every folder of the library, and the hardware intrinsics are banned too",
+      "acceptance": [
+        "`LibrarySources()` in `tests/Economicon.FloatMath.Tests/LibrarySourceTests.cs` enumerates with `SearchOption.AllDirectories`, as `tests/Economicon.Quality.Tests/EngineSources.cs` does, so every `.cs` file under `src/Economicon.FloatMath` is scanned however deep it sits.",
+        "A probe test proves the guard now reaches a subfolder: with a library file in a subfolder of `src/Economicon.FloatMath` that calls a banned operation, `EveryOperationTheLibraryNames_IsOneOfTheAllowedOnes` fails; the probe is written as a test over a fixture source tree (not by adding a real library file), or `LibrarySources_AreEveryFileTheLibraryIsBuiltFrom` asserts the enumerated set equals the project's compile items, so a file in a subfolder cannot go unscanned. Reverting the `SearchOption.AllDirectories` change turns the new test red.",
+        "`quality/BannedSymbols.Sim.txt` bans the `System.Runtime.Intrinsics.X86` and `System.Runtime.Intrinsics.Arm` namespaces in tier L and tier A, with a message pointing tier A code at the float math class, so the analyzer is a second line of defence against a hardware fused multiply-add; an analyzer test shows a tier A assembly calling one of them fails to build with that message.",
+        "`pwsh -NoProfile -File scripts/check.ps1` is green, and progress.md records the one-line reason for the `quality/BannedSymbols.Sim.txt` change (a note for review)."
+      ],
+      "depends": [
+        "T3",
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 1 (2026-12-17). Outcome 1 ('Built from basic operations only') and outcome 6 (the bans). The guard this *Done when* item rests on enumerates the library's sources non-recursively, so a library file in a subfolder is never scanned and the companion test that claims the file list is complete passes anyway; the adversary's probe compiled a hardware `Fma.MultiplyAdd` into the library with all four source tests green. The banned-symbols half closes the same route at the analyzer, which is where it should have been caught as well. `quality/BannedSymbols.Sim.txt` is marked open in `quality/protected-paths.txt` (quality settings), so the write is the task's to make with a reason in progress.md."
     }
   ]
 }
