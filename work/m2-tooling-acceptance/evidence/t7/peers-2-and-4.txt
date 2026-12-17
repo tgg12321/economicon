@@ -1,0 +1,47 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Economicon.Analyzers -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\artifacts\Economicon.Analyzers.dll
+  Economicon.Testing -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Testing\bin\Release\net10.0\Economicon.Testing.dll
+  Economicon.Core -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Core\bin\Release\net10.0\Economicon.Core.dll
+  Economicon.FloatMath -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.FloatMath\bin\Release\net10.0\Economicon.FloatMath.dll
+  Economicon.Content -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Content\bin\Release\net10.0\Economicon.Content.dll
+  SampleBasePack -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\samples\SampleBasePack\bin\Release\net10.0\SampleBasePack.dll
+  Economicon.Platform -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Platform\bin\Release\net10.0\Economicon.Platform.dll
+  Economicon.Sim -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Sim\bin\Release\net10.0\Economicon.Sim.dll
+  Economicon.Render -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Render\bin\Release\net10.0\Economicon.Render.dll
+  Economicon.Authority -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Authority\bin\Release\net10.0\Economicon.Authority.dll
+  TestMod -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\testmods\TestMod\bin\Release\net10.0\TestMod.dll
+  Economicon.Persistence -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Persistence\bin\Release\net10.0\Economicon.Persistence.dll
+  Economicon.UI -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.UI\bin\Release\net10.0\Economicon.UI.dll
+  Economicon.Net -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Net\bin\Release\net10.0\Economicon.Net.dll
+  TestMod.Presentation -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\testmods\TestMod.Presentation\bin\Release\net10.0\TestMod.Presentation.dll
+  Economicon.Session -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Session\bin\Release\net10.0\Economicon.Session.dll
+  Economicon.Cli -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Cli\bin\Release\net10.0\econ.dll
+  Economicon.Cli.Tests -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Cli.Tests\bin\Release\net10.0\Economicon.Cli.Tests.dll
+Test run for C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Cli.Tests\bin\Release\net10.0\Economicon.Cli.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Cli.Tests\bin\Release\net10.0\Economicon.Cli.Tests.dll
+  Passed Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(autosave-load, 2 peers) [1 s]
+  Passed Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(autosave-load, 4 peers) [3 s]
+  Passed Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(core-load, 2 peers) [1 s]
+  Passed Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(core-load, 4 peers) [3 s]
+  Passed Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(desync-component, 2 peers) [31 ms]
+  Passed Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(desync-component, 4 peers) [2 ms]
+  Passed Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(desync-off, 2 peers) [1 ms]
+  Passed Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(desync-off, 4 peers) [2 ms]
+  Passed Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(desync-table, 2 peers) [5 ms]
+  Passed Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(desync-table, 4 peers) [6 ms]
+  Passed Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(diag-load, 2 peers) [12 ms]
+  Passed Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(diag-load, 4 peers) [9 ms]
+  Passed Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(turn-order, 2 peers) [7 ms]
+  Passed Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(turn-order, 4 peers) [2 ms]
+  Passed Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(dispatch, 2 peers) [11 ms]
+  Passed Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(dispatch, 4 peers) [2 ms]
+  Passed Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(stockroom, 2 peers) [14 ms]
+  Passed Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(stockroom, 4 peers) [2 ms]
+  Passed TheScenariosTheRepoShips_AreFoundWhereTheyAreShipped [3 ms]
+
+Test Run Successful.
+Total tests: 19
+     Passed: 19
+ Total time: 12.2250 Seconds

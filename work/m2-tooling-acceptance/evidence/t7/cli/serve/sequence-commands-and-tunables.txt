@@ -1,0 +1,156 @@
+# Driven with src/Economicon.Cli/bin/Release/net10.0/econ.exe against the served run 20261217-082109-edf4a2 (scenarios/turn-order.json)
+# The connection file control.json held endpoint pipe://economicon-20261217-082109-edf4a2 and a 43-character token (redacted).
+
+$ econ call world:tick --run <run>
+{"jsonrpc":"2.0","id":1,"result":{"tick":0}}
+exit 0
+
+$ econ call world:query --query engine:turn-order-trail/0/0 --run <run>
+{"jsonrpc":"2.0","id":1,"result":{"tick":0,"state":{"query":"engine:turn-order-trail/0/0","shape":"field","store":"engine:turn-order-trail","row":0,"field":0,"type":"long","value":0}}}
+exit 0
+
+$ econ call world:submit-command --command engine:turn-order-mark --payload 63000000 --run <run>
+{"jsonrpc":"2.0","id":1,"result":{"tick":0,"queuedForTick":0,"slot":0,"sequence":0}}
+exit 0
+
+$ econ call world:query --query engine:turn-order-trail/0/0 --run <run>   # still the tick before
+{"jsonrpc":"2.0","id":1,"result":{"tick":0,"state":{"query":"engine:turn-order-trail/0/0","shape":"field","store":"engine:turn-order-trail","row":0,"field":0,"type":"long","value":0}}}
+exit 0
+
+$ econ call world:step --run <run>
+{"jsonrpc":"2.0","id":1,"result":{"tick":1}}
+exit 0
+
+$ econ call world:query --query engine:turn-order-trail/0/0 --run <run>   # the tick after
+{"jsonrpc":"2.0","id":1,"result":{"tick":1,"state":{"query":"engine:turn-order-trail/0/0","shape":"field","store":"engine:turn-order-trail","row":0,"field":0,"type":"long","value":0}}}
+exit 0
+
+# 0x63 is 99, which is no mark the trail has a digit for (marks run 1 to 9): the tick refused it,
+# so the trail stayed 0 and no mark was applied.
+
+$ econ call world:query --query engine:turn-order-trail/0/1 --run <run>   # marks applied
+{"jsonrpc":"2.0","id":1,"result":{"tick":1,"state":{"query":"engine:turn-order-trail/0/1","shape":"field","store":"engine:turn-order-trail","row":0,"field":1,"type":"long","value":0}}}
+exit 0
+
+$ econ call world:watch --query engine:turn-order-trail/0/0 --run <run>
+{"jsonrpc":"2.0","id":1,"result":{"tick":1,"watched":"engine:turn-order-trail/0/0","from":0}}
+exit 0
+
+$ econ call world:submit-command --command engine:turn-order-mark --payload 05000000 --run <run>
+{"jsonrpc":"2.0","id":1,"result":{"tick":1,"queuedForTick":1,"slot":0,"sequence":3}}
+exit 0
+
+$ econ call world:step --run <run>
+{"jsonrpc":"2.0","id":1,"result":{"tick":2}}
+exit 0
+
+$ econ call world:query --query engine:turn-order-trail/0/0 --run <run>
+{"jsonrpc":"2.0","id":1,"result":{"tick":2,"state":{"query":"engine:turn-order-trail/0/0","shape":"field","store":"engine:turn-order-trail","row":0,"field":0,"type":"long","value":125345}}}
+exit 0
+
+$ econ call world:watched --run <run>
+{"jsonrpc":"2.0","id":1,"result":{"tick":2,"total":1,"from":0,"changes":[{"tick":1,"system":"engine:apply-commands","module":"engine:commands","watched":"engine:turn-order-trail/0/0","changed":"engine:turn-order-trail/0/0","was":"0","now":"125345"}],"next":null}}
+exit 0
+
+# The mark landed at sequence 3 of the turn, so the tick wrote it between the marks before and after
+# it: the trail went from 12345 (the scenario's own five marks) to 125345.
+
+$ econ call world:set-tunable --tunable engine:autosave-fill-step --type whole --value 3 --run <run>   # no such tunable here
+{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"\u0027engine:autosave-fill-step\u0027 is no tunable of this world (engine:no-such-tunable): it has ."}}
+The world refused the request (-32603): 'engine:autosave-fill-step' is no tunable of this world (engine:no-such-tunable): it has .
+exit 3
+
+$ econ call world:snapshot --run <run>
+{"jsonrpc":"2.0","id":1,"result":{"tick":2,"path":"C:\\Users\\Trenton\\source\\repos\\economicon--m2-tooling-acceptance\\work\\m2-tooling-acceptance\\evidence\\t7\\cli\\serve-runs\\20261217-082109-edf4a2\\snapshot-1-tick2.esnap","bytes":173,"stores":2,"queuedCommands":0}}
+exit 0
+
+$ econ call host:stop --run <run>
+{"jsonrpc":"2.0","id":1,"result":{"tick":2}}
+exit 0
+
+# ==============================================================================
+# The tunable, on the served run 20261217-082238-e929f5 (scenarios/autosave-load.json).
+
+$ econ call world:state-hash --run <run>   # at tick 0, before the tunable is set
+{"jsonrpc":"2.0","id":1,"result":{"tick":0,"stateHash":"fa4550b7f5ec07e5"}}
+exit 0
+
+$ econ call world:set-tunable --tunable engine:autosave-fill-step --type whole --value 3 --run <run>
+{"jsonrpc":"2.0","id":1,"result":{"tick":0,"queuedForTick":0,"slot":0,"sequence":0}}
+exit 0
+
+$ econ call world:set-tunable --tunable engine:autosave-fill-step --type whole --value 0 --run <run>   # under its range
+{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"0 is outside tunable \u0027engine:autosave-fill-step\u0027, which holds 1 to 1000000 (engine:tunable-out-of-range)."}}
+The world refused the request (-32603): 0 is outside tunable 'engine:autosave-fill-step', which holds 1 to 1000000 (engine:tunable-out-of-range).
+exit 3
+
+$ econ call world:set-tunable --tunable engine:autosave-fill-step --type rate --value 3 --run <run>   # the wrong kind of number
+{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"tunable \u0027engine:autosave-fill-step\u0027 holds a whole number, not a rate (engine:tunable-wrong-type)."}}
+The world refused the request (-32603): tunable 'engine:autosave-fill-step' holds a whole number, not a rate (engine:tunable-wrong-type).
+exit 3
+
+$ econ call world:step --run <run>
+{"jsonrpc":"2.0","id":1,"result":{"tick":1}}
+exit 0
+
+$ econ call world:state-hash --run <run>   # at tick 1, with the tunable set to 3
+{"jsonrpc":"2.0","id":1,"result":{"tick":1,"stateHash":"f98ada8b81c9d320"}}
+exit 0
+
+$ econ call world:query --query engine:autosave-grid/0/0 --limit 3 --run <run>
+{"jsonrpc":"2.0","id":1,"result":{"tick":1,"state":{"query":"engine:autosave-grid/0/0","shape":"field","store":"engine:autosave-grid","row":0,"field":0,"type":"long","value":0}}}
+exit 0
+
+$ econ call world:field-image --store engine:autosave-grid --column 0 --run <run>
+{"jsonrpc":"2.0","id":1,"result":{"tick":1,"path":"C:\\Users\\Trenton\\source\\repos\\economicon--m2-tooling-acceptance\\work\\m2-tooling-acceptance\\evidence\\t7\\cli\\serve-runs\\20261217-082238-e929f5\\field-1-engine-autosave-grid-0-tick1.png","bytes":9614,"image":{"store":"engine:autosave-grid","column":0,"width":1000,"height":1000,"elementType":"long","minimum":0,"maximum":6999993,"mapping":"viridis-9","stops":["#440154","#472D7B","#3B528B","#2C728E","#21918C","#28AE80","#5EC962","#ADDC30","#FDE725"]}}}
+exit 0
+
+# The same world served again, stepped once with nothing set, so the only difference between the two
+# is the tunable the client set (run 20261217-082315-a89f3f).
+
+$ econ call world:state-hash --run <run 2>   # at tick 0
+{"jsonrpc":"2.0","id":1,"result":{"tick":0,"stateHash":"fa4550b7f5ec07e5"}}
+exit 0
+
+$ econ call world:step --run <run 2>
+{"jsonrpc":"2.0","id":1,"result":{"tick":1}}
+exit 0
+
+$ econ call world:state-hash --run <run 2>   # at tick 1, with no tunable set
+{"jsonrpc":"2.0","id":1,"result":{"tick":1,"stateHash":"417041fa0cc45057"}}
+exit 0
+
+# A copy of the connection file with the token taken out, pointed at the same live host.
+
+$ econ call world:tick --run <a copy whose control file carries no token>
+Cannot call the world served out of 'work/m2-tooling-acceptance/evidence/t7/cli/serve/tokenless': Invalid connection file field 'token': expected 43 base64url characters.
+exit 3
+
+# The same copy with a well-formed token of the right length that is not this run's.
+
+$ econ call world:tick --run <a copy whose control file carries another token>
+{"jsonrpc":"2.0","id":null,"error":{"code":-32001,"message":"the request carried no token, or not this run\u0027s token."}}
+The world refused the request (-32001): the request carried no token, or not this run's token.
+exit 3
+
+$ econ call host:stop --run <run 2>
+{"jsonrpc":"2.0","id":1,"result":{"tick":1}}
+exit 0
+
+$ econ call host:stop --run <the tunable run>
+{"jsonrpc":"2.0","id":1,"result":{"tick":1}}
+exit 0
+
+# Nothing is served out of a stopped run: its connection file is withdrawn.
+$ econ call world:tick --run <the tunable run>
+No world is being served out of 'work/m2-tooling-acceptance/evidence/t7/cli/serve-runs/20261217-082238-e929f5'.
+exit 3
+
+# The snapshot the turn-order client took at tick 2, read back by econ inspect.
+$ econ inspect <the turn-order run, snapshot-1-tick2.esnap> --query engine:turn-order-trail/0/0 --json
+Usage: econ inspect <snapshot> [<query>] [--json] [--limit <count>] [--from <index>] [--max-bytes <count>] [--entities <count>] [--image <file>] [--column <index>]. Got: econ inspect work/m2-tooling-acceptance/evidence/t7/cli/serve-runs/20261217-082109-edf4a2/snapshot-1-tick2.esnap --query engine:turn-order-trail/0/0 --json
+exit 2
+   (the query is positional, not an option)
+$ econ inspect <the turn-order run, snapshot-1-tick2.esnap> engine:turn-order-trail/0/0 --json
+{"query":"engine:turn-order-trail/0/0","shape":"field","store":"engine:turn-order-trail","row":0,"field":0,"type":"long","value":125345}
+exit 0

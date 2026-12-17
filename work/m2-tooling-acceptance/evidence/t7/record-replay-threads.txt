@@ -1,0 +1,119 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Economicon.Analyzers -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\artifacts\Economicon.Analyzers.dll
+  Economicon.Core -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Core\bin\Release\net10.0\Economicon.Core.dll
+  Economicon.Testing -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Testing\bin\Release\net10.0\Economicon.Testing.dll
+  Economicon.FloatMath -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.FloatMath\bin\Release\net10.0\Economicon.FloatMath.dll
+  Economicon.Content -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Content\bin\Release\net10.0\Economicon.Content.dll
+  SampleBasePack -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\samples\SampleBasePack\bin\Release\net10.0\SampleBasePack.dll
+  Economicon.Platform -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Platform\bin\Release\net10.0\Economicon.Platform.dll
+  Economicon.Sim -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Sim\bin\Release\net10.0\Economicon.Sim.dll
+  Economicon.Authority -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Authority\bin\Release\net10.0\Economicon.Authority.dll
+  Economicon.Render -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Render\bin\Release\net10.0\Economicon.Render.dll
+  Economicon.Persistence -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Persistence\bin\Release\net10.0\Economicon.Persistence.dll
+  TestMod -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\testmods\TestMod\bin\Release\net10.0\TestMod.dll
+  Economicon.UI -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.UI\bin\Release\net10.0\Economicon.UI.dll
+  Economicon.Net -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Net\bin\Release\net10.0\Economicon.Net.dll
+  TestMod.Presentation -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\testmods\TestMod.Presentation\bin\Release\net10.0\TestMod.Presentation.dll
+  Economicon.Session -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Session\bin\Release\net10.0\Economicon.Session.dll
+  Economicon.Cli -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Cli\bin\Release\net10.0\econ.dll
+  Economicon.Cli.Tests -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Cli.Tests\bin\Release\net10.0\Economicon.Cli.Tests.dll
+Test run for C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Cli.Tests\bin\Release\net10.0\Economicon.Cli.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Cli.Tests\bin\Release\net10.0\Economicon.Cli.Tests.dll
+  Passed Replay_OfAFullSizeSampleRecordedOnAnotherThreadCount_MatchesEveryCheckpointAndTheFinalHash(autosave-load, recorded on 1, played on 8) [1 s]
+  Standard Output Messages:
+ autosave-load.json ends on c0ad091f4ee148e9
+
+
+  Passed Replay_OfAFullSizeSampleRecordedOnAnotherThreadCount_MatchesEveryCheckpointAndTheFinalHash(autosave-load, recorded on 8, played on 1) [1 s]
+  Standard Output Messages:
+ autosave-load.json ends on c0ad091f4ee148e9
+
+
+  Passed Replay_OfAFullSizeSampleRecordedOnAnotherThreadCount_MatchesEveryCheckpointAndTheFinalHash(core-load, recorded on 1, played on 8) [1 s]
+  Standard Output Messages:
+ core-load.json ends on adf0535f24c8719b
+
+
+  Passed Replay_OfAFullSizeSampleRecordedOnAnotherThreadCount_MatchesEveryCheckpointAndTheFinalHash(core-load, recorded on 8, played on 1) [1 s]
+  Standard Output Messages:
+ core-load.json ends on adf0535f24c8719b
+
+
+  Passed Replay_OfAFullSizeSampleRecordedOnAnotherThreadCount_MatchesEveryCheckpointAndTheFinalHash(desync-component, recorded on 1, played on 8) [38 ms]
+  Standard Output Messages:
+ desync-component.json ends on 8a28aa7c4baaf330
+
+
+  Passed Replay_OfAFullSizeSampleRecordedOnAnotherThreadCount_MatchesEveryCheckpointAndTheFinalHash(desync-component, recorded on 8, played on 1) [10 ms]
+  Standard Output Messages:
+ desync-component.json ends on 8a28aa7c4baaf330
+
+
+  Passed Replay_OfAFullSizeSampleRecordedOnAnotherThreadCount_MatchesEveryCheckpointAndTheFinalHash(desync-off, recorded on 1, played on 8) [9 ms]
+  Standard Output Messages:
+ desync-off.json ends on 93b1cfc03da264f7
+
+
+  Passed Replay_OfAFullSizeSampleRecordedOnAnotherThreadCount_MatchesEveryCheckpointAndTheFinalHash(desync-off, recorded on 8, played on 1) [10 ms]
+  Standard Output Messages:
+ desync-off.json ends on 93b1cfc03da264f7
+
+
+  Passed Replay_OfAFullSizeSampleRecordedOnAnotherThreadCount_MatchesEveryCheckpointAndTheFinalHash(desync-table, recorded on 1, played on 8) [10 ms]
+  Standard Output Messages:
+ desync-table.json ends on 65a8b21b8e063e5e
+
+
+  Passed Replay_OfAFullSizeSampleRecordedOnAnotherThreadCount_MatchesEveryCheckpointAndTheFinalHash(desync-table, recorded on 8, played on 1) [10 ms]
+  Standard Output Messages:
+ desync-table.json ends on 65a8b21b8e063e5e
+
+
+  Passed Replay_OfAFullSizeSampleRecordedOnAnotherThreadCount_MatchesEveryCheckpointAndTheFinalHash(diag-load, recorded on 1, played on 8) [24 ms]
+  Standard Output Messages:
+ diag-load.json ends on e4f564b215f1ab88
+
+
+  Passed Replay_OfAFullSizeSampleRecordedOnAnotherThreadCount_MatchesEveryCheckpointAndTheFinalHash(diag-load, recorded on 8, played on 1) [11 ms]
+  Standard Output Messages:
+ diag-load.json ends on e4f564b215f1ab88
+
+
+  Passed Replay_OfAFullSizeSampleRecordedOnAnotherThreadCount_MatchesEveryCheckpointAndTheFinalHash(turn-order, recorded on 1, played on 8) [19 ms]
+  Standard Output Messages:
+ turn-order.json ends on db328d2d95c105c5
+
+
+  Passed Replay_OfAFullSizeSampleRecordedOnAnotherThreadCount_MatchesEveryCheckpointAndTheFinalHash(turn-order, recorded on 8, played on 1) [16 ms]
+  Standard Output Messages:
+ turn-order.json ends on db328d2d95c105c5
+
+
+  Passed Replay_OfAFullSizeSampleRecordedOnAnotherThreadCount_MatchesEveryCheckpointAndTheFinalHash(dispatch, recorded on 1, played on 8) [22 ms]
+  Standard Output Messages:
+ dispatch.json ends on d5339dee56f31073
+
+
+  Passed Replay_OfAFullSizeSampleRecordedOnAnotherThreadCount_MatchesEveryCheckpointAndTheFinalHash(dispatch, recorded on 8, played on 1) [13 ms]
+  Standard Output Messages:
+ dispatch.json ends on d5339dee56f31073
+
+
+  Passed Replay_OfAFullSizeSampleRecordedOnAnotherThreadCount_MatchesEveryCheckpointAndTheFinalHash(stockroom, recorded on 1, played on 8) [15 ms]
+  Standard Output Messages:
+ stockroom.json ends on 19a577a355072972
+
+
+  Passed Replay_OfAFullSizeSampleRecordedOnAnotherThreadCount_MatchesEveryCheckpointAndTheFinalHash(stockroom, recorded on 8, played on 1) [12 ms]
+  Standard Output Messages:
+ stockroom.json ends on 19a577a355072972
+
+
+  Passed TheScenariosTheRepoShips_AreFoundWhereTheyAreShipped [1 ms]
+
+Test Run Successful.
+Total tests: 19
+     Passed: 19
+ Total time: 7.8691 Seconds
