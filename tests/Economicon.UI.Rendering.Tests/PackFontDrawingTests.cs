@@ -57,8 +57,8 @@ public class PackFontDrawingTests
     private const int TwoLettersInTheBasePacksFont = 10;
     private const int TwoLettersInTheModsFont = 18;
 
-    // Three frames are enough for one page (the first finds the atlas empty, the second carries the page,
-    // the third draws from it); the rest of the bound is for a page a per-frame upload limit splits.
+    // Guard against failure to converge: request/rasterize/enqueue, then upload staged chunks, then draw.
+    // The per-frame upload limit can split a page; waiting for staging costs time rather than frames.
     private const int MostFramesWaitingForTheGlyphs = 64;
 
     private App _app;
@@ -274,6 +274,7 @@ public class PackFontDrawingTests
             // that opens the frames (design section 4.2), so a test does them where a game's loading thread
             // would.
             new ThreadOfItsOwn(() => _drawer.SendGlyphsToTheGpu()).Join();
+            GlyphUploads.WaitForAChunk(_renderer);
         }
 
         Assert.Fail(FormattableString.Invariant(
@@ -297,6 +298,7 @@ public class PackFontDrawingTests
             frame < MostFramesWaitingForTheGlyphs && _drawer?.Report.PagesWaitingForTheGpu > 0;
             frame++)
         {
+            GlyphUploads.WaitForAChunk(_renderer);
             _renderer.BeginFrame(_target, ClearColour, clears: 1);
             _renderer.EndFrame();
         }

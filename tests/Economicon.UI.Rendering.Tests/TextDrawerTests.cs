@@ -52,8 +52,8 @@ public class TextDrawerTests
         C
         """;
 
-    // Three frames are enough for one page (the first finds the atlas empty, the second carries the page,
-    // the third draws from it); the rest of the bound is for a page a per-frame upload limit splits.
+    // Guard against failure to converge: request/rasterize/enqueue, then upload staged chunks, then draw.
+    // The per-frame upload limit can split a page; waiting for staging costs time rather than frames.
     private const int MostFramesWaitingForTheGlyphs = 64;
 
     private App _app;
@@ -470,6 +470,7 @@ public class TextDrawerTests
             }
 
             RasterizeAndSendOnAThreadOfItsOwn();
+            GlyphUploads.WaitForAChunk(_renderer);
         }
 
         Assert.Fail(FormattableString.Invariant(
@@ -532,6 +533,7 @@ public class TextDrawerTests
             frame < MostFramesWaitingForTheGlyphs && _drawer.Report.PagesWaitingForTheGpu > 0;
             frame++)
         {
+            GlyphUploads.WaitForAChunk(_renderer);
             _renderer.BeginFrame(_target, ClearColour, clears: 1);
             _renderer.EndFrame();
         }
