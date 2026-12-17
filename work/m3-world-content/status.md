@@ -1,3 +1,3 @@
-**Now:** All the goal's work is built; getting it ready to hand over
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-17T11:48:00Z
+**Updated:** 2026-12-17T12:05:00Z
