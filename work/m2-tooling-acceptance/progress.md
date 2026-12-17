@@ -2063,3 +2063,19 @@ Follow-ups:
 tests 815.3 s, guard scan 2.7 s), with the three notes for review this goal already explains - the renamed
 invariants test from T11 and the two `.github/` changes from T9. summary.md says plainly what round 2 asked
 for: E1's half that waits on the merge, and T10's rescope under the owner's answer to Q2.
+
+## 2026-12-17 - Finish: the head run's macOS jobs were not acquired, so the push reruns them
+
+Run 50169505496 at head `684bb1ca` came back with seven of nine jobs green and no real failure:
+`check (ubuntu-latest)`, `check (windows-latest)`, `multi-peer` on ubuntu and windows, `native-aot` and
+`full-size-acceptance` all passed. `check (macos-latest)` and `multi-peer (macos-latest)` were both cancelled
+after 15m01s with GitHub's own annotation - "The job was not acquired by Runner of type hosted even after
+multiple attempts", beside its macOS arm64 capacity notice - so no macOS trail was uploaded and
+`compare-trails` then failed for the only reason it can in that case: "Expected 4 trail files, 3 arrived".
+The three that did arrive were 645,874 bytes each with the same sha256
+`DE615D14F1FB521AD91D0D45FCA78BE97AEA238B6C6DDCCE685460E6D16D50C0`, the same bytes as the green nine-job run
+50154817240 at `527abc95`, which this head differs from only in documentation and evidence.
+
+Nothing on the branch is red: this is the hosted queue, the same capacity cancellation the first round saw at
+`e03ff683` and the part-1 fix saw at `0458328e`, and which went away on the next run both times. `gh run
+rerun` is outside the allowed command set, so the rerun comes from this push, as it did then.
