@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace Economicon.Cli;
 
@@ -33,6 +33,7 @@ internal static partial class Verbs
                 new("--baselines", "file", "Read and write the baselines in this file instead of the default one."),
                 new("--against", "commit", "Build that commit and judge this build against it over pairs of runs."),
                 new("--pictures", "folder", "Write the pictures each scenario draws of its pass into this folder."),
+                new("--only", "scenario", "Run only this full scenario name; repeat to select several scenarios."),
             ],
             [
                 VerbExit.Ok("every scenario stayed within its budget and allocated nothing per tick"),

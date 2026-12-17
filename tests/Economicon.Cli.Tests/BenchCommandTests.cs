@@ -23,7 +23,7 @@ public class BenchCommandTests
 
     private const string UsageLine =
         "Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>] "
-        + "[--pictures <folder>]. Got: econ bench ";
+        + "[--pictures <folder>] [--only <scenario>] (repeatable). Got: econ bench ";
 
     /// <summary>
     /// The line under the usage line that says what <c>--against</c> does, which is the only option of the
@@ -310,6 +310,8 @@ public class BenchCommandTests
     [TestCase("test", "extra")]
     [TestCase("test", "--against")]
     [TestCase("test", "--against", "--json")]
+    [TestCase("test", "--only")]
+    [TestCase("test", "--only", "--json")]
     [TestCase("test", "--pictures")]
     [TestCase("test", "--pictures", "--json")]
     public void Bench_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndMeasuresNothing(params string[] options)

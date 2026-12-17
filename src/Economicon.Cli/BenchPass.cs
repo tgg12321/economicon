@@ -130,8 +130,22 @@ public sealed record BenchPass(string Econ, string Suite, TimeSpan Timeout)
     private static readonly string NoStoredBaseline =
         Path.Combine(Path.GetTempPath(), "economicon-no-stored-baseline", "baselines.jsonl");
 
-    private ChildProcess Pass =>
-        new("dotnet", [Econ, "bench", Suite, "--json", "--baselines", NoStoredBaseline]);
+    internal IReadOnlyList<string> Only { get; init; } = [];
+
+    private ChildProcess Pass
+    {
+        get
+        {
+            var arguments = new List<string> { Econ, "bench", Suite, "--json", "--baselines", NoStoredBaseline };
+            foreach (var scenario in Only)
+            {
+                arguments.Add("--only");
+                arguments.Add(scenario);
+            }
+
+            return new ChildProcess("dotnet", arguments);
+        }
+    }
 
     private InvalidOperationException MeasuredNothing(Printed printed, string why) =>
         new($"The build at '{Econ}' measured nothing: {why}. Command: {Pass.CommandLine}. It printed on "

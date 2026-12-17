@@ -78,7 +78,7 @@ internal static class BenchCommand
     {
         error.WriteLine(
             $"Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>] "
-            + "[--pictures <folder>]. "
+            + "[--pictures <folder>] [--only <scenario>] (repeatable). "
             + "Got: econ bench "
             + string.Join(' ', options));
 
@@ -103,6 +103,11 @@ internal static class BenchCommand
             return UnknownSuite(error, options.Suite, SuiteNames(scenarios));
         }
 
+        if (SelectedScenarios(options.Only, ofTheSuite, error) is not { } selected)
+        {
+            return ExitCode.UsageError;
+        }
+
         // The host and the baselines are read only once the command line and the suite hold up, so a usage
         // error is reported as one even on a machine the verb could not have measured on.
         BenchmarkHost host;
@@ -125,13 +130,25 @@ internal static class BenchCommand
             return ExitCode.UsageError;
         }
 
+        return RunOnTheHost(options, host, selected, output, error, time);
+    }
+
+    private static int RunOnTheHost(
+        BenchOptions options, BenchmarkHost host, List<BenchmarkScenario> selected, TextWriter output,
+        TextWriter error, TimeProvider time)
+    {
         // Against another build, nothing is measured in this process: both builds measure the suite in
         // processes of their own, and this machine's stored baseline takes no part in it (questions.md, A2).
-        return options.Against is { } commitish
-            ? BenchComparison
-                .Against(commitish, options.Suite, host.Machine, host.AllowedProcessors, ofTheSuite)
-                .Run(output, error, options.Json)
-            : MeasureOnTheHost(options, host, ofTheSuite, output, error, time);
+        if (options.Against is { } commitish)
+        {
+            var comparison = BenchComparison.Against(
+                commitish, options.Suite, host.Machine, host.AllowedProcessors, selected)
+                with
+            { Only = options.Only };
+            return comparison.Run(output, error, options.Json);
+        }
+
+        return MeasureOnTheHost(options, host, selected, output, error, time);
     }
 
     // The baselines of this machine, and what recording asks of them, are read before anything is measured:
@@ -363,6 +380,45 @@ internal static class BenchCommand
         }
 
         return ofTheSuite;
+    }
+
+    // Validate every name before reading the host or measuring: a typo must never turn into an empty pass.
+    private static List<BenchmarkScenario>? SelectedScenarios(
+        string[] only, List<BenchmarkScenario> ofTheSuite, TextWriter error)
+    {
+        if (only.Length == 0)
+        {
+            return ofTheSuite;
+        }
+
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var scenario in ofTheSuite)
+        {
+            names.Add(scenario.Name);
+        }
+
+        foreach (var name in only)
+        {
+            if (!names.Contains(name))
+            {
+                var available = string.Join(", ", ofTheSuite.ConvertAll(scenario => scenario.Name));
+                error.WriteLine($"Unknown scenario '{name}'. Scenarios: {available}");
+                return null;
+            }
+        }
+
+        // Preserve suite order and measure repeated selections once, so reports keep unique scenario names.
+        var selected = new List<BenchmarkScenario>();
+        var requested = new HashSet<string>(only, StringComparer.Ordinal);
+        foreach (var scenario in ofTheSuite)
+        {
+            if (requested.Contains(scenario.Name))
+            {
+                selected.Add(scenario);
+            }
+        }
+
+        return selected;
     }
 
     // A suite is a pack: the part of a scenario's pack:name before the colon, which BenchmarkScenario has
