@@ -1,3 +1,3 @@
-**Now:** All the work is done; the trading game's own checks are recorded, ready for the final review
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-17T18:09:41Z
+**Updated:** 2026-12-17T18:15:00Z
