@@ -27,6 +27,11 @@ public class EveryScenarioAsPeersTests
     // have four logical CPUs, and four peers of one of those files on one thread each takes minutes.
     private const string TwoThreads = "2";
 
+    // How many ticks ahead a peered run submits its orders, which the goal names as the count every scenario
+    // is played at. A peered run of the binary always uses the longest delay the session carries, so this
+    // holds the reported delay to that one and fails if a run ever plays at a shorter one.
+    private const int TheLongestTurnDelay = 2;
+
     // The peer counts the goal names for every shipped scenario.
     private static readonly int[] PeerCountsTheGoalNames = [2, 4];
 
@@ -78,6 +83,7 @@ public class EveryScenarioAsPeersTests
         Assert.Multiple(() =>
         {
             Assert.That(summary.GetProperty("peers").GetInt32(), Is.EqualTo(peers));
+            Assert.That(summary.GetProperty("turnDelay").GetInt32(), Is.EqualTo(TheLongestTurnDelay));
             Assert.That(summary.GetProperty("checkpointsCompared").GetInt32(), Is.Positive);
             Assert.That(summary.GetProperty("checkpointsAgreed").GetBoolean(), Is.True);
             Assert.That(summary.GetProperty("mismatches").GetArrayLength(), Is.Zero);
