@@ -1305,3 +1305,13 @@ the size it was approved at*). They go to the owner in the summary.
 The adversary checked every line and found none that hides a failure: two renamed
 `…WithNoDefTypesHandedIn_` tests (T1 removed the handed-in registry), four `PublicAPI.Unshipped.txt` files and
 six goldens, each with its reason in the task entry above.
+
+### The sample-pack name scan went over the fast-test limit (2026-12-17)
+
+The adversary's third risk came true in this session's fast check: `NoTestFileButTheSampleDataPacksOwn_NamesOne`
+took 6.3 s against the 3 s limit. The scan opens every file under `tests/` — 1,069 files, 6.5 MB — and the
+opens are the whole cost, several milliseconds each on a loaded PC with a virus scanner watching. Reading them
+in parallel brings all four scans in the class to 59 ms together. No expectation changed and the scan still
+catches what it is for: a file under `tests/` naming the sample data pack, planted as a probe, failed the test
+and named the file. Nothing was marked `[Category("Slow")]` — the test belongs in the fast tier and now fits
+in it.
