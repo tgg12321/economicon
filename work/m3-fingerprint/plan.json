@@ -134,7 +134,7 @@
         "T4"
       ],
       "passes": false,
-      "blocked_by": "waits on `m3-world-content` reaching main"
+      "blocked_by": null
     },
     {
       "id": "T9",

@@ -802,3 +802,7 @@ against the day-old base commit, which wants a verdict from the nightly job on a
 - Tests (CanonicalDefSplittingTests, small threshold through an internal overload): split output reloads with every def in order and the same fields; writing twice gives identical files; content exactly at the threshold keeps the single name. Content tests 1,242 green, fast check green. T9 done.
 
 - Follow-up (Codex re-review 20261217-005423-fp-rereview, 2026-12-17): one def whose canonical text alone exceeds the 64 MiB default file limit (e.g. ~32 MiB of U+2028 text, which canonical escaping expands sixfold) is still written as one file that would not reload. Only a crafted pack reaches it; nothing in the repo does, so per the scope rule it is logged, not a task. A fix would refuse such a def with a clear content error when building the canonical form.
+
+## 2026-12-17 orchestrator: merged main
+
+Merged origin/main (world-content and others). Test registries now use ModuleDefTypes.Of with EngineDefsModule; goldens re-accepted for the new sample world defs (new fingerprints); sample def count 8 to 10; added engine:content-fingerprint to the suite registration list. Gate green. T8 unblocked.
