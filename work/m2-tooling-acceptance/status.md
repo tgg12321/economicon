@@ -1,3 +1,3 @@
-**Now:** Every check passed on all three computers; the last piece of work is done
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-17T21:39:06Z
+**Updated:** 2026-12-17T21:45:00Z
