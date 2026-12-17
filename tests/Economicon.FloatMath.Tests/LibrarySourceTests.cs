@@ -25,6 +25,14 @@ public partial class LibrarySourceTests
         "FMath.Single.cs",
     ];
 
+    private static readonly string[] TheFixturesFiles = ["FMath.cs", "FMath.Fused.cs"];
+
+    /// <summary>Folders the build writes into, which hold generated code the library is not written from.</summary>
+    private static readonly string[] TheBuildsOwnFolders = ["bin", "obj"];
+
+    private static readonly string TheLibrarysFolder =
+        Path.Combine(WorktreeRoot(), "src", "Economicon.FloatMath");
+
     /// <summary>
     /// Every <c>something.member</c> the sources name. Reinterpreting bits and asking what a double is are
     /// exact; the arithmetic itself is the language's operators, which the scan cannot mistake for a call.
@@ -49,9 +57,7 @@ public partial class LibrarySourceTests
     [Test]
     public void EveryOperationTheLibraryNames_IsOneOfTheAllowedOnes()
     {
-        var named = LibrarySources().SelectMany(source => OperationsIn(File.ReadAllText(source)));
-
-        Assert.That(named.Distinct(StringComparer.Ordinal), Is.SubsetOf(AllowedOperations));
+        Assert.That(OperationsNamedUnder(TheLibrarysFolder), Is.SubsetOf(AllowedOperations));
     }
 
     // Without this, the test above would pass on a search of the project that found no source at all.
@@ -85,6 +91,30 @@ public partial class LibrarySourceTests
     }
 
     /// <summary>
+    /// The scan and the file list both reach a file in a subfolder. They read the top folder alone until
+    /// 2026-12-17, so a library file one folder down could call a hardware fused multiply-add with every
+    /// source test green; this runs the same two over a fixture tree that has exactly that file.
+    /// </summary>
+    [Test]
+    public void TheScanAndTheFileList_ReachAFileInASubfolder()
+    {
+        var tree = AFixtureLibraryWithAFusedMultiplyAddInASubfolder();
+        try
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(OperationsNamedUnder(tree), Does.Contain("double.FusedMultiplyAdd"));
+                Assert.That(OperationsNamedUnder(tree), Is.Not.SubsetOf(AllowedOperations));
+                Assert.That(SourcesUnder(tree).Select(Path.GetFileName), Is.EquivalentTo(TheFixturesFiles));
+            });
+        }
+        finally
+        {
+            Directory.Delete(tree, recursive: true);
+        }
+    }
+
+    /// <summary>
     /// The operations <paramref name="source"/> names, leaving out what is written rather than run: a comment
     /// cites a file or a section, and a namespace or using line names a type without calling anything.
     /// </summary>
@@ -97,12 +127,47 @@ public partial class LibrarySourceTests
             .SelectMany(line => QualifiedMember().Matches(line))
             .Select(match => $"{match.Groups["holder"].Value}.{match.Groups["member"].Value}");
 
+    /// <summary>The operations every source under <paramref name="folder"/> names, each one once.</summary>
+    private static IEnumerable<string> OperationsNamedUnder(string folder) =>
+        SourcesUnder(folder)
+            .SelectMany(source => OperationsIn(File.ReadAllText(source)))
+            .Distinct(StringComparer.Ordinal);
+
     /// <summary>
     /// Every source of the library, so a file added later is scanned without anyone remembering to list it.
     /// </summary>
-    private static IEnumerable<string> LibrarySources() =>
-        Directory.EnumerateFiles(Path.Combine(WorktreeRoot(), "src", "Economicon.FloatMath"), "*.cs")
+    private static IEnumerable<string> LibrarySources() => SourcesUnder(TheLibrarysFolder);
+
+    /// <summary>
+    /// Every C# file under <paramref name="folder"/>, whatever folder it sits in, minus the build's own
+    /// output, which the SDK's source glob leaves out too. tests/Economicon.Quality.Tests/EngineSources.cs
+    /// reads an engine project the same way.
+    /// </summary>
+    private static IEnumerable<string> SourcesUnder(string folder) =>
+        Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories)
+            .Where(source => !TheBuildsOwnFolders.Contains(FolderHolding(source, folder), StringComparer.Ordinal))
             .Order(StringComparer.Ordinal);
+
+    /// <summary>The folder directly under <paramref name="root"/> a file sits in, or the file itself.</summary>
+    private static string FolderHolding(string source, string root) =>
+        Path.GetRelativePath(root, source).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
+
+    /// <summary>
+    /// A library tree shaped like the real one with one folder more, holding the file the adversary's probe
+    /// added. It lives under the repo's git-ignored tmp/, so nothing is written outside the worktree.
+    /// </summary>
+    private static string AFixtureLibraryWithAFusedMultiplyAddInASubfolder()
+    {
+        var tree = Path.Combine(WorktreeRoot(), "tmp", "float-math-sources", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(tree, "Kernels"));
+        File.WriteAllText(Path.Combine(tree, "FMath.cs"), "    public static double Twice(double x) => x + x;\n");
+        File.WriteAllText(
+            Path.Combine(tree, "Kernels", "FMath.Fused.cs"),
+            "    public static double Fused(double a, double b, double c)\n"
+            + "        => double.FusedMultiplyAdd(a, b, c);\n");
+
+        return tree;
+    }
 
     private static string WorktreeRoot()
     {
