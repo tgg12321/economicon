@@ -10,16 +10,26 @@ namespace Economicon.Quality.Tests;
 internal static class EngineSources
 {
     /// <summary>Every C# file of <paramref name="project"/>, in path order.</summary>
-    public static IReadOnlyList<string> Of(string project) =>
-        [.. Directory
-            .EnumerateFiles(Path.Combine(Worktree.Root, "src", project), "*.cs", SearchOption.AllDirectories)
+    public static IReadOnlyList<string> Of(string project)
+    {
+        var root = Path.Combine(Worktree.Root, "src", project);
+        return [.. Directory
+            .EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
+            .Where(path => IsSource(Path.GetRelativePath(root, path)))
             .Select(RepoPathOf)
             .Order(StringComparer.Ordinal)];
+    }
 
     public static IReadOnlyList<string> Declaring(string project, string[] declarations) =>
         [.. Of(project).Where(path => Declares(Text(path), declarations))];
 
     public static string Text(string repoPath) => File.ReadAllText(Path.Combine(Worktree.Root, repoPath));
+
+    /// <summary>Whether a path relative to a project lies outside the folders the build writes generated code into.</summary>
+    internal static bool IsSource(string relativePath) =>
+        !relativePath.Split(['/', '\\']).SkipLast(1).Any(folder =>
+            folder.Equals("bin", StringComparison.OrdinalIgnoreCase)
+            || folder.Equals("obj", StringComparison.OrdinalIgnoreCase));
 
     private static bool Declares(string source, string[] declarations) =>
         declarations.Any(declaration => source.Contains(declaration, StringComparison.Ordinal));

@@ -90,11 +90,7 @@ public class TestPackNamesTests
     private static IEnumerable<string> EngineFiles() =>
         Directory
             .EnumerateFiles(Path.Combine(Worktree.Root, "src"), "*", SearchOption.AllDirectories)
-            .Where(static path => !IsBuildOutput(path));
-
-    private static bool IsBuildOutput(string path) =>
-        RepoPathOf(path).Contains("/bin/", StringComparison.Ordinal)
-        || RepoPathOf(path).Contains("/obj/", StringComparison.Ordinal);
+            .Where(path => EngineSources.IsSource(Path.GetRelativePath(Path.Combine(Worktree.Root, "src"), path)));
 
     private static string RepoPathOf(string path) =>
         Path.GetRelativePath(Worktree.Root, path).Replace(Path.DirectorySeparatorChar, '/');
