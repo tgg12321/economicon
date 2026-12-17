@@ -1237,3 +1237,54 @@ and `replace` (4 members each, `anyOf` for the parent), `patch` and `remove` (3 
 ## 2026-12-17 orchestrator: merged main
 
 Merged origin/main (fingerprint, world content). Conflicts resolved by Codex (run 20261217-145411-ssc-merge), checked here. DefTypeRegistry is now built only from modules: ContentSchemaCommandTests use ModuleDefTypes.Of with a new test-only DefTypesOnlyModule; DefSchemaOperationTests registers engine defs (the sample pack now holds world defs). Gate green. T7-T9 unblocked.
+
+## T7 (2026-12-17): the session start check compares content fingerprints
+
+### Decision: how the fingerprint's parts are compared, and where this check sits next to the module-list check (T7, 2026-12-17)
+**Options:**
+(a) *Replace M2's module list with the whole fingerprint in the claim.* `SessionStartClaim` already carries
+every peer's module IDs and versions (`src/Economicon.Session/SessionStartClaim.cs`), and the fingerprint's
+module part is that same list (`FingerprintedModule` and the claim's `ClaimedModule` are the same shape:
+`NamespacedId` + `ModuleVersion`). The claim grows a pack list and a content hash, the comparison walks packs,
+then modules, then the content hash, and throws on the first difference. One difference gives exactly one
+refusal because there is only one check left to give it. M2's own remark anticipates this: "the place the
+content fingerprint joins it (M3): a claim read whole and compared field by field reports the first difference
+and refuses once, however many parts it grows."
+(b) *Keep M2's module check and add a fingerprint check beside it.* Two peers whose module versions differ
+fail the module check and would fail the fingerprint check too (the module list is part of the number), so
+either the second check has to skip what the first already covered, or the group refuses twice for one
+difference - the "Double refusals" risk goal.md names. It also means the builder holds both the module lists
+and the fingerprints, and the fingerprint's module part has to be checked against the module list it was built
+beside, which nothing can do.
+**Sources:** the two shipped goals, read in this session: `src/Economicon.Session/SessionStartClaim.cs`
+(claim shape, `MostModules`, `RefuseADifference`), `src/Economicon.Session/PeerGroup.cs`
+(`RefusePeersClaimingOtherModules`), `src/Economicon.Sim/ContentFingerprint.cs` (the three parts and
+`ReasonItDiffersFrom`), `work/m2-multi-peer-checks/progress.md` T3/T4.
+**Chosen:** (a). `PeerGroupBuilder.Modules` becomes `Fingerprints`, one per peer; the claim carries a whole
+fingerprint; the ordering peer compares its own against each claim and refuses on the first difference.
+The module part's refusal text is M2's word for word (`module '<id>' version <v>` / `no module '<id>'`), so
+every expectation `SessionStartCheckTests` already pins stays true and a module drift still reads the same.
+
+**How the parts are compared and the differences listed.** `ContentFingerprint.FirstDifferenceFrom` walks the
+three parts in the order the fingerprint lists them and returns the first difference as a
+`ContentDifference(Part, Expected, Found)`; `ReasonItDiffersFrom` is now that difference's `Reason`, so one
+walk serves the message, the refusal's fields and the JSON.
+- Packs, by membership first: a pack one side has and the other has not is named with its version on the side
+  that has it and `missing` on the other, whatever position it sits at, so one added mod does not read as
+  every pack after it being out of place.
+- Packs, then by position: `pack '<id>' <version>, loaded <n> of <m>` on both sides. One walk covers a changed
+  pack version and the same packs in a different load order (load order is part of the number: A6).
+- Modules, by a merge walk over the two ID-sorted lists: the first ID that is in one list and not the other, or
+  the first ID whose versions differ, in M2's words.
+- The content hash, last: by then the packs and modules are equal part for part, so the refusal can say that
+  the peers hold the same packs and modules and different content, and name the hashes.
+
+### Decision: how a peer's fingerprint reaches the group (T7, 2026-12-17)
+**Options:** (a) a required `Fingerprints` list on `PeerGroupBuilder`, replacing `Modules`; (b) `Modules` kept
+and an optional `Fingerprints` beside it.
+**Sources:** `src/Economicon.Session/PeerGroupBuilder.cs:73-79`, `src/Economicon.Cli/ScenarioPeers.cs`,
+`src/Economicon.Cli/CoreLoadPeers.cs`.
+**Chosen:** (a). (b) would hold the module list twice (the fingerprint's module part is that list) and would
+bring back the double refusal. `ContentFingerprint.OfNoPacks(modules)` gives callers that load no packs the
+fingerprint of a packless run - no packs and the hash of an empty canonical form, which is what the hash of a
+load with no files already is, not a stand-in value.

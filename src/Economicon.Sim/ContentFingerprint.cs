@@ -24,6 +24,9 @@ namespace Economicon.Sim;
 /// </summary>
 public sealed class ContentFingerprint
 {
+    private const string ThePackList = "the pack list";
+    private const string TheModuleList = "the module list";
+
     private ContentFingerprint(
         ImmutableArray<FingerprintedPack> packs,
         ImmutableArray<FingerprintedModule> modules,
@@ -73,6 +76,38 @@ public sealed class ContentFingerprint
         return new ContentFingerprint(listed.MoveToImmutable(), ById(modules), HashOf(form));
     }
 
+    /// <summary>
+    /// The fingerprint of the three parts themselves, for a fingerprint that arrives as its parts: out of a
+    /// save, off a joining peer's claim. The number is computed from the parts here as it is anywhere else,
+    /// so a peer cannot claim a number its parts do not add up to.
+    /// </summary>
+    public static ContentFingerprint Of(
+        IReadOnlyList<FingerprintedPack> packs,
+        IReadOnlyList<FingerprintedModule> modules,
+        ulong contentHash)
+    {
+        ArgumentNullException.ThrowIfNull(packs);
+        ArgumentNullException.ThrowIfNull(modules);
+        return new ContentFingerprint([.. packs], ById(modules), contentHash);
+    }
+
+    /// <summary>
+    /// The fingerprint of a run that read no pack at all and registered <paramref name="modules"/>: no packs,
+    /// and the hash an empty canonical form has, which is what a load of no files hashes to rather than a
+    /// number standing in for one.
+    /// </summary>
+    public static ContentFingerprint OfNoPacks(IReadOnlyList<IModule> modules)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        var listed = new FingerprintedModule[modules.Count];
+        for (var at = 0; at < modules.Count; at++)
+        {
+            listed[at] = new FingerprintedModule(modules[at].Id, modules[at].Version);
+        }
+
+        return new ContentFingerprint([], ById(listed), StateHash.Of([]));
+    }
+
     /// <summary>The number as a save, a log line or a mismatch message carries it: always sixteen digits.</summary>
     public override string ToString() => Invariant($"0x{Value:X16}");
 
@@ -80,10 +115,31 @@ public sealed class ContentFingerprint
     /// Why this fingerprint is not <paramref name="other"/>, naming the first of the three parts that
     /// differs and the first difference in it, or null when all three agree.
     /// </summary>
-    public string? ReasonItDiffersFrom(ContentFingerprint other)
+    public string? ReasonItDiffersFrom(ContentFingerprint other) => FirstDifferenceFrom(other)?.Reason;
+
+    /// <summary>
+    /// The first of the three parts that differs from <paramref name="other"/> and what each side has there,
+    /// or null when all three agree. The parts are walked in the order they are listed in - packs, modules,
+    /// then the content hash - so a difference in the hash means the two hold the same packs and modules.
+    /// </summary>
+    public ContentDifference? FirstDifferenceFrom(ContentFingerprint other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return ReasonThePacksDiffer(other) ?? ReasonTheModulesDiffer(other) ?? ReasonTheContentDiffers(other);
+        return ThePackDifferenceFrom(other) ?? TheModuleDifferenceFrom(other) ?? TheContentDifferenceFrom(other);
+    }
+
+    /// <summary>
+    /// The number with all three parts spelled out, as a refusal carries the content of each side: what the
+    /// comparison saw, on one line, without a reader having to load either side's packs.
+    /// </summary>
+    public string WithItsParts()
+    {
+        var text = new StringBuilder();
+        text.Append(ToString()).Append(" (packs: ");
+        AppendList(text, Packs.Length, at => Invariant($"'{Packs[at].Id}' {Packs[at].Version}"));
+        text.Append("; modules: ");
+        AppendList(text, Modules.Length, at => Invariant($"'{Modules[at].Id}' {Modules[at].Version}"));
+        return text.Append(Invariant($"; content 0x{ContentHash:X16})")).ToString();
     }
 
     /// <summary>
@@ -146,49 +202,129 @@ public sealed class ContentFingerprint
         return StateHash.Of(hashes);
     }
 
-    private string? ReasonThePacksDiffer(ContentFingerprint other)
+    private static void AppendList(StringBuilder text, int count, Func<int, string> entry)
     {
-        if (Packs.Length != other.Packs.Length)
+        if (count == 0)
         {
-            return Invariant(
-                $"the pack list differs: {Packs.Length} packs here and {other.Packs.Length} in the other fingerprint.");
+            text.Append("none");
+            return;
         }
 
+        for (var at = 0; at < count; at++)
+        {
+            text.Append(at == 0 ? string.Empty : ", ").Append(entry(at));
+        }
+    }
+
+    private static string Text(FingerprintedModule module) =>
+        Invariant($"module '{module.Id}' version {module.Version}");
+
+    private static string NoModule(NamespacedId id) => Invariant($"no module '{id}'");
+
+    /// <summary>
+    /// A pack one side loaded and the other did not, named with its version on the side that has it,
+    /// whatever position it sits at: one added mod reads as that mod, not as every pack after it moving.
+    /// </summary>
+    private static ContentDifference? ThePackEitherSideIsMissing(
+        ImmutableArray<FingerprintedPack> here, ImmutableArray<FingerprintedPack> there, bool mine)
+    {
+        foreach (var pack in here)
+        {
+            if (!Holds(there, pack.Id))
+            {
+                var named = Invariant($"pack '{pack.Id}' {pack.Version}");
+                var missing = Invariant($"pack '{pack.Id}' missing");
+                return new ContentDifference(ThePackList, mine ? named : missing, mine ? missing : named);
+            }
+        }
+
+        return null;
+    }
+
+    private static bool Holds(ImmutableArray<FingerprintedPack> packs, string id)
+    {
+        foreach (var pack in packs)
+        {
+            if (string.Equals(pack.Id, id, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private ContentDifference? ThePackDifferenceFrom(ContentFingerprint other) =>
+        ThePackEitherSideIsMissing(Packs, other.Packs, mine: true)
+            ?? ThePackEitherSideIsMissing(other.Packs, Packs, mine: false)
+            ?? ThePackOutOfPlaceIn(other);
+
+    // Both sides hold the same pack IDs by here, so they are the same length and a difference is a pack in
+    // another place in the load order or at another version: the position tells a reader which it is.
+    private ContentDifference? ThePackOutOfPlaceIn(ContentFingerprint other)
+    {
         for (var at = 0; at < Packs.Length; at++)
         {
             if (Packs[at] != other.Packs[at])
             {
-                return Invariant(
-                    $"the pack list differs: pack {at} is '{Packs[at].Id}' {Packs[at].Version} here and '{other.Packs[at].Id}' {other.Packs[at].Version} in the other fingerprint.");
+                return new ContentDifference(
+                    ThePackList,
+                    Invariant($"pack '{Packs[at].Id}' {Packs[at].Version} at position {at + 1} of {Packs.Length}"),
+                    Invariant(
+                        $"pack '{other.Packs[at].Id}' {other.Packs[at].Version} at position {at + 1} of {other.Packs.Length}"));
             }
         }
 
         return null;
     }
 
-    private string? ReasonTheModulesDiffer(ContentFingerprint other)
+    /// <summary>
+    /// The first module ID one side registered and the other did not, or the first they both registered at
+    /// different versions. Both lists are held by ID, so one walk over the two finds it.
+    /// </summary>
+    private ContentDifference? TheModuleDifferenceFrom(ContentFingerprint other)
     {
-        if (Modules.Length != other.Modules.Length)
+        int here = 0, there = 0;
+        while (here < Modules.Length && there < other.Modules.Length)
         {
-            return Invariant(
-                $"the module list differs: {Modules.Length} modules here and {other.Modules.Length} in the other fingerprint.");
-        }
-
-        for (var at = 0; at < Modules.Length; at++)
-        {
-            if (Modules[at] != other.Modules[at])
+            var order = Modules[here].Id.CompareTo(other.Modules[there].Id);
+            if (order < 0)
             {
-                return Invariant(
-                    $"the module list differs: module {at} is '{Modules[at].Id}' {Modules[at].Version} here and '{other.Modules[at].Id}' {other.Modules[at].Version} in the other fingerprint.");
+                return new ContentDifference(
+                    TheModuleList, Text(Modules[here]), NoModule(Modules[here].Id));
             }
+
+            if (order > 0)
+            {
+                return new ContentDifference(
+                    TheModuleList, NoModule(other.Modules[there].Id), Text(other.Modules[there]));
+            }
+
+            if (Modules[here].Version != other.Modules[there].Version)
+            {
+                return new ContentDifference(TheModuleList, Text(Modules[here]), Text(other.Modules[there]));
+            }
+
+            here++;
+            there++;
         }
 
-        return null;
+        if (here < Modules.Length)
+        {
+            return new ContentDifference(TheModuleList, Text(Modules[here]), NoModule(Modules[here].Id));
+        }
+
+        return there < other.Modules.Length
+            ? new ContentDifference(
+                TheModuleList, NoModule(other.Modules[there].Id), Text(other.Modules[there]))
+            : null;
     }
 
-    private string? ReasonTheContentDiffers(ContentFingerprint other) =>
+    private ContentDifference? TheContentDifferenceFrom(ContentFingerprint other) =>
         ContentHash == other.ContentHash
             ? null
-            : Invariant(
-                $"the content hash differs: 0x{ContentHash:X16} here and 0x{other.ContentHash:X16} in the other fingerprint.");
+            : new ContentDifference(
+                "the content hash",
+                Invariant($"0x{ContentHash:X16}"),
+                Invariant($"0x{other.ContentHash:X16}"));
 }

@@ -876,3 +876,24 @@ virtual Economicon.Sim.StoreMigration.Invoke(Economicon.Sim.TableStore! from) ->
 ~override Economicon.Sim.TurnOrderMark.Equals(object obj) -> bool
 ~override Economicon.Sim.TurnOrderMark.ToString() -> string
 ~override Economicon.Sim.WatchedChange.Equals(object obj) -> bool
+Economicon.Sim.ContentDifference
+Economicon.Sim.ContentDifference.ContentDifference() -> void
+Economicon.Sim.ContentDifference.ContentDifference(string! Part, string! Expected, string! Found) -> void
+Economicon.Sim.ContentDifference.Deconstruct(out string! Part, out string! Expected, out string! Found) -> void
+Economicon.Sim.ContentDifference.Equals(Economicon.Sim.ContentDifference other) -> bool
+Economicon.Sim.ContentDifference.Expected.get -> string!
+Economicon.Sim.ContentDifference.Expected.init -> void
+Economicon.Sim.ContentDifference.Found.get -> string!
+Economicon.Sim.ContentDifference.Found.init -> void
+Economicon.Sim.ContentDifference.Part.get -> string!
+Economicon.Sim.ContentDifference.Part.init -> void
+Economicon.Sim.ContentDifference.Reason.get -> string!
+Economicon.Sim.ContentFingerprint.FirstDifferenceFrom(Economicon.Sim.ContentFingerprint! other) -> Economicon.Sim.ContentDifference?
+Economicon.Sim.ContentFingerprint.WithItsParts() -> string!
+~override Economicon.Sim.ContentDifference.Equals(object obj) -> bool
+override Economicon.Sim.ContentDifference.GetHashCode() -> int
+~override Economicon.Sim.ContentDifference.ToString() -> string
+static Economicon.Sim.ContentDifference.operator !=(Economicon.Sim.ContentDifference left, Economicon.Sim.ContentDifference right) -> bool
+static Economicon.Sim.ContentDifference.operator ==(Economicon.Sim.ContentDifference left, Economicon.Sim.ContentDifference right) -> bool
+static Economicon.Sim.ContentFingerprint.Of(System.Collections.Generic.IReadOnlyList<Economicon.Sim.FingerprintedPack>! packs, System.Collections.Generic.IReadOnlyList<Economicon.Sim.FingerprintedModule>! modules, ulong contentHash) -> Economicon.Sim.ContentFingerprint!
+static Economicon.Sim.ContentFingerprint.OfNoPacks(System.Collections.Generic.IReadOnlyList<Economicon.Sim.IModule!>! modules) -> Economicon.Sim.ContentFingerprint!

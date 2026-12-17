@@ -158,3 +158,46 @@ mod adds later would be flagged wrongly.
 already does for every pack in order.
 **To change it later:** The writer would gain the set of known IDs as an input, and the four operation forms
 an enumeration of them. Every committed copy would change.
+
+## A14 (T7, 2026-12-17): The content check at the start of a game replaces the module check, so one difference refuses once
+**Question:** Where does the content check sit next to the module-list check two peers already run at the
+start of a game: beside it, or in its place?
+**Options:** (a) In its place. The claim a peer sends carries its whole fingerprint, whose module part is the
+module list the claim already carried, and the ordering peer compares packs, then modules, then the content
+hash, stopping at the first difference. One difference gives one refusal because one check gives it, and the
+module wording stays what it was, so a module drift still reads the same. (b) Beside it. Every module
+difference would then be found twice - the module list is part of the number - and the group would either
+refuse twice for one difference or the second check would have to skip what the first covered.
+**Chosen:** (a). `PeerGroupBuilder.Modules` becomes a required `Fingerprints`, one per peer;
+`SessionStartClaim` carries a fingerprint; `ContentFingerprint.FirstDifferenceFrom` is the single comparison,
+used by the refusal, its JSON fields and `ReasonItDiffersFrom` alike.
+**To change it later:** the claim's reader and writer, the builder's property and its callers (two in the
+command line, the session tests), and the refusal factory. The wire format is in-process only, so nothing
+stored has to be migrated.
+
+## A15 (T7, 2026-12-17): A refusal carries both fingerprints and their parts as text, not as nested data
+**Question:** The refusal has to carry both fingerprints with their three parts in its machine-readable form.
+As nested objects (a pack list, a module list, a hash), or as the one-line text the message already holds?
+**Options:** (a) Two text fields, each the fingerprint and its parts in one line, the same text the message
+reads. The command line's refusal record is serialized by the source generator for the ahead-of-time build
+(`src/Economicon.Cli/EconJsonContext.cs`), and `ImmutableArray<FingerprintedPack>` and `NamespacedId` would
+each need a converter written and kept in step to come out as anything but opaque. (b) Nested objects: a
+reader could compare pack lists field by field without parsing text, at the cost of those converters, a wider
+public surface on the exception, and a shape to keep stable from the first release.
+**Chosen:** (a). What a reader needs is which part differs and what each side has, and the refusal already
+carries the part and both sides in separate fields; the two fingerprint lines are the whole evidence beside
+them. Cheap to reverse: the parts are on the fingerprint, so nested fields can be added later without taking
+the text ones away.
+**To change it later:** the two fields on the exception, the command line's refusal record, and converters for
+the pack and module types.
+
+## A16 (T7, 2026-12-17): A test shows two versions of one module by building the module twice with the second version
+**Question:** Acceptance asks that a module be presented at two different versions without changing the
+module itself. How?
+**Options:** (a) Build the peers' module lists from a factory that hands one peer a module with the version
+changed (`TheModsCatalogDriftingInItsVersion` in the command-line tests does exactly this for the sample mod,
+and the session tests do it with a module whose version is a property). (b) A second module type in the test
+assembly with the same ID and another version: a type per version, and the thing under test would be two
+types rather than one module at two versions.
+**Chosen:** (a), which is what both test projects already do.
+**To change it later:** the helper in each test that builds the peers' lists.

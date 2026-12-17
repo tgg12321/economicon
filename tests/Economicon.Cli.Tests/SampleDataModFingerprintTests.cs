@@ -54,7 +54,8 @@ public class SampleDataModFingerprintTests
                 modded.Packs.Select(pack => pack.Id).ToArray(), Is.EqualTo(TheBasePackThenTheMod));
             Assert.That(
                 alone.ReasonItDiffersFrom(modded),
-                Is.EqualTo("the pack list differs: 1 packs here and 2 in the other fingerprint."));
+                Is.EqualTo(
+                    "the pack list differs: pack 'sample.mod' missing here and pack 'sample.mod' 1.0.0 in the other fingerprint."));
         });
     }
 
