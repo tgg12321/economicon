@@ -1068,3 +1068,107 @@ cleans up, and ties the benchmark's numbers to no content another task edits.
 - Re-review (Codex 20261217 wc-rereview, 2026-12-17) of the world-settings range fix: bounds match the builder, all CLI and scenario load paths run the check, tests fail if the wiring is reverted. Follow-up only: the sim test helper `SampleContent.Of` does not run `WorldSettingsDef.Check`, so a test loading a bad mod patch would see the builder's refusal rather than the content error. Test-only, no shipped path.
 
 - Merged main (2026-12-17, conflicts resolved by Codex run 20261217-011443-wc-merge, checked by the orchestrator): FieldOutOfRange is now 59 (main took 58 for a picture error); dropped two stale Sim API lines (World.Entities, an old GridStoreImage.Of overload) that main had removed; registered `engine:core-load-8-worlds-from-content` in the expected scenario list; split ModuleBuilder's event-type members into ModuleBuilder.Events.cs to stay under 400 lines. T9's blockers (m2-queries-watches, m2-control-api) are on main, so it is unblocked. The two "removed" test notes are tests this branch dropped before the merge, not lost in it.
+
+## T9: defs and the ID table through M2's state queries (2026-12-17)
+
+**What changed.** The query path M2 landed now answers two more forms, and both halves of the goal's
+visibility item work: `def/pack:name` reads one def with every field, `ids` reads the whole dense-ID table.
+Four commits, one per layer: `StateQueryShape.Def`/`.Ids` and their parsing in Core (d6b08bc); `DefWalk` with
+`DefDatabase.FieldsOf`/`IdAt` in Content (0e92ff9); `WorldStateJson.Content.cs` answering both shapes off a
+live `World` in Sim (043bec9); `econ inspect --pack <folder>` reading the packs a snapshot's world was built
+from, with two goldens and the docs (daa0829).
+
+**The selector form the query path gave, and what this goal added to it.** `m2-queries-watches` landed a
+grammar of seven forms over one separator (`/`), parsed in `StateQuery.ReasonItIsNotAQuery`, each form giving
+a `StateQueryShape`, and one writer, `WorldStateJson.Write(World, StateQuery, Page, …)`, that every reader
+goes through: the control API via `ServedWorld.Query`, `econ inspect` via
+`SavedWorldStateJson.Write` → `RestoreInto` → the same writer. This goal added only two forms to that grammar
+and two cases to that writer; it built no query path of its own. `def/pack:name` is modelled on
+`metric/pack:name` (a kind word, then a `pack:name` ID, nothing after it). `ids` is modelled on nothing that
+was there: it is the first form that is one word and names no ID, because the table it reads is the world's
+whole table (A12). The one thing the snapshot half needed that the query path did not have: a snapshot holds
+state and the dense IDs it was written with, never the defs those stand for, so `econ inspect` grew a
+repeatable `--pack <folder>` and loads them through the same public calls a scenario uses (`PackSet.Open` +
+`ContentLoad.Of`, now shared as `ScenarioContent.LoadedFrom`).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` green in 51.2s (build 25.4s, fast tests 21.3s, guard
+scan 4.5s). Key tests, each failing before its cycle: `StateQueryTests` (51, the four refusal cases among
+them), `DefDatabaseFieldsTests` (5, including culture-independence and an out-of-range slot),
+`WorldDefQueryTests.Write_OfADefOfTheWorldsContent_PrintsItsSlotAndEveryFieldInDeclarationOrder` and its six
+siblings, and in `InspectContentQueryTests`
+`Inspect_OfADefOfTheWorldsPacks_PrintsEveryFieldOfItWithItsSlot`,
+`Inspect_OfADefAndTheIdTableOfASnapshot_PrintsWhatTheRunningWorldAnswered` and
+`Query_OfADefOfTheRunningWorld_AnswersItsFieldsThroughTheControlApi`. That last one passed with no CLI change
+of any kind, which is the proof that the control API is answered through the same path. The goal asks for a
+golden of a *running* world's answer: `econ inspect` only ever reads a snapshot file, so the golden is taken
+of the snapshot answer and a second test compares the live run's bytes with it byte for byte, which pins both.
+
+**What I looked at, beyond the tests.** Built a scratch pack and scenario under `tmp/` (since removed) and
+ran the CLI by hand: `econ help` lists `--pack` and the widened exit-1 text, so `econ help --json` carries
+them too; `econ inspect <snap> def/look:world --pack <pack>` printed 6 fields in the text shape;
+`def/look:autosave-fill-step --json` printed `{"query":…,"shape":"def","def":…,"slot":0,"total":2,"from":0,
+"fields":[{"path":"tunable",…},{"path":"value","kind":"whole","value":"11"}],"next":null}`; `ids --json`
+printed the two stores then the two defs; the same def query without `--pack` refused with "this world was
+built from no content, so it holds no defs" and exit 1; an unknown def listed what the world holds; and a
+pack with an unclosed object printed `Cannot inspect '…': the packs named hold 1 fault, so no content was
+read.` plus the fault line on the error stream, nothing on the output stream, exit 1.
+
+**Notes for review this change added** (three, all legitimate):
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: the two new `StateQueryShape` members and the two new form
+  constants are public grammar every caller of the query path sees.
+- `src/Economicon.Content/PublicAPI.Unshipped.txt`, `src/Economicon.Sim/PublicAPI.Unshipped.txt`: the
+  database's new readers are internal, but `SnapshotWorld.Defs` and `WorldBuilder.Defs` are public, so the
+  declared API moves with them.
+- `tests/Economicon.Cli.Tests/InspectDefJson.verified.txt`, `InspectIdsJson.verified.txt`: two new goldens,
+  hand-checked before they were accepted (slot 3 is `sample:thing-002`'s dense ID; 2 stores + 10 defs = 12).
+
+**Follow-ups.**
+- A snapshot's `IdTable` still leaves its content section empty (`WorldSnapshot`), which is why `--pack` is
+  needed at all. Filling it from `world.Defs`, and checking it against the packs named on restore, belongs to
+  `m3-save-pack-changes`.
+- Every `econ inspect` query refusal ends in `(Parameter 'query')`, from `ArgumentException`. Pre-existing on
+  every form, not added here, but it reads like a leak in output an agent is meant to read.
+- `Call_CarryingATokenThatIsNotThisRuns_SaysTheTokenWasWhatWasWrong_AndExitsWithTheEngineCode` took 3.2s
+  against the 3s fast-tier limit once while the owner's game was running, and passed on the rerun. Nothing in
+  this goal touches it.
+- The sim test helper `SampleContent.Of` still does not run `WorldSettingsDef.Check` (noted under T10).
+
+### Decision: where a def's fields come from when a state query asks for them (T9, 2026-12-17)
+**Options:**
+- *Keep the loaded `BoundDef`s and read fields off them.* Locations come free, so an answer could say pack,
+  file and line per field. But the database would hold every bound def with its parsed JSON locations for the
+  life of the run: on the 20,001-def pack `ContentReadLoad` already writes, that is roughly 10 MB kept alive
+  to answer a question nothing in a tick asks, in a world the engine is meant to run eight of per process.
+- *Serialize the def record with `JsonSerializer` and read the resulting JSON.* Nothing to keep, but
+  `ContentRefJsonConverter.Write` throws by design (a dense ID means nothing outside its run), so any def
+  holding a reference cannot be serialized at all, and the shape would be JSON nesting rather than the flat
+  `measure.weight` paths `econ content def` already prints.
+- *Keep the `JsonSerializerOptions` the database was built with and walk the record's `JsonTypeInfo` on
+  demand.* One reference per database, nothing per def, the same walk `econ content def` uses so the two
+  cannot drift, and references resolved through the slot table to the target's `pack:name`. No locations.
+**Sources:** `src/Economicon.Content/DefPrinter.cs` (the walk this extracted, and the shape it prints),
+`src/Economicon.Content/ContentRefJsonConverter.cs:…Write` (why serializing is out),
+`src/Economicon.Cli/ContentReadLoad.cs` (the 20,000-def pack and what it costs to load), and
+`src/Economicon.Content/DefDatabase.cs` (what the database kept before: slots and defs, no locations).
+**Chosen:** the third. The walk moved to `DefWalk`, location-free, with reference naming injected as a
+delegate; `DefPrinter` now maps its `DefField`s back onto locations from the bound def it still has, so
+`econ content def` prints exactly what it printed before. A state query answers values, not provenance (A13).
+
+### Decision: how a snapshot query reaches the defs a snapshot does not hold (T9, 2026-12-17)
+**Options:**
+- *Name the packs on the command line (`--pack <folder>`, repeatable), load them through the public content
+  path, hand the database to the world the snapshot is read into.* The same calls a scenario's load makes,
+  so a mod's pack is read exactly as the base pack is; a command line naming none inspects a world with no
+  content, which is what a snapshot written before packs were in the scenario format actually holds.
+- *Read the pack list out of the snapshot and open it from there.* A snapshot records the fingerprint, not
+  where those packs lie on this machine, so this guesses paths and breaks the moment a snapshot moves
+  between machines, which is most of what snapshots are for.
+- *Answer def queries only on a running world and refuse them on a snapshot.* Half the goal's item, and the
+  half an agent debugging a saved world most needs.
+**Sources:** `src/Economicon.Persistence/WorldSnapshot.cs` (the content section of a snapshot's ID table is
+deliberately empty), `src/Economicon.Cli/ScenarioContent.cs` (the load a scenario does),
+`src/Economicon.Cli/SnapshotWorld.cs` (how a world is rebuilt from a snapshot), `docs/formats/state-query.md`.
+**Chosen:** the first. The scenario load and the inspect load are now one function (`LoadedFrom`), the packs
+are read once in `Run` so a picture query reports a faulty pack too, and faults stop the inspection and are
+printed on the error stream (A14). When `m3-save-pack-changes` fills the snapshot's content section, `--pack`
+becomes the way to add or check content rather than the only way to see any.

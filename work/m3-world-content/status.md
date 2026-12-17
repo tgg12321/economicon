@@ -1,3 +1,3 @@
-**Now:** Eight worlds built from one loaded set of content are measured; their first speed record is saved
+**Now:** A saved or running world now shows what its content holds and what its numbers stand for
 **Health:** on-track
-**Updated:** 2026-12-15T02:01:30Z
+**Updated:** 2026-12-17T08:28:00Z

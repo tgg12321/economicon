@@ -156,3 +156,52 @@ got slower per tick, and the measured 17.4 ms leaves it well clear.
 **To change it later:** one constant in `src/Economicon.Cli/EngineSuite.CoreLoadBudgets.cs` and the budget
 assertion in `tests/Economicon.Cli.Tests/CoreLoadWorldsFromContentTests.cs`. Tightening it is free; loosening
 it is the owner's call.
+
+## A12 (T9, 2026-12-17): The whole ID table is asked for by one word, with no section named
+**Question:** Should the ID table query take a section (`ids/engine:stores`, `ids/engine:content`) or be one
+word that answers the whole table?
+**Options:**
+- `ids` on its own, answering stores then defs in one paged list, each entry carrying its section, its dense
+  number and its `pack:name`. One form to learn, and the page window already bounds the output, so a large
+  table is read a page at a time whichever section it falls in. An agent that wants one section filters on
+  the `section` field it already gets back.
+- `ids/<section>`, two forms, each answering one section. Shorter answers per call, but the section IDs are
+  engine content IDs a caller has to know, a wrong one is a new refusal to word, and paging across two forms
+  means an agent reading the whole table has to know there are exactly two and call twice.
+**Chosen:** the single word. It matches how the rest of the grammar reads a thing whole (`def/pack:name` reads
+a def with every field), it keeps one paging story, and every entry says its own section, so nothing is lost.
+**To change it later:** `StateQuery.TheIdTable` would take a second part and `WriteTheIdTable` would start its
+flat index at the chosen section. The answer's shape would not change, so goldens and callers reading the
+`section` field keep working; adding `ids/<section>` later is additive and does not break plain `ids`.
+
+## A13 (T9, 2026-12-17): A def read through a state query carries its values, not where they were written
+**Question:** Should a `def/pack:name` answer carry the pack, file and line each field came from, the way
+`econ content def` does?
+**Options:**
+- Values only (path, kind, value, references resolved to the target's `pack:name`). The database keeps one
+  reference to the reading options it was built with and walks the def on demand, so the run holds nothing
+  per def; the 20,001-def bench pack costs nothing extra.
+- Values with provenance. The loaded database would have to keep every `BoundDef` with its locations alive
+  for the lifetime of the run, roughly 10 MB on that bench pack, to answer a question that is about content
+  authoring rather than about the state of a running world.
+**Chosen:** values only. A state query asks what the running world holds; where a number was written is a
+content question and `econ content def` already answers it against the packs, with pack, file and line. The
+answer does carry the dense slot, so a reference in a store column can be followed to the def it stands for.
+**To change it later:** `DefDatabase` would have to retain the bound defs (or reopen the packs) and
+`DefField` would grow its location; the walk is already shared with the printer, so the extra fields would
+appear in both. Any answer gaining fields is additive for a reader, but the goldens would be re-recorded.
+
+## A14 (T9, 2026-12-17): A pack that will not load stops the inspection and is said on the error stream
+**Question:** When `econ inspect --json` is given a pack folder that holds a fault, should it refuse, or
+answer from the content it could read?
+**Options:**
+- Refuse: name the fault on the error stream, print nothing on the output stream, exit 1. The packs are read
+  once before anything is inspected, so the same refusal comes whether the query asks for a def, a store or a
+  picture, and a tool reading JSON from the output stream never reads half an answer.
+- Answer anyway from an empty or partial database. A query of a def would then say the world holds no def of
+  that name, which is true of the world read back but hides the real fault, and a store query would quietly
+  succeed while the ID table it prints was missing every def.
+**Chosen:** refuse, on the error stream like this verb's every other refusal. The faults are listed one per
+line with the pack, file and position the content loader gives.
+**To change it later:** a flag would let a caller ask for the best-effort answer; the refusal text and exit
+code would stay for the default. Nothing else reads these faults, so it is a local change.
