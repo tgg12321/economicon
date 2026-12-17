@@ -1547,3 +1547,10 @@ to differ on.
 codes in that file already are; if the verbs ever need to tell them apart in a test, the names are there.
 A replay recorded over packs and played back by a host that hands defs but no fingerprint still falls
 through to the def count, which is the looser check; every CLI path now hands one.
+
+**The CI run (acceptance item 5).** Run 50182756329 on this branch, on the commit that ships the scenario:
+`multi-peer` green on ubuntu-latest, macos-latest and windows-latest, each log line reading
+`pack-mod-load.json as 2 peers: exit 0` and `as 4 peers: exit 0`, and `native-aot` green with it (that job
+holds the step that replays every shipped scenario with the shipping build, handed each scenario's own
+packs). The `check` jobs of that run were cancelled by the push of this task's commit, which starts a run of
+its own.
