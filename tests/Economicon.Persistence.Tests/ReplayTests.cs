@@ -17,11 +17,11 @@ namespace Economicon.Persistence.Tests;
 public class ReplayTests
 {
     /// <summary>
-    /// Where a replay of one module whose id is seven characters long has its first chunk: what the head's
-    /// documented bytes come to, written out by hand so a change to the layout fails a test rather than
-    /// hiding behind it.
+    /// Where a replay of one module whose id is seven characters long and no pack has its first chunk: what
+    /// the head's documented bytes come to, written out by hand so a change to the layout fails a test
+    /// rather than hiding behind it.
     /// </summary>
-    private const int ChunksOfOneModulesRunAt = 84;
+    private const int ChunksOfOneModulesRunAt = 96;
 
     private const byte CommandLogChunk = 1;
 

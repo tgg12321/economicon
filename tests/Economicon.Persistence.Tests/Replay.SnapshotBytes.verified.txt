@@ -1,4 +1,4 @@
-head: 84 bytes
+head: 96 bytes
 snapshot section: form version 2
   world chunk: 489 bytes, hash ae1dc0d56e943f92
   end marker: 0 bytes, hash 94eef57094e030fd

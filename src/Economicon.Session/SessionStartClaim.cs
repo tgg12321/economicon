@@ -158,86 +158,43 @@ internal static class SessionStartClaim
                 "message kind");
         }
 
-        var packs = ReadPacks(ref reader, message.Length);
-        var modules = ReadModules(ref reader, message.Length);
+        var packs = ReadPacks(ref reader);
+        var modules = ReadModules(ref reader);
         var contentHash = reader.ReadUInt64("claimed content hash");
         reader.ExpectEnd();
         return ContentFingerprint.Of(packs, modules, contentHash);
     }
 
-    private static FingerprintedPack[] ReadPacks(ref ByteReader reader, int messageBytes)
+    private static FingerprintedPack[] ReadPacks(ref ByteReader reader)
     {
         var count = reader.ReadCount("claimed packs", MostPacks, SmallestEntryBytes);
         var packs = new FingerprintedPack[count];
         for (var pack = 0; pack < count; pack++)
         {
-            var id = ReadPackId(ref reader, messageBytes, "claimed pack");
-            var major = ReadVersionPart(ref reader, messageBytes, "claimed pack version major", PackVersion.MaxPart);
-            var minor = ReadVersionPart(ref reader, messageBytes, "claimed pack version minor", PackVersion.MaxPart);
-            var patch = ReadVersionPart(ref reader, messageBytes, "claimed pack version patch", PackVersion.MaxPart);
+            var id = reader.ReadPackId("claimed pack");
+            var major = reader.ReadVersionPart("claimed pack version major", PackVersion.MaxPart);
+            var minor = reader.ReadVersionPart("claimed pack version minor", PackVersion.MaxPart);
+            var patch = reader.ReadVersionPart("claimed pack version patch", PackVersion.MaxPart);
             packs[pack] = new FingerprintedPack(id, new PackVersion(major, minor, patch));
         }
 
         return packs;
     }
 
-    private static FingerprintedModule[] ReadModules(ref ByteReader reader, int messageBytes)
+    private static FingerprintedModule[] ReadModules(ref ByteReader reader)
     {
         var count = reader.ReadCount("claimed modules", MostModules, SmallestEntryBytes);
         var modules = new FingerprintedModule[count];
         for (var module = 0; module < count; module++)
         {
             var id = reader.ReadNamespacedId("claimed module");
-            var major = ReadVersionPart(ref reader, messageBytes, "claimed module version major", int.MaxValue);
-            var minor = ReadVersionPart(ref reader, messageBytes, "claimed module version minor", int.MaxValue);
-            var patch = ReadVersionPart(ref reader, messageBytes, "claimed module version patch", int.MaxValue);
+            var major = reader.ReadVersionPart("claimed module version major", int.MaxValue);
+            var minor = reader.ReadVersionPart("claimed module version minor", int.MaxValue);
+            var patch = reader.ReadVersionPart("claimed module version patch", int.MaxValue);
             modules[module] = new FingerprintedModule(id, new ModuleVersion(major, minor, patch));
         }
 
         return modules;
-    }
-
-    // A pack ID is text, not a namespaced ID: it is the first part of one on its own, and the type that
-    // holds it is a string, so the rule it follows is checked here where the bytes are untrusted.
-    private static string ReadPackId(ref ByteReader reader, int messageBytes, string what)
-    {
-        var offset = messageBytes - reader.Remaining;
-        var text = reader.ReadText(what, NamespacedId.MaxPackIdLength);
-        var reason = NamespacedId.ReasonItIsNotAPackId(text);
-        if (reason is not null)
-        {
-            var named = what + " (Text)";
-            throw new ByteFormatException(
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"At byte {offset}, reading {named}: '{text}' is not a pack ID: {reason}."),
-                offset,
-                named);
-        }
-
-        return text;
-    }
-
-    // A version a peer parsed is within what its type holds, but a version read off damaged bytes need not
-    // be: a module version holds whatever numbers it is given and a pack version refuses its own, so the
-    // refusal belongs here, where the bytes are untrusted and only one exception may leave.
-    private static int ReadVersionPart(ref ByteReader reader, int messageBytes, string what, int most)
-    {
-        var part = reader.ReadInt32(what);
-        if (part < 0 || part > most)
-        {
-            // Worded as the reader's own refusals are, so every refusal of a claim reads the same way.
-            var offset = messageBytes - reader.Remaining - sizeof(int);
-            var named = what + " (Int32)";
-            throw new ByteFormatException(
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"At byte {offset}, reading {named}: a version part is from 0 to {most}, found {part}."),
-                offset,
-                named);
-        }
-
-        return part;
     }
 
     private static void RefuseMoreThanAClaimCarries(string what, int count, int most, string parameter)

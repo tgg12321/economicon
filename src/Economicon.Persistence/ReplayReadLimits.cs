@@ -38,6 +38,13 @@ public sealed record ReplayReadLimits
     public int MaxModules { get; init; } = 256;
 
     /// <summary>
+    /// The most packs a replay's head may name, which is what a session start claim carries too
+    /// (<c>Economicon.Session.SessionStartClaim.MostPacks</c>): one number for how many mods a run may have,
+    /// wherever a run says which it had.
+    /// </summary>
+    public int MaxPacks { get; init; } = 256;
+
+    /// <summary>
     /// The most bytes one chunk may carry, and the most uncompressed bytes one chunk of a snapshot start may
     /// hold. A command-log chunk is one write of the log's buffer, so at most
     /// <see cref="CommandLogWriter.DefaultBufferByteCapacity"/>, and the largest a writer produces is the

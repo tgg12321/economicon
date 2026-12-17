@@ -13,8 +13,15 @@ snapshot's own bytes inside it the same way, exactly as a saved world holds them
 A replay is valid only on the engine behaviour, the module list and the content it names. The simulation
 version in its head is raised by hand whenever a change moves a result, so a build reading a replay says
 which engine ran it rather than guessing from a result that does not match. The content is not in the file -
-a replay carries no pack - so the head records how many defs the run's world read, and whoever plays the
-replay back loads the packs and hands the database in.
+a replay carries no pack - so the head records the fingerprint of the content the run read, and whoever
+plays the replay back loads the packs and hands the database in.
+
+The fingerprint has three parts: the packs with their versions, the modules with theirs, and one hash over
+every def those packs resolved to. The head writes the packs and the hash of its own; its module list, which
+is the one the world is built from, is the fingerprint's third part, so a replay holds one list of modules
+and not two that could disagree. The fingerprint as one number is worked out from the parts when the file is
+read, never stored, so no file can claim a number its own parts do not come to. A peer's claim at the start
+of a multiplayer session carries the same three parts in the same order.
 
 ## The bytes
 
@@ -24,13 +31,19 @@ that many, which is how the byte format writes a string.
 ```
 head, once, identity first so a refusal needs only the opening bytes
   bytes  "ERPL", the four bytes a replay starts with
-  u8     format version, 2
+  u8     format version, 3
   u32    simulation version, the engine behaviour the run was recorded on
   u32    how many modules the run loaded, then that many in registration order
     u32 + bytes  the module as pack:name
     i32          version major
     i32          version minor
     i32          version patch
+  u32    how many packs the run loaded, then that many in load order
+    u32 + bytes  the pack's ID
+    i32          version major
+    i32          version minor
+    i32          version patch
+  u64    content hash, the hash over every def those packs resolved to
   u64    seed, then the world inputs the run was built from, in this fixed order
   i32    chunk size
   i32    maximum live entity IDs
@@ -96,13 +109,14 @@ a chunk of their own - is a `ByteFormatException` naming the byte it was refused
 and never a crash.
 
 The sizes it accepts are the caller's, in a `ReplayReadLimits` it passes in, never constants of this build: a
-host reading a replay from somewhere it trusts less hands over tighter numbers. There are four, with the
+host reading a replay from somewhere it trusts less hands over tighter numbers. There are five, with the
 defaults a game gets:
 
 | Limit | Default | What it bounds |
 |-------|---------|----------------|
 | `MaxReplayBytes` | 64 MiB | The whole file, counted as the bytes arrive, so a stream that reports its length wrongly gets no byte past it |
 | `MaxModules` | 256 | How many modules the head may name |
+| `MaxPacks` | 256 | How many packs the head may name, the number a session's start claim carries too |
 | `MaxChunkBytes` | 4 MiB | How many bytes one chunk may carry, and how many uncompressed bytes one chunk of a snapshot start may hold |
 | `MaxSnapshotBytes` | 150 MB | How many bytes a snapshot start may come to once uncompressed |
 
