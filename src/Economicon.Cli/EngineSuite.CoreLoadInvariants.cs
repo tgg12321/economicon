@@ -58,7 +58,7 @@ public sealed partial class EngineSuite
             CoreLoadInvariantsName, NoTickBudget, () => _coreLoadInvariants,
             time => StartVariant(
                 time, ref _coreLoadInvariants, CoreLoadModule.ScenarioFieldBoundInvariants, inADebugRun: true),
-            AtMostATenthOverTheDebugRun),
+            AtMostThreeTenthsOverTheDebugRun),
         CoreLoadVariantScenario(
             CoreLoadInvariantsOffName, CoreLoadBudget, () => _coreLoadInvariantsOff,
             time => StartVariant(

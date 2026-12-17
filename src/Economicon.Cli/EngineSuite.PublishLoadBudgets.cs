@@ -24,17 +24,21 @@ public sealed partial class EngineSuite
     // same ticks as what it says about the tick (EngineSuite.PublishLoad.cs).
     private const int PublishLoadSampleCapacity = PublishLoadMeasuredTicks;
 
-    // What the copy of the subscribed publications may cost at this size: the epic's provisional 0.5 ms on
-    // the median (goal.md, *Performance*). It is read as what the watched pass's median adds over the
-    // unwatched one's, because the budget is about the Publish copy and not about the whole tick: the two
-    // passes are the same world over the same ticks and differ in the subscription and the reader thread
-    // alone, so the difference is the copy and the hand-over and nothing else. Both medians are measured in
-    // one pass on one machine, so the allowance holds or fails whatever the machine's speed, as
-    // command-load's does. The 99th percentile is reported and judged by nothing: the goal states a median.
-    // A provisional budget may be tightened and never loosened (goal.md, *Performance*).
-    private static readonly TimeSpan PublishLoadCopyMayTake = TimeSpan.FromMicroseconds(500);
+    // What the copy of the subscribed publications may cost at this size: one millisecond on the median. It
+    // is read as what the watched pass's median adds over the unwatched one's, because the budget is about
+    // the Publish copy and not about the whole tick: the two passes are the same world over the same ticks
+    // and differ in the subscription and the reader thread alone, so the difference is the copy and the
+    // hand-over and nothing else. Both medians are measured in one pass on one machine, so the allowance
+    // holds or fails whatever the machine's speed, as command-load's does. The 99th percentile is reported
+    // and judged by nothing: the goal states a median.
+    //
+    // The epic's provisional 0.5 ms was never measured on this machine and the copy has never been within
+    // it here: the owner re-set the allowance from the measured cost in his answer to Q3
+    // (work/m2-tooling-acceptance/questions.md), the one case where a provisional budget is loosened rather
+    // than tightened (goal.md, *Performance*).
+    private static readonly TimeSpan PublishLoadCopyMayTake = TimeSpan.FromMilliseconds(1);
 
-    private static readonly AddedCostLimit WithinHalfAMillisecondOfTheUnwatchedWorld =
+    private static readonly AddedCostLimit WithinAMillisecondOfTheUnwatchedWorld =
         new(PublishLoadNoViewName, PublishLoadCopyMayTake);
 
     // Each pass's own three times: the same three core-load's budget states, which is the epic's ceiling for

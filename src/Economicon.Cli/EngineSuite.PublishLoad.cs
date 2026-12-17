@@ -77,7 +77,7 @@ public sealed partial class EngineSuite
 
             // The copy's budget, for the watched pass alone: what its median may add over the median of the
             // same world nobody watches (EngineSuite.PublishLoadBudgets.cs).
-            AddedCostLimit = watched ? WithinHalfAMillisecondOfTheUnwatchedWorld : null,
+            AddedCostLimit = watched ? WithinAMillisecondOfTheUnwatchedWorld : null,
         };
 
     // Out of the scenario above so its list of fields stays short, as core-load's counts are.
