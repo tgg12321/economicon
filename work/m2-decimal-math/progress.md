@@ -1868,3 +1868,63 @@ within 1.03x of median, **0 bytes at every size**. Both new bench scenarios met 
 0 bytes, 0 hitches). `econ hash-trail engine --json` exits 0 reporting `engine:float-math` and
 `engine:kept-math`; `git grep -i testmod -- src/` is still empty and the mod reaches the functions through the
 public API alone; no process file is in the diff and all five notes for review have a reason.
+
+## 2026-12-17 - T11: the source guard reaches every folder, and the hardware intrinsics are banned
+
+**The guard now scans every folder.** `LibrarySources()` in
+`tests/Economicon.FloatMath.Tests/LibrarySourceTests.cs` enumerated the library's top folder alone, so a file
+one folder down was never read and `LibrarySources_AreEveryFileTheLibraryIsBuiltFrom` passed anyway. The scan
+moved into `SourcesUnder(folder)`, which passes `SearchOption.AllDirectories` as
+`tests/Economicon.Quality.Tests/EngineSources.cs:15` does, and leaves out `bin` and `obj`, the folders the
+build writes generated code into (the SDK's own source glob leaves them out too; without that filter the real
+library's `obj/.../AssemblyInfo.cs` and `GlobalUsings.g.cs` enter the scan and the file list).
+
+**The probe that proves it.** `TheScanAndTheFileList_ReachAFileInASubfolder` builds a fixture library under
+the git-ignored `tmp/` with `FMath.cs` at the top and `Kernels/FMath.Fused.cs` calling
+`double.FusedMultiplyAdd`, then runs the same scan and the same file enumeration over it: the operation is
+named, the set is not a subset of the allowed operations, and both files are listed. Written against the old
+non-recursive scan it failed on all three assertions; `SearchOption.AllDirectories` turned it green, and
+putting the non-recursive call back turns it red again.
+
+**The adversary's own probe, end to end.** A real `src/Economicon.FloatMath/Kernels/ProbeOnly.cs` calling
+`Fma.MultiplyAdd` over `Vector128` scalars (the adversary's finding 1) was compiled into the library in this
+session: `EveryOperationTheLibraryNames_IsOneOfTheAllowedOnes` and `LibrarySources_AreEveryFileTheLibraryIsBuiltFrom`
+both failed ("But was: ... ProbeOnly.cs"), where before they were green. The probe file was then deleted. A
+plain `double.FusedMultiplyAdd` in the same place never reaches the tests at all: the analyzer already banned
+that member, and the build stops first.
+
+**The hardware intrinsics are banned too.** `quality/BannedSymbols.Sim.txt` now bans the whole namespaces
+`System.Runtime.Intrinsics.X86` and `System.Runtime.Intrinsics.Arm` in tier L and tier A, with the message the
+`System.Math` ban uses plus why ("a hardware instruction answers differently on another CPU"). Whole
+namespaces rather than members: every type in them is one CPU's instruction set, so there is nothing in them a
+simulation assembly may call. `IsABan` in `tests/Economicon.Analyzers.Tests/SimBannedSymbolsTests.cs` accepts
+an `N:` line as well as `M:`, `T:` and `P:`, so the list tests read these two bans like the rest - and
+`EveryBannedSymbol_IsOneTheCompilerResolves` passing is the proof the banned-API rule resolves a namespace id
+at all, which it would silently ignore if it did not.
+`Build_OfATierAProjectFusingAMultiplyAndAddInHardware_FailsNamingTheNamespaceAndFMath` builds a tier A project
+calling `Fma.MultiplyAdd` and asserts only RS0030, naming `System.Runtime.Intrinsics.X86` and the message; the
+same source is in `TheFamilies`, so `Build_OfAProjectWithNoTierAndTheSameSource_Succeeds` proves the ban is
+tier-scoped. Written first, it failed with a clean tier A build; the two `N:` lines turned it green. Rebuilding
+the library with the adversary's `ProbeOnly.cs` in place now stops at
+`error RS0030: The symbol 'System.Runtime.Intrinsics.X86' is banned in this project`, so the analyzer catches
+it before the source guard ever runs.
+
+**Reason for the "Notes for review" entry this task adds:** `quality/BannedSymbols.Sim.txt : changed (quality
+settings)` - two namespace bans added so a hardware fused multiply-add cannot be compiled into a simulation
+assembly, which is this task's second half. Nothing was removed or loosened.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` -> `GREEN in 49.8s` (build 26.3s, tests (fast) 20.4s,
+guard scan 3.0s), with the same five notes for review as before this task.
+`dotnet test tests/Economicon.FloatMath.Tests --filter ~LibrarySourceTests` -> 5/5.
+`dotnet test tests/Economicon.Analyzers.Tests --filter ~SimBannedSymbolsTests` -> 9/9.
+`dotnet test tests/Economicon.Quality.Tests --filter ~SimBannedMathCallTests` -> 15/15 (the slow tier; the two
+new cases are build tests, so they were run here rather than left to CI).
+
+Chose a fixture source tree over asserting the enumerated set against the project's compile items: the
+acceptance allows either, the fixture needs no MSBuild evaluation in a fast test, and it is the route that
+goes red when the recursive enumeration is reverted.
+
+**Follow-up noticed:** `tests/Economicon.Quality.Tests/EngineSources.cs` enumerates every engine project
+recursively without leaving `bin` and `obj` out. Its callers filter by a type declaration, so generated code
+falls away and nothing is wrong today, but a caller that reads all of `Of(project)` would read the build's own
+output. Not reached by this goal.
