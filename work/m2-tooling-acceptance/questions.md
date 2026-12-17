@@ -124,4 +124,4 @@ ns over the debug run (202,510 allowed). Neither allocates a byte and neither hi
 - **Reduce what the two scenarios measure** (fewer published rows, fewer field bounds). Both would pass, but
   the scenarios would no longer cover the world sizes `goal.md` names, and the budgets would stop guarding
   the paths they were written for.
-**Answer:** _(owner)_
+**Answer:** Owner 2026-12-17: yes, re-record both baselines and re-set the two added-cost limits from a fresh measurement on this machine.
