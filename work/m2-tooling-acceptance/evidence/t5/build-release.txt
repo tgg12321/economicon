@@ -1,0 +1,15 @@
+  Economicon.Persistence.Tests -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Persistence.Tests\bin\Release\net10.0\Economicon.Persistence.Tests.dll
+  Economicon.Cli -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Cli\bin\Release\net10.0\econ.dll
+  Economicon.Cli.UnoptimisedBuild.Tests -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Cli.UnoptimisedBuild.Tests\bin\Release\net10.0\Economicon.Cli.UnoptimisedBuild.Tests.dll
+  Economicon.Cli.Rendering.Tests -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Cli.Rendering.Tests\bin\Release\net10.0\Economicon.Cli.Rendering.Tests.dll
+  Economicon.Benchmarks -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\benchmarks\Economicon.Benchmarks\bin\Release\net10.0\Economicon.Benchmarks.dll
+  Economicon.Quality.Tests -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\bin\Release\net10.0\Economicon.Quality.Tests.dll
+  Economicon.Cli.WithoutSdl.Tests -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Cli.WithoutSdl.Tests\bin\Release\net10.0\Economicon.Cli.WithoutSdl.Tests.dll
+  Economicon.Benchmarks.Tests -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Benchmarks.Tests\bin\Release\net10.0\Economicon.Benchmarks.Tests.dll
+  Economicon.Cli.Tests -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Cli.Tests\bin\Release\net10.0\Economicon.Cli.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:41.20

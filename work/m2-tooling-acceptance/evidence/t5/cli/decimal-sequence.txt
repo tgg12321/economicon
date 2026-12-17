@@ -1,0 +1,18 @@
+== run to 50
+{"jsonrpc":"2.0","id":1,"result":{"tick":50}}
+== decimal grid, 3 rows
+{"jsonrpc":"2.0","id":1,"result":{"tick":50,"state":{"query":"engine:decimal-field","shape":"store","store":"engine:decimal-field","columns":["double"],"total":1024,"from":0,"rows":[[0.5422323246155403],[0.585180451343208],[0.6252653696223646]],"next":3}}}
+== decimal rate component
+{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Query \u0027engine:decimal-rate\u0027 cannot be answered: store \u0027engine:decimal-rate\u0027 is an entity component: name an entity of it, \u0027pack:name/slot#reuse/field\u0027, and not a row."}}
+The world refused the request (-32603): Query 'engine:decimal-rate' cannot be answered: store 'engine:decimal-rate' is an entity component: name an entity of it, 'pack:name/slot#reuse/field', and not a row.
+== state hash
+{"jsonrpc":"2.0","id":1,"result":{"tick":50,"stateHash":"c04bd1f70fd116f1"}}
+== snapshot
+{"jsonrpc":"2.0","id":1,"result":{"tick":50,"path":"C:\\Users\\Trenton\\source\\repos\\economicon--m2-tooling-acceptance\\tmp\\t5-decimal\\20261217-065218-f54ddf\\snapshot-1-tick50.esnap","bytes":2406,"stores":3,"queuedCommands":0}}
+== entity of the rate component
+{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"\u0027engine:decimal-rate/0#0\u0027 is no query: its entity \u00270#0\u0027 can never be alive in any world: a live entity\u0027s reuse counter is odd, and 0 is even."}}
+The world refused the request (-32603): 'engine:decimal-rate/0#0' is no query: its entity '0#0' can never be alive in any world: a live entity's reuse counter is odd, and 0 is even.
+== field image of the grid
+{"jsonrpc":"2.0","id":1,"result":{"tick":50,"path":"C:\\Users\\Trenton\\source\\repos\\economicon--m2-tooling-acceptance\\tmp\\t5-decimal\\20261217-065218-f54ddf\\field-2-engine-decimal-field-0-tick50.png","bytes":1097,"image":{"store":"engine:decimal-field","column":0,"width":32,"height":32,"elemen
+== entity 0#1
+{"jsonrpc":"2.0","id":1,"result":{"tick":50,"state":{"query":"engine:decimal-rate/0#1","shape":"row","store":"engine:decimal-rate","columns":["float"],"entity":"0#1","values":[0.21617684]}}}

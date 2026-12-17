@@ -1,0 +1,14 @@
+== default page of a 50k-row store
+The world refused the request (-32603): Query 'engine:core-load-level' cannot be answered: store 'engine:core-load-level' is an entity component: name an entity of it, 'pack:name/slot#reuse/field', and not a row.
+{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Query \u0027engine:core-load-level\u0027 cannot be answered: store \u0027engine:core-load-level\u0027 is an entity component: name an entity of it, \u0027pack:name/slot#reuse/field\u0027, and not a row."}}
+
+== next page
+{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Query \u0027engine:core-load-level\u0027 cannot be answered: store \u0027engine:core-load-level\u0027 is an entity component: name an entity of it, \u0027pack:name/slot#reuse/field\u0027, and not a row."}}
+The world refused the request (-32603): Query 'engine:core-load-level' cannot be answered: store 'engine:core-load-level' is an entity component: name an entity of it, 'pack:name/slot#reuse/field', and not a row.
+== watch
+{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Query \u0027engine:core-load-total\u0027 cannot be watched: it names the whole store \u0027engine:core-load-total\u0027, and a watch is set on an entity, a row or a field."}}
+The world refused the request (-32603): Query 'engine:core-load-total' cannot be watched: it names the whole store 'engine:core-load-total', and a watch is set on an entity, a row or a field.
+== step so the watch sees a change
+{"jsonrpc":"2.0","id":1,"result":{"tick":101}}
+== watched
+{"jsonrpc":"2.0","id":1,"result":{"tick":101,"total":0,"from":0,"changes":[],"next":null}}

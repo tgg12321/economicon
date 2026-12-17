@@ -1,0 +1,10 @@
+== tick before any step
+{"jsonrpc":"2.0","id":1,"result":{"tick":0}}
+== step
+{"jsonrpc":"2.0","id":1,"result":{"tick":1}}
+== run-to 100
+{"jsonrpc":"2.0","id":1,"result":{"tick":100}}
+== tick after
+{"jsonrpc":"2.0","id":1,"result":{"tick":100}}
+== state-hash
+{"jsonrpc":"2.0","id":1,"result":{"tick":100,"stateHash":"434579d5074d4bb6"}}

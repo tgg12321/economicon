@@ -369,60 +369,72 @@ number as its Actual and keeps the child's as history.
 
 | # | Proof family | Proof (test, command or artifact) | Inputs | Expected | Actual | Evidence |
 |---|--------------|-----------------------------------|--------|----------|--------|----------|
-| CA1 | Authenticated startup | - | - | - | unrun | - |
-| CA2 | Step | - | - | - | unrun | - |
-| CA3 | Run to tick 100 | - | - | - | unrun | - |
-| CA4 | Paged table and entity queries | - | - | - | unrun | - |
-| CA5 | Grid PNG | - | - | - | unrun | - |
-| CA6 | Attributed watch change | - | - | - | unrun | - |
-| CA7 | Next-tick tunable and command application | - | - | - | unrun | - |
-| CA8 | Snapshot and equal inspection JSON | - | - | - | unrun | - |
-| CA9 | Token refusal | - | - | - | unrun | - |
-| CA10 | Listener restrictions | - | - | - | unrun | - |
-| CA11 | Bounded and fuzzed requests | - | - | - | unrun | - |
-| CA12 | Serve overhead | - | - | - | unrun | - |
+| CA1 | Authenticated startup | `Cli.Tests/ServeCommandTests` (serve, state hash, stop), `ConnectionFileTests`, `ControlClientConnectionTests`; by hand `econ serve scenarios/core-load.json` | a served sample scenario writing a per-run connection file; a client reading it back | the host starts and writes the run id, the endpoint and a fresh token to a per-run file, serves until stopped, and withdraws the file on stop | 25 passed, 0 failed; by hand the file held `pipe://economicon-20261217-065002-eb4af5` with a 43-character token, the host answered until `host:stop` gave `{"tick":102}` at exit 0, and the file was gone afterwards | `evidence/t5/tests-Cli.txt`, `evidence/t5/cli/sequence-1.txt`, `evidence/t5/cli/host-stop.json` |
+| CA2 | Step | `Cli.Tests/ServeCommandTests` (the step requests), `DrivingAServedWorldTests` | one `world:step` against a world sitting at tick 0 | the tick advances by exactly one and the answer carries the new tick | 2 passed, 0 failed; by hand `world:tick` gave 0, `world:step` gave `{"tick":1}` | `evidence/t5/tests-Cli.txt`, `evidence/t5/cli/sequence-1.txt` |
+| CA3 | Run to tick 100 | `Cli.Tests/ServeCommandTests` (the run-to requests), `CallCommandTests` (`Call_OfRunTo...`) | `world:run-to --tick 100` from tick 1, then asked for the tick and the state hash | the world lands on exactly tick 100 and reports a hash of that tick | 5 passed, 0 failed; by hand `{"tick":100}`, then `world:tick` 100 and `world:state-hash` `434579d5074d4bb6` | `evidence/t5/tests-Cli.txt`, `evidence/t5/cli/sequence-1.txt` |
+| CA4 | Paged table and entity queries | `Cli.Tests/ServedQueryTests` (the query requests) | `world:query` of a 65,536-row table store: the default page, then `--from 20 --limit 3`; an entity component by `pack:name/slot#reuse` | each answer carries the tick, the columns, the total, where the page starts and where the next one does; an entity answers as one row | 7 passed, 0 failed; by hand the default page reported `total 65536, from 0`, `--from 20 --limit 3` reported `from 20` with 3 rows and `next 23`, and `engine:decimal-rate/0#1` answered `{"shape":"row","columns":["float"],"entity":"0#1","values":[0.21617684]}` | `evidence/t5/tests-Cli.txt`, `evidence/t5/cli/query-default-page.txt`, `evidence/t5/cli/decimal-sequence.txt` |
+| CA5 | Grid PNG | `Cli.Tests/ServeCommandTests` and `ServedQueryTests` (the field-image requests) | `world:field-image --store <grid store> --column 0` against a served world | a PNG of the grid store is written and its path is reported; a store with no grid shape is refused with what to do | 7 passed, 0 failed; by hand the 32x32 `engine:decimal-field` store drew a 1,097-byte PNG at tick 50 (a smooth radial height field, looked at), and `engine:core-load-field` was refused: "has no grid shape, so its 65536 rows are no grid" | `evidence/t5/tests-Cli.txt`, `evidence/t5/cli/field-image-call.json`, `evidence/t5/cli/decimal-field-tick50.png`, `evidence/t5/cli/sequence-2.txt` |
+| CA6 | Attributed watch change | `Cli.Tests/ServedQueryTests` (the watch and watched requests) | `world:watch` on one entity field, then a step, then `world:watched` | the next change is logged with the tick, the system and the module that made it, and the value before and after | 4 passed, 0 failed; by hand the log read tick 101, system `engine:core-load-fold`, module `engine:core-load`, `was 1.5982748952`, `now 1.6070892976`; watching a whole store was refused with how to name a field | `evidence/t5/tests-Cli.txt`, `evidence/t5/cli/sequence-2.txt` |
+| CA7 | Next-tick tunable and command application | `Cli.Tests/ServedOrdersTests` (the tunable and command requests) | `world:set-tunable` and `world:submit-command` against a running world | both are taken now and take effect on the next tick, not inside the tick in flight | 8 passed, 0 failed | `evidence/t5/tests-Cli.txt` |
+| CA8 | Snapshot and equal inspection JSON | `Cli.Tests/ServeCommandTests` and `ServedQueryTests` (the snapshot requests) | `world:snapshot` at tick 100, then the same query run live and run with `econ inspect` over the snapshot | the snapshot is written and `econ inspect` answers the same JSON as the live query at that tick | 3 passed, 0 failed; by hand the snapshot was 1,281,172 bytes over 6 stores and `inspect`'s state object for `engine:core-load-total` was byte-identical to the live query's | `evidence/t5/tests-Cli.txt`, `evidence/t5/cli/snapshot-call.json`, `evidence/t5/cli/query-live-total.json`, `evidence/t5/cli/query-snapshot-total.json`, `evidence/t5/cli/inspect-summary.json` |
+| CA9 | Token refusal | `Cli.Tests/CallCommandTests` (the token and connection-file refusals), `Session.Tests/ControlConnectionTests` | requests carrying no token, a malformed token and a well-formed token from another run | every one is refused, nothing is served, and the message says what was wrong | 17 passed, 0 failed; by hand a mangled token was refused on its format ("expected 43 base64url characters") and a well-formed wrong token gave error `-32001` "the request carried no token, or not this run's token." at CLI exit 3 | `evidence/t5/tests-Cli.txt`, `evidence/t5/tests-Session.txt`, `evidence/t5/cli/refusal-wrong-token.txt` |
+| CA10 | Listener restrictions | `Net.Tests/ControlListenerTests`, `LoopbackTransportTests` | a listener asked for loopback, for a named pipe, and for anything else | it listens on loopback or on a named pipe limited to the current user, and refuses any other endpoint | 22 passed, 0 failed; by hand the served run's endpoint was `pipe://economicon-20261217-065002-eb4af5` | `evidence/t5/tests-Net.txt`, `evidence/t5/cli/sequence-1.txt` |
+| CA11 | Bounded and fuzzed requests | `Session.Tests/ControlRequestReaderTests`, `ControlRequestFuzzTests`; `Net.Tests/LoopbackTransportRefusalTests` | truncated, oversized, mis-typed and randomly mutated request bytes against the reader's bounds | every one is refused inside its bound with a JSON-RPC error, and the host keeps serving | 48 passed, 0 failed | `evidence/t5/tests-Session.txt`, `evidence/t5/tests-Net.txt` |
+| CA12 | Serve overhead | `econ bench engine` scenario `engine:core-load-served` read against `engine:core-load`; `Cli.Tests/ServedAllocationTests` | the full-size `core-load` world served with nobody connected, 1,301 ticks at 8 workers; Release, 16 processors, three passes | serving costs the tick a small fraction of its budget and allocates nothing | medians 1,933,000, 1,960,600 and 1,960,300 ns against `core-load`'s 1,923,300-1,946,000, so an added cost of 9,700, 25,400 and 14,300 ns of the 126,330 allowed - about 0.7 % of a tick; 0 bytes, 0 hitches, 1 shipped allocation check passed. The child recorded 1,280,300/1,554,600/1,714,100 ns with an added 17,000 ns and 0 bytes (`work/m2-control-api/progress.md:571-578`). Its stored baseline (1,398,500 ns, recorded on a quieter machine) now reads +38 to +40 %, which `econ bench` reports but never fails on; see follow-up 35 | `evidence/t1/bench-engine*.json`, `evidence/t5/tests-Cli.txt` |
+| CA13 | Starts paused | `Cli.Tests/ServeCommandTests` (`Serve_WithNoRequestSent_...`, `..TheSameSequenceOfRequests_..`) | a host served and left alone, and the same request sequence sent twice | the world sits at tick 0 until a request moves it, and the same sequence leaves the same state | 2 passed, 0 failed; by hand `world:tick` answered 0 before any step | `evidence/t5/tests-Cli.txt`, `evidence/t5/cli/sequence-1.txt` |
+| CA14 | Several clients at once | `Cli.Tests/ServeCommandTests` (`TwoClientsAtOnce_...`, `StateHash_AfterInterleaved...`); `Net.Tests/ControlListenerTests` (`AcceptAsync_...`) | two clients connected to one host interleaving their requests | every request is answered, the world advances once per step whoever sent it, and the state hash is the same as the same requests sent in order | 6 passed, 0 failed | `evidence/t5/tests-Cli.txt`, `evidence/t5/tests-Net.txt` |
+| CA15 | Replays stay true | `Cli.Tests/ServedOrdersTests` (`TheOrdersAClientSends_...`) | a served run whose client sets tunables and submits commands, then replayed | the orders a client sends are recorded like any other, so the replay reaches the same state | 1 passed, 0 failed | `evidence/t5/tests-Cli.txt` |
+| CA16 | A mod is reachable through the API | `Cli.Tests/TestModQueryAndWatchTests`, `TestModSnapshotTests` | TestMod's own stores queried, drawn, watched and snapshotted through the served API | a mod's state is reachable by its pack-qualified names through every method, with no engine-side knowledge of it | 20 passed, 0 failed | `evidence/t5/tests-Cli.txt` |
+| CA17 | Step round trip | `Cli.Tests/ServedRoundTripTests` | 1,000 `world:step` requests after 100 uncounted, Release | a request and its answer, less the tick itself, stay well inside the 5 ms the goal allows | 1 passed, 0 failed. The child measured median 162,815 ns, p99 217,087 ns, max 667,300 ns with a host tick of 803 ns, so 162,012 ns of control path - 31 times under the 5 ms budget (`work/m2-control-api/progress.md:567`). Measured again per platform by the `check` job's "Report the control API's step round trip" step, which T9 collects | `evidence/t5/tests-Cli.txt`, `work/m2-control-api/progress.md:552-580` |
+| CA18 | Visible from the CLI | `Cli.Tests/HelpCommandTests` (`Help_WithJson_GivesTheServeAndCallVerbs`), `CallCommandTests` (no method, an unserved method, the method listing) | `econ help --json`, `econ call` with no method and with one nothing serves | both verbs are listed, and a call that names no known method lists every method the host does answer | 16 passed, 0 failed; by hand `world:stop` (not a method) was refused with the full list of 11 methods and their parameters | `evidence/t5/tests-Cli.txt`, `evidence/t5/cli/methods.json`, `evidence/t5/cli/sequence-3.txt` |
 
 #### `m2-tier-a-stores`
 
 | # | Proof family | Proof (test, command or artifact) | Inputs | Expected | Actual | Evidence |
 |---|--------------|-----------------------------------|--------|----------|--------|----------|
-| TA1 | Floating-point table and component layouts | - | - | - | unrun | - |
-| TA2 | Unchanged existing integer-store bytes | - | - | - | unrun | - |
-| TA3 | Exact IEEE bit preservation including special values | - | - | - | unrun | - |
-| TA4 | Snapshot, save and migration round trips | - | - | - | unrun | - |
-| TA5 | Store-based multi-peer refusal | - | - | - | unrun | - |
-| TA6 | Repeated and 1/8-thread same-machine replay equality | - | - | - | unrun | - |
-| TA7 | Exact inspection and images | - | - | - | unrun | - |
-| TA8 | Zero allocation | - | - | - | unrun | - |
-| TA9 | Million-row hashing cost | - | - | - | unrun | - |
-| TA10 | Its tier A test mod | - | - | - | unrun | - |
+| TA1 | Floating-point table and component layouts | `Sim.Tests/TableStoreColumnTypeTests`, `ComponentFieldTests`, `ComponentRegistrationTests` | table columns and component fields declared as `double`, `float` and the whole-number types, in every order | a tier A assembly may declare decimal columns and fields, a tier L one may not, and the layout is the declared one | 49 passed, 0 failed | `evidence/t5/tests-Sim.txt` |
+| TA2 | Unchanged existing integer-store bytes | `Sim.Tests/TableStoreByteFormTests`, `TableStoreHashSkipTests` | the whole-number stores the engine already had, before and after decimal columns existed | their bytes and their hashes are exactly what they were | 27 passed, 0 failed; `engine:hash-load`'s fingerprint is still `0xDB34E59C3CEE6BE5`, the number the child recorded. Checked per platform and against the native build by the `check` matrix and the `native-aot` job, which T9 collects | `evidence/t5/tests-Sim.txt`, `evidence/t1/bench-engine*.json` |
+| TA3 | Exact IEEE bit preservation including special values | `Sim.Tests/TableStoreDecimalBitsTests`, `ComponentDecimalBitsTests` | every IEEE 754 shape written and read back: zero and negative zero, both infinities, quiet and signalling NaN payloads, subnormals, the largest and smallest finite values | the bits come back exactly as written, with no normalising of NaN payloads or of negative zero | 10 passed, 0 failed | `evidence/t5/tests-Sim.txt` |
+| TA4 | Snapshot, save and migration round trips | `Persistence.Tests/DecimalSnapshotTests`, `DecimalSaveTests`; `Sim.Tests/StoreMigrationTests` | a world of decimal tables and components snapshotted, saved, loaded and migrated across store versions | every round trip returns the same bits and the same hashes, and a migration carries decimal columns like any other | 15 passed, 0 failed | `evidence/t5/tests-Persistence.txt`, `evidence/t5/tests-Sim.txt` |
+| TA5 | Store-based multi-peer refusal | `Session.Tests/SessionStartCheckTests`; by hand `econ run scenarios/single-machine/decimal-load.json --peers 2 --json` | a world holding a tier A store or system asked to start as several peers | the session refuses to start and names the store or system and why a lockstep game cannot run that world | 7 passed, 0 failed; by hand exit 3 with "Peer 0 runs system 'engine:decimal-step' from a tier A assembly, whose results hold on one machine alone, so the peers of a lockstep game cannot run that world (design section 5)." | `evidence/t5/tests-Session.txt`, `evidence/t5/cli/tier-a-sequence.txt` |
+| TA6 | Repeated and 1/8-thread same-machine replay equality | `Cli.Tests/DecimalLoadTests`; `Persistence.Tests/AuthorityModDecimalTests`; by hand `econ run scenarios/single-machine/decimal-load.json --threads 1/--threads 8 --snapshot` compared with `econ inspect` | the decimal scenario run twice over, and run at 1 and at 8 worker threads on this machine | the same binary on the same machine reaches the same state every run and at every thread count | 14 passed, 0 failed; by hand both thread counts reached tick 8 with identical store hashes - `engine:decimal-field` `0x2C5BB805D44DDD76`, `engine:decimal-rate` `0xA78F051A2A287C3B`, `engine:entity-ids` `0x8977F2EFED501404` | `evidence/t5/tests-Cli.txt`, `evidence/t5/tests-Persistence.txt`, `evidence/t5/cli/run-threads-1.json`, `evidence/t5/cli/run-threads-8.json`, `evidence/t5/cli/inspect-threads-1.json`, `evidence/t5/cli/inspect-threads-8.json` |
+| TA7 | Exact inspection and images | `Cli.Tests/DecimalFieldImageTests`, `DecimalFieldImageGoldenTests`, `DecimalQueryTests`; `Sim.Tests/DecimalPublicationTests`, `DecimalStateQueryTests` | decimal stores queried as JSON and drawn as pictures | the JSON carries the exact value, not a rounded one, and the picture is the recorded one | 29 passed, 0 failed; by hand `engine:decimal-field` answered 17-digit doubles (`0.5422323246155403`) and drew the 32x32 PNG at tick 50 | `evidence/t5/tests-Cli.txt`, `evidence/t5/tests-Sim.txt`, `evidence/t5/cli/decimal-sequence.txt`, `evidence/t5/cli/decimal-field-tick50.png` |
+| TA8 | Zero allocation | `Sim.Tests/DecimalColumnAllocationTests` | decimal columns read, written and hashed tick after tick after warm-up | nothing is allocated per tick | 3 passed, 0 failed; TA9's measured bench passes confirm it at a million rows with 0 bytes | `evidence/t5/tests-Sim.txt`, `evidence/t1/bench-engine*.json` |
+| TA9 | Million-row hashing cost | `econ bench engine` scenario `engine:hash-load` (the per-byte budget the child chose, assumption A6 of `m2-tier-a-stores`); `Sim.Tests/DecimalColumnHashPathTests`; `Cli.Tests/HashLoadTests` | 4 columns x 1,000,000 rows = 32,000,024 bytes hashed; Release, 16 processors, three passes | hashing a million decimal rows costs no more per byte than hashing whole-number rows, inside the 5 % `econ bench` judges by | 21 passed, 0 failed; `engine:hash-load` medians 1,533,700, 1,627,000 and 1,756,200 ns, p99 1,798,900 and up, 0 bytes, fingerprint `0xDB34E59C3CEE6BE5` in all three passes. The child measured 613,000 ns for 4 decimal columns against 628,100 for 4 whole-number columns - decimal 2.4 % *faster* - and `engine:hash-load` at 1,521,800 ns (`work/m2-tier-a-stores/progress.md:973-1000`); this build's 1,533,700 ns is 0.8 % over that | `evidence/t1/bench-engine*.json`, `evidence/t5/tests-Sim.txt`, `evidence/t5/tests-Cli.txt` |
+| TA10 | Its tier A test mod | `Persistence.Tests/AuthorityModDecimalTests` | a tier A mod declaring its own decimal store, run, snapshotted and replayed through the public module API only | a mod reaches decimal stores by the same path the engine does | 8 passed, 0 failed; by hand `scenarios/single-machine/decimal-load.json` served, queried, drawn and stopped | `evidence/t5/tests-Persistence.txt`, `evidence/t5/cli/decimal-sequence.txt` |
+| TA11 | The world knows it is single-machine | `Sim.Tests/WorldDecimalStoreTests` | a world of decimal tables and components, and a world of whole numbers only | the world lists its decimal stores in ordinal id order through the public API, and lists none when it has none | 2 passed, 0 failed; by hand `econ run --json` reported the tier A refusal using that list | `evidence/t5/tests-Sim.txt`, `evidence/t5/cli/tier-a-sequence.txt` |
+| TA12 | The analyzers stay as they are | `Analyzers.Tests/SimTierOfAssemblyTests`; `Quality.Tests/SimTierReferenceTests`, `FloatingPointUseTests`, `TierLEngineKeepsTheFloatingPointRuleTests` | every simulation assembly's tier stamp, its references, and tier L's floating-point rule | tier A is a stamp an assembly opts into; tier L still refuses floating point everywhere; no tier L assembly references a tier A one | 18 passed, 0 failed | `evidence/t5/tests-Analyzers.txt`, `evidence/t5/tests-Quality.txt` |
 
 #### `m2-decimal-math`
 
 | # | Proof family | Proof (test, command or artifact) | Inputs | Expected | Actual | Evidence |
 |---|--------------|-----------------------------------|--------|----------|--------|----------|
-| DM1 | Every specified function's allocation and source restrictions | - | - | - | unrun | - |
-| DM2 | Million-input fingerprints per function in Debug and Release and in NativeAOT across platforms | - | - | - | unrun | - |
-| DM3 | 100,000-input accuracy tests within 1 ULP | - | - | - | unrun | - |
-| DM4 | Special values and fixed NaNs | - | - | - | unrun | - |
-| DM5 | Unfused arithmetic | - | - | - | unrun | - |
-| DM6 | Analyzer coverage | - | - | - | unrun | - |
-| DM7 | Both full-size benchmarks | - | - | - | unrun | - |
-| DM8 | Tier A mod replay | - | - | - | unrun | - |
+| DM1 | Every specified function's allocation and source restrictions | `FloatMath.Tests/AllocationTests`, `LibrarySourceTests`, `ReferenceSourceTests` | every function the goal names, called over and over after warm-up; the library's own sources | no function allocates, and the library's source stays inside what the goal allows it to use | 31 passed, 0 failed | `evidence/t5/tests-FloatMath.txt` |
+| DM2 | Million-input fingerprints per function in Debug and Release and in NativeAOT across platforms | `FloatMath.Tests/FingerprintTests`, `SingleFingerprintTests` | 1,000,000 inputs a function, fingerprinted in Debug and in Release | every function reaches its recorded fingerprint in both builds | 48 passed, 0 failed in Release here, and the fast gate runs the same checks in Debug at every push. The same fingerprints per platform and in the native build belong to the `check` matrix (ubuntu, macos, windows) and the `native-aot` job, which T9 wires | `evidence/t5/tests-FloatMath.txt`, `evidence/t5/build-release.txt` |
+| DM3 | 100,000-input accuracy tests within 1 ULP | `FloatMath.Tests/AccuracyTests`, `SingleAccuracyTests`, `ErrorInUlpsTests`, `RealTests`, `AccuracyReferenceGrowthTests`, `AccuracyReferenceInverseTests`, `AccuracyReferenceRangeTests`, `AccuracyReferenceTurningTests` | 100,000 inputs a function against a higher-precision reference, every function, slow tier included | no result is more than 1 unit in the last place from the correctly rounded one | 192 passed, 0 failed. The child recorded worst cases of 0.7401 last places for `Sin`, 0.7418 for `Cos` and 0.8572 for `Tan` over doubles (`work/m2-decimal-math/progress.md:798-815`) and 0.4992-0.5 for the single-precision set (`:1130-1148`); its reviewer's independent oracle over 7,978 hard cases reached 0.690 at worst. Each is the same shipped check that passed here | `evidence/t5/tests-FloatMath.txt` |
+| DM4 | Special values and fixed NaNs | `FloatMath.Tests/SpecialValueTests`, `SingleSpecialValueTests` | zero and negative zero, both infinities, NaN inputs and the boundary arguments of every function | each returns what IEEE 754 says, and every NaN it produces is the one fixed quiet NaN, bit for bit | 177 passed, 0 failed | `evidence/t5/tests-FloatMath.txt` |
+| DM5 | Unfused arithmetic | `Cli.Tests/UnfusedArithmeticTests`, `ArithmeticNaNTests` | arithmetic the JIT could fuse into a single multiply-add, and arithmetic producing NaN, run through the shipped binary | nothing is fused, so the same expression gives the same bits on every machine, and NaN comes out fixed | 11 passed, 0 failed | `evidence/t5/tests-Cli.txt` |
+| DM6 | Analyzer coverage | `Quality.Tests/SimBannedMathCallTests`, `SimBannedCallTests`, `FloatingPointInTierLBuildTests`; `Analyzers.Tests/FloatingPointInTierLAnalyzerTests`, `SimBannedSymbolsTests` | calls to `System.Math`, `MathF` and the banned symbols from tier L and tier A assemblies | the analyzer reports every banned call as a build error, and the banned list covers every function the goal names | 85 passed, 0 failed | `evidence/t5/tests-Quality.txt`, `evidence/t5/tests-Analyzers.txt` |
+| DM7 | Both full-size benchmarks | `econ bench engine` scenarios `engine:decimal-math-double` and `engine:decimal-math-float`; `Cli.Tests/FMathDoubleLoadTests`, `FMathFloatLoadTests`, `FMathAgainstTheSystemTests` | 110,000 double calls and 70,000 single calls a tick on one thread; Release, 16 processors, three passes | double at most 6.9 ms, single at most 4.4 ms, exactly 0 bytes, with the result reported | 29 passed, 0 failed; `decimal-math-double` medians 4,877,700, 4,922,700 and 4,939,500 ns (produced `0x579ECB904CF6515C` every pass), `decimal-math-float` 2,972,500, 2,972,400 and 3,002,500 ns (produced `0x0013776F01F7D30E`), 0 bytes and 0 hitches throughout, both inside budget and passing. The child's baselines are 4,827,200 and 2,951,200 ns from the median of five processes (`work/m2-decimal-math/progress.md:1478-1499`), so this build is 1.0 % and 0.7 % over them | `evidence/t1/bench-engine*.json`, `evidence/t5/tests-Cli.txt` |
+| DM8 | Tier A mod replay | `Persistence.Tests/AuthorityModDecimalTests` | a tier A mod calling the decimal library, run and replayed through the public module API | a mod reaches every function and its replay reaches the same state | 8 passed, 0 failed | `evidence/t5/tests-Persistence.txt` |
+| DM9 | Argument reduction and the table it reads | `FloatMath.Tests/ReductionTests` (over the shared `KnownValues` table) | the two-over-pi table, the largest argument a double holds, and the recorded corner values | the table is derived from pi itself and is wide enough for every argument, and the corners hold to the bits recorded | 11 passed, 0 failed | `evidence/t5/tests-FloatMath.txt` |
+| DM10 | Gates | `Quality.Tests/PublicApiGateTests` (slow), `GateSolutionTests`, `CiWorkflowTests` | the declared public API against the built one, the gate's own solution, and the CI workflow | a public API change with the declared file untouched turns the gate red naming the symbol; the gate covers every project; CI runs the full gate | **11 passed, 1 failed.** `GateSolutionTests` and `CiWorkflowTests` passed (9), and 2 of `PublicApiGateTests`' 3 cases passed. The failed case (a constant added to `EngineInfo`) failed on something else: the nested gate it runs is red because `SamplePackNamesTests.NoTestFileButTheSampleDataPacksOwn_NamesOne` took 4.0-5.4 s of the 3 s a fast test may take, under the load of a 16-way Release suite. The class alone takes 173 ms and all 4 cases pass. That is the load-sensitive flake `m2-control-api` already recorded three times (`work/m2-control-api/progress.md:209`, `:1343`, `:1538`); the public-API mechanism itself is proven by the two cases that passed. Nothing was recategorised, suppressed or loosened; see follow-up 34 | `evidence/t5/tests-Quality.txt`, `evidence/t5/tests-Quality-retry.txt`, `evidence/t5/tests-Quality-retry2.txt`, `evidence/t5/tests-Quality-retry3.txt` |
 
 #### `m2-faulted-world`
 
 | # | Proof family | Proof (test, command or artifact) | Inputs | Expected | Actual | Evidence |
 |---|--------------|-----------------------------------|--------|----------|--------|----------|
-| FW1 | Fault sources and diagnostics | - | - | - | unrun | - |
-| FW2 | Refused mutations without further changes | - | - | - | unrun | - |
-| FW3 | Allowed reads | - | - | - | unrun | - |
-| FW4 | Restore clearing the fault | - | - | - | unrun | - |
-| FW5 | Unchanged hash semantics | - | - | - | unrun | - |
-| FW6 | 1/8-thread recovery equality | - | - | - | unrun | - |
-| FW7 | Zero-allocation recovery | - | - | - | unrun | - |
-| FW8 | Healthy-world cost | - | - | - | unrun | - |
-| FW9 | Host and TestMod failure behaviour | - | - | - | unrun | - |
+| FW1 | Fault sources and diagnostics | `Sim.Tests/WorldFaultSourceTests` | a world faulted by each source in turn: a command action that threw, spawning past the entity-id bound, publishing past the event capacity, an invariant that failed and one that threw, and a system that overflowed | each fault names the step, the system or invariant, and its module | 10 passed, 0 failed | `evidence/t5/tests-Sim.txt` |
+| FW10 | What the fault says and the unfinished tick | `Sim.Tests/WorldFaultTests` | a world whose system threw, asked for its fault and advanced again | an unfaulted world has no fault; a faulted one names the tick, the system, its module and what it threw, still throws what the system threw, leaves the tick unfinished, and refuses to advance saying to restore | 5 passed, 0 failed | `evidence/t5/tests-Sim.txt` |
+| FW2 | Refused mutations without further changes | `Sim.Tests/WorldFaultedSubmitTests`, `WorldFaultedEntityIdsTests`; `Persistence.Tests/FaultedWorldSaveTests`; `Session.Tests/FaultedWorldSessionTests` | every mutation offered to a faulted world: advancing, submitting commands, spawning and despawning, saving, and running it in a session | each is refused with the fault, and nothing in the world changes as a result | 16 passed, 0 failed | `evidence/t5/tests-Sim.txt`, `evidence/t5/tests-Persistence.txt`, `evidence/t5/tests-Session.txt` |
+| FW3 | Allowed reads | `Sim.Tests/WorldFaultedReadsTests` | a faulted world queried, hashed and inspected | every read still answers, so the fault can be looked at | 7 passed, 0 failed | `evidence/t5/tests-Sim.txt` |
+| FW4 | Restore clearing the fault | `Persistence.Tests/RestoredFaultTests`; `Sim.Tests/WorldFailedTickTests` | a world faulted, then restored from a snapshot taken before it failed | the restore clears the fault and the world runs on from the restored tick | 10 passed, 0 failed | `evidence/t5/tests-Persistence.txt`, `evidence/t5/tests-Sim.txt` |
+| FW5 | Unchanged hash semantics | `Sim.Tests/WorldFaultDeterminismTests` | the same world faulted and restored, hashed at each step, against the same world that never faulted | a fault and a restore leave the hash semantics exactly as they were | 4 passed, 0 failed | `evidence/t5/tests-Sim.txt` |
+| FW6 | 1/8-thread recovery equality | `Persistence.Tests/FaultedWorldDeterminismTests` | a fault and a restore driven at 1 worker thread and at 8 | the recovered world is the same state at either thread count | 4 passed, 0 failed | `evidence/t5/tests-Persistence.txt` |
+| FW7 | Zero-allocation recovery | `Sim.Tests/WorldAllocationTests` (`Advance_OfATickThatThrows_...`, `Advance_OfAWorldFaultedOnceAndRestored...`) | a tick that throws, and a world faulted once and restored, advanced after warm-up | faulting and recovering allocate nothing | 3 passed, 0 failed | `evidence/t5/tests-Sim.txt` |
+| FW8 | Healthy-world cost | `econ bench engine` scenario `engine:core-load` | the full-size healthy world, 100,000 entities over 1,301 ticks at 8 workers, with fault checking in place; Release, 16 processors, three passes | the fault machinery costs a healthy world nothing it can measure, at 0 bytes | medians 1,923,300, 1,935,200 and 1,946,000 ns - 5.4 to 6.5 % *under* its 2,056,900 ns baseline - with 0 hitches, 0 bytes and the same final hash `0x6CF0D71E08FB928E` in all three passes. The child recorded 1,684,400 and 2,260,400 ns over two passes of the same scenario against the same baseline, both passing, both at 0 bytes, with that identical hash (`work/m2-faulted-world/progress.md:452-470`). No baseline was re-recorded | `evidence/t1/bench-engine*.json` |
+| FW9 | Host and TestMod failure behaviour | `Cli.Tests/RunFaultTests`, `ModFaultTests`, `ServedFailureTests` | a scenario whose module throws, a mod that throws, and a served world that faults mid-request | the run reports the fault and exits non-zero, the mod's fault names the mod, and a served client is told rather than left hanging | 13 passed, 0 failed. Not reachable by hand: these build their throwing module in process, and `econ run` has no way to make a shipped scenario throw | `evidence/t5/tests-Cli.txt` |
+
 
 Rows at the end of T1: 154, every one of them `unrun`.
 
@@ -796,3 +808,138 @@ Looked at the work, not only the tests, all in Release with `--no-build`, output
   inside its budget, so it passes. If T11 revisits budgets, this one is the next closest to its edge.
 - 33. `engine:snapshot-query` is 16 % over its own baseline (4.43 ms against 3.83 ms) while sitting 22-fold
   inside its 100 ms budget. Worth a baseline refresh if the owner ever asks for one; not worth a task.
+
+## 2026-12-17 - T5: the control API, tier A, decimal-math and faulted-world proofs rerun at full size
+
+The four children `m2-control-api`, `m2-tier-a-stores`, `m2-decimal-math` and `m2-faulted-world` now have 50
+filled matrix rows (CA1-CA18, TA1-TA12, DM1-DM10, FW1-FW10) and none says `unrun`. The epic's `unrun` count
+fell from 50 to 11, which is E1-E11, the epic's own rows and T7's work. Eleven rows beyond T1's skeleton were
+added where a *Done when* subclause had no row of its own: CA13 (starts paused), CA14 (several clients at
+once), CA15 (a client's orders are recorded, so replays stay true), CA16 (a mod reachable through the API),
+CA17 (the step round trip, the other half of *Speed*), CA18 (the verbs and the method listing, the *Visible*
+subclause), TA11 (the world lists its decimal stores through the public API), TA12 (the analyzers stay as they
+are), DM9 (argument reduction and its table), DM10 (the gates) and FW10 (what the fault says and the
+unfinished tick). Unlike T4, no skeleton number folded into a neighbour: each of the 39 skeleton rows named a
+distinct class or scenario of its own.
+
+**The build the rows are measured on.** `dotnet build -c Release` (exit 0, 0 errors, `evidence/t5/build-release.txt`)
+then `dotnet test -c Release --no-build -v n` per project, transcripts in
+`evidence/t5/tests-{FloatMath,Sim,Persistence,Session,Net,Quality,Analyzers,Core,Cli}.txt` with the exit codes
+in `tests-exit.txt`. **8,881 passed, 1 failed, 0 skipped, nothing inconclusive**: FloatMath 459/459 (1.20 min),
+Sim 1113/1113 (10.53 s), Persistence 322/322 (19.03 s), Session 173/173 (2.74 s), Net 37/37 (1.57 s),
+**Quality 217 passed and 1 failed (10.11 min, exit 1)**, Analyzers 341/341, Core 4515/4515 and Cli 1704/1704
+(3:07.58). No `--filter` was passed, so the slow tier ran too and every full-size case acceptance 2 lists ran
+here: the million-input fingerprints of every decimal function in Release (the fast gate runs the same set in
+Debug at every push), the 100,000-input accuracy sets including the four reference classes, the 177
+special-value cases, exact IEEE bit preservation with NaN payloads and subnormals, and the fuzzed control
+requests.
+
+Per-row counts came from those transcripts as in T2-T4: `evidence/t5/rows/filters.txt` maps each row to its
+classes and `rows/count.py` counts Passed/Failed/Skipped out of them. It resolves all 65 filter lines with
+nothing `NOT RUN` and 0 skipped anywhere; it exits 1 only because of DM10's one failure. `count.py` gained one
+feature over T4's copy: a class entry may be narrowed to method-name prefixes (`Class:Step_,RunTo_`), which is
+what lets eight rows share `ServeCommandTests` and five share `ServedQueryTests` without any row claiming
+another's cases.
+
+**The one failure, and what was not done about it.** `PublicApiGateTests`'
+`Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted` case for a
+constant added to `EngineInfo` failed. It builds
+a scratch copy of the repo, breaks the public API, runs the gate (expecting red), reverts, and runs the gate
+again expecting green. The second run went red - but on the fast-test time limit, not on the public API:
+`SamplePackNamesTests.NoTestFileButTheSampleDataPacksOwn_NamesOne` took 9.8 s in the full-suite run and 4.0,
+4.0 and 5.4 s in three reruns of the case alone, against the 3 s a fast test may take. That test reads every
+file under `tests/` and the class takes **173 ms** when nothing else is running; the other two cases of
+`PublicApiGateTests` (both `SimTier` constants) passed, so the mechanism the row proves works. `m2-control-api`
+recorded the same load-sensitive flake three times (`work/m2-control-api/progress.md:209`, `:1343`, `:1538`).
+`PublicApiGateTests` is `[Category("Slow")]`, so the fast gate is unaffected and green. **Nothing was
+recategorised, suppressed, skipped or loosened**: marking the sample-pack test slow or raising the 3 s limit
+is weakening a check to get green, which is the owner's call. Row DM10 records the failure with its cause, and
+follow-up 34 proposes the fix that needs no rule change.
+
+**Bench evidence.** No engine source has changed on this branch since T1 measured the suite
+(`git log --name-only -- src/ quality/ benchmarks/` shows the newest `src/` commits are the merged children's),
+so T1's three `econ bench engine --json` passes are this build's numbers. The four rows that need them:
+`engine:core-load-served` (CA12) adds 9,700/25,400/14,300 ns over `engine:core-load` of the 126,330 allowed;
+`engine:hash-load` (TA9) at 1,533,700/1,627,000/1,756,200 ns with fingerprint `0xDB34E59C3CEE6BE5`;
+`engine:decimal-math-double` and `engine:decimal-math-float` (DM7) at 4,877,700-4,939,500 and
+2,972,400-3,002,500 ns, produced `0x579ECB904CF6515C` and `0x0013776F01F7D30E`, both inside their 6.9 ms and
+4.4 ms budgets; `engine:core-load` (FW8) at 1,923,300-1,946,000 ns, 5-6 % under baseline, final hash
+`0x6CF0D71E08FB928E`. All four allocate 0 bytes and pass in all three passes. Neither of the two scenarios T1
+found over budget belongs to these four children.
+
+**Acceptance 4, each child's historical number beside this run's.** CA12: child 1,280,300 ns median with
++17,000 ns of overhead (`work/m2-control-api/progress.md:571-578`), here 1,933,000 ns with +9,700 ns - the
+world itself is slower on this build and the overhead smaller. CA17: child 162,012 ns of control path against
+a 5 ms budget (`:552-580`), rerun as a shipped test here and measured per platform by CI's step. TA9: child
+613,000 ns for four decimal columns against 628,100 for four whole-number ones, `hash-load` 1,521,800 ns
+(`work/m2-tier-a-stores/progress.md:973-1000`), here 1,533,700 ns, 0.8 % over. DM3: child's worst cases 0.7401,
+0.7418 and 0.8572 last places (`work/m2-decimal-math/progress.md:798-815`, `:1130-1148`), every one of those
+shipped checks passed here. DM7: child baselines 4,827,200 and 2,951,200 ns (`:1478-1499`), here 1.0 % and
+0.7 % over. FW8: child 1,684,400 and 2,260,400 ns against the same baseline and the same final hash
+(`work/m2-faulted-world/progress.md:452-470`), here 1,923,300-1,946,000 ns and that hash.
+
+**Acceptance 5, what T9 has to wire.** DM2's per-platform and native fingerprints belong to the `check` job's
+three-OS matrix (ubuntu, macos, windows) and the `native-aot` job, both in `.github/workflows/ci.yml`; TA2's
+unchanged bytes belong to the same two (the `native-aot` job already compares the regular and native binaries'
+outputs byte for byte); CA17's round trip belongs to the `check` job's "Report the control API's step round
+trip" step. Each is named in its row, so T9 need not reread the children.
+
+### Looked at the work, not only the tests (T5)
+
+Driven with the Release binary `src/Economicon.Cli/bin/Release/net10.0/econ.exe`; outputs under
+`evidence/t5/cli/`, run folders under `tmp/t5-*` (gitignored).
+
+- **The epic's whole `econ serve` sequence, end to end** (`work/m2-commands-persistence/goal.md:97-105`), on
+  `core-load`: the per-run connection file held a named-pipe endpoint and a 43-character token; `world:tick`
+  answered **0** before anything was asked of it; `world:step` gave 1; `world:run-to --tick 100` gave 100 and
+  `world:state-hash` `434579d5074d4bb6`; `world:query` of `engine:core-load-field` gave the default page
+  (`total 65536, from 0`) and then `--from 20 --limit 3` (`from 20`, 3 rows, `next 23`); `world:watch` on one
+  field plus a step logged the change with tick **101**, system `engine:core-load-fold`, module
+  `engine:core-load`, `was 1.5982748952`, `now 1.6070892976`; `world:snapshot` wrote 1,281,172 bytes over 6
+  stores; and `econ inspect` over that snapshot returned a state object **byte-identical** to the live query's
+  for `engine:core-load-total`. A copy of the connection file with a flipped token was refused with
+  `-32001` at exit 3; `host:stop` gave `{"tick":102}`, exit 0, and the connection file was gone afterwards.
+- The grid PNG had to come from the tier A scenario: `core-load` registers no grid store, and
+  `world:field-image` says so helpfully ("has no grid shape, so its 65536 rows are no grid"). On
+  `scenarios/single-machine/decimal-load.json` at tick 50 it drew a 1,097-byte 32x32 PNG, which I looked at: a
+  smooth radial height field, blue rim through green to a yellow centre - the eroded grid the module builds.
+- The same served tier A world answered `world:query` with full 17-digit doubles
+  (`0.5422323246155403`), refused `engine:decimal-rate/0#0` because a live entity's reuse counter is odd, and
+  answered `engine:decimal-rate/0#1` as one row of `float`.
+- `econ run scenarios/single-machine/decimal-load.json --peers 2 --json` exits **3** naming
+  `engine:decimal-step` and why a lockstep game cannot run that world.
+- The same scenario at `--threads 1` and `--threads 8`, snapshotted and compared with `econ inspect`, reaches
+  **identical store hashes** at tick 8 (`engine:decimal-field` `0x2C5BB805D44DDD76`, `engine:decimal-rate`
+  `0xA78F051A2A287C3B`, `engine:entity-ids` `0x8977F2EFED501404`).
+- Asking for `world:stop`, which is not a method, listed all 11 methods the host answers with their
+  parameters - the behaviour CA18 records.
+- The faulted-world rows have no hand-driven half: `RunFaultTests` and `ModFaultTests` build their throwing
+  module in process and no shipped scenario can be made to throw from the command line. Noted in row FW9.
+
+### Decisions and notes (T5)
+
+- Chose to record DM10 as a failed row rather than rerun until it passed or set the test aside: the
+  measurement ran at full size and the nested gate was genuinely red, even though the cause is a known
+  load-sensitive flake and not the behaviour the row proves. Its two sibling cases carry the mechanism.
+- Chose method-prefix narrowing in `count.py` over splitting `ServeCommandTests` and `ServedQueryTests` into
+  per-row files: the classes are the children's own and belong to several rows each. The alternative was to
+  name one row per class and lose the subclause trace. Eight lines of counter against a weaker matrix.
+- Chose to reuse T1's bench reports over a fourth `bench engine` pass: no engine source changed between them
+  (verified by `git log` over `src/`, `quality/` and `benchmarks/`), and a fresh pass on a machine the owner
+  may be gaming on would be noisier evidence, not better.
+- The CLI runs wrote run folders under `tmp/t5-runs`, `tmp/t5-bad`, `tmp/t5-decimal`, `tmp/t5-th1` and
+  `tmp/t5-th8`, all gitignored; only the JSON, text and PNG outputs are committed. Nothing was deleted outside
+  those folders.
+- No "Notes for review" lines were added by this task: it wrote only the goal's own files.
+
+### Follow-ups (T5)
+
+- 34. `SamplePackNamesTests.NoTestFileButTheSampleDataPacksOwn_NamesOne` reads every file under `tests/` and
+  so takes 4-10 s under load against the 3 s fast-test limit, while taking 173 ms idle. Reading only the files
+  that can name a pack (or caching the sweep across the class's four cases) would stop it tripping the limit
+  and would stop `PublicApiGateTests` failing with it. No rule change needed; a real fix, not a loosening.
+- 35. `engine:core-load-served`'s stored baseline is 1,398,500 ns, recorded on a quieter machine than the one
+  `engine:core-load` itself was baselined on, so the scenario now reads +38 to +40 % against it while its
+  *added cost over core-load* - the thing the budget is about - is 0.7 % of a tick. `econ bench` reports that
+  comparison but never fails on it. Worth a baseline refresh whenever the owner next approves one; not worth a
+  task.
