@@ -1466,3 +1466,72 @@ task added none, and no golden covers `econ content validate --json`, so none ne
 
 `econ content validate` prints the engine's own defs for every set, including a set with none, where it prints
 only the count line. Fine as it is; if a set ever holds many of them the page's skip and limit already carry it.
+
+## T12: a playback gets the content its run read (2026-12-17)
+
+`econ replay` and `econ bisect` now take `--pack <folder>`, once per pack, the way `econ inspect --pack` does,
+and build the world they re-simulate over those defs. Changed: `ReplayOptions.cs` and `BisectOptions.cs` (the
+flag), `ReplayCommand.cs`, `ReplayCommand.Bundle.cs` and `BisectCommand.cs` (the database reaches `TheHost`,
+which sets `ReplayWorldHost.Defs`), `InspectCommand.cs` (rewired onto the shared helper, its own
+`TheContentFaultsOf` deleted), `Verbs.cs` (the option on both verbs and what their exit codes now mean), and
+new `NamedPacks.cs`. `Verbs.Named.cs` is a split, not new behavior: the two option entries pushed `Verbs.cs`
+to 412 lines and the guard scan's limit is 400, so the name lookup and the per-verb accessors moved into their
+own file.
+
+### Decision: where the shared helper lives, and whether `bisect` needs the content too (T12, 2026-12-17)
+
+**Options:** (a) a third copy of the fault-listing code in each of `replay` and `bisect`; (b) one CLI helper
+over the existing `ScenarioContent.LoadedFrom`, which is already the single `DefDatabase`-building call a
+scenario's packs go through; (c) push the printing into `ScenarioContent` itself.
+**Sources:** read in this session - `src/Economicon.Cli/ScenarioContent.cs` (`LoadedFrom` returns
+`DefDatabase.None()` for an empty list and hands back the faults), `InspectCommand.TheContentFaultsOf` (the
+only existing printer), `src/Economicon.Sim/ReplayedRun.Start.cs` (the refusal compares
+`host.Defs?.Count ?? 0` against the recorded count and throws `ReplayRecordedElsewhereException.OfTheContent`),
+`src/Economicon.Sim/RunDivergence.cs` (`Between` compares the trails first and returns without re-simulating
+when they agree, otherwise re-simulates through `ReplayedRun.Of`).
+**Chosen:** (b) - `src/Economicon.Cli/NamedPacks.Read`, which loads through `ScenarioContent.LoadedFrom` and
+prints the `FaultListing` on the error stream. (c) was rejected because `ScenarioContent` is the loading path
+and knows nothing of a verb's streams, limit or refusal wording; (a) is the duplication the task forbids.
+`inspect` now calls it, so there is one printer, not three.
+
+**`bisect` does need the same content.** `RunDivergence.Between` re-simulates both recordings through
+`ReplayedRun.Of`, which is where the def-count refusal lives, so without the packs a bisect of two runs that
+really diverge is refused before it can search. Confirmed live: two 160-tick desync-demo runs over the sample
+pack, bisected with no `--pack`, exit 2 with "Cannot compare the two runs: The replay was recorded over other
+content...", and with `--pack samples/SampleBasePack/pack` report the split at tick 150 (`"reSimulations":2`).
+Two *identical* recordings never show this, because `Between` returns early on equal trails
+(`"reSimulations":0` with and without the flag) - which is why the new bisect tests use diverging runs.
+
+One `--pack` list serves both re-simulations: two runs that can be compared at all are of the same scenario,
+and a database is read-only once loaded, so the two worlds share it as many worlds of a game do (goal.md, T2).
+
+`PublicAPI.Unshipped.txt` needed no line - `ReplayWorldHost.Defs` was already public from T10, and everything
+added here (`NamedPacks`, `Verbs.Named`, the two `Packs` properties, the `defs` parameters) is `internal` in
+`Economicon.Cli`, which declares no public API.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1` GREEN in 45.8s (build 19.4s, fast tests 21.3s, guard scan 5.2s).
+The 12 "Notes for review" lines are the same pre-existing ones; this task added none.
+
+New tests, each red before the flag existed: `ScenarioPackReplayTests`
+`Replay_OfARunOverAPack_GivenThatPack_ReachesEveryCheckpointWithNoHashDiffering` (same hash trail: `pass`,
+all 5 checkpoints compared, no differing tick), `Replay_OfARunOverAPack_GivenNoPack_RefusesNamingBothCounts`
+(exit 2, `what` is `content`, recorded 10 against here 0 - the refusal A15 records),
+`Replay_GivenAFolderThatIsNoPack_SaysTheFaultAndReadsNoContent`; `BisectCommandTests`
+`Bisect_OfTwoRunsOverAPack_GivenThatPack_NamesTheTickTheyPartWaysAt`,
+`Bisect_OfTwoRunsOverAPack_GivenNoPack_RefusesNamingBothCounts`,
+`Bisect_GivenAFolderThatIsNoPack_SaysTheFaultAndReadsNoContent`; `HelpCommandTests`
+`Help_WithJson_GivesEveryPlaybackVerbThePackOption` covers the golden's new flag on both verbs, and
+`TheBisectOptions` in the existing options golden gained `--pack`.
+
+Looked at it through the CLI, not only the tests: `econ replay <file>` over a pack-backed run exits 2 with
+`{"pass":false,"what":"content","recorded":"10","here":"0"}`; with `--pack samples/SampleBasePack/pack --json`
+it exits 0 with `"pass":true, "checkpoints":5, "checkpointsCompared":5, "firstDifferingTick":null,
+"finalHash":"e4f564b215f1ab88"`; with `--pack` pointing at a folder that is no pack it exits 1 with "the packs
+named hold 1 fault, so no content was read." and names the manifest. The two bisect runs are quoted above.
+
+### Follow-up noticed
+
+A bisect takes one pack list for both runs. If a later goal ever compares runs of different pack sets (an
+upgrade bisect, say), it would need a second list and a second database; nothing in the repo reaches that today.

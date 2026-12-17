@@ -1,3 +1,3 @@
-**Now:** The shipped command line now reads the sample content; 2 of the 3 review fixes left
-**Health:** slowed
-**Updated:** 2026-12-17T10:30:00Z
+**Now:** Playing back a run over a content pack works; one task left before the goal is reviewed
+**Health:** on-track
+**Updated:** 2026-12-17T10:46:13Z
