@@ -31,6 +31,9 @@ internal sealed class CanonicalText
     private bool _nothingYet = true;
     private bool _afterName;
 
+    /// <summary>How many characters stand in the text so far, which is where the next one goes.</summary>
+    public int Length => _text.Length;
+
     public void StartObject() => Open('{');
 
     public void EndObject() => Close('}');
