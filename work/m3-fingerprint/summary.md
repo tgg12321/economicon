@@ -7,7 +7,7 @@
 - Loaded content writes back out as files that load exactly the same
 
 **Before you merge:**
-- The content check's speed was set from measurement at 60 thousandths of a second, not the guessed 50
+- The content check's speed limit was set from measurement, not from the planned guess
 - Thirteen choices made along the way are listed below; you can reverse any of them
 
 ## Details
