@@ -159,12 +159,23 @@ public class ControlRequestFuzzTests
                 headerBlocks[plan.HeaderBlockBytes - ControlRequestReader.HeaderByteLimit + RoundALimit]++;
                 contents[plan.ContentBytes - ControlRequestReader.ContentByteLimit + RoundALimit]++;
 
-                using var client = ControlRequests.ClientSending(BytesOf(in plan));
+                var sent = BytesOf(in plan);
+                using var client = ControlRequests.ClientSending(sent);
                 using var connection = new ControlConnection(client, ControlRequests.TokenBytes, Served);
 
                 connection.Serve();
 
                 var responses = ControlRequests.ResponsesTo(client);
+                if (sent.Length == 0)
+                {
+                    // A damage that cuts the message to nothing leaves no request on the wire, so there is
+                    // nothing to answer and nothing to refuse: the host returns having written not one byte
+                    // back (ControlConnectionTests.Serve_AConnectionCarryingNoBytes_WritesNothingBack). It is
+                    // the only draw here that is not a request.
+                    Assert.That(responses, Is.Empty, "a message cut to no bytes is not a request");
+                    return;
+                }
+
                 Assert.That(responses, Is.Not.Empty, "every request is answered or refused");
                 if (!plan.AsFramed)
                 {
