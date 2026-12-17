@@ -160,6 +160,18 @@
       "passes": false,
       "blocked_by": "waits on `m3-world-content`, `m2-multi-peer-checks` and `m2-replays` reaching main",
       "notes": "Outcome 7 and the `econ replay` half of outcome 6; goal.md, *Approach* step 7. `m3-world-content` has no goal folder, so nothing yet builds a world from content: blocked on work reaching `main`. The risk \"Command-line def types and modules\" lands here - before M6 `econ` knows only the engine's def types and the modules in its catalog (`ModuleCatalog.OfTheEngine`, `VerbHost.Catalog`), so the scenario and the replay case run through the same entry point as the binary with the sample types handed in-process, as TestMod's scenario does today, and the summary names that test. The peers job is judged as M2 judges it: equal checkpoint hashes, no timing claim on a shared runner."
+    },
+    {
+      "id": "T10",
+      "title": "Fix the pre-review finding in prereview.md",
+      "acceptance": [
+        "A test shows a patch that sets one field of a nested record, and a declaration with a parent that does the same, validate against the generated schema and load; the test fails before the fix.",
+        "Complete declarations without a parent still require every required nested field, with a test.",
+        "`pwsh scripts/check.ps1` is green."
+      ],
+      "depends": [],
+      "passes": false,
+      "notes": "Found by the Codex pre-review; see prereview.md."
     }
   ]
 }
