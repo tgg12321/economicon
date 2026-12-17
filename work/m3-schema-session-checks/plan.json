@@ -124,7 +124,7 @@
       ],
       "depends": [],
       "passes": false,
-      "blocked_by": "waits on `m3-fingerprint` and `m2-multi-peer-checks` reaching main",
+      "blocked_by": null,
       "notes": "Outcome 5 and the session half of outcome 8; goal.md, *Approach* step 5, and the risk \"Double refusals\". Neither dependency exists yet: nothing in `src/` computes a content fingerprint, `m3-fingerprint` and `m2-multi-peer-checks` have no goal folder, and `m2-play-sessions` (which they build on) is approved but not started, so this is blocked on work reaching `main`, not on an owner answer. It depends on no task of this goal - nothing here reads the schema - but goal.md orders it after the schema tasks and that order stands. `ModuleVersion` is in `src/Economicon.Sim`. Refusals are untrusted-input territory (design section 8): bounds-checked and size-limited."
     },
     {
@@ -141,7 +141,7 @@
         "T7"
       ],
       "passes": false,
-      "blocked_by": "waits on `m3-fingerprint` and `m2-replays` reaching main",
+      "blocked_by": null,
       "notes": "Outcome 6, in-process half, and the replay half of outcome 8; goal.md, *Approach* step 6. `m2-replays` has no goal folder and nothing in `src/` writes a replay file, so this is blocked on work reaching `main`. It follows T7 so that one refusal shape, with its message and JSON form, serves both checks rather than two being written. The `econ replay` case recorded by `econ run` on the sample content scenario is T9, because it also waits on `m3-world-content`. CsCheck is already a test tool, so no package is needed (goal.md, *Decisions already made*)."
     },
     {
@@ -158,7 +158,7 @@
         "T8"
       ],
       "passes": false,
-      "blocked_by": "waits on `m3-world-content`, `m2-multi-peer-checks` and `m2-replays` reaching main",
+      "blocked_by": null,
       "notes": "Outcome 7 and the `econ replay` half of outcome 6; goal.md, *Approach* step 7. `m3-world-content` has no goal folder, so nothing yet builds a world from content: blocked on work reaching `main`. The risk \"Command-line def types and modules\" lands here - before M6 `econ` knows only the engine's def types and the modules in its catalog (`ModuleCatalog.OfTheEngine`, `VerbHost.Catalog`), so the scenario and the replay case run through the same entry point as the binary with the sample types handed in-process, as TestMod's scenario does today, and the summary names that test. The peers job is judged as M2 judges it: equal checkpoint hashes, no timing claim on a shared runner."
     },
     {

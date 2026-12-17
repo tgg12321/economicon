@@ -1233,3 +1233,7 @@ and `replace` (4 members each, `anyOf` for the parent), `patch` and `remove` (3 
 - Pre-review finding fixed: `DefSchema` now gives each nested record a partial shape (no `required` at any depth) inside `patch` and in declarations that name a parent; whole declarations, add and replace without a parent keep the complete shape. Written by Codex (run 20261217-001518-schema-partial), reviewed, one test rewritten with inline entries (the sample file's trailing commas broke `WrittenEntries.In`), built and tested here: Content.Tests and Cli schema tests green.
 - Golden schema files (`DefSchema.SampleGroup/SampleThing/TestModWidget.verified.txt`) change because the schema now states both shapes; intended.
 - Fast gate: the one red line was `Upload_AtTheSmallestPerFrameShare_IsCarriedOverAsManyFramesAsItTakes` at 4.7 s on a loaded PC (3 s limit), unrelated to this change.
+
+## 2026-12-17 orchestrator: merged main
+
+Merged origin/main (fingerprint, world content). Conflicts resolved by Codex (run 20261217-145411-ssc-merge), checked here. DefTypeRegistry is now built only from modules: ContentSchemaCommandTests use ModuleDefTypes.Of with a new test-only DefTypesOnlyModule; DefSchemaOperationTests registers engine defs (the sample pack now holds world defs). Gate green. T7-T9 unblocked.
