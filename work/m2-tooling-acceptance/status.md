@@ -1,3 +1,3 @@
-**Now:** Two speed limits need your call; the pre-review fixes are still workable
-**Health:** slowed
-**Updated:** 2026-12-17T13:47:38Z
+**Now:** The pre-review fixes are in; two questions need your answer before anything else can move
+**Health:** stuck
+**Updated:** 2026-12-17T14:11:28Z

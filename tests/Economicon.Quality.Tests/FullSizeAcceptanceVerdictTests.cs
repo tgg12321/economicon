@@ -32,7 +32,10 @@ public class FullSizeAcceptanceVerdictTests
     [
         ("core-load", [("CoreLoadManyWorldsTests", 2), ("CoreLoadThreadSweepTests", 4)]),
         ("stores",
-            [("AutosaveLoadScenarioTests", 3), ("AutosaveLoadAllocationTests", 1), ("SnapshotQueryCostTests", 1)]),
+            [
+                ("AutosaveLoadScenarioTests", 3), ("FullSizeAutosaveRestoreTests", 1),
+                ("AutosaveLoadAllocationTests", 1), ("SnapshotQueryCostTests", 1),
+            ]),
         ("save-round-trip", [("FullSizeSaveRoundTripTests", 1)]),
     ];
 

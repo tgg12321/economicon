@@ -264,7 +264,7 @@ Every row is filled by the task that runs its proof; until then the actual resul
 | SN6 | Bounded chunks and fuzzing | `Persistence.Tests/SnapshotBytesTests`, `SnapshotBytesRefusalTests`, `SnapshotBytesFuzzTests` (fast 300 cases, slow 100,000) | chunk sizes 64, 256 and 1 MiB; nine malformed-byte refusals; 100,000 generated chunk streams | every chunk size round trips, each refusal names its reason within 4 KiB, and no case allocates over 192 KiB or crashes | 19 passed, 0 failed; the 100,000-case slow variant ran here in Release | `evidence/t3/tests-Persistence.txt` |
 | SN7 | Compression and background progress | `Persistence.Tests/BackgroundSaveTests`; `Cli.Tests/SnapshotWriteThreadTests`; the child's compression measurement at `work/m2-snapshots/progress.md:1000-1094` (a throwaway harness) | Brotli quality 1, window 22, 256 KiB chunks over a full-size world; progress read while the write runs | the write reports its progress as it goes and the save file is a fraction of the raw bytes | 9 passed, 0 failed; the child measured a 29,251,025-byte file (80.1 % of raw) in 140 chunks, write median 76.3 ms, read back 138.2 ms, 32 bytes a save; this build writes the same 36,524,945 bytes in the same 140 chunks to a 7,711,288-byte file (21.1 % of raw), which agrees with SN9's 7.73-7.86 MB and is 3.8 times smaller than the child's figure - see the note on it below the matrix | `evidence/t3/tests-Persistence.txt`, `evidence/t3/tests-Cli.txt`, `evidence/t1/bench-engine*.json` |
 | SN8 | Continued ticking during writing | `Persistence.Tests/BackgroundSaveAllocationTests` (8 threads), `PooledCopyFirstSaveAllocationTests`, and SN7's `BackgroundSaveTests`; `Cli.Tests/LoadedQueuedCommandAllocationTests` | the world ticked on while a save is written in the background, including a save of a world with queued commands | ticking continues, the save is of the boundary it was asked at, and the tick thread allocates nothing | 5 passed, 0 failed | `evidence/t3/tests-Persistence.txt`, `evidence/t3/tests-Cli.txt` |
-| SN9 | Full autosave-load with all ten snapshots restored and checked | `econ bench engine` scenario `engine:autosave-load`; `Cli.Tests/BenchAutosaveLoadReportTests` (every save restored to the world of its own tick), `AutosaveLoadAllocationTests` (slow) | the full-size world autosaved while it ticks, ten measured saves at ticks 500 to 1,400; Release, 16 processors, three passes | every measured save restores to the world of its own tick, the tick stays inside the frame budget, and the tick thread allocates nothing | medians 1,850,400, 2,004,600 and 2,067,700 ns, maxima 4,819,300, 5,927,900 and 5,187,500 ns, all under 13.9 ms; 13 saves written, 0 refused; each 36,524,945 bytes uncompressed to 7.73-7.86 MB with 4,480 background bytes and 97-112 ms of background work; all ten measured saves restored and checked; 0 bytes on the tick thread; hash `0x048840F5B07C2948`; the child recorded median 1.4977 ms, 13 saves, 0 refused (`work/m2-snapshots/progress.md:2262-2267`). 7 shipped checks passed | `evidence/t1/bench-engine*.json`, `evidence/t3/tests-Cli.txt` |
+| SN9 | Full autosave-load with all ten snapshots restored and checked | `econ bench engine` scenario `engine:autosave-load`; `Cli.Tests/FullSizeAutosaveRestoreTests` (slow, added by T12: the scenario's own ten saves kept, read back and restored), `BenchAutosaveLoadReportTests` (the same proof over a 400-entity pass), `AutosaveLoadAllocationTests` (slow) | the full-size world autosaved while it ticks, ten measured saves at ticks 500 to 1,400; Release, 16 processors, three passes | every measured save restores to the world of its own tick, the tick stays inside the frame budget, and the tick thread allocates nothing | medians 1,850,400, 2,004,600 and 2,067,700 ns, maxima 4,819,300, 5,927,900 and 5,187,500 ns, all under 13.9 ms; 13 saves written, 0 refused; each 36,524,945 bytes uncompressed to 7.73-7.86 MB with 4,480 background bytes and 97-112 ms of background work; all ten measured saves of a full-size pass of the scenario restored and checked, each restored state equal to the hash the run recorded at its own tick (ticks 500 to 1,400, 36,524,945 bytes each in 7.73-7.86 MB written, the tenth `0x048840F5B07C2948`, the same hash the bench pass ends on); 0 bytes on the tick thread; hash `0x048840F5B07C2948`; the child recorded median 1.4977 ms, 13 saves, 0 refused (`work/m2-snapshots/progress.md:2262-2267`). 7 shipped checks passed | `evidence/t1/bench-engine*.json`, `evidence/t3/tests-Cli.txt`, `evidence/t12/full-size-autosave-restore.txt` |
 | SN10 | `autosave-load` as a shipped scenario file | `Cli.Tests/AutosaveLoadScenarioTests` (slow, 100,000 entities) | the shipped autosave-load scenario file run by `econ run` at its full size | the scenario runs through the same path a mod's scenario file would and reports the grid and the saves it claims | 3 passed, 0 failed | `evidence/t3/tests-Cli.txt` |
 | SN11 | A mod can use snapshots | `Cli.Tests/TestModSnapshotTests` | TestMod's world snapshotted, written, restored and inspected through the public module API only | the mod's stores survive the round trip and stay reachable by their pack-qualified names | 10 passed, 0 failed (the same class as SN5) | `evidence/t3/tests-Cli.txt` |
 
@@ -1445,3 +1445,52 @@ Follow-up:
     costs the whole suite: 95 s solo, ~40 min paired. A `--scenario <name>` option would have cut this task's
     measurement time by an order of magnitude. Out of this goal's scope, but the next performance
     investigation will want it.
+
+## 2026-12-17 - T12: the two pre-review findings, each with a test that fails without the fix
+
+Both findings in `prereview.md` are closed. Fast check **GREEN in 50.9s** (build 26.5s, fast tests 21.7s,
+guard scan 2.7s); the two notes for review are `.github/full-size-acceptance.ps1 : changed (CI)` and
+`.github/workflows/ci.yml : changed (CI)` - the ci.yml note is T9's, and this task's reason for the script is
+below.
+
+**Finding 1 - a peered save never compared the save tick's own checkpoint.**
+`PeeredSaveContinuationTests.TrailAfter` kept checkpoints with `ran > tick`, so the one checkpoint a dropped
+pending command can show up in - the save tick itself - was the one it skipped. Why that hides the bug:
+`OrdersModule.PostingAction.Apply` writes `(amount * 10 + input.Amount) % 1_000_000_000_000`, so after twelve
+ticks each slot's amount is already saturated and `PostedInTick` is rewritten every tick; peers that lose a
+command at the save tick reconverge by the next one. Fixed as `TrailFrom` with `ran >= tick` (the restored
+world does record a trail entry at its first run tick, so the comparison is like with like), and the test now
+also logs every peer's commands (`CommandLogs` on the `PeerGroupBuilder`, read back through
+`Plays.CommandsLoggedIn(log, fromTick)`) and asserts the applied commands as well as the end state hash.
+- Red proof: with `OrderingPeer.TakeBack` mutated to drop the commands due at the save tick, the old test
+  **passed** (194 ms) and the new one **fails** - `tick 1000 play:ledger 4f5b013ec3a892f7` against
+  `72424602c86c77dd`, ticks 1050 on identical. With the trail compared from `SavedAt + 1` and the same
+  mutation, the command log alone still fails it (`String[8000]` against `String[7996]`), so either assertion
+  catches a dropped command. Committed green as `4e061220`.
+
+**Finding 2 - SN9 claimed ten full-size autosaves were restored, and none were.**
+`EngineSuite.AutosaveLoad.cs` hands the scenario `SaveToNowhereStream`, so `econ bench` never keeps a
+full-size save, and `BenchAutosaveLoadReportTests` restores a 400-entity pass. New
+`Cli.Tests/FullSizeAutosaveRestoreTests` (slow) builds the scenario's own pass - same modules, threads, chunk
+size, warm-up and measured ticks and the same `AutosaveLoadSaving` numbers and read limits - with its ten
+measured saves kept in memory, reads each back through `SavedWorld.ReadFrom` at the scenario's own chunk and
+uncompressed limits, restores it and compares the restored state with the hash the run recorded at that tick.
+- Evidence `evidence/t12/full-size-autosave-restore.txt`: **Passed, 4 s**. Ten saves at ticks 500 to 1,400,
+  36,524,945 bytes each in 7.73-7.86 MB written, every restored hash equal to the run's own; the tenth is
+  `0x048840F5B07C2948`, the same hash SN9 already records for the bench pass.
+- Red proof: with the scenario's `MaxUncompressedBytes` dropped from 150,000,000 to 1,000,000, the test fails
+  in `SavedWorld.ReadFrom` - "At byte 152267 of the snapshot ... this chunk's 262144 would pass that with
+  786432 already read". Reverted.
+- SN9's proof, actual and evidence columns now say what was really checked.
+
+**Chosen:** a separate slow test over changing the bench scenario to keep its saves. A `MemoryStream` growing
+to 36.5 MB ten times during the measured ticks allocates on the large-object heap and would break the
+scenario's no-gen-2-collection budget, and the scenario deliberately measures the tick and the writing
+thread, not a disk. The restore goes into the run's own world (the run is over, the world is between ticks,
+`Restore` replaces everything), which avoids a second full-size world and its ~475 MB of pooled copies. Cost:
+5.9 s, so the slow tier absorbs it.
+
+**Reason for the note:** `.github/full-size-acceptance.ps1` - the new proof is a full-size one, so it joins
+the `stores` case's filter and required counts, the way every other full-size proof is listed; the duplicated
+table in `Quality.Tests/FullSizeAcceptanceVerdictTests` is updated in step (13 full-size acceptance tests
+pass, 2 s).

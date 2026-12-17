@@ -52,8 +52,8 @@ $cases = @(
     @{
         Name = 'stores'
         Project = 'tests/Economicon.Cli.Tests'
-        Filter = '(FullyQualifiedName~AutosaveLoadScenarioTests|FullyQualifiedName~AutosaveLoadAllocationTests|FullyQualifiedName~SnapshotQueryCostTests)&TestCategory!=PcBudget'
-        Required = [ordered]@{ AutosaveLoadScenarioTests = 3; AutosaveLoadAllocationTests = 1; SnapshotQueryCostTests = 1 }
+        Filter = '(FullyQualifiedName~AutosaveLoadScenarioTests|FullyQualifiedName~FullSizeAutosaveRestoreTests|FullyQualifiedName~AutosaveLoadAllocationTests|FullyQualifiedName~SnapshotQueryCostTests)&TestCategory!=PcBudget'
+        Required = [ordered]@{ AutosaveLoadScenarioTests = 3; FullSizeAutosaveRestoreTests = 1; AutosaveLoadAllocationTests = 1; SnapshotQueryCostTests = 1 }
     },
     @{
         Name = 'save-round-trip'
