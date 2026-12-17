@@ -22,7 +22,7 @@
         "A test reads `.github/workflows/nightly.yml` and fails if the nightly job does not judge the whole engine suite, so no M2 benchmark - the tier A million-row hashing and both decimal-math scenarios included - can be left out of it; the workflow change, if any, is named in progress.md."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Measures the largest cases first (goal.md, *Approach* 1). `.github/` and `benchmarks/baselines.jsonl` are the files this task writes outside tests; `quality/protected-paths.txt` marks `.github/` open, so the reason goes in progress.md. Loosening a budget or replacing an existing baseline is the owner's (goal.md, *Owner decides*)."
     },
@@ -172,6 +172,22 @@
       "passes": false,
       "blocked_by": null,
       "notes": "Repository access the job needs beyond what CI already has is the owner's to authorise (goal.md, *Owner decides*); park it if the public checkout is not enough."
+    },
+    {
+      "id": "T11",
+      "title": "Find and fix what slowed `engine:publish-load` and `engine:core-load-invariants` so `bench engine` exits 0",
+      "acceptance": [
+        "progress.md records what slowed each path, found by measurement (a profile, a scenario comparison against an earlier commit with `--against`, or a targeted experiment), naming the change that introduced each slowdown and the evidence for it.",
+        "`dotnet run --project src/Economicon.Cli -c Release -- bench engine --json` on the owner's PC exits 0 with every scenario inside its budget, and the report is kept as evidence under `work/m2-tooling-acceptance/evidence/`; no budget in goal.md's *Performance* table is changed and `git diff benchmarks/baselines.jsonl` is empty.",
+        "Each fix has a test that fails when the fix is reverted (an allocation test, an invariant-cost test or a budget assertion), and `pwsh scripts/check.ps1` stays green.",
+        "If either path cannot be brought inside its budget by a small integration fix with regression coverage (goal.md, *Scope*), the task parks a question for the owner with the measurements, the options and a recommendation, and leaves both the budget and the stored baseline untouched."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Opened by T1, which measured both misses three times on an idle PC (progress.md, 2026-12-17): `engine:publish-load` 65 % over its baseline and 781,000 ns over its comparison scenario, `engine:core-load-invariants` 20 % over its baseline and 502,300 ns over the 10 % the *Performance* table allows. Earns a task rather than a follow-up because the epic's first *Done when* item needs `econ bench engine` to exit 0. `bench` has no scenario filter, so each remeasurement costs the whole suite (about 95 s). Loosening a budget or re-recording a baseline stays the owner's (goal.md, *Owner decides*)."
     }
   ]
 }

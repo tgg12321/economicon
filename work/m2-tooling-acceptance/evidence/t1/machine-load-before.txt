@@ -1,0 +1,11 @@
+0
+
+Name                CPU
+----                ---
+chrome         23799.83
+MSIAfterburner 15662.41
+Scapewatch      8935.05
+Scapewatch      8541.84
+msedgewebview2  5610.31
+
+
