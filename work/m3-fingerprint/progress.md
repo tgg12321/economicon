@@ -991,3 +991,74 @@ with `0 sample:autosave-fill-step-default` and `1 sample:group-001` - the count 
 now derives, from the shipped CLI rather than from the test code. It also confirms the altered ID the second
 test writes, `sample:aaa-spare`, still sorts ahead of every ID in the pack, which is what puts it at slot 0 in
 the written files.
+
+## T11 (2026-12-17): the defs files are cut out of one written array
+
+T9's splitting fix built every def in a `CanonicalText` of its own, substringed the result out of its array
+brackets, held all the bodies and joined them per file: the canonical text was built once per def and copied
+twice more. `SplitDefsText` now writes the whole array into one builder, records where each def's text ends
+(`CanonicalText.Length`, three new lines), and `CutBetweenDefs` walks those ends counting UTF-8 bytes with
+`Encoding.UTF8.GetByteCount` over a span of the finished string, cutting between two defs when the next one
+would take the file over the threshold. `Sliced` hands back the builder's own string when a file holds every
+def, so the common one-file case copies nothing at all.
+
+The cut points are the same ones the old code chose - the same per-def byte counts, the same "a def that
+would take it over starts the next file", the same `[\n` / `,\n` / `\n]\n` around and between the bodies - and
+a def is indented one level inside an array either way, so its text does not depend on which file it lands in.
+The canonical goldens are unchanged and the bench's fingerprint and content hash are the same values as before
+the change.
+
+**The allocation guard this adds.** `CanonicalDefSplittingAllocationTests` writes 100 defs whose text is four
+long labels each (so the text, not the fields, is what is measured) and asserts
+`CanonicalContent.Of` allocates under 8 bytes per character of canonical text it produces, both cut into 13
+files and as one. Building the text once and handing it out as a string is 4 bytes a character; the split
+pays one more copy. Before the fix both cases were 10.3 bytes a character and the test was red; after, the
+split is 6.0 and the single file 4.0. Nothing guarded this before - the bench records `allocatedBytes` but
+does not fail on it, which is how T9's doubling got through.
+
+A split-against-one-file comparison was tried first and cannot catch this: `SplitDefsText` ran its per-def
+pass whatever the threshold, so both thresholds cost the same and the test passed over the bug. Chose bytes
+per character of produced text over a fixed byte count: it does not move when the fixture's def count or
+label length changes.
+
+**Evidence.** Five Release runs of the bench on the owner's PC (AMD Ryzen 9 9950X3D, x64, 16 logical
+processors allowed, 16-31), after, against five at the parent commit, before:
+
+| | median ms | 99th ms | allocated bytes |
+|---|---|---|---|
+| before | 63.9, 64.5, 66.6, 66.7, 64.3 | 84.4, 86.0, 87.4, 82.7, 70.9 | 2,010,254,232 - 2,010,259,320 |
+| after | 46.1, 46.0, 46.6, 44.6, 45.2 | 64.3, 79.8, 58.8, 59.1, 67.6 | 948,515,144 - 948,531,456 |
+
+```
+dotnet run -c Release --project src/Economicon.Cli -- bench engine --only engine:content-fingerprint --json
+  -> exit 0 on all five runs after; "passes": true, no "failures"
+```
+
+Median 44.6-46.6 ms against the 70 ms budget, and -19.5 % to -22.9 % against the 57.9 ms baseline rather than
+the +10.3 % at the parent commit. Allocation is 948.5 MB against T7's recorded 947,421,728 bytes (+0.1 %),
+back from 2.01 GB. The baseline in `benchmarks/baselines.jsonl` is not re-recorded and the budget is not
+loosened; the scenario is simply inside both again. All five runs produced
+`16 fingerprints of 24500 defs, value 0xE95F63155CD60119, content hash 0x1F888461475935BF`, the same pair the
+before runs produced.
+
+```
+pwsh -NoProfile -File scripts/check.ps1
+  -> GREEN in 59.4s  (build 34.1s, tests (fast) 21.6s, guard scan 3.7s)
+
+dotnet test tests/Economicon.Content.Tests --filter "FullyQualifiedName~CanonicalDefSplitting"
+  -> Failed: 0, Passed: 5, Total: 5   (3 splitting tests, 2 allocation cases)
+
+dotnet test tests/Economicon.Content.Tests -c Release --filter "FullyQualifiedName~CanonicalRoundTripTests"
+  -> Failed: 0, Passed: 10, Total: 10   (the slow tier that writes and reloads the sample packs)
+```
+
+This task adds no "Notes for review" of its own: it changes one source file, one three-line addition to
+another, and adds a test file.
+
+**Looked at, not only the tests.** `econ content validate samples/SampleBasePack/pack --json` prints
+`"value": "0x1C6B718E74CE60AF"` - the same fingerprint the branch recorded for that pack before this change,
+from the shipped Release CLI rather than from test code.
+
+**Follow-up noticed.** The bench reports `allocatedBytes` for every scenario but has no allowance to hold it
+to (`bytesAllowed` is 0 and the scenario passes at 2 GB). A per-scenario allocation allowance, like the median
+budget, would have caught T9's doubling on the first run after it.

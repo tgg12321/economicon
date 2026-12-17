@@ -1,3 +1,3 @@
-**Now:** Fixed the first of 4 problems the final review found; all checks green again
+**Now:** Fixed 2 of the 4 problems the final review found; the speed check is well inside its budget again
 **Health:** slowed
-**Updated:** 2026-12-17T17:49:17Z
+**Updated:** 2026-12-17T18:06:00Z

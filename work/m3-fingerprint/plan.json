@@ -178,7 +178,7 @@
       "depends": [
         "T10"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 2. T9's splitting fix (979efe4b) raised the scenario's allocation from 947,421,728 to ~2,010,260,000 bytes; measured medians at HEAD on the owner's PC were 78.8-216.3 ms, best run 77.8 ms, against the 70 ms budget and a 57.9 ms baseline."
     },
