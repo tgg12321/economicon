@@ -1,0 +1,14 @@
+{
+  "formatVersion": 2,
+  "name": "testmod:stockroom-claim-that-does-not-hold",
+  "modules": [{ "id": "testmod:stockroom", "version": "1.0.0" }],
+  "seed": 11,
+  "ticks": 10,
+  "settings": {
+    "checkpointInterval": 5,
+    "pageSize": 10
+  },
+  "assertions": [
+    { "select": "testmod:stock/0/0", "expected": 5 }
+  ]
+}
