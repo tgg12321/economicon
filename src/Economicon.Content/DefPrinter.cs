@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Collections;
 using System.Collections.Immutable;
-using System.Globalization;
-using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 using Economicon.Core;
 
 namespace Economicon.Content;
@@ -38,10 +34,26 @@ public static class DefPrinter
         ArgumentNullException.ThrowIfNull(def);
         ArgumentNullException.ThrowIfNull(defTypes);
 
-        var options = defTypes.Reading();
-        var printed = ImmutableArray.CreateBuilder<PrintedDefField>();
-        OfRecord(printed, def, options, options.GetTypeInfo(RecordOf(def.TypeId, defTypes)), def.Value, string.Empty);
-        return printed.DrainToImmutable();
+        var read = DefWalk.FieldsOf(
+            RecordOf(def.TypeId, defTypes),
+            def.Value,
+            defTypes.Reading(),
+            (path, _) => NameOfTarget(def, path));
+        var printed = ImmutableArray.CreateBuilder<PrintedDefField>(read.Length);
+        foreach (var field in read)
+        {
+            // A field whose value has no place of its own is printed at the def's own: the binder records a
+            // place for every value a file wrote, so this is the merged tree's case, where a value came from
+            // a parent def rather than from a line of this def (m3-inheritance-patching).
+            printed.Add(new PrintedDefField(
+                field.Path,
+                field.Kind,
+                field.Value,
+                def.WhereOf(field.Path) ?? def.Where,
+                field.Reference));
+        }
+
+        return printed.MoveToImmutable();
     }
 
     private static Type RecordOf(NamespacedId typeId, DefTypeRegistry defTypes)
@@ -58,91 +70,6 @@ public static class DefPrinter
             $"No def type '{typeId}' is registered here, so nothing says what fields a def of it has.",
             nameof(defTypes));
     }
-
-    private static void OfRecord(
-        ImmutableArray<PrintedDefField>.Builder printed,
-        BoundDef def,
-        JsonSerializerOptions options,
-        JsonTypeInfo record,
-        object holder,
-        string path)
-    {
-        foreach (var property in record.Properties)
-        {
-            // A field with nothing in it is a field the file left out: the binder refuses a null value, and
-            // the registry refuses a def type whose optional field could not be null (DefTypeRegistry).
-            if (property.Get!(holder) is not { } value)
-            {
-                continue;
-            }
-
-            var at = path.Length == 0 ? property.Name : $"{path}.{property.Name}";
-            var field = DefFieldType.Of(property.PropertyType, options);
-            if (field.Kind == DefFieldKind.List)
-            {
-                OfList(printed, def, options, field.Element!, value, at);
-                continue;
-            }
-
-            OfValue(printed, def, options, property.PropertyType, field.Kind, value, at);
-        }
-    }
-
-    private static void OfList(
-        ImmutableArray<PrintedDefField>.Builder printed,
-        BoundDef def,
-        JsonSerializerOptions options,
-        Type element,
-        object written,
-        string path)
-    {
-        // Read out before the list itself is printed, because what a list holds is how many items it has,
-        // and a list says so before its items follow.
-        var items = new List<object?>();
-        foreach (var item in (IEnumerable)written)
-        {
-            items.Add(item);
-        }
-
-        printed.Add(Field(def, path, "list", items.Count.ToString(CultureInfo.InvariantCulture), ContentRef.None));
-        var holds = DefFieldType.Of(element, options).Kind;
-        for (var at = 0; at < items.Count; at++)
-        {
-            if (items[at] is { } item)
-            {
-                OfValue(printed, def, options, element, holds, item,
-                    FormattableString.Invariant($"{path}[{at}]"));
-            }
-        }
-    }
-
-    private static void OfValue(
-        ImmutableArray<PrintedDefField>.Builder printed,
-        BoundDef def,
-        JsonSerializerOptions options,
-        Type held,
-        DefFieldKind kind,
-        object value,
-        string path)
-    {
-        printed.Add(Field(
-            def,
-            path,
-            NameOf(kind),
-            TextOf(def, path, kind, value),
-            kind == DefFieldKind.Reference ? (ContentRef)value : ContentRef.None));
-        if (kind is DefFieldKind.Record or DefFieldKind.Modifier or DefFieldKind.Effect)
-        {
-            OfRecord(printed, def, options, options.GetTypeInfo(held), value, path);
-        }
-    }
-
-    // A field whose value has no place of its own is printed at the def's own: the binder records a place
-    // for every value a file wrote, so this is the merged tree's case, where a value came from a parent
-    // def rather than from a line of this def (m3-inheritance-patching).
-    private static PrintedDefField Field(
-        BoundDef def, string path, string kind, string value, ContentRef reference) =>
-        new(path, kind, value, def.WhereOf(path) ?? def.Where, reference);
 
     /// <summary>
     /// The <c>pack:name</c> the def file wrote in this reference field, which is what names the target to a
@@ -162,34 +89,4 @@ public static class DefPrinter
 
         return string.Empty;
     }
-
-    /// <summary>
-    /// The value as text, culture-invariant throughout, so a printed def reads the same on every machine
-    /// (.claude/rules/determinism.md). A record prints nothing of its own: its parts follow under their own
-    /// paths.
-    /// </summary>
-    private static string TextOf(BoundDef def, string path, DefFieldKind kind, object value) => kind switch
-    {
-        DefFieldKind.Whole => ((long)value).ToString(CultureInfo.InvariantCulture),
-        DefFieldKind.Step => ((Fixed64)value).ToString(),
-        DefFieldKind.Truth => (bool)value ? "true" : "false",
-        DefFieldKind.Text => (string)value,
-        DefFieldKind.Reference => NameOfTarget(def, path),
-        DefFieldKind.Rule => ((WrittenRule)value).Text,
-        _ => string.Empty,
-    };
-
-    /// <summary>The word a kind of field is printed under, which a tool reading a printed def matches on.</summary>
-    private static string NameOf(DefFieldKind kind) => kind switch
-    {
-        DefFieldKind.Whole => "whole",
-        DefFieldKind.Step => "step",
-        DefFieldKind.Truth => "truth",
-        DefFieldKind.Text => "text",
-        DefFieldKind.Reference => "reference",
-        DefFieldKind.Rule => "rule",
-        DefFieldKind.Modifier => "modifier",
-        DefFieldKind.Effect => "effect",
-        _ => "record",
-    };
 }

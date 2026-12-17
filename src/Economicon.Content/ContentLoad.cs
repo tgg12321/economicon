@@ -122,7 +122,7 @@ public sealed class ContentLoad
         // The database is built before the references are checked and handed to that stage: its pack:name
         // index is the one index of the load, so a reference is looked up in what the worlds will read
         // rather than in a second index built beside it.
-        var database = DefDatabase.Of(defs.Defs, defs.Slots);
+        var database = DefDatabase.Of(defs.Defs, defs.Slots, defTypes);
         var resolved = DefReferences.Of(defs.Defs, database, defs.Removed, defs.Unresolved, faults);
         if (faults.Count > 0)
         {
