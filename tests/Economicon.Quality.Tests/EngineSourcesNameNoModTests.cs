@@ -31,7 +31,7 @@ public class EngineSourcesNameNoModTests
         var sources = Path.Combine(Worktree.Root, "src");
         return [.. Directory.EnumerateFiles(sources, "*", SearchOption.AllDirectories)
             .Select(file => Path.GetRelativePath(sources, file))
-            .Where(EngineSources.IsSource)
+            .Where(file => !file.Split(Path.DirectorySeparatorChar).Any(folder => folder is "bin" or "obj"))
             .SelectMany(file => File.ReadLines(Path.Combine(sources, file))
                 .Where(line => line.Contains(text, StringComparison.OrdinalIgnoreCase))
                 .Select(line => $"{file}: {line}"))];
