@@ -806,3 +806,55 @@ against the day-old base commit, which wants a verdict from the nightly job on a
 ## 2026-12-17 orchestrator: merged main
 
 Merged origin/main (world-content and others). Test registries now use ModuleDefTypes.Of with EngineDefsModule; goldens re-accepted for the new sample world defs (new fingerprints); sample def count 8 to 10; added engine:content-fingerprint to the suite registration list. Gate green. T8 unblocked.
+
+## 2026-12-17 T8: a patched world setting moves the fingerprint
+
+The sample data mod already patches the base pack's `engine:world-settings` def `sample:world` from
+`chunkSize` 64 to 128. Three tests in `tests/Economicon.Cli.Tests/SampleDataModFingerprintTests.cs` (the one
+file allowed to name the data mod) now pin what that patch does to the fingerprint, with TestMod's
+`FloorModule` and `StockroomModule` in the module list so the comparison runs with modules present:
+
+- `Of_TheModPatchingAWorldSettingToAnotherValue_ChangesTheValueAndNamesTheContentHash` — a copy of the mod
+  whose only edit is `chunkSize` 128 -> 256 fingerprints differently, while `Packs` and `Modules` stay equal
+  and `ReasonItDiffersFrom` names the content hash.
+- `Of_TheDataModCopiedWordForWordToAnotherFolder_IsTheSameFingerprint` — the control: the same bytes in
+  another folder give the same number, so the difference above can only be the patched setting, and where a
+  pack lies on disk stays out of the number.
+- `WriteTo_TheBasePackUnderTheDataModLoadedAgain_HoldsTheWorldSettingTheModPatchedIn` — the canonical write
+  puts `chunkSize` 128 under the *base* pack (the owner of the def), and reloading the written folders reads
+  it back as 128.
+
+Existing `ContentFingerprint_TheBasePackUnderTheDataModWrittenBackOutAndLoadedAgain_IsTheSame` already covers
+the round trip keeping the number; the new write test adds the resolved value it must carry.
+
+Refactors in the same file: `Fingerprint` takes the module list, and `Opened` / `Loaded` / `FieldOf` /
+`CopyOfTheMod` / `Fingerprinted` factor out the repeated open-load-assert.
+
+Chose copying the mod's real files and rewriting the one patched number over removing the patch entry (the
+def files carry comments, so editing them means a JSON-with-comments round trip) and over writing a synthetic
+mod from scratch (it would drift from the shipped sample): the copy keeps the manifest and every other def
+byte-for-byte, so nothing but the one number can move the fingerprint.
+
+**Evidence.** Red step proven: with the copy rewriting `chunkSize` 128 to 128, the test failed with both
+sides printing `0xE535E639EB337FA1 over sample, sample.mod`. Green: `dotnet test tests/Economicon.Cli.Tests
+--filter "FullyQualifiedName~SampleDataModFingerprintTests"` -> Passed 5, Failed 0, 248 ms. Fast gate:
+`check.ps1` GREEN in 45.4s (build 18.9s, tests (fast) 22.9s, guard scan 3.6s), the same 9 pre-existing notes
+for review and no new ones.
+
+**Looked at it through the CLI**, not only the tests (`econ content validate` and `econ content write`):
+
+| pack set | value | content hash | chunkSize |
+|---|---|---|---|
+| base pack alone | `0x1C6B718E74CE60AF` | `0xBCC6A2DF4E02EC47` | 64, from `sample` |
+| base pack + shipped mod | `0x8EFD20665B4C915A` | `0xE24A658FB5534095` | 128, from `sample.mod` |
+| base pack + widened copy | `0x42E0E756FA91BF7D` | `0xB8EF66F9F5892870` | 256, from `sample.mod` |
+
+`econ content write` of the shipped pair put `"chunkSize": 128` under `sample/defs/defs.json`, and validating
+the written pair gave `0x8EFD20665B4C915A` again — the round trip keeps the number.
+
+Naming check (acceptance 4): `git grep -ln "SampleDataMod\|sample\.mod\|TestMod" -- src quality samples` hits
+only the mod's own `samples/SampleDataMod/pack/pack.json` and `defs/changes.json`. The only file changed is a
+`*Tests.cs`, not a shared helper. Acceptance 1 was already satisfied by the main merge in `6155b726`.
+
+No new notes for review, no follow-ups. Every task in the plan now passes; the goal is ready for
+`finish-goal`.

@@ -1,3 +1,3 @@
-**Now:** The speed check for the content number is in and both gates are green
+**Now:** All steps pass; a mod changing one world setting now moves the number, ready to wrap up
 **Health:** on-track
-**Updated:** 2026-12-12T18:46:26Z
+**Updated:** 2026-12-17T16:30:00Z
