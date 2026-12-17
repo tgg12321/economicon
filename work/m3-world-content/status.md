@@ -1,3 +1,3 @@
-**Now:** In final review before it comes to you
-**Health:** on-track
-**Updated:** 2026-12-17T12:05:00Z
+**Now:** The review says ship; fixing one test that fails by chance before handing over
+**Health:** slowed
+**Updated:** 2026-12-17T12:40:00Z

@@ -218,6 +218,20 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T14",
+      "title": "Make the control-request fuzz test green for a message damaged down to no bytes",
+      "acceptance": [
+        "The full gate is green here: `pwsh -NoProfile -File scripts/check.ps1 -Full`, and the seed that found this is green too (`CsCheck_Seed=8HKkXFIRDgy3` over `Serve_OfManyRequestsAtTheHeaderAndContentLimits_AnswersEachInsideThemAndRefusesEachPast`), both quoted in progress.md. The gate is a *Done when* item of this goal (see the progress.md entry 'The full gate is red on a test this branch does not touch').",
+        "Before anything is changed, a new named test proves what the host does with a connection that carries no bytes at all: `ControlConnection.Serve` returns, writes nothing and throws nothing. That test is red if the host is ever made to answer an empty connection, and it is what the fuzz test's claim is then stated against.",
+        "The boundary fuzz test's claim is made true rather than weaker: every case that is a request is still asserted to be answered or refused, and a draw whose damage cuts the message to zero bytes is the only case excluded, named as such in the test. No other case it draws, no limit and no expectation moves; the counts it asserts afterwards still hold.",
+        "progress.md records the decision with the code read: whether `MessageDamage.CutShort` should never empty a message (its own remarks say the bytes handed to a damage are never empty) or the boundary test should name the empty draw, what each means for the other fuzz tests that share the damage helper, and why the host's behaviour is right as it stands.",
+        "`src/Economicon.Session` is unchanged unless the decision finds the host genuinely wrong, in which case the change is driven by the new test first; the change is listed in progress.md with its reason, since the gate lists a renamed or changed test under Notes for review."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

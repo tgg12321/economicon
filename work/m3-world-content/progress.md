@@ -1625,3 +1625,81 @@ Looked at it through the CLI, not only the tests:
 `PackListing.Of` is handed `skipped: 0` by both the run summary and the printed line, so a run with more
 packs than a page shows the first page and the total; no verb pages a run's pack list yet. Nothing in the
 repo loads enough packs to reach it.
+
+## Adversary round 2 (2026-12-17, commit e89d7cd6)
+
+**Verdict: SHIP.** Round 2 confirmed round 1's three blocking findings and swept nothing new, as the workflow
+doc says a second round must. Each fix was reverted in the adversary's own worktree and named the test that
+went red for it:
+
+- **F1 (T11) confirmed.** The owner's line ran verbatim from a clean build: `econ content validate
+  samples/SampleBasePack/pack samples/SampleDataMod/pack --json` exits 0 with `"ok":true`,
+  `errors.total: 0` and the two engine defs carrying the mod's values (`chunkSize` 128 and the fill-step
+  default 23, each sourced to the mod's file and line). Owner check 5 passes too: inspecting a def by
+  `pack:name` on a snapshot of a world built from the pack prints all nine fields, the resolved reference
+  among them. Taking `() => new SampleModule()` back out of `ModuleCatalog.OfTheEngine` fails 5 of 7,
+  including `ContentValidate_ThroughTheShippedCatalog_ExitsZero_AndReadsTheSamplePacksDefs` with the same 13
+  `unknown-def-type` faults round 1 reported; neutralising the engine-def listing fails
+  `ContentValidate_TheSampleBasePackAndTheDataMod_ListsTheWorldSettingsAndTunableDefaultWithTheModsValues`.
+  Both halves of the fix are guarded.
+- **F2 (T12) confirmed.** A pack-backed run plays back: the recorded replay without content exits 2 with the
+  recorded and present def counts, and with the base pack handed in it exits 0, `"pass":true`, 5 of 5
+  checkpoints, `finalHash e5de85b18ff25ff6`. `NamedPacks.Read` is the one helper, called from
+  `ReplayCommand.cs:42`, `BisectCommand.cs:60` and `InspectCommand.cs:66`, with
+  `InspectCommand.TheContentFaultsOf` gone. Passing an empty pack list instead of the verb's own fails four
+  tests across replay and bisect.
+- **F3 (T13) confirmed.** `scenarios/pack-load.json` is format 3 and `econ run` on it exits 0 reporting the
+  one pack its world was built from; `core-load.json` still exits 0 and reports none. Three separate reverts
+  (the scenario back to format 2, an empty pack listing in the run summary, and forcing an empty database in
+  `ScenarioPeers.TheWorldOf`) each turn a named test red.
+
+The adversary also re-checked that the diff since round 1 weakens no check: no test deleted or skipped, no
+budget moved, and the changed test files only gained coverage or followed a signature change. Its probes of
+the new content path held: wrong content handed to a playback is caught rather than silently accepted, and a
+missing pack, a folder with no manifest, the same pack twice and the data mod without its base each fail
+cleanly with pack, file and line.
+
+### Round 2 notes, carried to the owner rather than fixed here
+
+- The owner's literal check 2 (`econ run scenarios/core-load.json --json`) reports no packs by design: T4 and
+  T13 kept the flagship determinism scenario off the fixture pack. The summary must point him at the
+  pack-backed scenario instead, or he will run check 2 and see an empty list.
+- `econ run --peers N --json` does not carry the packs field the single-world summary gained, so "every run
+  says which packs its world was built from" holds of single-world runs; a peers run proves its content
+  through its claims.
+- `replay` and `bisect` with a faulty pack write a text fault to the error stream and exit 1, the same code as
+  "hashes differ"; a reader of `--json` gets no JSON object there. Same shape as `econ inspect` today.
+- A bisect takes one pack list for both runs (already a T12 follow-up); two runs over different pack sets
+  cannot be compared.
+
+## The full gate is red on a test this branch does not touch (2026-12-17)
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` on commit `e89d7cd6` came back **RED in 827.9s** (build ok,
+guard scan ok) on one test in the slow tier:
+
+```
+Serve_OfManyRequestsAtTheHeaderAndContentLimits_AnswersEachInsideThemAndRefusesEachPast
+  every request is answered or refused  Assert.That(responses, Is.Not.Empty)  But was: <empty>
+  Set seed: "8HKkXFIRDgy3" ... header block 257, content 65537, length error -2, as framed False,
+  damaged at 1425887568 with C0
+```
+
+It reproduces on demand in 199 ms with that seed in `CsCheck_Seed` and the test's own filter.
+
+**Not this goal's doing.** The three-dot diff of `src/Economicon.Session` and `tests/Economicon.Session.Tests`
+against `origin/main` is empty: both are byte-identical to `main`. The only file this branch changed that the
+control parser could see is `src/Economicon.Core/StateQuery.cs`, which the reader does not call.
+
+**What the case is.** The drawn request is 257 header-block bytes plus 65537 content bytes, 65794 in all, and
+the damage drawn is `MessageDamage.CutShort`, which cuts at `where % bytes.Length`. `1425887568 % 65794 == 0`,
+so the client sends **nothing at all**. A connection that carries no bytes is not a request: the host returns
+without writing, which is what the test's own remarks ask of it ("never an exception out of `Serve`, and never
+a wait"). What does not hold for a message cut to nothing is the assertion that every case gets a response.
+The chance of drawing it is about one in three hundred per 5,000-case run, so the slow tier is red roughly
+that often; the fast boundary test, at 300 cases, a sixteenth as often.
+
+The gate being green here is a *Done when* item, so this becomes a task (T14) rather than a follow-up. It is
+not fixed in this review session: the workflow doc keeps a review session from also building. Because the fix
+lands on a test's expectation and not on engine code, T14 is written so the host's behaviour on a connection
+that carries no bytes is proven by a new test first, and the boundary test's claim is then stated to match it,
+with every other case it draws left exactly as it is.
