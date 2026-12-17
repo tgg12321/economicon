@@ -1535,3 +1535,93 @@ named hold 1 fault, so no content was read." and names the manifest. The two bis
 
 A bisect takes one pack list for both runs. If a later goal ever compares runs of different pack sets (an
 upgrade bisect, say), it would need a second list and a second database; nothing in the repo reaches that today.
+
+## T13: a shipped scenario whose world is built from a pack (2026-12-17)
+
+`scenarios/pack-load.json` is the engine's first shipped scenario that names a content pack, and every run
+now says which packs its world was built from.
+
+**What changed.** `ScenarioRun` carries the packs it loaded (`ContentRead`, a small record holding the defs,
+the load order and the faults, returned by `ScenarioContent.LoadedFrom` in place of its `out` parameter).
+`econ run --json` gained a `packs` field and `econ run` a `World built from ...` line, both built by
+`PackListing.Of`, which moved out of `ContentCommand` so the run and `econ content validate` list packs by
+the same code, in load order, bounded with `total`/`skipped`/`limit`/`shown` (visibility rule). The reason
+words (`follows-dependency`, `id-tie-break`, `player-order`) are unchanged: a tool reading the output matches
+on them.
+
+**A bug the task uncovered.** `ScenarioPeers.TheWorldOf` never set `Defs`, so a peered run of a scenario
+naming a pack silently played an empty world - the peers agreed with each other and with nothing else. The
+packs are now read once before the first world and shared by every peer (many worlds, one database, T2), and
+`RunCommand.Peers` catches `ScenarioContentException` so a group whose packs hold a fault is refused with the
+same fault listing and exit code 1 a single world's run is refused with, not as a usage error.
+
+**Which scenario names which pack, and T4.** T4 concluded the engine ships no content pack of its own and
+that its scenarios should name none; that still holds for every file that was there. This task does not
+change `core-load.json` or any other existing scenario: their worlds, hash trails and claims are untouched,
+and their new `packs` field reads `{"total":0,...,"shown":[]}`. The new file is the exception T11's decision
+already set up - the sample base pack's module is in `ModuleCatalog.OfTheEngine`, so the shipped binary knows
+its def types, and the sample pack is now published under the path it has in the repository
+(`samples/SampleBasePack/pack`, a `Link` on the csproj's `Content` item) so the one relative path
+`../samples/SampleBasePack/pack` resolves both in a checkout and beside the binaries. It is deliberately a
+*new* file and not a change to `core-load.json`: the sample pack's world-settings def is deliberately odd
+(chunk size 64, store-hash interval 3, command capacity 32) and content wins over the host's numbers in
+`WorldBuilder`, so naming it from the flagship determinism scenario would move that scenario's trail and tie
+it to a fixture for no gain - exactly what T4 refused. The file lives in `scenarios/` and not
+`scenarios/single-machine/`, so it takes the peers job and the NativeAOT replay job on CI like every other
+lockstep scenario; that is what turned up the peers bug and the CI gap below.
+
+Its claims are about the autosave grid's fill step, which the pack's `engine:tunable-default-whole` def moves
+from 7 to 11 (`engine:autosave-grid/1/0` is 11, `/999999/3` is 10999992): a world built without that pack's
+defs fails both. Five ticks, not the autosave scenario's two hundred, because the fill is in the grid before
+the first tick - the run test measures 242 ms and stays in the fast tier.
+
+**No trail or baseline moved** (acceptance 3). `CoreLoadTrail` builds its world in code and `benchmarks/
+baselines.jsonl` comes from `BenchCommand.Scenarios.cs`, so neither sees a new scenario file; the goldens
+this branch has already changed are T3's and T10's, with their reasons in those entries. The scenarios that
+name no pack run exactly as before, which `CommittedScenarioTests` and the unchanged `core-load.json` run
+below show.
+
+**Notes for review this task added.** Two lines at `.github/workflows/ci.yml:265` and `:275` ("removes a line
+from a CI workflow") and the `ci.yml : changed (CI)` line: the AOT replay step now derives `--pack` per
+scenario from the scenario file itself with `jq`, because a recording of a world built from content is
+refused without the packs (T12), so this step would have failed on the new file the day it was added. The
+removed lines are the comment line and the replay command line it replaced.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1` GREEN in 39.1s (build 13.0s, fast tests 20.8s, guard scan 5.2s).
+
+New tests, each red before the change: `PackLoadScenarioTests`
+`TheShippedPackLoadScenario_NamesTheSamplePackBesideTheBinary_AndClaimsTheFillItsDefGives` and
+`Run_OnTheShippedPackLoadScenario_ExitsZero_AndSaysItsWorldWasBuiltFromTheSamplePack`; `ScenarioPackTests`
+`Run_WithJsonOfAScenarioNamingAPack_SaysWhichPacksTheWorldWasBuiltFrom`,
+`Run_WithJsonOfAScenarioNamingNoPack_SaysItsWorldWasBuiltFromNoPack`,
+`Run_WithAScenarioNamingAPack_PrintsThePacksTheWorldWasBuiltFrom`,
+`Run_WithPeersOfAScenarioNamingAPack_ExitsZero_AndEveryPeersWorldReadsThatPacksDefs` (slow tier, the peers
+bug) and `Run_WithPeersOfAScenarioNamingAPackThatIsNotThere_ExitsOne_AndSaysWhereItLookedForIt`;
+`pack-load.json` joined `CommittedScenarioTests`.
+
+Looked at it through the CLI, not only the tests:
+
+- `econ run scenarios/pack-load.json --json` exits 0 with `"pass":true` and
+  `"packs":{"total":1,"skipped":0,"limit":20,"shown":[{"id":"sample","version":"1.0.0",...,"reason":"id-tie-break",...}]}`,
+  both claims held.
+- `econ run scenarios/core-load.json --json` exits 0 with `"pass":true`, 200 ticks, 13 systems and
+  `"packs":{"total":0,"skipped":0,"limit":20,"shown":[]}` - unchanged apart from the new field.
+- `econ run scenarios/pack-load.json` prints `Ran 'engine:pack-load': 5 of 5 ticks of 1 systems, seed 1.
+  Pass.` and `World built from 1 pack: sample 1.0.0`.
+- `econ run scenarios/pack-load.json --peers 2 --threads 2` prints `Ran 'engine:pack-load' as 2 peers at turn
+  delay 2: ... Pass.` and `Compared 5 checkpoints of every peer's state: they agree.` - before the fix the
+  peers agreed on an empty world and the claims failed.
+- Recorded then replayed by hand: without `--pack` exit 2 ("it records a def count of 10, and the playback
+  has 0"); with `--pack scenarios/../samples/SampleBasePack/pack` exit 0, `"pass":true`,
+  `"finalHash":"e5de85b18ff25ff6"`. That is the evidence for the CI change; the `jq` line itself runs only on
+  the runner (jq is not installed here), and the step it feeds is unchanged for a file that names no pack.
+- `econ content validate samples/SampleBasePack/pack --json` lists the pack's world-settings and
+  tunable-default fields with file and line.
+
+### Follow-up noticed
+
+`PackListing.Of` is handed `skipped: 0` by both the run summary and the printed line, so a run with more
+packs than a page shows the first page and the total; no verb pages a run's pack list yet. Nothing in the
+repo loads enough packs to reach it.

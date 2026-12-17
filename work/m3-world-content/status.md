@@ -1,3 +1,3 @@
-**Now:** Playing back a run over a content pack works; one task left before the goal is reviewed
+**Now:** All the goal's work is built; getting it ready to hand over
 **Health:** on-track
-**Updated:** 2026-12-17T10:46:13Z
+**Updated:** 2026-12-17T11:48:00Z
