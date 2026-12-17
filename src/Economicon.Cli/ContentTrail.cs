@@ -18,11 +18,11 @@ namespace Economicon.Cli;
 /// the native build: a number that comes out differently on one of them means the content a run is made of
 /// reads differently there, and the parts beside it say which of the three parts moved.
 /// <para>
-/// It is the engine's own fixture that is fingerprinted and not a game's pack, because the <c>econ</c> binary
-/// holds no def type of a game's content until the mod loader exists (M6), and without a def type nothing
-/// resolves and the content part would be a hash over no defs at all (questions.md, A12). The fixture is
-/// generated from one fixed seed, so it is the same bytes on every machine, and its defs carry every field
-/// kind the canonical form writes.
+/// It is the engine's own fixture that is fingerprinted here and not the sample packs, because the fixture is
+/// 20,000 defs against the samples' handful and its defs carry every field kind the canonical form writes,
+/// which are the shapes at risk between operating systems, CPUs and the build games ship as. It is generated
+/// from one fixed seed, so it is the same bytes on every machine. The sample packs are compared too, as the
+/// other two lines of the same file, written beside this one by CI (questions.md, A12 and A13).
 /// </para>
 /// </summary>
 internal static class ContentTrail

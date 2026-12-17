@@ -147,14 +147,16 @@ jobs:
           path: ${{ runner.temp }}/trail-${{ matrix.trail }}.txt
           # The default only warns, which would let the comparing job see three files and nobody ask why.
           if-no-files-found: error
-      # The content fingerprint of the same build: two lines, the engine's generated pack and that pack with a
-      # mod pack over it, each carrying the number and the three parts it is made of. The verb is the
-      # documented one anybody can run by hand (econ hash-trail content --out <file>), so a machine that is
-      # not in CI can be compared with CI. No pipe after the command: the step fails on its own exit code.
+      # The content fingerprints of the same build, four lines in one file: the engine's generated pack and
+      # that pack with a mod pack over it, then the shipped sample pack and the same pack with the sample
+      # data mod over it, each carrying the number and the three parts it is made of. Both commands are the
+      # documented ones anybody can run by hand on any machine, so a machine that is not in CI can be
+      # compared with CI. No pipe after either: the step fails on their own exit codes.
       - name: Write the content fingerprints
         shell: pwsh
         run: |
           dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll hash-trail $env:FINGERPRINT_TRAIL --out "$env:RUNNER_TEMP/fingerprint-${{ matrix.trail }}.txt"
+          pwsh -NoProfile -File .github/sample-fingerprints.ps1 -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll -Out "$env:RUNNER_TEMP/fingerprint-${{ matrix.trail }}.txt"
           Get-Content -LiteralPath "$env:RUNNER_TEMP/fingerprint-${{ matrix.trail }}.txt"
       - name: Upload the content fingerprints
         uses: actions/upload-artifact@v7
@@ -371,11 +373,13 @@ jobs:
           name: trail-linux-x64-aot
           path: ${{ runner.temp }}/trail-linux-x64-aot.txt
           if-no-files-found: error
-      # The fourth fingerprint file: the same two lines, written by the build games ship as. No pipe after the
-      # binary, so the step fails on its own exit code.
+      # The fourth fingerprint file: the same four lines, written by the build games ship as. The native binary
+      # is econ itself, so it is asked without a runtime in front of it. No pipe after either command, so the
+      # step fails on their own exit codes.
       - name: Write the content fingerprints from the native binary
         run: |
           "$RUNNER_TEMP/econ-aot/econ" hash-trail "$FINGERPRINT_TRAIL" --out "$RUNNER_TEMP/fingerprint-linux-x64-aot.txt"
+          pwsh -NoProfile -File .github/sample-fingerprints.ps1 -Econ "$RUNNER_TEMP/econ-aot/econ" -Out "$RUNNER_TEMP/fingerprint-linux-x64-aot.txt"
           cat "$RUNNER_TEMP/fingerprint-linux-x64-aot.txt"
       - name: Upload the content fingerprints
         uses: actions/upload-artifact@v7

@@ -244,7 +244,7 @@ part of this goal is pinned to by golden files.
 
 **Answer:** Take the measured number, by the owner on 2026-12-12 ("Go ahead with your recommendations"). The budget is now median ≤ 70 ms: goal.md on `main` says so (`97d3240`, merged into this branch). T7 commits the first baseline for the owner's PC at the measured median; nothing in the engine changes for this. T7's acceptance still reads "50 ms" because plan.json acceptance text may not change after planning; read it as 70 ms per this answer and goal.md. T7's `blocked_by` is cleared; carry on.
 
-## A12 (T6, 2026-12-12): CI fingerprints the engine's own generated packs, not the sample base pack
+## A12 (T6, 2026-12-12): CI fingerprints the generated packs; the sample packs were added later
 
 **Question:** T6's first criterion names the sample base pack's fingerprint, with and without the sample data
 mod, as the two lines each CI job writes. The standalone `econ` binary cannot compute either: `Program.Main`
@@ -276,3 +276,49 @@ have compared 4 and 6 - a stronger check over different content, not a weaker on
 **To change it later:** when M6's mod loader gives the standalone binary a def-type registry, `ContentTrail`
 swaps `ContentReadLoad`/`PatchedContentLoad` for the two sample pack sets; the CI jobs, the artifacts and the
 comparing job do not change, and the recorded values change once, as any content change moves them.
+
+**Corrected (T13, 2026-12-17):** both reasons this gives for leaving the sample packs out have since stopped
+being true, and the goal's own wording asked for the sample packs, so they are now written too. `econ` does
+get the def types a load needs: `Verbs.cs` hands `ContentCommand` `host.Catalog.DefTypes()` (the modules carry
+them since `e383e062`, the same day this was written). And `src/Economicon.Cli` does reference
+`samples/SampleBasePack` (`aea75a5e`, T10), so the shipped binary loads the sample packs and prints both
+numbers by itself. Nothing above is undone: the generated fixtures still make the first two lines of every
+fingerprint file, because 20,000 and 24,500 defs cover field shapes the 4 and 6 sample defs do not. The sample
+packs are the third and fourth lines, written by `.github/sample-fingerprints.ps1` (see A13).
+
+## A13 (T13, 2026-12-17): The sample packs' fingerprints are written by a CI script, not by the engine
+
+**Question:** the two sample lines of each machine's fingerprint file have to come from somewhere. `ContentTrail`
+writes the other two and would be the obvious home, but the goal's moddability clause says no engine file, no
+file of the pack the mod changes and no test but the mod's own may name the sample data mod
+(`SamplePackNamesTests`, from work/m3-inheritance-patching). Naming it in `ContentTrail` would break that.
+
+**Options:**
+- A script beside the workflow (`.github/sample-fingerprints.ps1`) that asks the shipped `econ` for each load
+  and appends a line per load to the file `econ hash-trail content` wrote. The pack folders are named in CI's
+  own files, which the moddability scans do not cover and should not: CI is a caller of the engine, not part
+  of it. One artifact per machine still carries all four lines, so the comparing job is untouched.
+- Name the sample packs in `ContentTrail`. Breaks the moddability clause and makes the engine's own trail
+  writer know a mod pack by name - the thing the clause exists to prevent.
+- A third trail written by a second `econ` verb over the sample packs. Same problem as the second option (the
+  verb would have to name the packs) plus a verb nobody else calls.
+- A second artifact per machine with the sample lines in it. No engine file names the packs, but the comparing
+  job would have to learn a second file set and the count it expects, for nothing the first option does not
+  already give.
+
+**Chosen:** the script. It keeps the moddability clause (`git grep` over `src`, `quality` and `samples` finds
+the packs named only in the mod pack's own two files), it keeps one artifact per machine, and both commands it
+runs are the documented ones anybody can type by hand on any machine:
+
+```
+econ content validate samples/SampleBasePack/pack --json
+econ content validate samples/SampleBasePack/pack samples/SampleDataMod/pack --json
+```
+
+Each line carries the number first and then the packs, the modules and the content hash it was folded from, in
+the shape `ContentTrail` writes the engine's own lines in, so a comparison that stops on one of them says
+which of the three parts moved.
+
+**To change it later:** when the engine is allowed to name the sample packs - or when the sample packs stop
+being the content the goal names - the two lines move into `ContentTrail` and the script and its tests go. The
+line names (`samples:base-pack`, `samples:base-pack-and-data-mod`) would stay, so no CI file changes.

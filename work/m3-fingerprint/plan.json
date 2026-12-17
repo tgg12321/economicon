@@ -211,7 +211,7 @@
       "depends": [
         "T10"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 4. *Done when* 'The same fingerprint on every machine' names the sample base pack with and without the sample data mod; CI collects the CLI's generated bench fixtures instead. The shipped Release `econ` already prints both required values (0x1C6B718E74CE60AF and 0x8EFD20665B4C915A)."
     }

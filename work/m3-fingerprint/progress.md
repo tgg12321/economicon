@@ -1143,3 +1143,94 @@ The same commit was green four times in the same session. They are the tests tha
 process, so what they measure under load is process start, not their own work. The limit is the owner's and
 was not touched; the tests were not marked slow. Worth either moving these to the slow tier or having them
 share one started process.
+
+## 2026-12-17 - T13: the sample packs' fingerprints in the cross-machine check
+
+Each machine's `fingerprint-<trail>.txt` now carries four lines instead of two: the engine's generated pack
+and that pack with a mod pack over it (unchanged, written by `econ hash-trail content`), then the sample base
+pack and the same pack with the sample data mod over it, appended by `.github/sample-fingerprints.ps1`. The
+comparing job is untouched: it still downloads one artifact per machine and demands four files, none empty,
+all the same bytes.
+
+**What the script does.** Asks the build it is given for each load and appends one line per load:
+
+```
+econ content validate samples/SampleBasePack/pack --json
+econ content validate samples/SampleBasePack/pack samples/SampleDataMod/pack --json
+```
+
+Both are documented commands anybody can type by hand on any machine. It is run as
+`pwsh -NoProfile -File .github/sample-fingerprints.ps1 -Econ dotnet -Assembly <the built econ> -Out <file>`
+for a regular build, and with `-Econ <the native econ>` and no `-Assembly` for the NativeAOT one. The pack
+folders are found from the script's own location, so the working directory does not matter. Both lines are
+taken before either is written, so a failed load leaves the file as it was and exits 1 rather than leaving
+half a file for the comparison to be happy with. Lines end in a line feed with no byte order mark, as the
+trail writes its own.
+
+A line is the number first and then the parts it was folded from, in the shape `ContentTrail` writes the
+engine's lines in, so a comparison that stops on one says which part moved:
+
+```
+samples:base-pack value=0x1C6B718E74CE60AF pack=sample/1.0.0 module=... hash=0xBCC6A2DF4E02EC47
+samples:base-pack-and-data-mod value=0x8EFD20665B4C915A pack=sample/1.0.0 pack=sample.mod/1.0.0 module=... hash=0xE24A658FB5534095
+```
+
+Both numbers match what the shipped Release `econ` prints (the task's own note), and they differ from each
+other, which is the bug the third test catches: a second load of the base pack would print the first number
+twice and the mod would go unchecked.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1` -> GREEN in 57.3s (build, tests (fast) 21.7s, guard scan 3.2s).
+- `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~SampleFingerprints"` -> 5 passed
+  (`SampleFingerprintsTests`, `[Category("Slow")]`): appends without losing what was there, writes the number
+  and the three parts, gives the modded load its own number, writes line feeds and no byte order mark, and
+  exits 1 appending nothing when the build cannot run.
+- `CiWorkflowTests.Workflows_WriteTheSampleFingerprintsIntoEveryFingerprintFileTheyCompare` holds the two
+  producing jobs together: every fingerprint file a `hash-trail` line writes must also be written by a
+  `sample-fingerprints.ps1` line. Proved red by deleting the NativeAOT job's line
+  (`sed -i '382d' .github/workflows/ci.yml`): `Expected is <System.String[2]>, actual is <System.String[1]>`,
+  file restored.
+- The comparing script was run by hand over a folder short one file and over a folder with an empty one
+  (`.github/compare-trails.ps1` is unchanged; these runs are the record the acceptance asks for):
+
+```
+pwsh -NoProfile -File .github/compare-trails.ps1 -Folder tmp/t13/compare/missing -Expected 4 -Reference fingerprint-linux-x64.txt
+  -> "Expected 4 trail files, 3 arrived: ..."   exit 1
+pwsh -NoProfile -File .github/compare-trails.ps1 -Folder tmp/t13/compare/empty -Expected 4 -Reference fingerprint-linux-x64.txt
+  -> "fingerprint-linux-x64-aot.txt is empty. An empty trail would make the comparison say nothing."   exit 1
+pwsh -NoProfile -File .github/compare-trails.ps1 -Folder tmp/t13/compare/missing -Expected 4 -Reference fingerprint-linux-x64.txt
+  (after the fourth file was put back)
+  -> "All 4 trails are the same bytes."   exit 0
+```
+
+- The moddability clause still holds. `git grep -n -i -E "SampleDataMod|sample-data-mod|sample data mod|sample\.mod|TestMod" -- src quality samples`
+  finds the pack only in its own two files (`samples/SampleDataMod/pack/pack.json:6`,
+  `samples/SampleDataMod/pack/defs/changes.json:9`); with `':!samples/SampleDataMod'` added it prints nothing
+  and exits 1. `SamplePackNamesTests` is green, which is what caught the first draft of the new test naming
+  `sample.mod` in an assertion - it now checks the modded load for the pack piece the base load does not
+  carry instead of naming it.
+- Looked at the real file the comparison gets, written here with the Release build: four lines, 1,503 bytes,
+  no carriage return and no byte order mark, the two sample lines reading as above.
+
+**Why the sample lines are a CI script and not `ContentTrail`.** questions.md, A13: no engine file may name the
+sample data mod (the moddability clause `SamplePackNamesTests` enforces), and CI's own files are not covered
+by those scans, so the script is the only route that keeps one artifact per machine without the engine
+learning a mod pack's name.
+
+**A12 corrected.** Its two reasons for leaving the sample packs out were both false by this commit: `econ`
+does get def types (`Verbs.cs` passes `host.Catalog.DefTypes()`, `e383e062`) and the CLI does reference the
+sample base pack (`aea75a5e`, T10). The heading now says the generated packs came first and the sample packs
+were added later, with a correction block pointing at A13. `ContentTrail`'s own summary repeated the same
+false reason and now says why the generated fixture is still worth its two lines (20,000 defs covering every
+field kind) instead.
+
+**Notes for review added by this task.**
+- `.github/sample-fingerprints.ps1 : changed (CI)` - new file: the two sample lines of every machine's
+  fingerprint artifact, which the goal's *Done when* asks CI to compare.
+- `.github/workflows/ci.yml : changed (CI)` - one line added to each of the two steps that already write a
+  fingerprint file, plus their comments. No step removed, none allowed to fail, no new job or artifact.
+
+**Follow-up noticed.** The script's lines are checked for shape, not for their values: the two numbers move
+whenever the sample content changes, and pinning them in a test would mean an edit to the samples failing a
+test in `tests/Economicon.Quality.Tests` with no way to tell an intended change from a drift. CI comparing
+four machines is what pins them. If the samples ever stop changing, a golden file here would be cheap.

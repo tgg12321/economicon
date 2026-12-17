@@ -1,3 +1,3 @@
-**Now:** A mod can no longer write outside the folder it was given; one review fix left
+**Now:** The sample content's numbers are now compared across all four machines; last step done
 **Health:** on-track
-**Updated:** 2026-12-17T18:20:44Z
+**Updated:** 2026-12-17T18:54:07Z
