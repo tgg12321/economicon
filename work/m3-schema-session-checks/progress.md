@@ -1422,3 +1422,59 @@ the two have different limits and different refusal wording ("claimed pack" agai
 **Chosen:** `--packs`, unchanged. `NamedPacks.Read` returns the fingerprint of what it loaded beside the
 database, and `econ replay` hands both to the playback. A replay recorded over packs and played back with
 none is then refused by name rather than by a count of defs.
+
+## 2026-12-17, T8: a replay records the content it ran over and refuses a playback on anything else
+
+**What changed.** `ReplayWriter` takes the run's `ContentFingerprint` and the head records its packs and its
+content hash beside the module list it already held, at format version 3 (`ReplayFormat.Version`, documented
+in `docs/formats/replay-file.md`). `Replay.Content` reads it back, rebuilding the fingerprint from the head's
+own module list so a replay holds one list of modules and not two that could disagree.
+`ReplayWorldHost.Content` is what the playback loaded; `ReplayedRun.Of` compares the two whole fingerprints
+before it builds a world and throws `ReplayRecordedElsewhereException.OfTheContent` naming the first part
+that differs - the pack list or the content hash. The old def-count check stays after it, as the backstop for
+a host that hands defs without saying what load they came from. Every refusal now carries both fingerprints
+with their parts, as `RecordedContent` and `ContentHere` on the exception and as two more fields of
+`econ replay --json`.
+
+The comparison's `here` side takes its packs and hash from the host and its module list from the replay, so
+the lists are equal by construction and a module at another version is refused once, by M2's module-list
+check in M2's wording and with M2's exit code - not twice, and not as a content difference.
+
+**Evidence.** `pwsh scripts/check.ps1`: GREEN in 58.3s (build 34.6s, fast tests 20.4s, guard scan 3.4s), every
+new fast test well inside the gate's second (24 tests of `BadReplayTests` in 53 ms, 15 of `ReplayContentTests`
+and `ReplayRecordedElsewhereTests` in 100 ms). New tests: `ReplayContentTests`
+(`Of_ARecordingOverAPack_PlayedBackWithoutThatPack_RefusesNamingThePack`,
+`...CarriesBothFingerprintsAndTheirParts`, `Of_ARecordingPlayedBackOverEditedPacks_RefusesNamingBothContentHashes`,
+`Of_ARecordingOverAPack_PlayedBackOverThatSameContent_ReachesEveryCheckpoint`,
+`Of_ARecordingWhoseModuleRanAtAnotherVersion_RefusesOnlyOnTheModuleList`), and in `BadReplayTests` the
+fingerprint section as untrusted input: `...NamingMorePacksThanTheCallersLimit...`,
+`...NamingMorePacksThanItsBytesCanHold...` (the count is read against the bytes left, so a damaged number
+never allocates for packs the file does not carry), `...CutShortInsideItsPackList...`,
+`...WhosePackIsNotNamedLikeAPack...`, `...WhosePackVersionIsLargerThanAVersionCanBe...`, and
+`...RecordedOverPacks_ReadsThePacksAndTheContentHash` as the undamaged case. `Replays.Shapes` gained a replay
+recorded over two packs, so the CsCheck fuzz tests (`ReplayFuzzTests`, 2,000 cases fast and 100,000 slow)
+damage the new section too; both tiers pass.
+
+**Looked at it.** `econ run scenarios/pack-load.json`, then `econ replay` on the replay file that run left,
+with `--json` and no packs handed in: refused, and the message and the JSON both carry `recordedContent` and
+`contentHere` with their packs, modules and content hash. The recorded side still reads `packs: none` because
+`econ run` does not yet hand the writer the fingerprint of its load - that wiring, and the exit code 3 the
+epic asks for, are T9.
+
+**Notes for review added by this task.** `src/Economicon.Persistence/PublicAPI.Unshipped.txt`: the new
+`ReplayWorldHost.Content` and the exception's two fingerprint properties are public API.
+`tests/Economicon.Cli.Tests/ReplayJson.verified.txt`, `ReplayRefusedJson.verified.txt`,
+`tests/Economicon.Persistence.Tests/Replay.Bytes.verified.txt` and `Replay.SnapshotBytes.verified.txt`:
+re-recorded because the format is version 3 with a fingerprint in its head and because every refusal now
+prints both fingerprints - the intended change this task makes. (The three removed Session tests and the
+`DefSchema.*` goldens are T7's, with their reasons in that entry.)
+
+**Routine choices.** Kept the def-count check rather than deleting it now that the fingerprint subsumes it:
+a host may hand `Defs` without a fingerprint, and the check costs one comparison. Extracted
+`ATradeModuleAtAnotherVersion` from a nested class in `ReplayRecordedElsewhereTests` so both test classes
+use one module at the other version, rather than a near-duplicate.
+
+**Follow-ups.** The replay head and the session start claim write the same `packs + hash` bytes with
+different limits and wording; a shared codec in `Economicon.Sim` is mechanical if a third writer appears.
+A recording in `ReplayFuzzTests.Recordings` is still recorded over no packs, so the playback fuzz damages a
+fingerprint only through the reading cases; a packed recording there would also exercise the comparison.

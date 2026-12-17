@@ -139,17 +139,23 @@ refused as a saved world is, naming what differs. A replay means nothing on a bu
 names, so both refuse it before the world is built, and no tick of it ever runs:
 
 - the replay's simulation version is not this build's, or
-- the def count the head records is not the number of defs the playback was handed, which includes a
-  pack-backed recording played back with no content at all, or
+- the content fingerprint the head records is not the fingerprint of the content the playback loaded: a pack
+  the recording had and the playback has not, a pack at another version or in another load order, or defs
+  that hash to another number, which is a pack edited between the recording and the playback, or
+- the def count the head records is not the number of defs the playback was handed, which catches a host
+  that hands defs without a fingerprint of the load they came from, or
 - a module the head names is one the playback has not, or has at another version, or - where the caller
   declares the list it is playing on - the playback has a module the head does not name.
 
-A count is all the head records of the content, so a playback over different defs that happen to come to the
-same number is not caught here; the content fingerprint catches that.
+The fingerprint is compared whole, so a playback over different defs that happen to come to the same number
+is refused where a count alone would let it through. Its module list is not compared here: the world of a
+playback is built from the module list the replay itself records, so both sides hold the same modules by
+construction and a module at another version is refused once, by the module check above, in its own wording.
 
 The refusal is a `ReplayRecordedElsewhereException`: its message names what differs and both values, and
 `What`, `Recorded` and `Here` carry the same three apart, so a tool branches on them without reading
-English. From `econ replay` it is **exit code 2**, a usage error: the replay handed to the verb is wrong
+English. `RecordedContent` and `ContentHere` carry both fingerprints with their parts - the packs, the
+modules and the content hash - so a refusal says what the run had and what is here, whatever differed. From `econ replay` it is **exit code 2**, a usage error: the replay handed to the verb is wrong
 with the build, as an unreadable file is. The message goes to the error output in both modes, and with
 `--json` the three parts and the message go to the output as one line opening with `"pass": false`, the
 field a playback's own summary opens with.

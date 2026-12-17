@@ -1,3 +1,3 @@
-**Now:** Peers now compare everything they loaded before the first tick, and say what differs
+**Now:** A recording now carries what it was played over, and refuses a playback on anything else
 **Health:** on-track
-**Updated:** 2026-12-17T21:54:34Z
+**Updated:** 2026-12-17T23:03:20Z

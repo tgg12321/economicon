@@ -140,7 +140,7 @@
       "depends": [
         "T7"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 6, in-process half, and the replay half of outcome 8; goal.md, *Approach* step 6. `m2-replays` has no goal folder and nothing in `src/` writes a replay file, so this is blocked on work reaching `main`. It follows T7 so that one refusal shape, with its message and JSON form, serves both checks rather than two being written. The `econ replay` case recorded by `econ run` on the sample content scenario is T9, because it also waits on `m3-world-content`. CsCheck is already a test tool, so no package is needed (goal.md, *Decisions already made*)."
     },
