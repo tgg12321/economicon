@@ -2056,3 +2056,10 @@ Follow-ups:
 54. **`SaveReport` still reports `mostAllocated`, a maximum**, so the same counter inflation T14 characterised
     can show up in the CLI and bench numbers a save reports. Harmless today and pre-existing (the budget the
     tests hold is the one that matters), but the lowest reading is the honest one to report.
+
+## 2026-12-17 - Finish: the gate at the head and the summary
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` at head `c4dea8c8`: **GREEN in 860.6s** (build 42.6 s, all
+tests 815.3 s, guard scan 2.7 s), with the three notes for review this goal already explains - the renamed
+invariants test from T11 and the two `.github/` changes from T9. summary.md says plainly what round 2 asked
+for: E1's half that waits on the merge, and T10's rescope under the owner's answer to Q2.
