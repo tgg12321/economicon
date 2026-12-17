@@ -32,7 +32,8 @@ internal static class ScenarioContent
 
         // The values a rule may name are a game's modules' to register, and nothing registers one yet, so the
         // catalogue handed in is empty, as econ content hands it in empty.
-        var load = ContentLoad.Of(packs, ModuleDefTypes.Of(modules), new RuleValueCatalogue([]));
+        var load = ContentLoad.Of(
+            packs, ModuleDefTypes.Of(modules), new RuleValueCatalogue([]), WorldSettingsDef.Check);
         return load.Database is { } database && load.Ok
             ? database
             : throw ScenarioContentException.Of(scenario.Path, load.Errors);

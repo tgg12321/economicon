@@ -75,6 +75,7 @@ public sealed record ContentError
         "parent-chain-too-long",
         "operation-on-missing-def",
         "def-id-already-declared",
+        "field-out-of-range",
     ];
 
     // Indexed by ContentStage, for the same reason: by the stage's value, which is not the order the stages

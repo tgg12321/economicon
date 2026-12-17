@@ -60,7 +60,7 @@ internal static partial class ContentCommand
             // the catalogue it hands in is empty: a pack whose rules name only their own def's fields loads,
             // and a modifier or an effect is reported as naming a value nothing registered (goal.md, Risks).
             var load = defTypes.Count > 0 && asked.Verb != ContentVerb.File
-                ? ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]))
+                ? ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]), WorldSettingsDef.Check)
                 : null;
 
             return Written(asked, Reported(asked, packs, load, defTypes), output, error);

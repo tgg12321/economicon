@@ -195,4 +195,7 @@ public enum ContentErrorKind
 
     /// <summary>A pack adds a def as one that is new under an ID an earlier pack has already declared.</summary>
     DefIdAlreadyDeclared = 57,
+
+    /// <summary>A field holds a number outside the bounds its def type allows.</summary>
+    FieldOutOfRange = 58,
 }

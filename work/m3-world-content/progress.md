@@ -1058,3 +1058,9 @@ five recording runs, the judged pass and the 12-pair comparison above.
 **Chosen:** the first. The scenario measures what the goal asks about - eight worlds built from one loaded
 database - at a size where the per-process count is unmistakable, reuses a pack the suite already writes and
 cleans up, and ties the benchmark's numbers to no content another task edits.
+
+## T10 pre-review finding 2: world settings checked as content (2026-12-17)
+- An engine world-settings def with an out-of-bounds number (e.g. chunkSize 0) validated clean and was refused only at world build, naming no pack, file or def.
+- Fix: the bounds now have one definition on WorldSettingsDef (Checks partial). Its Check runs through the existing ContentCheck slot of ContentLoad.Of, which `econ content validate` and a scenario's pack load now both pass, so an out-of-bounds value (base or patched by a mod) is a content error naming the pack, file, line, def and field. The world builder keeps its refusals (a host can build from code) and reuses the same bounds and messages.
+- Public API (reason): ContentErrorKind.FieldOutOfRange = 58 is a new error kind modders see; WorldSettingsDef.Check is public because the CLI assembly calls it.
+- Tests: WorldSettingsValidationTests (16, Cli.Tests), 15 of which fail without the CLI wiring; builder refusal tests unchanged and green. Fast check green. Finding 1 (replay of a pack-backed run) is still open, so T10 stays open.

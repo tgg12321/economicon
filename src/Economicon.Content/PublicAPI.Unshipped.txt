@@ -808,3 +808,5 @@ override Economicon.Content.WorldSettingsDef.GetHashCode() -> int
 override Economicon.Content.WorldSettingsDef.ToString() -> string!
 static Economicon.Content.WorldSettingsDef.operator !=(Economicon.Content.WorldSettingsDef? left, Economicon.Content.WorldSettingsDef? right) -> bool
 static Economicon.Content.WorldSettingsDef.operator ==(Economicon.Content.WorldSettingsDef? left, Economicon.Content.WorldSettingsDef? right) -> bool
+Economicon.Content.ContentErrorKind.FieldOutOfRange = 58 -> Economicon.Content.ContentErrorKind
+static Economicon.Content.WorldSettingsDef.Check(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void

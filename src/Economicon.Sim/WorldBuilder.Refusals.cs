@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.Content;
 
 namespace Economicon.Sim;
 
@@ -81,29 +82,9 @@ public sealed partial class WorldBuilder
     // The three the loaded content can give, then the ones only the host names, then its command queue.
     private void RefuseSettingsNoWorldCanHave()
     {
-        if (ChunkSize < 1)
-        {
-            throw new WorldLoadException(
-                FormattableString.Invariant(
-                    $"A world's chunk size must be 1 element or more, not {ChunkSize}.")
-                + WhereItCameFrom("chunkSize"));
-        }
-
-        if (StoreHashInterval < 1)
-        {
-            throw new WorldLoadException(
-                FormattableString.Invariant(
-                    $"A world must take a store's hash every 1 or more ticks, not {StoreHashInterval}.")
-                + WhereItCameFrom("storeHashInterval"));
-        }
-
-        if (EventCapacity < 0)
-        {
-            throw new WorldLoadException(
-                FormattableString.Invariant(
-                    $"A world's tick cannot publish {EventCapacity} events of one type.")
-                + WhereItCameFrom("eventCapacity"));
-        }
+        RefuseASettingBelowItsMinimum(ChunkSize, "chunkSize");
+        RefuseASettingBelowItsMinimum(StoreHashInterval, "storeHashInterval");
+        RefuseASettingBelowItsMinimum(EventCapacity, "eventCapacity");
 
         RefuseWhatOnlyTheHostNames();
         RefuseACommandQueueNoWorldCanHave();
@@ -165,15 +146,10 @@ public sealed partial class WorldBuilder
 
     private void RefuseASettingTooLargeForAWorld(long value, string field)
     {
-        if (value is >= int.MinValue and <= int.MaxValue)
+        if (WorldSettingsDef.RangeRefusalFor(value) is { } reason)
         {
-            return;
+            throw new WorldLoadException(reason + WhereItCameFrom(field));
         }
-
-        throw new WorldLoadException(
-            FormattableString.Invariant(
-                $"A world setting cannot be {value}: none is larger than {int.MaxValue}.")
-            + WhereItCameFrom(field));
     }
 
     // A number out of a def file is a modder's text: where the loaded content gave the setting, the refusal
@@ -187,28 +163,16 @@ public sealed partial class WorldBuilder
     // None is a queue too: a world built to take no commands refuses every one as it would a full queue's.
     private void RefuseACommandQueueNoWorldCanHave()
     {
-        if (CommandCapacity < 0)
-        {
-            throw new WorldLoadException(
-                FormattableString.Invariant(
-                    $"A world's command queue cannot hold {CommandCapacity} commands.")
-                + WhereItCameFrom("commandCapacity"));
-        }
+        RefuseASettingBelowItsMinimum(CommandCapacity, "commandCapacity");
+        RefuseASettingBelowItsMinimum(CommandPayloadByteCapacity, "commandPayloadByteCapacity");
+        RefuseASettingBelowItsMinimum(CommandPayloadByteLimit, "commandPayloadByteLimit");
+    }
 
-        if (CommandPayloadByteCapacity < 0)
+    private void RefuseASettingBelowItsMinimum(long value, string field)
+    {
+        if (WorldSettingsDef.MinimumRefusalFor(value, field) is { } reason)
         {
-            throw new WorldLoadException(
-                FormattableString.Invariant(
-                    $"A world's command queue cannot hold {CommandPayloadByteCapacity} payload bytes.")
-                + WhereItCameFrom("commandPayloadByteCapacity"));
-        }
-
-        if (CommandPayloadByteLimit < 0)
-        {
-            throw new WorldLoadException(
-                FormattableString.Invariant(
-                    $"A command's payload cannot be limited to {CommandPayloadByteLimit} bytes.")
-                + WhereItCameFrom("commandPayloadByteLimit"));
+            throw new WorldLoadException(reason + WhereItCameFrom(field));
         }
     }
 
