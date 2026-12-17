@@ -15,7 +15,6 @@ namespace Economicon.Session.Tests;
 /// (work/m2-tooling-acceptance/progress.md, T3).
 /// </summary>
 [TestFixture]
-[Category("Slow")]
 internal sealed class PeeredSaveContinuationTests
 {
     private const int PeerCount = 4;

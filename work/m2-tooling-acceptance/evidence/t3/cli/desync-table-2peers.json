@@ -1,0 +1,1 @@
+{"scenario":"engine:desync-table","pass":true,"peers":2,"turnDelay":2,"seed":1,"ticksRun":600,"ticks":600,"systems":2,"checkpointsCompared":6,"checkpointsAgreed":true,"mismatches":[],"claims":[{"peer":0,"claims":{"total":3,"failed":0,"listed":[]}},{"peer":1,"claims":{"total":3,"failed":0,"listed":[]}}],"errors":[]}

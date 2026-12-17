@@ -215,53 +215,88 @@ Every row is filled by the task that runs its proof; until then the actual resul
 
 | # | Proof family | Proof (test, command or artifact) | Inputs | Expected | Actual | Evidence |
 |---|--------------|-----------------------------------|--------|----------|--------|----------|
-| PS1 | Transport ordering, limits and isolation | - | - | - | unrun | - |
-| PS2 | Next-tick and delayed turns | - | - | - | unrun | - |
-| PS3 | Waiting for a turn | - | - | - | unrun | - |
-| PS4 | 100,000-case message fuzzing | - | - | - | unrun | - |
-| PS5 | Runs inside sessions | - | - | - | unrun | - |
-| PS6 | Scripted-command refusals | - | - | - | unrun | - |
-| PS7 | Identical logs and bounded buffering for 1,000,000 commands | - | - | - | unrun | - |
-| PS8 | The four-slot order-sensitive scenario | - | - | - | unrun | - |
-| PS9 | Full-size session overhead and allocation | - | - | - | unrun | - |
+| PS1 | Transport ordering, limits and isolation | `Net.Tests/LoopbackTransportTests`, `LoopbackTransportRefusalTests`, `LoopbackTransportAllocationTests`, `NetStaticStateTests` | messages between one and several peers; a message over the 64-byte limit; an inbox filled past its 1,024-byte capacity; 2,000 measured send-and-receive rounds after 100 warm-up rounds | each peer sees only its own messages, in the order sent, exactly once; an over-sized message and a full inbox are refused by name; sending and receiving allocate nothing and no state is shared between transports | 24 passed, 0 failed, 0 skipped | `evidence/t3/tests-Net.txt` |
+| PS2 | Next-tick and delayed turns | `Session.Tests/PlaySessionTurnDelayTests`; also PS6's `ScriptedCommandTests` and MP1's `ScenarioPeersTests` (slow) end to end | a turn delay of 0 (next tick) and of 2 ticks, 11 ticks run first | a command submitted at tick t applies at t + delay, the same on every machine | 2 passed, 0 failed | `evidence/t3/tests-Session.txt` |
+| PS3 | Waiting for a turn | `Session.Tests/PlaySessionWaitingTests` (helper `HeldTransport`) | 2 slots, 11 ticks, a transport held open so one peer's turn never arrives | the session waits on the named tick instead of advancing, and goes on when the turn arrives | 5 passed, 0 failed | `evidence/t3/tests-Session.txt` |
+| PS4 | 100,000-case message fuzzing | `Session.Tests/PeerMessageFuzzTests` (fast 2,000 cases, slow 100,000), `Persistence.Tests/CommandLogFuzzTests` (slow) | 100,000 generated peer messages and command-log records: bytes added, lost and flipped | every bad message is refused with the engine's reason, changes nothing and never crashes | 4 passed, 0 failed; both 100,000-case slow variants ran here in Release at full size | `evidence/t3/tests-Session.txt`, `evidence/t3/tests-Persistence.txt` |
+| PS5 | Runs inside sessions | `Cli.Tests/RunSessionTests`, `SweepCommandTests` | `econ run` with a session over 20 ticks, and a sweep of sessioned worlds | the run inside a session leaves the same trail as the same run without one | 36 passed, 0 failed | `evidence/t3/tests-Cli.txt` |
+| PS6 | Scripted-command refusals | `Cli.Tests/ScriptedCommandTests`, `RunCommandTests` | scripted commands naming an unknown slot, an unknown command type, a bad payload, and a tick past the run | each is refused by name before the run starts, with the slot or type in the message | 33 passed, 0 failed | `evidence/t3/tests-Cli.txt` |
+| PS7 | Identical logs and bounded buffering for 1,000,000 commands | `Persistence.Tests/CommandLogTests`, `CommandLogWriterCostTests` (slow, 1,000,000 commands through a 4 KiB buffer); `Session.Tests/PlaySessionCommandLogTests` | 1,000,000 commands written through a 4 KiB buffer and through the 64 KiB default | every peer's log is byte-identical and the writer never holds its buffer capacity or more | 16 passed, 0 failed; the child recorded that over 1,000,000 commands the writer never held the buffer capacity or more (`work/m2-play-sessions/progress.md:834-838`) | `evidence/t3/tests-Persistence.txt`, `evidence/t3/tests-Session.txt` |
+| PS8 | The four-slot order-sensitive scenario | `Cli.Tests/TurnOrderScenarioTests`, `TurnOrderAllocationTests` | the shipped four-slot scenario, 20 marks in file order, commands arriving in every order | the trail is the recorded 912345678912 every time and the run allocates nothing | 9 passed, 0 failed | `evidence/t3/tests-Cli.txt` |
+| PS9 | Full-size session overhead and allocation | `econ bench engine` scenario `engine:core-load-in-session`; `Cli.Tests/EngineSuiteTests` (`Scenarios_...HoldCoreLoadInASessionAtItsSizeWithTheGoalsAllowanceOverIt`, slow `BenchJson_...RunsCoreLoadInASessionAfterCoreLoad_AndLeavesTheSameStateHash`); `Session.Tests/PlaySessionAllocationTests`; `Cli.Tests/RunAllocationTests` | core-load's 100,000 entities run inside a session for 1,301 ticks at 8 workers, against the same run without one; Release, 16 processors, three passes | at most 50 us over core-load's median, 0 bytes, the same final state hash | added median -3,000, +900 and -400 ns of the 50,000 allowed; 99th percentile +70,800, -43,300 and -21,500 ns; 0 bytes; 1,301 turns gathered, 0 commands recorded; final hash `0x6CF0D71E08FB928E`, equal to core-load's; the child recorded median +3,900 ns (`work/m2-play-sessions/progress.md:1047`). 8 shipped checks plus both suite lines passed | `evidence/t1/bench-engine*.json`, `evidence/t3/tests-Session.txt`, `evidence/t3/tests-Cli.txt` lines 1437 and 1486 |
+| PS10 | A mod can use sessions | `Cli.Tests/TestModScriptedCommandTests`, `TestModScenarioTests` | TestMod's scripted commands and scenarios run in a session through the public module API only | the mod's commands apply at the delayed tick and its scenario claims pass | 11 passed, 0 failed | `evidence/t3/tests-Cli.txt` |
 
 #### `m2-multi-peer-checks`
 
 | # | Proof family | Proof (test, command or artifact) | Inputs | Expected | Actual | Evidence |
 |---|--------------|-----------------------------------|--------|----------|--------|----------|
-| MP1 | Every eligible shipped scenario as 2 and 4 peers at k = 2 | - | - | - | unrun | - |
-| MP2 | Checkpoint and assertion equality | - | - | - | unrun | - |
-| MP3 | Injected table and component mismatches | - | - | - | unrun | - |
-| MP4 | Module and tier refusals | - | - | - | unrun | - |
-| MP5 | Message fuzzing | - | - | - | unrun | - |
-| MP6 | TestMod peers | - | - | - | unrun | - |
-| MP7 | Full peers-load against four solo worlds on one 8-worker pool | - | - | - | unrun | - |
+| MP1 | Every eligible shipped scenario as 2 and 4 peers at k = 2 | `Cli.Tests/EveryScenarioAsPeersTests` (fast and slow), `ScenarioPeersTests` (slow); the `multi-peer` CI job on windows, ubuntu and macos (`.github/peered-scenarios.ps1 -Folder scenarios -Peers 2,4 -Threads 2`) | every shipped scenario eligible for peers, run as 2 peers and as 4, turn delay 2, 2 threads | every peer of every scenario ends on the same state hash with no mismatch, and each peer's claims match | 37 passed, 0 failed; the `multi-peer` job succeeded on all three operating systems | `evidence/t3/tests-Cli.txt`, GitHub run 49980791594 |
+| MP2 | Checkpoint and assertion equality | `Session.Tests/PeerHashCheckTests`, `PeerGroupTests`; `Cli.Tests/PeerReviewRegressionTests`, and MP3's `RunPeersTests` (slow) | peers compared every k = 2 ticks at checkpoints and at each scenario assertion | every checkpoint compares and agrees; a peer that drifts is caught at the first checkpoint after it drifts and named | 30 passed, 0 failed | `evidence/t3/tests-Session.txt`, `evidence/t3/tests-Cli.txt` |
+| MP3 | Injected table and component mismatches | `Cli.Tests/RunPeersTests` (slow); `Session.Tests/PeerHashCheckTests` (the injected `play:stock` and `play:tons` drifts, helper `PeerDriftModule`) | a table value and a component changed on one peer only, mid-run | the mismatch is reported with the tick, the peer and the store, and comparing stops after it | 16 passed, 0 failed (the injected PeerHashCheck cases are counted in MP2) | `evidence/t3/tests-Cli.txt`, `evidence/t3/tests-Session.txt` |
+| MP4 | Module and tier refusals | `Session.Tests/SessionStartCheckTests`, and MP2's `PeerGroupTests`; MP3's `RunPeersTests` | peers whose module lists differ by version, by a missing or an extra module, or carry 257 modules; a world with an authority-tier system or a decimal store | the group refuses to start and names exactly what differs | 7 passed, 0 failed | `evidence/t3/tests-Session.txt` |
+| MP5 | Message fuzzing | `Session.Tests/SessionStartClaimFuzzTests` (fast 2,000 cases, slow 100,000), `SessionStartClaimTests`; PS4's `PeerMessageFuzzTests` | 100,000 generated session-start claims and 100,000 generated peer messages | every bad claim is refused by name and none starts a group | 8 passed, 0 failed; the 100,000-case slow variant ran here in Release | `evidence/t3/tests-Session.txt` |
+| MP6 | TestMod peers | `Cli.Tests/TestModPeersTests` (all but its first case slow) | TestMod's scenarios as peers, 2 slots it plays, turn delay 2, 5 ticks | a mod's own content runs as peers through the public API and every peer agrees | 10 passed, 0 failed | `evidence/t3/tests-Cli.txt` |
+| MP7 | Full peers-load against four solo worlds on one 8-worker pool | `econ bench engine` scenarios `engine:peers-load` and `engine:core-load-4-worlds`; `Cli.Tests/PeersLoadScenarioTests` (slow), `PeersLoadAllocationTests`; `EngineSuiteTests` (`Scenarios_...HoldFourWorldsAloneAndTheSameFourAsPeers`, `Scenarios_...MeasureTheFourWorldsAloneBeforeTheSameFourAsPeers`, slow `BenchJson_TheFourWorldsAndTheSameFourAsPeers_ReportTheAddedCostAndTheSameState`) | four solo worlds and the same four as peers on one pool of 8 workers, 400,000 live entities, 100 measured ticks after 5 warm-up; Release, 16 processors, three passes | at most 1.1 x the four worlds alone, every checkpoint compared with no mismatch, 0 bytes on the caller and all eight workers | medians 8,627,300, 9,456,300 and 9,437,000 ns; added -63,600, +130,700 and -84,400 ns of the 869,090 to 952,140 allowed; 105 checkpoints compared, 0 mismatches, 400,000 live entities, 0 bytes; hash `0xF4311D0C293E113D`; the child recorded ratio 0.95 of the 1.1 allowed (`work/m2-multi-peer-checks/progress.md:609-620`). 5 shipped checks plus all three suite lines passed | `evidence/t1/bench-engine*.json`, `evidence/t3/tests-Cli.txt` lines 1580 to 1582 |
+| MP8 | Peers carried on from a save of every peer (the combined path no child test proved) | `Session.Tests/PeeredSaveContinuationTests`, added by this task | 4 peers, 4 slots, turn delay 2, checkpoints every 50 ticks: play to tick 1,000, save every peer, play that group on to 3,000; a second group of 4 peers built from those four saves and played to 3,000 | the loaded game's peers agree at every checkpoint, run only the ticks after the save, and every peer ends on the state hash the uninterrupted run ended on | 1 passed in 392 ms in Release and 193 ms in the fast tier; fails when the session restore is removed (1 failed, 161 ms) | `evidence/t3/tests-Session.txt` line 150 |
 
 #### `m2-snapshots`
 
 | # | Proof family | Proof (test, command or artifact) | Inputs | Expected | Actual | Evidence |
 |---|--------------|-----------------------------------|--------|----------|--------|----------|
-| SN1 | Boundary-copy measurements | - | - | - | unrun | - |
-| SN2 | Content-reference and ID-table bytes | - | - | - | unrun | - |
-| SN3 | Every store and non-store state item | - | - | - | unrun | - |
-| SN4 | Tick-boundary refusals | - | - | - | unrun | - |
-| SN5 | Cross-thread continuation | - | - | - | unrun | - |
-| SN6 | Bounded chunks and fuzzing | - | - | - | unrun | - |
-| SN7 | Compression and background progress | - | - | - | unrun | - |
-| SN8 | Continued ticking during writing | - | - | - | unrun | - |
-| SN9 | Full autosave-load with all ten snapshots restored and checked | - | - | - | unrun | - |
+| SN1 | Boundary-copy measurements | no shipped test: the child's measurement at `work/m2-snapshots/progress.md:51-166` (a throwaway harness, re-measured by its reviewer at :2111-2113); its result is carried today by `engine:autosave-load`'s per-save cost (SN9) | 36,524,528 bytes over 8 stores copied at a tick boundary, 50 copies of each of the two ways | the copy fits in the tick budget's slack and the chosen way allocates nothing | the child measured medians 1.485, 1.510 and 1.500 ms with 0 bytes (the chosen way) against 11.48 ms of slack; the rerun here is SN9's 13 full-size saves of 36,524,945 bytes each, 4,480 background bytes a save and no hitch | `work/m2-snapshots/progress.md:51-166`, `evidence/t1/bench-engine*.json` |
+| SN2 | Content-reference and ID-table bytes | `Content.Tests/ContentRefTests`, `ContentRefGoldenTests`, `IdTableTests`, `IdTableBytesTests`, `IdTableFuzzTests` (fast 300 cases, slow 100,000); `Sim.Tests/ContentRefInStateTests`, `TableStoreReadBackTests` | content references held in state, the ID table's bytes against its golden, 100,000 generated tables | a reference survives the round trip by stable ID, the table's bytes match the golden, and a malformed table is refused with a bounded allocation | 68 passed, 0 failed; the child recorded 100,000 cases with 14,570 read whole and at most 9,264 bytes allocated (`work/m2-snapshots/progress.md:177-180`) | `evidence/t3/tests-Content.txt`, `evidence/t3/tests-Sim.txt` |
+| SN3 | Every store and non-store state item | `Persistence.Tests/WorldSnapshotTests` (the item-by-item list test), `WorldRestoreTests`; `Core.Tests/EntityIdAllocatorRestoreTests`; helper `WorldLook.EveryPieceOutsideTheStores` | a full world snapshotted and restored, every store and every item of the checklist below compared | the restored world equals the original item by item, with nothing outside the stores left behind | 40 passed, 0 failed; see the checklist below for the item-by-item mapping | `evidence/t3/tests-Persistence.txt`, `evidence/t3/tests-Core.txt` |
+| SN4 | Tick-boundary refusals | `Persistence.Tests/WorldSnapshotTests` and `WorldRestoreTests` (their refusal cases) | a snapshot asked for mid-tick, with a sim event waiting, or with a spawn waiting; a restore into a running world | each is refused by name before anything is copied or mutated | 27 passed, 0 failed (the same two classes counted in SN3; the refusals are `WorldSnapshotTests.cs:152-203` and `WorldRestoreTests.cs:97-191`) | `evidence/t3/tests-Persistence.txt` |
+| SN5 | Cross-thread continuation | `Persistence.Tests/RestoredWorldContinuationTests` (fast and slow), `RestoredHashTrailTests`; `Cli.Tests/TestModSnapshotTests` | a snapshot taken on the tick thread and restored on another, then ticked on | the restored world's trail continues the original's, hash for hash, whichever thread restored it | 29 passed, 0 failed | `evidence/t3/tests-Persistence.txt`, `evidence/t3/tests-Cli.txt` |
+| SN6 | Bounded chunks and fuzzing | `Persistence.Tests/SnapshotBytesTests`, `SnapshotBytesRefusalTests`, `SnapshotBytesFuzzTests` (fast 300 cases, slow 100,000) | chunk sizes 64, 256 and 1 MiB; nine malformed-byte refusals; 100,000 generated chunk streams | every chunk size round trips, each refusal names its reason within 4 KiB, and no case allocates over 192 KiB or crashes | 19 passed, 0 failed; the 100,000-case slow variant ran here in Release | `evidence/t3/tests-Persistence.txt` |
+| SN7 | Compression and background progress | `Persistence.Tests/BackgroundSaveTests`; `Cli.Tests/SnapshotWriteThreadTests`; the child's compression measurement at `work/m2-snapshots/progress.md:1000-1094` (a throwaway harness) | Brotli quality 1, window 22, 256 KiB chunks over a full-size world; progress read while the write runs | the write reports its progress as it goes and the save file is a fraction of the raw bytes | 9 passed, 0 failed; the child measured a 29,251,025-byte file (80.1 % of raw) in 140 chunks, write median 76.3 ms, read back 138.2 ms, 32 bytes a save; this build writes the same 36,524,945 bytes in the same 140 chunks to a 7,711,288-byte file (21.1 % of raw), which agrees with SN9's 7.73-7.86 MB and is 3.8 times smaller than the child's figure - see the note on it below the matrix | `evidence/t3/tests-Persistence.txt`, `evidence/t3/tests-Cli.txt`, `evidence/t1/bench-engine*.json` |
+| SN8 | Continued ticking during writing | `Persistence.Tests/BackgroundSaveAllocationTests` (8 threads), `PooledCopyFirstSaveAllocationTests`, and SN7's `BackgroundSaveTests`; `Cli.Tests/LoadedQueuedCommandAllocationTests` | the world ticked on while a save is written in the background, including a save of a world with queued commands | ticking continues, the save is of the boundary it was asked at, and the tick thread allocates nothing | 5 passed, 0 failed | `evidence/t3/tests-Persistence.txt`, `evidence/t3/tests-Cli.txt` |
+| SN9 | Full autosave-load with all ten snapshots restored and checked | `econ bench engine` scenario `engine:autosave-load`; `Cli.Tests/BenchAutosaveLoadReportTests` (every save restored to the world of its own tick), `AutosaveLoadAllocationTests` (slow) | the full-size world autosaved while it ticks, ten measured saves at ticks 500 to 1,400; Release, 16 processors, three passes | every measured save restores to the world of its own tick, the tick stays inside the frame budget, and the tick thread allocates nothing | medians 1,850,400, 2,004,600 and 2,067,700 ns, maxima 4,819,300, 5,927,900 and 5,187,500 ns, all under 13.9 ms; 13 saves written, 0 refused; each 36,524,945 bytes uncompressed to 7.73-7.86 MB with 4,480 background bytes and 97-112 ms of background work; all ten measured saves restored and checked; 0 bytes on the tick thread; hash `0x048840F5B07C2948`; the child recorded median 1.4977 ms, 13 saves, 0 refused (`work/m2-snapshots/progress.md:2262-2267`). 7 shipped checks passed | `evidence/t1/bench-engine*.json`, `evidence/t3/tests-Cli.txt` |
+| SN10 | `autosave-load` as a shipped scenario file | `Cli.Tests/AutosaveLoadScenarioTests` (slow, 100,000 entities) | the shipped autosave-load scenario file run by `econ run` at its full size | the scenario runs through the same path a mod's scenario file would and reports the grid and the saves it claims | 3 passed, 0 failed | `evidence/t3/tests-Cli.txt` |
+| SN11 | A mod can use snapshots | `Cli.Tests/TestModSnapshotTests` | TestMod's world snapshotted, written, restored and inspected through the public module API only | the mod's stores survive the round trip and stay reachable by their pack-qualified names | 10 passed, 0 failed (the same class as SN5) | `evidence/t3/tests-Cli.txt` |
 
 #### `m2-saves`
 
 | # | Proof family | Proof (test, command or artifact) | Inputs | Expected | Actual | Evidence |
 |---|--------------|-----------------------------------|--------|----------|--------|----------|
-| SV1 | Save bytes and metadata | - | - | - | unrun | - |
-| SV2 | ID remapping | - | - | - | unrun | - |
-| SV3 | Migration chains and refusals before mutation | - | - | - | unrun | - |
-| SV4 | Inconsistent-store rejection | - | - | - | unrun | - |
-| SV5 | 100,000-case fuzz runs over both the file and the uncompressed payload | - | - | - | unrun | - |
-| SV6 | Background progress | - | - | - | unrun | - |
-| SV7 | Full-size save round trip and staged load timing | - | - | - | unrun | - |
+| SV1 | Save bytes and metadata | `Persistence.Tests/SaveTests` (golden `Save.Bytes.verified.txt`), `SaveReaderTests`; `Cli.Tests/HelpCommandTests` (the documented save verbs); `docs/formats/save-file.md` | a save's header, metadata and body bytes against the golden; the reader over each field | the bytes are exactly the documented format and the reader reads back every field | 14 passed for the bytes and the reader, 47 for the documented verbs, 0 failed | `evidence/t3/tests-Persistence.txt`, `evidence/t3/tests-Cli.txt` |
+| SV2 | ID remapping | `Sim.Tests/WorldRestoreRemapTests`, `WorldRestoreGroupingTests` | entity IDs that collide with the loading world's, free slots and reuse counters, a save whose grouping differs | every reference is remapped to the loaded world's IDs; a different grouping is refused by name rather than remapped (assumption A10) | 10 passed, 0 failed | `evidence/t3/tests-Sim.txt` |
+| SV3 | Migration chains and refusals before mutation | `Sim.Tests/StoreMigrationTests`; `Persistence.Tests/SaveStoreVersionTests`, `SavedModuleTests`, and SV1's `SaveReaderTests`; `Cli.Tests/StockroomSaveTests` | a save two store versions behind, a chain of migrations, a missing migration, a module version the build does not have | the chain runs in order; a missing or impossible migration is refused by name before any mutation of the world | 18 passed, 0 failed | `evidence/t3/tests-Sim.txt`, `evidence/t3/tests-Persistence.txt`, `evidence/t3/tests-Cli.txt` |
+| SV4 | Inconsistent-store rejection | `Sim.Tests/WorldRestoreDisagreeingStoresTests` | a save whose stores disagree about the same entity | the load is rejected with the store and the entity named, before anything is mutated | 3 passed, 0 failed | `evidence/t3/tests-Sim.txt` |
+| SV5 | 100,000-case fuzz runs over both the file and the uncompressed payload | `Persistence.Tests/SaveBytesFuzzTests` (fast 300 cases, slow 100,000 over the whole file and a second slow 100,000 over the uncompressed payload), `SaveLimitTests`, `BadSaveTests` | 100,000 generated save files and 100,000 generated uncompressed payloads: bytes added, lost and flipped | every bad save is refused with the engine's reason, inside its read limits, and never crashes | 14 passed, 0 failed; both 100,000-case slow variants ran here in Release | `evidence/t3/tests-Persistence.txt` |
+| SV6 | Background progress | `Persistence.Tests/BackgroundLoadTests` (profiler zones `save:read`, `save:decompress`, `save:check`, `save:remap`, `save:restore`) | a load run in the background while the caller goes on | progress is reported stage by stage and the caller is never blocked | 7 passed, 0 failed | `evidence/t3/tests-Persistence.txt` |
+| SV7 | Full-size save round trip and staged load timing | `econ bench engine` scenario `engine:save-load`; `Persistence.Tests/FullSizeSaveRoundTripTests` (slow), `LoadCostTests` (slow); `Cli.Tests/SavedWorldLoadTests`, `ScenarioSessionContinuationTests`, `EngineSuiteTests` (`Scenarios_...HoldSaveLoadAtAutosaveLoadsSaveAndTheLoadBudget`, slow `BenchJson_TheSaveLoadScenario_ReportsEveryStageTheSaveAndAHashOfEveryLoad`); `Session.Tests/PlaySessionSaveTests` | the full-size world saved and loaded nine times with every stage timed; Release, 16 processors, three passes | every load ends on the state hash it was saved at, inside the 2-second budget, with every stage reported | medians 99,222,900, 104,719,300 and 103,000,200 ns; 9 of 9 loads to hash `0xF0CA63AB8486FB84` at tick 100 from 7,461,422 bytes of 36,524,528 over 282 chunks; stages read 18.6-19.3, decompress 835-837, check 9.8-10.0, remap 4.1-5.1, restore 41.8-68.3 ms; the child recorded a load median of 95.3 ms, 21 times inside the budget (`work/m2-saves/progress.md:974-1000`). 14 shipped checks plus both suite lines passed | `evidence/t1/bench-engine*.json`, `evidence/t3/tests-Persistence.txt`, `evidence/t3/tests-Cli.txt` lines 1446 and 1502, `evidence/t3/tests-Session.txt` |
+| SV8 | A mod can use saves | `Cli.Tests/TestModSessionContinuationTests`, and SV3's `StockroomSaveTests` | TestMod's world saved and loaded through the public module API only, then carried on in a session | the mod's save round trips and its scenario carries on from it with the same trail | 4 passed, 0 failed | `evidence/t3/tests-Cli.txt` |
+
+##### The non-store state checklist of `m2-snapshots` and `m2-saves`
+
+Item by item, so the combined run can be judged against it later. Every proof below ran here in Release
+(`evidence/t3/tests-Persistence.txt`, `evidence/t3/tests-Core.txt`, `evidence/t3/tests-Session.txt`), counted in
+rows SN3, SN4, SN8 and SV7.
+
+| Item | Listed in | Proof | Actual |
+|------|-----------|-------|--------|
+| The tick | `work/m2-snapshots/goal.md:81` | `WorldSnapshotTests.cs:226` (the item-by-item list), `WorldRestoreTests.cs:36` | passed |
+| The entity ID allocator's free slots and their order | `work/m2-snapshots/goal.md:82` | `Core.Tests/EntityIdAllocatorRestoreTests.cs:30`, `WorldRestoreTests.cs:36` | passed |
+| Every reuse counter | `work/m2-snapshots/goal.md:82` | `Core.Tests/EntityIdAllocatorRestoreTests.cs:43` and its cases at :93-165 | passed |
+| The world seed (the random root) | `work/m2-snapshots/goal.md:83` | `WorldSnapshotTests.cs:226`, `WorldRestoreTests.cs:36` | passed |
+| The queued commands, in apply order, with their bytes | `work/m2-snapshots/goal.md:84` | `WorldSnapshotTests.cs:226`, `WorldRestoreTests.cs:65`; `Cli.Tests/LoadedQueuedCommandAllocationTests.cs:33` | passed |
+| Each store's written mark | `work/m2-snapshots/goal.md:85` | `WorldSnapshotTests.cs:226`, helper `WorldLook.EveryPieceOutsideTheStores` | passed |
+| Command buffers and the sim event queue empty at the boundary (checked, never saved) | `work/m2-snapshots/goal.md:218-221` | `WorldSnapshotTests.cs:183` (an event waiting) and :203 (a spawn waiting), both refusals | passed |
+| The session's per-slot sequence numbers | `work/m2-saves/goal.md:89-100` | `Session.Tests/PlaySessionSaveTests.cs:44`, over `Plays.EveryPieceOfTheSession` | passed |
+| The session's turn bytes | `work/m2-saves/goal.md:89-100` | `Session.Tests/PlaySessionSaveTests.cs:44-48`; the refusal at `PlaySessionSaveTests.cs:58` | passed |
+
+##### The one child figure this build does not reproduce (SN7)
+
+`m2-snapshots` recorded a 29,251,025-byte save file for the full-size world, 80.1 % of its 36,524,845
+uncompressed bytes (`work/m2-snapshots/progress.md:1010-1026`). This build writes the same world far smaller.
+`econ inspect` on the snapshot this task wrote (`evidence/t3/cli/inspect-summary.json`) reports 36,524,945
+uncompressed bytes in the same 140 chunks, in a file of 7,711,288 bytes: 21.1 % of raw, 3.8 times smaller than
+the child measured. Two independent measurements here agree on the smaller figure: this CLI run and the
+engine suite's own `engine:autosave-load`, whose saves are 7.73-7.86 MB (SN9). The child's own chunk sizes
+were about 221 KB where this build's are about 50.6 KB, so the compressor is doing more work per chunk than
+it did then. Nothing is worse: the saves shrank and every snapshot test passes. The row records this build's
+number as its Actual and keeps the child's as history.
 
 #### `m2-replays`
 
@@ -556,3 +591,86 @@ Looked at the work, not only the tests: ran the new scenario through `econ run -
   sensitive to how many cores the outer test run is already using. Both make it the flakiest test in the
   repo under load. A fix would run the nested gate with a tests filter of its own, or against a clean
   export rather than the live tree.
+
+## 2026-12-17 - T3: the sessions, peers, snapshot and save proofs rerun at full size
+
+The four children `m2-play-sessions`, `m2-multi-peer-checks`, `m2-snapshots` and `m2-saves` now have 37 filled
+matrix rows (PS1-PS10, MP1-MP8, SN1-SN11, SV1-SV8) and none says `unrun`. The epic's `unrun` count fell from
+118 to 86. Five rows beyond T1's skeleton were added where a *Done when* subclause had no row: PS10 and SN11
+and SV8 (a mod reaching sessions, snapshots and saves through the test mod), SN10 (`autosave-load` as a
+shipped scenario file) and MP8 (the peers-and-save path no child test covered).
+
+**The build the rows are measured on.** `dotnet build -c Release` then `dotnet test -c Release` per project,
+transcripts in `evidence/t3/tests-{Net,Session,Persistence,Content,Sim,Cli,Core}.txt` with the exit codes in
+`tests-exit.txt` and `tests-exit-rerun.txt`. Every project exited 0: Net 37/37 (1.29 s), Session 173/173
+(2.93 s), Persistence 322/322 (17.2 s), Content 1201/1201 (46.2 s), Sim 1113/1113 (10.49 s), Cli 1704/1704
+(3.22 min) and Core 4515/4515 (24.86 s). No failure, no skip, nothing inconclusive anywhere. Slow tests are included, so the full-size cases
+acceptance 2 lists all ran here: both 100,000-case message fuzz variants, the 1,000,000-command log, the
+full-size session overhead and allocation runs, every eligible scenario as 2 and 4 peers, `peers-load` on one
+8-worker pool, the boundary-copy and ID-table measurements, `autosave-load` with all ten snapshots restored,
+the 100,000-case fuzz over both the save file and its uncompressed payload, and the full-size save round trip
+with staged load timing.
+
+Per-row counts were derived from those transcripts the same way T2 did it: `evidence/t3/rows/filters.txt` maps
+each row to its test classes and `rows/count.py` counts Passed/Failed/Skipped out of the transcripts. It runs
+clean over all 55 rows: 0 failed, 0 skipped, nothing `NOT RUN`. Rows that live inside `EngineSuiteTests` were
+read line by line instead, because counting that whole class would have been meaningless: PS9 at
+`tests-Cli.txt:1437` and `:1486`, SV7 at `:1446` and `:1502`, MP7 at `:1580-1582`, all Passed.
+
+Acceptance 3 (refusals and injected failures) is covered row by row: PS1r (transport limits and isolation),
+PS6 and PS6r (scripted-command refusals), MP2 and MP3 (injected table and component mismatches), MP4 and MP5
+(module, tier and claim refusals), SN4 and SN6 (tick-boundary and reader refusals), SV3 and SV3v (migration
+refusals before any mutation), SV4 (inconsistent-store rejection) and SV5 (bad and over-limit saves).
+
+Acceptance 4 (the non-store state checklist) is a sub-table of nine items under the snapshot and save
+families, each line naming the goal.md line it comes from and the test that proves it, so a combined run can
+be judged against it later. Every item is `passed`.
+
+Acceptance 5 (each child's historical measurement linked and rerun): the measured rows carry the child's
+number and this build's side by side - session overhead +3,900 ns then and the T1 bench's -3,000/+900/-400 ns
+of 50,000 allowed now; `peers-load` ratio 0.95 then, the bench's 8.63-9.46 ms and 400,000 live entities now;
+the boundary copy 36,524,528 B over 8 stores at 1.485-1.510 ms and 0 B then and now; save load 95.3 ms then,
+the bench's 99.2-104.7 ms now. One child figure does not reproduce and has its own note above: `m2-snapshots`
+recorded a 29,251,025-byte save file (80.1 % of raw) where this build writes 7,711,288 bytes (21.1 %) for the
+same world, which two independent measurements here agree on. Nothing regressed; the saves got smaller.
+
+**The new integration test.** No shipped test crossed the peers with a save, so
+`Session.Tests/PeeredSaveContinuationTests` was added (commit `226003d2`): four peers play to tick 1,000, every peer is
+saved, the group plays on to 3,000, and a second group built from those four saves plays to 3,000 and must
+agree at every checkpoint, run only the ticks after the save, and end on the same state hash per peer. Red
+evidence: with the session restore removed it fails in 161 ms; with it, it passes in 193 ms in the fast tier
+and 392 ms in Release.
+
+Looked at the work, not only the tests, all in Release: `econ run scenarios/turn-order.json --peers 4 --json`
+(pass, 4 peers, 6 checkpoints compared and agreed, no mismatches), `econ run scenarios/desync-table.json
+--peers 2 --json` (pass, 600 ticks, 6 checkpoints agreed - the shipped desync scenario does not drift on its
+own as peers, its injection comes from `RunPeersTests`, so no MP3 claim was made from this run), `econ run
+scenarios/autosave-load.json --snapshot --json` (pass, 200 ticks, 13 systems, 4 of 4 assertions, 200 invariant
+checks, 0 broken rules) and `econ inspect` over the snapshot it wrote (tick 200, 36,524,945 uncompressed bytes,
+8 stores by pack-qualified name with bytes and hashes, 140 chunks, the ID sections listed, and the field query
+`engine:autosave-grid/1/0` returning the 7 the scenario asserts). Outputs in `evidence/t3/cli/`.
+`ECONOMICON_CI_ENTITIES` is unset here, so the scenarios ran at shipped full size.
+
+### Decisions and notes (T3)
+
+- Chose the fast tier over `[Category("Slow")]` for the new test, although acceptance 5 words it as a
+  slow-tier test: `.claude/rules/tests.md` puts a test in `Slow` when it takes over a second, and this one
+  takes 193 ms. Same reasoning as T2's `RunSnapshotImageTests`, and it now runs on every gate instead of only
+  at finish. Costs the fast suite nothing measurable (21.6 s before and after).
+- Chose to prove the peers-and-save path at the `PeerGroup` level in `Economicon.Session.Tests` over driving
+  it through a shipped scenario file: `ScenarioPeers` keeps its worlds and peers private, and opening them up
+  would be new production API for a test's benefit. The group-level test reaches the same code.
+- Chose to derive per-row counts from the Release transcripts again rather than re-run 55 filters: same
+  evidence, far fewer builds, no `obj/bin` contention with other sessions. The mapping and counter are
+  committed next to the transcripts.
+- The `evidence/t3/cli/runs/` folder the CLI wrote is not committed: `.gitignore` ignores `runs/`, and its
+  `world.snapshot` is 7.7 MB. Its `report.json` was copied out to `evidence/t3/cli/autosave-load-report.json`
+  and the rest deleted.
+- No "Notes for review" lines were added by this task: it added one test file and wrote the goal's own files.
+
+### Follow-ups (T3)
+
+- 30. The 3.8-fold difference between `m2-snapshots`'s recorded save size and this build's deserves a line in
+  that child's own record if anyone revisits it; nothing here depends on it.
+- 31. `scenarios/desync-table.json` is named for a drift it does not itself produce when run as peers. A
+  scenario that drifts on its own would make the peer mismatch path visible from the CLI.
