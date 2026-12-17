@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
+const int Rows = 100_000;
+const int Columns = 10;
+const int Passes = 2_000;
+const ulong Bound = ulong.MaxValue / 2;
+
+var typed = new long[Columns][];
+var bytes = new byte[Columns][];
+for (var c = 0; c < Columns; c++)
+{
+    typed[c] = new long[Rows];
+    bytes[c] = new byte[(long)Rows * 8];
+    var asLongs = MemoryMarshal.Cast<byte, long>(bytes[c].AsSpan());
+    for (var r = 0; r < Rows; r++)
+    {
+        var v = (long)(r % 1000);
+        typed[c][r] = v;
+        asLongs[r] = v;
+    }
+}
+
+static long ScanTyped(long[][] columns)
+{
+    long over = 0;
+    for (var c = 0; c < columns.Length; c++)
+    {
+        ReadOnlySpan<long> values = columns[c];
+        for (var r = 0; r < values.Length; r++)
+        {
+            if ((ulong)values[r] >= Bound) over++;
+        }
+    }
+    return over;
+}
+
+static long ScanBytes(byte[][] columns)
+{
+    long over = 0;
+    for (var c = 0; c < columns.Length; c++)
+    {
+        ReadOnlySpan<long> values = MemoryMarshal.Cast<byte, long>(columns[c].AsSpan());
+        for (var r = 0; r < values.Length; r++)
+        {
+            if ((ulong)values[r] >= Bound) over++;
+        }
+    }
+    return over;
+}
+
+static long[] Measure(Func<long> pass)
+{
+    for (var warm = 0; warm < 50; warm++) pass();
+    var samples = new long[Passes];
+    for (var p = 0; p < Passes; p++)
+    {
+        var start = Stopwatch.GetTimestamp();
+        pass();
+        samples[p] = (long)Stopwatch.GetElapsedTime(start, Stopwatch.GetTimestamp()).TotalNanoseconds;
+    }
+    Array.Sort(samples);
+    return samples;
+}
+
+// Alternating, so drift hits both the same way.
+var t = Measure(() => ScanTyped(typed));
+var b = Measure(() => ScanBytes(bytes));
+var t2 = Measure(() => ScanTyped(typed));
+var b2 = Measure(() => ScanBytes(bytes));
+Console.WriteLine($"typed[]  median {t[Passes / 2]} ns   second {t2[Passes / 2]} ns");
+Console.WriteLine($"byte[]   median {b[Passes / 2]} ns   second {b2[Passes / 2]} ns");

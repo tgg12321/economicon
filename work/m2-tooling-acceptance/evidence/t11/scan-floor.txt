@@ -1,0 +1,17 @@
+The floor cost of core-load-invariants' own work, measured standalone (T11, 2026-12-17).
+10 columns x 100,000 eight-byte values, one unsigned comparison per row, 2,000 passes each,
+alternating so drift hits both the same way. Program: scan-floor-program.cs.txt
+(dotnet run tmp/t11-scan/Program.cs -c Release). Machine: AMD Ryzen 9 9950X3D, processors 16-31.
+
+run 1:
+typed[]  median 187900 ns   second 222100 ns
+byte[]   median 186700 ns   second 218400 ns
+
+run 2:
+typed[]  median 272200 ns   second 250300 ns
+byte[]   median 189400 ns   second 187500 ns
+
+Two readings: a column held as byte[] and read through MemoryMarshal.Cast is never slower than a
+typed long[] column (so commit 3f23bf71 is not the slowdown), and the scan alone costs 186,700 to
+272,200 ns, at or above the scenario's whole added-cost allowance of 202,510 ns, before the tick's
+own systems compete for the same L3.

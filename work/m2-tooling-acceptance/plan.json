@@ -186,7 +186,7 @@
         "T1"
       ],
       "passes": false,
-      "blocked_by": null,
+      "blocked_by": "Q3",
       "notes": "Opened by T1, which measured both misses three times on an idle PC (progress.md, 2026-12-17): `engine:publish-load` 65 % over its baseline and 781,000 ns over its comparison scenario, `engine:core-load-invariants` 20 % over its baseline and 502,300 ns over the 10 % the *Performance* table allows. Earns a task rather than a follow-up because the epic's first *Done when* item needs `econ bench engine` to exit 0. `bench` has no scenario filter, so each remeasurement costs the whole suite (about 95 s). Loosening a budget or re-recording a baseline stays the owner's (goal.md, *Owner decides*)."
     },
     {

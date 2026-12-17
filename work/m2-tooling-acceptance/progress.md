@@ -1375,3 +1375,73 @@ Follow-up:
     reads the whole text of every file under tests/ (SamplePackNamesTests.FilesNamingASampleDataPack), so its
     time is disk and page cache rather than work, and the workflow doc says a check that only holds on an idle
     PC is wrong. Either it belongs in the slow tier or it should read each file once for all its cases.
+
+## 2026-12-17 - T11 parked: what slowed the two bench scenarios (Q3)
+
+Measured both misses to their cause and found neither can be brought inside its budget by an integration fix,
+so the task is parked as Q3 (acceptance 4). No budget and no baseline was touched: `git diff
+benchmarks/baselines.jsonl` is empty, and the two budget constants are unchanged. `pwsh -NoProfile -File
+scripts/check.ps1` is `GREEN in 45.8s` (build 8.6s, tests (fast) 29.0s, guard scan 8.1s) with only T9's two
+CI notes.
+
+- **`engine:publish-load`: no code regression exists.** `dotnet run --project src/Economicon.Cli -c Release --
+  bench engine --against f997135c --json` (12 pairs, ~40 min, exit 0, 44 pass / 1 fail,
+  `evidence/t11/against-f997135c.json`) measured, today, the exact commit whose run recorded the 626,700 ns
+  baseline ("test: pin the publication report's fields and record T8", 2026-12-11): base median
+  **1,037,100 ns**, head **997,900 ns**, median pair ratio **0.9622** (interval 0.857-1.015),
+  `withinTheTolerance: true`, 0 hitches, 0 bytes allocated. Its unwatched twin `publish-load-no-view` behaves
+  the same way (base 350,900, head 339,300, ratio 0.967). So head is if anything faster than the code that set
+  the baseline, and that week-old code now measures 1.66x its own stored number on this PC. Corroborated by
+  reading every commit since that touches the watched-only path: `477ee22e` adds one `Array.Fill` over three
+  columns per tick, `e0a5bda2` makes the hand-over all-or-nothing, `885ed1bd` turned the per-store hash *off*
+  in bench runs (a speed-up); `Component.RowBytes`, the copy's only read path, is unchanged since `dd799332`
+  introduced it (`git log -S` finds that one commit). `m2-tier-a-stores` had already measured 1.0046 for this
+  scenario against its merge base.
+- **`engine:core-load-invariants`: a real ~7.5 % regression that is not enough to explain the miss.** `bench
+  engine --against c3f24f64 --json` (12 pairs, the commit that recorded the 2,090,300 ns baseline,
+  `evidence/t11/against-c3f24f64.json`): base **1,854,800 ns**, head **1,993,400 ns**, ratio **1.0747**
+  (1.018-1.127) - the only scenario of 45 outside the 5 % tolerance, while its neighbours are flat
+  (`core-load-debug-run` 1.0109, `core-load-invariants-off` 1.006, `core-load` 0.9895, the three
+  `core-load-8-worlds-*` 0.993-0.997). So the extra ~120 us sits in the invariant check path. But head's added
+  cost in the solo harness is 528,800 ns against 202,510 allowed: remove all 120 us and 408,800 ns remain.
+- **The allowance is under the floor cost of the work it times.** A standalone experiment
+  (`evidence/t11/scan-floor.txt`, source kept as `scan-floor-program.cs.txt`; 10 columns x 100,000 eight-byte
+  values, one unsigned bound comparison per row, 2,000 alternating passes each) costs **186,700-272,200 ns**
+  per pass - at or over the whole 202,510 ns allowance before the tick's own systems compete for the same
+  32 MB of L3. The same experiment exonerates the main structural suspect: a `byte[]` column read through
+  `MemoryMarshal.Cast` (as `3f23bf71` made them) is never slower than a typed `long[]` one (186,700 vs
+  187,900 ns in run 1; 189,400 vs 272,200 in run 2).
+- **Also ruled out.** The processor affinity mask is constant at `16-31 (mask 0xFFFF0000)` since `4a0f1f25`
+  (2026-12-06) and identical in all twenty of `work/bench-ab/t10/run-*.json`, and both baseline lines carry
+  `logicalProcessors: 16`, so the agent job's pinning is not the difference. `8b1bf081`'s
+  `EnterInvariant`/`LeaveInvariant` declare one store per invariant - 20 single-element loops per tick, three
+  orders of magnitude short of 120 us.
+- **Reproduced the failure solo** before and after the comparisons: `bench engine --json` exits 1 with 43 pass
+  / 2 fail, the same two scenarios (`evidence/t11/bench-engine-after-1.json`): `publish-load` median
+  1,082,600 ns, added 813,900 over `publish-load-no-view` (268,700) against 500,000 allowed;
+  `core-load-invariants` median 2,553,900 ns, added 528,800 over `core-load-debug-run` (2,025,100) against
+  202,510 allowed. `core-load-invariants-off` passes (52,900 of 196,240). Note for whoever reads a comparison
+  report: `withinItsOwnBudget` and `brokenBudgets` there cover the absolute median/p99/max budgets only, not
+  `AddedCostLimit`, so a paired run reporting "within budget" does not contradict these solo failures.
+
+- **Fixed the fast tier's one flaky test on the way (follow-up 42).**
+  `NoTestFileButTheSampleDataPacksOwn_NamesOne` took 4.5 s against the fast tier's 3 s limit in this session's
+  second check run, and 164 ms warm: its cost is page-cache latency over every file under tests/ right after a
+  build, not work, and the workflow doc says a check that only holds on an idle PC is wrong. The scan now
+  reads the files with `AsParallel().AsOrdered()`, which keeps the failure order the same and changes nothing
+  it finds: with a file planted under tests/ naming the sample data pack, the test fails with
+  `tests/Economicon.Quality.Tests/TempScanProbe.txt: names 'SampleDataMod'` and passes again once it is
+  removed. Not a new task (no *Done when* item needs it) - it is the fix for a red gate on this branch.
+
+What the owner is being asked (Q3): re-record both stored baselines and re-set the two added-cost limits from
+a fresh measurement on this machine (recommended, and the cheapest to reverse - one line per scenario), find
+the ~120 us invariants regression first (real, but cannot make the scenario pass, and narrowing it costs a
+45-minute paired run per candidate commit over ~1,100 commits because `bench` has no scenario filter), or
+reduce what the two scenarios measure (they would stop covering the world sizes goal.md names).
+
+Follow-up:
+
+43. `econ bench` has no scenario filter (`src/Economicon.Cli/BenchOptions.cs`), so investigating one scenario
+    costs the whole suite: 95 s solo, ~40 min paired. A `--scenario <name>` option would have cut this task's
+    measurement time by an order of magnitude. Out of this goal's scope, but the next performance
+    investigation will want it.

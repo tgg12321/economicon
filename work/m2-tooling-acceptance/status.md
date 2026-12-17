@@ -1,3 +1,3 @@
-**Now:** The trading game's own checks pass against this engine; waiting on your answer to reach its code
+**Now:** Two speed limits need your call; the pre-review fixes are still workable
 **Health:** slowed
-**Updated:** 2026-12-17T12:17:05Z
+**Updated:** 2026-12-17T13:47:38Z

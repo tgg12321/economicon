@@ -90,16 +90,25 @@ public class SamplePackNamesTests
     {
         var names = SampleDataPackNames();
         var root = Path.Combine(Worktree.Root, folder);
-        var found = new List<string>();
-        foreach (var file in FilesUnder(root))
-        {
-            var text = File.ReadAllText(file);
-            found.AddRange(names
-                .Where(name => text.Contains(name, StringComparison.OrdinalIgnoreCase))
-                .Select(name => $"{RepoPathOf(file)}: names '{name}'"));
-        }
 
-        return [.. found];
+        // Read in parallel, in source order so a failure always reads the same: the scan is the latency of
+        // thousands of small files rather than work, and right after a build none of them is in the page
+        // cache, which took this test to 4.5 s against the fast tier's 3 s limit.
+        return
+        [
+            .. FilesUnder(root)
+                .AsParallel()
+                .AsOrdered()
+                .SelectMany(file => NamesIn(file, names)),
+        ];
+    }
+
+    private static string[] NamesIn(string file, string[] names)
+    {
+        var text = File.ReadAllText(file);
+        return [.. names
+            .Where(name => text.Contains(name, StringComparison.OrdinalIgnoreCase))
+            .Select(name => $"{RepoPathOf(file)}: names '{name}'")];
     }
 
     /// <summary>

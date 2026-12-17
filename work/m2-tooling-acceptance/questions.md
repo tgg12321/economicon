@@ -70,3 +70,58 @@ authorization as the owner's, and plan.json's T10 note says to park it if the pu
   CI job" cannot be met.
 
 **Answer:** _(owner)_
+
+## Q3 (T11, 2026-12-17): Two speed limits no longer match this PC: re-measure them?
+**Decision:** Should the two stale speed limits be re-measured on your PC so the speed check can pass again?
+**Why it matters:** Until they are, the speed check reports a failure on every run, so it can no longer tell
+you when something real has slowed down.
+**Choices:**
+- **Re-measure both on this PC** (recommended): The speed check passes again and catches real slowdowns from
+  now on. The two limits become what this PC actually reaches today.
+- **Leave both as they are**: The speed check keeps failing on every run, so it cannot tell a real slowdown
+  from this one.
+- **Make the two checks measure less work**: They would pass, but they would stop watching the world sizes
+  they were built to watch.
+**Recommendation:** Last week's engine measures the same as today's on this PC, and the work one check times
+already costs more on its own than that check allows, so no engine change can bring either inside.
+**Question:** `engine:publish-load` and `engine:core-load-invariants` miss their added-cost budgets on this
+machine while every other scenario passes. Should their stored baselines be re-recorded and the two
+`AddedCostLimit` values in goal.md's *Performance* table re-set from a fresh measurement, or should the work
+the two scenarios do be reduced?
+**Context:** Budgets: `src/Economicon.Cli/EngineSuite.PublishLoadBudgets.cs:21` (`PublishLoadCopyMayTake` =
+500 us over `engine:publish-load-no-view`) and `src/Economicon.Cli/EngineSuite.CoreLoadInvariants.cs`
+(`AtMostATenthOverTheDebugRun`, a tenth of `engine:core-load-debug-run`'s median = 202,510 ns). Stored
+baselines: `benchmarks/baselines.jsonl` (`engine:publish-load` 626,700 ns, recorded by commit `f997135c`,
+2026-12-11; `engine:core-load-invariants` 2,090,300 ns, recorded by commit `c3f24f64`, 2026-12-10). Solo run
+today, `work/m2-tooling-acceptance/evidence/t11/bench-engine-after-1.json`: 43 pass, the same 2 fail;
+`publish-load` adds 813,900 ns over its unwatched twin (500,000 allowed), `core-load-invariants` adds 528,800
+ns over the debug run (202,510 allowed). Neither allocates a byte and neither hitches.
+**Options:**
+- **Re-record both baselines and re-set the two added-cost limits from a fresh measurement on this machine.**
+  Evidence that no engine change caused either miss: `econ bench engine --against f997135c` (12 pairs, the
+  exact commit whose run recorded the `publish-load` baseline), `evidence/t11/against-f997135c.json`:
+  `publish-load` base 1,037,100 ns, head 997,900 ns, median pair ratio 0.962 (0.857-1.015) - head is if
+  anything faster, and the week-old code measures 1.66x its own stored baseline when run today. Its unwatched
+  twin behaves the same way (base 350,900, head 339,300, ratio 0.967). Every commit since that baseline which
+  touches the watched-only path was read: `477ee22e` (one `Array.Fill` over three columns per tick),
+  `e0a5bda2` (all-or-nothing hand-over) and `885ed1bd` (turned the per-store hash *off* in bench runs, a
+  speed-up); `Component.RowBytes`, the copy's only read path, is unchanged since `dd799332` introduced it.
+  For the invariants: `econ bench engine --against c3f24f64` (12 pairs), `evidence/t11/against-c3f24f64.json`:
+  `core-load-invariants` base 1,854,800 ns, head 1,993,400 ns, ratio 1.0747 (1.018-1.127) - the only scenario
+  of 45 outside the 5 % tolerance, while its two neighbours are flat (`core-load-debug-run` 1.0109,
+  `core-load-invariants-off` 1.006), so the extra ~120 us is inside the invariant check path. Even so the
+  budget is under the floor of the work it times: standalone, 10 columns x 100,000 eight-byte values with one
+  unsigned comparison per row cost 186,700-272,200 ns (`evidence/t11/scan-floor.txt`), already at or over the
+  202,510 ns allowance before the tick's own systems compete for the same 32 MB of L3. Cheapest to reverse: a
+  re-recorded baseline is one line per scenario.
+- **Find and fix the ~120 us invariants regression first.** It is real, but it cannot make the scenario pass:
+  take all 120 us off head's 528,800 ns added cost and 408,800 ns remain against 202,510 allowed. The two
+  structural suspects in range are already ruled out by measurement: columns became `byte[]` read through
+  `MemoryMarshal.Cast` in `3f23bf71`, and a cast column scans no slower than a typed `long[]` one (186,700 vs
+  187,900 ns, same file); and `8b1bf081`'s `EnterInvariant`/`LeaveInvariant` declare one store per invariant,
+  20 single-element loops per tick. Narrowing further costs a 45-minute paired run per candidate commit over
+  ~1,100 commits, because `bench` has no scenario filter.
+- **Reduce what the two scenarios measure** (fewer published rows, fewer field bounds). Both would pass, but
+  the scenarios would no longer cover the world sizes `goal.md` names, and the budgets would stop guarding
+  the paths they were written for.
+**Answer:** _(owner)_
