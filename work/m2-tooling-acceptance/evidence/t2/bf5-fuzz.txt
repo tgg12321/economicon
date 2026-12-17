@@ -1,0 +1,54 @@
+Build started 12/16/2026 10:29:14 PM.
+Test run for C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Core.Tests\bin\Release\net10.0\Economicon.Core.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+  Passed Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Byte) [200 ms]
+  Passed Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Text) [365 ms]
+  Passed Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(SByte) [131 ms]
+  Passed Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Int16) [132 ms]
+  Passed Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Block) [324 ms]
+  Passed Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(UInt16) [134 ms]
+  Passed Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Int32) [136 ms]
+  Passed Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Count) [305 ms]
+  Passed Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(UInt32) [134 ms]
+  Passed Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(CountOfInt64s) [324 ms]
+  Passed Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Int64) [170 ms]
+  Passed Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(NamespacedId) [552 ms]
+  Passed Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(UInt64) [197 ms]
+  Passed Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(MarkedStruct) [466 ms]
+  Passed Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Bool) [410 ms]
+  Passed Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(RawBytes) [210 ms]
+  Passed Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Fixed64) [183 ms]
+  Passed Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(EntityId) [295 ms]
+  Passed Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Record) [1 s]
+  Passed Read_OfRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Byte) [< 1 ms]
+  Passed Read_OfRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Text) [2 ms]
+  Passed Read_OfRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(SByte) [1 ms]
+  Passed Read_OfRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Int16) [< 1 ms]
+  Passed Read_OfRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Block) [2 ms]
+  Passed Read_OfRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(UInt16) [1 ms]
+  Passed Read_OfRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Int32) [1 ms]
+  Passed Read_OfRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Count) [2 ms]
+  Passed Read_OfRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(UInt32) [1 ms]
+  Passed Read_OfRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(CountOfInt64s) [1 ms]
+  Passed Read_OfRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Int64) [< 1 ms]
+  Passed Read_OfRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(NamespacedId) [2 ms]
+  Passed Read_OfRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(UInt64) [< 1 ms]
+  Passed Read_OfRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(MarkedStruct) [2 ms]
+  Passed Read_OfRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Bool) [1 ms]
+  Passed Read_OfRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(RawBytes) [< 1 ms]
+  Passed Read_OfRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Fixed64) [1 ms]
+  Passed Read_OfRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(EntityId) [1 ms]
+  Passed Read_OfRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Record) [6 ms]
+  Passed Read_RecordWithDamagedId_IsRefusedOrReadWithinItsMemory [3 ms]
+
+Test Run Successful.
+Total tests: 39
+     Passed: 39
+ Total time: 6.7003 Seconds
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:07.14
+exit=0

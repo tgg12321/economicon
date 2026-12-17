@@ -159,57 +159,57 @@ Every row is filled by the task that runs its proof; until then the actual resul
 
 | # | Proof family | Proof (test, command or artifact) | Inputs | Expected | Actual | Evidence |
 |---|--------------|-----------------------------------|--------|----------|--------|----------|
-| BF1 | Primitive round trips | - | - | - | unrun | - |
-| BF2 | Generated round trips | - | - | - | unrun | - |
-| BF3 | Canonical bytes | - | - | - | unrun | - |
-| BF4 | Bounds and allocation checks | - | - | - | unrun | - |
-| BF5 | 100,000-case slow fuzz runs | - | - | - | unrun | - |
-| BF6 | Golden bytes across platforms | - | - | - | unrun | - |
-| BF7 | Generator diagnostics and caching | - | - | - | unrun | - |
-| BF8 | NativeAOT generated serialization | - | - | - | unrun | - |
-| BF9 | serialize-load | - | - | - | unrun | - |
-| BF10 | TestMod's generated struct | - | - | - | unrun | - |
+| BF1 | Primitive round trips | `ByteFormatRoundTripTests`, `ByteFormatOneByteFormTests` (Core, fast) | every fixed- and variable-size kind, at its bounds and at random values | every value reads back as written; one byte form a kind | 35 cases passed, 0 failed | `evidence/t2/tests-Core.txt` |
+| BF2 | Generated round trips | `ByteFormatMarkedStructTests`, `ByteFormatRoundTripTests.MarkedStruct_AnyValue_ReadsBackAsWritten`, `Economicon.Analyzers.Tests/ByteFormatGeneratorTests` | structs marked for the generator, with the reader and writer the generator emits compiled from source | a generated pair round-trips every member of its struct | 4 + 8 = 12 passed, 0 failed | `evidence/t2/tests-Core.txt`, `evidence/t2/tests-Analyzers.txt` |
+| BF3 | Canonical bytes | `ByteFormatGoldenTests` against its three recorded golden files | the fixed-size kinds, the variable-size kinds and the marked structs; win-x64, Release | the bytes equal the recorded goldens | 5 passed, no golden changed | `evidence/t2/tests-Core.txt` |
+| BF4 | Bounds and allocation checks | `ByteFormatAllocationTests`, `ByteWriterTests`, `ByteReaderRefusalTests`, `ByteReaderVariableSizeRefusalTests` | buffers too short, lengths claiming up to 2 GB, text that is not Unicode, repeated writes over one buffer | refused without a crash, under 16 KB held on a claim of 2 GB, 0 bytes over a round trip | 115 passed, 0 failed | `evidence/t2/tests-Core.txt` |
+| BF5 | 100,000-case slow fuzz runs | `ByteFormatFuzzTests` slow tier (`Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory`, `SlowCases = 100_000`) | 100,000 random and damaged cases for each of the 18 kinds, plus records with a damaged id; Release, full size | every case is refused or read inside its time and memory, never a crash | 39 of 39 passed in 6.7 s, exit 0 | `evidence/t2/bf5-fuzz.txt` |
+| BF6 | Golden bytes across platforms | the `check` job of `.github/workflows/ci.yml` on three operating systems, running the golden tests with `-Full` | ubuntu-latest, windows-latest, macos-latest at `e2c09359`, this branch's merge base | the same goldens pass on all three | all three `check` jobs green; this branch's own run had ubuntu and macos cancelled by the hosted queue, so the cross-platform pass is re-recorded under T9 | GitHub run 49970465748 |
+| BF7 | Generator diagnostics and caching | `ByteFormatRefusalTests`, `ByteFormatGeneratorCachingTests` (Analyzers) | a member of a type the format has no kind for, a member the generated reader cannot set, a name clashing with a generated method; a second compilation with nothing changed | ECON0120-0122 reported at the member; the generator's output is reused, not generated again | 27 passed, 0 failed | `evidence/t2/tests-Analyzers.txt` |
+| BF8 | NativeAOT generated serialization | the `native-aot` CI job (publish, run `Economicon.Benchmarks --serialize-load`, compare against the recorded sample); locally `SerializeLoadCheckTests` | 110,000 records through the published ahead-of-time binary | the ahead-of-time bytes equal the recorded sample | job green at the merge base and on this branch (49975340473); 4 local checks passed | GitHub runs 49970465748 and 49975340473, `evidence/t2/tests-Benchmarks.txt` |
+| BF9 | serialize-load | `econ bench engine` scenario `engine:serialize-load`; `SerializeLoadTests` | 1,000 records of a 32-byte payload a tick, 2 warm-up and 8 measured ticks; Release, 16 processors, three passes | median <= 50 us, p99 <= 100 us, max <= 300 us, 0 bytes a record | 13.5/20.5/48.0, 13.7/23.8/47.3 and 13.7/23.9/49.4 us median/p99/max, 0 bytes, 10,101,000 records written, 7.5 % under its baseline; the child recorded 14.5-16 us at the median. 17 shipped checks passed | `evidence/t1/bench-engine.json`, `bench-engine-run2.json`, `bench-engine-run3.json`, `evidence/t2/tests-Cli.txt` |
+| BF10 | TestMod's generated struct | `WidgetSaleTests` against its recorded golden | TestMod's own marked struct, written and read through the public API only | the mod's struct round-trips and its bytes equal the golden | 3 passed, golden unchanged | `evidence/t2/tests-Cli.txt` |
 
 #### `m2-field-images`
 
 | # | Proof family | Proof (test, command or artifact) | Inputs | Expected | Actual | Evidence |
 |---|--------------|-----------------------------------|--------|----------|--------|----------|
-| FI1 | PNG structure and CRCs | - | - | - | unrun | - |
-| FI2 | Decoded pixels and orientation | - | - | - | unrun | - |
-| FI3 | Mapping edges and culture-independent descriptions | - | - | - | unrun | - |
-| FI4 | Pixel fingerprints and goldens | - | - | - | unrun | - |
-| FI5 | 2,048 x 2,048 rendering | - | - | - | unrun | - |
-| FI6 | Grid registration and unchanged hashes | - | - | - | unrun | - |
-| FI7 | Reused-buffer allocation | - | - | - | unrun | - |
-| FI8 | TestMod images | - | - | - | unrun | - |
+| FI1 | PNG structure and CRCs | `Crc32Tests`, `PngEncoderTests`, `PngEncoderErrorTests` (Core) | images from one pixel to 2,048 x 2,048, with and without alpha, rows of every byte multiple; a dimension below one and pixels of the wrong length | the file has the structure and the checksums a PNG reader expects; wrong sizes throw naming both lengths | 38 passed, 0 failed | `evidence/t2/tests-Core.txt` |
+| FI2 | Decoded pixels and orientation | `PngDecoderTests`, `PngDecoderRefusalTests`, `PngDecoderAllocationTests`, `PngDecoderFuzzTests` (slow, 10,000 cases), `Sim.Tests/GridStoreImageTests` | every written image read back; damaged, truncated and foreign PNGs; 10,000 fuzzed files; row-major orientation of a grid store | every pixel comes back in row order; a damaged file is refused without unbounded allocation | 120 passed, 0 failed | `evidence/t2/tests-Core.txt`, `evidence/t2/tests-Sim.txt` |
+| FI3 | Mapping edges and culture-independent descriptions | `FieldRasterizerTests`, `FieldImageJsonTests` (Core) | values on, below and above each end of the scale; the description read under several cultures | an out-of-scale value takes the nearer end's colour; the description reads the same in every culture | 33 passed, 0 failed | `evidence/t2/tests-Core.txt` |
+| FI4 | Pixel fingerprints and goldens | `FieldImageFingerprintTests`, `FieldImageGoldenTests` (Core), `Cli.Tests/DecimalFieldImageGoldenTests` | the bowl, the orientation grid and the fixed-point diagonal; win-x64, Release | the pixels and their fingerprint equal the recorded goldens | 19 + 1 = 20 passed, no golden changed | `evidence/t2/tests-Core.txt`, `evidence/t2/tests-Cli.txt` |
+| FI5 | 2,048 x 2,048 rendering | `econ bench engine` scenario `engine:field-image`; `PngEncoderTests.Write_TwoThousandAndFortyEightSquare_RoundTripsEveryPixel` (slow); `FieldImageLoadTests`; `EngineSuiteTests` | 2,048 x 2,048 = 4,194,304 cells, 5 warm-up and 101 measured ticks; Release, 16 processors, three passes | median, p99 and max <= 500 ms (the child's tightened budget), the picture's bytes unchanged | 52.5/62.2/64.1, 57.4/65.6/66.7 and 56.2/65.6/66.3 ms median/p99/max, 2,347,158 bytes of PNG every pass; the child recorded 54.3/89.2/89.9 ms and the same byte count. 9 shipped checks passed | `evidence/t1/bench-engine*.json`, `evidence/t2/tests-Core.txt`, `evidence/t2/tests-Cli.txt` |
+| FI6 | Grid registration and unchanged hashes | `Sim.Tests/TableStoreGridShapeTests`, `GridStoreImageTests` | a table store registered with and without a grid shape, before and after the shape was added | a grid store draws row-major; a store with no shape is refused; every store hash is what it was before the shape | 28 passed, 0 failed; `engine:hash-load` still at its unchanged baseline | `evidence/t2/tests-Sim.txt`, `evidence/t1/bench-engine.json` |
+| FI7 | Reused-buffer allocation | `FieldImageAllocationTests`, `FieldRasterizerTests` (the reused-buffer checks); the `engine:field-image` allowance | the same picture drawn over and over into one buffer, at 1,024 x 1,024, 2,048 x 2,048 and 4,096 x 4,096 | rasterizing and filtering allocate 0 bytes; a picture costs no more than the 512 bytes a tick the scenario allows | 5 passed; the scenario held 28,280 bytes of the 51,712 allowed over 101 ticks, which is 280 bytes a picture - the number the child recorded, flat in picture size | `evidence/t2/tests-Core.txt`, `evidence/t1/bench-engine*.json` |
+| FI8 | TestMod images | `FloorPictureTests`, `InspectImageTests`, and the new `RunSnapshotImageTests` (T2) | TestMod's workshop floor as a grid store, drawn through `econ inspect --image`: from a world in process, and from the snapshot `econ run --snapshot` left of a scenario of the mod's own | the picture is the mod's grid at the tick it was taken, addressed by `pack:name`, with no engine file naming the mod | 21 + 2 = 23 passed, 0 failed | `evidence/t2/tests-Cli.txt`, `evidence/t2/fi8-run-snapshot-image.txt` |
 
 #### `m2-run-reports`
 
 | # | Proof family | Proof (test, command or artifact) | Inputs | Expected | Actual | Evidence |
 |---|--------------|-----------------------------------|--------|----------|--------|----------|
-| RR1 | Catalog and scenario refusals | - | - | - | unrun | - |
-| RR2 | Selectors and assertions | - | - | - | unrun | - |
-| RR3 | Complete reports and logs | - | - | - | unrun | - |
-| RR4 | Repeat-run equality | - | - | - | unrun | - |
-| RR5 | Every exit path | - | - | - | unrun | - |
-| RR6 | Bounded hitch capture including 10,000 captured hitches | - | - | - | unrun | - |
-| RR7 | 32-world sweep-load for 100 ticks on one 8-worker pool with solo-trail equality | - | - | - | unrun | - |
-| RR8 | Regular/native equality | - | - | - | unrun | - |
-| RR9 | TestMod runs and sweeps | - | - | - | unrun | - |
+| RR1 | Catalog and scenario refusals | `RunCommandTests`, `SweepCommandTests`, `Sim.Tests/ModuleVersionTests` | a scenario file that is missing, unreadable, of a foreign format version, naming a module or a version the catalog has not, with a seed range that is not one, with a command line the binary does not know | each is refused by name with exit 2 and the usage, and nothing is run | 53 + 23 = 76 passed, 0 failed | `evidence/t2/tests-Cli.txt`, `evidence/t2/tests-Sim.txt` |
+| RR2 | Selectors and assertions | `ScenarioAssertionTests`, `EntitySelectorTests`, `RunAllocationTests` | selectors over stores, entities and fields, including state the world has not and values a field cannot hold; assertions that hold and assertions that fail | a passing claim exits 0; a failing one exits 1 naming the selector and the tick; a malformed one exits 2 | 43 passed, 0 failed | `evidence/t2/tests-Cli.txt` |
+| RR3 | Complete reports and logs | `RunReportTests`, `RunFolderTests`, `RunSummaryTests`, `TickTimesTests`, `CoreLoadScenarioTests` (slow); `econ bench engine` scenario `engine:core-load-run-report` | a run writing its own folder with the report, the log and the trace; 100,000 entities over 1,301 recorded ticks at 8 workers | the report carries every field the format names; recording costs at most a tenth of core-load's median and the writer holds no more than its flush bound | 47 passed; recording added 11,300, 48,400 and 14,700 ns to a median of about 1,940,000 against the ~193,000 allowed, and the writer never held more than 4,134 bytes over 1,301 ticks - the child recorded +11,200 ns and the same 4,134 bytes | `evidence/t2/tests-Cli.txt`, `evidence/t1/bench-engine*.json` |
+| RR4 | Repeat-run equality | `RunReportTests` (the repeat-run check), `WorkerThreadsTests` (slow) | the same scenario run twice, and run at 1 and 8 worker threads | both runs give the same trail, report and assertions | 6 passed, 0 failed | `evidence/t2/tests-Cli.txt` |
+| RR5 | Every exit path | `RunCommandTests`, `ScenarioAssertionTests`, `RunSummaryTests`, `RunReportTests`, `SweepCommandTests`, `HelpCommandTests` | a run that passes, a claim that fails, a usage error and a module that throws, for both `run` and `sweep` | exit 0, 1, 2 and 3 each reached by a test, with its message on the right stream | 47 passed, 0 failed, every exit path covered | `evidence/t2/tests-Cli.txt` |
+| RR6 | Bounded hitch capture including 10,000 captured hitches | `HitchCaptureTests`, including `MostBytesBuffered_OfARunOfTenThousandHitches_IsNoMoreThanOfARunOfAHundred` | runs capturing 100 and 10,000 hitches against a 13,900 us budget with 64 listed at most | a run of 10,000 hitches never holds more bytes waiting than a run of 100, because each goes onto the file as it is written (bound 8 KiB) | 12 passed, 0 failed; the bench run's writer held at most 4,134 bytes, the number the child recorded | `evidence/t2/tests-Cli.txt`, `evidence/t1/bench-engine*.json` |
+| RR7 | 32-world sweep-load for 100 ticks on one 8-worker pool with solo-trail equality | `econ bench engine` scenarios `engine:sweep-load` and `engine:sweep-load-solo`; `EngineSuiteTests` (the pair's definition); `SweepCommandTests` (slow, solo equality at a smaller size) | 32 worlds of seeds 1-32, 100 ticks each, on one pool of 8 workers, against the same 32 seeds run one at a time; Release, 16 processors, three passes | the swept time is at most 1.1 x the summed solo time and every swept world's trail equals that seed's trail alone | ratios 0.994, 0.995 and 1.001 of the 1.1 allowed (3.514/3.529, 3.566/3.545, 3.564/3.630 s); all 32 trail hashes byte-identical between swept and solo in every pass; the child recorded 0.994. 53 shipped checks passed | `evidence/t1/bench-engine*.json`, `evidence/t2/tests-Cli.txt` |
+| RR8 | Regular/native equality | the `native-aot` job (core-load through the managed library and the ahead-of-time binary, trails compared) and the `compare-trails` job of `.github/workflows/ci.yml`; locally `CoreLoadTrailTests`, `TestModTrailTests` | `core-load` at 2 threads through both builds; the three operating systems' trails against the linux reference | the trails are byte-identical between the managed and the ahead-of-time build and across the three operating systems | both jobs green at the merge base and `native-aot` green on this branch; 8 local checks passed | GitHub runs 49970465748 and 49975340473, `evidence/t2/tests-Cli.txt` |
+| RR9 | TestMod runs and sweeps | `TestModScenarioTests`, `RunSnapshotTests` | TestMod's shipped scenarios run and swept through the public API only, one of them to a snapshot `econ inspect` then reads | the mod's runs pass their claims and its stores are reachable by `pack:name` | 12 passed, 0 failed | `evidence/t2/tests-Cli.txt` |
 
 #### `m2-commands-events`
 
 | # | Proof family | Proof (test, command or artifact) | Inputs | Expected | Actual | Evidence |
 |---|--------------|-----------------------------------|--------|----------|--------|----------|
-| CE1 | Command ordering | - | - | - | unrun | - |
-| CE2 | Queue limits | - | - | - | unrun | - |
-| CE3 | Actions and access checks | - | - | - | unrun | - |
-| CE4 | Deterministic rejection and reporting | - | - | - | unrun | - |
-| CE5 | Same-tick and outbound events | - | - | - | unrun | - |
-| CE6 | Tunables | - | - | - | unrun | - |
-| CE7 | Generated payloads and fuzzing | - | - | - | unrun | - |
-| CE8 | Entity targets and structural changes | - | - | - | unrun | - |
-| CE9 | Full command-load: 1,000 commands per tick, 10 % rejected, 10,000 events published and read | - | - | - | unrun | - |
+| CE1 | Command ordering | `Sim.Tests/WorldCommandTests` | commands submitted out of order, in the same tick, from several slots | they apply in slot then sequence order, the same on every machine | 12 passed, 0 failed | `evidence/t2/tests-Sim.txt` |
+| CE2 | Queue limits | `WorldCommandRefusalTests`, `WorldCommandTests` (the queue limit) | a queue filled to its limit and past it, with payloads at and over their size | the command past the limit is refused by name and nothing is allocated for it | 15 passed, 0 failed | `evidence/t2/tests-Sim.txt` |
+| CE3 | Actions and access checks | `WorldActionAccessTests`, `WorldActionCallTests`, `CommandRegistrationTests` | actions reading and writing stores they declared and stores they did not; a command type registered twice or not at all | an undeclared access is refused naming the store; a bad registration is refused by name | 18 passed, 0 failed | `evidence/t2/tests-Sim.txt` |
+| CE4 | Deterministic rejection and reporting | `WorldCommandRejectionTests`, `WorldRejectedCommandTests`, `WorldRejectionEventTests` | commands a module refuses, more rejections than the report lists, the same run twice | the same commands are rejected with the same reason in the same order, counted and listed in the report | 19 passed, 0 failed | `evidence/t2/tests-Sim.txt` |
+| CE5 | Same-tick and outbound events | `WorldEventTests`, `WorldEventRefusalTests`, `WorldEventRegistrationTests`, `WorldOutboundEventTests`; `Cli.Tests/DispatchTests` | events published and read in the same tick, events leaving the world for a host, an unregistered event type | a same-tick event is read in that tick; an outbound event reaches the host; an unregistered one is refused by name | 27 + 12 = 39 passed, 0 failed | `evidence/t2/tests-Sim.txt`, `evidence/t2/tests-Cli.txt` |
+| CE6 | Tunables | `WorldTunableTests`, `WorldSetTunableTests`, `TunablesStoreReadBackTests` | a tunable set in the middle of a tick, read back, and set to a value outside its range | the new value takes effect next tick, never inside the tick it was set in; an out-of-range value is refused | 25 passed, 0 failed | `evidence/t2/tests-Sim.txt` |
+| CE7 | Generated payloads and fuzzing | `CommandPayloadFuzzTests` (fast 200 cases, slow 50,000), `CommandPayloadTests` | 50,000 payloads of up to 48 random bytes, bytes added and lost, bits flipped; 16 ticks of hashes kept | a payload that is not a valid order changes nothing and is reported with the engine's reason, never a crash | 13 passed, 0 failed | `evidence/t2/tests-Sim.txt` |
+| CE8 | Entity targets and structural changes | `WorldEntityCommandTests` | commands naming an entity, including one removed in the same tick, and commands that add or remove entities | a command for an entity that is gone is rejected by name; structural changes land at the tick boundary | 10 passed, 0 failed | `evidence/t2/tests-Sim.txt` |
+| CE9 | Full command-load: 1,000 commands per tick, 10 % rejected, 10,000 events published and read | `econ bench engine` scenario `engine:command-load`; `Sim.Tests/CommandLoadTests`; `EngineSuiteTests` (the definition and the full-size suite line) | core-load's 100,000 entities plus 1,000 commands a tick with 100 of them rejected and 10,000 sim events published and read, over 1,301 ticks at 8 workers; Release, three passes | at most 1 ms over core-load's median and 0 bytes on the tick thread and the pool | added 178,600, 191,600 and 187,700 ns of the 1,000,000 allowed, 0 bytes; 900,900 applied, 100,100 rejected, 10,010,000 events published and 10,010,000 read; the child recorded +213,700 to +366,500 ns. 4 shipped checks passed | `evidence/t1/bench-engine*.json`, `evidence/t2/tests-Sim.txt`, `evidence/t2/tests-Cli.txt` |
 
 #### `m2-play-sessions`
 
@@ -477,3 +477,82 @@ names in order and so already fails if a scenario is moved out of the `engine:` 
   30.6 s immediately after. It scans every file under `tests/`, so it is disk-bound and breaches the cap
   when the gate's test projects contend for the agent job's cores on a cold file cache. Nothing was changed
   for it here; if it recurs it wants a cheaper scan, not a looser cap.
+
+## 2026-12-17 - T2: the bytes, images, reports and commands proofs rerun at full size
+
+Filled the 36 rows of the four children's proof families in the matrix above (BF1-BF10, FI1-FI8, RR1-RR9,
+CE1-CE9): every row now carries its proof, its inputs, what it had to show, what it showed on this machine
+at this commit, and where the evidence sits. The `unrun` count went 154 -> 118; the 118 left are the eleven
+epic rows and the five later children's families, which belong to T3-T8 and T10.
+
+**Every one of the 36 rows but one is proved by a test that already shipped with its child.** The exception
+is FI8: no child test ran a mod's own scenario all the way from `econ run --snapshot` through the report to
+a picture of the mod's grid store, which is the one path the four children share. T2 added it
+(`tests/Economicon.Cli.Tests/RunSnapshotImageTests.cs`, commit `9f4a36b1`): a two-module TestMod scenario
+whose scripted orders carry byte payloads the mod accepts and refuses, run to a snapshot, then drawn with
+`econ inspect --image`. Two tests, both shown to discriminate (with `WarmthAfter(0)` substituted for the
+expected grid, both go red; restored, both green).
+
+Full-size reruns, all at the pinned commit on the owner's PC in Release, with no `ECONOMICON_CI_ENTITIES`
+set, so every scenario ran at its shipped size:
+
+- fast gate green in 31.9 s before the new test and 43.9 s after (build 13.8 s, fast tests 25.0 s, guard 5.0 s).
+- Release runs of every test project at both tiers: Core 4,515, Analyzers 341, Benchmarks 35, Sim 1,113,
+  Cli 1,702, Persistence 322, all exit 0, 0 failed and 0 skipped. Transcripts under `evidence/t2/tests-*.txt`.
+- The 100,000-case byte-format fuzz on its own: 39 of 39 in 6.7 s (`evidence/t2/bf5-fuzz.txt`).
+- The three `bench engine` passes recorded under T1 supply every measured number (`evidence/t1/bench-engine*.json`);
+  all seven scenarios these four children own pass in all three passes.
+
+Each row's "Actual" count was derived from those transcripts rather than from 36 extra filtered runs:
+`evidence/t2/rows/filters.txt` maps a row to its test classes and `rows/count.py` counts Passed/Failed/Skipped
+per row out of the transcripts, expanding `TestName` renames. It reports 0 failed and 0 skipped on every row.
+Thirty-six more `dotnet test --filter` runs would have cost about 20 minutes and risked `obj/bin` clashes
+with concurrent sessions for no extra information.
+
+Acceptance 4 (the child's historical number beside this run's) is in the Actual cell of every measured row:
+BF9 14.5-16 us then, 13.5-13.7 us now; FI5 54.3/89.2/89.9 ms then, 52.5-57.4 ms at the median now, the same
+2,347,158 PNG bytes; FI7 280 bytes a picture then and now; RR3 +11,200 ns and 4,134 bytes buffered then,
++11,300 ns and the same 4,134 bytes now; RR7 ratio 0.994 then, 0.994-1.001 now; CE9 +213,700 to +366,500 ns
+then, +178,600 to +191,600 ns now. No child's measurement regressed.
+
+Acceptance 3 (refusals and deliberate failures) is covered by BF4, BF7, FI1, FI2, RR1, RR2, RR5, CE2, CE3,
+CE4, CE7 and CE8: a failing assertion exits 1, a malformed scenario or command line exits 2, a module that
+throws exits 3, and every reader refusal is named.
+
+Two rows are proved on CI only and say so: BF6 (the same goldens on ubuntu, windows and macos) and RR8 (the
+managed and ahead-of-time trails, and the three operating systems' trails against each other). Both are green
+at `e2c09359`, this branch's merge base (GitHub run 49970465748, all eight jobs). This branch's own run
+49975340473 has `native-aot` and all three `multi-peer` jobs green; its `check (ubuntu)` and `check (macos)`
+were cancelled by the hosted queue, not failed, so the cross-platform pass is recorded from the merge base
+and will be re-recorded on this branch under T9.
+
+Looked at the work, not only the tests: ran the new scenario through `econ run --snapshot` and `econ inspect
+--image` inside the test and read back the written PNG's width, height and every pixel.
+
+### Decisions and notes (T2)
+
+- Chose to keep `RunSnapshotImageTests` in the fast tier over marking it `Slow` as the task's own acceptance
+  wording suggested: `.claude/rules/tests.md` puts a test in `Slow` when it takes over a second, and these
+  two take 225 ms and 87 ms. The tier is a time bracket, not a label for integration tests, and a fast test
+  runs on every gate instead of only at finish.
+- Chose to derive the per-row counts from the committed full-suite transcripts over re-running each row's
+  filter: same evidence, 36 fewer builds, and no `obj/bin` contention. The mapping and the counter are
+  committed so the derivation can be rerun.
+- `evidence/t2/tests-Quality.txt` records one failure, and it is not a defect:
+  `PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbol...` runs a
+  nested `check.ps1`, whose fast-tier cap was breached by two tests (3.5 s and 7.5 s) while sibling Quality
+  tests held the agent job's 16 cores. The gate test is about the public API gate, not about timing; the
+  same test passes when it is not competing for cores. Follow-up 29.
+- No "Notes for review" lines were added by this task: it changed one new test file and the goal's own
+  progress, plan and status files.
+
+### Follow-ups (T2)
+
+- 28. `work/m2-field-images/progress.md:908` describes `FieldImageLoadTests` as slow-tier, but the class
+  carries no `[Category("Slow")]` and runs on every fast gate. It is cheap (48 x 32), so the note is wrong
+  rather than the test; worth correcting when that goal's notes are next touched.
+- 29. `PublicApiGateTests` builds and gates the live worktree, so an uncommitted, uncompiling file in the
+  tree fails it (it did here until the new test's usings were fixed), and its nested fast-tier cap is
+  sensitive to how many cores the outer test run is already using. Both make it the flakiest test in the
+  repo under load. A fix would run the nested gate with a tests filter of its own, or against a clean
+  export rather than the live tree.

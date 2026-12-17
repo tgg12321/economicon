@@ -1,0 +1,1704 @@
+Test run for C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Cli.Tests\bin\Release\net10.0\Economicon.Cli.Tests.dll (.NETCoreApp,Version=v10.0)
+The following Tests are available:
+    Describing_AMaskThatAllowsNoProcessor_SaysNone
+    Describing_AMask_NamesEveryProcessorItAllowsAndTheMaskItself(one processor)
+    Describing_AMask_NamesEveryProcessorItAllowsAndTheMaskItself(one processor that is not the first)
+    Describing_AMask_NamesEveryProcessorItAllowsAndTheMaskItself(the agent job's half of this PC)
+    Describing_AMask_NamesEveryProcessorItAllowsAndTheMaskItself(two runs of processors)
+    Describing_AMask_NamesEveryProcessorItAllowsAndTheMaskItself(every other processor)
+    Describing_AMask_NamesEveryProcessorItAllowsAndTheMaskItself(all 64 a mask can hold)
+    Describing_AMask_NamesEveryProcessorItAllowsAndTheMaskItself(the highest processor a mask can hold)
+    OfThisProcess_OnThisMachine_IsTheProcessorsItMayUse_OrSaysThisPlatformCannotAnswer
+    ArithmeticNaN_FromEveryOperationThatMakesOne_HasTheSameBits
+    ArithmeticNaN_FromEveryOperationThatMakesOne_IsQuietWithNoPayload
+    NaNConstant_IsTheOnePatternEveryMachineWrites
+    Saves_OfAWorldSixteenTimesTheSize_AllocateOnTheWritingThreadOnlyForTheirChunks
+    RunTick_WhileTheWritingThreadIsHeld_RefusesNoSaveAndWritesEveryOneOnceItIsLet
+    TheSuitesAutosaveLoadScenario_PoolsACopyForEverySaveItsRunTakes
+    CollectionBudgetFaults_OfAnyCollectionOfGeneration2_IsAFaultNamingHowMany(1)
+    CollectionBudgetFaults_OfAnyCollectionOfGeneration2_IsAFaultNamingHowMany(41)
+    CollectionBudgetFaults_OfNoCollectionOfGeneration2_IsNothing
+    Run_OnTheShippedAutosaveLoadScenario_ExitsZero_AndReportsTheGridItClaims
+    TheShippedAutosaveLoadScenario_AsksForTheLoadsOwnShape_AndClaimsTheGridsOwnCells
+    TheShippedAutosaveLoadScenario_NamesBothModulesOfTheBinarysOwnCatalog
+    Of_AMachineOrScenarioWithNoEntry_IsNone
+    ReadFrom_AFileHoldingTwoEntriesForOneMachineAndScenario_ThrowsNamingTheFile
+    ReadFrom_ALineThatIsNotJson_ThrowsNamingTheFile
+    ReadFrom_ALineThatIsNotAnObject_ThrowsNamingTheFile
+    ReadFrom_ALineWithoutTheFields_ThrowsNamingTheFile
+    ReadFrom_AnEntryMissingATime_ThrowsNamingTheFile
+    ReadFrom_AnEntryWithoutACpuModel_ThrowsNamingTheFile
+    ReadFrom_AnEntryOnAMachineWithNoProcessor_ThrowsNamingTheFile
+    ReadFrom_AnEntryWithATimeBelowZero_ThrowsNamingTheFile
+    ReadFrom_NoFileYet_HasNoBaselineAndTakesTheFirstOne
+    Record_ABaselineForAMachineAndScenario_ReadsItBackEqual
+    Record_ABaselineForAMachineAndScenario_WritesOneLineHoldingTheMachineTheScenarioAndTheThreeTimes
+    Record_ACpuModelHoldingATab_ReadsItBackUnchanged
+    Record_ANewEntry_LeavesEveryOtherEntryAsItWas
+    Record_AnEntryThatIsAlreadyStored_ThrowsNamingTheMachineAndScenarioAndChangesNoByte
+    Record_IntoAFileSomethingElseHoldsOpen_ThrowsNamingTheFile
+    Record_TheSameEntriesInEitherOrder_WritesTheSameBytesWithLineFeedEnds
+    BenchJson_AScenarioAllowedATimeOverAScenarioThatDidNotRunBeforeIt_FailsSayingSo_AndExitsOne
+    BenchJson_AScenarioThatSaysItsCostOverAnother_CarriesTheThreeDifferences
+    BenchJson_AScenarioWhoseCostIsAllowedATime_CarriesThatTimeAsItsAllowanceAndPasses
+    BenchJson_AScenarioWhoseCostIsOverTheTimeItMayAdd_FailsSayingSo_AndExitsOne
+    BenchJson_AScenarioWhoseCostNamesAScenarioThatDidNotRunBeforeIt_FailsSayingSo_AndExitsOne
+    Bench_AScenarioThatSaysItsCostOverAnother_PrintsTheThreeDifferencesUnderIt
+    Bench_AnAutosaveLoadPass_HashesTheLargeGridNoMoreOverItsMeasuredTicks
+    Bench_AnAutosaveLoadPass_ReportsItsCollectionsByGenerationAndWhatTheyPausedFor
+    Bench_AnAutosaveLoadPass_ReportsOneSaveForEveryAutosaveOfItsMeasuredTicks
+    Bench_AnAutosaveLoadPass_ReportsWhatEverySaveCostAndTheBytesItBecame
+    Bench_AnAutosaveLoadPass_WroteEverySaveItAskedForAndRefusedNone
+    Bench_EverySaveOfAnAutosaveLoadPass_RestoresToTheWorldOfItsOwnTick
+    Bench_ABaselineFileHeldOpenBySomethingElse_ExitsThree_NamingIt_AndMeasuresNothing
+    Bench_ABaselineFileInAFolderThatDoesNotExist_ExitsThree
+    Bench_ABaselineFileThatIsAFolder_ExitsThree_NamingIt_AndMeasuresNothing(True)
+    Bench_ABaselineFileThatIsAFolder_ExitsThree_NamingIt_AndMeasuresNothing(False)
+    Bench_ABaselinePathThatIsNoPath_ExitsThree_AndMeasuresNothing
+    Bench_AFileOfRunsHeldOpenAfterItWasChecked_PrintsWhatItMeasured_ThenExitsThree
+    Bench_RecordingBesideAFileOfRunsHeldOpenBySomethingElse_ExitsThree_AndMeasuresNothing
+    Bench_WithNoBaselineFileNamed_ReadsTheDefaultUnderTheFolderItWasRunIn_AndSaysWhichFileThatWas
+    Bench_ABaselineFileThatCannotBeRead_ExitsThree_NamingTheFileAndTheLine_AndMeasuresNothing
+    Bench_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_ExitsZero_SayingTheDifferenceAndItsTolerance
+    Bench_ABuildThatIsNotOptimised_ExitsTwo_NamingTheAssembly_AndMeasuresNothing
+    Bench_AMachineFactThatCannotBeRead_ExitsThree_NamingTheFact_AndMeasuresNothing
+    Bench_AScenarioOverItsOwnBudget_ExitsOne_NamingIt_AndCountsItsLongTicksAsHitches
+    Bench_AScenarioThatAllocates_ExitsOne_NamingItAndTheBytes
+    Bench_AScenarioThrowsAfterAFailedScenario_ExitsThree(False)
+    Bench_AScenarioThrowsAfterAFailedScenario_ExitsThree(True)
+    Bench_AScenarioWithNoBaselineForThisMachine_PrintsItsNumbers_SaysTheBaselineIsMissing_AndExitsOne
+    Bench_ASuiteNoScenarioBelongsTo_ExitsTwo_NamesIt_AndMeasuresNothing
+    Bench_ASuiteOfTwoScenariosWithinTheirBudgetsAndBaselines_PrintsEachOnesNumbers_AndExitsZero
+    Bench_ASuiteWithAScenarioFault_ExitsWithTheWorstOutcome(False,False,0)
+    Bench_ASuiteWithAScenarioFault_ExitsWithTheWorstOutcome(True,False,0)
+    Bench_ASuiteWithAScenarioFault_ExitsWithTheWorstOutcome(False,True,1)
+    Bench_ASuiteWithAScenarioFault_ExitsWithTheWorstOutcome(True,True,1)
+    Bench_ASuite_RunsTheScenariosOfThatPackAlone
+    Bench_AUsageErrorNamingABaselineFile_WritesNoFile
+    Bench_AgainstACommitTheRepositoryDoesNotKnow_MeasuresNothingInThisProcess_AndExitsTwo
+    Bench_AgainstACommitTogetherWithAnOptionThatSaysNothingInThatMode_ExitsTwo_AndMeasuresNothing("--record","--record")
+    Bench_AgainstACommitTogetherWithAnOptionThatSaysNothingInThatMode_ExitsTwo_AndMeasuresNothing("--baselines","x.jsonl")
+    Bench_AgainstACommitTogetherWithAnOptionThatSaysNothingInThatMode_ExitsTwo_AndMeasuresNothing("--pictures","shots")
+    Bench_AgainstACommitTogetherWithPictures_ExitsTwo_AndMeasuresNothing
+    Bench_AnUnknownSuiteOnAMachineThatCannotBeRead_ExitsTwo_NamingTheSuite
+    Bench_AskedForPicturesInAFolderThatIsNotThere_CreatesItBeforeWritingTheAtlas
+    Bench_AskedForPictures_HandsEachScenarioAFolderOfItsOwn_BeforeItsReportIsRead
+    Bench_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndMeasuresNothing("test","--baselnies","x.jsonl")
+    Bench_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndMeasuresNothing("test","--baselines")
+    Bench_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndMeasuresNothing("test","extra")
+    Bench_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndMeasuresNothing("test","--against")
+    Bench_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndMeasuresNothing("test","--against","--json")
+    Bench_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndMeasuresNothing("test","--pictures")
+    Bench_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndMeasuresNothing("test","--pictures","--json")
+    Bench_WithNoSuite_ExitsTwo_WithTheUsageLine_AndMeasuresNothing
+    Against_ACommitish_IsAComparisonOfThatCommitCarryingTheMachineAndItsProcessors
+    Run_ABaseBuildThatCouldNotBeMade_SaysSoAndExitsThree
+    Run_ACommitishTheBaseBuildDoesNotKnow_SaysSoAndExitsTwo
+    Run_ThisBuildHasNoEconOfItsOwn_SaysSoAndExitsThreeWithoutRunningAPass
+    BenchJson_ACoreLoadPass_CarriesEverySystemInRunOrderWithItsThreeTimes
+    BenchJson_ACoreLoadPass_CarriesTheFoldOfTheLastTrailEntryOfThatWorldsTicks
+    BenchJson_ABaselineFileThatCannotBeRead_PrintsNoObject_AndExitsThree
+    BenchJson_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_HoldsItAgainstTheBaseline_AndExitsZero
+    BenchJson_AScenarioThatCountsNothing_CarriesNoCounts
+    BenchJson_AScenarioThatCountsWhatItsPassDid_CarriesEachCountInAFieldOfItsOwn_AndSoDoesTheTextReport
+    BenchJson_AScenarioThatReportsItsLastTick_CarriesThatReportAsANestedObject_AndSoDoesTheTextReport
+    BenchJson_AScenarioThatReportsNoLastTick_CarriesNone
+    BenchJson_AScenarioThatSaysNothingAboutItsPass_CarriesNoProducedValue
+    BenchJson_AScenarioThatSaysWhatItsPassProduced_CarriesThatTextAndSoDoesTheTextReport
+    BenchJson_AScenarioWhoseEveryNumberIsDifferent_HoldsTheLineTheTextReportPrintsForIt_AndExitsOne
+    BenchJson_AScenarioWithNoBaselineForThisMachine_SaysThereIsNone_AndWhatFailed_AndExitsOne
+    BenchJson_ASuiteWithinItsBudgetsAndBaselines_PrintsOneObjectHoldingTheTextReportsNumbers_AndExitsZero
+    BenchJson_AUsageError_PrintsNoObject_AndExitsTwo("Unknown suite 'nosuchsuite'","nosuchsuite","--json")
+    BenchJson_AUsageError_PrintsNoObject_AndExitsTwo("Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>] [--pictures <folder>].","test","--json","extra")
+    BenchJson_AUsageError_PrintsNoObject_AndExitsTwo("Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>] [--pictures <folder>].","--json")
+    BenchJson_AScenarioThatSaysItsParallelWork_CarriesItsThreadsChunkSizeAndChunkCount
+    Bench_AMedianLimitedByAScenarioThatDidNotRunBeforeIt_FailsTheScenarioSayingSo_AndExitsOne
+    Bench_AMedianOverItsLimitOfAnotherScenarios_FailsTheScenario_AndExitsOne
+    Bench_AMedianWithinItsLimitOfAnotherScenarios_ReportsTheRatioAndItsLimit_AndExitsZero(20,0.4d)
+    Bench_AMedianWithinItsLimitOfAnotherScenarios_ReportsTheRatioAndItsLimit_AndExitsZero(25,0.5d)
+    Bench_AScenarioThatCountedBytesOnOtherThreadsInItsMeasuredTicks_FailsOnThem_AndExitsOne
+    Bench_AScenarioWhoseChunksAllocateOnItsWorkers_FailsOnThoseBytes_AndExitsOne
+    Bench_WithPicturesAndAScenarioThatSavesNone_WritesNothingAndTheReportNamesNone
+    Bench_WithPicturesAndAScenarioThatSavesOne_WritesItUnderTheScenariosName_AndSaysSoInBothReports
+    Bench_WithPicturesAtAPathAFileIsAt_ExitsThree_NamesIt_AndMeasuresNothing
+    Bench_WithPicturesInAFolderThatIsNotThereYet_MakesItAndWritesThePictureInIt
+    Bench_WithPicturesInARelativeFolder_SaysWhereThePictureWentInFull
+    Bench_WithoutPictures_WritesNoneAndTheReportNamesNone
+    RecordJson_ASuiteOfAScenarioBeingRecordedAndOneWithABaseline_PrintsWhatItStoredForEach
+    Record_AFileOfRunsThatCannotBeRead_ExitsThree_NamingTheFileAndTheLine_AndMeasuresNothing
+    Record_AScenarioAtItsFifthRunBesideAnotherStillBeingRecorded_WritesItsBaselineAlone
+    Record_AScenarioOverItsOwnBudget_StoresNoRun_AndSaysWhatItMustBeFirst
+    Record_AScenarioThatAllocates_StoresNoRun
+    Record_AScenarioWhoseBaselineIsMissing_StoresItsNumbersAsOneRunOfFive_AndWritesNoBaseline
+    Record_ASuiteOfTwoScenariosNeitherWithABaseline_StoresARunOfEachUnderItsOwnName
+    Record_ASuiteWhereOneScenarioHasABaselineAndAnotherDoesNot_RecordsTheMissingOneAlone
+    Record_ASuiteWhoseEveryScenarioAlreadyHasABaseline_ChangesNoFile_ExitsTwo_NamingTheEntries
+    Record_OnceTheBaselineIsWritten_APlainRunIsComparedWithIt_AndExitsZero
+    Record_TheFifthRunOfAScenario_WritesTheMedianOfTheFiveRunsNumbersAsItsBaseline_AndDropsTheRuns
+    Bench_AScenarioThatFoundAFaultInItsOwnPass_FailsIt_AndSaysWhatItFound
+    Bench_AScenarioThatFoundNoFaultInItsOwnPass_Passes
+    Bench_AScenarioThatTookNoSave_SaysNothingAboutSavesAtAll
+    Bench_AScenarioThatTookSaves_CarriesEveryOneOfThemInTheJsonInTheOrderTheyWereTaken
+    Bench_AScenarioThatTookSaves_ReportsTheirTimesInNanosecondsAndTheirBytesAsTheyAre
+    Bench_AScenarioThatTookSaves_SaysSoInOneLineOfTheTextReport
+    Bench_AScenarioThatThrowsAfterOneThatDidNot_KeepsTheNumbersAlreadyReported
+    Bench_AScenarioWhoseStartThrows_ExitsThree_NamingTheScenario_AndWhatItSaid
+    Bench_AScenarioWhoseTickThrows_ExitsThree_NamingTheScenario_AndWhatItSaid
+    BenchJson_AScenarioThatRunsAWorld_CarriesItsFinalStateHashAndEveryStoresLastHashByItsId
+    BenchJson_AScenarioThatRunsNoWorld_CarriesNoStateHashes_AndTheTextReportSaysNothingOfThem
+    Bench_AScenarioThatRunsAWorld_SaysItsFinalStateHashAndHowManyStoresItHad
+    Bench_ANameThatIsNoSuite_NamesEverySuiteTheVerbRuns
+    Bench_EverySuiteTheEnginesScenariosDeclare_ReachesThatSuiteAndNotTheUnknownSuiteMessage("engine")
+    Bench_EverySuiteTheEnginesScenariosDeclare_ReachesThatSuiteAndNotTheUnknownSuiteMessage("engine-render")
+    Bench_EverySuiteTheEnginesScenariosDeclare_ReachesThatSuiteAndNotTheUnknownSuiteMessage("presentation")
+    BenchJson_AScenarioThatRunsAWorld_HoldsEverySystemInRunOrderWithItsPhaseAndItsOwnNumbers
+    BenchJson_AScenarioThatRunsNoWorld_HasNoSystemsOfItsOwn
+    Bench_AScenarioThatRunsAWorld_SaysHowManySystemsItHadAndWhichWereSlowest
+    AutosaveLoad_TheWorldItBuilds_DoesNotHashEveryStoreEveryTick
+    OfThisProcess_OnThisMachine_IsThisMachineAndTheMarkOnEconAndTheEngine
+    UnoptimisedAmong_AnAssemblyTheRuntimeShipsOptimised_IsNone
+    UnoptimisedAmong_TheAssembliesOfThisBuild_NamesEconInADebugBuildAndNoneInARelease
+    UnoptimisedAmong_TheMarkOnAnAssemblyAfterTheFirst_IsFound
+    Bisect_AskedForTheWorldsAtTheSplit_WritesTwoSnapshotsThatDiffFindsTheSameDifferenceIn
+    Bisect_AskedForTheWorldsOfRunsThatDoNotPartWays_WritesNoSnapshotAndSaysSo
+    Bisect_AskedToWriteTheWorldsWhereAFileStands_SaysSoWithThePathAndExitsTwo
+    Bisect_OfAFolderThatHasNoRecording_SaysSoWithThePath
+    Bisect_OfARunCutShortAgainstALongerRunThatAgrees_SaysTheLastTickBothRunsRan
+    Bisect_OfARunCutShortAgainstALongerRunThatPartWaysPastTheirSharedCheckpoints_NamesThatTick
+    Bisect_OfARunRecordedByAnotherEngineVersion_SaysBothVersionsAndExitsTwo
+    Bisect_OfOneRunOnly_IsRefusedWithTheUsage
+    Bisect_OfRunsThatPartWaysInAComponent_ReportsTheTickTheStoreTheEntityAndTheIntervalSearched
+    Bisect_OfRunsThatPartWaysInATableStore_NamesTheTickTheStoreAndTheRow
+    Bisect_OfRunsThatPartWays_ReportsWhatTheSearchTook
+    Bisect_OfRunsThatPartWays_SearchedTheIntervalThePlantedTickLiesIn
+    Bisect_OfRunsWhoseSystemThrowsWhileTheyAreReSimulated_NamesTheSystemAndExitsThree
+    Bisect_OfTwoRecordingsOfTheSameRun_ReportsNoDivergenceAndExitsZero
+    Bisect_OfTwoRunsCutShortThatPartWays_NamesTheSameTickAsAgainstALongerRun
+    Call_CarryingATokenThatIsNotThisRuns_SaysTheTokenWasWhatWasWrong_AndExitsWithTheEngineCode
+    Call_OfAMethodItLists_IsAnsweredByAServedWorld("host:stop")
+    Call_OfAMethodItLists_IsAnsweredByAServedWorld("world:field-image")
+    Call_OfAMethodItLists_IsAnsweredByAServedWorld("world:query")
+    Call_OfAMethodItLists_IsAnsweredByAServedWorld("world:run-to")
+    Call_OfAMethodItLists_IsAnsweredByAServedWorld("world:set-tunable")
+    Call_OfAMethodItLists_IsAnsweredByAServedWorld("world:snapshot")
+    Call_OfAMethodItLists_IsAnsweredByAServedWorld("world:state-hash")
+    Call_OfAMethodItLists_IsAnsweredByAServedWorld("world:step")
+    Call_OfAMethodItLists_IsAnsweredByAServedWorld("world:submit-command")
+    Call_OfAMethodItLists_IsAnsweredByAServedWorld("world:tick")
+    Call_OfAMethodItLists_IsAnsweredByAServedWorld("world:watch")
+    Call_OfAMethodItLists_IsAnsweredByAServedWorld("world:watched")
+    Call_OfAMethodNoServedWorldAnswers_NamesTheMethodsThereAre_AndExitsWithTheUsageCode
+    Call_OfAMethodThatFailsInTheWorld_PrintsTheErrorTheHostAnswered_AndExitsWithTheEngineCode
+    Call_OfAMethodTheNewestServedWorldServes_PrintsWhatItAnswered
+    Call_OfAMethodWithAnArgumentItDoesNotTake_PrintsItsUsageLineAndExitsWithTheUsageCode
+    Call_OfAMethodWithAnArgumentThatIsNotAWholeNumber_ExitsWithTheUsageCode
+    Call_OfAMethodWithoutTheArgumentItTakes_PrintsItsUsageLineAndExitsWithTheUsageCode
+    Call_OfRunTo_RunsTheServedWorldOnToTheTickItNames
+    Call_WhereTheConnectionFileCannotBeRead_SaysNoWorldIsServed_AndExitsWithTheEngineCode
+    Call_WhereTheConnectionFileOutlivedItsServe_SaysNobodyAnswered_AndExitsWithTheEngineCode
+    Call_WithAnOptionItDoesNotTake_PrintsItsUsageLineAndExitsWithTheUsageCode
+    Call_WithNoMethodAndJson_ListsTheMethodsAsJson
+    Call_WithNoMethod_ListsEveryMethodAServedWorldAnswersAndWhatEachTakes
+    Call_WithNoWorldBeingServed_SaysSoAndExitsWithTheEngineCode
+    Call_WithRunNamingAFolderThatIsNotThere_SaysSoAndExitsWithTheUsageCode
+    Call_WithRunNamingARunNothingIsServing_SaysSoAndExitsWithTheEngineCode
+    Call_WithRun_ReachesTheWorldInThatFolder_AndNotTheNewestOne
+    ClaimsOfACommittedScenario_NameOneFieldEach_AndReadBackAsTheirOwnText("C:\\Users\\Trenton\\source\\repos\\economicon--m2-tooling-acceptance\\tests\\Economicon.Cli.Tests\\bin\\Release\\net10.0\\scenarios\\autosave-load.json")
+    ClaimsOfACommittedScenario_NameOneFieldEach_AndReadBackAsTheirOwnText("C:\\Users\\Trenton\\source\\repos\\economicon--m2-tooling-acceptance\\tests\\Economicon.Cli.Tests\\bin\\Release\\net10.0\\scenarios\\core-load.json")
+    ClaimsOfACommittedScenario_NameOneFieldEach_AndReadBackAsTheirOwnText("C:\\Users\\Trenton\\source\\repos\\economicon--m2-tooling-acceptance\\tests\\Economicon.Cli.Tests\\bin\\Release\\net10.0\\scenarios\\desync-component.json")
+    ClaimsOfACommittedScenario_NameOneFieldEach_AndReadBackAsTheirOwnText("C:\\Users\\Trenton\\source\\repos\\economicon--m2-tooling-acceptance\\tests\\Economicon.Cli.Tests\\bin\\Release\\net10.0\\scenarios\\desync-off.json")
+    ClaimsOfACommittedScenario_NameOneFieldEach_AndReadBackAsTheirOwnText("C:\\Users\\Trenton\\source\\repos\\economicon--m2-tooling-acceptance\\tests\\Economicon.Cli.Tests\\bin\\Release\\net10.0\\scenarios\\desync-table.json")
+    ClaimsOfACommittedScenario_NameOneFieldEach_AndReadBackAsTheirOwnText("C:\\Users\\Trenton\\source\\repos\\economicon--m2-tooling-acceptance\\tests\\Economicon.Cli.Tests\\bin\\Release\\net10.0\\scenarios\\diag-load.json")
+    ClaimsOfACommittedScenario_NameOneFieldEach_AndReadBackAsTheirOwnText("C:\\Users\\Trenton\\source\\repos\\economicon--m2-tooling-acceptance\\tests\\Economicon.Cli.Tests\\bin\\Release\\net10.0\\scenarios\\turn-order.json")
+    ClaimsOfACommittedScenario_NameOneFieldEach_AndReadBackAsTheirOwnText("C:\\Users\\Trenton\\source\\repos\\economicon--m2-tooling-acceptance\\tests\\Economicon.Cli.Tests\\bin\\Release\\net10.0\\testmod\\scenarios\\dispatch.json")
+    ClaimsOfACommittedScenario_NameOneFieldEach_AndReadBackAsTheirOwnText("C:\\Users\\Trenton\\source\\repos\\economicon--m2-tooling-acceptance\\tests\\Economicon.Cli.Tests\\bin\\Release\\net10.0\\testmod\\scenarios\\stockroom.json")
+    TheCommittedScenarios_AreTheOnesTheEngineAndTheTestModShip
+    Remove_WhileAClientHasTheFileOpenTheWayAClientReadsIt_TakesTheFileWithoutWaitingForIt
+    Remove_WhileAnotherProgramHoldsTheFileOpen_WaitsItsMomentOut_AndThenLeavesTheFile
+    ContentFile_APackSetWithAFault_ExitsOne_AndAnswersNoPath
+    ContentFile_APathNoPackHolds_ExitsZero_AndSaysNoPackHasIt
+    ContentFile_APathThreePacksHold_PrintsThePackItComesFromAndThePacksItOverrides
+    ContentFile_WithoutJson_WritesThePackThePathComesFromAsOneLine
+    ContentValidate_ADependencyAtAVersionOutsideItsRange_NamesBothPacksTheVersionAndTheRange
+    ContentValidate_ADependencyNamedByIdAlone_ListsItWithNoRangeAtAll
+    ContentValidate_ADependencyThatNamesVersions_ListsThePackIdAndTheRangeItNeeds
+    ContentValidate_APackSetSeededWithOneFault_ExitsOne_AndReportsItExactlyOnce("manifest-missing")
+    ContentValidate_APackSetSeededWithOneFault_ExitsOne_AndReportsItExactlyOnce("unclosed-object")
+    ContentValidate_APackSetSeededWithOneFault_ExitsOne_AndReportsItExactlyOnce("unknown-field")
+    ContentValidate_APackSetSeededWithOneFault_ExitsOne_AndReportsItExactlyOnce("wrong-field-type")
+    ContentValidate_APackSetSeededWithOneFault_ExitsOne_AndReportsItExactlyOnce("missing-field")
+    ContentValidate_APackSetSeededWithOneFault_ExitsOne_AndReportsItExactlyOnce("malformed-version")
+    ContentValidate_APackSetSeededWithOneFault_ExitsOne_AndReportsItExactlyOnce("malformed-game-versions")
+    ContentValidate_APackSetSeededWithOneFault_ExitsOne_AndReportsItExactlyOnce("reserved-pack-id")
+    ContentValidate_APackSetSeededWithOneFault_ExitsOne_AndReportsItExactlyOnce("archive-corrupt")
+    ContentValidate_APackSetSeededWithOneFault_ExitsOne_AndReportsItExactlyOnce("malformed-pack-id")
+    ContentValidate_APackSetSeededWithOneFault_ExitsOne_AndReportsItExactlyOnce("duplicate-pack-id")
+    ContentValidate_APackSetSeededWithOneFault_ExitsOne_AndReportsItExactlyOnce("pack-not-found")
+    ContentValidate_APackSetSeededWithOneFault_ExitsOne_AndReportsItExactlyOnce("missing-dependency")
+    ContentValidate_APackSetSeededWithOneFault_ExitsOne_AndReportsItExactlyOnce("dependency-cycle")
+    ContentValidate_APackSetSeededWithOneFault_ExitsOne_AndReportsItExactlyOnce("game-version-mismatch")
+    ContentValidate_APackSetSeededWithOneFault_ExitsOne_AndReportsItExactlyOnce("player-order-breaks-dependency")
+    ContentValidate_APackSetSeededWithOneFault_ExitsOne_AndReportsItExactlyOnce("malformed-dependency-versions")
+    ContentValidate_APackSetSeededWithOneFault_ExitsOne_AndReportsItExactlyOnce("dependency-version-mismatch")
+    ContentValidate_APackWhoseManifestIsBrokenAndOneDependingOnIt_ReportsTheManifestFaultAlone
+    ContentValidate_APlayerOrderThatIsNotARearrangement_ExitsTwo_NamingIt("nobody","nobody")
+    ContentValidate_APlayerOrderThatIsNotARearrangement_ExitsTwo_NamingIt("one","two")
+    ContentValidate_APlayerOrderThatIsNotARearrangement_ExitsTwo_NamingIt("one,one,two","more than once")
+    ContentValidate_AWholePackSet_ExitsZero_AndListsThePacksInLoadOrderWithTheReasonForEachPlace
+    ContentValidate_AnArchiveSomethingElseHoldsOpen_ExitsThree_NamingIt
+    ContentValidate_EveryKindOfOrderingFaultOnePerManifest_ReportsThemAllInOneRun
+    ContentValidate_EveryKindOfReadingFaultOnePerPack_ReportsThemAllInOneRun
+    ContentValidate_MoreFaultsThanTheLimit_ShowsTheLimitAndSaysHowManyThereAre
+    ContentValidate_MorePacksThanTheLimit_ShowsTheLimitAndSaysHowManyThereAre
+    ContentValidate_NoGameVersionGiven_ReportsThatCheckAsNotRun
+    ContentValidate_PagedPastTheLastPack_ShowsNoneAndStillSaysHowManyThereAre
+    ContentValidate_TheSamePacksWithoutTheirFaults_ExitsZeroWithNoFaults
+    ContentValidate_WithoutJson_ShowsADependencysRangeBesideItsPackId
+    ContentValidate_WithoutJson_WritesOneLinePerPackAndNoJson
+    Content_ACommandLineThatIsNotOne_ExitsTwo_SayingWhatItExpected("content")
+    Content_ACommandLineThatIsNotOne_ExitsTwo_SayingWhatItExpected("content frobnicate one")
+    Content_ACommandLineThatIsNotOne_ExitsTwo_SayingWhatItExpected("content validate")
+    Content_ACommandLineThatIsNotOne_ExitsTwo_SayingWhatItExpected("content validate --json")
+    Content_ACommandLineThatIsNotOne_ExitsTwo_SayingWhatItExpected("content validate --limit")
+    Content_ACommandLineThatIsNotOne_ExitsTwo_SayingWhatItExpected("content validate --limit x one")
+    Content_ACommandLineThatIsNotOne_ExitsTwo_SayingWhatItExpected("content validate --limit 0 one")
+    Content_ACommandLineThatIsNotOne_ExitsTwo_SayingWhatItExpected("content validate --game nope one")
+    Content_ACommandLineThatIsNotOne_ExitsTwo_SayingWhatItExpected("content validate --frobnicate one")
+    Content_ACommandLineThatIsNotOne_ExitsTwo_SayingWhatItExpected("content file one")
+    Content_ACommandLineThatIsNotOne_ExitsTwo_SayingWhatItExpected("content validate --path defs/thing.json one")
+    ContentDef_ADefOfTheLoadedPacks_PrintsItsDefTypeItsIdAndItsSlot
+    ContentDef_ADefWhoseListIsLongerThanThePage_PrintsOnePageOfFieldsAndTheTotal
+    ContentDef_AFieldOfTheDef_PrintsItsValueAndThePackFileAndLineItCameFrom("count","whole","1",5)
+    ContentDef_AFieldOfTheDef_PrintsItsValueAndThePackFileAndLineItCameFrom("rate","step","0.5000000000",6)
+    ContentDef_AFieldOfTheDef_PrintsItsValueAndThePackFileAndLineItCameFrom("enabled","truth","true",7)
+    ContentDef_AFieldOfTheDef_PrintsItsValueAndThePackFileAndLineItCameFrom("label","text","one",8)
+    ContentDef_AFieldOfTheDef_PrintsItsValueAndThePackFileAndLineItCameFrom("steps","list","2",10)
+    ContentDef_AFieldOfTheDef_PrintsItsValueAndThePackFileAndLineItCameFrom("steps[1]","whole","2",10)
+    ContentDef_AFieldOfTheDef_PrintsItsValueAndThePackFileAndLineItCameFrom("measure","record","",11)
+    ContentDef_AFieldOfTheDef_PrintsItsValueAndThePackFileAndLineItCameFrom("measure.weight","step","0.2500000000",11)
+    ContentDef_APackSetWithAFault_ReportsTheFaultAndPrintsNoDef
+    ContentDef_AReferenceFieldOfTheDef_PrintsTheNameAndTheDenseIdOfTheDefItNames("needs","sample:thing-001",1,9)
+    ContentDef_AReferenceFieldOfTheDef_PrintsTheNameAndTheDenseIdOfTheDefItNames("source.from","sample:group-001",0,12)
+    ContentDef_AnIdNobodyLoaded_ExitsWithTheVerbsOwnCodeNamingTheId
+    ContentDef_AnIdThatIsNotAName_IsAUsageError
+    ContentDef_ThePageAfterTheFirst_PrintsTheFieldsTheFirstPagePassedOver
+    ContentDef_UnderATurkishCulture_PrintsTheSameDef
+    ContentDef_WithNoIdToPrint_IsAUsageError
+    ContentDef_WithoutJson_WritesTheDefAndOneLinePerField
+    ContentIds_APackWhoseDefNamesNoKnownType_ReportsTheFaultAndNumbersNothing
+    ContentIds_APageOfTheTable_ShowsThatPageAndHowManyEntriesThereAreInAll
+    ContentIds_ThePacksOfASamplePackAndAMod_PrintsEveryDefsDenseIdWithItsName
+    ContentIds_WithNoDefTypesToBindAgainst_SaysNoDefWasNumbered
+    ContentIds_WithNoPackToRead_IsAUsageErrorNamingTheVerb
+    ContentIds_WithoutJson_PrintsATotalAndOneLinePerEntry
+    Constructor_WithADefFileChanged_WritesThePackAgain
+    Constructor_WithAFileThePackShouldNotHold_WritesThePackAgain
+    Constructor_WithAFolderThatIsNotTheBenchsOwn_IsRefused(another folder)
+    Constructor_WithAFolderThatIsNotTheBenchsOwn_IsRefused(climbing back out of it)
+    Constructor_WithNoPackOnDisk_WritesItAndSaysItDid
+    Constructor_WithThePackAlreadyOnDisk_ReusesItWithoutWritingAgain
+    DefTypes_EachOfTheLoadsFourRecords_HasTenFieldsOfWhichTwoAreReferences(Economicon.Cli.ContentReadThing)
+    DefTypes_EachOfTheLoadsFourRecords_HasTenFieldsOfWhichTwoAreReferences(Economicon.Cli.ContentReadGroup)
+    DefTypes_EachOfTheLoadsFourRecords_HasTenFieldsOfWhichTwoAreReferences(Economicon.Cli.ContentReadPart)
+    DefTypes_EachOfTheLoadsFourRecords_HasTenFieldsOfWhichTwoAreReferences(Economicon.Cli.ContentReadSpan)
+    Defs_TheLoadsShape_IsTwentyThousandDefsOfFourTypesInOnePack
+    Folder_TheLoadEveryPassMeasures_IsOneFixedFolderUnderTheMachinesTemporaryFolder
+    Load_TheLoadsPack_BindsAValueOfEverySupportedFieldKind
+    Load_TheLoadsPack_BindsEveryDefWithNoFault
+    Produced_AfterATickOfAFixtureThatHadToBeWritten_SaysThePackWasWritten
+    Produced_AfterATickOfAFixtureThatWasAlreadyThere_NamesOnlyTheDefsBound
+    RunTick_TwoTicksOfTheLoad_BindEveryDefTwice
+    ContentRules_ABrokenRuleInTheMod_ExitsOneAndReportsItWithTheModsPackFileAndLine
+    ContentRules_ALimitSmallerThanTheSet_ShowsAPageAndHowManyThereAreInAll
+    ContentRules_APackSetWhoseDefsCarryRules_PrintsEachByDefAndFieldWithItsPlace
+    ContentRules_ARuleOfTheSet_PrintsItsCompiledStepsEachWithWhereItCameFrom
+    ContentRules_ASkipPastTheFirstRule_ShowsTheRestOfThem
+    ContentRules_WithNoDefTypesHandedIn_SaysTheDefsWereNotCheckedAndListsNoRule
+    ContentRules_WithNoPackToRead_IsAUsageErrorNamingTheVerb
+    ContentRules_WithoutJson_PrintsATotalAndOneLinePerRule
+    ContentValidate_ADefFileWithASyntaxError_ExitsOne_AndReportsItAtItsLine
+    ContentValidate_ADefFileWithASyntaxError_StillChecksThePacksOtherFiles
+    ContentValidate_ADefNamingAParentNoPackDeclares_ExitsOne_AndReportsItAtTheResolvingStage
+    ContentValidate_ADefSeededWithOneFault_ExitsOne_AndReportsItOnceAtItsLineWithWhatItIsAbout("a field nobody declared","unknown-field",5,"nope")
+    ContentValidate_ADefSeededWithOneFault_ExitsOne_AndReportsItOnceAtItsLineWithWhatItIsAbout("a field of the wrong type","wrong-field-type",7,"enabled")
+    ContentValidate_ADefSeededWithOneFault_ExitsOne_AndReportsItOnceAtItsLineWithWhatItIsAbout("a field written as null","wrong-field-type",8,"label")
+    ContentValidate_ADefSeededWithOneFault_ExitsOne_AndReportsItOnceAtItsLineWithWhatItIsAbout("a reference that is not a name","wrong-field-type",9,"needs")
+    ContentValidate_ADefSeededWithOneFault_ExitsOne_AndReportsItOnceAtItsLineWithWhatItIsAbout("a def id that is not a name","wrong-field-type",4,"id")
+    ContentValidate_ADefSeededWithOneFault_ExitsOne_AndReportsItOnceAtItsLineWithWhatItIsAbout("a required field left out","missing-field",2,"enabled")
+    ContentValidate_ADefSeededWithOneFault_ExitsOne_AndReportsItOnceAtItsLineWithWhatItIsAbout("a required field left out of a nested record","missing-field",11,"measure.limit")
+    ContentValidate_ADefSeededWithOneFault_ExitsOne_AndReportsItOnceAtItsLineWithWhatItIsAbout("a count with a fraction","malformed-number",5,"count")
+    ContentValidate_ADefSeededWithOneFault_ExitsOne_AndReportsItOnceAtItsLineWithWhatItIsAbout("a rate past what a number holds","malformed-number",6,"rate")
+    ContentValidate_APackSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine("a field written twice","repeated-key",6,5)
+    ContentValidate_APackSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine("a def id the pack already used","def-id-twice-in-pack",13,2)
+    ContentValidate_APackSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine("a def type nobody registered","unknown-def-type",3,null)
+    ContentValidate_APackSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine("a file nested deeper than a file may be","nesting-too-deep",1,null)
+    ContentValidate_APackSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine("a list longer than a list may be","list-too-long",10,null)
+    ContentValidate_APackSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine("text longer than text may be","text-too-long",8,null)
+    ContentValidate_APackSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine("more digits than a number may have","malformed-number",6,null)
+    ContentValidate_APackWithABrokenManifestAndABrokenDef_ReportsOnlyTheManifestFault
+    ContentValidate_EveryKindOfDefFaultOnePerFile_ReportsThemAllInOneRun
+    ContentValidate_FaultsInTwoPacks_ReportsThemInLoadOrderAndNotByPackId
+    ContentValidate_MoreDefFaultsThanThePageHolds_SaysHowManyThereAreAndPagesThroughThem
+    ContentValidate_OneDefWithTwoDifferentFaults_ReportsBoth
+    ContentValidate_RunTwice_ReportsTheFaultsInTheSameOrder
+    ContentValidate_TheSameFilesWithoutTheFaults_ExitsZeroWithNoError
+    ContentValidate_TheSampleBasePack_ExitsZero_AndSaysTheDefsWereChecked
+    ContentValidate_UnderATurkishCulture_ReportsTheFaultsInTheSameOrder
+    ContentValidate_WithNoDefTypesHandedIn_ExitsZero_AndSaysTheDefsWereNotChecked
+    ContentValidate_WithoutJson_WritesOneLinePerDefFault
+    ContentValidate_ABindingFaultAndABrokenReference_ReportsOnlyTheBindingFault
+    ContentValidate_ABrokenReferenceInADefALaterPackDeclaresAgain_ExitsZeroWithNoError
+    ContentValidate_AReferenceNamingADefOfAnotherDefType_ExitsZeroWithNoError
+    ContentValidate_BrokenReferencesInSeveralFilesOfTwoPacks_ReportsThemAllInOneRunInLoadOrder
+    ContentValidate_OneReferenceNamingNoLoadedDef_ExitsOne_AndReportsItOnceAtItsLine("at the top level","defs/things.json",9,"sample:thing","sample:thing-001","needs")
+    ContentValidate_OneReferenceNamingNoLoadedDef_ExitsOne_AndReportsItOnceAtItsLine("inside a list","defs/groups.json",5,"sample:group","sample:group-001","members[1]")
+    ContentValidate_OneReferenceNamingNoLoadedDef_ExitsOne_AndReportsItOnceAtItsLine("inside a nested record","defs/things.json",12,"sample:thing","sample:thing-001","source.from")
+    ContentValidate_ThePackWithEveryReferenceNamingALoadedDef_ExitsZeroWithNoError
+    ContentValidate_TheSameTwoPacksWithoutTheFaults_ExitsZeroWithNoError
+    ContentValidate_UnderATurkishCulture_ReportsTheBrokenReferencesInTheSameOrder
+    ContentValidate_WithoutJson_WritesOneLinePerBrokenReference
+    ContentValidate_ADefFaultBesideABrokenReference_ReportsOnlyTheDefFault
+    ContentValidate_ADefFaultBesideAMissingParent_ReportsOnlyTheDefFault
+    ContentValidate_ADefWhoseParentALaterPackRemoved_NamesThatPackAndTheLineOfItsRemove
+    ContentValidate_ADefWhoseParentAndReferenceAreBothMissing_ReportsOnlyTheMissingParent
+    ContentValidate_AMissingParentBesideAReferenceAModRemoved_ReportsBothAtTheirOwnLines
+    ContentValidate_APackSetSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine("a patch of another def type than its target","wrong-field-type","resolving",2,2)
+    ContentValidate_APackSetSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine("a replace that changes a def's type","wrong-field-type","resolving",2,2)
+    ContentValidate_APackSetSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine("a repeated id of another def type","wrong-field-type","resolving",2,2)
+    ContentValidate_APackSetSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine("an add of an id an earlier pack declared","def-id-already-declared","resolving",2,2)
+    ContentValidate_APackSetSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine("an operation on a def of its own pack","def-id-twice-in-pack","binding",3,2)
+    ContentValidate_APackSetSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine("two patches of one def in one pack","def-id-twice-in-pack","binding",3,2)
+    ContentValidate_APackSetSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine("a parent of another def type","wrong-field-type","resolving",3,2)
+    ContentValidate_APackSetSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine("a parent circle","parent-cycle","resolving",2,null)
+    ContentValidate_APackSetSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine("a patch that names a parent","wrong-field-type","binding",2,null)
+    ContentValidate_APackSetSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine("two operation fields in one entry","wrong-field-type","binding",2,null)
+    ContentValidate_APackSetSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine("an operation field that is not a record","wrong-field-type","binding",2,null)
+    ContentValidate_APackSetSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine("a remove that holds fields","wrong-field-type","binding",2,null)
+    ContentValidate_APackSetSeededWithOneBoundaryFault_ExitsOne_AndReportsItAtItsLine("a field of the def written beside the operation","unknown-field","binding",2,null)
+    ContentValidate_AParentChainPastTheLimit_ReportsItOnceNamingTheLimit
+    ContentValidate_AParentFaultAndAnOperationFaultInOnePack_ReportsThemInFileOrder
+    ContentValidate_AParentFaultAndAnOperationFaultInTwoPacks_ReportsThemInLoadOrder
+    ContentValidate_AReferenceToADefThatNeverResolved_ReportsOnlyThatDefsResolvingFault
+    ContentValidate_AnOperationOnADefAnEarlierPackRemoved_NamesThePackThatRemovedIt
+    a patch of a def that is not there
+    a replace of a def that is not there
+    a remove of a def that is not there
+    ContentValidate_EveryKindOfResolvingFaultOnePerFile_ReportsThemAllInOneRun
+    ContentValidate_EveryResolvingFaultBesideAReferenceToARemovedDef_ReportsEveryStageCKind
+    ContentValidate_MoreResolvingFaultsThanThePageHolds_SaysHowManyThereAreAndPagesThroughThem
+    ContentValidate_RunTwice_ReportsTheResolvingFaultsInTheSameOrder
+    ContentValidate_TheSameFilesWithOnlyTheReferenceBroken_ReportsThatReferenceAlone
+    ContentValidate_TheSameFilesWithoutTheFaults_ExitsZeroWithNoError
+    ContentValidate_UnderATurkishCulture_ReportsTheResolvingFaultsInTheSameOrder
+    ContentValidate_ADefSeededWithOneRuleFault_ExitsOneAndReportsItOnceAtItsPlace("a rule nobody can read","rule-syntax",12,28)
+    ContentValidate_ADefSeededWithOneRuleFault_ExitsOneAndReportsItOnceAtItsPlace("a rule that mixes types","rule-type",12,26)
+    ContentValidate_ADefSeededWithOneRuleFault_ExitsOneAndReportsItOnceAtItsPlace("a rule naming a field the def has not","rule-type",12,16)
+    ContentValidate_ADefSeededWithOneRuleFault_ExitsOneAndReportsItOnceAtItsPlace("a rule naming a value nobody registered","rule-type",12,16)
+    ContentValidate_ADefWithABindingFaultAndARuleFaultToo_ReportsOnlyTheBindingFault
+    ContentValidate_BothKindsOfRuleFaultOnePerFile_ReportsThemBothInOneRun
+    ContentValidate_RuleFaultsInTwoPacks_ReportsThemInLoadOrderAndNotByPackId
+    ContentValidate_TheSameFilesWithNothingWrongWithTheirRules_ExitsZeroWithNoError
+    ConnectTo_ALoopbackAddress_GivesAConnectionThatSendsWithoutWaitingToBeAcknowledged
+    ConnectTo_AMalformedEndpoint_RefusesAndNamesTheField(null,"endpoint")
+    ConnectTo_AMalformedEndpoint_RefusesAndNamesTheField("","endpoint")
+    ConnectTo_AMalformedEndpoint_RefusesAndNamesTheField("tcp://127.0.0.1:garbage","port")
+    ConnectTo_AMalformedEndpoint_RefusesAndNamesTheField("tcp://127.0.0.1:0","port")
+    ConnectTo_AMalformedEndpoint_RefusesAndNamesTheField("tcp://127.0.0.1:65536","port")
+    ConnectTo_AMalformedEndpoint_RefusesAndNamesTheField("pipe://","pipe name")
+    ConnectTo_AMalformedEndpoint_RefusesAndNamesTheField("pipe://bad/name","pipe name")
+    ConnectTo_AMalformedEndpoint_RefusesAndNamesTheField("https://example.com:80","endpoint")
+    ConnectTo_AMalformedToken_RefusesBeforeConnectingAndNamesTheField(null)
+    ConnectTo_AMalformedToken_RefusesBeforeConnectingAndNamesTheField("")
+    ConnectTo_AMalformedToken_RefusesBeforeConnectingAndNamesTheField("YWJj")
+    ConnectTo_AMalformedToken_RefusesBeforeConnectingAndNamesTheField("YWJj\r\n")
+    ConnectTo_AMalformedToken_RefusesBeforeConnectingAndNamesTheField("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n")
+    ConnectTo_AMalformedToken_RefusesBeforeConnectingAndNamesTheField("bad\r\nToken: injected")
+    Connect_ARefusedLoopbackConnection_DisposesTheSocket
+    Connect_AnUnansweredPipe_DisposesThePipe
+    Run_OnTheShippedCoreLoadScenario_ExitsZero_AndTrailsEveryTicksHash
+    TheShippedCoreLoadScenario_AsksForTheLoadsOwnShape
+    TheShippedCoreLoadScenario_NamesTheLoadOfTheBinarysOwnCatalog
+    Section_OverAPrefixOfItsTicks_HoldsEveryStoresHashOfEveryTick_InTickThenStoreOrder
+    Section_OverAPrefixOfItsTicks_NamesTheTickAndTheStoreOnEveryLine
+    Section_WrittenTwiceInOneProcess_HoldsTheSameLines
+    Trail_TheWorldItsCoreLoadSectionAdvances_IsTheSizeTicksAndSeedTheSectionNames
+    BenchJson_TheThreeDiagnosticsVariants_ReportTheirCostAndLeaveTheSameState
+    Scenarios_TheDiagnosticsVariantsBeforeAPass_CountNothingAndHaveNoSystemsOrState
+    Scenarios_TheEnginesSuite_HoldTheThreeDiagnosticsVariantsOnEightWorldsWithNoTickBudget
+    Accumulated_BeforeAnyTick_IsZero
+    Constructor_ATickOfNoCalls_ThrowsNamingTheCallsATickMakes(0)
+    Constructor_ATickOfNoCalls_ThrowsNamingTheCallsATickMakes(-1)
+    RunTick_ASecondTick_AddsTheResultsOfThatTickAndNotTheFirstsAgain
+    RunTick_AfterWarmUp_AllocatesNothing
+    RunTick_AtTheScenariosOwnSize_AccumulatesTheResultBitsOfEachTicksOwnCalls
+    RunTick_OneTick_AccumulatesTheResultBitsOfItsOwnCalls
+    DecimalBowl_ReDrawn_IsTheCommittedPicture
+    Of_AColumnOfCellsThatAreNoNumberOrEndless_PaintsThemOffScaleAndLeavesThemOutOfTheRange
+    Of_AColumnOfDecimals_ColoursEachCellWhereItsValueFallsBetweenTheLowestAndTheHighest
+    Of_AColumnOfDecimals_DescribesTheGridAndItsRangeAsText
+    Of_AColumnOfNarrowDecimals_DrawsItTheSameWayAndSaysItWasNarrow
+    Of_AColumnOfNoFiniteCell_PaintsEveryCellOffScaleAndGivesNoRange
+    Of_AColumnSpanningTheWholeDecimalRange_ColoursItsEndsAndItsMiddleAllTheSame
+    Of_AColumnWhoseFiniteCellsAreAllTheSame_PaintsThemTheLowestColour
+    Of_ADecimalColumn_LeavesTheTrailAndTheFinalHashAsIfNoPictureHadBeenDrawn
+    Replay_OfTheShippedDecimalScenariosRun_ReachesEveryHashTheRunRecorded
+    Run_OfTheShippedDecimalScenarioTwice_ReachesTheSameHashes("1","1")
+    Run_OfTheShippedDecimalScenarioTwice_ReachesTheSameHashes("1","8")
+    Run_OfTheShippedDecimalScenario_AsPeers_IsRefusedNamingItsAuthorityTierSystem
+    Run_OfTheShippedDecimalScenario_EndsOnTheRecordedHashOfItsErosion
+    Run_OfTheShippedDecimalScenario_PassesAndNamesEveryStoreOfDecimalNumbers
+    Inspect_OfASnapshotOfDecimalStateAsText_PrintsTheSameDigits
+    Inspect_OfASnapshotOfDecimalState_PrintsWhatTheLiveQueryPrinted
+    Query_OfAStoreOfDecimalNumbers_AnswersTheShortestTextThatReadsBackToItsBits
+    Constructor_ATickOfNoReads_ThrowsNamingTheReadsATickDoes(0)
+    Constructor_ATickOfNoReads_ThrowsNamingTheReadsATickDoes(-1)
+    Defs_TheLoadReadsFrom_AreTheContentReadPacksTwentyThousand
+    Produced_AfterATick_SaysHowManyReadsThePassDidAndWhatTheyFoldedTo
+    ReadsPerTick_TheLoadsShape_IsAMillionReadsOfADefFieldBySlot
+    Reads_BeforeAnyTick_IsNone
+    RunTick_ASecondTick_CountsItsOwnReadsAndFoldsItsOwnTickNumber
+    RunTick_AfterWarmUp_AllocatesNothing
+    RunTick_OneTick_ReadsADefFieldOnceForEveryReadOfTheTick
+    AShippedDesyncScenario_NamesTheModuleOfTheBinarysOwnCatalog("desync-off.json","engine:desync-off")
+    AShippedDesyncScenario_NamesTheModuleOfTheBinarysOwnCatalog("desync-table.json","engine:desync-table")
+    AShippedDesyncScenario_NamesTheModuleOfTheBinarysOwnCatalog("desync-component.json","engine:desync-component")
+    Run_OfAPlantedDesyncScenario_HashesAsTheUnplantedRunUntilThePlantedTick("desync-table.json")
+    Run_OfAPlantedDesyncScenario_HashesAsTheUnplantedRunUntilThePlantedTick("desync-component.json")
+    Run_OfAShippedDesyncScenario_ExitsZeroAndPasses("desync-off.json")
+    Run_OfAShippedDesyncScenario_ExitsZeroAndPasses("desync-table.json")
+    Run_OfAShippedDesyncScenario_ExitsZeroAndPasses("desync-component.json")
+    Run_OfTheShippedDesyncScenarios_TrailsNoTickThePlantLandsIn
+    TheShippedDesyncScenarios_DifferOnlyInWhatTheyPlant
+    TheDesyncDemo_RunThenBisectedThenDiffed_NamesThePlantedTickTheStoreAndTheOneFieldThatMoved
+    DiagJson_ExitsZero_AndPrintsOneJsonObjectWithTheRunIdAndThePathsOfTheThreeFiles("--json","--runs","<folder>","--threads","1")
+    DiagJson_ExitsZero_AndPrintsOneJsonObjectWithTheRunIdAndThePathsOfTheThreeFiles("--threads","1","--runs","<folder>","--json")
+    Diag_OnAGivenNumberOfThreads_WritesAZoneForEveryChunk_EachThreadsUnderATidOfItsOwn(1)
+    Diag_OnAGivenNumberOfThreads_WritesAZoneForEveryChunk_EachThreadsUnderATidOfItsOwn(4)
+    Diag_OnAGivenNumberOfThreads_WritesAZoneForEveryChunk_EachThreadsUnderATidOfItsOwn(70)
+    Diag_RunTwiceWithTheSameArguments_WritesTheSameBytes("log.jsonl")
+    Diag_RunTwiceWithTheSameArguments_WritesTheSameBytes("metrics.json")
+    Diag_ToldNoThreadCount_RunsItsChunksOnTheDefaultNumberOfThreads
+    Diag_TwoRunsInTheSameSecond_AreWrittenSideBySide
+    Diag_WithAModAfterOneThatNamedItsOwnSystem_WritesItsLinesWithItsOwnSystem
+    Diag_WithAModThatSetsNoLogContext_WritesItsLinesWithTheRunningTickAndItsOwnSystem
+    Diag_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndRunsNothing("--jsno")
+    Diag_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndRunsNothing("--json","extra")
+    Diag_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndRunsNothing("--runs")
+    Diag_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndRunsNothing("--threads")
+    Diag_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndRunsNothing("--threads","0")
+    Diag_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndRunsNothing("--threads","-1")
+    Diag_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndRunsNothing("--threads","many")
+    Diag_WithoutJson_ExitsZero_AndWritesTextForAPersonNamingTheRunFolder
+    Diag_WritesEveryLogLineAsOneJsonObjectWithWorldTickSystemLevelAndMessage
+    Diag_WritesEveryZoneOfTheWorkloadAsAChromeTraceEvent
+    Diag_WritesNoCarriageReturn("log.jsonl")
+    Diag_WritesNoCarriageReturn("metrics.json")
+    Diag_WritesTheWorkloadsSeriesWithASampleForEveryTick
+    UnknownVerb_ListsTheCommands
+    Advance_AfterWarmUp_AllocatesNothing
+    Advance_OneTick_ClosesTheLoadsThousandZonesInsideOnePerSystem
+    Advance_OneTick_SamplesAThousandValuesAcrossAHundredSeries
+    Advance_OneTick_WritesAHundredLinesCarryingTheWorldsTickAndSystem
+    Build_OfTheDiagModule_SchedulesItsTenSystemsInTheirIdOrder
+    Diff_OfAStoreOnlyOneSnapshotHolds_ListsItAsHeldByThatSideAlone(False,"only in the second")
+    Diff_OfAStoreOnlyOneSnapshotHolds_ListsItAsHeldByThatSideAlone(True,"only in the first")
+    Diff_OfMoreDifferencesThanOnePageHolds_BoundsThePageAndSaysWhereTheNextStarts
+    Diff_OfTwoSnapshotsOfTheSameState_ListsNothingAndExitsZero
+    Diff_OfTwoStatesThatPartedAtOneField_NamesTheStoreThePlaceAndBothValues
+    Diff_OfTwoStatesThatPartedAtOneField_WithJson_WritesThatDifferenceFieldForField
+    Diff_OfTwoStatesWhereOneSpawnedAnotherEntity_NamesTheEntityRatherThanARow
+    Diff_PagedFromEachAnswersNext_ListsEveryDifferenceExactlyOnce
+    Diff_OfASnapshotCutShort_ExitsThree_SayingWhereReadingStopped
+    Diff_OfASnapshotNoModuleOfThisBinaryRegisters_ExitsThree_NamingTheStores
+    Diff_OfASnapshotWithAChangedByte_ExitsThree_SayingWhichChunkIsDamaged
+    Diff_OverTheByteLimitGiven_ExitsThree_SayingWhatTheLimitWas
+    Diff_WhoseFirstFileIsNotThere_ExitsThree_NamingThatFile
+    Diff_WhoseSecondFileIsNotThere_ExitsThree_NamingThatFile
+    Diff_WithAnOptionItDoesNotKnow_ExitsTwo
+    Diff_WithALimitThatSaysNoCount_ExitsTwo
+    Diff_WithALimitOfNone_ExitsTwo
+    Diff_WithALimitOverTheLargestPage_ExitsTwo
+    Diff_WithAStartThatIsNotACount_ExitsTwo
+    Diff_WithAByteLimitBelowNone_ExitsTwo
+    Diff_WithNoEntityIdsAllowed_ExitsTwo
+    Diff_WithNoFileAtAll_ExitsTwo_NamingItsUsage
+    Diff_WithAnOptionWhereTheFilesShouldBe_ExitsTwo_NamingItsUsage
+    Diff_WithOnlyOneFileGiven_ExitsTwo_NamingItsUsage
+    GetTunable_OfAWorldOfTheMod_ListsTheModsTunableWithItsRangeAndValue
+    Run_CalledByTheModsOwnSystem_DispatchesWithoutACommandUntilItsLaneIsFull
+    World_AfterATickOfTheModsDispatches_GivesTheHostThatTicksEvents
+    World_GivenASetOfTheModsTunableOutsideItsRange_ChangesNothingAndReportsTheEnginesReason
+    World_GivenASetOfTheModsTunable_ChangesWhatItsOwnSystemSendsInTheTargetTick
+    cut short of its last byte
+    with a byte after it
+    World_GivenTheModsCommandOverItsLimit_ChangesNoStoreAndReportsTheModsOwnReason
+    World_GivenTheModsCommandOverItsLimit_GivesTheHostARejectionCarryingTheModsOwnReason
+    World_GivenTheModsCommand_DispatchesInTheTickItTargets
+    World_GivenTheModsCommand_PublishesTheModsEventToAnotherPackInTheSameTick
+    World_GivenTheSameCommandsTwice_ReachesTheSameTrailAndTheSameReasons
+    AWorldDrivenThroughCallAlone_AnswersEachStepOfTheDrive
+    BenchJson_ThePublicationPair_CarriesTheCopysTimesItsRowsAndBytesAndBothWaitCounts
+    Publications_BeforeAPassHasRun_AreNoTicksAndNoPublications
+    Scenarios_TheEnginesSuite_HoldThePublicationPairAtCoreLoadsEntityShape
+    Write_AColumnOfCounts_IsRefusedBecauseThePlacesAreFixedPoint
+    Write_AColumnOfPlaces_ConvertsEachToTheFloatingPointARowHolds
+    Scenarios_HaveUniqueNamesAndMatchTheCompleteOrderedRegistrationList
+    BenchJson_TheEnginesSuite_CarriesEntityLoadsSystemsItsStateHashesAndItsLiveEntityCount
+    BenchJson_TheEnginesSuite_CarriesHashLoadsLastHash_AndTheUnwrittenStoresHashCountOfZero
+    BenchJson_TheEnginesSuite_RunsCommandLoadAfterCoreLoad_AndCarriesItsCommandAndEventCounts
+    BenchJson_TheEnginesSuite_RunsCoreLoadInASessionAfterCoreLoad_AndLeavesTheSameStateHash
+    BenchJson_TheEnginesSuite_RunsEveryTickOfCoreLoad_AndCarriesItsSystemsHashesAndLiveCount
+    BenchJson_TheEnginesSuite_RunsEveryTickOfSerializeLoad_AndReportsItsNumbersAndItsBaseline
+    BenchJson_TheEnginesSuite_RunsEveryTickOfTheDoubleFunctions_AndHoldsEachFunctionsOwnTime
+    BenchJson_TheEnginesSuite_RunsEveryTickOfTheFloatFunctions_AndHoldsEachFunctionsOwnTime
+    BenchJson_TheEnginesSuite_RunsJobsLoadOnOneThreadAndOnEight_AndBothFoldTheSameSum
+    BenchJson_TheOtherWorldScenariosOfTheSuite_EachCarryTheirSystemsAndTheirFinalStateHash
+    BenchJson_TheReplayScenario_PlaysEveryRecordedTickAtNoAllocationAndReadsAgainstTheRun
+    BenchJson_TheRunReportScenario_RecordsEveryTickAtNoAllocationAndReadsAgainstCoreLoad
+    BenchJson_TheSaveLoadScenario_ReportsEveryStageTheSaveAndAHashOfEveryLoad
+    BenchJson_TheServedScenario_HostsEveryTickAtNoAllocationAndReadsAgainstCoreLoad
+    Bench_TheEnginesSuite_RunsEveryTickOfContentLoad_AndReportsWhatItLoaded
+    Bench_TheEnginesSuite_RunsEveryTickOfContentRead_AndReportsTheDefsItBound
+    Bench_TheEnginesSuite_RunsEveryTickOfDMath_AndReportsItWithNoByteAllocated
+    Bench_TheEnginesSuite_RunsEveryTickOfDefsLookup_AndReportsItWithNoByteAllocated
+    Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated
+    Bench_TheEnginesSuite_RunsEveryTickOfEntityIds_AndReportsItWithNoByteAllocated
+    Bench_TheEnginesSuite_RunsEveryTickOfEntityLoad_AndReportsItWithNoByteAllocated
+    Bench_TheEnginesSuite_RunsEveryTickOfFixedMath_AndReportsItWithNoByteAllocated
+    Bench_TheEnginesSuite_RunsEveryTickOfHashLoad_AndReportsItWithNoByteAllocated
+    Bench_TheEnginesSuite_RunsEveryTickOfLiveQuery_AndReportsThePageItAnswered
+    Bench_TheEnginesSuite_RunsEveryTickOfPackOrder_AndReportsThePacksItOrdered
+    Bench_TheEnginesSuite_RunsEveryTickOfPatchedContentLoad_AndReportsWhatItLoaded
+    Bench_TheEnginesSuite_RunsEveryTickOfRngDraws_AndReportsItWithNoByteAllocated
+    Bench_TheEnginesSuite_RunsEveryTickOfRulesLoad_AndReportsItWithNoByteAllocated
+    Bench_TheEnginesSuite_RunsEveryTickOfScheduleLoad_AndReportsEverySystemWithNoByteAllocated
+    Bench_TheEnginesSuite_RunsEveryTickOfSnapshotQuery_AndReadsOnlyThePagesOwnChunks
+    Scenarios_ATickScenarioOfTheEnginesSuiteThatAllocatedOneByte_StillFailsOnThatByte
+    Scenarios_EntityLoadBeforeAPass_CountsNoLiveEntity
+    Scenarios_FixedMathBeforeAPass_ProducesTheSumSoFarAsDecimalText
+    Scenarios_HashLoadBeforeAPass_CountsNoHashOfTheStoreNoTickWrites
+    Scenarios_HashLoadBeforeAPass_ProducesTheLastHashAsSixteenHexDigits
+    Scenarios_OfTheEnginesSuiteThatTickAWorld_AllReportTheirSystemsAndTheirStateHashes
+    Scenarios_OfTheEnginesSuite_OnlyTheLoadingOnesMayAllocate
+    Scenarios_SerializeLoadBeforeAPass_HasEntityIdsTickCountsAndNoRecordReadBack
+    Scenarios_ThatRunAWorld_BuildItNotToHashEveryStoreEveryTick
+    Scenarios_ThatRunAWorld_BuildItToCheckNeitherStoreAccessNorItsRules
+    Scenarios_ThatRunAWorld_GiveItsStateHashesOnceATickHasRun("engine:diag-load")
+    Scenarios_ThatRunAWorld_GiveItsStateHashesOnceATickHasRun("engine:schedule-load")
+    Scenarios_ThatRunAWorld_HaveNoStateHashesToGiveBeforeAPass("engine:diag-load")
+    Scenarios_ThatRunAWorld_HaveNoStateHashesToGiveBeforeAPass("engine:schedule-load")
+    Scenarios_ThatRunNoWorld_GiveNoStateHashes
+    Scenarios_TheEngineBrings_AreTwoSuites_AndOnlyTheRenderingOneDraws
+    Scenarios_TheEnginesRenderSuite_HoldSpritesLoadAtItsSceneAndBudget
+    Scenarios_TheEnginesSuite_AllowTheImageAndTheQueryTheBytesTheyWereMeasuredAt
+    Scenarios_TheEnginesSuite_HoldCommandLoadAtCoreLoadsSizeWithTheEpicsAllowanceOverIt
+    Scenarios_TheEnginesSuite_HoldContentLoadAtTheWholeLoadOfContentReadsPackAndItsBudget
+    Scenarios_TheEnginesSuite_HoldContentReadAtTwentyThousandDefsAndItsBudget
+    Scenarios_TheEnginesSuite_HoldCoreLoadAtItsFullSizeOnEightThreadsAndTheEpicsBudget
+    Scenarios_TheEnginesSuite_HoldCoreLoadInASessionAtItsSizeWithTheGoalsAllowanceOverIt
+    Scenarios_TheEnginesSuite_HoldCoreLoadUnderAServeNobodyIsOnAtTheRegressionAllowance
+    Scenarios_TheEnginesSuite_HoldDMathAtTwentyFiveThousandCallsOfEachAndTheFramesBudget
+    Scenarios_TheEnginesSuite_HoldDefsLookupAtAMillionReadsATickAndItsBudget
+    Scenarios_TheEnginesSuite_HoldDiagLoadAtItsM0SizeAndBudget
+    Scenarios_TheEnginesSuite_HoldEntityIdsAtAThousandOfEachATickAndItsMeasuredBudget
+    Scenarios_TheEnginesSuite_HoldEntityLoadAt100000EntitiesAndItsMeasuredBudget
+    Scenarios_TheEnginesSuite_HoldFieldImageAtATwoThousandCellSquareAndItsMeasuredBudget
+    Scenarios_TheEnginesSuite_HoldFixedMathAtAMillionProductsATickAndItsMeasuredBudget
+    Scenarios_TheEnginesSuite_HoldHashLoadAtAMillionRowsOfFourColumnsAndItsMeasuredBudget
+    Scenarios_TheEnginesSuite_HoldJobsLoadOnOneThreadAndOnEightLimitedToHalfTheOneThreadMedian
+    Scenarios_TheEnginesSuite_HoldLiveQueryAtAMillionRowsAndTheQueryBudget
+    Scenarios_TheEnginesSuite_HoldPackOrderAtTwoHundredPacksAndItsBudget
+    Scenarios_TheEnginesSuite_HoldPatchedContentLoadAtTheModOverContentReadsPackAndItsBudget
+    Scenarios_TheEnginesSuite_HoldRngDrawsAtAMillionDrawsATickAndItsMeasuredBudget
+    Scenarios_TheEnginesSuite_HoldRulesLoadAtAHundredThousandEvaluationsATickAndItsBudget
+    Scenarios_TheEnginesSuite_HoldSaveLoadAtAutosaveLoadsSaveAndTheLoadBudget
+    Scenarios_TheEnginesSuite_HoldScheduleLoadAtTwoHundredSystemsAndTheEpicsBudget
+    Scenarios_TheEnginesSuite_HoldSerializeLoadAtAThousandRecordsATickAndItsMeasuredBudget
+    Scenarios_TheEnginesSuite_HoldSnapshotQueryAtAutosaveLoadsWorldAndTheQueryBudget
+    Scenarios_TheEnginesSuite_HoldTheDoubleFunctionsAtTenThousandCallsOfEachAndTheFramesBudget
+    Scenarios_TheEnginesSuite_HoldTheFloatFunctionsAtTenThousandCallsOfEachAndTheirBudget
+    Scenarios_TheEnginesSuite_HoldTheRuleCheckingCoreLoadsAtATenthOverTheWorldTheyAreReadAgainst
+    Scenarios_TheOtherTwo_ProduceNothing
+    Scenarios_TheOthers_CountNothing
+    Scenarios_TheReplayScenario_PlaysBackTheRecordedRunsTicksAtATenthOverIt
+    Scenarios_TheRuleCheckingCoreLoads_BuildTheirWorldsToCheckWhatTheirNamesSay
+    Scenarios_TheSweepPair_Run32WorldsAndHoldTheSweepToATenthOverThemRunAlone
+    BenchJson_TheWatchPair_LogsOneChangeATickWatchedAndNoneUnwatchedWithTheChecksOn
+    Scenarios_TheWatchPair_RunCoreLoadsTicksAndHoldTheWatchToFivePerCentOfTheUnwatchedMedian
+    WatchLoadChecksStoreAccess_BeforeAPassHasRun_IsNothing
+    EntityIds_FoldsAllocationsAndRemovalsApart_OverEveryStepOfTheScript
+    EntityIds_HoldsTheIdsAFreshAllocatorHandsOutAndTakesBack_InScriptOrder
+    IdKeys_HoldsALineForEveryIdOfTheFixedList_CarryingTheKeyNamespacedIdGives
+    Section_GivesEachOperationItsSampleLinesAndOneFoldLineNamingTheInputCount(engine:fixed64)
+    Section_GivesEachOperationItsSampleLinesAndOneFoldLineNamingTheInputCount(engine:dmath)
+    Section_GivesEachOperationItsSampleLinesAndOneFoldLineNamingTheInputCount(engine:rng-draws)
+    Section_GivesEachOperationItsSampleLinesAndOneFoldLineNamingTheInputCount(engine:float-math)
+    Section_GivesEachOperationItsSampleLinesAndOneFoldLineNamingTheInputCount(engine:kept-math)
+    Section_HoldsEveryOperationTheFingerprintTestsFoldExceptTheOneGivingADouble(engine:fixed64)
+    Section_HoldsEveryOperationTheFingerprintTestsFoldExceptTheOneGivingADouble(engine:dmath)
+    Section_HoldsEveryOperationTheFingerprintTestsFoldExceptTheOneGivingADouble(engine:rng-draws)
+    Section_HoldsEveryOperationTheFingerprintTestsFoldExceptTheOneGivingADouble(engine:float-math)
+    Section_HoldsEveryOperationTheFingerprintTestsFoldExceptTheOneGivingADouble(engine:kept-math)
+    Section_WithOneOperationsResultsMoved_DiffersOnlyInLinesNamingThatOperation
+    Section_WritesAFailureAsItsOutcomeWordAndNoValue(engine:fixed64)
+    Section_WritesAFailureAsItsOutcomeWordAndNoValue(engine:dmath)
+    Section_WritesAFailureAsItsOutcomeWordAndNoValue(engine:rng-draws)
+    Section_WritesNoValueAFloatOrADoubleCouldHaveWritten("engine:unfused")
+    Section_WritesNoValueAFloatOrADoubleCouldHaveWritten("engine:fixed64")
+    Section_WritesNoValueAFloatOrADoubleCouldHaveWritten("engine:dmath")
+    Section_WritesNoValueAFloatOrADoubleCouldHaveWritten("engine:rng-draws")
+    Section_WritesNoValueAFloatOrADoubleCouldHaveWritten("engine:float-math")
+    Section_WritesNoValueAFloatOrADoubleCouldHaveWritten("engine:kept-math")
+    Section_WritesNoValueAFloatOrADoubleCouldHaveWritten("engine:id-keys")
+    Section_WritesNoValueAFloatOrADoubleCouldHaveWritten("engine:entity-ids")
+    Section_WritesNoValueAFloatOrADoubleCouldHaveWritten("engine:core-load")
+    Trail_HoldsEverySectionTheEngineDeclares_InTheOrderTheyAreDeclaredIn
+    Trail_HoldsNoCarriageReturn
+    Trail_UnderACultureWhoseNumbersReadDifferently_IsTheSameBytesAsUnderTheInvariantOne
+    Trail_UnderACulture_IsTheSameBytesAsUnderTheInvariantOne("en-US")
+    Trail_UnderACulture_IsTheSameBytesAsUnderTheInvariantOne("de-DE")
+    Trail_UnderACulture_IsTheSameBytesAsUnderTheInvariantOne("tr-TR")
+    Trail_WrittenTwiceInOneProcess_IsTheSameBytes
+    Accumulated_BeforeAnyTick_IsZero
+    LiveCount_AfterTheStartAndAfterEveryTick_IsTheHundredThousandTheScenarioHolds
+    Live_AfterATick_HoldsAHundredThousandDifferentIdsAndNoDefaultOne
+    RunTick_AHundredTicks_ReplaceEveryIdTheWorldHoldsExactlyOnceAndNoPlaceTwice
+    RunTick_ASecondTick_AllocatesFurtherIdsAndNotTheFirstTicksAgain
+    RunTick_AfterWarmUp_AllocatesNothing
+    RunTick_OneTick_FoldsTheThousandIdsItAllocated
+    RunTick_OneTick_ReplacesAThousandOfTheWorldsIdsAndLeavesTheRestAlone
+    Advance_ATickAfterTheFill_ChurnsTheEntityIds_AndLeavesTheWorldTheSizeItChurnsAt
+    Advance_AfterWarmUp_AllocatesNothing
+    Advance_TheFillAndThreeChurnedTicks_LeaveTheWorldAtOneHashOnEveryMachine
+    Advance_TheLoadsFillTicks_FillTheWorldWithTheEntitiesItChurns
+    EntityLoadModule_RemovingMoreRowsThanATablesLowestTenthHolds_FailsNamingTheRows
+    EntityLoadModule_WithEntitiesThatDoNotSpreadOverItsArchetypes_FailsNamingTheNumbers
+    Run_WithAClaimOnAComponentFieldThatDoesNotHold_ExitsOne_AndTheReportHoldsBothValues
+    Run_WithAClaimOnAComponentFieldThatHolds_ExitsZero_AndTheReportHoldsTheClaim
+    Run_WithAClaimOnASecondFieldOfAComponent_ReadsThatFieldAndNotTheFirst
+    Run_WithAClaimOnAnEntityTheRunNeverSpawned_ExitsOne_AndTheReportHoldsNoValue
+    Run_WithAClaimOnEachOfTwoEntities_ReadsEachEntitysOwnValue
+    Run_WithAModsClaimOnItsOwnComponentThatDoesNotHold_ExitsOne
+    Run_WithAModsClaimOnItsOwnComponent_ExitsZero_AndTheReportHoldsTheClaim
+    Run_WithAClaimOnAComponentTheWorldHasNot_ExitsTwo
+    Run_WithAClaimOnAnEntityNoWorldCanHaveAlive_ExitsTwo
+    Run_WithAClaimOnAFieldTheComponentHasNot_ExitsTwo
+    Run_WithAnEntityNamedOnATableStore_ExitsTwo
+    Run_WithARowNamedOnAComponent_ExitsTwo
+    Run_WithAnEntityNamedOnAStoreThatIsNeitherKind_ExitsTwo
+    Run_WithAClaimOnAComponentFieldHoldingAnEntityId_ExitsTwo
+    Run_WithAClaimOnAComponentFieldHoldingAContentReference_ExitsTwo
+    Run_WithAClaimOnATableColumnHoldingAContentReference_ExitsTwo
+    Run_WithAnEntityClaimOnStateTheWorldCannotHave_LeavesNoReport
+    Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(autosave-load, 2 peers)
+    Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(autosave-load, 4 peers)
+    Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(core-load, 2 peers)
+    Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(core-load, 4 peers)
+    Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(desync-component, 2 peers)
+    Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(desync-component, 4 peers)
+    Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(desync-off, 2 peers)
+    Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(desync-off, 4 peers)
+    Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(desync-table, 2 peers)
+    Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(desync-table, 4 peers)
+    Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(diag-load, 2 peers)
+    Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(diag-load, 4 peers)
+    Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(turn-order, 2 peers)
+    Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(turn-order, 4 peers)
+    Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(dispatch, 2 peers)
+    Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(dispatch, 4 peers)
+    Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(stockroom, 2 peers)
+    Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(stockroom, 4 peers)
+    TheScenariosTheRepoShips_AreFoundWhereTheyAreShipped
+    TheElevenDoubleFunctions_AreTimedBesideTheSystems_OverTheScenariosOwnArguments
+    TheSevenFloatFunctions_AreTimedBesideTheSystems_OverTheScenariosOwnArguments
+    Constructor_ATickOfNoCalls_ThrowsNamingTheCallsATickMakes(0)
+    Constructor_ATickOfNoCalls_ThrowsNamingTheCallsATickMakes(-1)
+    FunctionTimes_AfterTheMeasuredTicks_HoldEachFunctionsOwnTimes
+    FunctionTimes_BeforeTheFirstMeasuredTick_AreNotTheWarmUpsTimes
+    RunTick_AFirstTick_FoldsTheBitsOfEveryResult
+    RunTick_ASecondTick_FoldsTheSameArgumentsAgain
+    RunTick_AfterWarmUp_AllocatesNothing
+    RunTick_PastTheLastMeasuredTick_FailsNamingTheTick
+    Constructor_ATickOfNoCalls_ThrowsNamingTheCallsATickMakes(0)
+    Constructor_ATickOfNoCalls_ThrowsNamingTheCallsATickMakes(-1)
+    FunctionTimes_AfterTheMeasuredTicks_HoldEachFunctionsOwnTimes
+    RunTick_AFirstTick_FoldsTheBitsOfEveryResult
+    RunTick_AfterWarmUp_AllocatesNothing
+    RunTick_PastTheLastMeasuredTick_FailsNamingTheTick
+    Constructor_AGridWithNoCells_ThrowsNamingTheDimension(0,1)
+    Constructor_AGridWithNoCells_ThrowsNamingTheDimension(-1,1)
+    Constructor_AGridWithNoCells_ThrowsNamingTheDimension(1,0)
+    Constructor_AGridWithNoCells_ThrowsNamingTheDimension(1,-1)
+    Constructor_TheScenariosOwnSize_IsTheGridTheBudgetWasMeasuredOn
+    Dispose_AfterAPass_LeavesNoFileBehind
+    RunTick_ASecondTick_LeavesOneWholePictureInTheFile
+    RunTick_OneTick_WritesOnePictureOfTheGridsSize
+    Values_TheGrid_SpanTheWholeRangeOfAWholeNumber
+    Accumulated_BeforeAnyTick_IsZero
+    Constructor_ATickOfNoProducts_ThrowsNamingTheProductsATickDoes(0)
+    Constructor_ATickOfNoProducts_ThrowsNamingTheProductsATickDoes(-1)
+    RunTick_ASecondTick_AddsThePairsOfThatTickAndNotTheFirstsAgain
+    RunTick_AfterWarmUp_AllocatesNothing
+    RunTick_AtTheScenariosOwnSize_AccumulatesTheMillionProductsOfEachTicksOwnPairs
+    RunTick_OneTick_AccumulatesTheProductsOfItsOwnPairs
+    Advance_OfARunAtItsOwnStoreHashInterval_HashesTheModsFloorAtTheIntervalTheModAskedFor
+    Advance_OfARunThatHashesEveryStoreEveryTickAndOneAtTheModsInterval_RecordsTheSameCheckpoints
+    Advance_ToACheckpointTheModsIntervalDoesNotFallOn_HashesTheModsFloorThere
+    Of_TheModsFloor_ColoursThePixelAtXAndYByTheCellInRowYTimesWidthPlusX
+    Of_TheModsFloor_DescribesTheGridAndNamesTheModsStoreAndItsColumn
+    Render_TheModsOwnPlainArrayOfWarmth_ColoursEveryCellByTheMappingAndNamesNoStore
+    Source_ForAnIdNoGeneratedFileIsFor_SaysSoRatherThanReadingSomeOtherPacksArt
+    Source_ForEveryGeneratedId_ReadsAPictureOfTheSideItWasAskedFor
+    Source_ForOneOfTheGeneratedIds_ReadsItOutOfTheScenariosOwnPack
+    Constructor_ATableOfNoRows_ThrowsNamingTheRows(0)
+    Constructor_ATableOfNoRows_ThrowsNamingTheRows(-1)
+    LastHashAndUnwrittenStoreHash_BeforeAnyTick_AreZero
+    RunTick_ASecondTick_WritesThatTicksOwnValuesAndHashesThem
+    RunTick_AfterWarmUp_AllocatesNothing
+    RunTick_AtTheScenariosOwnSize_HashesTheThirtyTwoMegabytesOfEachTick
+    RunTick_EveryTick_IsGivenTheHashOfTheStoreNoTickWrites_AndNeverHashesThatStore
+    RunTick_OneTick_HashesTheTableStoreOfEveryRowItWrote
+    HashTrail_OverTheWholeInputSet_WritesNoCarriageReturnAndStaysInsideTheBound
+    HashTrail_RunTwiceInOneProcess_WritesTheSameBytes
+    HashTrail_UsageText_StatesEveryExitCodeItLeaves
+    HashTrail_WithAPathItCannotWrite_ExitsThree_AndNamesThePath
+    HashTrail_WithAnOutPath_ExitsZero_AndWritesTheTrailThere
+    HashTrail_WithArgumentsItDoesNotKnow_ExitsTwo_AndSaysWhatItTakes("hash-trail")
+    HashTrail_WithArgumentsItDoesNotKnow_ExitsTwo_AndSaysWhatItTakes("hash-trail","engine")
+    HashTrail_WithArgumentsItDoesNotKnow_ExitsTwo_AndSaysWhatItTakes("hash-trail","engine","--out")
+    HashTrail_WithArgumentsItDoesNotKnow_ExitsTwo_AndSaysWhatItTakes("hash-trail","engine","--put","trail.txt")
+    HashTrail_WithArgumentsItDoesNotKnow_ExitsTwo_AndSaysWhatItTakes("hash-trail","engine","--out","trail.txt","extra")
+    HashTrail_WithArgumentsItDoesNotKnow_ExitsTwo_AndSaysWhatItTakes("hash-trail","--out","trail.txt")
+    HashTrail_WithArgumentsItDoesNotKnow_ExitsTwo_AndSaysWhatItTakes("hash-trail","core-load","--out","trail.txt")
+    HashTrail_WithArgumentsItDoesNotKnow_ExitsTwo_AndSaysWhatItTakes("hash-trail","engine","--json")
+    HashTrailJson_EachSectionsFingerprint_IsSixteenHexDigitsOfItsOwn
+    HashTrailJson_ItsLine_EndsWithALineFeedAloneThroughAWriterThatWouldEndItWithTwo
+    HashTrailJson_TheObjectItPrints_NamesTheTrailAndTheFileItWrote
+    HashTrailJson_TheSectionLineCounts_AddUpToEveryLineOfTheFile
+    HashTrailJson_TheSections_AreTheEnginesInTheOrderTheyWereWritten
+    Help_WithAnOptionItDoesNotKnow_ExitsTwo_NamingItsUsage
+    Help_WithJson_EndsItsLineWithTheOneByte
+    Help_WithJson_GivesEveryVerbItsSummaryOptionsAndExitCodes("bench")
+    Help_WithJson_GivesEveryVerbItsSummaryOptionsAndExitCodes("bisect")
+    Help_WithJson_GivesEveryVerbItsSummaryOptionsAndExitCodes("call")
+    Help_WithJson_GivesEveryVerbItsSummaryOptionsAndExitCodes("content")
+    Help_WithJson_GivesEveryVerbItsSummaryOptionsAndExitCodes("diag")
+    Help_WithJson_GivesEveryVerbItsSummaryOptionsAndExitCodes("diff")
+    Help_WithJson_GivesEveryVerbItsSummaryOptionsAndExitCodes("hash-trail")
+    Help_WithJson_GivesEveryVerbItsSummaryOptionsAndExitCodes("help")
+    Help_WithJson_GivesEveryVerbItsSummaryOptionsAndExitCodes("info")
+    Help_WithJson_GivesEveryVerbItsSummaryOptionsAndExitCodes("inspect")
+    Help_WithJson_GivesEveryVerbItsSummaryOptionsAndExitCodes("replay")
+    Help_WithJson_GivesEveryVerbItsSummaryOptionsAndExitCodes("rules")
+    Help_WithJson_GivesEveryVerbItsSummaryOptionsAndExitCodes("run")
+    Help_WithJson_GivesEveryVerbItsSummaryOptionsAndExitCodes("serve")
+    Help_WithJson_GivesEveryVerbItsSummaryOptionsAndExitCodes("sweep")
+    Help_WithJson_GivesTheBisectVerbItsSnapshotOptionAndEveryCodeItCanLeave
+    Help_WithJson_GivesTheDiffVerbItsPagingOptionsAndTheCodeDifferencesLeave
+    Help_WithJson_GivesTheInspectVerbThePictureOptionsAndWhatARefusalExitsWith
+    Help_WithJson_GivesTheRunVerbEveryOptionItTakes
+    Help_WithJson_GivesTheServeAndCallVerbsEveryOptionTheyTake
+    Help_WithJson_ListsEveryFormAStateQueryTakesAndWhereTheyAreDocumented
+    Help_WithJson_ListsEveryVerbOfTheTableInItsOrder
+    Help_WithJson_ListsTheFileFormatsWithTheirVersionsAndWhereTheyAreDocumented
+    Help_WithJson_ListsTheVerbsInOrdinalOrderOfTheirNames
+    Help_WithJson_NamesTheEngineAndItsContractVersion
+    Help_WithJson_SaysReplayAlsoPlaysAFailureBundleBack
+    Help_WithJson_SaysReplayExitsTwoOnAReplayRecordedElsewhere
+    Help_WithoutJson_PrintsEveryFormAStateQueryTakes
+    Help_WithoutJson_PrintsEveryVerbWithItsOptionsAndItsExitCodes
+    Run_OfAVerbTheTableNames_ReachesThatVerb_AndNotTheUnknownCommandLine("bench")
+    Run_OfAVerbTheTableNames_ReachesThatVerb_AndNotTheUnknownCommandLine("bisect")
+    Run_OfAVerbTheTableNames_ReachesThatVerb_AndNotTheUnknownCommandLine("call")
+    Run_OfAVerbTheTableNames_ReachesThatVerb_AndNotTheUnknownCommandLine("content")
+    Run_OfAVerbTheTableNames_ReachesThatVerb_AndNotTheUnknownCommandLine("diag")
+    Run_OfAVerbTheTableNames_ReachesThatVerb_AndNotTheUnknownCommandLine("diff")
+    Run_OfAVerbTheTableNames_ReachesThatVerb_AndNotTheUnknownCommandLine("hash-trail")
+    Run_OfAVerbTheTableNames_ReachesThatVerb_AndNotTheUnknownCommandLine("help")
+    Run_OfAVerbTheTableNames_ReachesThatVerb_AndNotTheUnknownCommandLine("info")
+    Run_OfAVerbTheTableNames_ReachesThatVerb_AndNotTheUnknownCommandLine("inspect")
+    Run_OfAVerbTheTableNames_ReachesThatVerb_AndNotTheUnknownCommandLine("replay")
+    Run_OfAVerbTheTableNames_ReachesThatVerb_AndNotTheUnknownCommandLine("rules")
+    Run_OfAVerbTheTableNames_ReachesThatVerb_AndNotTheUnknownCommandLine("run")
+    Run_OfAVerbTheTableNames_ReachesThatVerb_AndNotTheUnknownCommandLine("serve")
+    Run_OfAVerbTheTableNames_ReachesThatVerb_AndNotTheUnknownCommandLine("sweep")
+    Run_OfAWordTheTableHasNot_ExitsTwo_NamingEveryVerbTheTableHas
+    Hitches_OfATickWhoseZonesDidNotFitTheProfilersRing_SayHowManyWereLost
+    MostBytesBuffered_OfARunOfTenThousandHitches_IsNoMoreThanOfARunOfAHundred
+    Report_OfARunOfMoreThreadsThanTheMachinesDefault_HoldsTheZonesOfTheChunksOnEveryThread
+    Report_OfARunToldToCaptureHitches_CapturesThemAsADefaultRunDoes
+    Report_OfARunToldToCaptureNoHitches_HasNoCaptureAtAllThoughTheTicksWentOverTheBudget
+    Report_OfARunWhoseEveryTickStayedUnderTheBudget_HoldsNoHitchAtAll
+    Report_OfARunWhoseScenarioSetTheBudget_SaysThatBudgetAndCountsTheTicksOverIt
+    Report_OfARunWithMoreHitchesThanTheLimit_HoldsTheLimitInFullAndCountsThemAll(3)
+    Report_OfARunWithMoreHitchesThanTheLimit_HoldsTheLimitInFullAndCountsThemAll(0)
+    Report_OfATickOverHalfTheBudgetButStillUnderIt_HoldsNoHitchAtAll
+    Report_OfATickTheClockMadeSlowerThanTheBudget_HoldsItWithItsDurationAndItsZones
+    Run_ThatCapturedHitches_LeavesTheReportWholeAndNoFileBesidesTheFormatsOwn
+    InfoJson_ExitsZero_AndWritesTheEngineAndItsAssembliesAsOneJsonObject
+    InfoJson_ParsedBack_NamesEconomiconUiAsAPresentationAssemblyWithNoSimTier
+    InfoJson_ParsedBack_NamesTheSimulationAssembliesAsNoPresentation
+    InfoJson_ThroughAWriterWhoseNewLineIsTheWindowsOne_EndsWithALineFeedAlone
+    Info_WithAnArgumentItDoesNotKnow_ExitsTwo_AndNamesIt("info","--jsno")
+    Info_WithAnArgumentItDoesNotKnow_ExitsTwo_AndNamesIt("info","--json","extra")
+    Info_WithoutJson_ExitsZero_AndWritesTextForAPerson
+    NoArguments_ExitsZero_AndWritesWhatInfoWrites
+    UnknownVerb_ExitsTwo_AndNamesItOnStandardError
+    Inspect_OfAColumnOfDecimalNumbers_DrawsThatColumnAndSaysItsDecimalRange
+    Inspect_OfAColumnOfFixed64Values_DrawsThatColumnAndSaysWhatItHolds
+    Inspect_OfAColumnWithNoImage_ExitsTwo_SayingAColumnOnlyPicksWhatAPictureIsOf
+    Inspect_OfAGridStoreWithAnImage_ColoursEveryPixelAsThePublicMappingColoursThatCell
+    Inspect_OfAGridStoreWithAnImage_ExitsOk_WritingThePngWhereTheCommandLineAsked
+    Inspect_OfAnImageAsText_PrintsTheFileItWroteAndEveryFieldOfTheDescription
+    Inspect_OfAnImageIntoAFolderThatIsNotThere_ExitsThree_SayingTheFileCannotBeWritten
+    a column no picture can be drawn from
+    a column the store has not
+    a table store registered with no grid shape
+    a store that is no table of columns
+    Inspect_OfAnImageOfAStoreTheSnapshotHasNot_ExitsOne_NamingTheStore
+    a picture of no store at all
+    a picture of a row and not a store
+    a picture of a field and not a store
+    Inspect_OfAnImageWithJson_WritesWhatThePublicCallDescribesThePictureWith
+    Inspect_OfAMalformedQuery_ExitsTwo_SayingWhatAQueryLooksLike("testmod:desk/x")
+    Inspect_OfAMalformedQuery_ExitsTwo_SayingWhatAQueryLooksLike("testmod:desk//0")
+    Inspect_OfAMalformedQuery_ExitsTwo_SayingWhatAQueryLooksLike("metric")
+    Inspect_OfAQueryAsText_PrintsTheAnswerWithItsTotalAndNextPage
+    Inspect_OfAQueryAtAPage_AnswersThatPageAlone
+    Inspect_OfAQueryOnASnapshotNoModuleOfTheCatalogRegistered_ExitsThree_NamingTheStore
+    a store the snapshot has not
+    a row the store has not
+    a field the row has not
+    a metric series, which no snapshot holds
+    Inspect_OfAQueryWithFewerEntitiesThanTheSnapshotHandedOut_ExitsThree_SayingTheBound
+    Inspect_OfAQueryWithJson_WritesWhatThePublicCallWrites
+    Inspect_OfEveryShapeOfQueryWithJson_WritesWhatThePublicCallWrites("testmod:desk/0")
+    Inspect_OfEveryShapeOfQueryWithJson_WritesWhatThePublicCallWrites("testmod:desk/0/0")
+    Inspect_OfEveryShapeOfQueryWithJson_WritesWhatThePublicCallWrites("testmod:floor")
+    Inspect_OfAFileThatIsNotThere_ExitsThree_NamingTheFile
+    Inspect_OfASnapshotCutShort_ExitsThree_SayingWhereReadingStopped
+    Inspect_OfASnapshotOverTheByteLimitGiven_ExitsThree_SayingWhatTheLimitWas
+    Inspect_OfASnapshotWithAChangedByte_ExitsThree_SayingWhichChunkIsDamaged
+    Inspect_WithAnOptionItDoesNotKnow_ExitsTwo
+    Inspect_WithALimitThatSaysNoCount_ExitsTwo
+    Inspect_WithALimitOfNone_ExitsTwo
+    Inspect_WithALimitBelowNone_ExitsTwo
+    Inspect_WithAStartThatIsNotACount_ExitsTwo
+    Inspect_WithAByteLimitBelowNone_ExitsTwo
+    Inspect_WithAnOptionWhereTheFileShouldBe_ExitsTwo_NamingItsUsage
+    Inspect_WithNoFileAtAll_ExitsTwo_NamingItsUsage
+    Inspect_OfASnapshotWithJson_PrintsTheSummaryItPrintsAsText
+    Inspect_OfASnapshot_PrintsItsTickItsStoresItsChunksAndItsIdSections
+    Inspect_WithALimitAndAStart_PrintsThatPageOfEachListWithWhatItHoldsInAll
+    DefaultFor_AMachinesLogicalProcessors_IsOneFewerAndAtLeastOne(1,1)
+    DefaultFor_AMachinesLogicalProcessors_IsOneFewerAndAtLeastOne(2,1)
+    DefaultFor_AMachinesLogicalProcessors_IsOneFewerAndAtLeastOne(3,2)
+    DefaultFor_AMachinesLogicalProcessors_IsOneFewerAndAtLeastOne(16,15)
+    DefaultFor_AMachinesLogicalProcessors_IsOneFewerAndAtLeastOne(32,31)
+    Default_OnThisMachine_IsTheDefaultForTheProcessorsThisProcessMayUse
+    Constructor_ALoadOfNoThreadsElementsOrChunks_ThrowsNamingWhichItWas(0,100000,1024,"threadCount")
+    Constructor_ALoadOfNoThreadsElementsOrChunks_ThrowsNamingWhichItWas(1,0,1024,"elements")
+    Constructor_ALoadOfNoThreadsElementsOrChunks_ThrowsNamingWhichItWas(1,100000,0,"chunkSize")
+    RunTick_AfterWarmUp_AllocatesNothingOnTheCallerOrOnAnyWorker(1)
+    RunTick_AfterWarmUp_AllocatesNothingOnTheCallerOrOnAnyWorker(8)
+    RunTick_OnAnyNumberOfThreads_FoldsWhatOneThreadFoldsOverTheSameChunksFirstToLast(1)
+    RunTick_OnAnyNumberOfThreads_FoldsWhatOneThreadFoldsOverTheSameChunksFirstToLast(2)
+    RunTick_OnAnyNumberOfThreads_FoldsWhatOneThreadFoldsOverTheSameChunksFirstToLast(8)
+    RunTick_OnAnyNumberOfThreads_FoldsWhatOneThreadFoldsOverTheSameChunksFirstToLast(32)
+    Shape_OfALoad_IsTheThreadsItWasHandedAndTheChunksItsElementsCutInto
+    Shape_OfTheScenariosOwnLoad_IsAMillionElementsInChunksOf1024
+    Advance_AfterALoadThatHandsItManyCommands_AllocatesNothingPerTickOrPooledCopy
+    OfThisProcess_OnThisMachine_HoldsNeitherTheMachineNorTheUserName
+    OfThisProcess_OnThisMachine_HoldsTheFourFactsABaselineIsKeptUnder
+    OfThisProcess_TwoReadsInOneProcess_AreEqual
+    Of_ABrandStringFillingEveryByteOfTheLeaves_ReadsAllOfIt
+    Of_ABrandStringOfNothingButPadding_ThrowsNamingTheCpuModel
+    Of_AMachineWithNeitherCpuIdNorSysctl_ThrowsNamingTheCpuModel
+    Of_AProcessorWhoseLeavesStopBelowTheBrandString_ThrowsNamingTheCpuModel
+    Of_AnOperatingSystemNoBaselineIsKeptFor_ThrowsNamingTheOperatingSystemFamily
+    Of_SysctlPrintingNoLine_ThrowsNamingTheCpuModel
+    Of_TheBrandStringThisPcsProcessorReports_ReadsItsModelWithoutThePadding("AMD Ryzen 9 9950X3D 16-Core Processor          ")
+    Of_TheBrandStringThisPcsProcessorReports_ReadsItsModelWithoutThePadding(" AMD Ryzen 9 9950X3D 16-Core Processor")
+    Of_TheBrandStringThisPcsProcessorReports_ReadsItsModelWithoutThePadding("AMD  Ryzen 9  9950X3D 16-Core Processor")
+    Of_WhatSysctlPrintsOnAnArm64Mac_ReadsItsModel
+    ToString_AMachine_ReadsAsTheOneLineAReportShows
+    ByRatio_PairsWhoseCrossProductsPassSixtyFourBits_OrdersThemByTheirRealRatio
+    IsSlowerByMoreThan_ATimeWhoseProductWithTheTolerancePassesSixtyFourBits_JudgesItExactly(exactly at the tolerance)
+    IsSlowerByMoreThan_ATimeWhoseProductWithTheTolerancePassesSixtyFourBits_JudgesItExactly(one nanosecond over it)
+    Ratio_APairOfMeasuredMedians_IsTheNewTimeOverTheOldOne
+    Advance_OfTheModsWorldAfterItsLoadedSystemThrew_IsRefusedNamingTheSystemThatBrokeIt
+    Advance_OfTheModsWorldRestoredFromBeforeItsLoadedSystemThrew_RunsTheTickOnAndWritesTheModsStores
+    Fault_OfTheModsWorldWhoseLoadedSystemThrew_NamesThatSystemAndItsModuleByTheirIds
+    Between_TwoModRunsOneOfWhichLostAnOrder_ReportsThatTickAndTheModsStore
+    Between_TwoModWorldsPartedAtOneFieldOfAModStore_NamesTheStoreByItsPackAndNameTheRowAndTheField
+    MetricsAndSystemsOfTheEnginesDiagLoad_AreNamesTheIdRuleAllows
+    MetricsOfTheStandInModsWorkshop_AreNamesTheIdRuleAllows
+    ScenariosOfTheEngineSuite_AreNamesTheIdRuleAllows
+    ScenariosOfTheStandInMod_AreNamesTheIdRuleAllows
+    Advance_OfTheLoadAndTheModsModule_LeavesTheTrailOneWorkerThreadLeaves
+    BenchJson_TheModsWorldScenarioBesideTheEnginesSuite_ListsItWithItsSystemsAndItsStateHash
+    Module_TheModsOwn_IsNamedInItsOwnPackWithItsOwnVersionAndOneDependencyByName
+    World_OfTheLoadAndTheModsModule_HashesTheModsComponentFromTheTickItsCratesAreStacked
+    World_OfTheLoadAndTheModsModule_HashesTheModsStoreIntoItsTrailAtEveryTick
+    World_OfTheLoadAndTheModsModule_HoldsTheCratesTheShiftStacked
+    World_OfTheLoadAndTheModsModule_RunsTheModsSystemBetweenTheTwoSystemsItNamedById
+    World_OfTheModsModuleWithoutTheLoad_FailsToLoadNamingTheModuleItDependsOn
+    Constructor_TheLoad_HoldsTwoHundredFolderPacksWithAManifestEach
+    Constructor_WithAFileBesideThePackFolders_WritesThePacksAgain
+    Constructor_WithAFileNoPackFolderShouldHold_WritesThePacksAgain
+    Constructor_WithAFolderThatIsNotTheBenchsOwn_IsRefused(another folder)
+    Constructor_WithAFolderThatIsNotTheBenchsOwn_IsRefused(climbing back out of it)
+    Constructor_WithAManifestChanged_WritesThePacksAgain
+    Constructor_WithAPackFolderRemoved_WritesThePacksAgain
+    Constructor_WithNoPacksOnDisk_WritesThemAndSaysItDid
+    Constructor_WithThePacksAlreadyOnDisk_ReusesThemWithoutWritingAgain
+    Folder_TheLoadEveryPassMeasures_IsOneFixedFolderUnderTheMachinesTemporaryFolder
+    Open_EveryPackPastTheFirstThree_NeedsThreePacksThatComeBeforeIt
+    Open_TheLoadsPacks_AreOrderedByBothDependenciesAndTheIdTieBreak
+    Open_TheLoadsPacks_ReadAndOrderWithNoFault
+    Produced_AfterATickOfAFixtureThatHadToBeWritten_SaysThePacksWereWritten
+    Produced_AfterATickOfAFixtureThatWasAlreadyThere_NamesOnlyThePacksOrdered
+    RunTick_TwoTicksOfTheLoad_OrderEveryPackTwice
+    Of_ALowerBoundAtTheTolerance_PassesAndOneNanosecondOverItFails(exactly at the tolerance)
+    Of_ALowerBoundAtTheTolerance_PassesAndOneNanosecondOverItFails(one nanosecond over it)
+    Of_ALowerBoundOverTheToleranceWithFasterPairsUnderIt_Fails
+    Of_AMedianRatioOverTheToleranceWhoseIntervalStraddlesIt_Passes
+    Of_APairWhoseMedianIsNotAPositiveTime_ThrowsNamingThePairAndItsTimes(nothing measured for the base build)
+    Of_APairWhoseMedianIsNotAPositiveTime_ThrowsNamingThePairAndItsTimes(nothing measured for the new build)
+    Of_APairWhoseMedianIsNotAPositiveTime_ThrowsNamingThePairAndItsTimes(a negative time)
+    Of_EveryPairAFifthSlower_FailsWithTheWholeIntervalOverTheTolerance
+    Of_FewerPairsThanAnIntervalNeeds_ThrowsNamingTheFewest
+    Of_MorePairsThanTheComparisonTakes_ThrowsNamingTheMost
+    Of_PairsWhoseTwoBuildsMeasuredTheSame_PassesWithAnIntervalOfExactlyOne
+    Of_TheFewestPairsAnIntervalNeeds_TakesTheBoundsFromTheSmallestAndTheLargest
+    Of_TheMostPairsTheComparisonTakes_TakesTheBoundsFromTheTwentyFourthAndTheFortyFirst
+    Of_ThePairsMeasuredOfADeliberatelySlowedBuild_FailsWithTheWholeIntervalOverTheTolerance
+    Of_ThePairsMeasuredOfUnchangedCode_PassesWithAnIntervalThatContainsOne
+    Of_TwelvePairsInNoParticularOrder_SortsThemAndTakesTheBoundsFromTheThirdAndTheTenth
+    Of_TwentyPairs_TakesTheBoundsFromTheSixthAndTheFifteenthAtTheCoverageTheLiteratureGives
+    Test_TheNameAReportPrintsBesideTheNumbers_SaysTheStatisticAndTheKindOfInterval
+    DefaultPairs_IsAtLeastTheTenPairsTheGoalAsksFor
+    Of_ADifferentSeed_DrawsOtherOrders
+    Of_APassThatMeasuredNothingForAScenarioAnotherPassDid_StopsNamingTheBuildThePairAndTheScenario
+    Of_APassThatThrows_StopsNamingTheBuildThePairAndWhatItThrew
+    Of_AScenarioOnlyTheBaseBuildMeasured_KeepsItApartFromThePairsWithItsRuns
+    Of_AScenarioOnlyTheHeadBuildMeasured_KeepsItApartFromThePairsWithItsRuns
+    Of_EachPair_RunsEachBuildOnceInTheOrderItReports
+    Of_FewerPairsThanAComparisonNeeds_ThrowsNamingTheFewest
+    Of_MorePairsThanAComparisonTakes_ThrowsNamingTheMost
+    Of_PassesOfTwoScenarios_PairsEachOfThemUnderItsOwnName
+    Of_PassesThatMeasuredNoScenarioAtAll_StopsSayingThereIsNothingToCompare
+    Of_SixPairs_KeepsTheTwoBuildsMediansOfEachPairTogether
+    Of_TheSameSeedTwice_DrawsTheSameOrders
+    Of_TwelvePairs_DrawsAnOrderThatIsNotTheSameInEveryPair
+    Of_TwoBuildsWithNoScenarioInCommon_StopsSayingWhatEachOfThemMeasuredAlone
+    OfAPassOf_AScenarioWhoseBudgetAllowsATickAnyTime_AllowsItATickAllTheSame
+    OfAPassOf_ASuiteDeclaringMoreThanADetectorCouldWaitFor_IsTheLongestOne
+    OfAPassOf_ASuiteWhoseBudgetsAllowMoreThanTheColdStart_IsOverWhatThoseBudgetsAllow
+    OfAPassOf_ASuiteWhoseTicksDeclareAlmostNothing_StillAllowsTheColdStartAndTheSetUp
+    OfAPassOf_ASuiteWithOneMoreScenarioInIt_AllowsMoreThanTheSuiteWithoutIt
+    OfAPassOf_TheEnginesOwnSuite_AllowsMoreThanTheTwoMinutesThatStoppedIt
+    Constructor_TheModOverTheContentPack_IsTheShapeTheBudgetIsSetOn
+    Constructor_WithAFolderThatIsNotTheBenchsOwn_IsRefused("economicon-something-else")
+    Constructor_WithAFolderThatIsNotTheBenchsOwn_IsRefused("economicon-bench-patched-content/../..")
+    ContentDef_ADefTheModPatched_PrintsEachFieldWhereItsValueCameFrom("amount","contentreadmod","defs/patches.json")
+    ContentDef_ADefTheModPatched_PrintsEachFieldWhereItsValueCameFrom("span.limit","contentreadmod","defs/patches.json")
+    ContentDef_ADefTheModPatched_PrintsEachFieldWhereItsValueCameFrom("span.weight","contentread","defs/part.json")
+    ContentDef_ADefTheModPatched_PrintsEachFieldWhereItsValueCameFrom("part","contentread","defs/part.json")
+    ContentDef_ADefTheModPatched_PrintsEachFieldWhereItsValueCameFrom("of","contentread","defs/part.json")
+    ContentDef_ADefTheModRemoved_SaysThereIsNoSuchDef
+    ContentDef_ADefTheModReplaced_PrintsEveryFieldFromTheModsOwnFile
+    ContentDef_ADefThreeLevelsDownTheModsChain_TakesEachFieldFromTheLevelThatWroteIt
+    DefsBound_BeforeAnyTick_IsNone
+    Produced_AfterATick_SaysHowManyDefsItBoundAndHowManyReferencesItResolved
+    RunTick_AModWhoseChangesDoNotApply_ThrowsNamingTheFolderAndTheFirstFault
+    RunTick_ASecondTick_CountsItsOwnDefsAndItsOwnReferences
+    RunTick_OneTick_BindsBothPacksLessTheDefsTheModRemoved
+    AdvanceTick_PeersWithAnExplicitCheckInterval_ChecksAtThatInterval
+    Run_PeerBreaksAnInvariant_ExitsOneAndNamesThePeerAndRule
+    RunTick_OfFourCoreLoadWorldsPlayedAsFourPeers_AllocatesNothingOnAnyThread
+    BenchJson_TheFourWorldsAndTheSameFourAsPeers_ReportTheAddedCostAndTheSameState
+    Scenarios_TheEnginesSuite_HoldFourWorldsAloneAndTheSameFourAsPeers
+    Scenarios_TheEnginesSuite_MeasureTheFourWorldsAloneBeforeTheSameFourAsPeers
+    Scenarios_ThePeeredHalfBeforeAPass_CountsNothingAndHasNoSystemsOrState
+    Bench_ThePresentationSuite_ReportsTheFramesFourNumbersAgainstTheStoredBaseline
+    InputFrame_OnePass_PumpsEveryFrameOfItsBurstAndAllocatesNothing
+    InputFrame_StatesTheEpicsBudgetAndAllowsNoByte
+    Scenarios_OfTheEnginesSuite_NameNoPresentationScenario
+    Scenarios_OfThePresentationSuite_AreTheFrameOfInputAndTheTwoTextScenes
+    TextLoadRefill_IsHeldToTheSameMaximumAndReportsItsBytes
+    TextLoadRefill_ReadsItsSecondFontInAMeasuredFrame
+    TextLoad_StatesTheEpicsBudgetAndAllowsNoByteOnAnyThread
+    Replay_OfABundleCutShort_IsRefusedNamingTheFileAndWhatRanOut(10)
+    Replay_OfABundleCutShort_IsRefusedNamingTheFileAndWhatRanOut(3)
+    Replay_OfABundleOfAModuleTheCatalogLacks_IsRefusedNamingItAndItsVersion
+    Replay_OfABundleOfAnotherEngineVersion_IsRefusedNamingBothVersions
+    Replay_OfABundleWhoseFailingTickAndTicksRunWereForged_IsRefusedNamingTheRecordingBound
+    Replay_OfABundleWhoseFailingTickWasForged_IsRefusedAtOnceNamingTheField(200000L)
+    Replay_OfABundleWhoseFailingTickWasForged_IsRefusedAtOnceNamingTheField(9223372036854775806L)
+    Replay_FromTheBundledWorldInsteadOfTheRunsStart_MeetsTheSameFailure
+    Replay_OfABundleOfABrokenRule_MeetsTheSameFailureAndFailsAsTheRunDid
+    Replay_OfABundleOfAFailedClaim_MeetsTheSameFailureAndFailsAsTheRunDid
+    Replay_OfABundleOfARunThatFailedInItsFirstTick_MeetsTheSameFailure
+    Replay_OfABundleOfAnEngineError_MeetsTheSameFailureAndFailsAsTheRunDid
+    Replay_OfABundleWhoseFailureComesBackDifferently_FailsSayingWhatItMetInstead
+    Replay_OfABundleWhoseFailureDoesNotComeBack_FailsSayingNothingFailedInstead
+    Replay_WithAnEntityCapacityFault_ReproducesTheEngineStepFailure
+    Replay_WithAnOversizedFailureMessage_ReadsTheBundleAndReproducesTheFailure(False)
+    Replay_WithAnOversizedFailureMessage_ReadsTheBundleAndReproducesTheFailure(True)
+    Replay_OfAFileThatIsNotThere_SaysSoWithThePath
+    Replay_OfAFolder_SaysSoWithThePath
+    Replay_OfARecordingCutOffAtItsCommandLog_SaysThereIsNothingToCompareAndDoesNotPass
+    Replay_OfARecordingCutOffBeforeItsCommandLog_SaysItCannotBePlayedBackWithThePath
+    Replay_OfARecordingThatHoldsNoCheckpoint_SaysThereIsNothingToCompareAndDoesNotPass
+    Replay_OfARecordingWhoseCommandLogIsDamaged_SaysItCannotBePlayedBackWithThePath
+    Replay_OfARecordingWithACheckpointAtNoTickTheWorldHashes_CountsItAndDoesNotPass
+    Replay_OfARecordingWithRoomForNoEntities_SaysItCannotBeReadWithThePath
+    Replay_OfAReplayRecordedByAModuleThisBinaryHasNot_SaysWhichModuleAndThatItHasNone
+    Replay_OfAReplayRecordedByAnotherEngineVersion_SaysBothVersionsAndExitsTwo
+    Replay_OfAReplayStartedFromASnapshot_CountsTheTicksItRecordedAndNamesTheSnapshotsTick
+    Replay_OfAReplayWhoseSystemThrowsWhilePlayedBack_NamesTheTickAndTheSystem
+    Replay_OfAReplayWithOneOrderChanged_NamesTheFirstTickThatDiffersWithBothHashes
+    Replay_OfAReplayWithOneOrderChanged_WithJson_GivesTheTickAndBothHashes
+    Replay_OfBytesThatAreNoReplay_SaysSoWithThePath
+    Replay_OfTheReplayOfAScenarioTheEngineShips_MatchesEveryCheckpointAndEndsOnTheRunsFinalHash("diag-load.json")
+    Replay_OfTheReplayOfAScenarioTheEngineShips_MatchesEveryCheckpointAndEndsOnTheRunsFinalHash("turn-order.json")
+    Replay_OfTheReplayOfAScenarioTheEngineShips_MatchesEveryCheckpointAndEndsOnTheRunsFinalHash("autosave-load.json")
+    Replay_OfTheReplayOfAScenarioTheEngineShips_MatchesEveryCheckpointAndEndsOnTheRunsFinalHash("core-load.json")
+    Replay_OnAnotherThreadCountThanTheRecordings_MatchesEveryCheckpoint("1","8")
+    Replay_OnAnotherThreadCountThanTheRecordings_MatchesEveryCheckpoint("8","1")
+    Replay_WithACommandLineItCannotTake_SaysWhatItTakes("")
+    Replay_WithACommandLineItCannotTake_SaysWhatItTakes("--nonsense")
+    Replay_WithJsonOfARecordingThatHoldsNoCheckpoint_SaysItDidNotPass
+    Replay_WithJsonOfAReplayRecordedByAnotherEngineVersion_SaysWhatDiffersFieldForField
+    Replay_WithJsonOfAReplayStartedFromASnapshot_SaysWhichTickItStartsFrom
+    Replay_WithJson_SaysWhatThePlaybackFoundFieldForField
+    Accumulated_BeforeAnyTick_IsZero
+    Constructor_ATickOfNoDraws_ThrowsNamingTheEntitiesATickDrawsFor(0)
+    Constructor_ATickOfNoDraws_ThrowsNamingTheEntitiesATickDrawsFor(-1)
+    RunTick_ASecondTick_DrawsThatTicksOwnNumbersAndNotTheFirstsAgain
+    RunTick_AfterWarmUp_AllocatesNothing
+    RunTick_AtTheScenariosOwnSize_FoldsTheMillionDrawsOfEachTicksOwnStreams
+    RunTick_OneTick_FoldsOneDrawFromEveryEntitysOwnStream
+    Create_ANumberOutsideTheSet_IsRefused
+    Create_TheSameNumberTwice_GivesTheSameRuleAndTheSameRows
+    Evaluate_EverySampleFromEightThreadsAtOnce_GivesEachThreadTheResultsAndFailuresOfOne
+    Evaluate_EverySample_GivesTheBitsThePlainReadingGivesAndFoldsToTheRecordedFingerprint
+    Evaluate_TheFirstSamples_GiveTheBitsThePlainReadingGives
+    RulesSamplesJson_ExitsZero_AndWritesTheFingerprintTheTestsHoldAsOneJsonObject
+    RulesSamples_WithoutJson_ExitsZero_AndWritesTextForAPerson
+    Rules_AnythingButSamples_IsAUsageErrorThatSaysWhatItTakes("rules")
+    Rules_AnythingButSamples_IsAUsageErrorThatSaysWhatItTakes("rules","nosuch")
+    Rules_AnythingButSamples_IsAUsageErrorThatSaysWhatItTakes("rules","samples","--xml")
+    Accumulated_BeforeAnyTick_IsZero
+    Constructor_ATickOfNoEvaluations_ThrowsNamingTheEvaluationsATickDoes(0)
+    Constructor_ATickOfNoEvaluations_ThrowsNamingTheEvaluationsATickDoes(-1)
+    RunTick_ATickThatStartsPartWayThroughTheTable_StillFoldsEveryRowOnce
+    RunTick_AfterWarmUp_AllocatesNothing
+    RunTick_OneTick_FoldsWhatTheTwoRulesWrittenInCSharpGiveForEveryRow
+    AdvanceTick_AfterWarmUp_AllocatesNothingOnTheThreadThatRunsTheTick
+    AdvanceTick_WithAClaimOnAnEntitysComponentEveryTick_AllocatesNothingOnTheThreadThatRunsTheTick
+    AdvanceTick_WithAClaimOnEveryTick_AllocatesNothingOnTheThreadThatRunsTheTick
+    AdvanceTick_WithEveryTickCapturedAsAHitch_AllocatesNothingOnTheThreadThatRunsTheTick
+    Report_OfARunWhoseRuleBroke_NamesTheBundleAndWhatItCost
+    Run_OfAModuleThatDriftsOnItsSecondBuild_SaysSoInTheBundle_AndKeepsTheRunsOwnExitCode
+    Run_OfAScenarioFailingAClaimBeforeItsRuleBroke_BundlesTheClaim_AndReportsBothFailures
+    Run_OfAScenarioHashedEveryTick_BundlesTheWorldTheFailingTickWasHanded
+    Run_OfAScenarioThatHeld_WritesNoBundle_AndReSimulatesNothing
+    Run_OfAScenarioWhoseFirstTickBreaksItsRule_BundlesTheWorldAsItWasBuilt
+    Run_OfAScenarioWhoseRuleBreaks_BundlesTheBrokenRuleWithTheRunItBelongsTo
+    ModuleCatalog_WithTwoModulesOfOneId_IsRefused
+    Run_TwiceWithOneCatalog_BuildsTheModuleAgainForEachRun
+    Run_WithNoScenarioFile_ExitsTwo_AndPrintsTheUsage
+    Run_WithAnOptionItDoesNotKnow_ExitsTwo_AndPrintsTheUsage
+    Run_WithTwoScenarioFiles_ExitsTwo_AndPrintsTheUsage
+    Run_WithAThreadCountUnderOne_ExitsTwo_AndPrintsTheUsage
+    Run_WithAThreadCountThatIsNoNumber_ExitsTwo_AndPrintsTheUsage
+    Run_WithARunsFolderThatIsNotThere_ExitsTwo_AndPrintsTheUsage
+    Run_WithAnEmptyFile_ExitsTwo
+    Run_WithTextThatIsNotJson_ExitsTwo
+    Run_WithJsonThatIsNotAnObject_ExitsTwo
+    Run_WithNoFormatVersion_ExitsTwo
+    Run_WithAFormatVersionThisEngineDoesNotRead_ExitsTwo
+    Run_WithAFormatVersionThatIsNotAWholeNumber_ExitsTwo
+    Run_WithARequiredFieldMissing_ExitsTwo
+    Run_WithAFieldTheFormatDoesNotHave_ExitsTwo
+    Run_WithAFieldOfTheWrongType_ExitsTwo
+    Run_WithATickCountUnderOne_ExitsTwo
+    Run_WithASeedOutsideTheRangeItHolds_ExitsTwo
+    Run_WithNoModules_ExitsTwo
+    Run_WithAScenarioNameThatIsNotNamespaced_ExitsTwo
+    Run_WithAModuleIdThatIsNotNamespaced_ExitsTwo
+    Run_WithAModuleVersionThatIsNotThreeNumbers_ExitsTwo
+    Run_WithASettingOutOfRange_ExitsTwo
+    Run_WithAnEntityBoundUnderOne_ExitsTwo
+    Run_WithASelectorWhoseEntityIsNotASlotAndAReuse_ExitsTwo
+    Run_WithAnAssertionThatSelectsNothing_ExitsTwo
+    Run_WithAnAssertionOfBothAHashAndASelector_ExitsTwo
+    Run_WithASelectorAndNoExpectedValue_ExitsTwo
+    Run_WithASelectorOfTooFewParts_ExitsTwo
+    Run_WithASelectorOfTooManyParts_ExitsTwo
+    Run_WithAClaimOnAWholeStore_ExitsTwo
+    Run_WithAClaimOnAnEntityOnItsOwn_ExitsTwo
+    Run_WithAClaimOnAMetricSeries_ExitsTwo
+    Run_WithASelectorWhoseStoreIsNotNamespaced_ExitsTwo
+    Run_WithASelectorWhoseRowIsNotAWholeNumber_ExitsTwo
+    Run_WithASelectorWhoseRowIsNegative_ExitsTwo
+    Run_WithASelectorWhoseFieldIsNotAWholeNumber_ExitsTwo
+    Run_WithAHashThatIsNotSixteenHexDigits_ExitsTwo
+    Run_WithAHashWrittenAsAHexLiteral_ExitsTwo
+    Run_WithAnAssertionTickPastTheTickCount_ExitsTwo
+    Run_WithAnAssertionTickBelowZero_ExitsTwo
+    Run_WithASlotCountUnderOne_ExitsTwo
+    Run_WithAScriptedCommandWithNoSlot_ExitsTwo
+    Run_WithAScriptedCommandOfASlotTheScenarioHasNot_ExitsTwo
+    Run_WithAScriptedCommandWhoseTargetTickIsPastTheRun_ExitsTwo
+    Run_WithAScriptedCommandSubmittedBeforeTheFirstTick_ExitsTwo
+    Run_WithAScriptedCommandTypeThatIsNotNamespaced_ExitsTwo
+    Run_WithAScriptedPayloadThatIsNotHexadecimal_ExitsTwo
+    Run_WithAScriptedPayloadOfAnOddNumberOfDigits_ExitsTwo
+    Run_WithAFileThatIsNotThere_ExitsTwo_NamingIt
+    Run_WithAModsModuleInTheCatalog_RunsTheScenarioThatNamesIt
+    Run_WithAModsModuleThroughTheBinarysCatalog_ExitsTwo_NamingTheModuleAndItsVersion
+    Run_WithAModuleAtAVersionTheCatalogDoesNotHave_ExitsTwo_NamingBothVersions
+    Run_WithAModuleTheCatalogDoesNotHave_ExitsTwo_NamingThatModuleAndItsVersion
+    Run_WithAModuleWhoseDependencyTheScenarioDoesNotName_ExitsTwo_NamingWhatIsMissing
+    Run_WithAScenarioFileWrittenWithAByteOrderMark_RunsIt
+    Run_WithAScenarioOfTheEnginesOwnModules_ExitsZero_AndSaysWhatItRan
+    Run_WithAScenarioOfTicks_AdvancesTheWorldThatManyTicks
+    Run_WithOneModuleRefused_RunsNoTickOfTheOtherModule
+    Run_WithTheEnginesScheduleLoadThroughTheBinarysCatalog_ExitsZero
+    Run_WithTheScenarioTheEngineShips_RunsIt
+    Run_WithTheThreadsItIsGiven_RunsTheScenarioOnThatManyThreads
+    Run_OfAScenarioWhoseSystemThrows_ReportsTheTickSystemAndModuleTheWorldsFaultNames
+    Run_OfAScenarioWhoseTickOverranTheEntityBound_ReportsTheEngineStepTheWorldsFaultNames
+    Run_WithTheSnapshotOption_OfAScenarioThatHeld_ReportsTheSnapshotItKept
+    Run_WithTheSnapshotOption_OfAScenarioWhoseSystemThrows_ExitsThree_AndKeptNoSnapshot
+    CreateFile_OfANameTheFolderAlreadyHolds_Throws
+    New_NamesTheFolderAfterTheSecondTheRunStarted
+    New_TwiceUnderOneClockThatStandsStill_MakesAFolderForEachRun
+    Report_OfARunWhoseRuleBroke_CountsTheChecksThatRanIncludingTheOneThatFoundIt
+    Report_OfARunWhoseRuleBroke_HoldsNoEngineError
+    Report_OfARunWhoseRuleBroke_SaysFail_AndNamesTheRuleItsModuleTheTickAndTheMessage
+    Report_OfARunWithChecksOff_ListsTheRulesAndSaysNoCheckRan
+    Report_OfARun_ListsTheWorldsRulesWithTheirIdsAndModules_AndHowManyChecksRan
+    Report_OfAScenarioSilentAboutTheRules_SaysNoIntervalOfItsOwnAndTheDocumentedLogLines
+    Report_OfAScenarioThatSetsTheTwoRuleSettings_SaysBothOfThem
+    Run_OfAModuleWhoseInvariantThrows_ExitsThree_NamingTheInvariantAndItsModule
+    Run_OfAScenarioCheckingEverySeventhTick_ReportsTheTickThatCheckedTheRule
+    Run_OfAScenarioWhoseRuleBreaksWithChecksOff_ExitsZero
+    Run_OfAScenarioWhoseRuleBreaks_ExitsOne_AndSaysWhichRuleBrokeAndWhen
+    Run_OfAScenarioWhoseRuleBreaks_HoldsEveryLineWrittenBeforeTheFailure
+    Run_OfASystemThatOverflowsWithChecksOff_ExitsThree_AsAnEngineError
+    Run_OfASystemThatOverflowsWithChecksOn_ExitsOne_ReportingTheEnginesOverflowRuleAndTheSystem
+    Run_OfASystemThatThrowsSomethingOtherThanAnOverflow_ExitsThree_WithNoBrokenRule
+    Run_WithACheckIntervalBelowZero_ExitsTwo
+    Run_WithABundleLogLineCountBelowZero_ExitsTwo
+    Run_WithAnExcessiveBundleLogLineCount_ExitsTwoNamingTheLimit
+    Run_WithJsonAndAPageOfNone_ListsNoRuleButStillCountsThemAll
+    Run_WithJsonOfARunWhoseRuleBroke_PrintsThePageAndTheTotalOfEachList
+    Run_WithAPeerCountNoGroupCouldTake_RefusesTheRun("0")
+    Run_WithAPeerCountNoGroupCouldTake_RefusesTheRun("1")
+    Run_WithAPeerCountNoGroupCouldTake_RefusesTheRun("9")
+    Run_WithAPeerCountThatIsNoNumber_PrintsTheUsage
+    Run_WithPeersAndATrace_RefusesTheRun
+    Run_WithPeersAndJson_SaysWhatTheGroupFoundFieldForField
+    Run_WithPeersClaimingOtherModulesAndJson_HoldsTheRefusalsFields
+    Run_WithPeersClaimingOtherModules_SaysWhichPeerAndStops
+    Run_WithPeersWhoseClaimDidNotHoldAndJson_HoldsEveryPeersClaims
+    Run_WithPeersWhoseClaimDidNotHold_SaysWhichPeerAndExitsOne
+    Run_WithPeersWhoseClaimNamesStateNoWorldHas_RefusesTheRun
+    Run_WithPeersWhoseStatePartsAndJson_HoldsTheMismatchsTickPeerAndStore
+    Run_WithPeersWhoseStateParts_SaysTheTickPeerAndStoreAndExitsOne
+    Run_WithPeersWhoseSystemThrew_NamesThePeerAndExitsThree
+    Run_WithTwoPeers_PlaysEveryTickOnBothAndExitsZero
+    Run_WithTwoPeers_WritesNoRunFolder
+    Run_OfAModuleWhoseSystemThrows_StillLeavesTheReplayUpToTheFailedTick
+    Run_OfAScenarioWhoseClaimDoesNotHold_StillLeavesTheReplayOfEveryTickItPlayed
+    Run_OnAScenarioTheEngineShips_LeavesAReplayOfTheWorldItBuiltAndTheTicksItPlayed("diag-load.json")
+    Run_OnAScenarioTheEngineShips_LeavesAReplayOfTheWorldItBuiltAndTheTicksItPlayed("turn-order.json")
+    Run_OnAScenarioTheEngineShips_LeavesAReplayOfTheWorldItBuiltAndTheTicksItPlayed("autosave-load.json")
+    Run_OnAScenarioTheEngineShips_LeavesAReplayOfTheWorldItBuiltAndTheTicksItPlayed("core-load.json")
+    Run_OnTheShippedTurnOrderScenario_HoldsTheOrdersItAppliedInTheReplaysCommandLog
+    Run_WithJson_NamesTheReplayItLeft_AsTheReportDoes
+    Sweep_OfAWorldPerSeed_LeavesAReplayInEveryWorldsFolder
+    Log_OfARunThatPassed_CarriesTheTickAndTheSystemOfEveryLineWrittenInATick
+    Report_OfARunOfAWorldOfDecimalStores_NamesEveryStoreThatHoldsThem_InTheWorldsOrder
+    Report_OfARunOfAWorldOfWholeNumbersOnly_NamesNoStoreOfDecimalNumbers
+    Report_OfARunThatPassed_HoldsTheWorldsHashAtEveryCheckpointAndAtTheLastTick
+    Report_OfARunThatPassed_SaysItsFormatTheEngineAndTheScenarioWithItsModulesAndSettings
+    Report_OfARunThatPassed_SummarisesEveryMetricSeriesTheModulesRegistered
+    Report_OfARunThatPassed_TimesTheWholeTickAndEverySystemByItsModule
+    Report_OfARunWhoseLastTickIsNoCheckpoint_HoldsThatTicksHashAllTheSame
+    Report_OfAScenarioThatSetNoSettings_SaysTheRunWasMadeWithTheDocumentedDefaults
+    Run_AskedForATrace_WritesOneHoldingTheZonesTheTicksOpened
+    Run_OfAModuleWhoseDependencyIsMissing_ExitsTwo_AndLeavesNoReport
+    Run_OfAModuleWhoseSystemThrows_ExitsThree_WithTheReportNamingTheTickTheSystemAndItsModule
+    Run_OfAModuleWhoseSystemThrows_HoldsEveryLineWrittenBeforeTheErrorIncludingTheFailedTicks
+    Run_OfAModuleWhoseSystemThrows_LeavesEveryFileOfTheRunFolderCompleteJson
+    Run_OfAModuleWhoseSystemThrows_TimesTheTicksThatRanAndNoMore
+    Run_OfAScenarioThatPasses_LeavesAFolderOfItsOwnHoldingTheReportTheLogAndTheCommands
+    Run_TwiceOfOneScenario_LeavesTheSameLogBytesAndTheSameReportButForWhatMayDiffer
+    Run_TwiceUnderOneClockThatStandsStill_LeavesAFolderForEachRun
+    Run_WithoutBeingAskedForATrace_WritesNone
+    Run_OfAModsWorld_NamesTheModsCommandTypeInTheCommandLogsHeader
+    Run_OfAScenarioThatScriptsNoCommand_GivesTheHashTrailOfTheSameWorldSteppedDirectly
+    Run_OfAnyScenario_LeavesTheCommandLogTheSessionGatheredInItsRunFolder
+    Run_OfEveryTickOfAScenario_GathersATurnForEachOfThem
+    Inspect_WithTheSnapshotARunKept_AnswersAQueryOnTheStateTheRunEndedWith
+    Inspect_WithTheSnapshotARunKept_ExitsZero_AndNamesTheRunsStores
+    Run_WithTheSnapshotOption_LeavesASnapshotOfTheWorldInTheRunFolder
+    Run_WithTheSnapshotOption_NamesTheFileItKeptInTheReportAndInTheJsonAnswer
+    Run_WithTheSnapshotOption_TellsAPersonWhereTheSnapshotWent
+    Run_WithoutTheSnapshotOption_LeavesNoSnapshot_AndTheReportNamesNone
+    RunErrors_OfMoreErrorsThanAPage_ListsAPageAndCountsThemAll
+    Run_WithJson_AndAClaimThatDoesNotHold_ExitsOne_AndNamesTheClaimWithBothValues
+    Run_WithJson_AndAScenarioThatSetNoPageSize_ListsTheTwentyTheFormatDocuments
+    Run_WithJson_AndAnEngineError_ExitsThree_AndNamesTheTickTheSystemItsModuleAndTheMessage
+    Run_WithJson_AndMoreFailedClaimsThanAPage_ListsAPageAndCountsThemAll
+    Run_WithJson_EndsItsLineWithTheOneByte
+    Run_WithJson_SaysWhatRanThatItPassedWhereItsFolderIsAndTheCounts
+    Run_WithoutJson_SaysTheSameFactsAsTheJsonSummary
+    Run_WithAWatchAndFrom_GivesThePageThatStartsThere
+    Run_WithAWatchAndJson_BoundsTheChangesWithATotalAndALimit
+    Run_WithAWatchThatIsNotAQuery_RefusesTheCommandLine
+    Run_WithAWatchTheWorldDoesNotHave_RefusesTheRunAndSaysWhy
+    Run_WithAWatch_CountsTheChangesInTheReport
+    Run_WithAWatch_TellsAPersonEachChangeAndHowManyThereWere
+    Run_WithAWatch_WritesEveryChangeToTheRunsLogWithItsTickAndItsSystem
+    Run_WithAWatch_WritesTheOldAndTheNewValueOfEachChange
+    Run_WithTwoWatches_WatchesBothAndSaysSoInTheReport
+    Run_WithoutAWatch_NamesNoWatchesInTheReportOrTheJsonAnswer
+    Econ_CompilesAMethodThatLoopsOnce_WhenItIsFirstCalled
+    ContentDef_ADefOfTheDataModsSet_PrintsOnePageOfFieldsAndHowManyThereAreInAll
+    ContentDef_TheChildOfTheDefTheDataModPatched_PrintsEachFieldWhereItsValueCameFrom("label","a def that takes its parent's rate","sample","defs/variants.json",23)
+    ContentDef_TheChildOfTheDefTheDataModPatched_PrintsEachFieldWhereItsValueCameFrom("rate","3.5000000000","sample.mod","defs/changes.json",52)
+    ContentDef_TheChildOfTheDefTheDataModPatched_PrintsEachFieldWhereItsValueCameFrom("count","4","sample","defs/variants.json",9)
+    ContentDef_TheChildOfTheDefTheDataModPatched_PrintsEachFieldWhereItsValueCameFrom("needs","sample:thing-001","sample","defs/variants.json",13)
+    ContentDef_TheDefTheDataModPatched_PrintsEachFieldWhereItsValueCameFrom("rate","3.5000000000","sample.mod","defs/changes.json",52)
+    ContentDef_TheDefTheDataModPatched_PrintsEachFieldWhereItsValueCameFrom("count","4","sample","defs/variants.json",9)
+    ContentDef_TheDefTheDataModPatched_PrintsEachFieldWhereItsValueCameFrom("label","the def the two below build on","sample","defs/variants.json",12)
+    ContentDef_TheDefTheDataModPatched_PrintsEachFieldWhereItsValueCameFrom("needs","sample:thing-001","sample","defs/variants.json",13)
+    ContentDef_TheDefTheDataModPatched_PrintsEachFieldWhereItsValueCameFrom("measure.limit","6","sample","defs/variants.json",15)
+    ContentValidate_TheSampleBasePackAndTheDataMod_ExitsZero_AndChecksBothPacksInLoadOrder
+    BytesWritten_OfAStreamNothingWroteTo_IsNone
+    BytesWritten_OfEveryWriteSoFar_IsTheirTotal
+    Seek_InASaveThatKeptNoBytes_SaysThereIsNothingToSeekIn
+    StateHashFaults_ALoadThatLeftTheWorldElsewhere_NamesBothHashes
+    StateHashFaults_APassNoTickOfWhichLoadedTheSave_SaysNothingWasTimed
+    StateHashFaults_EveryLoadAtTheSavesOwnHash_FindsNothingWrong
+    Run_WithAClaimAtATickAnEngineErrorNeverReached_ExitsThree_AndTheClaimHoldsNoValue
+    Run_WithAClaimAtATickOfItsOwnThatDoesNotHold_ExitsOne
+    Run_WithAClaimAtATickOfItsOwn_JudgesItAsThatTickClosed
+    Run_WithAClaimOnAFieldOfDecimalNumbers_ExitsTwo_NamingTheStoreTheColumnAndTheType
+    Run_WithAClaimOnAFieldOfExactFractionsThatDoesNotHold_ExitsOne
+    Run_WithAClaimOnAFieldOfExactFractions_ReadsItsValueAsADecimal
+    Run_WithAClaimOnATableFieldThatDoesNotHold_ExitsOne_AndTheReportHoldsBothValues
+    Run_WithAClaimOnATableFieldThatHolds_ExitsZero_AndTheReportHoldsTheClaim
+    Run_WithAClaimOnAWorldHashTheRunDoesNotReach_ExitsOne_AndTheReportHoldsBothHashes
+    Run_WithAClaimOnAStoreTheWorldHasNot_ExitsTwo
+    Run_WithAClaimOnARowTheStoreHasNot_ExitsTwo
+    Run_WithAClaimOnAFieldTheStoreHasNot_ExitsTwo
+    Run_WithAClaimOnAStoreThatIsNoTable_ExitsTwo
+    Run_WithAClaimOnStateTheWorldHasNot_LeavesNoReport
+    Run_WithAClaimOnStateTheWorldHasNot_RunsNoTick
+    Run_WithAClaimOnTheWorldHashAtACheckpointTick_IsJudgedAgainstTheTrail
+    Run_WithAClaimOnTheWorldHashTheRunReaches_ExitsZero
+    Run_WithAnExpectedValueThatIsNoNumber_ExitsTwo
+    Run_WithAnExpectedValueThatIsNotEvenANumber_ExitsTwo
+    Run_WithAnExpectedDecimalForAFieldOfWholeNumbers_ExitsTwo
+    Run_WithAnExpectedValueWrittenAsAPowerOfTen_ExitsTwo
+    Run_WithMoreFailedClaimsThanAPageHolds_PrintsAPageOfThemAndTheTotal
+    Of_A99thPercentileFarOverTheOthersWithNoAllowanceOnIt_Passes
+    Of_A99thPercentileThatAddsPastTheScenariosAllowance_FailsNamingTheCostAndTheAllowance
+    Of_A99thPercentileThatAddsWithinTheScenariosAllowance_Passes(a point under the allowance)
+    Of_A99thPercentileThatAddsWithinTheScenariosAllowance_Passes(exactly the allowance)
+    Of_ABaselineOfZeroNanoseconds_SaysNoPercentageCanDescribeIt(a measured time above it)
+    Of_ABaselineOfZeroNanoseconds_SaysNoPercentageCanDescribeIt(a measured time of 0 ns too)
+    Of_AMaximumFarOverItsBaselineButWithinTheScenariosBudget_Passes
+    Of_AMedianThatAddsPastTheScenariosAllowance_FailsNamingTheScenarioTheCostAndTheAllowance
+    Of_AMedianThatAddsWithinTheScenariosAllowance_Passes(a point under the allowance)
+    Of_AMedianThatAddsWithinTheScenariosAllowance_Passes(exactly the allowance)
+    Of_AMedianWithinTheAllowance_ReadsTheThreeDifferencesAndTheAllowance
+    Of_ATimeExactlyAtTheRegressionBudgetOfItsBaseline_Passes(the median, exactly a tenth over)
+    Of_ATimeExactlyAtTheRegressionBudgetOfItsBaseline_Passes(the 99th percentile, exactly a quarter over)
+    Of_ATimeOverItsBudgetAndBytesAllocated_NamesBoth
+    Of_ATimeOverTheScenariosBudget_FailsNamingTheScenarioAndTheTime(the median)
+    Of_ATimeOverTheScenariosBudget_FailsNamingTheScenarioAndTheTime(the 99th percentile)
+    Of_ATimeOverTheScenariosBudget_FailsNamingTheScenarioAndTheTime(the maximum)
+    Of_ATimeOverTheToleranceOfItsBaseline_Passes_AndSaysSoAgainstTheBaseline(the median, a third over)
+    Of_ATimeOverTheToleranceOfItsBaseline_Passes_AndSaysSoAgainstTheBaseline(the 99th percentile, half over)
+    Of_ATimeOverTheToleranceOfItsBaseline_Passes_AndSaysSoAgainstTheBaseline(the median, a nanosecond past a tenth over)
+    Of_ATimeOverTheToleranceOfItsBaseline_Passes_AndSaysSoAgainstTheBaseline(the 99th percentile, a nanosecond past a quarter over)
+    Of_AnAllowanceOverAScenarioThatDidNotRunBeforeIt_FailsSayingSo
+    Of_NoBaselineForThisMachine_FailsAsBaselineMissingAndKeepsItsNumbers
+    Of_TicksOfAScenarioThatMayAllocate_PassesAndStillReportsTheBytes
+    Of_TicksThatAllocatedPastTheScenariosAllowance_FailsNamingTheAllowanceAndTheBytes
+    Of_TicksThatAllocatedWithinTheScenariosAllowance_Passes(what an image really costs)
+    Of_TicksThatAllocatedWithinTheScenariosAllowance_Passes(exactly the whole allowance)
+    Of_TicksThatAllocated_FailsNamingTheScenarioAndTheBytes
+    Of_TimesUnderTheirBaseline_SaysTheStoredBaselineAndTheDifference
+    Of_TimesWithinTheScenariosBudgetAndItsBaselineAndNoByteAllocated_Passes(well inside it)
+    Of_TimesWithinTheScenariosBudgetAndItsBaselineAndNoByteAllocated_Passes(exactly at it)
+    Of_AMaximumBudgetAsLongAsATimeSpanGoes_CountsNoHitch
+    Of_AScenarioThatAllocatesNothing_AllocatesExactlyNothingOnTheTicksThread
+    Of_AScenarioThatDoesNothing_AllocatesExactlyNothingOnTheTicksThread
+    Of_AScenarioThatMayAllocate_RunsOnePassAndReportsItsBytes
+    Of_AScenarioWithWorkBeforeEachTick_RunsItBeforeEveryTickAndTimesNoneOfIt
+    Of_AScenario_StartsItOnceWithTheClockItWasGiven
+    Of_ATickOfHours_ReadsItsLengthInNanoseconds
+    Of_AnObjectAllocatedInAWarmUpTick_IsNotCounted
+    Of_BytesEveryPassOfTheTicksReads_AreReportedFromOnePassAlone
+    Of_BytesOnlyOnePassOfTheTicksReads_AreNotReported
+    Of_BytesWithinTheScenariosOwnAllowance_AreReportedWithoutASecondPass
+    Of_OneSmallObjectInOneMeasuredTick_AllocatesMoreThanNothing(the first)
+    Of_OneSmallObjectInOneMeasuredTick_AllocatesMoreThanNothing(one in the middle)
+    Of_OneSmallObjectInOneMeasuredTick_AllocatesMoreThanNothing(the last)
+    Of_TicksLongerThanTheMaximumBudget_CountsThemAsHitches
+    Of_TicksOfKnownLengths_HoldsTheirMedian99thPercentileAndMaximumByNearestRank
+    Of_WarmUpTicks_RunBeforeTheMeasuredOnesAndAreNotTimed
+    Run_AtTurnDelayTwo_AppliesTheSameCommandsOnEveryPeerInTheSameOrder("core-load",2,0)
+    Run_AtTurnDelayTwo_AppliesTheSameCommandsOnEveryPeerInTheSameOrder("core-load",4,0)
+    Run_AtTurnDelayTwo_AppliesTheSameCommandsOnEveryPeerInTheSameOrder("autosave-load",2,0)
+    Run_AtTurnDelayTwo_AppliesTheSameCommandsOnEveryPeerInTheSameOrder("autosave-load",4,0)
+    Run_AtTurnDelayTwo_AppliesTheSameCommandsOnEveryPeerInTheSameOrder("turn-order",2,10)
+    Run_AtTurnDelayTwo_AppliesTheSameCommandsOnEveryPeerInTheSameOrder("turn-order",4,10)
+    Run_AtTurnDelayTwo_ComparesEveryCheckpointAndFindsNoMismatch("turn-order",2)
+    Run_AtTurnDelayTwo_ComparesEveryCheckpointAndFindsNoMismatch("turn-order",4)
+    Run_AtTurnDelayTwo_HoldsTheScenariosClaimsOnEveryPeer("core-load",2,0)
+    Run_AtTurnDelayTwo_HoldsTheScenariosClaimsOnEveryPeer("core-load",4,0)
+    Run_AtTurnDelayTwo_HoldsTheScenariosClaimsOnEveryPeer("autosave-load",2,4)
+    Run_AtTurnDelayTwo_HoldsTheScenariosClaimsOnEveryPeer("autosave-load",4,4)
+    Run_AtTurnDelayTwo_HoldsTheScenariosClaimsOnEveryPeer("turn-order",2,6)
+    Run_AtTurnDelayTwo_HoldsTheScenariosClaimsOnEveryPeer("turn-order",4,6)
+    Start_APeerCountOutsideWhatOneRunPlays_RefusesTheRun(1)
+    Start_APeerCountOutsideWhatOneRunPlays_RefusesTheRun(9)
+    Start_ATurnDelayNoScriptedOrderCouldReach_RefusesTheRun(0)
+    Start_ATurnDelayNoScriptedOrderCouldReach_RefusesTheRun(3)
+    Advance_AfterALoadAtTick300_GivesTheSameHashTrailAsTheUninterruptedRunTo600(1,1)
+    Advance_AfterALoadAtTick300_GivesTheSameHashTrailAsTheUninterruptedRunTo600(8,8)
+    Advance_AfterALoadAtTick300_GivesTheSameHashTrailAsTheUninterruptedRunTo600(1,8)
+    Advance_AfterALoadAtTick300_GivesTheSameHashTrailAsTheUninterruptedRunTo600(8,1)
+    Advance_AfterWarmUp_AllocatesNothing
+    Build_OfTheScheduleLoadModule_RunsEachChainedPairLaterSystemFirstAndThePairsByTheirIds
+    Build_OfTheScheduleLoadModule_SpreadsItsSystemsOverTheFivePhasesAModuleMayUse
+    Report_OfMoreRefusedCommandsThanTheLimit_ListsTheLimitAndSaysHowManyThereWere
+    Run_TwiceOfAScenarioWithOrders_RefusesTheSameOnesForTheSameReasons
+    Run_WithACommandTheGamesChecksRefuse_ExitsZero_AndListsItInTheReport
+    Run_WithAScriptedCommandOfATypeTheModulesDoNotRegister_ExitsTwo
+    Run_WithAScriptedCommandWhosePayloadIsNotItsTypesInput_ExitsTwo
+    Run_WithAScriptedCommandAfterTheLargestTick_ExitsTwo
+    Run_WithAScriptedCommandTheWorldCannotTake_RunsNoTick
+    Run_WithAScriptedCommand_AppliesItInTheTickAfterTheOneItWasSubmittedAfter
+    Run_WithAsManyOrdersAfterOneTickAsATickCarries_ExitsZero_AndSubmitsThemAll
+    Run_WithMoreOrderPayloadBytesAfterOneTickThanATickCarries_ExitsTwo_NamingTheEntryAndTheLimit
+    Run_WithMoreOrdersAfterOneTickThanATickCarries_ExitsTwo_NamingTheEntryAndTheLimit
+    Run_WithMoreOrdersAfterOneTickThanATickCarries_LeavesNoRunFolder
+    Run_WithScriptedCommandsOfTwoSlots_CountsEachSlotsOrdersOnItsOwn
+    Run_WithScriptedCommands_CarriesTheirCountsInTheJsonSummary
+    Run_WithScriptedCommands_RecordsThemInTheRunsCommandLog
+    RecordsReadBack_AfterEveryTick_IsAThousandMore
+    RunTick_ATick_WritesNoTwoRecordsAlikeAndNoPayloadAlike
+    RunTick_ATick_WritesRecordsInTheirSequenceEachStampedWithThatTick
+    RunTick_AfterWarmUp_AllocatesNothing
+    RunTick_OneTick_WritesAThousandRecordsOfAHeaderAndAThirtyTwoBytePayload
+    FieldImage_OfAColumnOfDecimalNumbers_DrawsItsCells_AndAnswersTheirDecimalRange
+    FieldImage_OfAGridStoresColumn_DrawsItsCellsIntoTheRunFolder_AndAnswersTheScaleBesideIt
+    FieldImage_OfAStoreTheWorldHasNot_IsRefused_AndDrawsNothing
+    RunTo_ATickAheadOfTheWorld_RunsItOnToThatTickAndAnswersIt
+    RunTo_ATickTheWorldIsPast_IsRefused_AndLeavesTheWorldWhereItWas
+    RunTo_TheTickTheWorldIsAt_AnswersThatTickAndRunsNothing
+    RunTo_WithNoTickNamed_IsRefused_AndLeavesTheWorldWhereItWas
+    Serve_TwiceOfTheSameScenario_GivesTheTwoRunsDifferentTokens
+    Serve_WithNoRequestSent_LeavesTheWorldAtTickZero
+    Serve_WritesAConnectionFileNamingTheAddressItListensOnAndThisRunsToken
+    Serve_WritesAConnectionFileNobodyButTheCurrentUserCanRead
+    Snapshot_TakenAtTwoTicks_WritesTheTwoWorldsToTwoFiles
+    Snapshot_WritesTheWorldIntoTheRunFolder_AndAnswersWhereItIsAndWhatItHolds
+    StateHash_AfterInterleavedRequestsFromTwoClients_EqualsTheHashOfTheSameRequestsFromOneClient
+    StateHash_AnswersTheTickTheWorldIsAt_AndTheHashOfTheStateThere
+    Step_AdvancesTheWorldOneTick_AndAnswersTheTickItIsNowAt
+    Stop_EndsTheServe_ClosesTheAddress_AndLeavesTheRunFolderAsARunThatEnded
+    TheSameSequenceOfRequests_SentToTwoServes_LeavesBothWorldsAtTheSameStateHash
+    TwoClientsAtOnce_TakingTurns_AreAnsweredTheTicksInTheOrderTheirRequestsArrived
+    TwoClientsAtOnce_WithRequestsInFlightFromBoth_AreEachAnsweredTheirOwn_OneRequestAtATime
+    AdvanceTick_WhileTheWorldIsServedToNobody_AllocatesNothingOnTheThreadThatRunsTheTick
+    Advance_AfterATickFailed_RefusesWithTheOriginalError("world:step",null)
+    Advance_AfterATickFailed_RefusesWithTheOriginalError("world:run-to","{\"tick\":2}")
+    Advance_AfterATickFailed_RefusesWithTheOriginalError("world:run-to","{\"tick\":0}")
+    ClientCount_AfterAClientDisconnects_ReturnsToZero
+    Step_WhenARuleBreaks_ReportsTheRuleModuleTickAndMessage
+    Tick_BeforeAndAfterATickFails_ReportsTheWorldsFault
+    SetTunable_OfTheModsTunable_ChangesWhatTheNextTickDoes
+    SetTunable_OfWhatTheWorldWouldRefuse_IsRefusedWithTheEnginesOwnReason("testmod:no-such-knob","whole",1L,"engine:no-such-tunable")
+    SetTunable_OfWhatTheWorldWouldRefuse_IsRefusedWithTheEnginesOwnReason("testmod:crates-a-tick","rate",1L,"engine:tunable-wrong-type")
+    SetTunable_OfWhatTheWorldWouldRefuse_IsRefusedWithTheEnginesOwnReason("testmod:crates-a-tick","whole",4L,"engine:tunable-out-of-range")
+    SubmitCommand_OfTheModsCommandType_LandsInTheNextTick_WhichAppliesIt
+    SubmitCommand_OfWhatTheWorldCannotApply_IsRefused_AndNothingIsQueued("testmod:no-such-order","010000000400000000000000","testmod:dispatch")
+    SubmitCommand_OfWhatTheWorldCannotApply_IsRefused_AndNothingIsQueued("testmod:dispatch","0100","does not read as the input")
+    SubmitCommand_OfWhatTheWorldCannotApply_IsRefused_AndNothingIsQueued("testmod:dispatch","nonsense","hexadecimal")
+    TheOrdersAClientSends_AreInTheRunsRecording_WhichPlaysBackToTheSameState
+    a table store registered with no grid shape
+    a store that is no table of columns
+    Query_OfATableStoreAtALimit_AnswersThatPageAndWhereTheNextStarts
+    Query_OfATableStore_AnswersItsRowsWithTheTotal
+    Query_OfAnEntity_AnswersTheComponentsItHolds
+    a store the world has not
+    a row the store has not
+    text that is no query at all
+    Snapshot_QueriedWithInspect_GivesWhatTheLiveQueryGave
+    Watch_OfAWholeStore_IsRefusedSayingItCannotBeWatched
+    Watch_SetInOneCall_IsReadByALaterCallWithItsTickAndItsSystem
+    Watched_FromWhereTheWatchWasSet_SkipsWhatCameBeforeIt
+    Watched_WithNoChangeYet_AnswersAPageOfNone
+    Step_OverAThousandRequests_WaitsNoLongerThanTheBudgetOnceItsTickIsTakenOut
+    Write_TheLargeStoresDefaultPageFromTheScenariosSnapshotOnDisk_IsInsideTheQueryBudget
+    GetSave_AfterOneSaveIsWritten_SaysWhatTheWritingAloneCostThisThread
+    GetSave_WithRoomForNoSave_SaysThereIsNoSuchSaveEvenAfterOneIsWritten
+    TrySave_OnTheThreadEconHandsIn_WritesTheSaveOffTheWorldsOwnThread
+    Advance_OfAWorldLoadedFromASaveAVersionBehind_DeliversIntoTheMigratedStore
+    Load_OfASaveOfTheModsStockroomAVersionBehind_RunsTheModsOwnMigration
+    Load_OfASaveOfTheModsWorldIntoAWorldOfAProgramWithoutTheMod_RefusesNamingTheModAndItsVersion
+    Advance_OfAWorldWithTheModsStockroom_AfterWarmUp_AllocatesNothing
+    Advance_WhenTheModsSystemWritesItsStoreWithoutDeclaringIt_FailsNamingTheSystemTheStoreAndTheWrite
+    World_OfTheModsStockroom_ChangesTheStoresHashOnTheTicksTheModsSystemWritesAndOnNoOther
+    World_OfTheModsStockroom_HoldsWhatTheModsSystemWrote
+    World_OfTheModsStockroom_RecordsTheModsStoreInItsHashTrailAtEveryTick
+    Sweep_OfAScenarioWhoseLastTickIsNoCheckpoint_GivesEachWorldTheFinalHashRunGivesThatSeedAlone
+    Sweep_OfASeedRange_CountsEveryTickOfEveryWorldInItsOwnTickTimes
+    Sweep_OnOneThread_GivesEachWorldTheTrailRunGivesThatSeedAlone
+    Sweep_OnEightThreads_GivesEachWorldTheTrailRunGivesThatSeedAlone
+    Sweep_OfASeedRange_HoldsEachWorldsSeedPassFinalHashFailedCountAndTickTimes
+    Sweep_OfASeedRange_RunsOneWorldPerSeed_AndLeavesEachWorldItsOwnReport
+    Sweep_OfASeedRange_SaysHowManyChecksEachWorldRan
+    Sweep_WhereEveryWorldHolds_ExitsZero
+    Sweep_WhereOneWorldBreaksARuleAndAnotherThrows_ExitsThree
+    Sweep_WhereOneWorldBreaksARule_ExitsOne_CountingItAmongTheFailedAndNotTheErrored
+    Sweep_WhereOneWorldFailsAClaim_RunsEveryWorldAfterIt_AndExitsOne
+    Sweep_WhereOneWorldsSystemThrows_ExitsThree_WithBothCountsInTheReport
+    Sweep_WhereOneWorldsSystemThrows_NamesTheTickTheSystemAndTheModuleOfThatWorld
+    Sweep_WhoseWorldsFailedTheirClaims_BundlesEachOfThem_AndSaysSoInThePage
+    Sweep_WithNoScenarioAndNoSeeds_ExitsTwo_PrintingTheUsage
+    Sweep_WithNoSeedRange_ExitsTwo_PrintingTheUsage
+    Sweep_WithASeedOptionAndNothingAfterIt_ExitsTwo
+    Sweep_WithNoScenario_ExitsTwo_PrintingTheUsage
+    Sweep_WithAnOptionItDoesNotKnow_ExitsTwo
+    Sweep_WithAFileThatIsNotAScenario_ExitsTwo_NamingTheFile
+    Sweep_WithAModuleTheCatalogDoesNotHave_ExitsTwo_NamingThatModule
+    Sweep_WithASeedRangeOfNoRange_ExitsTwo
+    Sweep_WithASeedRangeMissingItsEnd_ExitsTwo
+    Sweep_WithASeedRangeMissingItsStart_ExitsTwo
+    Sweep_WithASeedRangeOfWords_ExitsTwo
+    Sweep_WithASeedRangeBelowZero_ExitsTwo
+    Sweep_WithAnEmptySeedRange_ExitsTwo
+    Sweep_WithASeedRangeOfThreeParts_ExitsTwo
+    Sweep_WithJsonAndASkip_ListsTheWorldsAfterTheOnesAlreadySeen
+    Sweep_WithJson_ListsADefaultPageOfWorldsWithTheTotalAndAWayToAskForTheNext
+    Sweep_WithoutJson_PrintsAPageOfWorldsAndHowToAskForTheRest
+    SweptWorld_OfASeed_LeavesTheTrailFoldOfThatSeedRunAlone_AndItsTicksAllocateNothing
+    Collector_InThisTestHost_NeverCollectsInTheBackground
+    BenchJson_TheModsSuite_PutsItsScenarioInTheObjectWithItsOwnNumbersAndBaseline
+    Bench_TheModsScenarioAgainstABaselineOfHalfItsMedian_SaysTheDifference_AndBothPass
+    Bench_TheModsScenarioWithNoBaselineOfItsOwn_SaysItsBaselineIsMissing_AndExitsOne
+    Bench_TheModsSuite_ReportsBothItsScenariosWithTheirOwnNumbers_AndExitsZero
+    Bench_TheModsSuite_ReportsItsSamplingScenarioWithItsOwnNumbers_AndExitsZero
+    Bench_TheModsSuite_ReportsItsScenarioWithItsOwnNumbers_AndExitsZero
+    Scenario_AfterTwoOfItsSamplingTicksRan_SaysWhatTheyPassed
+    Scenario_AfterTwoOfItsTicksRan_SaysWhatTheyEarned
+    Scenario_SamplingStartedASecondTime_PassesThatPassesWidgetsAlone
+    Scenario_StartedASecondTime_EarnsThatPassesMoneyAlone
+    Scenario_TheModsOwn_IsTestmodWorkshopAtItsOwnSizeWithItsOwnBudget
+    Scenario_TheModsPricing_IsTestmodPricingAtItsOwnSizeWithItsOwnBudget
+    Scenario_TheModsSampling_IsTestmodSamplingAtItsOwnSizeWithItsOwnBudget
+    ContentDef_ADefOfTheModsOwnDefType_PrintsAsTheBasePacksDefOfTheSameShapeDoes
+    ContentDef_ADefOfTheModsOwnDefType_PrintsItsOwnDefTypeIdAndSlot
+    ContentValidate_AFaultInTheModsFile_IsReportedAsTheSameFaultInTheBasePacksFileIs((a def file nobody closed, unclosed-array, 1, ))
+    ContentValidate_AFaultInTheModsFile_IsReportedAsTheSameFaultInTheBasePacksFileIs((a field nobody declared, unknown-field, 5, nope))
+    ContentValidate_AFaultInTheModsFile_IsReportedAsTheSameFaultInTheBasePacksFileIs((a field of the wrong type, wrong-field-type, 7, truth))
+    ContentValidate_AFaultInTheModsFile_IsReportedAsTheSameFaultInTheBasePacksFileIs((a field written as null, wrong-field-type, 8, words))
+    ContentValidate_AFaultInTheModsFile_IsReportedAsTheSameFaultInTheBasePacksFileIs((a reference that is not a name, wrong-field-type, 9, reference))
+    ContentValidate_AFaultInTheModsFile_IsReportedAsTheSameFaultInTheBasePacksFileIs((a def id that is not a name, wrong-field-type, 4, id))
+    ContentValidate_AFaultInTheModsFile_IsReportedAsTheSameFaultInTheBasePacksFileIs((a required field left out, missing-field, 2, truth))
+    ContentValidate_AFaultInTheModsFile_IsReportedAsTheSameFaultInTheBasePacksFileIs((a whole number with a fraction, malformed-number, 5, whole))
+    ContentValidate_AFaultInTheModsFile_IsReportedAsTheSameFaultInTheBasePacksFileIs((a number past what the field holds, malformed-number, 6, fraction))
+    ContentValidate_AFaultInTheModsFile_IsReportedAsTheSameFaultInTheBasePacksFileIs((a reference to a def that does not exist, missing-reference, 9, reference-nobody))
+    ContentValidate_ThePackOfTheModsOwnDefs_ExitsZero_AndSaysTheDefsWereChecked
+    Load_TheBasePacksDefAndTheModsReferringToEachOther_ResolvesBothAndBuildsTheDatabase
+    Load_ThePacksDefOfTheModsOwnType_HasThePackFileAndLineOfEveryValueWrittenForIt
+    Load_ThePacksDefOfTheModsOwnType_HasTheValueItsFileWroteForEveryFieldKind
+    Load_ThePacksOfBothDefTypes_GivesTheModsDefASlotAsItGivesTheBasePacksDefOne
+    Run_WithAPeerHoldingTheModAtAnotherVersion_RefusesTheRun_NamingTheModAndBothVersions
+    Run_WithAScenarioTheModShips_AsPeers_AgreesAtEveryCheckpoint(dispatch, 2 peers)
+    Run_WithAScenarioTheModShips_AsPeers_AgreesAtEveryCheckpoint(dispatch, 4 peers)
+    Run_WithAScenarioTheModShips_AsPeers_AgreesAtEveryCheckpoint(stockroom, 2 peers)
+    Run_WithAScenarioTheModShips_AsPeers_AgreesAtEveryCheckpoint(stockroom, 4 peers)
+    TheScenariosTheModShips_AreFoundBesideTheModsAssembly
+    TryAdvance_WithTheModsCommandsFromTwoSlots_AppliesThemInTheSameOrderOnEveryPeer(2)
+    TryAdvance_WithTheModsCommandsFromTwoSlots_AppliesThemInTheSameOrderOnEveryPeer(4)
+    TryAdvance_WithTheModsCommandsFromTwoSlots_LeavesEveryPeerTheSameWorld(2)
+    TryAdvance_WithTheModsCommandsFromTwoSlots_LeavesEveryPeerTheSameWorld(4)
+    FloorView_OnItsOwnThread_ReadsTheWarmthTheModsSystemWroteAndTheTickBefores
+    Subscribe_AViewOfTheModsFloor_IsTheOnlyPublicationTheWorldHas
+    Write_AColumnOfFixed64Values_IsRefusedBecauseTheModsFloorPublishesWholeNumbers
+    Watch_OfAFieldOfTheModsStore_LogsTheChangeItsOwnSystemMadeNamingTheSystemAndItsModule
+    A page of the mod's table store
+    One row of the mod's table store
+    One field of one row of the mod's table store
+    A page of the mod's stockroom
+    A page of the mod's grid store
+    Every component of the mod's entity
+    The mod's component of its entity
+    One field of the mod's component
+    Write_AQueryOfTheModsStockroom_IsThePageOfItsShelvesWithItsTotalAndNextPage
+    Replay_OfAReplayRecordedByAnotherVersionOfTheMod_SaysBothVersionsOfIt
+    Replay_OfTheModsRecording_OnEitherThreadCount_MatchesEveryCheckpoint("1","1")
+    Replay_OfTheModsRecording_OnEitherThreadCount_MatchesEveryCheckpoint("1","8")
+    Replay_OfTheModsRecording_OnEitherThreadCount_MatchesEveryCheckpoint("8","1")
+    Replay_OfTheModsRecording_OnEitherThreadCount_MatchesEveryCheckpoint("8","8")
+    Replay_OfTheModsRecording_RefusesTheSameOrderForTheModsOwnReason
+    Replay_OfTheModsRecording_WithoutTheModInTheCatalog_SaysItHasNoneOfThatModule
+    ContentValidate_AResolvingFaultAboutTheModsDefType_IsReportedAsTheSameFaultAboutTheSamplesIs((a parent no pack declares, missing-parent, base, 2))
+    ContentValidate_AResolvingFaultAboutTheModsDefType_IsReportedAsTheSameFaultAboutTheSamplesIs((a parent circle, parent-cycle, base, 2))
+    ContentValidate_AResolvingFaultAboutTheModsDefType_IsReportedAsTheSameFaultAboutTheSamplesIs((a parent chain past the limit, parent-chain-too-long, base, 19))
+    ContentValidate_AResolvingFaultAboutTheModsDefType_IsReportedAsTheSameFaultAboutTheSamplesIs((a patch of a def no pack declares, operation-on-missing-def, mod, 2))
+    ContentValidate_AResolvingFaultAboutTheModsDefType_IsReportedAsTheSameFaultAboutTheSamplesIs((an add of an id an earlier pack declared, def-id-already-declared, mod, 2))
+    Load_ADefOfTheModsTypeAPatchNames_HasThePatchedFieldAndKeepsTheRest
+    Load_ADefOfTheModsTypeARemoveNames_IsNotInTheResult
+    Load_ADefOfTheModsTypeAReplaceNames_IsTheReplacingPacksDefWhole
+    Load_ADefOfTheModsTypeInheritingFromAPatchedDef_HasThePatchedValue
+    Load_ADefOfTheModsTypeThatNamesAParent_HasTheFieldsItLeavesOutFromTheDefAboveIt
+    Advance_WithTheModsRuleBrokenOnTheTickTheTestPicked_ReportsItUnderTheModsIds
+    Advance_WithTheModsRuleKept_RunsEveryTickAndChecksIt
+    Advance_WithTheModsSystemOverflowing_ReportsItNamingThatSystem
+    World_OfTheMod_ListsTheModsRuleUnderItsOwnIdAndModule
+    Run_WithTheModsScenarioWhoseExpectedValueWasChanged_ExitsOne_AndNamesThatClaim
+    Run_WithTheModsScenario_AndTheCatalogTheBinaryRunsWith_ExitsTwo_NamingTheModAndItsVersion
+    Run_WithTheScenarioTheModShips_AndTheModInTheCatalog_ExitsZero
+    Run_WithTheScenarioTheModShips_AttributesTheModsSystemTimeToTheModsModule
+    Run_WithTheScenarioTheModShips_ListsTheModsMetricSeries
+    Sweep_WithTheScenarioTheModShips_OverFourSeeds_ExitsZero_AndLeavesEveryWorldItsOwnReport
+    Run_WithTheModsScenarioOfItsOwnOrders_ExitsZeroAndPasses
+    Run_WithTheModsScenarioOfItsOwnOrders_ListsTheRefusedOrderWithTheModsOwnCommandType
+    Run_WithTheModsScenarioOfItsOwnOrders_PassesTheClaimOnWhatTheAcceptedOrderChanged
+    Run_WithTheModsScenarioOfItsOwnOrders_RecordsBothOrdersInTheRunsCommandLog
+    TheModsScenarioOfItsOwnOrders_NamesTheModsModuleAndTwoPlayerSlots
+    Advance_AfterALoadAtTick300_GivesTheSameHashTrailAsTheModsUninterruptedRunTo600(1,1)
+    Advance_AfterALoadAtTick300_GivesTheSameHashTrailAsTheModsUninterruptedRunTo600(8,8)
+    Advance_AfterALoadAtTick300_GivesTheSameHashTrailAsTheModsUninterruptedRunTo600(1,8)
+    Advance_AfterALoadAtTick300_GivesTheSameHashTrailAsTheModsUninterruptedRunTo600(8,1)
+    Advance_AfterARestoreOfTheModsWorldAtTick300_GivesTheSameHashTrailAsTheUninterruptedRunTo600(1,1)
+    Advance_AfterARestoreOfTheModsWorldAtTick300_GivesTheSameHashTrailAsTheUninterruptedRunTo600(8,8)
+    Advance_AfterARestoreOfTheModsWorldAtTick300_GivesTheSameHashTrailAsTheUninterruptedRunTo600(1,8)
+    Advance_AfterARestoreOfTheModsWorldAtTick300_GivesTheSameHashTrailAsTheUninterruptedRunTo600(8,1)
+    GetStore_OfASnapshotOfTheModsWorld_HoldsTheModsOwnStoresBytesThatHashToTheirTrailHashes
+    ReadFrom_OfTheModsWorldWrittenAsChunks_RestoresAWorldThatCarriesOnAsTheSavedRunDid
+    RestoreInto_AWorldBuiltWithoutTheMod_IsRefusedNamingTheModsMissingStore
+    RestoreInto_OfASnapshotHoldingTheModsQueuedCommand_AppliesItAtItsOwnTick
+    RestoreInto_OfASnapshotOfTheModsWorld_GivesBackTheModsTunableAsItWasSet
+    RestoreInto_OfTheModsWorld_GivesBackEveryCellOfTheModsGridStore
+    Diag_WithTestModTakingPart_ClosesItsZoneBetweenTheTwoEngineSystemsZonesInEveryTick
+    Diag_WithTestModTakingPart_WritesItsLogLineBetweenTheTwoEngineSystemsLinesInEveryTick
+    Diag_WithTestModTakingPart_WritesItsLogLinesUnderItsCategoryWithWorldTickAndSystem
+    Diag_WithTestModTakingPart_WritesItsSeriesWithTheValuesItRecorded
+    Diag_WithTestModTakingPart_WritesItsZonesBesideEveryZoneOfTheBuiltInWorkload
+    Diag_WithTestModTakingPart_WritesWhatItsBatchesEarnedWithTheEnginesExactNumbers
+    TestMod_DeclaresAReferenceToTheThreeEngineAssembliesAModSeesAlone
+    TestMod_ReferencesTheEngineAssembliesAModSeesAndNoOther
+    TheEngineAssembliesAModSees_ShowTestModNoInternals
+    World_OfTheEngineModuleAndTheMods_RunsTheModsSystemBetweenTheTwoItNamed(False)
+    World_OfTheEngineModuleAndTheMods_RunsTheModsSystemBetweenTheTwoItNamed(True)
+    World_OfTheModWithoutTheEngineModule_FailsToLoadNamingTheModsModuleAndTheModuleItNeeds
+    HashTrail_HandedTheModsSection_WritesItAfterTheEnginesAndSummarizesItWithThem
+    Section_TheModsOwn_IsNamedInTheModsOwnPack
+    Section_TheModsOwn_WritesEveryLineUnderItsOwnNameAndEndsItWithALineFeedAlone
+    Trail_WithTheModsSectionAdded_LeavesEveryEngineSectionsBytesUnchanged
+    Add_AfterWarmUp_AllocatesNothing
+    Add_OfANegativeTime_Throws
+    Add_OverManyMoreReadingsThanBuckets_StillAnswersEveryPercentile
+    AtPercent_OverOneReadingPastTheExactBuckets_IsItOrAtMostOnePartIn128Over(200L)
+    AtPercent_OverOneReadingPastTheExactBuckets_IsItOrAtMostOnePartIn128Over(1000000L)
+    AtPercent_OverOneReadingPastTheExactBuckets_IsItOrAtMostOnePartIn128Over(13900000L)
+    AtPercent_OverOneReadingPastTheExactBuckets_IsItOrAtMostOnePartIn128Over(9999999999L)
+    AtPercent_OverReadingsEachOfItsOwnBucket_IsTheRankTheBenchmarkTakes
+    AtPercent_WithNoReadings_IsZero
+    Count_IsHowManyReadingsWereAdded
+    MaximumNanoseconds_OfAReadingTooLargeForAnExactBucket_IsThatReadingItself(1L)
+    MaximumNanoseconds_OfAReadingTooLargeForAnExactBucket_IsThatReadingItself(1000000L)
+    MaximumNanoseconds_OfAReadingTooLargeForAnExactBucket_IsThatReadingItself(9999999999L)
+    MaximumNanoseconds_OfAReadingTooLargeForAnExactBucket_IsThatReadingItself(long.MaxValue)
+    Of_ALineThatNamesNoSection_SaysSo
+    Of_ASectionOfTwoLines_CountsBothOfThem
+    Of_ASectionWrittenAfterAnother_FoldsTheSameAsItWouldAlone
+    Of_ASectionsFingerprint_IsTheFoldOfThatSectionsBytesAlone
+    Of_ATrailOfTwoSections_NamesEachSectionInTheOrderItWasWritten
+    Of_BytesWhoseLastLineHasNoLineFeed_SaysThatIsNotALine
+    Of_TheTrailAndThePath_AreTheOnesItWasGiven
+    AdvanceTick_OfTheMultiSlotScenarioWithAMarkFromEverySlot_AllocatesNothingOnAnyThread
+    Run_OfTheShippedTurnOrderScenario_CountsEverySlotsOrdersAndListsTheRefusedOne
+    Run_OfTheShippedTurnOrderScenario_ExitsZeroAndPasses
+    Run_OfTheShippedTurnOrderScenario_RecordsEveryMarkInTheRunsCommandLog
+    Run_TwiceOfTheShippedTurnOrderScenario_GivesByteIdenticalCommandLogs
+    Run_WithTwentyOrdersOfOneSlotInOneTick_SequencesThemInTheOrderTheFileListsThem
+    Run_WithTwoOrdersOfOneSlotInTheOtherSequenceOrder_FailsAClaimAndLeavesAnotherHash
+    Run_WithTwoOrdersOfOneTickWhoseSlotsAreSwapped_FailsAClaimAndLeavesAnotherHash
+    TheShippedTurnOrderScenario_NamesTheModuleOfTheBinarysOwnCatalog
+    DoubleResultBits_OfACase_RoundsTheProductBeforeTheSum(double, a product whose dropped bits survive one rounding)
+    DoubleResultBits_OfACase_RoundsTheProductBeforeTheSum(double, a tie the dropped bits break the other way)
+    FusedMultiplyAdd_OfADoubleCase_GivesAnAnswerTheSourceSequenceDoesNot(double, a product whose dropped bits survive one rounding)
+    FusedMultiplyAdd_OfADoubleCase_GivesAnAnswerTheSourceSequenceDoesNot(double, a tie the dropped bits break the other way)
+    FusedMultiplyAdd_OfASingleCase_GivesAnAnswerTheSourceSequenceDoesNot(float, a product whose dropped bits survive one rounding or a wider type)
+    FusedMultiplyAdd_OfASingleCase_GivesAnAnswerTheSourceSequenceDoesNot(float, a tie the dropped bits break the other way)
+    SingleResultBits_OfACase_RoundsTheProductBeforeTheSum(float, a product whose dropped bits survive one rounding or a wider type)
+    SingleResultBits_OfACase_RoundsTheProductBeforeTheSum(float, a tie the dropped bits break the other way)
+    DefsBound_BeforeAnyTick_IsNone
+    Produced_AfterATick_SaysHowManyDefsItBoundAndHowManyReferencesItResolved
+    RunTick_APackWhoseDefsDoNotLoad_ThrowsNamingTheFolderAndTheFirstFault
+    RunTick_ASecondTick_CountsItsOwnDefsAndItsOwnReferences
+    RunTick_OneTick_BindsEveryDefOfThePackAndResolvesEveryReferenceOfThem
+    Advance_ASecondTick_DrawsThatTicksOwnNumbersAndNotTheFirstsAgain
+    Advance_OfAWorldWithTheModsInspection_AfterWarmUp_AllocatesNothing
+    Advance_OfAWorldWithTheModsInspection_OnAnyNumberOfThreads_LeavesTheTallyOneThreadStampsBenchByBench(1)
+    Advance_OfAWorldWithTheModsInspection_OnAnyNumberOfThreads_LeavesTheTallyOneThreadStampsBenchByBench(2)
+    Advance_OfAWorldWithTheModsInspection_OnAnyNumberOfThreads_LeavesTheTallyOneThreadStampsBenchByBench(8)
+    Advance_OfAWorldWithTheModsInspection_RecordsEachTicksTallyInTheHashTrail(1)
+    Advance_OfAWorldWithTheModsInspection_RecordsEachTicksTallyInTheHashTrail(8)
+    Build_OfAWorldWithAnInspectionOfNoWidgets_FailsTheLoadNamingTheModsModule
+    System_TheSystemTheModDrawsUnder_IsAnIdInTheModsOwnPack
+    Earned_BeforeAnyBatch_IsNothing
+    PriceOf_ABatchOfFour_IsTheUnitPriceTimesTheWholeRootOfItsSize
+    PriceOf_ABatchWhoseRootIsNotWhole_TakesTheNearestRootTheTypeHolds
+    RunTick_ASecondTick_PricesThatTicksBatchesAndNotTheFirstsAgain
+    RunTick_AfterWarmUp_AllocatesNothing
+    RunTick_OneTick_EarnsTheMoneyOfItsOwnBatches
+    Sell_ABatchWorthTwelveAndAHalf_EarnsTwelve
+    Sell_ABatchWorthThreeHundredAndThirtySevenAndAHalf_EarnsThreeHundredAndThirtyEight
+    Sell_ASecondBatch_AddsWhatItEarnedToTheTotal
+    Read_OfASaleCutShortInsideAMember_IsRefusedNamingTheModsStructAndMember
+    Read_OfASaleTheModWrote_IsTheSaleWithNothingLeftOver
+    Write_OfASale_GivesTheBytesOfTheGoldenFile
+    Batched_BeforeAnyTick_IsZero
+    Constructor_ATickOfNoWidgets_ThrowsNamingTheWidgetsATickSamples(0)
+    Constructor_ATickOfNoWidgets_ThrowsNamingTheWidgetsATickSamples(-1)
+    RunTick_ASecondTick_DrawsThatTicksOwnNumbersAndNotTheFirstsAgain
+    RunTick_ASecondTick_SamplesWidgetsWhoseSlotsCameBackWithFurtherCounters
+    RunTick_AfterWarmUp_AllocatesNothing
+    RunTick_OneTick_BatchesAndPassesWhatEveryWidgetsOwnStreamDrew
+    RunTick_OneTick_TakesItsWidgetsFromItsOwnAllocatorAndGivesThemBack
+    Sampler_OnTheSameSeedEntityAndTick_DrawsOtherNumbersThanAnEngineSystem
+    Sampler_TheSystemTheModDrawsUnder_IsAnIdInTheModsOwnPack
+    Advance_OfAWorldWithTheModsWorkbench_AfterWarmUp_AllocatesNothing
+    World_OfTheModsWorkbench_HoldsTheOrdersItPlaced_UnderTheEntityIdsTheWorldHandedThem
+    World_OfTheModsWorkbench_RecordsTheModsComponentInItsHashTrailUnderItsIdAtEveryTick
+    World_OfTheModsWorkbench_WhenItsOrdersFinish_PlacesTheNewOnesOnTheSlotsItFreedInAscendingOrder
+    Report_OfACapturedTickOfAWorldThatSplitsItsWork_NamesTheThreadThatRanEachZone
+    Run_OfOneScenarioOnOneThreadAndOnEight_GivesTheSameHashTrailAndTheSameClaims
+    Run_WithAWorkerThreadSettingUnderOne_ExitsTwo_NamingTheField
+    Run_WithBothTheSettingAndTheOption_RunsOnTheOptionsCount
+    Run_WithNoWorkerThreadSettingAndNoOption_RunsOnTheHostsDefault
+    Run_WithTheWorkerThreadsTheScenarioSets_RunsOnThatManyAndSaysSoInTheReport
+    EconomiconTesting_ShowsNoAssemblyItsInternals
+    RunTick_AfterWarmUp_AllocatesNothing
+    RunTick_MoreTimesInATickThanItsLogsLimit_HasItsLinesPastTheLimitDroppedAndCounted
+    RunTick_WithAProfilerThatIsNotCapturing_RecordsNoZoneAndStillCountsItsWidgets
+    RunTick_WithASamplerThatPublishesEveryTenTicks_GivesItsWidgetsOneSampleForEveryTen
+    RunTick_WritesTheLineItsLogMethodDeclares
