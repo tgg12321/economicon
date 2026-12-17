@@ -1775,3 +1775,47 @@ would paper over.
 second full gate is green: the ratio it asserts falls when the whole suite runs beside it and the CPU's part
 of the frame inflates, where the number recorded with the test was 0.14 ms on an idle PC. Nothing on this
 branch touches the renderer. Left for the owner: the threshold is a performance budget, so only he moves it.
+
+## Finish: the gates at the hand-over (2026-12-17)
+
+**Here: GREEN.** `pwsh -NoProfile -File scripts/check.ps1 -Full` on the branch head `f217f1d2` — **GREEN in
+935.8s** (build 44.3s, tests (all) 885.6s, guard scan 5.9s), with the 14 "Notes for review" lines listed in
+summary.md, each already carrying its reason in the task entry above.
+
+**The game repo: GREEN, unchanged.** `../tradegame-game` on its own `main` with nothing modified, its
+`scripts/check.ps1` run with `EngineRoot` pointed at this worktree: GREEN in 6.2s (build 1.9s, fast tests
+4.1s, guard scan 0.2s), and `git status --short` empty afterwards.
+`dotnet msbuild src/Game/Game.csproj -getProperty:EngineRoot` prints this worktree, so the override took.
+
+**CI on the branch head: one job red, on a test this branch does not touch.** Run 50059452883 over
+`f217f1d2`: `check (ubuntu-latest)`, `check (windows-latest)`, `native-aot`, `multi-peer (ubuntu-latest)` and
+`multi-peer (windows-latest)` all green; `check (macos-latest)` **red**, `compare-trails` red as its
+consequence, and `multi-peer (macos-latest)` cancelled by the hosted queue.
+
+The macOS failure is a per-case stopwatch in a content fuzz test:
+
+```
+Of_AnyDefFileAtAll_BindsItOrReportsEveryFaultWithPackFileAndLine
+  CsCheck.CsCheckException : Set seed: "cc_xeTOeYeN3" (0 shrinks, 1,555 skipped, 10,000 total)
+  ----> NUnit.Framework.AssertionException : the load took 00:00:01.7549923 on ... (482 bytes)
+```
+
+`DefSetFuzzTests.PerCase` is a flat `TimeSpan.FromSeconds(1)` per case
+(`tests/Economicon.Content.Tests/DefSetFuzzTests.cs:31`), and it is the one CI limit that does **not** read
+`ECONOMICON_CI_TIMEOUT_SCALE`, which the macOS job sets to 3. One load of a 482-byte def file took 1.75 s on
+the runner.
+
+**Not this branch's doing, as far as the code goes.** `git diff origin/main` is empty for
+`tests/Economicon.Content.Tests/DefSetFuzzTests.cs`, `src/Economicon.Content/DefSet.cs` and
+`src/Economicon.Content/DefBinder.cs`, and for `tests/Economicon.Content.Tests/Things.cs`, the registry the
+timed load is given. The same seed over the same test passes here in 42 s for all 10,000 cases (about 4 ms a
+case, three hundred times under the limit); the full gate above ran it green too. The macOS `check` job on
+`main`'s own head an hour earlier (run 50049561290) took 39 min and passed; this one took 45 min and its test
+step 2,490 s, so the runner was slower than the one that passed.
+
+**Not re-run, and not fixed here.** `gh run rerun` is outside the command set this session may use and needs
+the owner. Scaling the per-case limit by `ECONOMICON_CI_TIMEOUT_SCALE` on CI would be the obvious fix, but it
+loosens a check, which the workflow doc keeps for the owner, and this is the second review round, where the
+skill adds no further tasks. It goes to the owner in the summary under *Before you merge*: one re-run of the
+macOS job settles whether it is the runner or something real, and `compare-trails` goes green with it, as the
+three trails that did arrive are already byte-identical.
