@@ -1,3 +1,3 @@
-**Now:** Finished and with you to merge; one build job on Apple machines needs running again
-**Health:** slowed
-**Updated:** 2026-12-17T13:59:00Z
+**Now:** Finished; waiting for you to merge
+**Health:** on-track
+**Updated:** 2026-12-17T14:58:00Z

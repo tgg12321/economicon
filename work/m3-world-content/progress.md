@@ -1819,3 +1819,13 @@ loosens a check, which the workflow doc keeps for the owner, and this is the sec
 skill adds no further tasks. It goes to the owner in the summary under *Before you merge*: one re-run of the
 macOS job settles whether it is the runner or something real, and `compare-trails` goes green with it, as the
 three trails that did arrive are already byte-identical.
+
+### CI came back green on the same tree (2026-12-17)
+
+The finish commit `7f9118a7` (goal files only — progress.md, status.md, summary.md, the epic's status.md; no
+source, test or workflow file differs from `f217f1d2`) started run 50069914789, and **all eight jobs passed**:
+`check` on ubuntu, windows and macos, `native-aot`, `multi-peer` on all three, and `compare-trails`. The
+macOS `check` job that was red an hour earlier is green over the same code, which settles the per-case
+stopwatch failure as the hosted runner and not this branch. Nothing was re-run by hand and no limit was
+moved. The *Gates* item of goal.md is met in full; the summary's "needs owner" note is withdrawn, and the
+flat one-second per-case limit that does not read `ECONOMICON_CI_TIMEOUT_SCALE` stays in the follow-up list.

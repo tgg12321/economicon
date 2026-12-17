@@ -7,7 +7,6 @@
 - Many worlds share one copy of the content, at no extra cost
 
 **Before you merge:**
-- The Apple build machine failed one timing check; re-run that job, all the rest is green
 - Your second check shows no packs by design; use the new sample run to see content
 
 ## Details
@@ -61,18 +60,18 @@ the shipped scenario whose world is built from a pack, and every run's `--json` 
 |------|--------|
 | `check.ps1 -Full` here, on `f217f1d2` | **GREEN in 935.8s** (build 44.3s, tests (all) 885.6s, guard scan 5.9s) |
 | `../tradegame-game` built against this worktree, nothing in that repo changed | **GREEN in 6.2s**, `git status` clean afterwards |
-| CI run 50059452883 on the branch head | 5 of 7 jobs green; `check (macos-latest)` red, `compare-trails` red as its consequence, `multi-peer (macos-latest)` cancelled by the hosted queue |
+| CI run 50069914789 on the finish commit `7f9118a7` | **GREEN**, all eight jobs |
+| CI run 50059452883, the earlier head `f217f1d2` | 5 of 7 jobs green; one macOS timing flake, settled by the green run above over the same code |
 
-**Status: needs owner, for the CI job only.** The macOS job failed one case of a 10,000-case content fuzz
-test on a stopwatch: `the load took 00:00:01.7549923` on a 482-byte def file, against `DefSetFuzzTests`'
-flat one-second per-case limit (`DefSetFuzzTests.cs:31`), which is the one CI limit that does not read
-`ECONOMICON_CI_TIMEOUT_SCALE` (the macOS job sets it to 3). The test, `DefSet`, `DefBinder` and the registry
-the timed load is handed are byte-identical to `main` (`git diff origin/main` empty for all four); the same
-seed passes here in 42 s for all 10,000 cases, about 4 ms a case, and the macOS job on `main`'s head an hour
-earlier passed in 39 min where this one ran 45 min. `compare-trails` failed only because three of four trails
-arrived - the three that did are byte-identical. A re-run of the macOS job should settle it; `gh run rerun` is
-outside this session's allowed commands, and raising that limit would loosen a check, which is the owner's
-call.
+**Status: ready.** The branch head is green here and on CI. One earlier CI attempt had the macOS
+`check` job fail a single case of a 10,000-case content fuzz test on a stopwatch
+(`the load took 00:00:01.7549923` on a 482-byte def file) against `DefSetFuzzTests`' flat one-second
+per-case limit (`DefSetFuzzTests.cs:31`), the one CI limit that does not read `ECONOMICON_CI_TIMEOUT_SCALE`
+(the macOS job sets it to 3); `compare-trails` then failed only because three of four trails arrived, and
+the three that did were byte-identical. The test, `DefSet`, `DefBinder` and the registry the timed load is
+handed are byte-identical to `main`, the same seed passes here in 42 s for all 10,000 cases, and the next
+CI run over the identical tree passed every job, including macOS. It was the hosted runner. Making that
+per-case limit scale with `ECONOMICON_CI_TIMEOUT_SCALE` like the others is a follow-up below.
 
 ### Adversary
 
@@ -192,6 +191,9 @@ None. Nothing in this goal reached the owner's bar; every open choice is an assu
   CPU. It is a performance threshold, so only the owner moves it.
 - Several fast tests brushed the 3-second fast-tier limit while four projects ran at once on the owner's
   gaming PC, each an order of magnitude under it alone. Worth a look at how that limit is measured.
+- `DefSetFuzzTests`' per-case limit is a flat one second that ignores `ECONOMICON_CI_TIMEOUT_SCALE`,
+  unlike the rest of the CI limits; it flaked once on a hosted macOS runner and passed on the next run over
+  the same code. Making it scale like the others is a performance threshold, so it is the owner's to move.
 
 ### Performance
 
