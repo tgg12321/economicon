@@ -161,7 +161,7 @@
         "T6"
       ],
       "passes": false,
-      "blocked_by": "waits on m2-queries-watches and m2-control-api reaching main"
+      "blocked_by": null
     },
     {
       "id": "T10",
