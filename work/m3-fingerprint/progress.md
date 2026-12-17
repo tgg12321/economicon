@@ -1234,3 +1234,63 @@ field kind) instead.
 whenever the sample content changes, and pinning them in a test would mean an edit to the samples failing a
 test in `tests/Economicon.Quality.Tests` with no way to tell an intended change from a drift. CI comparing
 four machines is what pins them. If the samples ever stop changing, a golden file here would be cheap.
+
+## Adversary round 2 (finish-goal, 2026-12-17)
+
+Reviewed commit `cf43d388` on `goal/m3-fingerprint`. **Verdict: SHIP.** No findings. A confirmation round, as
+the workflow doc asks: it re-checked round 1's four findings only and swept nothing new.
+
+My own `pwsh -NoProfile -File scripts/check.ps1 -Full` at the same commit: **GREEN in 1,020.3s**
+(`[ok] build 45.1s`, `[ok] tests (all) 970.6s`, `[ok] guard scan 4.5s`), 10 notes for review, every one with
+its reason under T1, T2, T4, T5 or T13.
+
+### Round 1's four findings, each confirmed fixed with a probe that fails when the fix is reverted
+
+1. **T10, the red full gate.** The two slow round-trip tests now derive the def counts and the slot-0 ID from
+   a `TheSampleBasePackAsLoaded()` helper. Probe: appending a def to the sample base pack (10 -> 11 defs, slot
+   0 moves to `sample:ab-probe`) leaves both tests passing, where the same kind of change made them red at
+   `34a58f5e`. Mutating the two difference messages to swap the counts and drop the IDs fails exactly those
+   two tests, so the diagnosability is still pinned.
+2. **T11, the bench over budget.** Four Release runs of `bench engine --only engine:content-fingerprint`, all
+   exit 0 with `"passes": true`: medians 50.9, 48.9, 54.1 and 45.7 ms against the 70 ms budget (7-21 % under
+   the 57.9 ms baseline), allocation 948.5 MB against T7's 947.4 MB, from round 1's 2.01 GB. The baseline was
+   not re-recorded (`git diff 34a58f5e..HEAD -- benchmarks/` is empty) and the budget is untouched. Reverting
+   `SplitDefsText` turns `CanonicalDefSplittingAllocationTests` red (2 of 5). The adversary's own stronger
+   probe: the split's file count, UTF-8 lengths and SHA-256 per file over 572 thresholds and a 40-def pack
+   with multi-byte text are byte-for-byte what the old implementation produced.
+3. **T12, writing outside the `--out` folder.** `..` and `.` are refused before the first file is written,
+   exit 3 in both text and `--json`, with a sentinel file at the parent of `--out` intact. The adversary tried
+   to get past it with other separators, drive letters, mixed slashes, unicode, reserved device names and
+   dot-only segments: the pack-ID character rule blocks most before a manifest can hold them, and nothing it
+   could construct wrote a byte outside the folder given or reported ok at exit 0 while failing. Deleting the
+   check turns `CanonicalPackFolderNameTests` and the two CLI cases red.
+4. **T13, CI fingerprinting the wrong packs.** All four producing jobs append both sample lines from
+   `.github/sample-fingerprints.ps1`. End to end with the Release build the artifact is 4 lines, LF only, no
+   BOM, carrying `samples:base-pack value=0x1C6B718E74CE60AF` and
+   `samples:base-pack-and-data-mod value=0x8EFD20665B4C915A`. `compare-trails.ps1` exits 0 on four equal
+   files, 1 on a missing file, 1 on an empty file and 1 when one machine's sample lines are truncated away.
+   Dropping the NativeAOT line, or making the script's second line skip the mod, turns `CiWorkflowTests` and
+   `SampleFingerprints` red. A12 carries its correction and A13 records the script-versus-`ContentTrail`
+   choice.
+
+**Moddability clause re-verified.** `git grep` over `src`, `quality` and `samples` (excluding the mod's own
+folder) finds nothing naming the sample data mod or TestMod; `SamplePackNamesTests`, which also scans
+`tests/`, is green. The only new file naming the mod is `.github/sample-fingerprints.ps1`, CI's own file,
+outside every scan the clause defines.
+
+**Sweep for weakened checks in `34a58f5e..HEAD`:** no test removed, skipped or loosened, no suppression added,
+no budget changed, no golden or baseline re-recorded.
+
+### Non-blocking notes from the round (follow-ups, not tasks)
+
+- A pack ID of `...` or `....` passes the new rule and then dies on a filesystem error at exit 3; nothing is
+  written outside `--out`, so there is no escape. Already noted under T12.
+- A pack ID ending in a dot (`mod.`) writes into a folder named `mod` on Windows while the report says `mod.`,
+  and a reserved device name (`con`) is written without complaint. Both stay inside `--out`. Already noted
+  under T12.
+- `sample-fingerprints.ps1`'s "econ exited 0 but printed no fingerprint value" branch has no test; the "build
+  cannot run" branch does.
+- One of the four bench runs showed a 101 ms maximum against a ~48 ms median, on a machine also running the
+  full check. The budget allows 157.5 ms.
+
+No finding is disagreed with, because the round found none.
