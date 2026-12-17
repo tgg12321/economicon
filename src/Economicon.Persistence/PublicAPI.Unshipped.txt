@@ -148,6 +148,8 @@ Economicon.Persistence.ReplayRecordedElsewhereException.ContentHere.get -> strin
 Economicon.Persistence.ReplayRecordedElsewhereException.ContentHere.init -> void
 Economicon.Persistence.ReplayRecordedElsewhereException.Here.get -> string!
 Economicon.Persistence.ReplayRecordedElsewhereException.Here.init -> void
+Economicon.Persistence.ReplayRecordedElsewhereException.OverOtherContent.get -> bool
+Economicon.Persistence.ReplayRecordedElsewhereException.OverOtherContent.init -> void
 Economicon.Persistence.ReplayRecordedElsewhereException.Recorded.get -> string!
 Economicon.Persistence.ReplayRecordedElsewhereException.Recorded.init -> void
 Economicon.Persistence.ReplayRecordedElsewhereException.RecordedContent.get -> string?

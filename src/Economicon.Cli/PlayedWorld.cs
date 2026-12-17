@@ -41,7 +41,9 @@ internal sealed class PlayedWorld : IDisposable
     /// the replay's own command log, whose bytes the log file is handed as they are written, so the commands
     /// of the two files cannot differ. The log's header names the command types the world's modules
     /// registered, so a record naming its type by key alone reads back as <c>pack:name</c> without the run's
-    /// module list (.claude/rules/moddability.md).
+    /// module list (.claude/rules/moddability.md). The head records <paramref name="content"/> beside the
+    /// modules, so a playback of the replay is held to the packs the run read and to the defs they resolved
+    /// to, not to its module list alone.
     /// </summary>
     /// <exception cref="IOException">The folder already holds a file of one of those two names.</exception>
     public static PlayedWorld Of(
@@ -49,7 +51,8 @@ internal sealed class PlayedWorld : IDisposable
         RunFolder folder,
         int slotCount,
         ReplayWorldInputs inputs,
-        IReadOnlyList<ReplayModule> modules)
+        IReadOnlyList<ReplayModule> modules,
+        ContentFingerprint content)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(folder);
@@ -60,7 +63,8 @@ internal sealed class PlayedWorld : IDisposable
         {
             replayFile = folder.CreateFile(RunFiles.Replay);
             var replay = new ReplayWriter(
-                replayFile, inputs, modules, OnePlayerSession.CommandTypesOf(world), logFile);
+                replayFile, inputs, modules, OnePlayerSession.CommandTypesOf(world), logFile,
+                content: content);
             return new PlayedWorld(
                 logFile,
                 replayFile,

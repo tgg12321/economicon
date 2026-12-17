@@ -25,9 +25,13 @@ internal sealed class BisectCommandTests
     private const int UsageError = 2;
     private const int EngineError = 3;
 
+    // What a search refused over content the re-simulations did not load leaves the shell (design 9).
+    private const int OverOtherContent = 3;
+
     // How many defs the sample base pack holds, which is what a recording over it records and a refusal
     // without it names.
-    private const string DefsOfTheSamplePack = "10";
+    // The ID the sample base pack's manifest declares, which a refusal over it names it by.
+    private const string ThePackOfTheRuns = "sample";
 
     // Where a replay records the engine's simulation version, and a version no engine of this build has.
     private const int SimulationVersionAt = 5;
@@ -439,9 +443,10 @@ internal sealed class BisectCommandTests
     }
 
     // The same two runs with no pack named: the first re-simulation is refused before a world is built,
-    // naming the defs the recording holds and the none the search has, rather than parting ways everywhere.
+    // naming the pack the recordings read and that the search has it not, rather than parting ways
+    // everywhere. A search refused over content left unloaded leaves the code econ replay leaves for it.
     [Test]
-    public void Bisect_OfTwoRunsOverAPack_GivenNoPack_RefusesNamingBothCounts()
+    public void Bisect_OfTwoRunsOverAPack_GivenNoPack_RefusesNamingThePackItHasNot()
     {
         using var files = ScenarioFolder.Create();
         var planted = TheRunOverThePackOf(files, "desync-table-no-pack", ThePlantedPayload);
@@ -451,9 +456,9 @@ internal sealed class BisectCommandTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(code, Is.EqualTo(UsageError));
+            Assert.That(code, Is.EqualTo(OverOtherContent));
             Assert.That(error, Does.Contain("content"));
-            Assert.That(error, Does.Contain(DefsOfTheSamplePack), "the defs the recordings hold");
+            Assert.That(error, Does.Contain(ThePackOfTheRuns), "the pack the recordings read");
         });
     }
 

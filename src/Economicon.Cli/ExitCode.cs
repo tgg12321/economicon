@@ -29,6 +29,15 @@ internal static class ExitCode
     public const int EngineError = 3;
 
     /// <summary>
+    /// A replay was refused because the playback loaded other content than the run recorded: a pack it has
+    /// not, a pack at another version, or defs that resolved to another hash. The engine's own code and not
+    /// a usage error, because the command line named the packs it was given and nothing in it was wrong;
+    /// what cannot be done is the playback itself (design section 9). A refusal on the module list or the
+    /// engine version stays a usage error: there the catalog the binary was built with is the answer.
+    /// </summary>
+    public const int ReplayOverOtherContent = 3;
+
+    /// <summary>
     /// Nothing of the name asked for is loaded: a sound pack set may still hold no def of that name, so
     /// this is neither a fault of a pack nor a mistake in the command line.
     /// </summary>

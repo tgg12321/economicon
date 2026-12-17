@@ -1484,3 +1484,66 @@ came in at 3.0 s, the fast tier's ceiling. On its own it runs in 268 ms and the 
 31.1s. Nothing in M3 touches it; the test is from M2's load work, and the wait is what makes it a test at
 all, so shortening it weakens what it proves. If it flakes again, the fix is to have the loader say it was
 never driven instead of waiting on a clock.
+
+## 2026-12-17 - T9: ship the sample-content scenario, run it as peers, refuse its replay from the command line
+
+`scenarios/pack-mod-load.json` ships a world built from both sample packs: `../samples/SampleBasePack/pack`
+then `../samples/SampleDataMod/pack`, with modules `engine:autosave-load`, `engine:defs` and `sample:base`,
+seed 1, 5 ticks. A scenario names its packs as paths relative to its own file, as `scenarios/pack-load.json`
+already does; `SamplePackNamesTests` scans `src/` and `tests/`, not `scenarios/`, so a shipped scenario may
+name a sample data pack outright. Its two assertions read the grid the fill system wrote:
+`engine:autosave-grid/1/0` is 23 and `engine:autosave-grid/999999/3` is 22999980. The fill is
+`values[row] = row * step + column`, and the step is the number the data mod patches into
+`sample:autosave-fill-step-default` (23 instead of the base pack's 11), so both numbers are wrong unless the
+mod was loaded and its patch applied: the base pack alone gives 11 and 10999992.
+
+**The run side now records what it loaded.** `ScenarioContent.LoadedFor` already produced a fingerprint and
+`ScenarioRun` threw it away; it is now threaded through `Opened` and `ThePlayedWorldOf` into
+`PlayedWorld.Of`, which hands it to `ReplayWriter` as the head's content. `NamedPacks.Read` returns the
+fingerprint of what it loaded beside the database (decision A18), so `econ replay`, `econ bisect` and the
+failure-bundle path set `ReplayWorldHost.Content` from the packs the command line named. Before this, every
+playback compared `packs: none` against `packs: none` and only the def count caught a missing pack.
+
+**Exit codes.** A refusal over content the playback did not load leaves 3
+(`ExitCode.ReplayOverOtherContent`), a refusal on the module list or the engine version stays 2 (goal.md,
+"Exit codes"). The split is carried by a new `OverOtherContent` flag on
+`ReplayRecordedElsewhereException`, set where the refusal is built, rather than by the command line
+matching on the `What` string: the strings are written for a person to read and a tool that branches on
+them breaks when one is reworded. `econ bisect` returns the same two codes for the same two reasons, so a
+script that treats 3 as "name the other packs" works for both verbs.
+
+**Evidence.** `scripts/check.ps1` GREEN in 36.9s. New tests, both through `Program.Run` as the binary
+enters: `Replay_OfARunOverBothPacks_GivenTheBasePackAlone_RefusesItNamingTheModAndExitsThree` and
+`Replay_OfARunOverBothPacks_GivenBothPacks_ReachesEveryCheckpointWithNoHashDiffering`
+(`SampleDataModShippedScenarioTests`). `EveryScenarioAsPeersTests` passed 23 of 23 in 1m39s, with
+`(pack-mod-load, 2 peers)` and `(pack-mod-load, 4 peers)` among them: every peer reaches the same
+checkpoint hashes.
+
+**Looked at it through the CLI.** `econ run scenarios/pack-mod-load.json` passed its 5 ticks and printed
+"World built from 2 packs: sample 1.0.0, sample.mod 1.0.0". `econ replay` on the replay file that run wrote,
+given `--pack samples/SampleBasePack/pack --json`, exited 3 with `"what":"the pack list"`,
+`"recorded":"pack 'sample.mod' 1.0.0"`, `"here":"pack 'sample.mod' missing"` and both whole fingerprints,
+and said the same in English on the error stream. With `--pack samples/SampleDataMod/pack` added it exited 0
+with `"checkpointsCompared":5`.
+
+**No workflow change (acceptance item 3).** `.github/peered-scenarios.ps1` walks `scenarios/` and
+`EveryScenarioAsPeersTests` walks the scenarios beside the binary, so the multi-peer job picked the new file
+up unaided; the native-binary replay step already reads each scenario's own `packs` with `jq` and passes
+them as `--pack`, so it plays this recording back with both.
+
+**Notes for review this task adds.** `src/Economicon.Persistence/PublicAPI.Unshipped.txt`: the two lines of
+the new `OverOtherContent` property, which the analyzer requires for any public member.
+`src/Economicon.Cli/Economicon.Cli.csproj`: a `samples/*/pack/**/*.json` Content glob excluding
+`SampleBasePack`, so the data mod is beside the binary for the shipped scenario without any file under
+`src/` naming a sample data pack (`SamplePackNamesTests`). Three tests renamed because this task changes the
+behavior they assert - a missing pack is now refused on the pack list, not on the def count:
+`Replay_OfARunOverAPack_WithNoContent_RefusesNamingBothCounts` and
+`Replay_OfARunOverAPack_GivenNoPack_RefusesNamingBothCounts` to `..._RefusesNamingThePackItHasNot`, and
+`Bisect_OfTwoRunsOverAPack_GivenNoPack_RefusesNamingBothCounts` likewise. The def-count refusal is still
+covered: the "other way round" test hands the host a pack the recording never read, which has no fingerprint
+to differ on.
+
+**Follow-ups.** `ExitCode.ReplayOverOtherContent` and `ExitCode.EngineError` are both 3, as several named
+codes in that file already are; if the verbs ever need to tell them apart in a test, the names are there.
+A replay recorded over packs and played back by a host that hands defs but no fingerprint still falls
+through to the def count, which is the looser check; every CLI path now hands one.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Content;
+using Economicon.Sim;
 
 namespace Economicon.Cli;
 
@@ -22,12 +23,23 @@ internal static class NamedPacks
     /// <param name="defTypes">The def types the modules of the program register.</param>
     /// <param name="error">Where the faults are written: a verb's answer never holds half of one.</param>
     /// <param name="limit">How many of the faults to print.</param>
+    /// <param name="content">
+    /// The fingerprint of what was loaded: the packs in the order the command line named them and the hash
+    /// over the defs they resolved to, which a playback is held to against what its recording names. The
+    /// fingerprint of a load with no packs where nothing was read.
+    /// </param>
     public static DefDatabase? Read(
-        IReadOnlyList<string> folders, string cannot, DefTypeRegistry defTypes, TextWriter error, int limit)
+        IReadOnlyList<string> folders,
+        string cannot,
+        DefTypeRegistry defTypes,
+        TextWriter error,
+        int limit,
+        out ContentFingerprint content)
     {
         ArgumentNullException.ThrowIfNull(error);
 
         var read = ScenarioContent.LoadedFrom(folders, defTypes);
+        content = read.Fingerprint ?? ContentFingerprint.OfNoPacks([]);
         if (read.Defs is { } defs)
         {
             return defs;

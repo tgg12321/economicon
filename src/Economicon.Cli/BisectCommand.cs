@@ -58,8 +58,9 @@ internal static class BisectCommand
         // never the defs themselves, so the content comes from the command line. One list serves both: two
         // runs that can be compared at all are of the same scenario, and one database serves many worlds.
         var defs = NamedPacks.Read(
-            asked.Packs, "Cannot compare the two runs", host.Catalog.DefTypes(), host.Error, asked.Limit);
-        return defs is null ? ExitCode.ContentFaults : Compare(first, second, defs, asked, host);
+            asked.Packs, "Cannot compare the two runs", host.Catalog.DefTypes(), host.Error, asked.Limit,
+            out var content);
+        return defs is null ? ExitCode.ContentFaults : Compare(first, second, defs, content, asked, host);
     }
 
     /// <summary>
@@ -98,7 +99,8 @@ internal static class BisectCommand
     }
 
     private static int Compare(
-        Replay first, Replay second, DefDatabase defs, BisectOptions asked, VerbHost host)
+        Replay first, Replay second, DefDatabase defs, ContentFingerprint content, BisectOptions asked,
+        VerbHost host)
     {
         // The log outlives the search: it is what remembers the system a world was running, which the
         // engine-error message names.
@@ -111,7 +113,7 @@ internal static class BisectCommand
         var started = host.Time.GetTimestamp();
         try
         {
-            divergence = Searched(first, second, defs, asked, host, log, out written);
+            divergence = Searched(first, second, defs, content, asked, host, log, out written);
         }
         catch (RunsCannotBeComparedException refused)
         {
@@ -124,9 +126,13 @@ internal static class BisectCommand
             when (problem is ReplayRecordedElsewhereException or WorldLoadException or ByteFormatException)
         {
             // A recording this build cannot play back at all, or a world of it that will not load: the two
-            // files are not a pair to compare, which is the command line's fault and not the engine's.
+            // files are not a pair to compare. The packs are the command line's to name, so a search refused
+            // over content left unloaded leaves the code econ replay leaves for it, and one refused on the
+            // binary's own module list or engine version stays the command line's fault.
             host.Error.WriteLine($"Cannot compare the two runs: {problem.Message}");
-            return ExitCode.UsageError;
+            return problem is ReplayRecordedElsewhereException { OverOtherContent: true }
+                ? ExitCode.ReplayOverOtherContent
+                : ExitCode.UsageError;
         }
         catch (Exception failure)
         {
@@ -153,6 +159,7 @@ internal static class BisectCommand
         Replay first,
         Replay second,
         DefDatabase defs,
+        ContentFingerprint content,
         BisectOptions asked,
         VerbHost host,
         JsonLinesLog log,
@@ -170,8 +177,8 @@ internal static class BisectCommand
             first,
             second,
             host.Catalog.New,
-            TheHost(host.Time, log, firstMetrics, jobs, defs),
-            TheHost(host.Time, log, secondMetrics, jobs, defs),
+            TheHost(host.Time, log, firstMetrics, jobs, defs, content),
+            TheHost(host.Time, log, secondMetrics, jobs, defs, content),
             StatePage.Of(SnapshotBounds.TheLimits, asked.From, asked.Limit),
             asked.Snapshots is { } folder
                 ? (tick, firstWorld, secondWorld) =>
@@ -186,7 +193,8 @@ internal static class BisectCommand
     // default (econ replay). Both worlds read one database: a database is read-only once loaded, so the two
     // re-simulations share it as many worlds of a game share one (goal.md, T2).
     private static ReplayWorldHost TheHost(
-        TimeProvider time, JsonLinesLog log, MetricSampler metrics, JobScheduler jobs, DefDatabase defs) =>
+        TimeProvider time, JsonLinesLog log, MetricSampler metrics, JobScheduler jobs, DefDatabase defs,
+        ContentFingerprint content) =>
         new()
         {
             Time = time,
@@ -195,6 +203,7 @@ internal static class BisectCommand
             Profiler = new Profiler(time, TheLatestTickAlone, jobs.ThreadCount),
             Jobs = jobs,
             Defs = defs,
+            Content = content,
         };
 
     // Both worlds as they stood at the tick they parted ways at, which is the only moment they exist

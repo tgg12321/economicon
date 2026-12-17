@@ -45,19 +45,19 @@ internal sealed partial class ScenarioRun
         // Before any file is opened: a scenario naming a pack that is not there or holds a fault cannot run,
         // and the only thing its host is handed is the faults, not a half-written folder.
         var modules = catalog.Build(scenario);
-        var defs = ScenarioContent.LoadedFor(scenario, modules, out var packs, out _);
+        var defs = ScenarioContent.LoadedFor(scenario, modules, out var packs, out var content);
         return Opened(
-            scenario, catalog, modules, defs, packs, folder, time, jobs, writesTrace, capturesHitches,
-            keepsSnapshot, watches, watchesFrom);
+            scenario, catalog, modules, defs, packs, content, folder, time, jobs, writesTrace,
+            capturesHitches, keepsSnapshot, watches, watchesFrom);
     }
 
     // The run's own files, its world and the writers over them, in the order a reader of the folder expects
     // them: everything here is undone again by the catch below if anything in it throws.
     private static ScenarioRun Opened(
         ScenarioFile scenario, ModuleCatalog catalog, IModule[] modules, DefDatabase defs,
-        ImmutableArray<OrderedPack> packs, RunFolder folder, TimeProvider time, JobScheduler jobs,
-        bool writesTrace, bool capturesHitches, bool keepsSnapshot, IReadOnlyList<StateQuery>? watches,
-        long watchesFrom)
+        ImmutableArray<OrderedPack> packs, ContentFingerprint content, RunFolder folder, TimeProvider time,
+        JobScheduler jobs, bool writesTrace, bool capturesHitches, bool keepsSnapshot,
+        IReadOnlyList<StateQuery>? watches, long watchesFrom)
     {
         var logFile = folder.CreateFile(RunFiles.Log);
         var log = new JsonLinesLog(logFile, world: 1, LogLevel.Information);
@@ -70,7 +70,7 @@ internal sealed partial class ScenarioRun
             var claims = ScenarioAssertions.Over(scenario, world);
             var watching = RunWatches.Over(world, log, watches ?? [], watchesFrom, scenario.Settings.PageSize);
             var scripted = ScriptedCommands.Over(scenario, world);
-            var played = ThePlayedWorldOf(builder, world, modules, folder, scenario.Slots);
+            var played = ThePlayedWorldOf(builder, world, modules, content, folder, scenario.Slots);
             try
             {
                 return new ScenarioRun(
@@ -99,7 +99,8 @@ internal sealed partial class ScenarioRun
     // what the builder was given and the modules the run loaded, in the order the scenario named them and at
     // the versions it loaded: a replay plays back only against those (design section 6).
     private static PlayedWorld ThePlayedWorldOf(
-        WorldBuilder builder, World world, IModule[] modules, RunFolder folder, int slots)
+        WorldBuilder builder, World world, IModule[] modules, ContentFingerprint content, RunFolder folder,
+        int slots)
     {
         var named = new ReplayModule[modules.Length];
         for (var order = 0; order < modules.Length; order++)
@@ -107,7 +108,7 @@ internal sealed partial class ScenarioRun
             named[order] = new ReplayModule(modules[order].Id, modules[order].Version);
         }
 
-        return PlayedWorld.Of(world, folder, slots, ReplayWorldInputs.Of(builder), named);
+        return PlayedWorld.Of(world, folder, slots, ReplayWorldInputs.Of(builder), named, content);
     }
 
     private static WorldBuilder TheWorldBuilderOf(

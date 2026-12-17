@@ -1,3 +1,3 @@
-**Now:** A recording now carries what it was played over, and refuses a playback on anything else
+**Now:** All tasks pass; the sample-content scenario runs, plays as peers and refuses the wrong packs
 **Health:** on-track
-**Updated:** 2026-12-17T23:03:20Z
+**Updated:** 2026-12-17T23:45:00Z

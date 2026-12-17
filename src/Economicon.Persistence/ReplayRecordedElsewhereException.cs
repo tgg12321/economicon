@@ -41,6 +41,13 @@ public sealed class ReplayRecordedElsewhereException(string message, Exception? 
     /// <summary>The whole fingerprint of what the playback loaded, with its parts. Null as above.</summary>
     public string? ContentHere { get; init; }
 
+    /// <summary>
+    /// Whether what differs is the content the playback loaded - the packs or the defs they resolved to -
+    /// rather than the engine version or the module list the binary was built with. A tool reports the two
+    /// differently: the content is the playback's to change by naming other packs, the binary is not.
+    /// </summary>
+    public bool OverOtherContent { get; init; }
+
     /// <summary>The refusal of a replay whose <paramref name="what"/> is not this playback's.</summary>
     internal static ReplayRecordedElsewhereException Of(
         string what,
@@ -76,6 +83,11 @@ public sealed class ReplayRecordedElsewhereException(string message, Exception? 
             Here = difference.Found,
             RecordedContent = recorded.WithItsParts(),
             ContentHere = here.WithItsParts(),
+
+            // The module list is part of the fingerprint but not of the content a playback loads: it is the
+            // modules the binary brought, so a refusal on it is the binary's and not the packs'.
+            OverOtherContent = !string.Equals(
+                difference.Part, ContentDifference.TheModuleList, StringComparison.Ordinal),
         };
 
     /// <summary>
@@ -95,6 +107,7 @@ public sealed class ReplayRecordedElsewhereException(string message, Exception? 
             What = "content",
             Recorded = recordedDefs,
             Here = defsHere,
+            OverOtherContent = true,
             RecordedContent = recordedContent.WithItsParts(),
             ContentHere = contentHere.WithItsParts(),
         };
