@@ -1,3 +1,3 @@
-**Now:** In final review before it comes to you
-**Health:** on-track
-**Updated:** 2026-12-17T18:15:00Z
+**Now:** Fixing a check that failed on another kind of computer, then running them all again
+**Health:** slowed
+**Updated:** 2026-12-17T19:05:00Z

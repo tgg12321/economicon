@@ -164,7 +164,7 @@ Every row is filled by the task that runs its proof; until then the actual resul
 | E9.13 | The tier A test mod is refused for multi-peer play | `Session.Tests/SessionStartCheckTests` (`Build_AWorldRunningAnAuthorityTierSystem_`, `Build_AWorldWhoseStoreHoldsDecimalNumbers_`) | a peer group built over a world running an authority-tier system, and one whose store holds decimal numbers | the group is refused by name, naming the system (`authority:warming`) or the store and the tier, before any tick runs | 2 passed, 0 failed | `evidence/t6/tests-Session.txt` |
 | E9.14 | No engine file names the mod | `Quality.Tests/EngineSourcesNameNoModTests`; `git grep -in testmod -- src/` rerun in T6 | every line of `src/` searched for the mod's name, the search itself proven by a canary it does find | nothing under `src/` names the mod | 2 passed, 0 failed; the grep returns no output and exits 1, no matches | `evidence/t6/tests-Quality.txt` |
 | E10 | **Visibility.** run, sweep, replay, diff, bisect, inspect and serve each have --json and design section 9's exit codes with a test per code; econ help --json lists every verb with its options and exit codes, checked against the verbs the binary has; each run writes runs/<id>/ with report.json, log.jsonl and trace.json when asked; a slowed test tick appears as a hitch with its zones and the writer flushes as it goes; every listing has a default limit, a total and paging, shown by a 1,000,000-row query; any failed run writes a bundle that econ replay <bundle> reproduces with that one command | `Cli.Tests/EveryExitCodeTests` (a row per declared verb and exit code, and one test that compares the table with the verbs the binary dispatches), `HelpAgreesWithTheBinaryTests`, `HelpCommandTests`, `RunReportTests`, `FailedRunAsAToolReadsItTests` (added by T8), `HitchCaptureTests`, `ContentIdsCommandTests`, `InspectQueryTests`, `SnapshotQueryCostTests` (slow), `BenchSystemTimesTests`, `CoreLoadWorldsTests`, `RunBundleTests`, `ReplayBundleTests`; the shipped binary driven by hand in T8 | every (verb, exit code) pair the binary declares, each reached by an input of its own; each verb's own usage text against its help entry; a failed run asked for a trace, followed from the `folder` its own JSON names; ticks the clock made slower than the budget, with and without capture and at page sizes 3 and 0; a def-ID listing paged with a limit and a skip; a query page of a million-row grid; bench reports of one and of two modules; the bundle a failed run's report names, replayed in one command | every exit code is reachable and no row reaches a code no verb declares; help names every verb, subcommand, option, exit code and format the binary has and nothing it does not; the folder the run's JSON names holds the report, the log, the commands, the replay, the trace and the bundle and no file besides; a slowed tick appears as a hitch with its zones and the log is whole however the run ended; every listing carries a limit, a total and a page; every system's three times are attributed to the module whose pack names it; and one command reproduces the failure, matching the rule, tick and module the report recorded | 160 passed, 0 failed over the eleven fast classes; the table stands at 51 verb-and-code pairs, equal to the binary's, and deleting one row fails the comparison; help was stale three ways before T8 (`content`'s `def` and `ids` subcommands, its `--id` option and its exit code 4) and the comparison caught all three; the shipped binary gave exit 4 for `content def --id nothing:here`, a paged `content ids --json` with its total, skipped and limit, and a passing `run --json --trace` whose `folder` held the five files such a run leaves with `bundle.file` null | `evidence/t8/tests-Cli.txt` |
-| E11 | pwsh scripts/check.ps1 -Full passes in tradegame-game built against main, with no file in that repo changed | - | - | - | unrun | - |
+| E11 | pwsh scripts/check.ps1 -Full passes in tradegame-game built against main, with no file in that repo changed | The game repo's own `check` job (`tgg12321/tradegame-game`, `.github/workflows/check.yml`), which checks the engine out beside the game at the ref it names and runs `pwsh scripts/check.ps1 -Full` in the game folder; and the same gate run locally against a worktree of this branch's tip (T10) | The game's `main` at `ea0ed96` against engine `main` commit `ea53a447` in CI (runs 50121148345 and 50121157457); locally the game at `ea0ed96` against a detached worktree of this branch at `7c3b7389`; a deliberate game-test failure on `ci/red-proof` as the controlled red | The game's full gate passes against engine `main` with no tracked game file changed, and goes red when a real game test fails | Both `main` runs green; the local gate `GREEN in 25.9s` (build 17.8s, tests (all) 7.8s, guard scan 0.3s) against this branch's tip with no tracked game file changed; `ci/red-proof` red at the `Full gate` step with every earlier step green | pass | `evidence/t10/game-gate-local.txt` |
 
 ### The child goals' proof families
 
@@ -1771,3 +1771,55 @@ Follow-ups:
     named engine commit in CI, both commits logged, a controlled red run, no tracked game file changed) is met
     by the game's own job; the wording is the owner's to change. summary.md must say so plainly rather than
     tick the item as written.
+
+## 2026-12-17 - Adversary round 1
+
+**Verdict: FIX FIRST** (two findings, both against goal.md's *Done when* items; the review ran against commit
+`e03ff683` on `goal/m2-tooling-acceptance`). The adversary's own `check.ps1 -Full` was red only on three
+classes that time a child `dotnet build` out at two minutes under machine contention
+(`DesktopOnlySdlRuntimesTests`, `PassBaselinesTests`, `BaseBuildCacheTests`, none of them touched by this
+branch); rerun quietly they gave `Passed! - Failed: 0, Passed: 13`. The same three failed the same way in this
+session's own `-Full` run, which overlapped the adversary's, and its fast run was `GREEN in 80.3s`.
+
+**Finding 1 (goal gap, task added): CI is red at the branch head.** Run 50123335891 at `e03ff683`:
+`check (ubuntu-latest)` red on
+`AutosaveLoadAllocationTests.Saves_OfAWorldSixteenTimesTheSize_AllocateOnTheWritingThreadOnlyForTheirChunks`
+("a save of 20497169 bytes in 313 chunks allocated 10912 bytes, against the 10272 a compressor a chunk comes
+to"); `check (macos-latest)` never acquired a hosted runner ("The job was not acquired by Runner of type
+hosted even after multiple attempts", with GitHub's own macOS-arm64 capacity annotation); `compare-trails` red
+only because three of the four trails arrived, the three that did being byte-identical. The other six jobs
+(three `multi-peer`, `native-aot`, `full-size-acceptance`, `check (windows-latest)`) are green. goal.md's
+*Done when* item asks for a green branch run across the three OS gates, NativeAOT, the hash comparison, the
+multi-peer checks and the full-size acceptance, so this is a goal gap: **T14** takes it. `gh run rerun` is
+outside the allowed command set, so the rerun comes from the push that closes this session. The matrix rows
+that cite 50039204875 for the three-OS and trail families (BF6, RR8, TA2) are to be re-cited against the run
+T14 lands on, which includes T11, T12 and T13.
+
+**Finding 2 (part fixed here, part recorded): the matrix still had two `unrun` rows.** The goal's own
+mechanical gate is `grep -cE '^\|.*\| unrun \|' progress.md` = 0.
+- **E11 is now filled** from evidence T10 already gathered: the game's own `check` job green against engine
+  `main` commit `ea53a447` (runs 50121148345 and 50121157457), the same gate `GREEN in 25.9s` locally against
+  a worktree of this branch's tip, and a controlled red on `ci/red-proof`. No new work was needed, only the
+  row.
+- **E1 can only be filled after the merge**: it asks for all fourteen children merged with CI green on
+  `main`, which is true of the sixteen children already on `main` but not of this goal's own branch until the
+  owner merges it. Its `bench engine` half is proved (45 of 45 scenarios have a baseline for this PC; T1 and
+  T11). This is a recorded exemption, not a missing proof, and summary.md must say plainly that the one item
+  waits on the merge.
+
+**Notes the adversary raised, and what became of them.** The raised invariant-checking allowance (30 %, Q3,
+owner-approved with the numbers in front of him) and T10's rescope (follow-up 50) were already recorded and
+must appear plainly in summary.md. The `engine:content-read` margin (follow-up 45), the serve determinism
+flake (follow-up 49, correctly a follow-up: the test and its limit are untouched and it is 161 ms alone) and
+the stray 32-processor `engine:diag-load` baseline line (T1, left alone because re-recording is the owner's)
+stand as recorded. The three notes for review each have their reason (the renamed invariants test in T11, the
+two `.github/` changes in T9). Two new follow-ups below. Nothing in the report was disagreed with.
+
+Follow-ups:
+
+51. **The ~120 µs regression in the invariant-checking path was never root-caused** (Q3 measured it at a ratio
+    of 1.0747 against `c3f24f64` with its neighbours flat); the limit the owner re-set accommodates it. It is
+    discussed inside Q3 but was not a numbered follow-up.
+52. **A mod's own benchmark suite cannot be run from the CLI**: `BenchSuites` knows `engine`, `engine-render`
+    and `presentation` only, so `econ bench testmod` is not reachable and TestMod's three scenarios are
+    measured only through `TestModBenchTests`. Out of this goal's scope, but it is a moddability gap.

@@ -214,6 +214,27 @@
       "passes": true,
       "blocked_by": null,
       "notes": "Opened by T11 (progress.md, 2026-12-17). T11's quiet-PC acceptance pass is 44 of 45: `engine:content-read`'s median of 336,428,200 ns is over its 300,000,000 ns budget, and `engine:content-load` (465,212,800 ns of 400,000,000 when the PC is busy) sits just as close to its own. Not noise: `against-c3f24f64.json` 377,908,600 vs 299,977,600 ns and `against-f997135c.json` 366,534,900 vs 280,932,400 ns. This branch changes no engine code, so the slowdown came in on main, and the goal's *Full-size measurements and baselines* item needs `econ bench` to exit 0. `bench` still has no scenario filter (follow-up 43), so each remeasurement costs the whole suite and each paired run about 45 minutes; the scenario allocates 1.9 GB a pass, so start at what it allocates. Loosening the budget or re-recording the baseline stays the owner's decision."
+    },
+    {
+      "id": "T14",
+      "title": "Get CI green at the branch head across all nine jobs",
+      "depends": [
+        "T13"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "acceptance": [
+        "`AutosaveLoadAllocationTests.Saves_OfAWorldSixteenTimesTheSize_AllocateOnTheWritingThreadOnlyForTheirChunks` is understood on Linux: run 50123335891's `check (ubuntu-latest)` measured 10912 bytes for a save of 20497169 bytes in 313 chunks against a bound of 10272 (256 + 32 a chunk), which is 20 compressor-sized allocations more than the bound allows. progress.md records what the extra allocations are (a probe that counts the save's allocations per chunk on the writing thread, or the same test run against a Linux runner with the count broken out), and whether the cost is per chunk, per save or per platform.",
+        "Either the save path allocates no more on Linux than the bound allows and the fix has a test that fails when it is reverted, or, if the measurement shows the bound itself is wrong for a correct save on a platform whose compressor handle costs more, the question is parked for the owner as a `Q` entry with the measured numbers and the recommendation, since a loosened allocation bound is his decision and never an agent's.",
+        "`check (macos-latest)` and `compare-trails` are green on a branch run: the macOS job failed only because the hosted queue never gave it a runner, so a fresh run of the workflow is enough; the four trails must arrive and compare byte-identical.",
+        "A single run of the `check` workflow on the branch head is green in all nine jobs (three `check`, three `multi-peer`, `native-aot`, `full-size-acceptance`, `compare-trails`), and progress.md records its run id, with the proof-matrix rows that cite the older run 50039204875 for the three-OS and hash-trail families (BF6, RR8, TA2) re-cited against it.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on a quiet PC and its result is recorded with the three notes for review this goal already explains."
+      ],
+      "reads": [
+        "work/m2-tooling-acceptance/goal.md: Done when item on CI",
+        "work/m2-tooling-acceptance/progress.md: the Adversary round 1 entry",
+        "tests/Economicon.Cli.Tests/AutosaveLoadAllocationTests.cs"
+      ]
     }
   ]
 }
