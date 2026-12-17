@@ -15,6 +15,14 @@ namespace Economicon.Cli.Tests;
 [Category("Slow")]
 public class ContentReadLoadTests
 {
+    /// <summary>
+    /// What one read of the load's 20,000 defs allocates: 162,958,488 bytes on the owner's PC, against the
+    /// 176,838,680 it allocated before the read's collections were sized from the file it reads
+    /// (progress.md, T13). Allocation is exact and the same on every run, so this is a bound with two
+    /// megabytes of room and not a tolerance.
+    /// </summary>
+    private const long BytesAReadOfTheShapeAllocates = 165_000_000;
+
     // One load for every test that only reads what it wrote: writing 20,000 defs costs more than a fast
     // test's whole budget, and the same bytes serve every one of those tests.
     private ContentReadLoad _load = null!;
@@ -235,6 +243,29 @@ public class ContentReadLoadTests
         load.RunTick();
 
         Assert.That(load.Produced, Is.EqualTo($"{ContentReadLoad.Defs} defs bound"));
+    }
+
+    // The bug this catches is a collection of the read growing by doubling instead of being sized from the
+    // defs of the file it is reading: every doubling above about 1,200 defs allocates on the large object
+    // heap, and a large object heap allocation is what turns a collection into a full blocking gen2 pass.
+    // The scenario's median sits within a tenth of its budget, so a tenth more bytes a read is the
+    // difference between a pass and a failure (progress.md, T13).
+    [Test]
+    public void RunTick_AReadOfTheLoadsShape_AllocatesNoMoreThanTheBytesItWasMeasuredAt()
+    {
+        var load = new ContentReadLoad(_shared);
+        load.RunTick();
+        load.RunTick();
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        load.RunTick();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.That(
+            allocated,
+            Is.LessThanOrEqualTo(BytesAReadOfTheShapeAllocates),
+            FormattableString.Invariant(
+                $"a read of {ContentReadLoad.Defs} defs allocated {allocated} bytes, against the {BytesAReadOfTheShapeAllocates} it was measured at"));
     }
 
     // A folder of the test's own, so nothing here writes over the fixture a measurement on this machine

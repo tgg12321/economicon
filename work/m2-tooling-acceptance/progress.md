@@ -1597,3 +1597,127 @@ Follow-ups:
     absolute median budgets even when the PC is quiet, so they are the first scenarios to fail under any load.
     T13 covers bringing `content-read` back inside; whether the pair's budgets should have headroom for a busy
     PC at all is the broader question.
+
+## 2026-12-17 - T13: `engine:content-read` back inside its 300 ms median budget
+
+**What changed.** `DefSet.Reading.Read` sizes the three collections a read fills - the entry list, the
+checked-def list and the claimed-ID dictionary - from the def count of the file it is about to read, instead
+of letting them double their way up from four
+(`src/Economicon.Content/DefSet.Reading.cs`). Nothing else in the content pipeline changed; the budget in
+`EngineSuite.ContentRead.cs` and the stored baselines in `benchmarks/baselines.jsonl` are untouched.
+
+### What slowed content reading, with the evidence
+
+The paired reports T11 left (`evidence/t11/against-c3f24f64.json`, `against-f997135c.json`) localise the
+change to the commits between the baselines and head: 377,908,600 against 299,977,600 ns and 366,534,900
+against 280,932,400 ns, a ratio of 1.26-1.30 and the only paired failure of 45 scenarios. `git diff --stat
+c3f24f64..HEAD` over the binding path is 1,512 insertions and 265 deletions, concentrated in the inheritance
+and patching rewrite (`DefParents.cs` +320, `DefSet.Entries.cs` +256, `DefOperations.cs` +221,
+`DefSet.Reading.cs` +206, `MergedFields.cs` +161, 339 lines of `DefSet.cs` changed) and in the
+`DefSlots`/`DefDatabase`/`DefReferences` stages, none of which existed at either baseline commit.
+
+No profiler is available on this machine (`dotnet tool list --global` is empty and a global install writes
+outside the repo), so the load was instrumented by hand: a throwaway `Action<int>` callback threaded through
+the internal `DefSet.Of` and `DefBinder`, with a `[Category("Slow")]` probe in the test assembly taking the
+timestamps and `GC.GetAllocatedBytesForCurrentThread()` readings. All of it was reverted before the commit.
+Six loads in Release with server and concurrent GC on, 20,000 defs in 5 files of 8,313,321 bytes:
+
+| Phase | MB a load | Quiet ms | What it is |
+|-------|-----------|----------|------------|
+| parse | 44 | 50-60 | `ContentReader.Read` of the five files: node tables and the source bytes |
+| entry | 35 | 18-29 | reading type, ID, operation and parent off each entry, and the collections growing |
+| walk | 7 | 44-58 | `DefBinding.Check` and the hand-off write |
+| copy | 6 | ~1 | `_handOff.WrittenSpan.ToArray()` |
+| pos | 13 | ~2 | `DefBinding.Positions` |
+| refs | 2 | ~1 | `DefBinding.References` |
+| resolve | 15 | 5-10 | `DefOperations` and `DefParents` |
+| sift | 2 | 0-1 | sifting the sound defs out |
+| slots | 8 | 6-18 | `DefSlots.Of` |
+| bind | 36 | 102+ | 20,000 source-generated deserializations |
+| **total** | **~168** | **~230** | |
+
+Two things follow. First, the stages after binding (`DefRules`, `DefDatabase`, `DefReferences`) allocate 1 MB
+between them, so the cost is all in `DefSet.Of`. Second, **the overage is garbage collection, not any slow
+loop**: allocation is exactly reproducible load to load (169 MB to the megabyte over six loads) while the same
+work took 301 to 676 ms, the counts are 2-5 generation 0, 1-3 generation 1 and 1-3 generation 2 collections a
+load - generation 0 and generation 2 counts being equal means nearly every collection escalates to a full
+blocking pass, the signature of large-object-heap allocations - and the best-case sum of the phases, ~230 ms,
+already fits the 300 ms budget. T11's six reports of unchanged code span 286,797,300 to 661,452,200 ns for
+this scenario, one of them a pass, which is the same finding from the other side.
+
+### Decision: cut the read's allocation by sizing its collections, or by pooling its buffers (T13, 2026-12-17)
+
+**Options:**
+- *Size the three read collections from the file's def count.* A `List<DefEntry>` of 72 bytes an element
+  crosses the 85,000-byte large-object-heap threshold at about 1,180 defs, so a 20,000-def file allocates its
+  list at 2,048, 4,096, 8,192, 16,384 and 32,768 elements - five large-object-heap arrays of which four are
+  immediately garbage - and the checked-def list and the claimed-ID dictionary do the same. Measured: 13.9 MB
+  and about a dozen large-object-heap allocations a read, for three lines and no change to any lifetime.
+- *Pool the parse tables and the hand-off buffers across loads.* The 41 MB of parse (node tables of 28 bytes a
+  value, plus the source bytes) and the 19 MB of `copy` and `pos` are the larger prize, and `PackSet.Open` is
+  already a `using` so there is a release point. But every `ContentValue` is a slice into those arrays and
+  `DefEntry.Body` holds one for the whole load, so returning an array to a pool while any bound def or fault
+  still points into it corrupts content silently rather than failing. That is a lifetime contract across
+  `ValueTable`, `ContentFile`, `DefSet` and `DefBinder`, not a small fix.
+
+**Sources:** the measurements above, taken in this session; `ValueTable.cs`'s own `SourceBytesPerValue`
+comment, which records T10 measuring 1 value per 10 bytes of source and deliberately sizing at 8.
+
+**Chosen:** size the collections. It is three lines, it cannot change what any value points at, it is exactly
+measurable, and it removes large-object-heap allocations specifically, which is what the generation 2 counts
+say is driving the overage. Pooling stays available if the pair needs more later (follow-up 45).
+
+### Evidence
+
+`dotnet run --project src/Economicon.Cli -c Release -- bench engine --json` was run five times as the PC
+quietened; all five reports are kept in `evidence/t13/`, with how loaded the PC was readable from how many
+scenarios passed:
+
+| Report | Passed | Failed | `content-read` median | Bytes a pass | `content-load` median |
+|--------|--------|--------|-----------------------|--------------|-----------------------|
+| `bench-engine-presize.json` | 19 | 26 | 522,729,800 | 1,792,569,448 | 694,877,700 |
+| `bench-engine-1.json` | 35 | 10 | 428,909,000 | 1,792,576,288 | 495,183,100 |
+| `bench-engine-2.json` | 41 | 4 | 367,153,300 | 1,792,561,928 | 464,426,800 |
+| `bench-engine-3.json` | 41 | 4 | 400,688,700 | 1,792,573,920 | 402,410,600 |
+| `bench-engine-4.json` | **45** | **0** | **280,531,500** | 1,792,568,696 | 288,892,600 |
+
+`bench-engine-4.json` is the quiet pass acceptance asks for: **`bench engine` exits 0, all 45 scenarios inside
+their budgets**, `content-read` at 280,531,500 ns against its 300,000,000 ns budget and `content-load` at
+288,892,600 against 400,000,000. T11's quiet pass was 44 of 45 with `content-read` at 336,428,200.
+
+The honest reading of those two numbers side by side: the allocation cut is exact and reproducible
+(176,838,680 bytes a read before, 162,958,488 after, 7.9 % less and about a dozen fewer large-object-heap
+arrays), while the 336 ms to 280 ms median improvement is inside a run-to-run spread that was 287-661 ms on
+unchanged code. The fix is real and in the right direction; the scenario still has only a tenth of headroom,
+which is follow-up 45.
+
+**The test that fails when the fix is reverted:**
+`ContentReadLoadTests.RunTick_AReadOfTheLoadsShape_AllocatesNoMoreThanTheBytesItWasMeasuredAt` bounds one read
+of the shape at 165,000,000 bytes. With the fix it reads 162,958,488 and passes; with
+`src/Economicon.Content/DefSet.Reading.cs` reverted it reads 176,838,680 and fails with
+"a read of 20000 defs allocated 176838680 bytes, against the 165000000 it was measured at". Both runs are from
+this session. The bound has two megabytes of room rather than a tolerance, because
+`GC.GetAllocatedBytesForCurrentThread()` over a single-threaded load is exact and came out the same on every
+run.
+
+Looked at the result through the CLI, not only the tests: `bench engine --json`'s `engine:content-read` block
+reports `allocatedBytes` 1,792,568,696 against T11's 1,945,230,184 for the same eleven measured ticks, and an
+empty `failures` list, which is the same 13.9 MB a tick from the shipped tool rather than from a probe.
+
+`pwsh -NoProfile -File scripts/check.ps1` is `GREEN in 71.7s` (build 24.7s, tests (fast) 41.1s, guard scan
+5.8s) with the same three notes for review as T11, whose reasons are above; this task added none.
+
+CI: the newest run on this branch (50109737384) was still in progress, so the earlier failure
+(50097511602) was not acted on, per the rule that a newer run in progress supersedes it.
+
+Follow-ups:
+
+46. `DefBinding.Positions` and `DefBinding.References` build a fresh immutable array for every def
+    (13 MB and 2 MB a read, all of it surviving the load) only so `econ def print` can say where each field
+    was written. One shared buffer with an offset and a count in `CheckedDef` would remove it, at the cost of
+    rippling through `CheckedDef`, `BoundDef`, `DefReferences` and `DefPrinter`.
+47. `DefSet.Reading.ReadEntry` builds a one-element immutable array of the type ID's text for every entry, on
+    the no-fault path as well, where only a fault reads it.
+48. `resolve` allocates 15 MB for a pack that declares no parent and no operation, where the pre-sized
+    dictionaries and arrays of `DefOperations` and `DefParents` account for about 4 MB of it. Worth a look if
+    the pair needs more headroom.

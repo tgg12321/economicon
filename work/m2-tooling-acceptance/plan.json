@@ -214,7 +214,7 @@
       "depends": [
         "T11"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Opened by T11 (progress.md, 2026-12-17). T11's quiet-PC acceptance pass is 44 of 45: `engine:content-read`'s median of 336,428,200 ns is over its 300,000,000 ns budget, and `engine:content-load` (465,212,800 ns of 400,000,000 when the PC is busy) sits just as close to its own. Not noise: `against-c3f24f64.json` 377,908,600 vs 299,977,600 ns and `against-f997135c.json` 366,534,900 vs 280,932,400 ns. This branch changes no engine code, so the slowdown came in on main, and the goal's *Full-size measurements and baselines* item needs `econ bench` to exit 0. `bench` still has no scenario filter (follow-up 43), so each remeasurement costs the whole suite and each paired run about 45 minutes; the scenario allocates 1.9 GB a pass, so start at what it allocates. Loosening the budget or re-recording the baseline stays the owner's decision."
     }

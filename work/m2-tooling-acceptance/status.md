@@ -1,3 +1,3 @@
-**Now:** Speed allowances and recorded numbers match this PC; 44 of 45 checks pass, reading content is next
-**Health:** slowed
-**Updated:** 2026-12-17T17:07:33Z
+**Now:** Content reading is back inside its speed budget; every speed check passes on a quiet PC
+**Health:** on-track
+**Updated:** 2026-12-17T17:52:10Z
