@@ -25,6 +25,7 @@ public class CommittedScenarioTests
         "diag-load.json",
         "dispatch.json",
         "pack-load.json",
+        "pack-mod-load.json",
         "stockroom.json",
         "turn-order.json",
     ];

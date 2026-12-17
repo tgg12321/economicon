@@ -15,6 +15,12 @@
          in scenarios/ is also played as peers and replayed by the NativeAOT build, which a world of decimal
          numbers cannot be (scenarios/single-machine/README.md). -->
     <Content Include="../../scenarios/single-machine/*.json" Link="scenarios/single-machine/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Every other sample pack ships the same way, under the path it has in the repository, so the
+         relative paths a scenario names reach it in a checkout and beside the binaries alike. A sample pack
+         that brings no def types has no project of its own to arrive through, and this line names none of
+         them: a pack added later travels with no build file changing. -->
+    <Content Include="../../samples/*/pack/**/*.json" Exclude="../../samples/SampleBasePack/pack/**/*.json"
+             LinkBase="samples" CopyToOutputDirectory="PreserveNewest" />
     <!-- The font the text benchmark draws in, with its licence and where it came from, travels the same way:
          the scene has to rasterize a real font for its numbers to mean anything. -->
     <Content Include="fonts/**/*" CopyToOutputDirectory="PreserveNewest" />
