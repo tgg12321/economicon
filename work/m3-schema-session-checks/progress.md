@@ -1375,3 +1375,50 @@ Chose `MostPacks = 256` over a smaller number: it is `MostModules`, which the re
 - `ScenarioContent.LoadedFrom(folders, defTypes)` still returns a `ContentRead` with no fingerprint, for callers
   that read packs without saying which modules run (`econ content validate`). Those callers could pass their
   modules and drop the overload once every one of them has a module list to hand.
+
+### Decision: how a replay file stores the content fingerprint and its parts (T8, 2026-12-17)
+**Options:**
+- *A head section of the pack list and the content hash, format version 3, with the module list already
+  there serving as the fingerprint's third part.* The head is where a replay already keeps what it is refused
+  on (`ReplayWriter.WriteTheHead`, `src/Economicon.Persistence/ReplayWriter.cs:110-137`), so a refusal reads
+  only the first bytes of the file and never a chunk. The head's module list is in registration order because
+  the world is built from it (`ReplayedRun.Start.cs:89-96`), while `ContentFingerprint` sorts its own modules
+  by ID (`src/Economicon.Sim/ContentFingerprint.cs:97-107`), so the one list serves both and nothing is
+  stored twice. Adding bytes to the head is a change no reader of version 2 survives, and
+  `ReplayFormat.Version`'s own rule is that such a change raises it, so this costs the version bump: files
+  recorded by earlier builds are refused with the message the version check already prints.
+- *A new chunk kind beside the command log and the checkpoints, leaving the version at 2.* A reader steps
+  over a chunk kind it does not know (`Replay` remarks, `src/Economicon.Persistence/Replay.cs:14-22`), which
+  is exactly what makes it wrong here: a build of the old version would play a recording of a mod it has not
+  loaded and report nothing. A check that silently disappears is worse than a file that is refused.
+- *The whole fingerprint, modules included, as its own section.* Two module lists in one file that must agree,
+  and nothing to do when they do not.
+**Sources:** the format and its rules as this repo has them - `src/Economicon.Persistence/ReplayFormat.cs`,
+`Replay.cs:102-156`, `ReplayWriter.cs:110-137`, `docs/formats/replay-file.md`; the shape a fingerprint already
+takes in bytes, written and read by T7's session claim (`src/Economicon.Session/SessionStartClaim.cs:68-96`
+and `:168-182`); `ContentFingerprint.Of(packs, modules, contentHash)` and `OfNoPacks`
+(`src/Economicon.Sim/ContentFingerprint.cs:78-107`).
+**Chosen:** the head section, at format version 3. The pack list is written the way the session claim writes
+it - count, then each pack's ID as text and its three version numbers - followed by the u64 content hash, so
+one field order carries a fingerprint wherever one is written. The fingerprint's value is not stored: it is
+derived from the three parts, so a file cannot record a number that disagrees with the parts beside it.
+The two writers are not yet one shared codec: the claim carries a module list the replay head already has,
+the two have different limits and different refusal wording ("claimed pack" against "recorded pack"), and
+`Economicon.Persistence` does not reference `Economicon.Session`. Pulling a `packs + hash` codec into
+`Economicon.Sim` later is mechanical if a third writer appears.
+
+### Decision: how `econ replay` learns which packs are present (T8, 2026-12-17)
+**Options:**
+- *From `--packs` on the command line, through the path it already uses.* `econ replay` reads the packs its
+  command line names and refuses the playback where they hold faults (`src/Economicon.Cli/ReplayCommand.cs:38-46`
+  through `NamedPacks.Read`), and that read already computes a fingerprint of the load it does not yet return
+  (`src/Economicon.Cli/ScenarioContent.cs:69-91`). Nothing new has to be learned: the read hands its
+  fingerprint out and the playback compares it.
+- *The replay naming its packs' folders.* A replay carries no pack and no path (`NamedPacks` summary,
+  `src/Economicon.Cli/NamedPacks.cs:7-12`); a path recorded on the machine that ran the game means nothing on
+  another, which is the whole reason the file records a fingerprint rather than a load.
+**Sources:** `src/Economicon.Cli/ReplayCommand.cs:30-60`, `src/Economicon.Cli/NamedPacks.cs`,
+`src/Economicon.Cli/ScenarioContent.cs:46-91`.
+**Chosen:** `--packs`, unchanged. `NamedPacks.Read` returns the fingerprint of what it loaded beside the
+database, and `econ replay` hands both to the playback. A replay recorded over packs and played back with
+none is then refused by name rather than by a count of defs.

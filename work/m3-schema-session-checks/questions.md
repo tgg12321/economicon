@@ -201,3 +201,26 @@ assembly with the same ID and another version: a type per version, and the thing
 types rather than one module at two versions.
 **Chosen:** (a), which is what both test projects already do.
 **To change it later:** the helper in each test that builds the peers' lists.
+
+## A17 (T8, 2026-12-17): A replay keeps the fingerprint's packs and hash in its head, and its file version goes up
+**Question:** Where in a replay file do the content fingerprint and its parts go, under the format's own
+version rules?
+**Options:** A head section of the pack list and the content hash, with the module list already in the head
+serving as the fingerprint's third part, which raises the format version from 2 to 3 because no earlier
+reader survives extra head bytes; or a new chunk kind, which keeps the version at 2 because an unknown chunk
+is stepped over - and which would let an earlier build play a recording of content it has not loaded and say
+nothing, so the check would vanish exactly where it matters. Full record in progress.md.
+**Chosen:** the head section, at format version 3, written in the same field order the session start claim
+writes a fingerprint in. The fingerprint's number is derived from its parts rather than stored, so a file
+cannot hold a number that disagrees with the parts beside it.
+**To change it later:** replays recorded by this build would have to be read by a reader that also knows the
+new place, or re-recorded. The format version is what makes that safe: a reader refuses what it does not know.
+
+## A18 (T8, 2026-12-17): A playback is told which packs are present by the command line that starts it
+**Question:** How does `econ replay` learn which packs the playback has?
+**Options:** From `--packs`, which the verb already reads and already fingerprints internally; or from the
+replay naming the folders its packs came from, which are one machine's paths and mean nothing on another.
+**Chosen:** `--packs`, with the pack read now handing its fingerprint out beside its database so the playback
+compares what was loaded against what the replay records.
+**To change it later:** a replay would have to carry pack identities a host could resolve to folders itself,
+which is a content-resolution feature well beyond this goal.
