@@ -69,7 +69,7 @@ authorization as the owner's, and plan.json's T10 note says to park it if the pu
 - Leave the game out of engine CI. Follow-up 18 stays open and the goal item "The trading game has a working
   CI job" cannot be met.
 
-**Answer:** _(owner)_
+**Answer:** Owner 2026-12-17: neither engine-side option. The game owns its checks: the game repo runs its own CI, pinned to the engine commit it uses (`engine-version.txt`), plus a nightly run against engine main. The engine is public, so no secret or visibility change is needed. Added by the orchestrator in tgg12321/tradegame-game PR #1 (`.github/workflows/check.yml`): green run 50120562519, controlled red run 50120863564.
 
 ## Q3 (T11, 2026-12-17): Two speed limits no longer match this PC: re-measure them?
 **Decision:** Should the two stale speed limits be re-measured on your PC so the speed check can pass again?

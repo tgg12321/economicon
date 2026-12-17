@@ -158,20 +158,17 @@
     },
     {
       "id": "T10",
-      "title": "Check the trading game in engine CI against the engine commit under test",
+      "title": "Record the trading game's own CI job as the engine-side answer to follow-up 18",
       "acceptance": [
-        "A CI job checks out `tradegame-game` beside the engine so the game's `Directory.Build.props` and `scripts/check.ps1` resolve the engine checkout under test, and runs `pwsh scripts/check.ps1 -Full` in the game on pushes and pull requests; no tracked game file is changed and progress.md records the checkout layout, the game revision pinning and the reason for the workflow change.",
-        "The job's log names both repository commits and shows the game resolving its engine project reference and its shared package versions from that checkout; a test over the workflow fails if the job builds the game against anything but the engine commit under test.",
-        "The game gate passes locally against this worktree, with the command, the engine revision it resolved and the duration recorded in progress.md.",
-        "A controlled failing game gate makes the CI job red; progress.md links that run and the green run after it.",
-        "`docs/status/follow-ups.md` records item 18's engine-side check as supplied, naming the job."
+        "`docs/status/follow-ups.md` item 18 records that the game's CI lives in the game repo (tgg12321/tradegame-game `.github/workflows/check.yml`): pushes and pull requests run the game's full gate against the engine commit pinned in `engine-version.txt`, and a nightly run checks engine main; it names green run 50120562519 and the controlled red run 50120863564, both checked with `gh run view`.",
+        "progress.md records the owner's Q2 answer, the checkout layout the game job uses (engine checked out as sibling `economicon`), and that no engine workflow changed."
       ],
       "depends": [
         "T1"
       ],
       "passes": false,
-      "blocked_by": "Q2",
-      "notes": "Repository access the job needs beyond what CI already has is the owner's to authorise (goal.md, *Owner decides*); park it if the public checkout is not enough."
+      "blocked_by": null,
+      "notes": "Owner 2026-12-17 (Q2): the game owns its CI. The orchestrator added the game workflow; this task records it engine-side only. No writes outside this repo."
     },
     {
       "id": "T11",
