@@ -575,3 +575,13 @@ M:System.Numerics.ITrigonometricFunctions`1.TanPi(`0);Generic math reaches the p
 
 // System.Numerics.INumberBase<TSelf>
 M:System.Numerics.INumberBase`1.MultiplyAddEstimate(`0,`0,`0);Write (a * b) + c; a fused multiply-add rounds once and is a different function
+
+// A hardware instruction taken straight from the CPU (progress.md, T11). These namespaces are a second line
+// of defence behind the source guard in tests/Economicon.FloatMath.Tests/LibrarySourceTests.cs: a fused
+// multiply-add or a reciprocal estimate answers differently on another CPU, and tier A's accuracy is proved
+// against its own code, not against the machine it happens to run on. Whole namespaces, because every type
+// in them is one CPU's instruction set.
+
+// System.Runtime.Intrinsics.X86 and System.Runtime.Intrinsics.Arm
+N:System.Runtime.Intrinsics.X86;Use DMath in tier L, or FMath from Economicon.FloatMath in tier A; a hardware instruction answers differently on another CPU
+N:System.Runtime.Intrinsics.Arm;Use DMath in tier L, or FMath from Economicon.FloatMath in tier A; a hardware instruction answers differently on another CPU

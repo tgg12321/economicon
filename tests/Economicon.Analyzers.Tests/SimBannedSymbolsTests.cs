@@ -149,7 +149,7 @@ public class SimBannedSymbolsTests
         !IsACommentOrBlank(line)
         && line.Length > 4
         && line[1] == ':'
-        && line[0] is 'M' or 'T' or 'P'
+        && line[0] is 'M' or 'T' or 'P' or 'N'
         && line.IndexOf(';', StringComparison.Ordinal) > 3
         && !line.EndsWith(';');
 

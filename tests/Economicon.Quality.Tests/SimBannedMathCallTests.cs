@@ -72,6 +72,24 @@ public class SimBannedMathCallTests
 
         """;
 
+    private const string CallsTheHardwareFusedMultiplyAdd = """
+        // SPDX-License-Identifier: AGPL-3.0-only
+
+        using System.Runtime.Intrinsics;
+        using System.Runtime.Intrinsics.X86;
+
+        namespace Scratch;
+
+        /// <summary>Multiplies and adds in one hardware step, which a simulation assembly must not do.</summary>
+        public static class Fixture
+        {
+            public static double Fused(double a, double b, double c) =>
+                Fma.MultiplyAdd(Vector128.CreateScalar(a), Vector128.CreateScalar(b), Vector128.CreateScalar(c))
+                    .ToScalar();
+        }
+
+        """;
+
     private const string CallsTheSystemRotation = """
         // SPDX-License-Identifier: AGPL-3.0-only
 
@@ -260,6 +278,15 @@ public class SimBannedMathCallTests
             build, "Quaternion.CreateFromYawPitchRoll", "use FMath.Sin and FMath.Cos");
     }
 
+    [Test]
+    public async Task Build_OfATierAProjectFusingAMultiplyAndAddInHardware_FailsNamingTheNamespaceAndFMath()
+    {
+        var build = await TierABuildOf(CallsTheHardwareFusedMultiplyAdd);
+
+        AssertOnlyBannedSymbolErrors(
+            build, "System.Runtime.Intrinsics.X86", "FMath from Economicon.FloatMath");
+    }
+
     [TestCaseSource(nameof(TheFamilies))]
     public async Task Build_OfAProjectWithNoTierAndTheSameSource_Succeeds(string source)
     {
@@ -323,6 +350,7 @@ public class SimBannedMathCallTests
         new TestCaseData(CallsTheCpuWidthVectorSine).SetArgDisplayNames("a CPU-width vector sine"),
         new TestCaseData(CallsTheSystemRotation).SetArgDisplayNames("a system rotation"),
         new TestCaseData(CallsTheSineThroughGenericMath).SetArgDisplayNames("generic math"),
+        new TestCaseData(CallsTheHardwareFusedMultiplyAdd).SetArgDisplayNames("a hardware fused multiply-add"),
     ];
 
     private static async Task<BuildResult> TierABuildOf(string source)
