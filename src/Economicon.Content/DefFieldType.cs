@@ -27,7 +27,8 @@ internal readonly record struct DefFieldType(DefFieldKind Kind, Type? Element)
             return new DefFieldType(DefFieldKind.Unsupported, null);
         }
 
-        if (info.Kind == JsonTypeInfoKind.Enumerable && info.ElementType is not null)
+        if (info.Kind == JsonTypeInfoKind.Enumerable && info.ElementType is not null
+            && IsOrderedList(fieldType))
         {
             return new DefFieldType(DefFieldKind.List, info.ElementType);
         }
@@ -35,6 +36,26 @@ internal readonly record struct DefFieldType(DefFieldKind Kind, Type? Element)
         return info.Kind == JsonTypeInfoKind.Object
             ? new DefFieldType(DefFieldKind.Record, null)
             : new DefFieldType(DefFieldKind.Unsupported, null);
+    }
+
+    // The binder deserializes these interfaces as List<T>. Other enumerable types may reorder or remove
+    // written items, so accepting them would let a def's fingerprint depend on collection behavior.
+    private static bool IsOrderedList(Type fieldType)
+    {
+        if (fieldType.IsArray)
+        {
+            return fieldType.GetArrayRank() == 1;
+        }
+
+        if (!fieldType.IsGenericType)
+        {
+            return false;
+        }
+
+        var definition = fieldType.GetGenericTypeDefinition();
+        return definition == typeof(List<>) || definition == typeof(IList<>)
+            || definition == typeof(IReadOnlyList<>) || definition == typeof(IReadOnlyCollection<>)
+            || definition == typeof(IEnumerable<>);
     }
 
     /// <summary>

@@ -786,3 +786,7 @@ caches and the same three files under `tests/Game.Tests/obj/`.
 scenarios that fail a plain Release run on this PC (the publication one looks like a real regression, the
 other three are hitch counts on a loaded machine), and the content-reading scenario's 20.6 % pair ratio
 against the day-old base commit, which wants a verdict from the nightly job on a quiet runner.
+
+## T9 finding 1 (orchestrator, 2026-12-17): unordered collections refused
+
+- `DefFieldType.Of` now classes a collection as a list only when its order is its written order (1-D arrays, `List<T>`, `IList<T>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `IEnumerable<T>`, which the binder builds as `List<T>`). Sets, dictionaries and other collections are refused at registration with a message asking for an ordered list. Chosen over sorting when written: refusing is simpler and keeps written order meaningful. Written by Codex (run fp-unordered), one test assertion fixed for analyzers, fast gate green. Findings 2 and 3 still open.

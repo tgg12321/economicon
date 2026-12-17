@@ -182,7 +182,8 @@ public sealed class DefTypeRegistry
                 return $"{defType.Name} has a field '{field}' of type {fieldType}, which a def file cannot " +
                     $"hold. A field holds a whole number, a Fixed64, true or false, text, a reference of the " +
                     $"form 'pack:name', a rule, a modifier, an effect, a list of those, or a nested record " +
-                    $"of those.";
+                    $"of those. A collection field must be an ordered list such as an array or List<T>: " +
+                    $"a set's order is not the same on every run.";
 
             default:
                 return null;
