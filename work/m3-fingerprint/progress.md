@@ -1131,3 +1131,15 @@ added to an existing file.
 this rule but not a folder name Windows keeps: it trims trailing dots, so `mod.` would be written into a
 folder named `mod` and the two would collide. Nothing reaches outside the folder asked for, so it is not
 this task's boundary; worth refusing when the mod loader lands.
+
+**Follow-up noticed (not this task's code).** With a game running on the owner's PC, the fast check went red
+three times in a row on the 3 s per-test limit, each time on a different pair of tests and none of them
+touching content writing: `Call_WithRun_ReachesTheWorldInThatFolder_AndNotTheNewestOne` (3.2 s),
+`Draw_AFontAModReplaces_LaysOutAndDrawsWithTheModsFileAndNotTheBasePacks` (3.3 s),
+`Build_TheMostPeersEachClaimingTheLargestModuleList_StartsTheGame` (3.1-3.9 s),
+`Watched_FromWhereTheWatchWasSetSkipsWhatCameBeforeIt` (3.5 s),
+`Call_CarryingATokenThatIsNotThisRuns_...` (3.3 s), `a table store registered with no grid shape` (3.1 s).
+The same commit was green four times in the same session. They are the tests that start a child `econ`
+process, so what they measure under load is process start, not their own work. The limit is the owner's and
+was not touched; the tests were not marked slow. Worth either moving these to the slow tier or having them
+share one started process.
