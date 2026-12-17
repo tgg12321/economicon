@@ -170,7 +170,7 @@
         "T1"
       ],
       "passes": false,
-      "blocked_by": null,
+      "blocked_by": "Q2",
       "notes": "Repository access the job needs beyond what CI already has is the owner's to authorise (goal.md, *Owner decides*); park it if the public checkout is not enough."
     },
     {

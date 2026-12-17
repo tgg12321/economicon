@@ -1,0 +1,29 @@
+The trading game's full gate, run against this worktree (T10, 2026-12-17).
+
+Layout (what CI must reproduce): a directory holding the engine as 'economicon' and the game beside it.
+  tmp/t10/economicon      -> git worktree of goal/m2-tooling-acceptance, detached at 774720de
+  tmp/t10/tradegame-game  -> clone of the game at 89dfc51
+The game finds the engine by walking up for 'economicon/scripts/check.ps1' (its scripts/check.ps1) and
+'economicon/Economicon.slnx' (its Directory.Build.props and Directory.Packages.props); neither honours a
+path argument, so the engine checkout has to be named 'economicon' beside the game. No tracked game file
+was changed: the clone is read-only work in a scratch folder.
+
+Resolved from the engine checkout under test (dotnet msbuild src/Game/Game.csproj -getProperty:...):
+  EngineRoot             = C:\...\economicon--m2-tooling-acceptance\tmp\t10/economicon/
+  EconomiconQualityDir   = C:\...\economicon--m2-tooling-acceptance\tmp\t10\economicon\quality\
+  ProjectReference       = ...\tmp\t10\economicon\src\Economicon.Core\Economicon.Core.csproj
+  Analyzer reference     = ...\tmp\t10\economicon\src\Economicon.Analyzers\Economicon.Analyzers.csproj
+
+Package versions the restore resolved, all pinned by the engine checkout's quality/Packages.props:
+  Meziantou.Analyzer 3.0.344, Roslynator.Analyzers 5.0.1,
+  Microsoft.CodeAnalysis.BannedApiAnalyzers 5.6.0, Microsoft.Extensions.Logging.Abstractions 10.0.15
+
+Command, from the game checkout: pwsh -NoProfile -File scripts/check.ps1 -Full
+First (cold) run: GREEN in 11.7s (build 7.7s, tests (all) 3.7s, guard scan 0.2s), exit 0.
+Second (warm) run, captured below:
+
+[ok  ] build             1.9s
+[ok  ] tests (all)       3.4s
+[ok  ] guard scan        0.2s
+GREEN in 5.5s
+GAME GATE exit=0 in 5.6s

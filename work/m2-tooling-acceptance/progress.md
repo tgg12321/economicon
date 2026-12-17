@@ -1317,3 +1317,61 @@ Follow-ups:
 41. `runner-timings.json` is uploaded every run but nothing reads it across runs. A trend over the artifacts
     would show the hosted runner slowing (it went 49s to 72.2s for `core-load` between two runs) without anyone
     judging a budget by it.
+
+## 2026-12-17 - T10 parked: the trading game in engine CI
+
+The checkout layout, the engine resolution and the game's own gate are proved; only the credential the public
+engine repo would need to read the private game repo is missing, and that is the owner's (goal.md, *Owner
+decides*, "Repository-access authorization if the game checkout needs access CI does not already have";
+plan.json's T10 note says to park it if the public checkout is not enough). Parked as Q2; T10 `blocked_by: Q2`.
+
+**What the task did establish.**
+
+- **The layout CI has to reproduce.** The game finds the engine by walking up for a sibling directory named
+  `economicon`: `scripts/check.ps1:3` looks for `economicon/scripts/check.ps1`, `Directory.Build.props:5` and
+  `Directory.Packages.props:5` for `economicon/Economicon.slnx`. `Directory.Build.props` alone takes an
+  override (`-p:EngineRoot=<path>/`); the gate script and the central package import are hard-wired to the
+  walk-up, so pointing the game at a differently named checkout is not possible without changing a tracked
+  game file. A CI job therefore checks the engine out at `economicon/` and the game beside it, which is also
+  why the local proof below builds that layout in a scratch folder rather than using the real sibling
+  checkout beside this worktree, which is on `main` and not the commit under test.
+- **The game gate is green against this worktree (acceptance 3).** `pwsh -NoProfile -File scripts/check.ps1
+  -Full`, run from the game checkout: `GREEN in 11.7s` cold (build 7.7s, tests (all) 3.4s, guard scan 0.2s),
+  `GREEN in 5.5s` warm, exit 0 both times. Engine revision it resolved: `774720de`, this branch's HEAD, as a
+  detached worktree at `tmp/t10/economicon`; game revision `89dfc51` (main), cloned to `tmp/t10/tradegame-game`
+  from the local checkout so no tracked game file is touched. `dotnet msbuild src/Game/Game.csproj
+  -getProperty:EngineRoot -getProperty:EconomiconQualityDir -getItem:ProjectReference` shows the engine project
+  reference, the analyzer reference and the quality directory all under `tmp/t10/economicon`, and the restore
+  resolved Meziantou.Analyzer 3.0.344, Roslynator.Analyzers 5.0.1, BannedApiAnalyzers 5.6.0 and
+  Microsoft.Extensions.Logging.Abstractions 10.0.15 - every one pinned by that checkout's
+  `quality/Packages.props`. Evidence: `evidence/t10/game-gate-local.txt`. The scratch folder was removed with
+  `git worktree remove` and then deleted, and `git worktree list` no longer names it.
+- **Why the rest cannot be built yet.** `gh repo view` reports `tgg12321/economicon` PUBLIC and
+  `tgg12321/tradegame-game` PRIVATE, and no workflow under `.github/workflows/` references `secrets.`, so CI
+  holds no credential beyond the automatic `GITHUB_TOKEN`. actions/checkout's README: "`${{ github.token }}`
+  is scoped to the current repository, so if you want to checkout a different repository that is private you
+  will need to provide your own PAT"
+  (https://github.com/actions/checkout#checkout-multiple-repos-nested, read 2026-12-17). A job pushed without
+  that credential would fail its first step, which is CI red for want of an authorization rather than for want
+  of work. Acceptance 1, 2 and 4 all need a job that actually runs (the log naming both commits, a workflow
+  test, a controlled red run and the green run after it), and acceptance 5 names the job in
+  `docs/status/follow-ups.md`, so none of them can be met before Q2 is answered.
+- **What the answer changes.** Public game repo: `actions/checkout` with the automatic token, no secret, and
+  the job also runs for fork pull requests. Read-only credential: a secret, plus a guard so a fork pull request
+  skips the job instead of failing it, because "With the exception of `GITHUB_TOKEN`, secrets are not passed to
+  the runner when a workflow is triggered from a forked repository"
+  (https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions,
+  read 2026-12-17). Either way the job body is the same: check the engine out at `economicon/`, the game beside
+  it at a pinned revision, print both commits, and run the game's `scripts/check.ps1 -Full`.
+
+No change to tracked engine or game code; `pwsh -NoProfile -File scripts/check.ps1` is `GREEN in 71.5s`
+(build 44.3s, tests (fast) 24.5s, guard scan 2.7s) with only T9's two CI notes, which already have their
+reasons above.
+
+Follow-up:
+
+42. `NoTestFileButTheSampleDataPacksOwn_NamesOne` broke the fast tier's 3 s limit once in this session
+    (4.7s) while another build was running on this PC, and passed on the next run with nothing changed. It
+    reads the whole text of every file under tests/ (SamplePackNamesTests.FilesNamingASampleDataPack), so its
+    time is disk and page cache rather than work, and the workflow doc says a check that only holds on an idle
+    PC is wrong. Either it belongs in the slow tier or it should read each file once for all its cases.
