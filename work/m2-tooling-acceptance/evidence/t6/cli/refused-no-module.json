@@ -1,0 +1,1 @@
+Scenario 'testmod:cold-store-deliveries' of 'testmods/TestMod/scenarios-refused/module-no-catalog-holds.json' names module 'testmod:cold-store' 1.0.0, which this program does not have. It has: diag:load 1.0.0, engine:schedule-load 1.0.0, engine:core-load 1.0.0, engine:autosave-load 1.0.0, engine:turn-order 1.0.0, engine:desync-demo 1.0.0, engine:decimal-load 1.0.0.

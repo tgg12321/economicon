@@ -149,7 +149,20 @@ Every row is filled by the task that runs its proof; until then the actual resul
 | E6 | **Autosave.** autosave-load: 1,000 ticks, 8 workers, a save every 100; no tick over 13.9 ms; non-save ticks keep core-load's median and p99; zero bytes on the sim thread and tick workers; compression and writing on the host's background worker with progress; background allocation reported and flat in world size; GC count and total pause reported with no generation 2; all ten saves restore to the run's hash at their tick | - | - | - | unrun | - |
 | E7 | **Saves.** Snapshot plus design section 6 metadata plus commands received for later ticks; a different store order loads through the ID table with every store hash unchanged; a version 1 store loads under version 2; missing modules and a newer format version are refused by name; truncated, oversized and fuzzed files are refused without a crash or unbounded allocation; loading reports progress on the background worker | - | - | - | unrun | - |
 | E8 | **Claude at the controls.** The complete econ serve sequence in a test run: per-run token start, step 1 tick, run to tick 100, paged table and entity JSON, grid PNG matching the documented mapping, watched field change with tick and system, tunable and command taking effect next tick, snapshot queried by econ inspect giving the live JSON of that tick; a tokenless request refused; loopback or user-limited pipe only; nothing listens unless a host starts it | - | - | - | unrun | - |
-| E9 | **Mods.** testmods/TestMod through the public API only: its command recorded, replayed and rejected identically with the rejection event in the report; its event read in the same tick; its tunable set over the control API and replayed; its invariant's bundle reproduced by econ replay at the same tick; its version 1 store loads under version 2; a save made with it refused when it is missing, naming TestMod and its version; its stores in diff, queries and field images by pack:name; its scenario passing as several peers; no engine file names the mod | - | - | - | unrun | - |
+| E9.1 | Its own commands, accepted and refused, recorded and replayed identically with the refusals in the report | `Cli.Tests/TestModScriptedCommandTests`, `TestModReplayTests`, `RunSnapshotImageTests` (`RunOfAModsScenarioWithOrders_CountsTheOneItsModApplied_AndNamesTheOneTheModRefused`) | the mod's scenario of two of its own orders, one its desk accepts and one its lane-full rule refuses, through the CLI entry point; the recording replayed at 1 and 8 threads, without the mod, and against another version of it | both orders are in the run's command log, the report lists the refusal with the mod's own command type and reason, and the replay refuses the same order for the same reason at every checkpoint | 13 passed, 0 failed | `evidence/t6/tests-Cli.txt` |
+| E9.2 | Another pack reads its event in the tick it was published | `Cli.Tests/TestModEventReadByAnotherPackTests` (added by T6) | the mod's shipped dispatch scenario with a second pack (`watcher:crates`) inserted in its module list, run through `Program.Run` with both modules in the catalog | the watching pack is handed every dispatch in the tick the mod published it, and the run passes | 1 passed, 0 failed; with the watcher taken back out of the module list the case fails, so it is not vacuous | `evidence/t6/tests-Cli.txt` |
+| E9.3 | Its tunable and its command over the control API, then replayed | `Cli.Tests/ServedOrdersTests` (`SetTunable_`, `SubmitCommand_`, `TheOrdersAClientSends_`) | the mod's crates-a-tick tunable and its own command type set and submitted over `econ serve`, then the run's recording played back | each takes effect in the next tick, what the world would refuse is refused with the engine's own reason and queues nothing, and the recording plays back to the same state | 9 passed, 0 failed | `evidence/t6/tests-Cli.txt` |
+| E9.4 | Its broken rule bundled and reproduced at the same tick | `Cli.Tests/RunBundleTests` (`Run_OfAScenarioWhoseRuleBreaks_`, `Run_OfAScenarioHashedEveryTick_`), `ReplayBundleTests` (`Replay_OfABundleOfABrokenRule_`, `Replay_FromTheBundledWorldInsteadOfTheRunsStart_`) | the mod's workshop capacity rule broken through `econ run`, and the bundle that run wrote replayed both from the run's start and from the bundled world | the bundle holds the world the failing tick was handed, and `econ replay` of it meets the same failure at the same tick and fails as the run did | 4 passed, 0 failed | `evidence/t6/tests-Cli.txt` |
+| E9.5 | Its version 1 store loads under version 2, and a save made with it is refused when it is missing | `Cli.Tests/StockroomSaveTests` | a save of the mod's stockroom written a version behind, loaded by the mod at version 2 and ticked on; the same save loaded into a world built without the mod | the mod's own migration runs, the next delivery lands in the migrated store, and the load without the mod is refused naming the mod's module and its version | 3 passed, 0 failed | `evidence/t6/tests-Cli.txt` |
+| E9.6 | The same refusal through a snapshot restore | `Cli.Tests/TestModSnapshotTests` (`RestoreInto_AWorldBuiltWithoutTheMod_IsRefusedNamingTheModsMissingStore`) | a snapshot of the mod's world restored into a world built without the mod | the restore is refused naming the mod's missing store rather than leaving a half-filled world | 1 passed, 0 failed | `evidence/t6/tests-Cli.txt` |
+| E9.7 | Its stores in diffs by `pack:name` | `Cli.Tests/ModStoreDiffTests`, `DiffCommandTests` (`Diff_OfTwoStatesThatPartedAtOneField_`) | two snapshots of the mod's world parted at one field of one of its stores, compared by `econ diff` in text and JSON | the difference names the mod's store by its pack-qualified name with the row, the field and both values | 3 passed, 0 failed | `evidence/t6/tests-Cli.txt` |
+| E9.8 | Live and snapshot queries of its stores, asserted on the decoded answer | `Cli.Tests/TestModQueryAndWatchTests`, `InspectQueryTests` (`Inspect_OfTheModsStockroom_PrintsTheCratesItsOwnDeliveriesPutOnEveryShelf`, pinned by T6) | every query of the mod's own state put to a running world and to a snapshot of it, a watch on a field of its store, and `econ inspect` of the snapshot's `testmod:stock` | live and snapshot answer the same bytes, the watch logs the change naming the mod's own system and module, and the snapshot answer is the page of the mod's four shelves with the crates its own deliveries put on them (2, 4, 6, 8), its total and its next page | 11 passed, 0 failed | `evidence/t6/tests-Cli.txt` |
+| E9.9 | Decoded pixels of its grid stores | `Cli.Tests/RunSnapshotImageTests` (`RunOfAModsScenarioWithOrders_ThenInspectOfItsSnapshot_DrawsTheModsGridAsItStoodAtTheLastTick`), `DrivingAServedWorldTests` | the mod's grid drawn by `econ inspect --image` from the snapshot a run left, and its floor drawn over the served API, both read back pixel by pixel | every pixel is the colour the public mapping gives that cell's value, at the tick the picture was taken | 2 passed, 0 failed | `evidence/t6/tests-Cli.txt` |
+| E9.10 | Its passing scenarios as 2 and 4 peers | `Cli.Tests/TestModPeersTests`, `EveryScenarioAsPeersTests` (`Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint`, slow) | every scenario the mod ships, and every scenario the repo ships, as 2 and 4 in-process peers at turn delay 2 | each run exits zero and every peer agrees at every checkpoint; a peer holding the mod at another version refuses the run naming the mod and both versions | 28 passed, 0 failed (the shipped sweep counts the engine's own scenarios in the same cases) | `evidence/t6/tests-Cli.txt` |
+| E9.11 | Its failing scenarios reach their declared refusals instead of counting as passes | `Cli.Tests/TestModRefusedScenarioTests` (added by T6), over `testmods/TestMod/scenarios-refused/` | the two files the mod expects refused, a claim that does not hold and a module no catalog holds, each solo and as 2 and 4 peers | each exits on the code it declares, 1 for the failed claim and 2 for the missing module, and says why; no peer count turns a refusal into a pass; and the folder of files that must pass holds none of them | 7 passed, 0 failed; the shipped binary refuses the second file the same way, exit 2, naming `testmod:cold-store` 1.0.0 | `evidence/t6/tests-Cli.txt`, `evidence/t6/cli/refused-no-module.json` |
+| E9.12 | The tier A test mod's storage and maths proofs | `Persistence.Tests/AuthorityModDecimalTests` | the authority-tier mod's decimal ice grid and melt rate saved, restored, advanced at 1 and 8 threads, and played back from a recording | every store reaches the recorded hash of its melt whatever the thread count, and the saved world's hashes come back unchanged | 8 passed, 0 failed | `evidence/t6/tests-Persistence.txt` |
+| E9.13 | The tier A test mod is refused for multi-peer play | `Session.Tests/SessionStartCheckTests` (`Build_AWorldRunningAnAuthorityTierSystem_`, `Build_AWorldWhoseStoreHoldsDecimalNumbers_`) | a peer group built over a world running an authority-tier system, and one whose store holds decimal numbers | the group is refused by name, naming the system (`authority:warming`) or the store and the tier, before any tick runs | 2 passed, 0 failed | `evidence/t6/tests-Session.txt` |
+| E9.14 | No engine file names the mod | `Quality.Tests/EngineSourcesNameNoModTests`; `git grep -in testmod -- src/` rerun in T6 | every line of `src/` searched for the mod's name, the search itself proven by a canary it does find | nothing under `src/` names the mod | 2 passed, 0 failed; the grep returns no output and exits 1, no matches | `evidence/t6/tests-Quality.txt` |
 | E10 | **Visibility.** run, sweep, replay, diff, bisect, inspect and serve each have --json and design section 9's exit codes with a test per code; econ help --json lists every verb with its options and exit codes, checked against the verbs the binary has; each run writes runs/<id>/ with report.json, log.jsonl and trace.json when asked; a slowed test tick appears as a hitch with its zones and the writer flushes as it goes; every listing has a default limit, a total and paging, shown by a 1,000,000-row query; any failed run writes a bundle that econ replay <bundle> reproduces with that one command | - | - | - | unrun | - |
 | E11 | pwsh scripts/check.ps1 -Full passes in tradegame-game built against main, with no file in that repo changed | - | - | - | unrun | - |
 
@@ -943,3 +956,71 @@ Driven with the Release binary `src/Economicon.Cli/bin/Release/net10.0/econ.exe`
   *added cost over core-load* - the thing the budget is about - is 0.7 % of a tick. `econ bench` reports that
   comparison but never fails on it. Worth a baseline refresh whenever the owner next approves one; not worth a
   task.
+
+## 2026-12-17 - T6: the test mod's own paths, end to end through the public API
+
+Row E9, the epic's mods item, is filled as fourteen subrows E9.1-E9.14, one per clause of the item, and the
+epic's `unrun` count fell from 11 to 10 (E1-E8, E10, E11 remain). Most clauses already had a proof from the
+children; three did not, and T6 wrote them:
+
+- **E9.2, a second pack reading the mod's event in the same tick, through the CLI entry point.**
+  `CrateWatchModule` existed but only `DispatchTests` used it, library-level. `TestModEventReadByAnotherPackTests`
+  (commit `845d168`) copies the mod's shipped `dispatch.json`, inserts `watcher:crates` in its module list, and
+  runs it through `Program.Run` with both modules in the catalog, asserting the watching pack saw every
+  dispatch at the tick it was published. Taking the watcher back out of the module list turns the case red, so
+  it is not vacuous.
+- **E9.8, the snapshot query asserted on the decoded answer rather than on the request being accepted.**
+  `InspectQueryTests.Inspect_OfTheModsStockroom_PrintsTheCratesItsOwnDeliveriesPutOnEveryShelf` (commit
+  `cc16908`) pins `econ inspect`'s whole answer for `testmod:stock`, shelves at 2, 4, 6, 8 with the total and
+  next page, so a wrong value or a dropped field fails it.
+- **E9.11, failing scenarios reaching their declared refusals instead of counting as passes** (goal.md, Risks:
+  expected refusals). `testmods/TestMod/scenarios-refused/` now ships two files the mod expects refused, a
+  claim that does not hold and a module no catalog holds, and `TestModRefusedScenarioTests` (commit `124cb2a`)
+  declares each file's exit code and the words its refusal must carry, asserts them solo and as 2 and 4 peers,
+  and guards that the declared set is exactly the folder and that the folder of files that must pass holds
+  none of them. The sweeps that must pass (`ModScenarios.Files`, `EveryScenarioAsPeersTests`,
+  `CommittedScenarioTests`) read only `testmod/scenarios`, so nothing counts a file written to fail as a
+  passing sample. Mutating one declared message turns three cases red and the failure text shows the peered
+  runs did run ("Ran 'testmod:stockroom-claim-that-does-not-hold' as 2 peers at turn delay 2 ... Fail.").
+
+**The build the rows are measured on.** `dotnet test -c Release -v n` per project (Release builds included),
+transcripts in `evidence/t6/tests-{Cli,Persistence,Session,Quality}.txt` with exit codes in `tests-exit.txt`:
+**Cli 1,713/1,713 passed** (3:06, up 9 from T5's 1,704 - the three new classes' 9 cases), Persistence 322/322,
+Session 173/173, Quality 216 passed and 2 failed. No `--filter`, so the slow tier ran: the mod's peer sweeps
+and the whole shipped-scenario peer sweep are in these numbers. Per-row counts come from
+`evidence/t6/rows/filters.txt` and `rows/count.py` (T5's copy with `BASE` repointed); it resolves all fourteen
+filter lines with nothing `NOT RUN`, 0 failed and 0 skipped in every E9 row, and exits 0.
+
+**Quality's two failures are the known load-sensitive flake, not T6's.** Both are
+`PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted`;
+the nested gate each runs went red on the fast-test time limit, with
+`SamplePackNamesTests.NoTestFileButTheSampleDataPacksOwn_NamesOne` at 7.3 s and 4.5 s against the 3 s a fast
+test may take. Rerunning the class alone (`evidence/t6/tests-Quality-retry.txt`) still fails that one case for
+the same reason while the other two pass, which is what row DM10 and follow-up 34 already record. No E9 row
+depends on it; `EngineSourcesNameNoModTests`, which E9.14 needs, passed in both runs. Nothing was
+recategorised, suppressed, skipped or loosened.
+
+**Acceptance 5, the grep, for summary.md to carry:** `git grep -in testmod -- src/` returns no output and
+exits 1, no matches - no engine source names the stand-in mod. `EngineSourcesNameNoModTests` is the shipped
+test of the same thing, with a canary (`"class TableStore"`) proving the search finds what is there.
+
+**Looked at, not only tested.** `econ run testmods/TestMod/scenarios-refused/module-no-catalog-holds.json --json`
+through the Release binary exits 2 with "names module 'testmod:cold-store' 1.0.0, which this program does not
+have", the same refusal the test declares, listing the seven engine modules the binary does hold
+(`evidence/t6/cli/refused-no-module.json`). The mod's other paths are not reachable from the shipped binary at
+all: it loads no mod assembly until the mod loader arrives in M6, so the public-API path a mod uses is
+`Program.Run` with a catalog, which is what every E9 row runs.
+
+Chose to declare expected outcomes in the test rather than in the scenario file format: goal.md says this goal
+adds no new mod registration or content format, and integration-test structure is the agents' to decide
+(goal.md, *Agents decide / owner decides*). A declared-outcome table beside the folder costs nothing to change later.
+
+Chose not to add a `TestMod.Authority` reference to `Economicon.Cli.Tests` for a CLI-level multi-peer refusal
+of the tier A mod. `Economicon.Cli.Tests` does not reference that mod today; `SessionStartCheckTests` already
+refuses an authority-tier system and a decimal store by name before a tick runs (E9.13), `DecimalLoadTests`
+already proves the same refusal through `econ run` for the engine's own `engine:decimal-step`, and
+`AuthorityModDecimalTests` proves the mod's own storage and maths (E9.12). Adding the reference would prove
+nothing those three do not, and would give a tier A assembly a path into the CLI test project.
+
+Follow-ups: none new. The two refused files are the mod's declared-refusal set; a third case (a module the
+catalog holds but whose version differs) is already covered as a peer refusal by `TestModPeersTests`.
