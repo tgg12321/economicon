@@ -2,7 +2,7 @@
 
 using System.Globalization;
 using Economicon.Core;
-using Economicon.Core.Tests;
+using Economicon.Testing;
 using NUnit.Framework;
 using SampleThing = SampleBasePack.ThingDef;
 

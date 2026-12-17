@@ -12,7 +12,7 @@ namespace Economicon.Cli;
 /// (<see cref="BenchCommand"/>). The suite keeps what the latest pass of a scenario made, as the engine's own
 /// suite does, so what really ran can be read after the pass. Public so the tests can run it.
 /// </summary>
-public sealed class PresentationSuite : IDisposable
+public sealed partial class PresentationSuite : IDisposable
 {
     /// <summary>The suite's name: the pack part of every scenario name below.</summary>
     public const string Name = "presentation";
@@ -62,13 +62,19 @@ public sealed class PresentationSuite : IDisposable
     public static int InputFrameFrames => InputFrameWarmUpFrames + InputFrameMeasuredFrames;
 
     /// <summary>The suite's scenarios, in the order a pass runs them. Nothing of them runs until one starts.</summary>
-    public BenchmarkScenario[] Scenarios() => [InputFrameScenario()];
+    public BenchmarkScenario[] Scenarios() =>
+        [InputFrameScenario(), TextLoadScenario(), TextLoadRefillScenario()];
 
-    /// <summary>Closes the window of the latest pass and shuts SDL down.</summary>
-    public void Dispose()
+    /// <summary>Closes the window or GPU device of the latest pass and shuts SDL down.</summary>
+    public void Dispose() => ReleaseTheLatestPass();
+
+    // Every scenario here owns SDL's process-wide state for the life of its pass, and only one App may exist
+    // at a time, so a start releases whichever scenario ran before it and not only its own kind.
+    private void ReleaseTheLatestPass()
     {
         _inputFrame?.Dispose();
         _inputFrame = null;
+        DisposeTextLoad();
     }
 
     private BenchmarkScenario InputFrameScenario() =>
@@ -94,8 +100,7 @@ public sealed class PresentationSuite : IDisposable
     // one App owns SDL's process-wide state and only one may exist at a time; the last pass goes on dispose.
     private Action<long> StartInputFrame(TimeProvider time)
     {
-        _inputFrame?.Dispose();
-        _inputFrame = null;
+        ReleaseTheLatestPass();
 
         var load = new InputFrameLoad();
         _inputFrame = load;

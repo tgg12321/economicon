@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Economicon.Core;
-using Economicon.Core.Tests;
+using Economicon.Testing;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -22,11 +22,17 @@ public class EngineTrailTests
 
     private const int SampleLines = 128;
 
+    private const string UnfusedSection = "engine:unfused";
+
     private const string Fixed64Section = "engine:fixed64";
 
     private const string DMathSection = "engine:dmath";
 
     private const string DrawsSection = "engine:rng-draws";
+
+    private const string FloatMathSection = "engine:float-math";
+
+    private const string KeptMathSection = "engine:kept-math";
 
     private const string IdKeysSection = "engine:id-keys";
 
@@ -69,6 +75,20 @@ public class EngineTrailTests
         "entity-next-bits", "entity-next-long", "entity-next-fraction",
         "chunk-next-bits", "chunk-next-long", "chunk-next-fraction",
     ];
+
+    // Every function the float math library gives, which FingerprintTests folds over its own arguments: here
+    // they are taken over the trail's inputs instead, because what two machines have to agree on is the
+    // functions, not the input set (progress.md, T3).
+    private static readonly string[] FloatMathFunctions =
+    [
+        "exp", "log", "log10", "pow", "sin", "cos", "tan", "sincos-sine", "sincos-cosine", "asin", "acos",
+        "atan2", "single-exp", "single-log", "single-log10", "single-pow", "single-sin", "single-cos",
+        "single-acos",
+    ];
+
+    // The rows of the kept-math section: one a width, each folding every member of that width the ban list
+    // keeps, which a tier A assembly may still call (quality/BannedSymbols.Sim.txt, progress.md T8).
+    private static readonly string[] KeptMathWidths = ["kept-double", "kept-single"];
 
     // The IDs whose keys are a line of their own, the fixed list RandomFingerprintTests already folds with the
     // trail's own ID where that list names a mod's system: the names the engine gives parts, two names a
@@ -117,6 +137,8 @@ public class EngineTrailTests
         yield return Case(Fixed64Section, Fixed64Operations);
         yield return Case(DMathSection, DMathFunctions);
         yield return Case(DrawsSection, DrawKinds);
+        yield return Case(FloatMathSection, FloatMathFunctions);
+        yield return Case(KeptMathSection, KeptMathWidths);
     }
 
     /// <summary>
@@ -135,9 +157,12 @@ public class EngineTrailTests
 
     private static IEnumerable<string> SectionNames()
     {
+        yield return UnfusedSection;
         yield return Fixed64Section;
         yield return DMathSection;
         yield return DrawsSection;
+        yield return FloatMathSection;
+        yield return KeptMathSection;
         yield return IdKeysSection;
         yield return EntityIdsSection;
         yield return CoreLoadSection;
@@ -215,7 +240,8 @@ public class EngineTrailTests
             written,
             Is.EqualTo(new[]
             {
-                Fixed64Section, DMathSection, DrawsSection, IdKeysSection, EntityIdsSection, CoreLoadSection,
+                UnfusedSection, Fixed64Section, DMathSection, DrawsSection, FloatMathSection,
+                KeptMathSection, IdKeysSection, EntityIdsSection, CoreLoadSection,
             }));
     }
 

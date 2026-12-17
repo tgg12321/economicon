@@ -105,6 +105,26 @@ internal static class WorldLook
         return queued;
     }
 
+    /// <summary>
+    /// Every piece of world state that lives outside the stores, as one line each: the tick, the seed, the
+    /// entity ID allocator's reuse counters and free slots, the queued commands with their payloads, and
+    /// each store's written-since-its-last-hash mark. A piece found later joins this list, and every test
+    /// that carries a world through a snapshot, a save or a load compares worlds by it.
+    /// </summary>
+    internal static string[] EveryPieceOutsideTheStores(World world) =>
+    [
+        Piece("tick", world.Tick.ToString(CultureInfo.InvariantCulture)),
+        Piece("seed", world.Seed.Value.ToString(CultureInfo.InvariantCulture)),
+        Piece("reuse counters", string.Join(' ', world.Entities.ReuseCounters.ToArray())),
+        Piece("free slots", string.Join(' ', FreeSlotsOf(world))),
+        Piece("store marks", string.Join(' ', MarksOf(world))),
+        .. Queued(world).Select(command => Piece("queued", command)),
+    ];
+
+    /// <summary>One piece of state as a line a failing comparison names the piece in.</summary>
+    internal static string Piece(string name, string value) =>
+        string.Create(CultureInfo.InvariantCulture, $"{name}: {value}");
+
     /// <summary>The world's free entity ID slots, in the order the next allocations take them.</summary>
     internal static int[] FreeSlotsOf(World world)
     {
@@ -127,6 +147,22 @@ internal static class WorldLook
         }
 
         return XxHash3.HashToUInt64(hashes);
+    }
+
+    /// <summary>
+    /// Every store of the world by ID with its hash as it stands, in the world's store order: what a load
+    /// has to leave each store at, store for store, rather than only in the one hash the whole world comes to.
+    /// </summary>
+    internal static string[] HashesOfTheStores(World world)
+    {
+        var hashes = new string[world.StoreCount];
+        for (var at = 0; at < hashes.Length; at++)
+        {
+            var store = world.GetStore(at);
+            hashes[at] = string.Create(CultureInfo.InvariantCulture, $"{store.Id} {store.Hash():X16}");
+        }
+
+        return hashes;
     }
 
     /// <summary>
@@ -157,7 +193,7 @@ internal static class WorldLook
         return written.WrittenSpan.ToArray();
     }
 
-    private static string Line(in Command command) => string.Create(
+    internal static string Line(in Command command) => string.Create(
         CultureInfo.InvariantCulture,
         $"{command.Type} slot {command.PlayerSlot} tick {command.TargetTick} sequence {command.Sequence} "
         + $"payload {Convert.ToHexString(command.Payload)}");

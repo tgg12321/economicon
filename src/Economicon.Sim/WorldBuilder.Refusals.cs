@@ -68,6 +68,14 @@ public sealed partial class WorldBuilder
         return intervals;
     }
 
+    // Before any module runs: what the host itself or the machine got wrong is not worth running a mod's
+    // code for.
+    private void RefuseWhatNoWorldCanBeBuiltFrom()
+    {
+        RefuseABigEndianMachine();
+        RefuseSettingsNoWorldCanHave();
+    }
+
     // A store's byte form is its values as they are in memory, and that form is little-endian: a world that
     // cannot give those bytes is never built, and the tick pays nothing for the check.
     private static void RefuseABigEndianMachine()
@@ -101,10 +109,22 @@ public sealed partial class WorldBuilder
                 $"A world must keep at least one tick of its systems' times, not {TimedTickCapacity}."));
         }
 
+        if (CheckInterval is < 0)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world's check interval is a number of ticks, 0 for one that never checks, not {CheckInterval}."));
+        }
+
         if (CheckpointInterval < 1)
         {
             throw new WorldLoadException(FormattableString.Invariant(
                 $"A world must record its stores' hashes every 1 or more ticks, not {CheckpointInterval}."));
+        }
+
+        if (WatchedChangeCapacity < 1)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world's watches must keep at least one change, not {WatchedChangeCapacity}."));
         }
 
         if (StartingEntityRows < 0)

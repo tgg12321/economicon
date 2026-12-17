@@ -170,8 +170,8 @@ internal sealed class EntityCommands
     /// <summary>
     /// Drops what the tick recorded and never applied, which <see cref="World.Advance"/> does for a tick
     /// that threw: the spawns and removals of a tick that did not happen are not the next tick's to apply,
-    /// and the tick that runs again records its own. What the tick had already written to a store stays
-    /// written; nothing short of a snapshot takes a failed tick's writes back.
+    /// and the tick a restored world runs again records its own. What the tick had already written to a store
+    /// stays written; nothing short of a restore takes a failed tick's writes back.
     /// </summary>
     internal void DropTheFailedTicksRecords()
     {

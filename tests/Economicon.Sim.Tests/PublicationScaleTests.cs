@@ -105,6 +105,8 @@ public class PublicationScaleTests
             world.Advance();
         }
 
+        reader.WaitUntilTaken(world.Tick - 1);
+
         var copyTicks = CopyTimesOf(world);
         Report("a world's table store, three columns, with previous values", copyTicks);
         Report("the same after warm-up", copyTicks[WarmUpTicks..]);
@@ -151,6 +153,8 @@ public class PublicationScaleTests
         {
             world.Advance();
         }
+
+        reader.WaitUntilTaken(world.Tick - 1);
 
         var copyTicks = CopyTimesOf(world);
         ReportRows(

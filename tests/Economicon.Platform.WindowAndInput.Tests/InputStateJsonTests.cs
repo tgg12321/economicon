@@ -47,7 +47,7 @@ public class InputStateJsonTests
     [OneTimeSetUp]
     public void CreateTheAppAHiddenWindowThePumpAndAGamepad()
     {
-        _app = new App(createGpuDevice: false, readGamepads: true);
+        _app = VirtualGamepadApp.Create();
         _window = new Window(_app, Title, Width, Height);
         _pump = new EventPump(_app);
         _injected = new InjectedInput(_window);
@@ -179,7 +179,7 @@ public class InputStateJsonTests
         using var state = StateOfTheFrame();
 
         var pads = state.RootElement.GetProperty("gamepads");
-        var pad = TheInjectedPad(pads);
+        var pad = ThePadThisFixturePluggedIn(state);
         var buttons = pad.GetProperty("buttons");
         var axes = pad.GetProperty("axes");
         Assert.Multiple(() =>
@@ -206,6 +206,10 @@ public class InputStateJsonTests
         Assert.That(
             state.RootElement.GetProperty("gamepads").GetArrayLength(),
             Is.EqualTo(_padsTheMachineReports + 1));
+        Assert.That(
+            ThePadThisFixturePluggedIn(state).GetProperty("connected").GetBoolean(),
+            Is.True,
+            "the pad is still in the state in a frame that said nothing about it");
     }
 
     // Compact, because a frame report and the control API carry it over a wire and an agent reads it with a
@@ -321,6 +325,19 @@ public class InputStateJsonTests
     // out by the id it was plugged in under rather than by its place in the list.
     private JsonElement TheInjectedPad(JsonElement pads) =>
         pads.EnumerateArray().Single(pad => pad.GetProperty("id").GetUInt32() == _pad.Id.Number);
+    // The one gamepad in the state with this fixture's pad's id. The state holds every pad the system
+    // reports, and a real pad plugged into the PC the tests run on is one of them: the owner games on this
+    // PC while agents work.
+    private JsonElement ThePadThisFixturePluggedIn(JsonDocument state)
+    {
+        var matching = state.RootElement.GetProperty("gamepads")
+            .EnumerateArray()
+            .Where(each => each.GetProperty("id").GetUInt32() == _pad.Id.Number)
+            .ToArray();
+
+        Assert.That(matching, Has.Length.EqualTo(1), "the pad this fixture plugged in, once");
+        return TheInjectedPad(state.RootElement.GetProperty("gamepads"));
+    }
 
     private static string[] Names(JsonElement of, string set) =>
         [.. of.GetProperty(set).EnumerateArray().Select(name => name.GetString() ?? "")];

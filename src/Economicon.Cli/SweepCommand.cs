@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using System.Text.Json;
@@ -27,10 +27,10 @@ internal static class SweepCommand
         {
             scenario = ScenarioFile.ReadFrom(line.Options.Scenario);
 
-            // The modules once, before a folder is made: a scenario naming a module the catalog has not
-            // could run for no seed, so it is refused as one scenario and not once per world. Each world
-            // then gets modules of its own.
-            catalog.Build(scenario);
+            // Looked up once, before a folder is made: a scenario naming a module the catalog has not could
+            // run for no seed, so it is refused as one scenario and not once per world. Each world then gets
+            // modules of its own.
+            catalog.RefuseWhatItHasNot(scenario);
         }
         catch (InvalidOperationException refused)
         {
@@ -126,7 +126,18 @@ internal static class SweepCommand
     private static string SaidOf(SweptWorld world)
     {
         var said = FormattableString.Invariant(
-            $"Seed {world.Seed}: {(world.Pass ? "pass" : "fail")}, hash {HashOf(world)}, {world.FailedAssertions} claims did not hold");
+            $"Seed {world.Seed}: {(world.Pass ? "pass" : "fail")}, hash {HashOf(world)}, {world.FailedAssertions} claims did not hold, {world.BrokenRules} rules broke");
+        if (world.Broken is { } broken)
+        {
+            said = FormattableString.Invariant(
+                $"{said}. Rule '{broken.Invariant}' of module '{broken.Module}' broke on tick {broken.Tick}: {broken.Message}");
+        }
+
+        if (world.Bundle is { } bundle)
+        {
+            said = FormattableString.Invariant($"{said}. Bundled as {bundle}");
+        }
+
         return world.Error is { } error
             ? FormattableString.Invariant(
                 $"{said}. Engine error at tick {error.Tick} in system '{error.System}' of module '{error.Module}': {error.Message}")

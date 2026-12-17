@@ -61,6 +61,21 @@ public sealed class FrameReport
     public int UploadedBytes { get; private set; }
 
     /// <summary>
+    /// Textures asked for by their <c>pack:name</c> ID that are waiting to be loaded or are being loaded now
+    /// (<see cref="IRenderer.LoadTexture"/>). Counted as of the end of this frame, not over the frame.
+    /// </summary>
+    public int TexturesPending { get; private set; }
+
+    /// <summary>Textures asked for by their ID whose file has been decoded and handed to the uploader.</summary>
+    public int TexturesLoaded { get; private set; }
+
+    /// <summary>
+    /// Textures asked for by their ID whose file could not be read or decoded, whose sprites are skipped
+    /// (<see cref="ArtTexture.Failure"/> says why for each).
+    /// </summary>
+    public int TexturesFailed { get; private set; }
+
+    /// <summary>
     /// The report as one JSON object, with each pass in the order it ran. Built here and nowhere else, so a
     /// frame that is only measured never pays for it.
     /// </summary>
@@ -79,6 +94,9 @@ public sealed class FrameReport
             json.WriteNumber("spritesDrawn", SpritesDrawn);
             json.WriteNumber("spritesSkipped", SpritesSkipped);
             json.WriteNumber("uploadedBytes", UploadedBytes);
+            json.WriteNumber("texturesPending", TexturesPending);
+            json.WriteNumber("texturesLoaded", TexturesLoaded);
+            json.WriteNumber("texturesFailed", TexturesFailed);
             json.WriteStartArray("passes");
             foreach (var pass in _passes)
             {
@@ -105,6 +123,9 @@ public sealed class FrameReport
         int targetHeight,
         int spritesSkipped,
         int uploadedBytes,
+        int texturesPending,
+        int texturesLoaded,
+        int texturesFailed,
         ReadOnlySpan<PassReport> passes)
     {
         FrameTime = frameTime;
@@ -113,6 +134,9 @@ public sealed class FrameReport
         TargetHeight = targetHeight;
         SpritesSkipped = spritesSkipped;
         UploadedBytes = uploadedBytes;
+        TexturesPending = texturesPending;
+        TexturesLoaded = texturesLoaded;
+        TexturesFailed = texturesFailed;
         passes.CopyTo(_passes);
 
         DrawCalls = 0;

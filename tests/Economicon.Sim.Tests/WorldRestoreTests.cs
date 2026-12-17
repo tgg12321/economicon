@@ -145,6 +145,37 @@ public class WorldRestoreTests
         Assert.Throws<ArgumentNullException>(() => world.Restore(null!));
     }
 
+    // A failed second check replaces the first load attempt too: applying an older checked save after a
+    // refusal would silently load a world the caller no longer asked for.
+    [Test]
+    public void CheckARestoreFrom_AFailedCheckAfterASuccessfulCheck_LeavesNothingToRestore()
+    {
+        using var host = new WorldHost(seed: 11);
+        var world = host.Build([new PostingsModule()]);
+        var saved = SavedWorldState.Of(world).At(tick: 10);
+        var refused = SavedWorldState.Of(world).WithSeed(12);
+        world.CheckARestoreFrom(saved, []);
+
+        Assert.Throws<ByteFormatException>(() => world.CheckARestoreFrom(refused, []));
+
+        Assert.Throws<InvalidOperationException>(() => world.RestoreWhatWasChecked());
+        Assert.That(world.Tick, Is.Zero);
+    }
+
+    // Even a check refused at its first argument must discard the preceding attempt.
+    [Test]
+    public void CheckARestoreFrom_ANullCheckAfterASuccessfulCheck_LeavesNothingToRestore()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new PostingsModule()]);
+        world.CheckARestoreFrom(SavedWorldState.Of(world).At(tick: 10), []);
+
+        Assert.Throws<ArgumentNullException>(() => world.CheckARestoreFrom(null!, []));
+
+        Assert.Throws<InvalidOperationException>(() => world.RestoreWhatWasChecked());
+        Assert.That(world.Tick, Is.Zero);
+    }
+
     // The ring of per-system times is of the ticks this world ran: a loaded world stands at a tick it never
     // ran, and reporting times for those ticks would be reporting zeros as if they were measurements.
     [Test]

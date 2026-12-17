@@ -291,7 +291,7 @@ test. `scripts/` is the owner's, so neither the limit nor the way the gate is ca
   what the limit is for. Loosening a budget is the owner's in any case.
 - *Leave it.* Every red push needs a re-run by hand, and each fast test added brings the next one closer.
 
-**Answer:** _(owner)_
+**Answer:** Settled, recorded by the orchestrator with the owner's OK on 2026-12-14: the first option. A gate run inside the full gate no longer judges the fast-test time limit (b7c18ec), and CI child-process timeouts scale on CI runners (9254db7, merged in eeffc3a).
 
 ## A11 (T5, 2026-12-09): The span the random draws take is the pair itself, so both ends are on the line
 

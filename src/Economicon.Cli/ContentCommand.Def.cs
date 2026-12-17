@@ -61,7 +61,7 @@ internal static partial class ContentCommand
     {
         output.WriteLine(FormattableString.Invariant(
             $"{def.Id} {def.Type} slot {def.Slot} at {def.Pack} {def.File}:{def.Line}"));
-        output.WriteLine(Counted(def.Fields.Total, "field", def.Fields.Skipped, def.Fields.Shown.Length));
+        output.WriteLine(Counted.Line(def.Fields.Total, "field", def.Fields.Skipped, def.Fields.Shown.Length));
         foreach (var field in def.Fields.Shown)
         {
             // A list and a nested record hold their parts and no value of their own, so the line says what

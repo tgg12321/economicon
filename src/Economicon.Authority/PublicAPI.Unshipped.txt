@@ -1,0 +1,7 @@
+#nullable enable
+Economicon.Authority.DecimalLoadModule
+Economicon.Authority.DecimalLoadModule.DecimalLoadModule() -> void
+Economicon.Authority.DecimalLoadModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Authority.DecimalLoadModule.Id.get -> Economicon.Core.NamespacedId
+Economicon.Authority.DecimalLoadModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
+Economicon.Authority.DecimalLoadModule.Version.get -> Economicon.Sim.ModuleVersion

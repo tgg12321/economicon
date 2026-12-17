@@ -11,6 +11,12 @@
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
+    <!-- For the test assembly alone: a peer's session-start claim is read off the transport before any
+         session exists, so no public call reads one, and the fuzz and fault tests of that read call it
+         directly (work/m2-multi-peer-checks/progress.md, T4). -->
+    <InternalsVisibleTo Include="Economicon.Session.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- A simulation assembly needs Economicon.Core for its tier stamp. -->
     <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
     <!-- The world a session runs (design section 3: Sim is below Net and Session). -->

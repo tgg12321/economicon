@@ -4,7 +4,7 @@ namespace Economicon.Cli.Tests;
 
 /// <summary>
 /// A new folder under the machine's temporary folder for a test's baseline files, removed on dispose, and
-/// only if it holds nothing but baseline files: a recursive delete cannot be undone.
+/// only if it holds nothing but baseline files and empty folders: a recursive delete cannot be undone.
 /// </summary>
 internal sealed class BaselinesFolder : IDisposable
 {
@@ -28,12 +28,13 @@ internal sealed class BaselinesFolder : IDisposable
     public void Dispose()
     {
         var strangers = Directory.GetFileSystemEntries(Path, "*", SearchOption.AllDirectories)
-            .Where(entry => !IsBaselineFile(entry))
+            .Where(entry => !IsBaselineFile(entry) && !Directory.Exists(entry))
             .ToArray();
         if (strangers.Length > 0)
         {
             throw new InvalidOperationException(
-                $"Not deleting '{Path}': it holds more than baseline files: {string.Join(", ", strangers)}");
+                $"Not deleting '{Path}': it holds more than baseline files and empty folders: "
+                + string.Join(", ", strangers));
         }
 
         Directory.Delete(Path, recursive: true);

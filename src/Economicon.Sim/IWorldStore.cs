@@ -10,13 +10,20 @@ namespace Economicon.Sim;
 /// </summary>
 internal interface IWorldStore : IStateStore
 {
+    /// <summary>
+    /// Whether any of the store's values is a decimal number, which makes the world that holds it a
+    /// single-machine one (<see cref="World.StoresOfDecimalNumbers"/>). Registration data: it is the same
+    /// for the store's whole life.
+    /// </summary>
+    public bool HoldsDecimalNumbers { get; }
+
     /// <summary>From here on the store asks <paramref name="check"/> before it is read or written.</summary>
     public void CheckedBy(SystemStoreAccess check);
 
     /// <summary>
     /// Refuses <paramref name="bytes"/> if they are not this store's byte form, changing nothing: what lets
     /// a world check every store of a saved state before it restores any of them, so a restore it refuses
-    /// leaves the world as it was (<see cref="World.Restore"/>).
+    /// leaves the world as it was (<see cref="World.Restore(ISavedWorldState)"/>).
     /// </summary>
     /// <exception cref="ByteFormatException">
     /// <paramref name="bytes"/> are not this store's byte form, naming the store and what differs.

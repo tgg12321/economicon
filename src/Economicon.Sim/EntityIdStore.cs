@@ -89,6 +89,17 @@ internal sealed class EntityIdStore : IWorldStore
         CheckItCanBeRestoredFrom(bytes, out _, out _);
 
     /// <summary>
+    /// The reuse counter of each slot in <paramref name="bytes"/>, which must be a byte form this store has
+    /// already checked. The world reads them to check the rows its archetypes would be restored to against
+    /// the slots the saved allocator holds alive (work/m2-saves/progress.md, T6).
+    /// </summary>
+    internal static ReadOnlySpan<uint> ReuseCountersIn(ReadOnlySpan<byte> bytes)
+    {
+        var slots = (int)BinaryPrimitives.ReadUInt64LittleEndian(bytes[SlotCountOffset..]);
+        return MemoryMarshal.Cast<byte, uint>(bytes.Slice(HeaderBytes, slots * sizeof(uint)));
+    }
+
+    /// <summary>
     /// xxHash3 with seed 0 over the byte form. A store whose allocator handed out and took back no ID since
     /// its last hash is not hashed again: it gives the hash it has.
     /// </summary>
@@ -106,6 +117,9 @@ internal sealed class EntityIdStore : IWorldStore
     }
 
     public bool WrittenSinceItsLastHash => _writtenSinceItsLastHash;
+
+    /// <summary>Entity IDs are whole numbers, so the world's own store never makes it single-machine.</summary>
+    public bool HoldsDecimalNumbers => false;
 
     public void CheckedBy(SystemStoreAccess check) => _check = check;
 

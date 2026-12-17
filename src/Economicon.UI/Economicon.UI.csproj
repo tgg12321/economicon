@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.UI</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt, which the package
+         finds beside the project: an undeclared, removed or changed public member fails the build. Private,
+         so projects that reference Economicon.UI are not checked. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <!-- The TrueType rasterizer behind the font interface. Only this project sees these types: the public
+         API files below name none of them, so a different rasterizer is a change to one file. -->
+    <PackageReference Include="FontStashSharp.Base" />
+    <PackageReference Include="FontStashSharp.Rasterizers.StbTrueTypeNext" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- GlyphMeasurements, the cache of what a font file answered, is internal: a face's answers are the
+         engine's API, not the arrays it keeps them in. Its own tests check that it never answers one glyph,
+         pair or size with another's measurement, which no test above it could see. -->
+    <InternalsVisibleTo Include="Economicon.UI.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The atlas writes its pages as PNG through Economicon.Core's shared encoder, so an agent can open
+         them; nothing else in presentation writes an image. -->
+    <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
+    <!-- A font is a pack file named by its ID, read through the same layered lookup as every other pack
+         file (design section 7), so the pack a game ships its fonts in and a mod replacing one go one way.
+         Presentation sits above content in the dependency rule (design section 3). -->
+    <ProjectReference Include="../Economicon.Content/Economicon.Content.csproj" />
+    <!-- Text is drawn through the renderer's public API: atlas pages are textures it carries to the GPU
+         inside its per-frame upload limit, and a glyph is one of its sprites. -->
+    <ProjectReference Include="../Economicon.Render/Economicon.Render.csproj" />
+  </ItemGroup>
+</Project>

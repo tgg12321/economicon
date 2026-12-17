@@ -31,26 +31,31 @@ internal sealed partial class ScenarioRun
     /// </exception>
     /// <exception cref="IOException">The run folder already holds a file of one of the run's names.</exception>
     public static ScenarioRun Start(
-        ScenarioFile scenario, IModule[] modules, RunFolder folder, TimeProvider time, JobScheduler jobs,
-        bool writesTrace, bool capturesHitches)
+        ScenarioFile scenario, ModuleCatalog catalog, RunFolder folder, TimeProvider time, JobScheduler jobs,
+        bool writesTrace, bool capturesHitches, bool keepsSnapshot = false,
+        IReadOnlyList<StateQuery>? watches = null, long watchesFrom = 0)
     {
         ArgumentNullException.ThrowIfNull(scenario);
-        ArgumentNullException.ThrowIfNull(modules);
+        ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(jobs);
 
         // Before any file is opened: a scenario naming a pack that is not there or holds a fault cannot run,
         // and the only thing its host is handed is the faults, not a half-written folder.
+        var modules = catalog.Build(scenario);
         var defs = ScenarioContent.LoadedFor(scenario, modules);
-        return Opened(scenario, modules, defs, folder, time, jobs, writesTrace, capturesHitches);
+        return Opened(
+            scenario, catalog, modules, defs, folder, time, jobs, writesTrace, capturesHitches,
+            keepsSnapshot, watches, watchesFrom);
     }
 
     // The run's own files, its world and the writers over them, in the order a reader of the folder expects
     // them: everything here is undone again by the catch below if anything in it throws.
     private static ScenarioRun Opened(
-        ScenarioFile scenario, IModule[] modules, DefDatabase defs, RunFolder folder, TimeProvider time,
-        JobScheduler jobs, bool writesTrace, bool capturesHitches)
+        ScenarioFile scenario, ModuleCatalog catalog, IModule[] modules, DefDatabase defs, RunFolder folder,
+        TimeProvider time, JobScheduler jobs, bool writesTrace, bool capturesHitches, bool keepsSnapshot,
+        IReadOnlyList<StateQuery>? watches, long watchesFrom)
     {
         var logFile = folder.CreateFile(RunFiles.Log);
         var log = new JsonLinesLog(logFile, world: 1, LogLevel.Information);
@@ -58,27 +63,17 @@ internal sealed partial class ScenarioRun
         var profiler = TheProfilerOf(time, jobs, writesTrace, capturesHitches);
         try
         {
-            // The world before the report: a scenario whose modules cannot build a world never had a report
-            // to write, and the folder holds its log alone. The builder is kept: the replay records it.
             var builder = TheWorldBuilderOf(scenario, modules, defs, time, jobs, log, metrics, profiler);
             var world = builder.Build();
-
-            // Before the report: a scenario claiming state the world has not is a scenario that cannot run,
-            // and its folder holds its log alone, as one whose modules cannot build a world does.
             var claims = ScenarioAssertions.Over(scenario, world);
-
-            // Before the report, as the claims are: an order the world cannot take is wrong with the
-            // scenario file, and the folder it leaves holds its log alone.
+            var watching = RunWatches.Over(world, log, watches ?? [], watchesFrom, scenario.Settings.PageSize);
             var scripted = ScriptedCommands.Over(scenario, world);
-
-            // After the world, because the log's header names the command types the world's modules
-            // registered, and before the report, which says the run left these files.
             var played = ThePlayedWorldOf(builder, world, modules, folder, scenario.Slots);
             try
             {
                 return new ScenarioRun(
-                    scenario, folder, time, writesTrace, capturesHitches, jobs.ThreadCount, logFile, log,
-                    metrics, profiler, world, claims, played, scripted);
+                    scenario, catalog, folder, time, writesTrace, capturesHitches, keepsSnapshot, jobs,
+                    logFile, log, metrics, profiler, world, claims, watching, played, scripted);
             }
             catch
             {
@@ -88,8 +83,6 @@ internal sealed partial class ScenarioRun
         }
         catch
         {
-            // Whatever the modules did, the files this run had opened are closed: a host that is told the
-            // scenario cannot run holds none of them. The log before the stream it writes.
             metrics.Dispose();
             log.Dispose();
             logFile.Dispose();
@@ -126,6 +119,7 @@ internal sealed partial class ScenarioRun
             Jobs = jobs,
             ChunkSize = ChunkSize,
             MaximumLiveEntityIds = scenario.Settings.MaximumEntities,
+            CheckInterval = scenario.Settings.CheckInterval,
 
             // Sized for every entity the scenario says its world may hold, in every archetype and in one
             // tick's commands: a tick that grows a table or a command buffer allocates, and a tick of a

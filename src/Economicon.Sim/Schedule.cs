@@ -12,17 +12,23 @@ internal sealed class Schedule
 {
     private readonly ISystem[] _systems;
     private readonly NamespacedId[] _ids;
+    private readonly NamespacedId[] _modules;
     private readonly SystemPhase[] _phases;
     private readonly string[] _names;
     private readonly SystemRegistration[] _registrations;
 
     private Schedule(
-        ISystem[] systems, NamespacedId[] ids, SystemPhase[] phases, string[] names,
+        ISystem[] systems,
+        NamespacedId[] ids,
+        NamespacedId[] modules,
+        SystemPhase[] phases,
+        string[] names,
         SystemRegistration[] registrations)
     {
         _registrations = registrations;
         _systems = systems;
         _ids = ids;
+        _modules = modules;
         _phases = phases;
         _names = names;
         while (StructuralChangesAt < phases.Length
@@ -44,6 +50,12 @@ internal sealed class Schedule
     internal ISystem SystemAt(int order) => _systems[order];
 
     internal NamespacedId IdAt(int order) => _ids[order];
+
+    /// <summary>
+    /// The module that registered the system at <paramref name="order"/>, held from world build so that a
+    /// tick that fails can name it without a lookup.
+    /// </summary>
+    internal NamespacedId ModuleAt(int order) => _modules[order];
 
     internal SystemPhase PhaseAt(int order) => _phases[order];
 
@@ -75,6 +87,7 @@ internal sealed class Schedule
 
         var systems = new ISystem[order.Length];
         var inRunOrder = new NamespacedId[order.Length];
+        var modules = new NamespacedId[order.Length];
         var phasesInRunOrder = new SystemPhase[order.Length];
         var names = new string[order.Length];
         var registrations = new SystemRegistration[order.Length];
@@ -83,11 +96,12 @@ internal sealed class Schedule
             registrations[i] = declared[order[i]];
             systems[i] = declared[order[i]].Declaration.System;
             inRunOrder[i] = ids[order[i]];
+            modules[i] = declared[order[i]].Module;
             phasesInRunOrder[i] = phases[order[i]];
             names[i] = ids[order[i]].ToString();
         }
 
-        return new Schedule(systems, inRunOrder, phasesInRunOrder, names, registrations);
+        return new Schedule(systems, inRunOrder, modules, phasesInRunOrder, names, registrations);
     }
 
     // Sorted by system ID first, so "the lowest ID that is ready" is just "the first index that is ready", a

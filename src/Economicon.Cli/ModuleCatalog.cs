@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Authority;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
@@ -55,10 +56,57 @@ public sealed class ModuleCatalog
             () => new CoreLoadModule(),
             () => new AutosaveLoadModule(),
             () => new TurnOrderModule(),
-            () => new EngineDefsModule());
+            () => new EngineDefsModule(),
+            () => new DesyncDemoModule(),
+            // The one module of the authority tier the engine ships: the decimal load, whose scenario is kept
+            // out of the lockstep folder because what it computes holds on one machine alone.
+            () => new DecimalLoadModule());
 
     /// <summary>Every module in the catalog as <c>pack:name version</c>, in the order it was handed in.</summary>
     internal string NamesWithVersions => string.Join(", ", _modules.Select(module => module.ToString()));
+
+    /// <summary>Every module ID in the catalog, in the order the modules were handed in.</summary>
+    internal IReadOnlyList<NamespacedId> Ids => Array.ConvertAll(_modules, module => module.Id);
+
+    /// <summary>
+    /// Makes one module for each of <paramref name="ids"/> and for everything those depend on, however deep,
+    /// returned in the order the catalog holds them: a world is built from the modules it needs and no
+    /// others, and two calls with the same IDs make the same world. A module is made again for every world,
+    /// so no two worlds share one.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// One of the IDs, or something a module of them depends on, is not in the catalog. Nothing is made: a
+    /// world missing a module its modules need would fail to load anyway.
+    /// </exception>
+    internal IModule[] MadeWithWhatTheyDependOn(IReadOnlyList<NamespacedId> ids)
+    {
+        var made = new IModule?[_modules.Length];
+        var needed = new Queue<NamespacedId>(ids);
+        while (needed.Count > 0)
+        {
+            var id = needed.Dequeue();
+            var at = Array.FindIndex(_modules, module => module.Id == id);
+            if (at < 0)
+            {
+                throw new InvalidOperationException(
+                    $"Module '{id}' is needed and this program does not have it. It has: {NamesWithVersions}.");
+            }
+
+            if (made[at] is not null)
+            {
+                continue;
+            }
+
+            var module = _modules[at].New();
+            made[at] = module;
+            foreach (var dependency in module.DependsOn)
+            {
+                needed.Enqueue(dependency);
+            }
+        }
+
+        return Array.FindAll(made, module => module is not null)!;
+    }
 
     /// <summary>
     /// The def types the catalog's modules bring, gathered before anything is loaded: a verb that reads
@@ -107,6 +155,20 @@ public sealed class ModuleCatalog
         }
 
         return built;
+    }
+
+    /// <summary>
+    /// Looks up every module the scenario names and makes none, so a scenario naming a module the catalog
+    /// has not is refused before anything of a run exists. A world is built from modules of its own, so a
+    /// host that refuses a scenario this way makes nothing it then throws away.
+    /// </summary>
+    /// <inheritdoc cref="Build" path="/exception"/>
+    internal void RefuseWhatItHasNot(ScenarioFile scenario)
+    {
+        for (var i = 0; i < scenario.Modules.Count; i++)
+        {
+            Find(scenario, scenario.Modules[i]);
+        }
     }
 
     private CatalogedModule Find(ScenarioFile scenario, ScenarioModule named)

@@ -210,7 +210,7 @@ internal static partial class ContentCommand
     {
         if (report.Packs is { } packs)
         {
-            output.WriteLine(Counted(packs.Total, "pack", packs.Skipped, packs.Shown.Length) + " in load order");
+            output.WriteLine(Counted.Line(packs.Total, "pack", packs.Skipped, packs.Shown.Length) + " in load order");
             for (var at = 0; at < packs.Shown.Length; at++)
             {
                 output.WriteLine($"  {packs.Skipped + at + 1} {OneLineOf(packs.Shown[at])}");
@@ -259,7 +259,7 @@ internal static partial class ContentCommand
             return;
         }
 
-        output.WriteLine(Counted(rules.Total, "rule", rules.Skipped, rules.Shown.Length));
+        output.WriteLine(Counted.Line(rules.Total, "rule", rules.Skipped, rules.Shown.Length));
         foreach (var rule in rules.Shown)
         {
             output.WriteLine(FormattableString.Invariant(
@@ -275,7 +275,7 @@ internal static partial class ContentCommand
             return;
         }
 
-        output.WriteLine(Counted(faults.Total, "fault", faults.Skipped, faults.Shown.Length));
+        output.WriteLine(Counted.Line(faults.Total, "fault", faults.Skipped, faults.Shown.Length));
         foreach (var fault in faults.Shown)
         {
             output.WriteLine($"  {ContentError.NameOf(fault.Stage)} {fault}");
@@ -300,21 +300,6 @@ internal static partial class ContentCommand
     private static string OneLineOf(LayeredFileAnswer file) => file.Found
         ? $"{file.Path}: {file.Pack}{(file.Overrides.IsEmpty ? string.Empty : $", over {string.Join(",", file.Overrides)}")}"
         : $"{file.Path}: in no pack of the load order";
-
-    // Bounded output says what it holds in all and which part of it this is (.claude/rules/visibility.md).
-    private static string Counted(int total, string thing, int skipped, int shown)
-    {
-        var counted = FormattableString.Invariant($"{total} {thing}{(total == 1 ? string.Empty : "s")}");
-        if (shown == total)
-        {
-            return counted;
-        }
-
-        // Paged past the end of the list: saying "showing 201 to 200" would be a line nobody can read.
-        return shown == 0
-            ? counted + FormattableString.Invariant($" (none shown, {skipped} passed over)")
-            : counted + FormattableString.Invariant($" (showing {skipped + 1} to {skipped + shown})");
-    }
 
     private static int Usage(TextWriter error, string[] options)
     {

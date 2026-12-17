@@ -27,6 +27,9 @@ internal sealed class SnapshotChunkWriter
     // there can be, because what it holds is the world's own and not input from anywhere: it grows to what
     // this world's ID table takes on the first save and never again.
     private readonly ByteWriter _part = new(Array.MaxLength);
+    // The store directory, built in its own writer because the parts in front of the stores have to be
+    // written first for their byte count, and the directory goes out before them.
+    private readonly ByteWriter _directory = new(Array.MaxLength);
 
     // Each chunk's hash as its eight little-endian bytes, in chunk order: what the end marker's hash is
     // taken over. Little-endian and not the machine's order, because these bytes are in the save.
@@ -36,7 +39,6 @@ internal sealed class SnapshotChunkWriter
     // The save being written. All of these are of the call to Write and nothing else, which is why a writer
     // is used by one save at a time.
     private Stream _to = Stream.Null;
-    private BrotliEncoder _encoder;
     private int _filled;
     private SaveProgressCounter _progress = new();
 
@@ -61,11 +63,14 @@ internal sealed class SnapshotChunkWriter
     internal void Write(Stream to, WorldSnapshot snapshot, SaveProgressCounter progress)
     {
         _progress = progress;
-        progress.Starts(BytesOf(snapshot));
+        var totalBytes = BytesOf(snapshot);
+
+        // A chunk goes out when it is full and whatever is left goes out at the end, so the snapshot's bytes
+        // and this writer's chunk size say how many chunks there will be before the first one is written.
+        progress.Starts(totalBytes, (int)((totalBytes + _chunk.Length - 1) / _chunk.Length));
         _to = to;
         _filled = 0;
         _chunkCount = 0;
-        _encoder = new BrotliEncoder(SnapshotChunks.BrotliQuality, SnapshotChunks.BrotliWindow);
         try
         {
             BinaryPrimitives.WriteUInt32LittleEndian(_header, SnapshotChunks.FormVersion);
@@ -76,7 +81,6 @@ internal sealed class SnapshotChunkWriter
         }
         finally
         {
-            _encoder.Dispose();
             _to = Stream.Null;
         }
     }
@@ -100,14 +104,15 @@ internal sealed class SnapshotChunkWriter
         return _measured;
     }
 
-    // The snapshot's parts, in the order WorldSnapshot's own remarks give them: the tick, the seed, the ID
-    // table, every store, then the queued commands.
+    // The snapshot's parts, in the order WorldSnapshot's own remarks give them: the store directory, the
+    // tick, the seed, the ID table, every store, then the queued commands.
     private void AppendTheParts(WorldSnapshot snapshot)
     {
         _part.Clear();
         _part.WriteInt64(snapshot.Tick);
         _part.WriteUInt64(snapshot.Seed.Value);
         snapshot.Ids.WriteBytes(_part);
+        Append(TheStoreDirectoryOf(snapshot, _part.Written.Length));
         Append(_part.Written);
 
         // The store's ID is in the ID table's store section, under this store's place in the world's own
@@ -137,6 +142,25 @@ internal sealed class SnapshotChunkWriter
             Append(_part.Written);
             Append(command.Payload);
         }
+    }
+
+    // Where each store's bytes will sit in the snapshot's uncompressed bytes: the directory itself, then
+    // the parts in front of the stores, then each store's mark and length before its bytes.
+    private ReadOnlySpan<byte> TheStoreDirectoryOf(WorldSnapshot snapshot, int bytesBeforeTheStores)
+    {
+        _directory.Clear();
+        _directory.WriteCount(snapshot.StoreCount);
+        long at = SnapshotChunks.StoreDirectoryBytesFor(snapshot.StoreCount) + bytesBeforeTheStores;
+        for (var store = 0; store < snapshot.StoreCount; store++)
+        {
+            var length = snapshot.GetStore(store).Bytes.Length;
+            at += SnapshotChunks.StoreBytesHeaderBytes;
+            _directory.WriteInt64(at);
+            _directory.WriteInt32(length);
+            at += length;
+        }
+
+        return _directory.Written;
     }
 
     // Bytes into the chunk in hand, emitting it whenever it is full: a store of many chunks' worth is
@@ -185,63 +209,43 @@ internal sealed class SnapshotChunkWriter
 
         BinaryPrimitives.WriteUInt64LittleEndian(_chunkHashes.AsSpan(_chunkCount * sizeof(ulong)), hash);
         _chunkCount++;
-        _progress.Did(_filled);
+        _progress.DidAChunk(_filled);
         _filled = 0;
     }
 
-    // No uncompressed bytes, the compressor's stream closed, and the hash of every chunk hash in order.
+    // No uncompressed bytes, no compressed bytes, and the hash of every chunk hash in order: each chunk
+    // closed its own compressor, so the marker has no stream left to close.
     private void EmitTheEndMarker()
     {
-        var closing = Closed();
         BinaryPrimitives.WriteUInt32LittleEndian(_header, 0);
-        BinaryPrimitives.WriteUInt32LittleEndian(_header.AsSpan(sizeof(uint)), (uint)closing);
+        BinaryPrimitives.WriteUInt32LittleEndian(_header.AsSpan(sizeof(uint)), 0);
         BinaryPrimitives.WriteUInt64LittleEndian(
             _header.AsSpan(sizeof(uint) + sizeof(uint)),
             StateHash.Of(_chunkHashes.AsSpan(0, _chunkCount * sizeof(ulong))));
         _to.Write(_header);
-        _to.Write(_compressed.AsSpan(0, closing));
     }
 
-    // One chunk's bytes through the compressor, then flushed, so the bytes written read back to exactly
-    // this chunk's bytes and no later chunk's.
+    // One chunk's bytes through a compressor of its own, closed with the chunk, so the bytes written read
+    // back on their own without any chunk before them (questions.md, Q26).
     private int Compressed(ReadOnlySpan<byte> uncompressed)
     {
-        var at = 0;
-        while (!uncompressed.IsEmpty)
+        var encoder = new BrotliEncoder(SnapshotChunks.BrotliQuality, SnapshotChunks.BrotliWindow);
+        using (encoder)
         {
-            var status = _encoder.Compress(
-                uncompressed, _compressed.AsSpan(at), out var taken, out var written, isFinalBlock: false);
-            uncompressed = uncompressed[taken..];
-            at += written;
-            RefuseACompressorThatStopped(status, taken + written);
-        }
-
-        while (true)
-        {
-            var status = _encoder.Flush(_compressed.AsSpan(at), out var written);
-            at += written;
-            if (status == OperationStatus.Done)
+            var at = 0;
+            while (true)
             {
-                return at;
+                var status = encoder.Compress(
+                    uncompressed, _compressed.AsSpan(at), out var taken, out var written, isFinalBlock: true);
+                uncompressed = uncompressed[taken..];
+                at += written;
+                if (status == OperationStatus.Done)
+                {
+                    return at;
+                }
+
+                RefuseACompressorThatStopped(status, taken + written);
             }
-
-            RefuseACompressorThatStopped(status, written);
-        }
-    }
-
-    private int Closed()
-    {
-        var at = 0;
-        while (true)
-        {
-            var status = _encoder.Compress(default, _compressed.AsSpan(at), out _, out var written, isFinalBlock: true);
-            at += written;
-            if (status == OperationStatus.Done)
-            {
-                return at;
-            }
-
-            RefuseACompressorThatStopped(status, written);
         }
     }
 

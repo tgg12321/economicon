@@ -75,6 +75,7 @@ public sealed record ContentError
         "parent-chain-too-long",
         "operation-on-missing-def",
         "def-id-already-declared",
+        "picture-unreadable",
         "field-out-of-range",
     ];
 

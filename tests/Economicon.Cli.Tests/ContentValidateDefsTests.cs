@@ -4,7 +4,7 @@ using Economicon.Sim;
 using System.Globalization;
 using System.Text.Json;
 using Economicon.Content;
-using Economicon.Core.Tests;
+using Economicon.Testing;
 using NUnit.Framework;
 using SampleBasePack;
 

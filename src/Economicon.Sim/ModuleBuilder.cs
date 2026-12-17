@@ -17,9 +17,12 @@ public sealed class ModuleBuilder
 {
     private readonly List<SystemRegistration> _systems;
     private readonly List<PartRegistration> _parts;
+    private readonly List<InvariantRegistration> _invariants;
     private readonly List<StoreRegistration> _stores;
     private readonly List<PublicationRegistration> _publications;
     private readonly List<HashIntervalRegistration> _hashIntervals;
+    private readonly List<StoreVersionRegistration> _storeVersions;
+    private readonly List<StoreMigrationRegistration> _storeMigrations;
     private readonly RegisteredCommands _commands;
     private readonly WorldEvents _events;
     private readonly WorldTunables _tunables;
@@ -29,9 +32,12 @@ public sealed class ModuleBuilder
         NamespacedId module,
         List<SystemRegistration> systems,
         List<PartRegistration> parts,
+        List<InvariantRegistration> invariants,
         List<StoreRegistration> stores,
         List<PublicationRegistration> publications,
         List<HashIntervalRegistration> hashIntervals,
+        List<StoreVersionRegistration> storeVersions,
+        List<StoreMigrationRegistration> storeMigrations,
         RegisteredCommands commands,
         WorldEvents events,
         WorldTunables tunables,
@@ -44,9 +50,12 @@ public sealed class ModuleBuilder
         Module = module;
         _systems = systems;
         _parts = parts;
+        _invariants = invariants;
         _stores = stores;
         _publications = publications;
         _hashIntervals = hashIntervals;
+        _storeVersions = storeVersions;
+        _storeMigrations = storeMigrations;
         _commands = commands;
         _events = events;
         _tunables = tunables;
@@ -152,6 +161,42 @@ public sealed class ModuleBuilder
     }
 
     /// <summary>
+    /// Says that <paramref name="store"/> holds its values at <paramref name="version"/>, the version a save
+    /// records beside the store's bytes (design section 6). A store no module versions is at version 1. Raise
+    /// it whenever the store's columns or what its values mean change, and register the step that brings the
+    /// version before it up (<see cref="MigrateStore"/>), so a save written by an older build keeps loading.
+    /// </summary>
+    /// <exception cref="WorldLoadException">
+    /// <paramref name="version"/> is under 1, two versions were given for one store, or the store is not one
+    /// the world's modules registered. Refused once every module has registered, naming the store and this
+    /// module.
+    /// </exception>
+    public void VersionStore(IStateStore store, int version)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        _storeVersions.Add(new StoreVersionRegistration(store.Id, version, Module));
+    }
+
+    /// <summary>
+    /// Registers the step that brings <paramref name="store"/> up from <paramref name="fromVersion"/> to the
+    /// version after it. Loading a save that holds the store at an older version runs every step from the
+    /// version it was saved at up to the one <see cref="VersionStore"/> gave, in order, each handed what the
+    /// one before it gave back. A save of a store this build has no whole chain for is refused naming the
+    /// store and both versions, so no world is loaded half way.
+    /// </summary>
+    /// <exception cref="WorldLoadException">
+    /// <paramref name="fromVersion"/> is under 1 or is not a version the store is past, two steps were
+    /// registered from one version of one store, or the store is not one the world's modules registered.
+    /// Refused once every module has registered, naming the store and this module.
+    /// </exception>
+    public void MigrateStore(TableStore store, int fromVersion, StoreMigration migration)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(migration);
+        _storeMigrations.Add(new StoreMigrationRegistration(store.Id, fromVersion, migration, Module));
+    }
+
+    /// <summary>
     /// Registers a publication of the world being built: the store columns the sim copies into a reader's
     /// own rows at every tick boundary, for whatever view subscribes to the publication's ID
     /// (design section 4.2). The same call for engine and mod code. The world copies it only while a view is
@@ -228,6 +273,17 @@ public sealed class ModuleBuilder
     {
         ArgumentNullException.ThrowIfNull(part);
         _parts.Add(new PartRegistration(part, Module));
+    }
+
+    /// <summary>
+    /// Adds one of the module's invariants to the world being built: a rule the world must always keep,
+    /// which the world checks every N ticks once it is given a check interval. Where it comes in check order
+    /// is worked out once every module has registered, from its ID.
+    /// </summary>
+    public void AddInvariant(InvariantDeclaration invariant)
+    {
+        ArgumentNullException.ThrowIfNull(invariant);
+        _invariants.Add(new InvariantRegistration(invariant, Module));
     }
 
     /// <summary>

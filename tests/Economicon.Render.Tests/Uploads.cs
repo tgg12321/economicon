@@ -11,16 +11,21 @@ namespace Economicon.Render.Tests;
 /// </summary>
 internal static class Uploads
 {
-    // A frame that carries nothing is one the upload thread had staged no chunk for yet. Each of them is
-    // submitted to the GPU and waited on, so the thread has had a whole frame to fill one of the renderer's
-    // two staging blocks: a run this long means it is not staging at all, which should be a failed test
-    // rather than a test that hangs. This bounds frames that do no work, never the upload itself, so a PC
-    // busy with another GPU makes each frame longer instead of making the bound too small (T14).
+    // A frame that carries nothing is one the upload thread had staged no chunk for yet. Before each frame
+    // the renderer is waited on until a chunk is staged, so on a busy machine a thread the operating system has
+    // not run yet costs time, never frames, and a run this long means it is not staging at all, which should
+    // be a failed test rather than a test that hangs. This bounds frames that do no work, never the upload
+    // itself (T14; Linux CI under the nested gate starved the thread past 64 short frames).
     private const int MostFramesCarryingNothingInARow = 64;
+
+    // How long a frame waits for the upload thread to stage a chunk: a bound on a thread that never runs, so
+    // the test fails instead of hanging. It is not a speed limit: a 1024 by 1024 texture's chunks stage in
+    // milliseconds even on CI.
+    private static readonly TimeSpan LongestWaitForAChunk = TimeSpan.FromSeconds(30);
 
     private static readonly Rgba Black = new(0, 0, 0, 255);
 
-    /// <summary>Runs empty frames until every texture is ready, and fails the test if they never are.</summary>
+    /// <summary>Runs empty frames until every texture is ready and carrying no write, and fails if they never are.</summary>
     public static void Finish(IRenderer renderer, OffscreenTarget target, params Texture[] textures) =>
         Carry(renderer, target, textures);
 
@@ -41,8 +46,14 @@ internal static class Uploads
         var most = 0;
         var total = 0L;
         var carryingNothing = 0;
-        while (!Array.TrueForAll(textures, texture => texture.IsReady))
+        while (!Array.TrueForAll(textures, texture => texture.IsReady && !texture.IsCarryingAWrite))
         {
+            if (renderer is Renderer ours && !ours.WaitUntilATextureChunkIsStaged(LongestWaitForAChunk))
+            {
+                Assert.Fail(
+                    $"The upload thread staged nothing in {LongestWaitForAChunk.TotalSeconds} s while {bytesTheyHold - total} bytes of these {textures.Length} textures waited.");
+            }
+
             renderer.BeginFrame(target, Black, clears: 1);
             var report = renderer.EndFrame();
             frames++;

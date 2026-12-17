@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using System.Text.Json;
@@ -27,6 +27,9 @@ public class SweepCommandTests
     // world's own seed into, so exactly one world of a range passes it.
     private const long TheSeedThatPasses = 2;
 
+    // Three worlds, of which the second broke one of its rules and the other two broke none.
+    private static readonly int[] OneRuleBrokenInTheSecondWorld = [0, 1, 0];
+
     private static readonly DateTimeOffset Now = new(2026, 12, 10, 22, 0, 0, TimeSpan.Zero);
 
     // What the three worlds of seeds 1 to 3 come to when the claim holds for seed 2 alone.
@@ -34,6 +37,10 @@ public class SweepCommandTests
     private static readonly int[] OneClaimFailedExceptTheSecond = [1, 0, 1];
 
     private static readonly string[] AsJson = ["--json"];
+
+    // Seeds 1 to 5 with the claim holding for seed 2 alone: every world but the second failed it, so every
+    // world but the second left a bundle.
+    private static readonly bool[] TheFirstWorldHeldNot = [true, false, true, true, true];
 
     private RunsFolder _runs = null!;
     private ScenarioFolder _scenarios = null!;
@@ -158,6 +165,55 @@ public class SweepCommandTests
             Assert.That(TotalsOfTheSweep(), Is.EqualTo((3, 1, 2, 1)));
             Assert.That(SeedsOfTheWorlds(), Is.EqualTo(new long[] { 1, 2, 3 }));
         });
+    }
+
+    /// <summary>
+    /// A world that broke a rule is a failed check and not a broken world: the sweep exits 1, the world is
+    /// counted among the failed and not among the errored, and its row says which rules it broke
+    /// (goal.md, Sweeps).
+    /// </summary>
+    [Test]
+    public void Sweep_WhereOneWorldBreaksARule_ExitsOne_CountingItAmongTheFailedAndNotTheErrored()
+    {
+        var path = _scenarios.Write(TheSeedScenario(claims: null));
+
+        var exitCode = TheSweep(path, "1..3", out var output, out var error, breaksTheRuleOnSeed: 2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, error), Is.EqualTo((ScenarioFailed, string.Empty)));
+            Assert.That(TotalsOfTheSweep(), Is.EqualTo((3, 2, 1, 0)));
+            Assert.That(BrokenRulesOfTheWorlds(), Is.EqualTo(OneRuleBrokenInTheSecondWorld));
+            Assert.That(output, Does.Contain(SeedWorldModule.RuleId).And.Contain(SeedWorldModule.RuleBroken));
+        });
+    }
+
+    // An engine error in any world is still the heavier answer: a sweep holding both a broken rule and a
+    // broken world exits 3, as design section 9 orders them.
+    [Test]
+    public void Sweep_WhereOneWorldBreaksARuleAndAnotherThrows_ExitsThree()
+    {
+        var path = _scenarios.Write(TheSeedScenario(claims: null));
+
+        var exitCode = TheSweep(path, "1..3", out _, out _, breaksOnSeed: 3, breaksTheRuleOnSeed: 2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(EngineError));
+            Assert.That(TotalsOfTheSweep(), Is.EqualTo((3, 1, 2, 1)));
+        });
+    }
+
+    // Every world of a sweep is held to the same rules, so each row says how often its world checked them
+    // and how many checks ran, and its own report lists them.
+    [Test]
+    public void Sweep_OfASeedRange_SaysHowManyChecksEachWorldRan()
+    {
+        var path = _scenarios.Write(TheSeedScenario(claims: null));
+
+        TheSweep(path, "1..2", out _, out _);
+
+        Assert.That(ChecksOfTheWorlds(), Is.EqualTo(new long[] { Ticks, Ticks }));
     }
 
     // The world that broke says where, as econ run does for one world.
@@ -318,6 +374,35 @@ public class SweepCommandTests
         });
     }
 
+    // A sweep is read to find the seed that breaks, and the bundle is what is opened next: every world
+    // that failed leaves one of its own in its own folder, and the page of worlds says which of them did,
+    // under the same limit, total and skip as the rest of the listing.
+    [Test]
+    public void Sweep_WhoseWorldsFailedTheirClaims_BundlesEachOfThem_AndSaysSoInThePage()
+    {
+        var path = _scenarios.Write(TheSeedScenario(claims: TheSeedThatPasses, pageSize: 2));
+
+        var exitCode = TheSweep(path, "1..5", out var output, out _, answersInJson: true);
+
+        var listed = TheAnswer(output).GetProperty("worlds");
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ScenarioFailed), "four of the five worlds failed their claim");
+            Assert.That(
+                TheAnswer(output).GetProperty("totals").GetProperty("bundled").GetInt32(),
+                Is.EqualTo(4),
+                "a bundle for each of them");
+            Assert.That(
+                BundlesListedIn(listed),
+                Is.EqualTo(new[] { "failure.ebun", null }),
+                "the first world failed and the second held, so only the first has one");
+            Assert.That(listed.GetProperty("total").GetInt32(), Is.EqualTo(5), "the worlds in all");
+            Assert.That(listed.GetProperty("limit").GetInt32(), Is.EqualTo(2), "the page the listing holds to");
+            Assert.That(TheBundleFilesOfTheWorlds(), Is.EqualTo(TheFirstWorldHeldNot), "the files on disk");
+            Assert.That(BundlesOfTheWorldRows(), Is.EqualTo(TheFirstWorldHeldNot), "and the report's own rows");
+        });
+    }
+
     // The next page: the worlds after the ones already seen, with the same total beside them.
     [Test]
     public void Sweep_WithJsonAndASkip_ListsTheWorldsAfterTheOnesAlreadySeen()
@@ -378,7 +463,7 @@ public class SweepCommandTests
 
         var alone = scenario with { Seed = new WorldSeed(Seed) };
         using var run = ScenarioRun.Start(
-            alone, catalog.Build(alone), RunFolder.New(_runs.Path, TimeProvider.System), TimeProvider.System,
+            alone, catalog, RunFolder.New(_runs.Path, TimeProvider.System), TimeProvider.System,
             jobs, writesTrace: false, capturesHitches: true);
         for (var tick = 0; tick < alone.Ticks && run.AdvanceTick(); tick++)
         {
@@ -392,6 +477,10 @@ public class SweepCommandTests
             Assert.That(sweep.BytesAllocatedInTicks, Is.Zero);
         });
     }
+
+    private static string?[] BundlesListedIn(JsonElement worlds) =>
+        [.. worlds.GetProperty("listed").EnumerateArray()
+            .Select(world => world.GetProperty("bundle").GetString())];
 
     private static long[] SeedsListedIn(JsonElement worlds) =>
         [.. worlds.GetProperty("listed").EnumerateArray().Select(world => world.GetProperty("seed").GetInt64())];
@@ -459,6 +548,24 @@ public class SweepCommandTests
 
     private long[] SeedsOfTheWorlds() => [.. TheWorlds().Select(world => world.Seed)];
 
+    // Whether each world's row names a bundle, in the order the rows were written.
+    private bool[] BundlesOfTheWorldRows() =>
+        [.. TheReport().GetProperty("worlds").EnumerateArray()
+            .Select(world => world.GetProperty("bundle").GetString() is not null)];
+
+    // Whether each world's own folder holds a bundle, in seed order.
+    private bool[] TheBundleFilesOfTheWorlds() =>
+        [.. Directory.GetDirectories(_lastRun).Order(StringComparer.Ordinal)
+            .Select(folder => File.Exists(Path.Combine(folder, "failure.ebun")))];
+
+    private int[] BrokenRulesOfTheWorlds() =>
+        [.. TheReport().GetProperty("worlds").EnumerateArray()
+            .Select(world => world.GetProperty("brokenRules").GetInt32())];
+
+    private long[] ChecksOfTheWorlds() =>
+        [.. TheReport().GetProperty("worlds").EnumerateArray()
+            .Select(world => world.GetProperty("checks").GetInt64())];
+
     private (long Seed, bool Pass, string FinalHash, int FailedAssertions, int Errors, long Ticks)[] TheWorlds() =>
         [.. TheReport().GetProperty("worlds").EnumerateArray()
             .Select(world => (
@@ -482,7 +589,7 @@ public class SweepCommandTests
 
     private int TheSweep(
         string path, string seeds, out string output, out string error, long? breaksOnSeed = null,
-        bool answersInJson = false, int? skip = null)
+        bool answersInJson = false, int? skip = null, long? breaksTheRuleOnSeed = null)
     {
         using var written = new StringWriter();
         using var problems = new StringWriter();
@@ -492,7 +599,7 @@ public class SweepCommandTests
                 .. answersInJson ? AsJson : [],
                 .. skip is { } over ? new[] { "--skip", over.ToString(CultureInfo.InvariantCulture) } : [],
             ],
-            written, problems, new FakeClock(Now), TheCatalog(breaksOnSeed));
+            written, problems, new FakeClock(Now), TheCatalog(breaksOnSeed, breaksTheRuleOnSeed));
         output = written.ToString();
         error = problems.ToString();
         RememberTheNewRun();
@@ -506,8 +613,8 @@ public class SweepCommandTests
         _runsBefore.Add(_lastRun);
     }
 
-    private static ModuleCatalog TheCatalog(long? breaksOnSeed = null) =>
-        new(() => new SeedWorldModule(breaksOnSeed));
+    private static ModuleCatalog TheCatalog(long? breaksOnSeed = null, long? breaksTheRuleOnSeed = null) =>
+        new(() => new SeedWorldModule(breaksOnSeed, breaksTheRuleOnSeed));
 
     // A claim on the store the module writes the world's seed into, which holds for that one seed alone, or
     // no claim at all where every world of the sweep is to hold.

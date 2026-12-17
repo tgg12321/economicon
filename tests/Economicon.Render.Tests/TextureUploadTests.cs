@@ -54,16 +54,30 @@ public class TextureUploadTests
     [OneTimeSetUp]
     public void CreateTheAppAndTheLargestPixels()
     {
-        _app = new App();
-        _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
-        _largestPixels = new byte[LargestSide * LargestSide * OffscreenTarget.BytesPerPixel];
+        try
+        {
+            _app = new App();
+            _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+            _largestPixels = new byte[LargestSide * LargestSide * OffscreenTarget.BytesPerPixel];
+        }
+        catch
+        {
+            DisposeTheLogAndTheApp();
+            throw;
+        }
     }
 
     [OneTimeTearDown]
     public void DisposeTheLogAndTheApp()
     {
-        _log.Dispose();
-        _app.Dispose();
+        try
+        {
+            _log?.Dispose();
+        }
+        finally
+        {
+            _app?.Dispose();
+        }
     }
 
     // A renderer of its own for every test, so each starts from an empty upload queue: several of these
@@ -81,8 +95,14 @@ public class TextureUploadTests
     [TearDown]
     public void DisposeTheTargetAndTheRenderer()
     {
-        _target.Dispose();
-        _renderer.Dispose();
+        try
+        {
+            _target?.Dispose();
+        }
+        finally
+        {
+            _renderer?.Dispose();
+        }
     }
 
     private static RendererSettings Settings =>

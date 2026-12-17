@@ -6,6 +6,16 @@ namespace Economicon.Core.Tests;
 
 public class Fixed64ComparisonTests
 {
+    [TestCase(0L, 0)]
+    [TestCase(1L, 1)]
+    [TestCase(-1L, 0)]
+    [TestCase(long.MaxValue, int.MinValue)]
+    [TestCase(long.MinValue, int.MinValue)]
+    public void GetHashCode_RawBits_HasAnExactStableValue(long raw, int expected)
+    {
+        Assert.That(Fixed64.FromRaw(raw).GetHashCode(), Is.EqualTo(expected));
+    }
+
     [TestCaseSource(typeof(Fixed64Reference), nameof(Fixed64Reference.RawPairs))]
     public void Equals_TwoValues_AgreesWithTheirRawBits(long leftRaw, long rightRaw)
     {

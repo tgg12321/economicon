@@ -15,7 +15,9 @@ Input: `work/$ARGUMENTS/goal.md`, written by the owner. Never edit goal.md.
    made* and *Approach*; what goal.md lists under *Owner decides* is never decided by an agent.
 3. Split the work into **6 to 8 tasks** (a goal that truly needs more may have up to 10; say why in
    progress.md). A task is a coherent piece of behavior one session finishes in about 30 to 45 minutes: up to
-   five acceptance criteria, related changes grouped together. Every task pays a fixed cost (a fresh session,
+   five acceptance criteria, related changes grouped together. A small task (one or two criteria, about 15
+   minutes) is fine when it stands on its own; the session may pair it with the next small task in the same
+   area, so order such tasks next to each other. Every task pays a fixed cost (a fresh session,
    reading the goal, the checks), so a task that is only a test, a doc record or a single helper belongs
    inside the task whose behavior it proves. Fold the recurring pieces in too: measuring a new speed scenario
    and recording its first baseline go with the work they measure, a spike goes with the first task that uses
@@ -52,9 +54,8 @@ Input: `work/$ARGUMENTS/goal.md`, written by the owner. Never edit goal.md.
 7. If something technical is still open, choose what the evidence supports, log it in questions.md as an
    assumption (see the work-task skill for the format), note it in the task and carry on. Implementation
    choices are yours unless one carries a significant trade-off (see *Stop for the owner*). Park a question
-   only when it passes the bar in the workflow doc, *Stop for the owner* (a creative choice; a significant
-   trade-off in performance, portability, moddability, multiplayer and determinism, or how the engine works
-   for players, game makers or modders, that is costly to change later; or a guardrail), with the plain
+   only when it passes the bar in the workflow doc, *Stop for the owner* (a creative choice or a guardrail; a
+   costly-to-change trade-off is decided and logged as an `Owner review:` assumption instead), with the plain
    fields the work-task skill gives, and set `blocked_by` on the tasks that need the answer.
 8. Write `work/$ARGUMENTS/status.md` for the owner (workflow doc, *Write for the owner*; e.g. `**Now:**
    Planned in 12 steps; starting with a speed test`). Write it after any questions are parked, so its

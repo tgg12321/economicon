@@ -8,7 +8,7 @@ namespace Economicon.Cli;
 /// their own type in <c>report.json</c>, which is where a tool reads them: the summary is a line a person or
 /// an agent reads at a glance, and a hash is text in either file.
 /// </summary>
-/// <param name="Select">The selector, or <c>hash</c> for a claim about the world hash.</param>
+/// <param name="Select">The query, or <c>hash</c> for a claim about the world hash.</param>
 /// <param name="Tick">The tick the claim was about.</param>
 /// <param name="Expected">The value the scenario expected.</param>
 /// <param name="Actual">The value the world held there, or null where the run never reached that tick.</param>
@@ -20,7 +20,7 @@ internal sealed record FailedClaim(string Select, long Tick, string Expected, st
         ArgumentNullException.ThrowIfNull(claim);
 
         return new(
-            claim.Selector,
+            claim.Query,
             claim.Tick,
             AssertedValue.Written(claim.Kind, claim.Expected),
             claim.Judged ? AssertedValue.Written(claim.Kind, claim.Actual) : null);

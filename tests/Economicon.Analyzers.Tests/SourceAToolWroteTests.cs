@@ -82,6 +82,34 @@ public class SourceAToolWroteTests
         Assert.That(reported.Single(), Is.EqualTo(MutableStaticStateAnalyzer.Id));
     }
 
+    [Test]
+    public void Analyse_AStaticInATypeAnEngineToolStamped_IsReported()
+    {
+        var source = AStaticAnEngineGeneratorWrote.Replace(
+            "internal sealed partial class Ledger",
+            """
+            [System.CodeDom.Compiler.GeneratedCode("Economicon.Analyzers.ByteFormatGenerator", "1.0")]
+            internal sealed partial class Ledger
+            """);
+        var reported = ReportedByRule.IdsOver(new MutableStaticStateAnalyzer(), source, tier: "L");
+
+        Assert.That(reported.Single(), Is.EqualTo(MutableStaticStateAnalyzer.Id));
+    }
+
+    [Test]
+    public void Analyse_AStaticInATypeWithANullToolName_IsReported()
+    {
+        var source = AStaticAnEngineGeneratorWrote.Replace(
+            "internal sealed partial class Ledger",
+            """
+            [System.CodeDom.Compiler.GeneratedCode(null, null)]
+            internal sealed partial class Ledger
+            """);
+        var reported = ReportedByRule.IdsOver(new MutableStaticStateAnalyzer(), source, tier: "L");
+
+        Assert.That(reported.Single(), Is.EqualTo(MutableStaticStateAnalyzer.Id));
+    }
+
     // The same type, and the other rule it trips: the generator writes two exception messages with
     // string.Format and no culture, which no hand in the assembly can reach either.
     private const string TextFormattedInATypeAnotherToolDeclared = """
@@ -122,6 +150,34 @@ public class SourceAToolWroteTests
     {
         var reported = ReportedByRule.IdsOver(
             new CultureDependentTextAnalyzer(), TextFormattedInATypeAPersonDeclared, tier: "L");
+
+        Assert.That(reported.Single(), Is.EqualTo(CultureDependentTextAnalyzer.Id));
+    }
+
+    [Test]
+    public void Analyse_TextFormattedInATypeAnEngineToolStamped_IsReported()
+    {
+        var source = TextFormattedInATypeAPersonDeclared.Replace(
+            "internal sealed partial class Ledger",
+            """
+            [System.CodeDom.Compiler.GeneratedCode("Economicon.Analyzers.ByteFormatGenerator", "1.0")]
+            internal sealed partial class Ledger
+            """);
+        var reported = ReportedByRule.IdsOver(new CultureDependentTextAnalyzer(), source, tier: "L");
+
+        Assert.That(reported.Single(), Is.EqualTo(CultureDependentTextAnalyzer.Id));
+    }
+
+    [Test]
+    public void Analyse_TextFormattedInATypeWithANullToolName_IsReported()
+    {
+        var source = TextFormattedInATypeAPersonDeclared.Replace(
+            "internal sealed partial class Ledger",
+            """
+            [System.CodeDom.Compiler.GeneratedCode(null, null)]
+            internal sealed partial class Ledger
+            """);
+        var reported = ReportedByRule.IdsOver(new CultureDependentTextAnalyzer(), source, tier: "L");
 
         Assert.That(reported.Single(), Is.EqualTo(CultureDependentTextAnalyzer.Id));
     }

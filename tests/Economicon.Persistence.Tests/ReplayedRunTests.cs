@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using Economicon.Core;
@@ -23,6 +23,15 @@ public class ReplayedRunTests
     private const int TheTickRecordedTo = 600;
     private const int AShortRunsSnapshotTick = 2;
     private const int AShortRunsTickRecordedTo = 4;
+
+    // A run of Ticks ticks hashed its last tick, Ticks - 1, and checkpointed every CheckpointInterval ticks,
+    // so no run the replay could be of played a tick past Ticks - 1 + CheckpointInterval. Asking for one
+    // more tick than that is asking for a tick the recording says nothing about.
+    private const long TheTicksTheRecordingAllows = Ticks - 1 + RecordedRuns.CheckpointInterval + 1;
+    private const long MoreTicksThanTheRecordingHolds = TheTicksTheRecordingAllows + 1;
+
+    // All a replay of a run that failed in its first tick holds: tick 0, which the run never hashed.
+    private const long TheFailingTickAlone = 1;
 
     [Test]
     public void PlayToTheEnd_OfTheReplayOfARun_MatchesEveryCheckpointOfTheRecording()
@@ -227,6 +236,59 @@ public class ReplayedRunTests
         {
             Assert.That(refused!.What, Is.EqualTo("World.Stores"), "what the refusal is about");
             Assert.That(refused.Message, Does.Contain(ExtraStoreModule.StockId.ToString()), "the store it names");
+        });
+    }
+
+    [Test]
+    public void PlayTicks_PastTheTicksTheRecordingHolds_RefusesWithoutPlayingATick()
+    {
+        // The second line of defence behind a failure bundle's head: the head travels beside the replay, so
+        // a bundle out of a bug report can ask for ticks the run it carries never played.
+        var replay = RecordedRuns.ReplayOf(Ticks);
+        using var host = new SnapshotHost();
+        var played = ReplayedRun.Of(replay, RecordedRuns.TheTradeModule, RecordedRuns.HostOf(host));
+
+        var refused = Assert.Throws<ByteFormatException>(
+            () => played.PlayTicks(MoreTicksThanTheRecordingHolds));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                refused!.Message,
+                Does.Contain(
+                    (TheTicksTheRecordingAllows - 1).ToString(CultureInfo.InvariantCulture)));
+            Assert.That(played.World.Tick, Is.Zero);
+        });
+    }
+
+    [Test]
+    public void PlayTicks_PastTheLastTickTheRecordingHashed_PlaysOnBecauseAFailingTickIsNeverHashed()
+    {
+        var replay = RecordedRuns.ReplayOf(Ticks);
+        using var host = new SnapshotHost();
+        var played = ReplayedRun.Of(replay, RecordedRuns.TheTradeModule, RecordedRuns.HostOf(host));
+
+        played.PlayTicks(TheTicksTheRecordingAllows);
+
+        Assert.That(played.World.Tick, Is.EqualTo(TheTicksTheRecordingAllows));
+    }
+
+    [Test]
+    public void PlayTicks_OnAReplayOfARunThatFailedInItsFirstTick_PlaysThatTick()
+    {
+        // A run whose very first tick failed hashed nothing at all: a checkpoint is written as a tick closes,
+        // and that tick never closed. Its bundle still asks for tick 0 to be played, so a replay with no
+        // checkpoint is a replay of exactly the tick nobody recorded.
+        var replay = RecordedRuns.ReplayOf(ticks: 0);
+        using var host = new SnapshotHost();
+        var played = ReplayedRun.Of(replay, RecordedRuns.TheTradeModule, RecordedRuns.HostOf(host));
+
+        played.PlayTicks(TheFailingTickAlone);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(replay.Checkpoints, Is.Empty, "a run that failed in tick 0 hashed nothing");
+            Assert.That(played.World.Tick, Is.EqualTo(TheFailingTickAlone), "the tick the world stands at");
         });
     }
 

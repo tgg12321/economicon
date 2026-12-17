@@ -69,6 +69,41 @@ public sealed partial class EngineSuite
         Percentile99: TimeSpan.FromMilliseconds(6.9),
         Maximum: TimeSpan.FromMilliseconds(13.8));
 
+    // decimal-math-double's and decimal-math-float's definition: 10,000 calls each of the eleven double
+    // functions and of the seven float ones a tick (work/m2-decimal-math/goal.md, *Performance*). The tick
+    // counts are dmath's and for its reasons: a tick is milliseconds, an odd count of measured ticks puts the
+    // median on the middle tick, 101 is the first odd count whose 99th percentile is not the slowest tick,
+    // and five warm-up ticks fill caches where there is no compilation tier to climb out of.
+    private const int FMathWarmUpTicks = 5;
+    private const int FMathMeasuredTicks = 101;
+
+    // The goal's provisional budgets, set without a measurement from a little under dmath's cost a call: a
+    // median of 6.9 ms - the whole frame at 144 fps - for the 110,000 double calls, and 4.4 ms for the 70,000
+    // float ones (goal.md, *Performance*).
+    //
+    // Six Release runs of the engine suite on the owner's PC measured this scenario's median at 4.801 to
+    // 4.816 ms, its 99th percentile to 4.883 ms and its slowest tick to 5.023 ms on the four runs where the
+    // rest of the suite also held its budgets; the two runs where it did not, and where this median reached
+    // 6.665 ms, were the busy PC and not the work (work/m2-decimal-math/progress.md, T9). Tightening as
+    // rng-draws and entity-ids are, to 1.9x the slowest median measured and 2.5x the worst 99th percentile,
+    // would give 9.1 ms and 12.2 ms: looser than the owner's provisional, so the median stays where he set
+    // it, at the frame, as dmath's does at 1.56x under. The 99th percentile is held to the same frame and the
+    // slowest tick to two of them, the most any frame may cost during play (docs/design, section 9). A
+    // provisional budget may be tightened and never loosened (goal.md, *Performance*).
+    private static readonly TickBudget FMathDoubleBudget = new(
+        Median: TimeSpan.FromMilliseconds(6.9),
+        Percentile99: TimeSpan.FromMilliseconds(6.9),
+        Maximum: TimeSpan.FromMilliseconds(13.8));
+
+    // The same six runs measured the float scenario's median at 2.918 to 2.928 ms, its 99th percentile to
+    // 2.953 ms and its slowest tick to 2.965 ms on the four quiet ones (progress.md, T9). 1.9x and 2.5x of
+    // those are 5.6 ms and 7.4 ms, again looser than the provisional 4.4 ms, which therefore stands; the
+    // slowest tick keeps two of it, as the double scenario's does.
+    private static readonly TickBudget FMathFloatBudget = new(
+        Median: TimeSpan.FromMilliseconds(4.4),
+        Percentile99: TimeSpan.FromMilliseconds(4.4),
+        Maximum: TimeSpan.FromMilliseconds(8.8));
+
     // rng-draws' definition: a million entities, one draw from each one's own stream a tick
     // (work/m1-rng-ids/goal.md, *Performance*). The tick counts are fixed-math's and for its reasons: a tick
     // is milliseconds rather than microseconds, an odd count of measured ticks puts the median on the middle
@@ -315,5 +350,23 @@ public sealed partial class EngineSuite
     private static readonly TickBudget SpritesLoadBudget = new(
         Median: TimeSpan.FromMilliseconds(4),
         Percentile99: TimeSpan.FromMilliseconds(6.9),
+        Maximum: TimeSpan.FromMilliseconds(13.9));
+
+    // art-load's definition: the sprites-load scene drawn while 100 textures of 1,024 by 1,024 load and are
+    // carried to the GPU (work/m4-pack-art/goal.md, *Performance*; the shape in progress.md, T7). The loads
+    // are asked for at setup, one decoding at a time; 400 MiB of pixels at the renderer's 2 MiB a frame take
+    // about 200 frames to reach the GPU, so 1,301 measured frames run more than a thousand beyond the whole
+    // load, as the goal asks. An odd count puts the median on the middle frame. The warm-up is sprites-load's
+    // 60 frames, for the same reason, and the load runs through it and on into the measured frames.
+    private const int ArtLoadWarmUpFrames = 60;
+    private const int ArtLoadMeasuredFrames = 1_301;
+
+    // The scene's budget: no frame over 13.9 ms, twice design section 9's frame at 144 fps, which is the only
+    // figure goal.md's table gives it. No median or 99th percentile: a frame of this scene also copies a
+    // texture's rows and finishes an upload, and goal.md asks for the hitch and the frame thread's waits, not
+    // for a typical frame. The maximum is design's own figure and was never provisional.
+    private static readonly TickBudget ArtLoadBudget = new(
+        Median: TimeSpan.MaxValue,
+        Percentile99: TimeSpan.MaxValue,
         Maximum: TimeSpan.FromMilliseconds(13.9));
 }

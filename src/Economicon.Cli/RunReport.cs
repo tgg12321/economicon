@@ -1,7 +1,6 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
-using Economicon.Core;
 using Economicon.Sim;
 
 namespace Economicon.Cli;
@@ -13,7 +12,7 @@ namespace Economicon.Cli;
 /// tick, the hash trail tick by tick, the rest when the run ends - and it puts its bytes on the stream as
 /// it goes, so neither the report nor the writer grows with the length of the run (progress.md, T2).
 /// </summary>
-internal sealed class RunReport : IDisposable
+internal sealed partial class RunReport : IDisposable
 {
     /// <summary>
     /// The format this engine writes, carried by the file as the scenario file carries its own, so a reader
@@ -49,14 +48,15 @@ internal sealed class RunReport : IDisposable
     /// The hash trail is left open for <see cref="HashTick"/>.
     /// </summary>
     public static RunReport Opened(
-        Stream output, ScenarioFile scenario, RunFolder folder, bool writesTrace, int workerThreads)
+        Stream output, ScenarioFile scenario, RunFolder folder, bool writesTrace, bool keepsSnapshot,
+        int workerThreads)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(folder);
 
         var report = new RunReport(output);
-        report.WriteTheHead(scenario, folder, writesTrace, workerThreads);
+        report.WriteTheHead(scenario, folder, writesTrace, keepsSnapshot, workerThreads);
         return report;
     }
 
@@ -80,39 +80,6 @@ internal sealed class RunReport : IDisposable
 
     /// <summary>Whether every assertion of the run held and no engine error stopped it.</summary>
     public void Pass(bool passed) => _writer.WriteBoolean("pass", passed);
-
-    /// <summary>
-    /// Every claim the scenario made, in the order it made them: what it was about, the tick it was about,
-    /// the value it expected, the value the world held there and whether it held. A claim about a tick the
-    /// run never reached holds no value at all.
-    /// </summary>
-    public void Assertions(ScenarioAssertions assertions)
-    {
-        ArgumentNullException.ThrowIfNull(assertions);
-
-        _writer.WriteStartArray("assertions");
-        foreach (var claim in assertions.All)
-        {
-            _writer.WriteStartObject();
-            _writer.WriteString("select", claim.Selector);
-            _writer.WriteNumber("tick", claim.Tick);
-            WriteTheValue("expected", claim.Kind, claim.Expected);
-            if (claim.Judged)
-            {
-                WriteTheValue("actual", claim.Kind, claim.Actual);
-            }
-            else
-            {
-                _writer.WriteNull("actual");
-            }
-
-            _writer.WriteBoolean("pass", claim.Held);
-            _writer.WriteEndObject();
-            FlushWhenTheBufferIsFull();
-        }
-
-        _writer.WriteEndArray();
-    }
 
     /// <summary>
     /// What the run's orders came to: the counts over the whole run and slot by slot, and the orders its
@@ -224,6 +191,27 @@ internal sealed class RunReport : IDisposable
         _writer.WriteEndArray();
     }
 
+    /// <summary>
+    /// The stores of the run's world that hold decimal numbers, by <c>pack:name</c>, in the order the world
+    /// holds them: a run of any of them holds on the machine and build that ran it alone (design section 5),
+    /// which a reader of the report has to know before comparing it with another machine's. Empty for a
+    /// world of whole numbers, and written for every run, so no reader has to tell a world of whole numbers
+    /// from a report that predates the field.
+    /// </summary>
+    public void StoresOfDecimalNumbers(World world)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+
+        _writer.WriteStartArray("storesOfDecimalNumbers");
+        foreach (var store in world.StoresOfDecimalNumbers)
+        {
+            _writer.WriteStringValue(store.ToString());
+            FlushWhenTheBufferIsFull();
+        }
+
+        _writer.WriteEndArray();
+    }
+
     /// <summary>The engine errors the run met, each naming its tick, its system and that system's module.</summary>
     public void Errors(IReadOnlyList<RunError> errors)
     {
@@ -304,7 +292,8 @@ internal sealed class RunReport : IDisposable
         _writer.Dispose();
     }
 
-    private void WriteTheHead(ScenarioFile scenario, RunFolder folder, bool writesTrace, int workerThreads)
+    private void WriteTheHead(
+        ScenarioFile scenario, RunFolder folder, bool writesTrace, bool keepsSnapshot, int workerThreads)
     {
         _writer.WriteStartObject();
         _writer.WriteNumber("formatVersion", Format);
@@ -332,31 +321,21 @@ internal sealed class RunReport : IDisposable
             _writer.WriteNull("trace");
         }
 
+        if (keepsSnapshot)
+        {
+            _writer.WriteString("snapshot", RunFiles.Snapshot);
+        }
+        else
+        {
+            _writer.WriteNull("snapshot");
+        }
+
         _writer.WriteEndObject();
 
         ReportJson.Scenario(_writer, scenario, scenario.Seed, workerThreads);
         _writer.WriteStartArray("hashTrail");
         _trailIsOpen = true;
         Flush();
-    }
-
-    // A value as its own kind writes it: a hash as the digits the trail writes, a count as a whole number,
-    // an exact fraction as the decimal it prints as, which is the decimal a scenario file reads back.
-    private void WriteTheValue(string field, AssertedKind kind, long raw)
-    {
-        switch (kind)
-        {
-            case AssertedKind.Hash:
-                ReportJson.Hash(_writer, field, unchecked((ulong)raw));
-                break;
-            case AssertedKind.WholeNumber:
-                _writer.WriteNumber(field, raw);
-                break;
-            default:
-                _writer.WritePropertyName(field);
-                _writer.WriteRawValue(Fixed64.FromRaw(raw).ToString(), skipInputValidation: true);
-                break;
-        }
     }
 
     private void FlushWhenTheBufferIsFull()

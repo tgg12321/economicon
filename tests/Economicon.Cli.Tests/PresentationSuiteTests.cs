@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Economicon.Core;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -18,11 +19,13 @@ public class PresentationSuiteTests
     private const string InputFrame = "presentation:input-frame";
 
     [Test]
-    public void Scenarios_OfThePresentationSuite_AreTheFrameOfInput()
+    public void Scenarios_OfThePresentationSuite_AreTheFrameOfInputAndTheTwoTextScenes()
     {
         using var presentation = new PresentationSuite();
 
-        Assert.That(presentation.Scenarios().Select(scenario => scenario.Name), Is.EqualTo([InputFrame]));
+        Assert.That(
+            presentation.Scenarios().Select(scenario => scenario.Name),
+            Is.EqualTo([InputFrame, PresentationSuite.TextLoadName, PresentationSuite.TextLoadRefillName]));
     }
 
     // econ bench engine must stay free of SDL, so the frame scenario is in no suite of the headless engine's
@@ -44,7 +47,7 @@ public class PresentationSuiteTests
     {
         using var presentation = new PresentationSuite();
 
-        var scenario = presentation.Scenarios().Single();
+        var scenario = ScenarioNamed(presentation, InputFrame);
         Assert.Multiple(() =>
         {
             Assert.That(scenario.Budget.Median, Is.LessThanOrEqualTo(TimeSpan.FromMilliseconds(0.1)));
@@ -54,10 +57,78 @@ public class PresentationSuiteTests
     }
 
     /// <summary>
+    /// The budget the text epic set for a frame of the text scene: a median of 2 ms, a 99th percentile of the
+    /// 6.9 ms frame a game at 144 fps has and a maximum of twice that frame
+    /// (work/m4-text/goal.md, *Performance*). Once its glyphs are cached the frame allocates nothing, on its
+    /// own thread or on the ones it hands glyphs to, and the scene runs the thousand frames the goal asks for.
+    /// </summary>
+    [Test]
+    public void TextLoad_StatesTheEpicsBudgetAndAllowsNoByteOnAnyThread()
+    {
+        using var presentation = new PresentationSuite();
+
+        var scenario = ScenarioNamed(presentation, PresentationSuite.TextLoadName);
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.Budget.Median, Is.LessThanOrEqualTo(TimeSpan.FromMilliseconds(2)));
+            Assert.That(scenario.Budget.Percentile99, Is.LessThanOrEqualTo(TimeSpan.FromMilliseconds(6.9)));
+            Assert.That(scenario.Budget.Maximum, Is.LessThanOrEqualTo(TimeSpan.FromMilliseconds(13.9)));
+            Assert.That(scenario.BytesAllowedPerTick, Is.Zero);
+            Assert.That(scenario.MayAllocate, Is.False);
+            Assert.That(scenario.MeasuredTicks, Is.GreaterThanOrEqualTo(1_000));
+
+            // The bytes of the threads the frame hands glyphs to are counted beside the frame thread's own,
+            // and read as none before a pass has run.
+            Assert.That(scenario.AllocatedOnOtherThreads!.Invoke(), Is.Zero);
+        });
+    }
+
+    /// <summary>
+    /// The refill run is held to the same maximum as the cached one, because the epic's <i>Done when</i> says
+    /// a full refill and a font load cause no frame over twice the 144 fps frame. Its bytes are reported and
+    /// not judged: rasterizing a thrashing atlas and reading a font allocate by definition, and it is the
+    /// cached run above that holds a frame to no byte at all.
+    /// </summary>
+    [Test]
+    public void TextLoadRefill_IsHeldToTheSameMaximumAndReportsItsBytes()
+    {
+        using var presentation = new PresentationSuite();
+
+        var refill = ScenarioNamed(presentation, PresentationSuite.TextLoadRefillName);
+        var cached = ScenarioNamed(presentation, PresentationSuite.TextLoadName);
+        Assert.Multiple(() =>
+        {
+            Assert.That(refill.Budget.Maximum, Is.EqualTo(cached.Budget.Maximum));
+            Assert.That(refill.MayAllocate, Is.True);
+            Assert.That(refill.MeasuredTicks, Is.GreaterThanOrEqualTo(1_000));
+            Assert.That(refill.AllocatedOnOtherThreads!.Invoke(), Is.Zero);
+        });
+    }
+
+    // The second font is read while the frames that are measured draw, not during the warm-up: the maximum
+    // the refill run is held to is a promise about the frame a font load lands in (goal.md, *Performance*).
+    [Test]
+    public void TextLoadRefill_ReadsItsSecondFontInAMeasuredFrame()
+    {
+        using var presentation = new PresentationSuite();
+
+        var refill = ScenarioNamed(presentation, PresentationSuite.TextLoadRefillName);
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                refill.WarmUpTicks, Is.LessThan(PresentationSuite.TextLoadRefillSecondFontFrame));
+            Assert.That(
+                refill.WarmUpTicks + refill.MeasuredTicks,
+                Is.GreaterThan(PresentationSuite.TextLoadRefillSecondFontFrame));
+        });
+    }
+
+    /// <summary>
     /// What <c>econ bench presentation --json</c> reports for the frame scenario: its median, 99th
     /// percentile, maximum and the bytes a frame, judged against the baseline stored for the machine, as
     /// every scenario of the engine's own suite is. The clock stands still, so every frame reads as no time
-    /// at all and nothing here is judged on the speed of the machine the tests run on.
+    /// at all and nothing here is judged on the speed of the machine the tests run on. Only the frame of
+    /// input is handed to the verb: the text scenes need a GPU, which the gate on macOS has none of.
     /// </summary>
     [Test]
     [Category("Slow")]
@@ -76,7 +147,7 @@ public class PresentationSuiteTests
             error,
             new StandingClock(),
             TestBench.Host,
-            presentation.Scenarios());
+            [ScenarioNamed(presentation, InputFrame)]);
 
         using var report = JsonDocument.Parse(output.ToString());
         var scenario = report.RootElement.GetProperty("scenarios")[0];
@@ -107,7 +178,7 @@ public class PresentationSuiteTests
     public void InputFrame_OnePass_PumpsEveryFrameOfItsBurstAndAllocatesNothing()
     {
         using var presentation = new PresentationSuite();
-        var scenario = presentation.Scenarios().Single();
+        var scenario = ScenarioNamed(presentation, InputFrame);
 
         var measurement = ScenarioMeasurement.Of(scenario, TimeProvider.System);
 
@@ -135,4 +206,7 @@ public class PresentationSuiteTests
             Assert.That(produced, Does.Contain($"{{\"id\":\"{PresentationSuite.InputFrameActionPack}:steer-x\",\"held\":false,\"pressed\":false,\"released\":false,\"value\":1}}"));
         });
     }
+
+    private static BenchmarkScenario ScenarioNamed(PresentationSuite suite, string name) =>
+        suite.Scenarios().Single(scenario => string.Equals(scenario.Name, name, StringComparison.Ordinal));
 }

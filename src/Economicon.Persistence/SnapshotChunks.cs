@@ -1,34 +1,51 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace Economicon.Persistence;
 
 /// <summary>
 /// The form a snapshot is written and read as: a version, then chunks, then an end marker. Each chunk
-/// carries a fixed number of the snapshot's uncompressed bytes, compressed on its own stretch of one
-/// compressor, so no buffer has to hold a whole large store compressed (design section 6).
+/// carries a fixed number of the snapshot's uncompressed bytes, compressed on its own, so no buffer has to
+/// hold a whole large store compressed (design section 6).
 /// </summary>
 /// <remarks>
 /// <para>
 /// The bytes: the version as an unsigned 32-bit number, then each chunk as its uncompressed byte count, its
 /// compressed byte count, the hash of its uncompressed bytes and that many compressed bytes. A chunk of no
-/// uncompressed bytes is the end marker: its compressed bytes close the compressor's stream and its hash is
-/// the hash of every chunk hash before it, so a chunk dropped, repeated or put out of order is refused.
+/// uncompressed bytes is the end marker: it carries no compressed bytes, and its hash is the hash of every
+/// chunk hash before it, so a chunk dropped, repeated or put out of order is refused.
 /// </para>
 /// <para>
-/// One compressor writes every chunk, flushed at each chunk's end: that is what keeps the managed bytes a
-/// save allocates to one compressor whatever the world's size, and a chunk's compressed bytes still read
-/// back to exactly its own uncompressed bytes (work/m2-snapshots/progress.md, T6).
+/// Each chunk gets a compressor of its own, closed with the chunk, so any one chunk reads back without the
+/// chunks before it and a reader can answer a query from the chunks a store's page sits in
+/// (work/m2-queries-watches/questions.md, Q26). The cost is a compressor per chunk rather than one a save,
+/// which the owner took over whole-file reads on every query.
+/// </para>
+/// <para>
+/// The uncompressed bytes open with the store directory, in front of the tick: where each store's bytes
+/// start and how many there are. It comes first because the ID table behind it carries no total length, so
+/// the first store's offset is the only thing that tells a reader how far the parts before the stores go
+/// without parsing them. Every chunk but the last holds exactly one chunk's bytes, so an offset in the
+/// directory says which chunk a store's row sits in by division alone.
 /// </para>
 /// </remarks>
 internal static class SnapshotChunks
 {
     /// <summary>The version of the chunked form, in front of the chunks and read before anything else.</summary>
-    internal const uint FormVersion = 1;
+    internal const uint FormVersion = 2;
 
     internal const int VersionBytes = sizeof(uint);
 
     /// <summary>A chunk's uncompressed byte count, its compressed byte count and its hash.</summary>
     internal const int ChunkHeaderBytes = sizeof(uint) + sizeof(uint) + sizeof(ulong);
+
+    /// <summary>A store's own mark and the length of its bytes, in front of the bytes themselves.</summary>
+    internal const int StoreBytesHeaderBytes = sizeof(byte) + sizeof(uint);
+
+    /// <summary>
+    /// A directory entry: where a store's bytes start in the snapshot's uncompressed bytes, as a signed
+    /// 64-bit number, and how many of them there are.
+    /// </summary>
+    internal const int StoreDirectoryEntryBytes = sizeof(long) + sizeof(int);
 
     /// <summary>
     /// The smallest chunk a snapshot may be written at. Small enough that a world of a few hundred bytes is
@@ -63,4 +80,10 @@ internal static class SnapshotChunks
     /// </summary>
     internal static int CompressedBoundOf(int uncompressedBytes) =>
         uncompressedBytes + (uncompressedBytes / 64) + MostBytesACompressorAdds;
+
+    /// <summary>
+    /// The bytes a directory of <paramref name="storeCount"/> stores takes: the count, then an entry each.
+    /// </summary>
+    internal static int StoreDirectoryBytesFor(int storeCount) =>
+        sizeof(uint) + (storeCount * StoreDirectoryEntryBytes);
 }

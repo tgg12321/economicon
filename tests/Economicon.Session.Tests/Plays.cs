@@ -4,6 +4,7 @@ using System.Globalization;
 using Economicon.Core;
 using Economicon.Net;
 using Economicon.Persistence;
+using Economicon.Persistence.Tests;
 using Economicon.Sim;
 using NUnit.Framework;
 
@@ -26,6 +27,27 @@ internal static class Plays
     // for a turn of a handful of records.
     private const int SmallestRecordBytes = sizeof(ulong) + sizeof(int) + sizeof(long) + sizeof(uint);
     private const int TurnWritingBytes = 256;
+
+    /// <summary>
+    /// <paramref name="count"/> modules whose IDs are each as long as an ID may be, which is the claim of
+    /// the most bytes a peer can send.
+    /// </summary>
+    internal static IModule[] LongestNamedModules(int count)
+    {
+        var modules = new IModule[count];
+        var pack = "p" + new string('x', NamespacedId.MaxPackIdLength - 1);
+        for (var module = 0; module < count; module++)
+        {
+            var number = module.ToString(CultureInfo.InvariantCulture);
+            var name = new string('y', NamespacedId.MaxLength - pack.Length - 1 - number.Length) + number;
+            modules[module] = new TradeRulesModule(new ModuleVersion(module, module + 1, module + 2))
+            {
+                Named = new NamespacedId(pack + ":" + name),
+            };
+        }
+
+        return modules;
+    }
 
     /// <summary>The command type of <see cref="OrdersModule"/>, read once as a host reads it.</summary>
     internal static readonly NamespacedId PostType = new(OrdersModule.Post);
@@ -206,6 +228,33 @@ internal static class Plays
         }
 
         return [.. read];
+    }
+
+    /// <summary>
+    /// Every piece of session state that lives outside the world, as one line each, read the way a save
+    /// reads it: the slot count, the next sequence number of each slot, the turn the session was sent and
+    /// has not run, and the commands it was sent for ticks that have not come. A piece found later joins
+    /// this list, beside the world's own (<see cref="WorldLook.EveryPieceOutsideTheStores"/>).
+    /// </summary>
+    internal static string[] EveryPieceOfTheSession(PlaySession session)
+    {
+        var saved = session.StateToSave();
+        var pieces = new string[saved.SlotCount + saved.CommandCount + 2];
+        pieces[0] = WorldLook.Piece("slots", saved.SlotCount.ToString(CultureInfo.InvariantCulture));
+        pieces[1] = WorldLook.Piece("turn", Convert.ToHexString(saved.Turn));
+        for (var slot = 0; slot < saved.SlotCount; slot++)
+        {
+            pieces[2 + slot] = WorldLook.Piece(
+                string.Create(CultureInfo.InvariantCulture, $"slot {slot} next sequence"),
+                saved.NextSequenceFor(slot).ToString(CultureInfo.InvariantCulture));
+        }
+
+        for (var at = 0; at < saved.CommandCount; at++)
+        {
+            pieces[2 + saved.SlotCount + at] = WorldLook.Piece("kept", WorldLook.Line(saved.GetCommand(at)));
+        }
+
+        return pieces;
     }
 
     /// <summary>Runs <paramref name="ticks"/> ticks, each of which must have its turn.</summary>

@@ -34,6 +34,7 @@ public class PresentationArchitectureTests
         "src/Economicon.Platform",
         "src/Economicon.Render",
         "testmods/TestMod.Presentation",
+        "src/Economicon.UI",
     ];
 
     // The headless projects, which carry no tier stamp and must still stay free of presentation.
@@ -77,8 +78,10 @@ public class PresentationArchitectureTests
             ProjectsHeldApartFromPresentation().Select(project => Path.GetFileNameWithoutExtension(project)),
             Is.EquivalentTo(
             [
-                "Economicon.Content", "Economicon.Core", "Economicon.Persistence", "Economicon.Session",
-                "Economicon.Sim", "Economicon.Testing", "SampleBasePack", "TestMod",
+                "Economicon.Authority", "Economicon.Content", "Economicon.Core",
+                "Economicon.FloatMath", "Economicon.Persistence",
+                "Economicon.Session", "Economicon.Sim", "Economicon.Testing", "SampleBasePack", "TestMod",
+                "TestMod.Authority",
             ]));
     }
 
@@ -181,11 +184,11 @@ public class PresentationArchitectureTests
     }
 
     [TestCaseSource(nameof(PresentationProjects))]
-    public void PresentationAssembly_NamesNoSdlTypeInItsDeclaredPublicApi(string project)
+    public void PresentationAssembly_NamesNoAdoptedLibraryTypeInItsDeclaredPublicApi(string project)
     {
         var declared = PresentationAssembly.DeclaredPublicApi(project);
 
-        Assert.That(declared, Has.None.Match(PresentationAssembly.SdlTypeName));
+        Assert.That(declared, Has.None.Match(PresentationAssembly.AdoptedLibraryTypeName));
     }
 
     [TestCaseSource(nameof(PresentationAssemblies))]

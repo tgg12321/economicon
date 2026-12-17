@@ -19,7 +19,7 @@ namespace Economicon.Cli;
 /// GPU and nothing else. The scene's shape is the one goal.md's budget was measured at
 /// (work/m4-render-core/progress.md, T1).
 /// </remarks>
-public sealed class SpritesLoad : IDisposable
+public sealed partial class SpritesLoad : IDisposable
 {
     /// <summary>How many sprites the scenario's own frame draws (goal.md, <c>Performance</c>).</summary>
     public const int SceneSprites = 100_000;
@@ -77,6 +77,10 @@ public sealed class SpritesLoad : IDisposable
 
     private FrameReport? _lastFrame;
 
+    // Made when the first picture is asked for and not before: a pass that was not asked for pictures starts
+    // no thread for them. A scene is drawn on one thread, so nothing races to make it.
+    private PictureWrites? _pictures;
+
     /// <summary>The scenario's own scene, on the GPU device of an <see cref="App"/> of its own.</summary>
     /// <exception cref="PlatformException">SDL could not start, or could not draw this scene.</exception>
     public SpritesLoad()
@@ -94,6 +98,14 @@ public sealed class SpritesLoad : IDisposable
     /// </exception>
     /// <exception cref="PlatformException">SDL could not start, or could not draw this scene.</exception>
     public SpritesLoad(int sprites, int width, int height)
+        : this(sprites, width, height, [], art: null)
+    {
+    }
+
+    // The one path to the scene, with or without art loading while it draws: the art mode's own constructor
+    // and everything it draws are in SpritesLoad.Art.cs.
+    private SpritesLoad(
+        int sprites, int width, int height, IReadOnlyList<NamespacedId> artIds, ArtSource? art)
     {
         ThrowIfTheSceneCannotBeDrawn(sprites, width, height);
         _width = width;
@@ -109,17 +121,12 @@ public sealed class SpritesLoad : IDisposable
         Renderer? renderer = null;
         OffscreenTarget? target = null;
         var textures = new Texture[Textures];
+        ArtTexture[] artTextures = [];
         var built = false;
         try
         {
             log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
-            renderer = new Renderer(
-                app,
-                new RendererSettings(
-                    RendererSettings.DefaultFramesInFlight,
-                    sprites,
-                    RendererSettings.DefaultUploadBytesPerFrame),
-                log);
+            renderer = RendererOf(app, sprites + artIds.Count, log, art);
             target = renderer.CreateOffscreenTarget(width, height);
             for (var texture = 0; texture < Textures; texture++)
             {
@@ -127,6 +134,10 @@ public sealed class SpritesLoad : IDisposable
             }
 
             CarryTheTexturesToTheGpu(renderer, target, textures);
+
+            // After the scene's own textures are on the GPU, so no load competes with them for the bytes a
+            // frame carries: the art is what the measured frames load (progress.md, T7).
+            artTextures = AskForTheArt(renderer, artIds);
             built = true;
         }
         finally
@@ -142,6 +153,7 @@ public sealed class SpritesLoad : IDisposable
         _renderer = renderer;
         _target = target;
         _textures = textures;
+        _art = artTextures;
     }
 
     /// <summary>SDL's name for the GPU backend the scene drew on, for the pass's report.</summary>
@@ -190,15 +202,48 @@ public sealed class SpritesLoad : IDisposable
         Draw();
         var report = _renderer.EndFrame();
         _lastFrame = report;
+        NoteWhereTheFrameSatAroundTheLoad(report);
         FramesRun++;
         SpritesDrawn += report.SpritesDrawn;
+    }
+
+    /// <summary>
+    /// Writes the frame the scene last drew to <paramref name="path"/> as a PNG and answers with the path it
+    /// wrote, so <c>econ bench --pictures</c> reports a file that is there. The pixels are read back on this
+    /// thread and encoded on the writer's own, and this waits for that: a picture is asked for after a pass,
+    /// never between measured frames (<see cref="PictureWrites"/>).
+    /// </summary>
+    /// <exception cref="IOException">The picture could not be written at that path.</exception>
+    /// <exception cref="PlatformException">The target's pixels could not be read back.</exception>
+    public string SavePicture(string path)
+    {
+        var pictures = _pictures ??= new PictureWrites();
+        pictures.Save(_target, path);
+        pictures.WaitForEveryPicture();
+        return path;
     }
 
     /// <summary>
     /// Releases the scene's GPU objects and shuts SDL down, so a second pass of the scenario may start its
     /// own <see cref="App"/>: only one may exist in a process at a time.
     /// </summary>
-    public void Dispose() => Release(_app, _log, _renderer, _target, _textures);
+    public void Dispose()
+    {
+        // Before the target it reads from, and before the App whose device that target belongs to.
+        _pictures?.Dispose();
+        _pictures = null;
+        Release(_app, _log, _renderer, _target, _textures);
+    }
+
+    // The renderer of the scene: room for every sprite a frame draws, the art's among them, and the art
+    // source the loads read their files through, or none in the scene without art.
+    private static Renderer RendererOf(App app, int sprites, JsonLinesLog log, ArtSource? art) =>
+        new(
+            app,
+            new RendererSettings(
+                RendererSettings.DefaultFramesInFlight, sprites, RendererSettings.DefaultUploadBytesPerFrame),
+            log,
+            art);
 
     // In the reverse of the order they were made, and tolerant of what a half-built scene left unmade: the
     // textures and the target belong to the renderer's device, which belongs to the App.
@@ -270,6 +315,8 @@ public sealed class SpritesLoad : IDisposable
                     TintOf(sprite),
                     texture));
         }
+
+        DrawTheArt();
     }
 
     // Empty frames until every texture's pixels are on the GPU: a sprite of a texture that is not ready is

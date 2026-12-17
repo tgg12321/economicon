@@ -3,6 +3,7 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
+using Economicon.Core;
 using Economicon.Testing;
 using NUnit.Framework;
 
@@ -42,11 +43,14 @@ public class SpritesLoadTests
 
     private SpritesLoad _load;
     private string _jsonBeforeTheFirstFrame;
+    private string _pictures;
 
     [OneTimeSetUp]
     public void DrawTheScene()
     {
         _load = new SpritesLoad(Sprites, Width, Height);
+        _pictures = Path.Combine(Path.GetTempPath(), $"economicon-sprites-load-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_pictures);
 
         // Read here and not in a test of its own: a second scene would be a second App, which SDL allows
         // only one of at a time, and the GPU device one costs is a second of the fast tier.
@@ -54,7 +58,13 @@ public class SpritesLoadTests
     }
 
     [OneTimeTearDown]
-    public void ReleaseTheScene() => _load.Dispose();
+    public void ReleaseTheScene()
+    {
+        _load.Dispose();
+
+        // The one folder this fixture made, and nothing but its own pictures is ever in it.
+        Directory.Delete(_pictures, recursive: true);
+    }
 
     [Test]
     public void RunTick_OneFrame_DrawsEverySpriteOfTheSceneInOneBatchPerTexture()
@@ -156,6 +166,44 @@ public class SpritesLoadTests
             () => new SpritesLoad(Sprites, SpritesLoad.SpriteSide, SpritesLoad.SpriteSide),
             Throws.TypeOf<ArgumentOutOfRangeException>().With.Message.Contains(
                 SpritesLoad.SpriteSide.ToString(CultureInfo.InvariantCulture)));
+
+    // The picture the econ bench --pictures option leaves behind for the scenario: the frame the scene last
+    // drew, through the engine's own encoder, which our reader decodes back to the scene's own size. What the
+    // pixels are is pinned where the readback is (Economicon.Render.Tests, PictureWriteTests).
+    [Test]
+    public void SavePicture_AfterAFrame_WritesAPngOfTheSceneOurReaderDecodesToItsSize()
+    {
+        _load.RunTick();
+        var asked = Path.Combine(_pictures, "sprites-load.png");
+
+        var written = _load.SavePicture(asked);
+
+        var picture = new PngDecoder().Read(File.ReadAllBytes(written), written);
+        Assert.Multiple(() =>
+        {
+            Assert.That(written, Is.EqualTo(asked));
+            Assert.That(picture.Width, Is.EqualTo(Width));
+            Assert.That(picture.Height, Is.EqualTo(Height));
+        });
+    }
+
+    // A second picture of the same scene: the scenario's own pass saves one a run, but a scene that could
+    // only ever save one would be a scene whose writer is spent after its first picture.
+    [Test]
+    public void SavePicture_TwiceOfTheSameScene_WritesBothPictures()
+    {
+        _load.RunTick();
+        var first = _load.SavePicture(Path.Combine(_pictures, "twice-first.png"));
+        _load.RunTick();
+
+        var second = _load.SavePicture(Path.Combine(_pictures, "twice-second.png"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(File.Exists(first), Is.True, first);
+            Assert.That(File.Exists(second), Is.True, second);
+        });
+    }
 
     private static bool OffTheTarget(Vector2 position) =>
         position.X < 0

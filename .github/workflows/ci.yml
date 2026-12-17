@@ -39,6 +39,8 @@ jobs:
             trail: macos-arm64
             gate-solution: .github/macos-gate.slnf
     runs-on: ${{ matrix.os }}
+    # About 25 minutes a run on 2026-12-14; the limit only stops a run that hangs.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -96,6 +98,21 @@ jobs:
           $gate = @{ Full = $true }
           if ($env:ECONOMICON_GATE_SOLUTION) { $gate.Solution = Join-Path $env:GITHUB_WORKSPACE $env:ECONOMICON_GATE_SOLUTION }
           & "$env:RUNNER_TEMP/gate/scripts/check.ps1" @gate
+      # The control API's round-trip budget is the one budget only CI can report: the three platforms take
+      # three different transports, and the goal asks for the 99th percentile and the maximum beside the
+      # median it holds to 5 ms (work/m2-control-api/goal.md, Done when, "Speed"). The gate runs the test and
+      # judges it, but reports a passing test's numbers nowhere, so this step runs that one test again with
+      # the output turned on. It only prints; the gate above is what fails the job on the budget.
+      - name: Report the control API's step round trip
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        env:
+          VSTEST_CONNECTION_TIMEOUT: 300
+          ECONOMICON_CI_TIMEOUT_SCALE: 3
+        run: >
+          dotnet test tests/Economicon.Cli.Tests -c Release --nologo
+          --filter "FullyQualifiedName~ServedRoundTripTests"
+          --logger "console;verbosity=detailed"
       # Whether this system can render at all (work/m4-gpu-spike). It runs whatever the gate said: where the
       # gate is red for want of a GPU driver, the report holds the error SDL gave. The program owns its main
       # thread, which the gate's tests do not, and macOS creates a GPU device only there. Its exit code fails
@@ -128,11 +145,46 @@ jobs:
           # The default only warns, which would let the comparing job see three files and nobody ask why.
           if-no-files-found: error
 
+  # Principle 6's multiplayer check on every push: every scenario the engine ships, played as 2 and as 4
+  # peers of one game in one process, on all three systems (work/m2-multi-peer-checks/goal.md, Done when,
+  # "The multi-peer CI job"). A job of its own and not a step of the check above, so a peer that drifts on one
+  # system is named by a job and the gate's own red is never mixed with it. The script walks the shipped
+  # folder itself, so a scenario file added later is played with nothing to change here, and it is red on a
+  # folder with no scenario file in it. The slow test tier plays the same set in-process, the stand-in mod's
+  # scenarios included (EveryScenarioAsPeersTests).
+  multi-peer:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    # Under 2 minutes of runs on the owner's PC (10 s) even at the hosted runners' pace; the limit only stops
+    # a run that hangs, which a peer waiting on a turn that never arrives would.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build econ
+        shell: pwsh
+        run: dotnet build src/Economicon.Cli -c Release --nologo
+      # Two worker threads and not the eight some of the files ask for: a hosted runner has four logical CPUs,
+      # and a thread count never reaches a result, which the thread sweep proves on its own. Command mode and
+      # not -File: -File cannot bind the two peer counts to one parameter.
+      - name: Play every shipped scenario as 2 and as 4 peers
+        shell: pwsh
+        run: >
+          ./.github/peered-scenarios.ps1
+          -Econ src/Economicon.Cli/bin/Release/net10.0/econ.dll -Folder scenarios -Peers 2,4 -Threads 2
+
   # The engine must stay AOT-compatible (design section 12). This job publishes econ with NativeAOT, where
   # trim and AOT warnings are errors, and requires the native binary to print exactly what the
   # regular-runtime build prints. Releases still ship on the regular runtime: this is only a check.
   native-aot:
     runs-on: ubuntu-latest
+    # About 3 minutes a run on 2026-12-14.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -150,11 +202,13 @@ jobs:
           cat "$RUNNER_TEMP/aot.json"
       # Both simulation assemblies the native binary carries: the one the numbers and IDs live in, and the one
       # the worlds, stores and the core-load systems live in (work/m1-acceptance/goal.md, Done when,
-      # "Visibility"). The step fails on the first grep that finds nothing.
+      # "Visibility"), and the presentation assembly it names with no tier (work/m4-text/goal.md, Done when,
+      # "Listed by econ"). The step fails on the first grep that finds nothing.
       - name: The native binary reports the tiers
         run: |
           grep -F '{"name":"Economicon.Core","tier":"L"}' "$RUNNER_TEMP/aot.json"
           grep -F '{"name":"Economicon.Sim","tier":"L"}' "$RUNNER_TEMP/aot.json"
+          grep -F '{"name":"Economicon.UI","tier":null,"presentation":true}' "$RUNNER_TEMP/aot.json"
       - name: The two outputs are byte-identical
         run: cmp "$RUNNER_TEMP/jit.json" "$RUNNER_TEMP/aot.json"
       # Rules must give the same bits in the native binary (work/m3-rules-compile/goal.md, item 6). Each build
@@ -240,6 +294,22 @@ jobs:
           "$RUNNER_TEMP/bench-aot/Economicon.Benchmarks" --serialize-load > "$RUNNER_TEMP/serialize-aot.txt"
           cat "$RUNNER_TEMP/serialize-aot.txt"
           cmp "$RUNNER_TEMP/serialize-aot.txt" tests/Economicon.Benchmarks.Tests/SerializeLoad.Sample.verified.txt
+      # The font reader in the native build (work/m4-text/goal.md, outcome 5): one program draws the same
+      # letters of a real font under the regular runtime and as a native binary, printing every glyph's
+      # numbers and the checksum of its coverage, and the two must be the same bytes. A rasterizer the
+      # trimmer took away, or one that draws other pixels when compiled ahead of time, differs here. The
+      # regular-runtime build of the benchmark host is built for this: the AOT publish above leaves its
+      # output under the runtime identifier. No pipe after either command: the step must fail on the
+      # program's own exit code, which a letter that drew nothing fails.
+      - name: Build the benchmark host for the regular runtime
+        run: dotnet build benchmarks/Economicon.Benchmarks -c Release
+      - name: Draw a font's glyphs on both builds
+        run: |
+          dotnet benchmarks/Economicon.Benchmarks/bin/Release/net10.0/Economicon.Benchmarks.dll --font-load "$GITHUB_WORKSPACE/src/Economicon.Cli/fonts/syncopate/Syncopate-Regular.ttf" > "$RUNNER_TEMP/font-jit.txt"
+          "$RUNNER_TEMP/bench-aot/Economicon.Benchmarks" --font-load "$GITHUB_WORKSPACE/src/Economicon.Cli/fonts/syncopate/Syncopate-Regular.ttf" > "$RUNNER_TEMP/font-aot.txt"
+          cat "$RUNNER_TEMP/font-aot.txt"
+      - name: The two glyph outputs are byte-identical
+        run: cmp "$RUNNER_TEMP/font-jit.txt" "$RUNNER_TEMP/font-aot.txt"
       # The first program that draws (work/m4-gpu-spike): the SDL bindings and the render projects must
       # publish with NativeAOT too, with no trim or AOT warning, and the native binary must draw the pixels
       # the regular-runtime build draws. The runner has no GPU, so both draw through Mesa's software Vulkan
@@ -288,6 +358,7 @@ jobs:
     # reports the trail that never arrived, so "all equal" can never mean "nothing was compared".
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       # Every trail into one folder under its own name. A pattern and not four names: the job compares
