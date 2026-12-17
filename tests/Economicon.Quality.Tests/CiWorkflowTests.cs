@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Cli;
 using NUnit.Framework;
 
 namespace Economicon.Quality.Tests;
@@ -10,6 +11,10 @@ namespace Economicon.Quality.Tests;
 /// </summary>
 public class CiWorkflowTests
 {
+    // The whole of what the nightly benchmark may say after the suite: a comparison and a machine-readable
+    // report, and nothing that narrows what is measured.
+    private static readonly string[] NightlyBenchOptions = ["--against", "--json"];
+
     [Test]
     public void Workflows_LetNoStepOrJobFailWithoutFailingTheRun()
     {
@@ -49,6 +54,37 @@ public class CiWorkflowTests
             .Where(line => line.Text.TrimStart().StartsWith($"{ChildProcessTimeout.Variable}:", StringComparison.Ordinal));
 
         Assert.That(naming, Is.Not.Empty);
+    }
+
+    // Design section 9's nightly job is the only benchmark that runs unattended, and it measures the engine
+    // suite whole or it measures nothing worth reading: a run narrowed to a handful of scenarios would let a
+    // slowdown anywhere else sit unseen until the owner next benchmarks by hand. The suite word has to be the
+    // suite's own name, and nothing may stand beside --against and --json, so neither a renamed suite nor a
+    // later filter can quietly shrink what the night judges.
+    [Test]
+    public void NightlyWorkflow_JudgesTheWholeEngineSuite()
+    {
+        var invocations = WorkflowLines()
+            .Where(line => string.Equals(line.File, "nightly.yml", StringComparison.Ordinal))
+            .Where(line => !line.Text.TrimStart().StartsWith('#'))
+            .Where(line => line.Text.Contains(" bench ", StringComparison.Ordinal))
+            .Select(line => line.Text.Trim())
+            .ToArray();
+
+        Assert.That(invocations, Has.Length.EqualTo(1), "nightly.yml runs the bench verb exactly once");
+
+        var words = invocations[0].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var suite = Array.IndexOf(words, "bench") + 1;
+        var options = words
+            .Skip(suite + 1)
+            .TakeWhile(word => !word.StartsWith('>'))
+            .Where(word => word.StartsWith("--", StringComparison.Ordinal));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(words[suite], Is.EqualTo(EngineSuite.Name));
+            Assert.That(options, Is.EquivalentTo(NightlyBenchOptions));
+        });
     }
 
     private static IEnumerable<(string File, int Number, string Text)> WorkflowLines() =>
