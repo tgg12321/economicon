@@ -188,6 +188,19 @@
       "passes": false,
       "blocked_by": null,
       "notes": "Opened by T1, which measured both misses three times on an idle PC (progress.md, 2026-12-17): `engine:publish-load` 65 % over its baseline and 781,000 ns over its comparison scenario, `engine:core-load-invariants` 20 % over its baseline and 502,300 ns over the 10 % the *Performance* table allows. Earns a task rather than a follow-up because the epic's first *Done when* item needs `econ bench engine` to exit 0. `bench` has no scenario filter, so each remeasurement costs the whole suite (about 95 s). Loosening a budget or re-recording a baseline stays the owner's (goal.md, *Owner decides*)."
+    },
+    {
+      "id": "T12",
+      "title": "Fix the pre-review findings in prereview.md",
+      "acceptance": [
+        "Finding 1: a peered save-continuation test compares the checkpoint at the save tick and fails if commands pending at the save are dropped on restore.",
+        "Finding 2: the ten full-size autosaves of the autosave scenario are restored and each restored hash equals its StateHashAtSave, with the evidence recorded and progress.md SN9 corrected."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
