@@ -1823,3 +1823,88 @@ Follow-ups:
 52. **A mod's own benchmark suite cannot be run from the CLI**: `BenchSuites` knows `engine`, `engine-render`
     and `presentation` only, so `econ bench testmod` is not reachable and TestMod's three scenarios are
     measured only through `TestModBenchTests`. Out of this goal's scope, but it is a moddability gap.
+
+## 2026-12-17 - T14 (part 1): the Linux allocation failure is the instrument, not the save
+
+**What the extra bytes are.** Run 50123335891's `check (ubuntu-latest)` measured 10912 bytes for a save of
+20497169 bytes in 313 chunks, against a bound of 10272 (256 + 32 a chunk). Two probes under `tmp/t14/`
+(gitignored, deleted at the end of the task) settle what the extra 896 bytes over the 313 compressors are:
+
+- A **save probe** (a program against `src/Economicon.Cli`, the test's own loop across grid sides 200, 400,
+  600, 800, 1000) measures **exactly 32 bytes a chunk and no fixed overhead at all**, at every size, on both
+  platforms: 20 chunks → 640, 79 → 2528, 177 → 5664, 313 → **10016**, 489 → 15648, each 256 bytes *under* the
+  bound. Linux (WSL Ubuntu 24.04.4, .NET 10.0.16, workstation GC) gives byte-identical numbers to Windows, at
+  `DOTNET_PROCESSOR_COUNT=4` (what `ubuntu-latest` has) and at 16.
+- A **Brotli probe** (just `new BrotliEncoder(1, 22)` + compress 64 KiB + dispose, N times) gives the same 32
+  bytes a chunk on Linux at 1, 10, 100, 313 and 1000 chunks. The compressor handle costs the same on both
+  platforms, so nothing about the save path or Brotli is per-platform.
+
+So the cost is **neither per chunk nor per save nor per platform**: it is the *measurement*.
+`GC.GetAllocatedBytesForCurrentThread()` over-reports whenever a collection retires the thread's allocation
+context inside the measured window — the thread's counter then takes credit for bytes of the context it never
+used. Measured on Windows with the Brotli probe under churn: of 24 windows of 313 chunks, the **23 that no
+collection landed in read exactly 10016** (32.000 a chunk, 0 over), and the **one with 3 collections read
+10240** (+224). Hammered (a thread forcing gen0 collections continuously), the same 313 chunks read 516600
+and 618464 bytes (363 and 303 collections). The inflation is a bounded one-off per collected window, not
+proportional to the count: 34106 forced collections also added only 224 bytes to a small save. CI's 896 extra
+bytes sit in that range, and the hosted runner is exactly where a collection is most likely to land in the
+window (four shared vCPUs, a build and a test host alongside).
+
+**The fix** (`tests/Economicon.Cli.Tests/AutosaveLoadAllocationTests.cs`): each measured save now carries the
+collections that landed in its window, and the exact bound is held against the windows that are quiet. The
+bound itself is unchanged, nothing is loosened and no margin is allowed — a quiet window still has to read
+within 256 + 32 a chunk. The run also asserts that a quiet window exists for each world, so the test cannot
+pass by having nothing to measure, and the smaller world's last save is deliberately collected through so the
+run proves the other half: that reading is higher than the same save's quiet reading.
+
+**Why no question was parked.** The acceptance allowed for the bound being wrong on a platform whose
+compressor handle costs more, which would be the owner's call. The measurements show it is not: Linux costs
+the same 32 bytes a chunk, so the save path is correct and the bound is right. Nothing about a budget changed,
+so there is nothing for him to decide.
+
+**Evidence.**
+- `dotnet test tests/Economicon.Cli.Tests -c Release --filter "FullyQualifiedName~Saves_OfAWorldSixteenTimesTheSize"`:
+  Windows `Failed: 0, Passed: 1` (1 s); Linux in a clone of this branch, `Failed: 0, Passed: 1` at
+  `DOTNET_PROCESSOR_COUNT=4` (904 ms) and at `=16` (908 ms). The original test also passed on Linux, which is
+  why the failure had to be chased with probes rather than reproduced.
+- **Fails when reverted:** with the quiet-window filter removed (the maximum taken over all windows again, as
+  before), the same run is red: `Expected: greater than 864 / But was: 864`. The collected-through save is the
+  reading the filter exists to exclude.
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 32.5s` (build 8.4 s, fast tests 20.9 s, guard 3.1 s),
+  with the three notes for review this goal already explains (the renamed invariants test in T11, the two
+  `.github/` changes in T9).
+
+### Decision: how to keep an exact allocation bound against a counter a collection inflates (T14, 2026-12-17)
+**Options:**
+- *Hold the bound against quiet windows and record each window's collections* (chosen). The bound stays exact;
+  the test states what it can measure and proves both readings. Costs one extra counter read a save and a
+  deliberately-collected save for the proof. The probes show quiet windows are available even at four
+  processors in a lean test process: all six saves in the Linux runs had zero collections in their windows.
+- *Allow a measured margin over the bound* (e.g. the +896 CI saw). Rejected: that is loosening an allocation
+  budget, which is the owner's decision and never an agent's, and it would hide a real per-save regression of
+  the same size.
+- *Measure with `GC.GetTotalAllocatedBytes(precise: true)`.* Rejected: process-wide, so the sim thread's and
+  the test host's bytes would be charged to the save; it answers the collection problem by breaking
+  attribution.
+- *Run the save inside `GC.TryStartNoGCRegion`.* Rejected: process-wide and fragile (it throws when the budget
+  cannot be reserved and ends on its own when exceeded), so on a loaded runner it trades a wrong number for a
+  flaky one.
+- *Carry collection counts in `ScenarioSave`/`SaveCost` so the CLI reports them.* Rejected for this task:
+  `ScenarioSave` is a declared public API surface and the counts feed the bench report and its goldens; the
+  instrument's limits belong to the test that uses it, not to the engine's save record.
+**Sources:** .NET's documented behaviour for `GC.GetAllocatedBytesForCurrentThread` (an approximation whose
+per-thread accounting is the allocation context) and the two experiments above, which are the measurements
+this rests on: 23 of 24 quiet windows exact to the byte, every collected window over, the over-count bounded
+rather than proportional.
+
+**Found on the way (fixed here, not a task).** `CommittedPackTests` scans the whole worktree for `pack.json`,
+excluding only `bin/` and `obj/`, so the scratch clone this task used under `tmp/t14/` (gitignored) made the
+fast check red with `duplicate-pack-id`. The clone is deleted and the check is green. Nothing is wrong on CI,
+where no such folder exists, but it is a trap for any session that clones or unpacks a repo copy inside the
+worktree: follow-up 53.
+
+Follow-ups:
+
+53. **`CommittedPackTests` finds packs in gitignored scratch folders**, because it scans `Worktree.Root` for
+    `pack.json` and skips only `bin/` and `obj/`. A repo copy under `tmp/` turns the fast check red on a
+    duplicate pack ID that is not in the commit. The scan should skip what git ignores.
