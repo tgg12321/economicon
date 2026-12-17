@@ -18,6 +18,35 @@ internal sealed class TrueTypeFontRefusalTests
     private static readonly NamespacedId Broken = new("testpack:broken");
 
     [Test]
+    public void Read_AFontWhoseCompositeGlyphRefersToItself_ThrowsInvalidDataException()
+    {
+        // This directory mutation makes A (glyph 34) reach a composite whose first child is glyph 34.
+        var file = CorruptedFonts.WithByteChanged(TestFonts.Syncopate(), at: 231, value: 0xD4);
+
+        var refused = Assert.Throws<InvalidDataException>(() => TrueTypeFonts.Read(file));
+
+        Assert.That(refused!.Message, Does.Contain("cycle"));
+    }
+
+    [Test]
+    public void Read_ACompositeChainDeeperThanTheLimit_ThrowsInvalidDataException()
+    {
+        var file = CorruptedFonts.WithCompositeChain(TestFonts.Syncopate(), CompositeGlyphs.MaximumDepth + 1);
+
+        var refused = Assert.Throws<InvalidDataException>(() => TrueTypeFonts.Read(file));
+
+        Assert.That(refused!.Message, Does.Contain("nesting exceeds"));
+    }
+
+    [Test]
+    public void Read_ACompositeChainAtTheLimit_ReadsTheFont()
+    {
+        var file = CorruptedFonts.WithCompositeChain(TestFonts.Syncopate(), CompositeGlyphs.MaximumDepth);
+
+        Assert.That(() => TrueTypeFonts.Read(file), Throws.Nothing);
+    }
+
+    [Test]
     public void Load_AFileCutShort_LeavesTheFontUnreadableAndNamesIt(
         [Values(200, 1000, 20_000)] int bytes)
     {

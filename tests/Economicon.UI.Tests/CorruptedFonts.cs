@@ -141,6 +141,60 @@ internal static class CorruptedFonts
         return copy;
     }
 
+    /// <summary>
+    /// Reuses existing glyph slots for a chain with the requested number of composite levels. The last
+    /// slot is a simple glyph, so excessive depth is tested independently of cycles.
+    /// </summary>
+    public static byte[] WithCompositeChain(byte[] font, int depth)
+    {
+        const int glyphHeader = 10;
+        const int componentBytes = 6; // Flags, child glyph and two byte-sized arguments.
+        const int shortLocationBytes = 2;
+        var copy = font[..];
+        var head = (int)BinaryPrimitives.ReadUInt32BigEndian(copy.AsSpan(RecordOf(copy, "head") + 8));
+        if (BinaryPrimitives.ReadInt16BigEndian(copy.AsSpan(head + IndexToLocFormatInHead - 1)) != 0)
+        {
+            throw new InvalidOperationException("the test font stores its glyph locations in four bytes.");
+        }
+
+        var locations = (int)BinaryPrimitives.ReadUInt32BigEndian(copy.AsSpan(RecordOf(copy, "loca") + 8));
+        var outlines = (int)BinaryPrimitives.ReadUInt32BigEndian(copy.AsSpan(RecordOf(copy, "glyf") + 8));
+        var counts = (int)BinaryPrimitives.ReadUInt32BigEndian(copy.AsSpan(RecordOf(copy, "maxp") + 8));
+        var glyphs = BinaryPrimitives.ReadUInt16BigEndian(copy.AsSpan(counts + 4));
+        var slots = new List<(ushort Glyph, int At)>();
+        // Leave .notdef alone: opening the face measures it as a separate readability probe.
+        for (ushort glyph = 1; glyph < glyphs && slots.Count <= depth; glyph++)
+        {
+            var from = BinaryPrimitives.ReadUInt16BigEndian(
+                copy.AsSpan(locations + (glyph * shortLocationBytes))) * shortLocationBytes;
+            var to = BinaryPrimitives.ReadUInt16BigEndian(
+                copy.AsSpan(locations + ((glyph + 1) * shortLocationBytes))) * shortLocationBytes;
+            if (to - from >= glyphHeader + componentBytes)
+            {
+                slots.Add((glyph, outlines + from));
+            }
+        }
+
+        if (slots.Count != depth + 1)
+        {
+            throw new InvalidOperationException("the test font has too few glyph slots for this composite chain.");
+        }
+
+        for (var level = 0; level < slots.Count; level++)
+        {
+            var at = slots[level].At;
+            copy.AsSpan(at, glyphHeader + componentBytes).Clear();
+            if (level < depth)
+            {
+                BinaryPrimitives.WriteInt16BigEndian(copy.AsSpan(at), -1);
+                BinaryPrimitives.WriteUInt16BigEndian(
+                    copy.AsSpan(at + glyphHeader + shortLocationBytes), slots[level + 1].Glyph);
+            }
+        }
+
+        return copy;
+    }
+
     /// <summary>Where the file's table directory describes <paramref name="table"/>.</summary>
     private static int RecordOf(byte[] font, string table)
     {
