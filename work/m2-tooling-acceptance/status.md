@@ -1,3 +1,3 @@
-**Now:** The tools now describe themselves truthfully; 8 of 11 steps done
+**Now:** The biggest test runs now happen automatically on every push, and all of them passed
 **Health:** on-track
-**Updated:** 2026-12-17T09:41:19Z
+**Updated:** 2026-12-17T12:05:12Z

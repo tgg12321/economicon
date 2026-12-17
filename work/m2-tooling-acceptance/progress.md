@@ -177,7 +177,7 @@ Every row is filled by the task that runs its proof; until then the actual resul
 | BF3 | Canonical bytes | `ByteFormatGoldenTests` against its three recorded golden files | the fixed-size kinds, the variable-size kinds and the marked structs; win-x64, Release | the bytes equal the recorded goldens | 5 passed, no golden changed | `evidence/t2/tests-Core.txt` |
 | BF4 | Bounds and allocation checks | `ByteFormatAllocationTests`, `ByteWriterTests`, `ByteReaderRefusalTests`, `ByteReaderVariableSizeRefusalTests` | buffers too short, lengths claiming up to 2 GB, text that is not Unicode, repeated writes over one buffer | refused without a crash, under 16 KB held on a claim of 2 GB, 0 bytes over a round trip | 115 passed, 0 failed | `evidence/t2/tests-Core.txt` |
 | BF5 | 100,000-case slow fuzz runs | `ByteFormatFuzzTests` slow tier (`Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory`, `SlowCases = 100_000`) | 100,000 random and damaged cases for each of the 18 kinds, plus records with a damaged id; Release, full size | every case is refused or read inside its time and memory, never a crash | 39 of 39 passed in 6.7 s, exit 0 | `evidence/t2/bf5-fuzz.txt` |
-| BF6 | Golden bytes across platforms | the `check` job of `.github/workflows/ci.yml` on three operating systems, running the golden tests with `-Full` | ubuntu-latest, windows-latest, macos-latest at `e2c09359`, this branch's merge base | the same goldens pass on all three | all three `check` jobs green; this branch's own run had ubuntu and macos cancelled by the hosted queue, so the cross-platform pass is re-recorded under T9 | GitHub run 49970465748 |
+| BF6 | Golden bytes across platforms | the `check` job of `.github/workflows/ci.yml` on three operating systems, running the golden tests with `-Full` | ubuntu-latest, windows-latest, macos-latest on this branch | the same goldens pass on all three | all three `check` jobs green on this branch: ubuntu in 2,384.7 s, windows in 2,517.5 s, macos in 2,233.2 s | GitHub run 50039204875, `evidence/t9/ci-three-platforms.txt` |
 | BF7 | Generator diagnostics and caching | `ByteFormatRefusalTests`, `ByteFormatGeneratorCachingTests` (Analyzers) | a member of a type the format has no kind for, a member the generated reader cannot set, a name clashing with a generated method; a second compilation with nothing changed | ECON0120-0122 reported at the member; the generator's output is reused, not generated again | 27 passed, 0 failed | `evidence/t2/tests-Analyzers.txt` |
 | BF8 | NativeAOT generated serialization | the `native-aot` CI job (publish, run `Economicon.Benchmarks --serialize-load`, compare against the recorded sample); locally `SerializeLoadCheckTests` | 110,000 records through the published ahead-of-time binary | the ahead-of-time bytes equal the recorded sample | job green at the merge base and on this branch (49975340473); 4 local checks passed | GitHub runs 49970465748 and 49975340473, `evidence/t2/tests-Benchmarks.txt` |
 | BF9 | serialize-load | `econ bench engine` scenario `engine:serialize-load`; `SerializeLoadTests` | 1,000 records of a 32-byte payload a tick, 2 warm-up and 8 measured ticks; Release, 16 processors, three passes | median <= 50 us, p99 <= 100 us, max <= 300 us, 0 bytes a record | 13.5/20.5/48.0, 13.7/23.8/47.3 and 13.7/23.9/49.4 us median/p99/max, 0 bytes, 10,101,000 records written, 7.5 % under its baseline; the child recorded 14.5-16 us at the median. 17 shipped checks passed | `evidence/t1/bench-engine.json`, `bench-engine-run2.json`, `bench-engine-run3.json`, `evidence/t2/tests-Cli.txt` |
@@ -207,7 +207,7 @@ Every row is filled by the task that runs its proof; until then the actual resul
 | RR5 | Every exit path | `RunCommandTests`, `ScenarioAssertionTests`, `RunSummaryTests`, `RunReportTests`, `SweepCommandTests`, `HelpCommandTests` | a run that passes, a claim that fails, a usage error and a module that throws, for both `run` and `sweep` | exit 0, 1, 2 and 3 each reached by a test, with its message on the right stream | 47 passed, 0 failed, every exit path covered | `evidence/t2/tests-Cli.txt` |
 | RR6 | Bounded hitch capture including 10,000 captured hitches | `HitchCaptureTests`, including `MostBytesBuffered_OfARunOfTenThousandHitches_IsNoMoreThanOfARunOfAHundred` | runs capturing 100 and 10,000 hitches against a 13,900 us budget with 64 listed at most | a run of 10,000 hitches never holds more bytes waiting than a run of 100, because each goes onto the file as it is written (bound 8 KiB) | 12 passed, 0 failed; the bench run's writer held at most 4,134 bytes, the number the child recorded | `evidence/t2/tests-Cli.txt`, `evidence/t1/bench-engine*.json` |
 | RR7 | 32-world sweep-load for 100 ticks on one 8-worker pool with solo-trail equality | `econ bench engine` scenarios `engine:sweep-load` and `engine:sweep-load-solo`; `EngineSuiteTests` (the pair's definition); `SweepCommandTests` (slow, solo equality at a smaller size) | 32 worlds of seeds 1-32, 100 ticks each, on one pool of 8 workers, against the same 32 seeds run one at a time; Release, 16 processors, three passes | the swept time is at most 1.1 x the summed solo time and every swept world's trail equals that seed's trail alone | ratios 0.994, 0.995 and 1.001 of the 1.1 allowed (3.514/3.529, 3.566/3.545, 3.564/3.630 s); all 32 trail hashes byte-identical between swept and solo in every pass; the child recorded 0.994. 53 shipped checks passed | `evidence/t1/bench-engine*.json`, `evidence/t2/tests-Cli.txt` |
-| RR8 | Regular/native equality | the `native-aot` job (core-load through the managed library and the ahead-of-time binary, trails compared) and the `compare-trails` job of `.github/workflows/ci.yml`; locally `CoreLoadTrailTests`, `TestModTrailTests` | `core-load` at 2 threads through both builds; the three operating systems' trails against the linux reference | the trails are byte-identical between the managed and the ahead-of-time build and across the three operating systems | both jobs green at the merge base and `native-aot` green on this branch; 8 local checks passed | GitHub runs 49970465748 and 49975340473, `evidence/t2/tests-Cli.txt` |
+| RR8 | Regular/native equality | the `native-aot` job (core-load through the managed library and the ahead-of-time binary, trails compared) and the `compare-trails` job of `.github/workflows/ci.yml`; locally `CoreLoadTrailTests`, `TestModTrailTests` | `core-load` at 2 threads through both builds; the three operating systems' trails against the linux reference | the trails are byte-identical between the managed and the ahead-of-time build and across the three operating systems | all five green on this branch: the three `check` gates, `native-aot`, and `compare-trails` reporting all 4 trails the same bytes; 8 local checks passed | GitHub run 50039204875, `evidence/t9/ci-three-platforms.txt`, `evidence/t2/tests-Cli.txt` |
 | RR9 | TestMod runs and sweeps | `TestModScenarioTests`, `RunSnapshotTests` | TestMod's shipped scenarios run and swept through the public API only, one of them to a snapshot `econ inspect` then reads | the mod's runs pass their claims and its stores are reachable by `pack:name` | 12 passed, 0 failed | `evidence/t2/tests-Cli.txt` |
 
 #### `m2-commands-events`
@@ -398,7 +398,7 @@ number as its Actual and keeps the child's as history.
 | CA14 | Several clients at once | `Cli.Tests/ServeCommandTests` (`TwoClientsAtOnce_...`, `StateHash_AfterInterleaved...`); `Net.Tests/ControlListenerTests` (`AcceptAsync_...`) | two clients connected to one host interleaving their requests | every request is answered, the world advances once per step whoever sent it, and the state hash is the same as the same requests sent in order | 6 passed, 0 failed | `evidence/t5/tests-Cli.txt`, `evidence/t5/tests-Net.txt` |
 | CA15 | Replays stay true | `Cli.Tests/ServedOrdersTests` (`TheOrdersAClientSends_...`) | a served run whose client sets tunables and submits commands, then replayed | the orders a client sends are recorded like any other, so the replay reaches the same state | 1 passed, 0 failed | `evidence/t5/tests-Cli.txt` |
 | CA16 | A mod is reachable through the API | `Cli.Tests/TestModQueryAndWatchTests`, `TestModSnapshotTests` | TestMod's own stores queried, drawn, watched and snapshotted through the served API | a mod's state is reachable by its pack-qualified names through every method, with no engine-side knowledge of it | 20 passed, 0 failed | `evidence/t5/tests-Cli.txt` |
-| CA17 | Step round trip | `Cli.Tests/ServedRoundTripTests` | 1,000 `world:step` requests after 100 uncounted, Release | a request and its answer, less the tick itself, stay well inside the 5 ms the goal allows | 1 passed, 0 failed. The child measured median 162,815 ns, p99 217,087 ns, max 667,300 ns with a host tick of 803 ns, so 162,012 ns of control path - 31 times under the 5 ms budget (`work/m2-control-api/progress.md:567`). Measured again per platform by the `check` job's "Report the control API's step round trip" step, which T9 collects | `evidence/t5/tests-Cli.txt`, `work/m2-control-api/progress.md:552-580` |
+| CA17 | Step round trip | `Cli.Tests/ServedRoundTripTests` | 1,000 `world:step` requests after 100 uncounted, Release | a request and its answer, less the tick itself, stay well inside the 5 ms the goal allows | 1 passed, 0 failed. The child measured median 162,815 ns, p99 217,087 ns, max 667,300 ns with a host tick of 803 ns, so 162,012 ns of control path - 31 times under the 5 ms budget (`work/m2-control-api/progress.md:567`). Measured again per platform by the `check` job's "Report the control API's step round trip" step on this branch: 124,192 ns of control path on ubuntu, 142,928 ns on macos, 531,872 ns on windows, each at least 9 times under the budget | `evidence/t5/tests-Cli.txt`, `evidence/t9/ci-three-platforms.txt`, `work/m2-control-api/progress.md:552-580` |
 | CA18 | Visible from the CLI | `Cli.Tests/HelpCommandTests` (`Help_WithJson_GivesTheServeAndCallVerbs`), `CallCommandTests` (no method, an unserved method, the method listing) | `econ help --json`, `econ call` with no method and with one nothing serves | both verbs are listed, and a call that names no known method lists every method the host does answer | 16 passed, 0 failed; by hand `world:stop` (not a method) was refused with the full list of 11 methods and their parameters | `evidence/t5/tests-Cli.txt`, `evidence/t5/cli/methods.json`, `evidence/t5/cli/sequence-3.txt` |
 
 #### `m2-tier-a-stores`
@@ -406,7 +406,7 @@ number as its Actual and keeps the child's as history.
 | # | Proof family | Proof (test, command or artifact) | Inputs | Expected | Actual | Evidence |
 |---|--------------|-----------------------------------|--------|----------|--------|----------|
 | TA1 | Floating-point table and component layouts | `Sim.Tests/TableStoreColumnTypeTests`, `ComponentFieldTests`, `ComponentRegistrationTests` | table columns and component fields declared as `double`, `float` and the whole-number types, in every order | a tier A assembly may declare decimal columns and fields, a tier L one may not, and the layout is the declared one | 49 passed, 0 failed | `evidence/t5/tests-Sim.txt` |
-| TA2 | Unchanged existing integer-store bytes | `Sim.Tests/TableStoreByteFormTests`, `TableStoreHashSkipTests` | the whole-number stores the engine already had, before and after decimal columns existed | their bytes and their hashes are exactly what they were | 27 passed, 0 failed; `engine:hash-load`'s fingerprint is still `0xDB34E59C3CEE6BE5`, the number the child recorded. Checked per platform and against the native build by the `check` matrix and the `native-aot` job, which T9 collects | `evidence/t5/tests-Sim.txt`, `evidence/t1/bench-engine*.json` |
+| TA2 | Unchanged existing integer-store bytes | `Sim.Tests/TableStoreByteFormTests`, `TableStoreHashSkipTests` | the whole-number stores the engine already had, before and after decimal columns existed | their bytes and their hashes are exactly what they were | 27 passed, 0 failed; `engine:hash-load`'s fingerprint is still `0xDB34E59C3CEE6BE5`, the number the child recorded. Checked per platform and against the native build on this branch: the three `check` gates and `native-aot` green, and `compare-trails` found all 4 trails the same bytes | `evidence/t5/tests-Sim.txt`, `evidence/t9/ci-three-platforms.txt`, `evidence/t1/bench-engine*.json` |
 | TA3 | Exact IEEE bit preservation including special values | `Sim.Tests/TableStoreDecimalBitsTests`, `ComponentDecimalBitsTests` | every IEEE 754 shape written and read back: zero and negative zero, both infinities, quiet and signalling NaN payloads, subnormals, the largest and smallest finite values | the bits come back exactly as written, with no normalising of NaN payloads or of negative zero | 10 passed, 0 failed | `evidence/t5/tests-Sim.txt` |
 | TA4 | Snapshot, save and migration round trips | `Persistence.Tests/DecimalSnapshotTests`, `DecimalSaveTests`; `Sim.Tests/StoreMigrationTests` | a world of decimal tables and components snapshotted, saved, loaded and migrated across store versions | every round trip returns the same bits and the same hashes, and a migration carries decimal columns like any other | 15 passed, 0 failed | `evidence/t5/tests-Persistence.txt`, `evidence/t5/tests-Sim.txt` |
 | TA5 | Store-based multi-peer refusal | `Session.Tests/SessionStartCheckTests`; by hand `econ run scenarios/single-machine/decimal-load.json --peers 2 --json` | a world holding a tier A store or system asked to start as several peers | the session refuses to start and names the store or system and why a lockstep game cannot run that world | 7 passed, 0 failed; by hand exit 3 with "Peer 0 runs system 'engine:decimal-step' from a tier A assembly, whose results hold on one machine alone, so the peers of a lockstep game cannot run that world (design section 5)." | `evidence/t5/tests-Session.txt`, `evidence/t5/cli/tier-a-sequence.txt` |
@@ -423,7 +423,7 @@ number as its Actual and keeps the child's as history.
 | # | Proof family | Proof (test, command or artifact) | Inputs | Expected | Actual | Evidence |
 |---|--------------|-----------------------------------|--------|----------|--------|----------|
 | DM1 | Every specified function's allocation and source restrictions | `FloatMath.Tests/AllocationTests`, `LibrarySourceTests`, `ReferenceSourceTests` | every function the goal names, called over and over after warm-up; the library's own sources | no function allocates, and the library's source stays inside what the goal allows it to use | 31 passed, 0 failed | `evidence/t5/tests-FloatMath.txt` |
-| DM2 | Million-input fingerprints per function in Debug and Release and in NativeAOT across platforms | `FloatMath.Tests/FingerprintTests`, `SingleFingerprintTests` | 1,000,000 inputs a function, fingerprinted in Debug and in Release | every function reaches its recorded fingerprint in both builds | 48 passed, 0 failed in Release here, and the fast gate runs the same checks in Debug at every push. The same fingerprints per platform and in the native build belong to the `check` matrix (ubuntu, macos, windows) and the `native-aot` job, which T9 wires | `evidence/t5/tests-FloatMath.txt`, `evidence/t5/build-release.txt` |
+| DM2 | Million-input fingerprints per function in Debug and Release and in NativeAOT across platforms | `FloatMath.Tests/FingerprintTests`, `SingleFingerprintTests` | 1,000,000 inputs a function, fingerprinted in Debug and in Release | every function reaches its recorded fingerprint in both builds | 48 passed, 0 failed in Release here, and the fast gate runs the same checks in Debug at every push. The same checks ran per platform and in the native build on this branch, where the three `check` gates and `native-aot` are green | `evidence/t5/tests-FloatMath.txt`, `evidence/t9/ci-three-platforms.txt`, `evidence/t5/build-release.txt` |
 | DM3 | 100,000-input accuracy tests within 1 ULP | `FloatMath.Tests/AccuracyTests`, `SingleAccuracyTests`, `ErrorInUlpsTests`, `RealTests`, `AccuracyReferenceGrowthTests`, `AccuracyReferenceInverseTests`, `AccuracyReferenceRangeTests`, `AccuracyReferenceTurningTests` | 100,000 inputs a function against a higher-precision reference, every function, slow tier included | no result is more than 1 unit in the last place from the correctly rounded one | 192 passed, 0 failed. The child recorded worst cases of 0.7401 last places for `Sin`, 0.7418 for `Cos` and 0.8572 for `Tan` over doubles (`work/m2-decimal-math/progress.md:798-815`) and 0.4992-0.5 for the single-precision set (`:1130-1148`); its reviewer's independent oracle over 7,978 hard cases reached 0.690 at worst. Each is the same shipped check that passed here | `evidence/t5/tests-FloatMath.txt` |
 | DM4 | Special values and fixed NaNs | `FloatMath.Tests/SpecialValueTests`, `SingleSpecialValueTests` | zero and negative zero, both infinities, NaN inputs and the boundary arguments of every function | each returns what IEEE 754 says, and every NaN it produces is the one fixed quiet NaN, bit for bit | 177 passed, 0 failed | `evidence/t5/tests-FloatMath.txt` |
 | DM5 | Unfused arithmetic | `Cli.Tests/UnfusedArithmeticTests`, `ArithmeticNaNTests` | arithmetic the JIT could fuse into a single multiply-add, and arithmetic producing NaN, run through the shipped binary | nothing is fused, so the same expression gives the same bits on every machine, and NaN comes out fixed | 11 passed, 0 failed | `evidence/t5/tests-Cli.txt` |
@@ -591,11 +591,10 @@ CE4, CE7 and CE8: a failing assertion exits 1, a malformed scenario or command l
 throws exits 3, and every reader refusal is named.
 
 Two rows are proved on CI only and say so: BF6 (the same goldens on ubuntu, windows and macos) and RR8 (the
-managed and ahead-of-time trails, and the three operating systems' trails against each other). Both are green
-at `e2c09359`, this branch's merge base (GitHub run 49970465748, all eight jobs). This branch's own run
-49975340473 has `native-aot` and all three `multi-peer` jobs green; its `check (ubuntu)` and `check (macos)`
-were cancelled by the hosted queue, not failed, so the cross-platform pass is recorded from the merge base
-and will be re-recorded on this branch under T9.
+managed and ahead-of-time trails, and the three operating systems' trails against each other). Both are now
+green on this branch: GitHub run 50039204875 has all nine jobs green, including the three `check` gates,
+`native-aot`, `multi-peer` on all three operating systems and `compare-trails` ("All 4 trails are the same
+bytes."). T9 recorded that run; the earlier reading from the merge base is no longer needed.
 
 Looked at the work, not only the tests: ran the new scenario through `econ run --snapshot` and `econ inspect
 --image` inside the test and read back the written PNG's width, height and every pixel.
@@ -891,11 +890,11 @@ shipped checks passed here. DM7: child baselines 4,827,200 and 2,951,200 ns (`:1
 0.7 % over. FW8: child 1,684,400 and 2,260,400 ns against the same baseline and the same final hash
 (`work/m2-faulted-world/progress.md:452-470`), here 1,923,300-1,946,000 ns and that hash.
 
-**Acceptance 5, what T9 has to wire.** DM2's per-platform and native fingerprints belong to the `check` job's
-three-OS matrix (ubuntu, macos, windows) and the `native-aot` job, both in `.github/workflows/ci.yml`; TA2's
-unchanged bytes belong to the same two (the `native-aot` job already compares the regular and native binaries'
-outputs byte for byte); CA17's round trip belongs to the `check` job's "Report the control API's step round
-trip" step. Each is named in its row, so T9 need not reread the children.
+**Acceptance 5, wired by T9.** DM2's per-platform and native fingerprints come from the `check` job's three-OS
+matrix (ubuntu, macos, windows) and the `native-aot` job, both in `.github/workflows/ci.yml`; TA2's unchanged
+bytes from the same two (the `native-aot` job already compares the regular and native binaries' outputs byte
+for byte); CA17's round trip from the `check` job's "Report the control API's step round trip" step. All of
+them are filled from GitHub run 50039204875 (`evidence/t9/ci-three-platforms.txt`).
 
 ### Looked at the work, not only the tests (T5)
 
@@ -1217,3 +1216,104 @@ Follow-ups:
     the listing reads as if the answer were empty.
 39. `hash-trail`'s exit-code 0 row is in the slow tier because the only trail it can build takes seconds. A
     smaller trail-building input would move it to the fast tier.
+
+## 2026-12-17 - T9: the full-size acceptance cases run on CI, and the cross-platform rows are filled
+
+**What changed.** CI now runs the M2 acceptance cases at their full size. `.github/full-size-acceptance.ps1`
+is the whole proof: a table of three cases (`core-load` in `Economicon.Sim.Tests`, the million-row `stores` in
+`Economicon.Cli.Tests`, `save-round-trip` in `Economicon.Persistence.Tests`), each with its filter and the
+fewest passed tests each class must contribute, run in Release with a TRX logger, timed, and then judged by
+reading the TRX files back. A new `full-size-acceptance` job in `.github/workflows/ci.yml` runs it with
+`ECONOMICON_CI_ENTITIES: ''` so the workflow-level reduction to 10,000 entities does not reach it, and uploads
+the results and `runner-timings.json` with `if-no-files-found: error`. `Quality.Tests/FullSizeAcceptanceJobTests`
+pins the job over the workflow text the way `CiWorkflowTests` does; `Quality.Tests/FullSizeAcceptanceVerdictTests`
+runs the script itself over written-out results and pins every verdict it can reach. `SnapshotQueryCostTests`
+was split: the machine-independent part of its million-row proof (that the default page reads only its own
+chunks) is now its own test, and the 100 ms wall-clock assertion keeps its name and gained
+`[Category("PcBudget")]`, which every case's filter excludes, so no PC budget is judged on a shared runner.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 66.9s (build 29.3s, tests (fast) 34.7s, guard scan 2.7s).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: GREEN in 872.4s (build 43.6s, tests (all) 826.3s, guard scan
+  2.5s) - `evidence/t9/check-full.txt`.
+- `--filter "FullyQualifiedName~FullSizeAcceptance"`: `Passed! - Failed: 0, Passed: 13, Total: 13`.
+- **The run itself (acceptance 2 and 4).** GitHub run 50039204875 on this branch is green on all nine jobs:
+  `check` on ubuntu (GREEN in 2,384.7s), windows (2,517.5s) and macos (2,233.2s), `native-aot`, `multi-peer` on
+  all three operating systems, `compare-trails` ("All 4 trails are the same bytes.") and `full-size-acceptance`.
+  The full-size job ran `core-load` (6 passed), `stores` (5 passed) and `save-round-trip` (1 passed), printed
+  "every proof ran." for each, recorded runner timings of 72.2s, 47.6s and 13.9s, and uploaded 4 files. Job wall
+  time 2m34s against `timeout-minutes: 45`. Logs in `evidence/t9/ci-full-size-acceptance.txt` and
+  `evidence/t9/ci-three-platforms.txt`; the three-platform matrix rows (BF6, RR8, CA17, TA2, DM2) are filled
+  from it.
+- **The verdicts are not vacuous.** Each of the script's refusals has a test that drives it: a case's TRX
+  deleted exits 1 naming that case and "no results"; a missing `runner-timings.json` exits 1 naming the file; a
+  single Failed outcome exits 1 naming its class; a proof one `TestCase` short exits 1 naming the class, the
+  count it needed and the count it got; and running the cases while `ECONOMICON_CI_ENTITIES` is set exits 1
+  naming the variable and its value instead of running at a tenth of the size.
+- **A real red, found by CI and fixed (run 50028396066).** The first push made all three `check` gates red:
+  they keep the reduced entity count set for themselves, and the script refused to do anything at all while it
+  was set, so the five judge-only verdict tests got that refusal instead of a verdict. Reproduced locally
+  (`Failed: 1, Passed: 6` after adding
+  `FullSizeAcceptance_WhenJudgingWhereTheCountIsReduced_StillReadsTheWrittenResults`), then fixed by moving the
+  guard into the run path only - judging reads whatever the run wrote, wherever it runs - and the test that pins
+  the refusal now runs the script without `-JudgeOnly`. Run 50039204875 is the green result.
+- **Looked at the work, not only the tests.** Ran `.github/full-size-acceptance.ps1 -Results tmp/t9/run` end to
+  end on this PC: all three cases green, timings printed, "Full-size acceptance: every case ran its whole
+  proof.", exit 0; then read the hosted job's log line by line and confirmed it printed the same shape, with
+  "Runner timings, recorded and not a budget - no budget is judged on a shared runner:" above its numbers. The
+  scratch folder `tmp/t9/` was read and deleted.
+
+**Decisions.**
+
+### Decision: how to partition the full-size cases across CI jobs (T9, 2026-12-17)
+**Options:** (a) one ubuntu job running the three cases in sequence; (b) a three-way matrix, one case a job, in
+parallel; (c) folding the cases into the existing three-OS `check` job.
+**Sources:** measured here, because the numbers are about these cases and this runner. On the owner's PC in
+Release with `ECONOMICON_CI_ENTITIES` unset: `core-load` 6.3s, `stores` 10.5s, `save-round-trip` 4.2s, 21.3s of
+wall time, against 42s to build the solution in Release. On the hosted ubuntu runner the same three cases took
+49s, 32.7s and 8.4s on the first run and 72.2s, 47.6s and 13.9s on the second, with job wall times of 1m44s and
+2m34s - most of which is restore and build, not the cases.
+**Chosen:** (a). The cases are seconds of work behind a build that costs minutes, so a matrix would pay the
+hosted build three times to parallelise seconds, and the artifact would arrive in three pieces. (c) was out
+because the `check` job must keep the reduced entity count for its own fast-and-full gate; a job that undoes
+the count has to be a separate job. `timeout-minutes: 45` is roughly 17 times the measured wall time: it exists
+to stop a hang, never to shrink an input.
+
+### Decision: how the job proves a case ran its whole proof (T9, 2026-12-17)
+**Options:** (a) trust `dotnet test`'s exit code; (b) pin the exact test names each case must have run;
+(c) pin, per class, the fewest passed tests it must contribute.
+**Sources:** an experiment on the TRX the runner writes - `UnitTestResult` carries no class name, so the class
+has to be joined from `TestDefinitions` by test id, and a `[OneTimeSetUp]`'s console output never reaches the
+file at all (which is why the split `SnapshotQueryCostTests` prints its numbers inside each test).
+**Chosen:** (c). Exit code alone cannot tell "all 6 ran" from "a filter matched nothing", and a filter that
+matches nothing is exactly the failure a renamed or moved class would cause. Exact names would redden CI every
+time a test is added; per-class minimums redden it when a class disappears or loses a `[TestCase]`, which is
+the tick, seed, peer, thread and fuzz count the goal says must not shrink.
+
+- The tick, seed, peer, thread and fuzz counts are kept by not reducing them, not by re-asserting them: the
+  cases run the shipped tests whole, with only `ECONOMICON_CI_ENTITIES` cleared, and the per-class minimums
+  above fail if a case runs fewer tests than it did.
+- `[Category("PcBudget")]` over `[Explicit]` or a separate class for the one wall-clock assertion: the
+  assertion is unchanged and still runs on the PC in `check.ps1 -Full`, while a filter can exclude it by
+  category on a shared runner. `SnapshotQueryCostTests` was the only full-size proof that judged a PC time
+  budget, and `FullSizeAcceptance_RunsNoProgramThatJudgesAMeasuredTime` plus the three `TestCategory!=PcBudget`
+  filters fail if another one appears.
+- The script lives at `.github/full-size-acceptance.ps1`, beside the workflow, not in `scripts/`: `scripts/`
+  is the owner's, and this is CI's own step rather than part of the gate an agent runs.
+
+**Notes for review.**
+
+- `.github/full-size-acceptance.ps1 : changed (CI)` - the new script is the full-size job's step; it runs the
+  three cases at full size and judges their results.
+- `.github/workflows/ci.yml : changed (CI)` - adds the `full-size-acceptance` job that T9 asks for, with its
+  own entity count, timeout and artifact upload.
+
+Follow-ups:
+
+40. The full-size job runs on ubuntu only. The same cases on windows and macos would cost two more hosted
+    builds of minutes for seconds of tests; the three-OS `check` gate already covers those platforms at the
+    reduced size.
+41. `runner-timings.json` is uploaded every run but nothing reads it across runs. A trend over the artifacts
+    would show the hosted runner slowing (it went 49s to 72.2s for `core-load` between two runs) without anyone
+    judging a budget by it.

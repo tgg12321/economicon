@@ -1,0 +1,27 @@
+GitHub run 50039204875: the three operating systems' gates and the trail comparison.
+
+check (macos-latest) | GREEN in 2,233.2s
+check (macos-latest) | round trip: median 146431 ns, 99th 344063 ns, maximum 1340166 ns, over 1000 requests
+check (macos-latest) | tick:       median 3503 ns, 99th 16063 ns, maximum 16104458 ns, over 1100 ticks
+check (macos-latest) | control path, median of the round trip less the median tick: 142928 ns
+check (macos-latest) |  round trip: median 146431 ns, 99th 344063 ns, maximum 1340166 ns, over 1000 requests
+check (macos-latest) |  tick:       median 3503 ns, 99th 16063 ns, maximum 16104458 ns, over 1100 ticks
+check (macos-latest) |  control path, median of the round trip less the median tick: 142928 ns
+check (ubuntu-latest) | GREEN in 2,384.7s
+check (ubuntu-latest) | round trip: median 128511 ns, 99th 183295 ns, maximum 1127693 ns, over 1000 requests
+check (ubuntu-latest) | tick:       median 4319 ns, 99th 8447 ns, maximum 11216759 ns, over 1100 ticks
+check (ubuntu-latest) | control path, median of the round trip less the median tick: 124192 ns
+check (ubuntu-latest) |  round trip: median 128511 ns, 99th 183295 ns, maximum 1127693 ns, over 1000 requests
+check (ubuntu-latest) |  tick:       median 4319 ns, 99th 8447 ns, maximum 11216759 ns, over 1100 ticks
+check (ubuntu-latest) |  control path, median of the round trip less the median tick: 124192 ns
+check (windows-latest) | GREEN in 2,517.5s
+check (windows-latest) | round trip: median 536575 ns, 99th 1728511 ns, maximum 1781000 ns, over 1000 requests
+check (windows-latest) | tick:       median 4703 ns, 99th 17151 ns, maximum 11662200 ns, over 1100 ticks
+check (windows-latest) | control path, median of the round trip less the median tick: 531872 ns
+check (windows-latest) |  round trip: median 536575 ns, 99th 1728511 ns, maximum 1781000 ns, over 1000 requests
+check (windows-latest) |  tick:       median 4703 ns, 99th 17151 ns, maximum 11662200 ns, over 1100 ticks
+check (windows-latest) |  control path, median of the round trip less the median tick: 531872 ns
+compare-trails |   trail-linux-x64-aot.txt is the same bytes.
+compare-trails |   trail-macos-arm64.txt is the same bytes.
+compare-trails |   trail-windows-x64.txt is the same bytes.
+compare-trails | All 4 trails are the same bytes.
