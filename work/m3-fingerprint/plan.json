@@ -35,7 +35,9 @@
         "The writer is reachable from `econ` as a content verb with `--json` output (what was written: the folder, and the def count per pack) and a documented exit code, with a CLI test over both outputs; progress.md records the choice and the verb's name.",
         "Writing the sample base pack with the sample data mod loaded after it produces a golden-recorded form in which the data mod's own pack folder holds only the defs it declares."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -49,7 +51,9 @@
         "A difference names the first def and field path that differs, so a later break is diagnosable from CI output alone; a test asserts that message on a deliberately altered written file.",
         "The round-trip tests carry `[Category(\"Slow\")]`, so they run in `check.ps1 -Full` and in CI on all three operating systems while the fast gate stays within its per-test limit."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -63,7 +67,9 @@
         "Tests show the value does not change when the same packs are read from a copy of their folders elsewhere on disk, nor when their files are listed in another order.",
         "The round trip of all three cases of T3 keeps the fingerprint, and the fingerprint of the patched `content-load` content is timed on the owner's PC in Release with the median written in progress.md beside the 50 ms budget."
       ],
-      "depends": ["T3"],
+      "depends": [
+        "T3"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -77,7 +83,9 @@
         "A test shows the value the verb prints equals the public value computed through the public API for the same sources, so the CLI holds no second computation.",
         "Running the verb twice over the same sources prints the same fingerprint, and running it over a copy of the folders elsewhere on disk prints that same fingerprint too."
       ],
-      "depends": ["T4"],
+      "depends": [
+        "T4"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -91,7 +99,9 @@
         "No existing CI step is removed or allowed to fail; the `ci.yml` change is as narrow as the work needs, with a one-line reason in progress.md.",
         "The two lines each job writes come from a documented `econ` command, so the same file can be produced by hand on any machine to compare with CI."
       ],
-      "depends": ["T5"],
+      "depends": [
+        "T5"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -105,7 +115,9 @@
         "`git grep` shows that no engine file, test helper or base-pack file names the sample data mod or TestMod, with the command and its output in progress.md.",
         "`pwsh scripts/check.ps1 -Full` is green here, and green in `../tradegame-game` built against this worktree with no file in that repo changed: the command, its output and that repo's `git status` are recorded in progress.md."
       ],
-      "depends": ["T6"],
+      "depends": [
+        "T6"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -118,9 +130,25 @@
         "The round trip of that pack set keeps the fingerprint and writes the patched world setting back out with its resolved value.",
         "The test runs in-process with TestMod in the module catalog through the public API alone, and `git grep` still finds no engine, test-helper or base-pack file naming the data mod or TestMod."
       ],
-      "depends": ["T4"],
+      "depends": [
+        "T4"
+      ],
       "passes": false,
       "blocked_by": "waits on `m3-world-content` reaching main"
+    },
+    {
+      "id": "T9",
+      "title": "Fix the three pre-review findings in prereview.md",
+      "acceptance": [
+        "Each finding in work/m3-fingerprint/prereview.md has a test that failed before its fix and passes after, or a logged reason in questions.md why it does not apply.",
+        "A def field holding an unordered collection can no longer give a run-dependent fingerprint.",
+        "Canonical writing never produces text or a file that the loader refuses on reload."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
