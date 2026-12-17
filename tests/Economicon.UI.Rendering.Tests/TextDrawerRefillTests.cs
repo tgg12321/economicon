@@ -47,6 +47,8 @@ public class TextDrawerRefillTests
     private const int Font = 0;
     private const int PixelBudget = 64 * 1024;
 
+    // Guard against failure to converge: request/rasterize/enqueue, then upload staged chunks, then draw.
+    // The per-frame upload limit can split a page; waiting for staging costs time rather than frames.
     private const int MostFramesWaitingForTheGlyphs = 64;
 
     // Where the pen (0), 'B''s left bearing (1) and the origin's x (3) put its box, and where the baseline
@@ -191,6 +193,7 @@ public class TextDrawerRefillTests
             }
 
             RasterizeAndSendOnAThreadOfItsOwn();
+            GlyphUploads.WaitForAChunk(_renderer);
         }
 
         Assert.Fail(FormattableString.Invariant(
@@ -226,6 +229,7 @@ public class TextDrawerRefillTests
             frame < MostFramesWaitingForTheGlyphs && _drawer.Report.PagesWaitingForTheGpu > 0;
             frame++)
         {
+            GlyphUploads.WaitForAChunk(_renderer);
             _renderer.BeginFrame(_target, ClearColour, clears: 1);
             _renderer.EndFrame();
         }
