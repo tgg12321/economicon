@@ -23,7 +23,7 @@
         "`src/Economicon.Sim/PublicAPI.Unshipped.txt` declares the registration call and the catalogue helper, with the one-line reason in progress.md."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

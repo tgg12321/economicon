@@ -54,3 +54,85 @@ shipped scenario under `scenarios/` (T8). No task needs a process file. goal.md 
 (`m3-rules-compile` follow-up 20), and the owner games on this PC while agents work. A `modifier-load` median
 over the 3 ms budget is a parked question for the owner (loosening a budget is his), not a plan change; the
 other tasks keep moving while it waits.
+
+## 2026-12-18 - T1 Register the values rules may read and write through IModule
+
+**What changed.** A module now declares the values its rules may name through `IModule` alone. New
+`RuleValueRegistry` (`src/Economicon.Content/Rules/RuleValueRegistry.cs`): internal constructor, public
+`Add(RuleValue)`, internal `Registering(NamespacedId)` and `Close()`. New
+`IModule.RegisterRuleValues(RuleValueRegistry)` with an empty default body, so a module whose content has no
+rules is untouched. New `ModuleRuleValues.Of(params ReadOnlySpan<IModule>)` (`src/Economicon.Sim/`) runs one
+pass over a module list in module order, closes the registry and hands back the `RuleValueCatalogue`. Two
+modules registering one name are refused with both module IDs in the message; an `Add` after the pass is
+refused as well.
+
+The CLI's hosts now build their catalogue from their own modules: `ModuleCatalog.RuleValues()` beside
+`DefTypes()` (both over a new private `OneOfEach()`), `ScenarioContent.LoadedFor`/`LoadedFrom` and
+`NamedPacks.Read` take the catalogue, and `ContentCommand.Run` takes it as `RuleValueCatalogue? values`.
+`econ run` gets the scenario's modules' catalogue; `econ content validate`/`rules` get
+`host.Catalog.RuleValues()`. The empty `new RuleValueCatalogue([])` and its "nothing registers one yet"
+comment are gone from both.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` -> `GREEN in 32.7s` (build 8.4s, tests (fast) 21.6s,
+guard scan 2.6s). Tests: `tests/Economicon.Sim.Tests/ModuleRuleValuesTests.cs` (7, covering module order,
+what each registration says a rule may do, the two-module name clash naming both, `Add` after the pass, and
+that `RuleValueRegistry` has no public constructor) and
+`tests/Economicon.Cli.Tests/ContentRuleValuesTests.cs` (4: validate and run each with and without the module
+that brings `demand.rate`, the refusals asserting pack, file and line).
+
+**Looked at it through `econ`** (scratch pack under `tmp/t1-look/`, since removed):
+`econ content validate samples/SampleBasePack/pack --json` -> `"ok":true`, 1 pack, fingerprint
+`0x1C6B718E74CE60AF`, no errors: a run naming no rule-value module loads exactly as before.
+`econ content rules samples/SampleBasePack/pack --json` -> the one shipped rule still compiles
+(`defs/things.json:17`, 4 steps). A mod def whose `output` is `self.rate * demand.rate` over that same pack ->
+exit 1 and `{"stage":"rules","kind":"rule-type","pack":"lookmod","path":"defs/ruled.json","line":12,
+"column":28,"message":"no value named 'demand.rate' is registered"}` - pack, file and line, as the criterion
+asks.
+
+### Decision: how a module declares its rule values and how the catalogue is gathered (T1, 2026-12-18)
+**Options:**
+- *A registry type a module writes into, gathered by one helper over the module list, then closed* - what this
+  repo already does for def types (`DefTypeRegistry` + `ModuleDefTypes.Of`): internal constructor so only the
+  module pass can make one, public `Add`, internal `Close`. Factorio's data lifecycle has the same shape at a
+  larger grain: mods get one load order (dependency depth, then a natural sort of internal names) and
+  registration runs as consecutive rounds over all mods per stage, after which "prototypes can no longer be
+  modified, and the global `data` variable is no longer accessible" - registration is closed by the end of the
+  stage, not reopened. Bevy's `App::register_type` is the same single ordered pass into one registry, with no
+  permission argument and no documented sealing.
+- *Add `Add`/`Close` to the existing immutable `RuleValueCatalogue`* - no new type, but `Values` is an
+  `ImmutableArray` built in the constructor, so it would have to be materialised at `Close`, and the public
+  `IEnumerable<RuleValue>` constructor (20+ call sites, including every test) would be left with a public
+  `Add` that throws on every catalogue built that way.
+- *Hand `RegisterRuleValues` a bare `ICollection<RuleValue>`* - no new type either, but one module could read
+  or remove another module's entries, there is nowhere to record which module registered which name (so a
+  clash cannot name both), and nothing closes the pass.
+**Sources:** https://lua-api.factorio.com/latest/auxiliary/data-lifecycle.html (docs 2.1.28; load order,
+the three rounds per stage, and the stage-end closure quoted above; it documents neither duplicate-name
+behaviour nor any per-registration permission - access is governed by stage).
+https://docs.rs/bevy/latest/bevy/app/struct.App.html#method.register_type (Bevy 0.20.1; read through the
+page's extracted summary, not verbatim, as the page is ~432k characters - weaker evidence: the generic is the
+only argument, nothing documents sealing, and duplicate registration is undocumented, in contrast to
+`register_function`, which documents a panic on a duplicate name).
+https://docs.godotengine.org/en/stable/classes/class_classdb.html (Godot 4.8; read-only reflection, no
+registration call - no evidence either way). https://rimworldwiki.com/wiki/Modding_Tutorials/Def_classes
+(oldid 71540; a C# tutorial on Def classes only - nothing on load order, closure or access control).
+Plus this repo's own `DefTypeRegistry`/`ModuleDefTypes.Of`, which the def-type tests already prove.
+**Chosen:** the registry type. It is the shape the repo already proves and the one a modder already knows from
+def types, it keeps the module pass the only place a value can be added, and it is the only option that can
+name both modules in a clash. The per-value read/write/add/multiply permissions are this engine's own
+addition, not something either prior art has: rule expressions here are untrusted pack data, so a value has to
+say what a rule may do with it rather than leave every registered value writable and multipliable.
+
+**Reasons for the "Notes for review" lines.** `src/Economicon.Content/PublicAPI.Unshipped.txt`: declares
+`RuleValueRegistry` and its `Add`, the type a module registers into. `src/Economicon.Sim/PublicAPI.Unshipped.txt`:
+declares `IModule.RegisterRuleValues` and `ModuleRuleValues.Of`, the registration call and the catalogue
+helper the criterion asks for. Both are required by the public-API analyzer (RS0016) for the new surface.
+
+**Follow-ups noticed.**
+- `econ inspect`, `econ bisect` and `econ replay` also read packs through `NamedPacks.Read`, so they were
+  given `host.Catalog.RuleValues()` too (one argument each). T1 names only `run` and `content validate`;
+  leaving the other three on an empty catalogue would have made the same pack load in one verb and fail in
+  another, which is not a state worth shipping between tasks. Their behaviour is covered by the existing
+  tests of those verbs, not by a new one.
+- No engine module registers a rule value yet, so the positive path (`a pack whose rule names a registered
+  value loads`) is proven by test modules, not by the shipped `econ` catalog. T2 binds the first real values.
