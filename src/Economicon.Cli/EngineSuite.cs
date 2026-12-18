@@ -204,6 +204,7 @@ public sealed partial class EngineSuite : IDisposable
         EntityLoadScenario(),
         ContentReadScenario(),
         RulesLoadScenario(),
+        ModifierLoadScenario(),
         DefsLookupScenario(),
         ContentLoadScenario(),
         PatchedContentLoadScenario(),

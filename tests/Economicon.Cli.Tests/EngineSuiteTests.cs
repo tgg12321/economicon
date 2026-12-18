@@ -43,6 +43,7 @@ public class EngineSuiteTests
     private const string FieldImage = "engine:field-image";
     private const string SerializeLoad = "engine:serialize-load";
     private const string RulesLoadName = "engine:rules-load";
+    private const string ModifierLoadName = "engine:modifier-load";
     private const string ContentRead = "engine:content-read";
     private const string DefsLookup = "engine:defs-lookup";
     private const string ContentLoadName = "engine:content-load";
@@ -352,6 +353,18 @@ public class EngineSuiteTests
     private const ulong FoldOfAPassOfRulesLoad = 0x21FE_8D36_46E9_0A14;
     private const string FoldOfAPassOfRulesLoadAsText = "0x21FE8D3646E90A14";
 
+    // modifier-load's definition (goal.md, *Performance*). The tick counts are rules-load's and for its
+    // reasons: the tick is of the same order and kind.
+    private const int ModifierLoadWarmUpTicks = 5;
+    private const int ModifierLoadMeasuredTicks = 101;
+
+    // The fold of a pass of modifier-load. It was not read off the scenario: the eight modifiers were written
+    // out a second time, over the published steps of SplitMix64 and of Fixed64's round-to-even multiply, and
+    // the fold of 100,000 rows over 106 ticks computed from that (progress.md, T3). The same arithmetic at a
+    // thousand rows is what ModifierLoadTests pins the tick against, written a third time in C#.
+    private const ulong FoldOfAPassOfModifierLoad = 0x17D6_B936_204C_1E80;
+    private const string FoldOfAPassOfModifierLoadAsText = "0x17D6B936204C1E80";
+
     [Test]
     public void Scenarios_TheEnginesSuite_HoldDiagLoadAtItsM0SizeAndBudget()
     {
@@ -365,7 +378,8 @@ public class EngineSuiteTests
             {
                 DiagLoad, FixedMath, DMath, DecimalMathDouble, DecimalMathFloat, RngDraws, EntityIds,
                 ScheduleLoad, HashLoadScenario, FieldImage,
-                SerializeLoad, PackOrder, EntityLoad, ContentRead, RulesLoadName, DefsLookup, ContentLoadName,
+                SerializeLoad, PackOrder, EntityLoad, ContentRead, RulesLoadName, ModifierLoadName, DefsLookup,
+                ContentLoadName,
                 PatchedContentLoadName, ContentFingerprintName, JobsLoadOnOneThread, JobsLoadOnEightThreads, CoreLoad, CommandLoad, CoreLoadInSession,
                 CoreLoadRunReport, CoreLoadServed, CoreLoadReplay, WithNoDiagnostics, WithCaptureOff,
                 WithCaptureOn, FromContent, FourWorldsAlone, FourPeers, SweepLoadSolo, SweepLoad,
@@ -1788,6 +1802,65 @@ public class EngineSuiteTests
     }
 
     [Test]
+    public void Scenarios_TheEnginesSuite_HoldModifierLoadAtAHundredThousandValuesATickAndItsBudget()
+    {
+        using var engine = new EngineSuite();
+
+        var scenario = ModifierLoadOf(engine);
+
+        Assert.That(scenario.WarmUpTicks, Is.EqualTo(ModifierLoadWarmUpTicks));
+        Assert.That(scenario.MeasuredTicks, Is.EqualTo(ModifierLoadMeasuredTicks));
+        Assert.That(ModifierLoad.ValuesPerTick, Is.EqualTo(100_000));
+        Assert.That(ModifierLoad.ModifiersPerValue, Is.EqualTo(8));
+
+        // The goal's provisional median of 3 ms, with the 99th percentile in rules-load's proportion to its
+        // median and the slowest tick keeping the whole frame. A budget may be tightened and never loosened
+        // (goal.md, *Performance*).
+        Assert.That(scenario.Budget, Is.EqualTo(new TickBudget(
+            Median: TimeSpan.FromMilliseconds(3.0),
+            Percentile99: TimeSpan.FromMilliseconds(4.3),
+            Maximum: TimeSpan.FromMilliseconds(6.9))));
+    }
+
+    // The verb handed this scenario alone, as the tests above are: the fold checked below is of its own 106
+    // ticks. Slow: 106 ticks of 100,000 values with eight modifiers each are seconds of a Debug build.
+    [Test]
+    [Category("Slow")]
+    public void Bench_TheEnginesSuite_RunsEveryTickOfModifierLoad_AndReportsItWithNoByteAllocated()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, ModifierLoadName, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [ModifierLoadOf(engine)]);
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(
+            output.ToString(),
+            Does.Contain(
+                $"ok      {ModifierLoadName}: median 0 ns, 99th percentile 0 ns, maximum 0 ns, hitches 0, bytes 0"));
+
+        // Every combined value of the pass's 106 ticks, and the same on every machine: combining is integer
+        // arithmetic throughout. A pass that skipped a tick or dropped part of one, or a combining that takes
+        // the modifiers in another order, reaches another number.
+        Assert.That(engine.ModifierLoadAccumulated, Is.EqualTo(FoldOfAPassOfModifierLoad));
+
+        // And the report says so: a reader of the report sees which pass ran without reading the suite.
+        Assert.That(output.ToString(), Does.Contain($"produced {FoldOfAPassOfModifierLoadAsText}"));
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    [Test]
     public void Scenarios_TheEnginesSuite_HoldContentReadAtTwentyThousandDefsAndItsBudget()
     {
         using var engine = new EngineSuite();
@@ -2175,6 +2248,9 @@ public class EngineSuiteTests
     // By its name and not its place in the suite, as serialize-load and pack-order are.
     private static BenchmarkScenario RulesLoadOf(EngineSuite engine) =>
         engine.Scenarios().Single(scenario => string.Equals(scenario.Name, RulesLoadName, StringComparison.Ordinal));
+
+    private static BenchmarkScenario ModifierLoadOf(EngineSuite engine) =>
+        engine.Scenarios().Single(scenario => string.Equals(scenario.Name, ModifierLoadName, StringComparison.Ordinal));
 
     [Test]
     public void Scenarios_TheEnginesSuite_HoldEntityLoadAt100000EntitiesAndItsMeasuredBudget()

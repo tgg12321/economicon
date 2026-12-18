@@ -35,6 +35,7 @@ public class EngineSuiteRegistrationTests
             "engine:entity-load",
             "engine:content-read",
             "engine:rules-load",
+            "engine:modifier-load",
             "engine:defs-lookup",
             "engine:content-load",
             "engine:patched-content-load",
