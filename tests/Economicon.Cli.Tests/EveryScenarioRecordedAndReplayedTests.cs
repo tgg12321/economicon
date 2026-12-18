@@ -70,7 +70,7 @@ public class EveryScenarioRecordedAndReplayedTests
         var folder = TheRunOf(scenario, catalog, recordedWith);
         var trail = TheHashTrailIn(folder);
 
-        var exitCode = Replay(folder, catalog, playedWith, out var output, out var error);
+        var exitCode = Replay(folder, scenario, catalog, playedWith, out var output, out var error);
 
         var summary = JsonDocument.Parse(output).RootElement;
 
@@ -122,13 +122,14 @@ public class EveryScenarioRecordedAndReplayedTests
         ];
     }
 
+    // A playback is handed the packs the scenario names, as a run over content must be.
     private static int Replay(
-        string folder, ModuleCatalog catalog, string threads, out string output, out string error)
+        string folder, string scenario, ModuleCatalog catalog, string threads, out string output, out string error)
     {
         using var written = new StringWriter(CultureInfo.InvariantCulture);
         using var problems = new StringWriter(CultureInfo.InvariantCulture);
         var exitCode = Program.Run(
-            ["replay", Path.Combine(folder, ReplayFile), "--threads", threads, "--json"],
+            ["replay", Path.Combine(folder, ReplayFile), .. ThePackArgumentsOf(scenario), "--threads", threads, "--json"],
             written,
             problems,
             new FakeClock(Now),
@@ -136,6 +137,22 @@ public class EveryScenarioRecordedAndReplayedTests
         output = written.ToString();
         error = problems.ToString();
         return exitCode;
+    }
+
+    private static string[] ThePackArgumentsOf(string scenario)
+    {
+        using var file = JsonDocument.Parse(File.ReadAllText(scenario));
+        if (!file.RootElement.TryGetProperty("packs", out var packs))
+        {
+            return [];
+        }
+
+        var folder = Path.GetDirectoryName(scenario)!;
+        return
+        [
+            .. packs.EnumerateArray().SelectMany(pack =>
+                new[] { "--pack", Path.GetFullPath(Path.Combine(folder, pack.GetString()!)) }),
+        ];
     }
 
     private string TheRunOf(string scenario, ModuleCatalog catalog, string threads)
