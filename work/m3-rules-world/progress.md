@@ -235,3 +235,111 @@ to `src/Economicon.Sim/WorldBuilder.Registration.cs` (a partial, no behaviour ch
 - `WorldRules.Column` validates its value number, its binding and its run on every call. That is the public
   API boundary, and the allocation test shows the cost is no bytes, but if a profile ever shows the branches
   mattering, a system could take a bound column once per tick instead.
+
+## Orchestrator review notes (2026-12-18, outside review of T1–T3 so far; verify before acting)
+- `src/Economicon.Cli/ScenarioContent.cs:56` returns only `load.Database` and drops `load.Rules`, so scenario and replay worlds keep `CompiledRules.None()`. A module that calls `BindRuleValue` or looks up a loaded formula from the CLI path would find nothing. The CLI success test misses this because `DemandModule.Register` never binds or evaluates its value. Likely belongs with T7.
+- `src/Economicon.Content/Rules/ValueModifiers.cs:133` (`ByValue`) keeps the incoming array order, but the doc says pack/file/line order. `DefRules` emits def-slot and C#-property order. Example: a later mod patching the first base def with ×0.5 sorts before ×3 on a second base def, so one raw Fixed64 step becomes 0 where the documented order gives 2. Field order in JSON can't change the order either. Sort by source place before grouping, and add load-path tests (patched defs, several modifier fields). The current ordering tests build the array directly. This belongs with T3.
+
+## 2026-12-18 - T3: Combine add and multiply modifiers in a fixed order and measure modifier-load
+
+**What changed.** A registered value's modifiers now combine into `(base + sum of adds) x product of
+multipliers`, in one fixed order, with the order promised to modders in writing, proved through the real pack
+load path, measured at a hundred thousand values a tick and shown to allocate nothing.
+
+- `ValueModifiers` (`src/Economicon.Content/Rules/ValueModifiers.cs`) holds one value's modifiers, already
+  grouped adds first, and `Combine` folds a run of rows with no allocation, writing each row's result and, for
+  a row whose modifier failed, a `ModifierFailure` naming which modifier in the list it was.
+  `CompiledRules.ModifiersOf(value)` is how a caller reaches them.
+- `RuleChecker` refuses a modifier whose kind the value's registration does not permit and one whose target is
+  a true-or-false value, naming the pack, the file and the line.
+- `DefRules` sorts the modifiers it emits into load order before grouping them, so the order matches the
+  promise whatever def or field a modifier was written on (see the decision below).
+- `econ bench engine` gained `engine:modifier-load`: 100,000 values with 8 modifiers each, combined every tick
+  on one thread over a pack written to a temporary folder and loaded through the real content path.
+
+### Decision: what fixed order a value's modifier list is taken in (T3, 2026-12-18)
+**Question:** adds and multiplies must be applied in some order that is the same on every machine, because
+`Fixed64` multiplication rounds to nearest with ties to even, so the order changes the result. Which order?
+**Options:**
+- *Load order (pack in manifest load order, then file, then line).* Everything a modder can see about where a
+  modifier is written decides its place, and nothing else does. A patch that lands later applies later, which
+  is what a load order already means everywhere else in content.
+- *A content-independent key (def id, then field name).* Stable too, but it makes a modifier's place depend on
+  an id a modder picked for another reason, and a pack that adds a def with an early-sorting id silently
+  reorders another pack's modifiers.
+- *Sorted per tick by magnitude (largest multiplier first), for less rounding loss.* Rejected: a modifier's
+  place would change from tick to tick with the numbers, so nothing a modder reads could predict the result,
+  and the per-tick sort allocates or costs time in the hot loop.
+**Sources:** Unreal's Gameplay Ability System aggregates modifiers in numbered channels
+(`FAggregatorModChannelContainer::EvaluateWithBase`), with additive before multiplicative inside a channel but
+no order at all defined among the modifiers of one kind; the RimWorld wiki's "Stat" order-of-operations
+section likewise fixes the groups (offsets, then factors) and leaves the order among individual stat parts
+unstated. Neither engine pins the order within a group, so pinning it is this engine's own
+same-result-on-every-machine requirement rather than a convention to copy.
+**Measurement (why it matters at all):** one raw `Fixed64` step multiplied by 3 and then by 0.5 is 2 raw steps;
+the same two multipliers the other way round give 0. Pinned by
+`Combine_MultipliesWhoseOrderChangesTheRounding_TakesThemInTheOrderTheyWereLoaded` and by the two load-path tests below.
+**Chosen:** load order. Every add first, then every multiply; within each kind, by pack in load order, then by
+file, then by the line in that file. Documented for modders in `docs/formats/modifiers.md`, which states
+plainly that the order never depends on the def or the field a modifier was written on.
+**To change it later:** the sort in `DefRules.InLoadOrder` and the doc; any save or replay taken before the
+change would combine to different numbers, so it is a content-breaking change once a game ships.
+
+**The load-order fix (in T3's scope).** The first cut grouped modifiers in the order the def-by-def,
+field-by-field walk met them, which is not the documented order: a mod patching the first base def sorted
+ahead of a modifier on a second base def that was loaded earlier. `ModifierOrderTests` pins the fix through
+the real pack path - `ModifiersOf_AModPatchingADefTheBasePackWroteFirst_TakesTheBasePacksModifierFirst` (a base pack's x3 then a
+mod's x0.5 gives 2 raw steps, where the old order gave 0) and
+`ModifiersOf_TwoDefsOfOnePackInDifferentFiles_TakesThemByFileAndThenByLine`. `DefRules.Of` now takes the pack-to-load-index map
+the def stage already keeps (`DefSet.ReadAt`), the same map that puts faults in read order, and sorts by pack,
+file, line and column with the order met as the tie-break.
+
+**Boundary.** T3 combines; it does not gate. A modifier's `when` condition is read in T4, and nothing applies
+a combined value to a world yet (T5). `Combine` takes the rows it is given and the modifier list it was built
+for; a run past the store's rows is already refused at the binding boundary (T2).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 54.2s (build 31.1s, fast tests 20.5s, guard
+scan 2.6s). Tests: 12 in `tests/Economicon.Content.Tests/ValueModifiersTests.cs` (the arithmetic, the order,
+the per-row abandonment and the failure report), the three refusal cases added to
+`RuleStageTests.Of_ADefWhoseRuleCannotMeanWhatItSays_ReportsATypeFaultSayingWhy` (a kind the value does not
+accept, a bool target, a kind that is no kind at all), each asserting the pack, the file and the line, 2 in
+`ModifierOrderTests.cs` (the order through the load path), 2 in
+`ValueModifiersAllocationTests.cs` (zero bytes over 600 rows, once with every modifier succeeding and once
+with one failing on every row), 7 in `tests/Economicon.Cli.Tests/ModifierLoadTests.cs`, and in
+`EngineSuiteTests` the scenario's fold pin `0x17D6B936204C1E80`, its budget and a slow whole-pass test.
+
+**Measured (owner's PC, AMD Ryzen 9 9950X3D, 16 logical processors, Windows x64, Release, agent job).**
+`engine:modifier-load`, 100,000 values with 8 modifiers each, 1 thread, 101 measured ticks: median 2,466,500 ns
+(2.47 ms against a 3 ms budget), 99th percentile 2,754,900 ns, maximum 3,123,800 ns, hitches 0, allocated 0
+bytes. First baseline committed in `benchmarks/baselines.jsonl` as the median of five `--record` runs: median
+2,466,000 ns, 99th percentile 2,615,000 ns, maximum 2,744,800 ns. No budget was loosened and no stored
+baseline was overwritten.
+
+**Looked at.** `dotnet run -c Release --project src/Economicon.Cli -- bench engine --only engine:modifier-load
+--json`: `"passes":true`, `"allocatedBytes":0`, `"bytesAllowed":0`, `"hitches":0`,
+`"produced":"0x17D6B936204C1E80"` (unchanged by the ordering fix, because the generated bench pack writes its
+modifiers in line order already, so the sort is a no-op there), and the median +0.0 % against its baseline.
+`econ content rules <pack> --limit 2` over the folder the scenario writes
+(`%TEMP%/economicon-bench-modifier-load`) reports `no def type 'modifierload:ruled' is registered`: the
+binary's own module catalog does not carry the bench scenario's module, and that module is today the only one
+in the engine that registers any rule value at all, so no pack the shipped binary can read has a modifier yet.
+T7 is where that changes (its first acceptance item has the sample base pack's module register the values its
+rules read and write), and from then on `econ content rules` lists every modifier with its pack, file, line and
+column - which is the order this task fixed. Its doc comment was corrected in this task to say so.
+
+**Reasons for the "Notes for review" lines.** `src/Economicon.Content/PublicAPI.Unshipped.txt`: declares
+`ValueModifiers` with `Combine`/`InOrder`/`Adds`/`Value`/`FailureOf`, `ModifierScratch`, `ModifierFailure` and
+`CompiledRules.ModifiersOf` - the surface a system combines a value's modifiers through.
+`src/Economicon.Sim/PublicAPI.Unshipped.txt`: unchanged by this task beyond T1 and T2's lines (the note is the
+same file still differing from `main`). Both are required by the public-API analyzer (RS0016).
+
+**One more note on the baseline file.** Writing the new baseline re-sorted `benchmarks/baselines.jsonl`, which
+moved the existing `engine:content-fingerprint` line from the end of the file into its sorted place. No entry
+was changed or lost; the writer keeps the file sorted.
+
+**Follow-ups noticed.**
+- The first orchestrator review note above still stands and belongs to T7: `ScenarioContent` drops
+  `load.Rules`, so a scenario or replay world carries no rules. The second note (the modifier order) is the
+  fix recorded here.
+- `ModifierScratch` is built per caller and sized from the modifier list. Nothing yet pools one per world; T5
+  will need a place to keep it when effects start writing combined values every tick.

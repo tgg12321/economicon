@@ -148,9 +148,10 @@ internal static partial class ContentCommand
 
     /// <summary>
     /// The rule at one place in the whole list: the formulas and conditions, then the modifiers, then the
-    /// effects, each in the order its def and field were read. Only the page asked for is printed, because
-    /// printing a compiled rule builds its text (<see cref="RulePrinter"/>) and a pack set may hold
-    /// thousands of them.
+    /// effects. Formulas, conditions and effects come in the order their def and field were read; modifiers
+    /// come in the load order modders are promised (pack, then file, then line). Only the page asked for is
+    /// printed, because printing a compiled rule builds its text (<see cref="RulePrinter"/>) and a pack set
+    /// may hold thousands of them.
     /// </summary>
     private static RuleListed ListedAt(CompiledRules rules, int at)
     {

@@ -1,3 +1,3 @@
-**Now:** Rules now read a world's own numbers; 2 of 8 steps done
+**Now:** Modifiers add and multiply in a set order and run fast; 3 of 8 steps done
 **Health:** on-track
-**Updated:** 2026-12-18T04:20:06Z
+**Updated:** 2026-12-18T05:25:49Z

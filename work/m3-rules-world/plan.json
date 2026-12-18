@@ -51,7 +51,7 @@
         "A fast allocation test proves rule evaluation and modifier combining allocate exactly zero bytes per tick after warm-up at a small size."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
