@@ -17,6 +17,11 @@
     <Content Include="../../scenarios/single-machine/*.json" Link="scenarios/single-machine/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- The font the text benchmark draws in, with its licence and where it came from, travels the same way:
          the scene has to rasterize a real font for its numbers to mean anything. -->
+    <!-- Every other sample pack ships beside the binary the way the base pack does (SampleBasePack.csproj),
+         keeping the path it has in the repository, so the pack-rules trail section and a scenario reach a
+         pack of files alone without any file here naming one. -->
+    <Content Include="../../samples/*/pack/**/*.json" Exclude="../../samples/SampleBasePack/pack/**/*.json"
+             LinkBase="samples" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fonts/**/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

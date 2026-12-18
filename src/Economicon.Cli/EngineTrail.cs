@@ -52,10 +52,18 @@ public static class EngineTrail
         new($"{Name}:entity-ids", trail => AllocatorScript.WriteTo(trail, inputsPerRow, sampleLines)),
 
         // Last, and the whole simulation tier at once: one core-load world's every store hashed at the end of
-        // every tick (goal.md, *Done when*, "Machines"). Last so that the sections above write the same bytes
-        // at the same offsets as before it existed, and a comparison that stops in it has already agreed on
-        // the numbers, the draws and the IDs its results are built from.
+        // every tick (goal.md, *Done when*, "Machines"). Last of the sections built from the engine's own
+        // numbers, so that the sections above write the same bytes at the same offsets as before it existed,
+        // and a comparison that stops in it has already agreed on the numbers, the draws and the IDs its
+        // results are built from.
         CoreLoadTrail.Section(coreLoadTicks),
+
+        // After it, and the only section built from content: the sample world played once from the base pack
+        // alone and once with every other sample pack over it, which is how the rules a pack of files alone
+        // brings reach the comparison between machines (goal.md, *Done when*, "The same trail on every
+        // operating system"). After core-load for the reason core-load is after the numbers: a comparison
+        // that gets this far has already agreed on the arithmetic and on the tick loop these rules run in.
+        PackRulesTrail.Section(),
     ];
 
     /// <summary>

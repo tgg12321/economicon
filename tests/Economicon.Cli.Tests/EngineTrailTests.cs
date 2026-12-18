@@ -40,6 +40,8 @@ public class EngineTrailTests
 
     private const string CoreLoadSection = "engine:core-load";
 
+    private const string PackRulesSection = "engine:pack-rules";
+
     // A prefix of the core-load section's own ticks, as the reduced input set is a prefix of the whole one:
     // what these tests ask of that section is that it is in the trail and under its own name, which holds at
     // any number of ticks. Its own tests read its lines (CoreLoadTrailTests).
@@ -166,6 +168,7 @@ public class EngineTrailTests
         yield return IdKeysSection;
         yield return EntityIdsSection;
         yield return CoreLoadSection;
+        yield return PackRulesSection;
     }
 
     [TestCaseSource(nameof(SectionRows))]
@@ -241,7 +244,7 @@ public class EngineTrailTests
             Is.EqualTo(new[]
             {
                 UnfusedSection, Fixed64Section, DMathSection, DrawsSection, FloatMathSection,
-                KeptMathSection, IdKeysSection, EntityIdsSection, CoreLoadSection,
+                KeptMathSection, IdKeysSection, EntityIdsSection, CoreLoadSection, PackRulesSection,
             }));
     }
 

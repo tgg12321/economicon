@@ -19,6 +19,7 @@ public class HashTrailJsonTests
     [
         "engine:unfused", "engine:fixed64", "engine:dmath", "engine:rng-draws", "engine:float-math",
         "engine:kept-math", "engine:id-keys", "engine:entity-ids", "engine:core-load",
+        "engine:pack-rules",
     ];
 
     // What a 64-bit fingerprint reads as wherever the trail writes one: the 16 hex digits of TrailRow.Hex.
