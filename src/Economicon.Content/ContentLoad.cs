@@ -94,7 +94,7 @@ public sealed class ContentLoad
 
         if (!packs.Ok)
         {
-            return new ContentLoad([], CompiledRules.None(), null, 0, packs.Errors, defsChecked: false);
+            return new ContentLoad([], CompiledRules.None(values), null, 0, packs.Errors, defsChecked: false);
         }
 
         var defs = DefSet.Of(packs.Lookup, defTypes);
@@ -104,7 +104,7 @@ public sealed class ContentLoad
         // lane runs over the defs that did resolve, so one run lists every kind of fault it has.
         if (!defs.Ok && !defs.Resolved)
         {
-            return Refused(defs.Errors);
+            return Refused(defs.Errors, values);
         }
 
         var faults = ImmutableArray.CreateBuilder<ContentError>();
@@ -113,7 +113,7 @@ public sealed class ContentLoad
         {
             // In the order the rules were met: the defs in load order, and one def's own faults by their
             // line, as the binding stage reports a def's fields.
-            return Refused(faults.DrainToImmutable());
+            return Refused(faults.DrainToImmutable(), values);
         }
 
         // What the resolving lane found joins what the reference lane is about to: one stage, two halves.
@@ -128,7 +128,7 @@ public sealed class ContentLoad
         {
             // Both lanes reported into the one builder, so the two together are put into the order every
             // stage reports in: pack by pack in load order, file by file, and down each file.
-            return Refused(defs.InReadOrder(faults));
+            return Refused(defs.InReadOrder(faults), values);
         }
 
         var across = AcrossTheDefs(defs.Defs, later, faults);
@@ -136,7 +136,7 @@ public sealed class ContentLoad
         // The defs are content a world can be built from only when every stage found nothing.
         return across.IsEmpty
             ? new ContentLoad(defs.Defs, rules, database, resolved, [], defsChecked: true)
-            : Refused(across);
+            : Refused(across, values);
     }
 
     // Each check the caller attached runs only when every stage before it, that one's own included, found
@@ -160,8 +160,8 @@ public sealed class ContentLoad
 
     // Nothing loads from content a stage refused: no def, no rule and no database at all rather than an
     // empty one.
-    private static ContentLoad Refused(ImmutableArray<ContentError> errors) =>
-        new([], CompiledRules.None(), null, 0, errors, defsChecked: true);
+    private static ContentLoad Refused(ImmutableArray<ContentError> errors, RuleValueCatalogue values) =>
+        new([], CompiledRules.None(values), null, 0, errors, defsChecked: true);
 
     // The rules are compiled only over a def set that resolved whole: the rules of a def that inherits from
     // a def the load has not got are not the rules the modder wrote, so they wait for the run where the
@@ -171,5 +171,5 @@ public sealed class ContentLoad
         DefTypeRegistry defTypes,
         RuleValueCatalogue values,
         ImmutableArray<ContentError>.Builder faults) =>
-        defs.Ok ? DefRules.Of(defs.Defs, defTypes, values, faults) : CompiledRules.None();
+        defs.Ok ? DefRules.Of(defs.Defs, defTypes, values, faults) : CompiledRules.None(values);
 }

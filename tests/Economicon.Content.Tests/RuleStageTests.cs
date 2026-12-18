@@ -59,6 +59,42 @@ public class RuleStageTests
     }
 
     [Test]
+    public void TryFind_ADefAndAFieldARuleWasWrittenOn_GivesThatRule()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = Opened(folder, ADefWith(EveryKindOfRule));
+
+        var load = ContentLoad.Of(packs, Rules.Registered(), Registered);
+
+        Assert.That(load.Errors, Is.Empty, Faults(load));
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Rules.TryFind(Rules.Id, "output", out var output), Is.True);
+            Assert.That(output, Is.SameAs(load.Rules.Rules[0].Rule));
+            Assert.That(load.Rules.TryFind(Rules.Id, "active", out var active), Is.True);
+            Assert.That(active!.Type, Is.EqualTo(RuleValueType.Bool));
+            Assert.That(load.Rules.Values, Is.SameAs(Registered), "the catalogue the rules were checked against");
+        });
+    }
+
+    [Test]
+    public void TryFind_AFieldOrADefNoRuleWasWrittenOn_GivesNothing()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = Opened(folder, ADefWith(EveryKindOfRule));
+
+        var load = ContentLoad.Of(packs, Rules.Registered(), Registered);
+
+        Assert.That(load.Errors, Is.Empty, Faults(load));
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Rules.TryFind(Rules.Id, "label", out var unwritten), Is.False);
+            Assert.That(unwritten, Is.Null);
+            Assert.That(load.Rules.TryFind(new NamespacedId("sample:absent"), "output", out _), Is.False);
+        });
+    }
+
+    [Test]
     public void Of_ADefWithRules_KeepsWhereEachOneWasWritten()
     {
         using var folder = TestFolder.Create();

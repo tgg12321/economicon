@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
+using Economicon.Core;
 
 namespace Economicon.Content;
 
@@ -11,14 +13,26 @@ namespace Economicon.Content;
 /// </summary>
 public sealed class CompiledRules
 {
+    // A rule's slot by the def and the field it was written on: what a system asks for once, when its module
+    // registers, so no tick looks a rule up. Never enumerated, so what a dictionary's order depends on
+    // cannot reach any result (the determinism rule).
+    private readonly Dictionary<(NamespacedId Def, string Field), CompiledRule> _byDefAndField;
+
     internal CompiledRules(
         ImmutableArray<DefRule> rules,
         ImmutableArray<DefModifier> modifiers,
-        ImmutableArray<DefEffect> effects)
+        ImmutableArray<DefEffect> effects,
+        RuleValueCatalogue values)
     {
         Rules = rules;
         Modifiers = modifiers;
         Effects = effects;
+        Values = values;
+        _byDefAndField = new Dictionary<(NamespacedId, string), CompiledRule>(rules.Length);
+        foreach (var rule in rules)
+        {
+            _byDefAndField[(rule.Def, rule.Field)] = rule.Rule;
+        }
     }
 
     /// <summary>The formulas and conditions, in the order their defs and fields were read.</summary>
@@ -30,9 +44,29 @@ public sealed class CompiledRules
     /// <summary>The effects, in the order their defs and fields were read.</summary>
     public ImmutableArray<DefEffect> Effects { get; }
 
+    /// <summary>
+    /// The values these rules were compiled against, as the modules of the game registered them: what
+    /// <see cref="CompiledRule.ValueNumbers"/> are the places in, so nothing can read a rule's values
+    /// against another catalogue than the one it was checked against.
+    /// </summary>
+    public RuleValueCatalogue Values { get; }
+
     /// <summary>How many rules the load compiled, of all three kinds.</summary>
     public int Count => Rules.Length + Modifiers.Length + Effects.Length;
 
-    /// <summary>No rules at all: the defs carried none, or a stage found a fault.</summary>
-    internal static CompiledRules None() => new([], [], []);
+    /// <summary>No rules at all, against no registered values: what a world built from no content carries.</summary>
+    public static CompiledRules None() => None(new RuleValueCatalogue([]));
+
+    /// <summary>
+    /// The formula or condition written on <paramref name="field"/> of the def called <paramref name="def"/>,
+    /// which a system asks for when its module registers and keeps for as long as the world lives.
+    /// </summary>
+    /// <param name="def">The ID of the def the rule was written on.</param>
+    /// <param name="field">The field it was written on, as <see cref="DefRule.Field"/> names it.</param>
+    /// <param name="rule">The compiled rule, or none when this load has no rule on that field.</param>
+    public bool TryFind(NamespacedId def, string field, [NotNullWhen(true)] out CompiledRule? rule) =>
+        _byDefAndField.TryGetValue((def, field), out rule);
+
+    /// <summary>No rules at all against <paramref name="values"/>: the defs carried none, or a stage found a fault.</summary>
+    internal static CompiledRules None(RuleValueCatalogue values) => new([], [], [], values);
 }

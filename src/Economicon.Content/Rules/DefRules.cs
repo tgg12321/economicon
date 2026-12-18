@@ -59,11 +59,11 @@ internal sealed partial class DefRules
             }
         }
 
-        return faults.Count > 0 ? CompiledRules.None() : stage.Compiled();
+        return faults.Count > 0 ? CompiledRules.None(values) : stage.Compiled();
     }
 
     private CompiledRules Compiled() =>
-        new(_rules.DrainToImmutable(), _modifiers.DrainToImmutable(), _effects.DrainToImmutable());
+        new(_rules.DrainToImmutable(), _modifiers.DrainToImmutable(), _effects.DrainToImmutable(), _values);
 
     private void OfOneDef(BoundDef def, DefRulePlaces places)
     {

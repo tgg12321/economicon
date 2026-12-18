@@ -55,8 +55,11 @@ public sealed class CompiledRule
     /// <summary>The values the rule names, each once: the slots after the constants.</summary>
     internal ImmutableArray<RuleValue> Values { get; }
 
-    /// <summary>The place of each of <see cref="Values"/> in the catalogue, which is what the value access is asked for.</summary>
-    internal ImmutableArray<int> ValueNumbers { get; }
+    /// <summary>
+    /// The place of each of <see cref="Values"/> in the catalogue the rule was checked against, which is what
+    /// <see cref="IRuleValues.Column"/> is asked for: what a host binds to its own state before a world runs.
+    /// </summary>
+    public ImmutableArray<int> ValueNumbers { get; }
 
     /// <summary>How many intermediate results are alive at once: the slots after the values.</summary>
     internal int ResultSlots { get; }
