@@ -20,14 +20,16 @@ internal static class NamedPacks
     /// <param name="folders">Where each pack lies, as the command line named them.</param>
     /// <param name="cannot">What the verb cannot do and to which file, e.g. <c>Cannot inspect 'world.esnp'</c>.</param>
     /// <param name="defTypes">The def types the modules of the program register.</param>
+    /// <param name="values">The values the modules of the program let a rule name.</param>
     /// <param name="error">Where the faults are written: a verb's answer never holds half of one.</param>
     /// <param name="limit">How many of the faults to print.</param>
     public static DefDatabase? Read(
-        IReadOnlyList<string> folders, string cannot, DefTypeRegistry defTypes, TextWriter error, int limit)
+        IReadOnlyList<string> folders, string cannot, DefTypeRegistry defTypes, RuleValueCatalogue values,
+        TextWriter error, int limit)
     {
         ArgumentNullException.ThrowIfNull(error);
 
-        var read = ScenarioContent.LoadedFrom(folders, defTypes);
+        var read = ScenarioContent.LoadedFrom(folders, defTypes, values);
         if (read.Defs is { } defs)
         {
             return defs;

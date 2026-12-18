@@ -122,7 +122,8 @@ internal static partial class Verbs
                 new(ExitCode.NothingOfThatName, "'def' was asked for an ID the loaded set has no def of"),
             ],
             (options, host) => ContentCommand.Run(
-                options, host.Output, host.Error, host.Catalog.DefTypes(), host.Catalog.IdsWithVersions)),
+                options, host.Output, host.Error, host.Catalog.DefTypes(), host.Catalog.RuleValues(),
+                host.Catalog.IdsWithVersions)),
         new(
             "diag",
             "Runs the engine's fixed diagnostics workload and leaves a run folder holding its log, its "

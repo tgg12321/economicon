@@ -58,7 +58,8 @@ internal static class BisectCommand
         // never the defs themselves, so the content comes from the command line. One list serves both: two
         // runs that can be compared at all are of the same scenario, and one database serves many worlds.
         var defs = NamedPacks.Read(
-            asked.Packs, "Cannot compare the two runs", host.Catalog.DefTypes(), host.Error, asked.Limit);
+            asked.Packs, "Cannot compare the two runs", host.Catalog.DefTypes(), host.Catalog.RuleValues(),
+            host.Error, asked.Limit);
         return defs is null ? ExitCode.ContentFaults : Compare(first, second, defs, asked, host);
     }
 

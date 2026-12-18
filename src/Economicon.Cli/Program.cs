@@ -44,7 +44,8 @@ public static class Program
         };
         if (args is ["content", .. var options])
         {
-            return ContentCommand.Run(options, output, error, defTypes, host.Catalog.IdsWithVersions);
+            return ContentCommand.Run(
+                options, output, error, defTypes, host.Catalog.RuleValues(), host.Catalog.IdsWithVersions);
         }
 
         return Dispatch(args, host);

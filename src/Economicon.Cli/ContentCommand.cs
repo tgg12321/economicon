@@ -20,14 +20,16 @@ internal static partial class ContentCommand
     /// Runs one <c>econ content</c> command line. <paramref name="defTypes"/> are the def types the packs'
     /// defs are checked against, or null when none were handed in: without them nothing says what fields a
     /// def has, so stage (b) is reported as not run rather than reporting every def of every pack as one of a
-    /// type nobody registered. <paramref name="modules"/> are the modules of the host running the verb, which
-    /// are one of the three parts of the fingerprint it prints.
+    /// type nobody registered. <paramref name="values"/> are the values those same modules let a rule name.
+    /// <paramref name="modules"/> are the modules of the host running the verb, which are one of the three
+    /// parts of the fingerprint it prints.
     /// </summary>
     public static int Run(
         string[] options,
         TextWriter output,
         TextWriter error,
         DefTypeRegistry? defTypes = null,
+        RuleValueCatalogue? values = null,
         IReadOnlyList<FingerprintedModule>? modules = null)
     {
         if (ContentOptions.Parse(options) is not { } asked)
@@ -60,11 +62,11 @@ internal static partial class ContentCommand
         {
             // Stage (b) only where the def types are known, and not for the layered answer for one path,
             // which is about the files of a pack set and says nothing about its defs.
-            // The values a rule may name are a game's modules' to register, and this verb runs no game, so
-            // the catalogue it hands in is empty: a pack whose rules name only their own def's fields loads,
-            // and a modifier or an effect is reported as naming a value nothing registered (goal.md, Risks).
+            // The values a rule may name come from the same modules the def types do. A verb handed none
+            // checks the packs' rules against an empty catalogue, so a pack whose rules name only their own
+            // def's fields loads and one naming a value is reported as naming a value nothing registered.
             var load = defTypes is { Count: > 0 } && asked.Verb != ContentVerb.File
-                ? ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]), WorldSettingsDef.Check)
+                ? ContentLoad.Of(packs, defTypes, values ?? new RuleValueCatalogue([]), WorldSettingsDef.Check)
                 : null;
 
             if (ReasonItCouldNotWrite(asked, packs, load, defTypes, out var wrote) is { } why)

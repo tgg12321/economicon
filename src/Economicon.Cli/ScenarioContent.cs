@@ -26,7 +26,7 @@ internal static class ScenarioContent
     public static DefDatabase LoadedFor(
         ScenarioFile scenario, IModule[] modules, out ImmutableArray<OrderedPack> packs)
     {
-        var read = LoadedFrom(scenario.Packs, ModuleDefTypes.Of(modules));
+        var read = LoadedFrom(scenario.Packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules));
         packs = read.Packs;
         return read.Defs ?? throw ScenarioContentException.Of(scenario.Path, read.Faults);
     }
@@ -38,7 +38,9 @@ internal static class ScenarioContent
     /// </summary>
     /// <param name="folders">Where each pack lies, in the order they were named.</param>
     /// <param name="defTypes">The def types the modules of the program register.</param>
-    public static ContentRead LoadedFrom(IReadOnlyList<string> folders, DefTypeRegistry defTypes)
+    /// <param name="values">The values the modules of the program let a rule name.</param>
+    public static ContentRead LoadedFrom(
+        IReadOnlyList<string> folders, DefTypeRegistry defTypes, RuleValueCatalogue values)
     {
         ArgumentNullException.ThrowIfNull(folders);
         if (folders.Count == 0)
@@ -50,9 +52,7 @@ internal static class ScenarioContent
         // the order they happen to be named in never silently decides what overrides what.
         using var packs = PackSet.Open([.. folders]);
 
-        // The values a rule may name are a game's modules' to register, and nothing registers one yet, so the
-        // catalogue handed in is empty, as econ content hands it in empty.
-        var load = ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]), WorldSettingsDef.Check);
+        var load = ContentLoad.Of(packs, defTypes, values, WorldSettingsDef.Check);
         return load.Database is { } database && load.Ok
             ? new ContentRead(database, packs.Packs, [])
             : new ContentRead(null, packs.Packs, load.Errors);

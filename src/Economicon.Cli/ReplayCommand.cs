@@ -40,8 +40,8 @@ internal static partial class ReplayCommand
         // playback needs comes from the command line. The packs are read before any world is built: a pack
         // that does not load is the fault, not a playback refused for reading no content.
         var defs = NamedPacks.Read(
-            line.Packs, $"Cannot play '{line.ReplayFile}' back", catalog.DefTypes(), error,
-            SnapshotBounds.DefaultLimit);
+            line.Packs, $"Cannot play '{line.ReplayFile}' back", catalog.DefTypes(), catalog.RuleValues(),
+            error, SnapshotBounds.DefaultLimit);
         if (defs is null)
         {
             return ExitCode.ContentFaults;

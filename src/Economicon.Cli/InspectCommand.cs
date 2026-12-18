@@ -64,7 +64,8 @@ internal static class InspectCommand
         // go where this verb's every other refusal goes, which is the error stream: what it prints is the
         // answer asked for or nothing at all, so a tool reading JSON from it never reads half an answer.
         var defs = NamedPacks.Read(
-            asked.Packs, $"Cannot inspect '{asked.Path}'", host.Catalog.DefTypes(), host.Error, asked.Limit);
+            asked.Packs, $"Cannot inspect '{asked.Path}'", host.Catalog.DefTypes(), host.Catalog.RuleValues(),
+            host.Error, asked.Limit);
         if (defs is null)
         {
             return ExitCode.ContentFaults;

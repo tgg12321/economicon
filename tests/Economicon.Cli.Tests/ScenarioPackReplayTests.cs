@@ -227,9 +227,9 @@ public class ScenarioPackReplayTests
     // public call, so a test never builds a database a scenario could not.
     private static DefDatabase TheDefsOfTheSamplePack()
     {
+        IModule[] modules = [new SampleModule(), new ShelfModule(), new EngineDefsModule()];
         var read = ScenarioContent.LoadedFrom(
-            [BasePack.Folder],
-            ModuleDefTypes.Of([new SampleModule(), new ShelfModule(), new EngineDefsModule()]));
+            [BasePack.Folder], ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules));
         return read.Defs ?? throw new InvalidOperationException(string.Join("; ", read.Faults));
     }
 

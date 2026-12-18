@@ -128,7 +128,17 @@ public sealed class ModuleCatalog
     /// The def types the catalog's modules bring, gathered before anything is loaded: a verb that reads
     /// content has no world, so this is where its def types come from and nothing is handed in beside it.
     /// </summary>
-    internal DefTypeRegistry DefTypes()
+    internal DefTypeRegistry DefTypes() => ModuleDefTypes.Of(OneOfEach());
+
+    /// <summary>
+    /// The rule values the catalog's modules register, gathered the same way and at the same point as
+    /// <see cref="DefTypes"/>: a verb that reads content runs no world, so these are the values its packs'
+    /// rules may name, and a pack that names another is a fault of that pack.
+    /// </summary>
+    internal RuleValueCatalogue RuleValues() => ModuleRuleValues.Of(OneOfEach());
+
+    /// <summary>One fresh instance of every module of the catalog, in the catalog's order.</summary>
+    private IModule[] OneOfEach()
     {
         var modules = new IModule[_modules.Length];
         for (var i = 0; i < modules.Length; i++)
@@ -136,7 +146,7 @@ public sealed class ModuleCatalog
             modules[i] = _modules[i].New();
         }
 
-        return ModuleDefTypes.Of(modules);
+        return modules;
     }
 
     /// <summary>
