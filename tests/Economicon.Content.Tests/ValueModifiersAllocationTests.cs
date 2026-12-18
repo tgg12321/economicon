@@ -60,6 +60,27 @@ public class ValueModifiersAllocationTests
         });
     }
 
+    // Gating runs a second rule per modifier per batch, so it has to work out of the same scratch as the
+    // amount does: a condition true on some rows, one true on none, and an ungated modifier beside them.
+    [Test]
+    public void Combine_GatedModifiersAfterWarmUp_AllocateNothing()
+    {
+        // 'sample.debt' climbs from 5 to 35 over each seven rows, so the first gate takes some rows of every
+        // batch and rejects the rest, and the second gate takes none, which leaves its amount unevaluated.
+        var modifiers = ModifiersOf(
+            Modifier(RuleModifierKind.Add, "sample.base + sample.area", 10, when: "sample.debt > 10"),
+            Modifier(RuleModifierKind.Add, "sample.area", 11),
+            Modifier(RuleModifierKind.Multiply, "sample.base", 12, when: "sample.debt > 1000"));
+
+        var allocated = Measure(modifiers, out var abandoned);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(abandoned, Is.Zero, "rows abandoned");
+        });
+    }
+
     /// <summary>The bytes a tick of combining allocates after warm-up, and how many rows it abandoned.</summary>
     private static long Measure(ValueModifiers modifiers, out int abandoned)
     {
@@ -97,16 +118,27 @@ public class ValueModifiersAllocationTests
     private static ValueModifiers ModifiersOf(params DefModifier[] modifiers) =>
         new CompiledRules([], [.. modifiers], [], SampleValues.Catalogue).ModifiersOf(Rate);
 
-    private static DefModifier Modifier(RuleModifierKind kind, string value, int line)
+    private static DefModifier Modifier(RuleModifierKind kind, string value, int line, string? when = null)
     {
         var where = new RulePosition("base", "defs/sample.json", line, 1);
         Assert.That(RuleParser.TryParse(value, where, out var tree, out var error), Is.True, error?.Message);
-        var syntax = new RuleModifierSyntax(Rate, where, kind, where, tree!);
+        var syntax = new RuleModifierSyntax(Rate, where, kind, where, tree!) { When = Gate(when, where) };
         Assert.That(
             RuleChecker.TryCheckModifier(syntax, SampleValues.Catalogue, out var @checked, out var errors),
             Is.True,
             string.Join("; ", errors.Select(fault => fault.Message)));
         return new DefModifier(new NamespacedId("sample:ruled-001"), "modifiers[0]", where, RuleCompiler.Compile(@checked!));
+    }
+
+    private static RuleSyntax? Gate(string? when, RulePosition where)
+    {
+        if (when is null)
+        {
+            return null;
+        }
+
+        Assert.That(RuleParser.TryParse(when, where, out var tree, out var error), Is.True, error?.Message);
+        return tree;
     }
 
     // One column for each value of SampleValues.Catalogue, in its order: 'sample.level_bonus' is zero on every
