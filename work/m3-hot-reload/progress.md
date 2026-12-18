@@ -384,3 +384,64 @@ so changed rule *text* in a pack does not take effect through a reload, only cha
 line 160 scopes rule operators out of this goal, so this is a limit of the feature rather than a gap; a later
 goal that wants live rule edits has to rebuild the rule plan at the boundary too. A world whose host stages a
 candidate and never submits it holds that database alive until the next staging replaces it.
+
+## 2026-12-18, T4: measure reload under load and store its first baseline
+
+### Decision: where a reload's three times are read from (T4, 2026-12-18)
+**Question:** The epic sets three limits on a reload under load - new content in use at most 2 s after the file
+is saved, the swap at the tick boundary at most 100 us, and no tick over 13.9 ms - and names no instant that
+any of them is measured between. What exactly counts as the file being saved, as the new content being in use,
+and what does the boundary-swap duration cover?
+
+**Options:**
+
+*When the file counts as saved.* (a) When the editor's write of the temporary file begins. (b) When the atomic
+replace that puts the new bytes at the def file's own path returns. A watcher cannot see (a) at all - the
+engine is told about a save by the file system, and `PackWatch` only ever learns of a rename or a write that
+has already happened (PackWatch.cs) - and a slow editor writing a large file for a second would be charged to
+the engine. (b) is the first instant at which the new content exists on the disk for anything to load, and the
+instant from which the 250 ms quiet window is counted.
+
+*When the new content counts as in use.* (a) When `ReloadPreparation` finishes loading the candidate. (b) When
+the reload command is submitted. (c) When `World.Advance` returns for the tick that applied it. (a) and (b)
+are both before any system has read the new database - after either one, the world's systems still read the
+old content for the rest of the tick in flight - so neither is "in use". (c) is the first instant at which
+every reader of the world sees the new defs: the action swapped the database at the start of the tick
+(ReloadContentAction), every system of that tick read it (SystemContext.Defs), and the tick has ended, so a
+host, the control API or a renderer reading the world now reads the new content.
+
+*What the boundary swap covers.* (a) The field writes in `WorldContent.Apply` alone. (b) The command step of
+the tick that applied the reload: reading the payload off the command buffer, checking the staging number and
+fingerprint against what is staged, and exchanging the database reference. (c) The whole `Advance` of that
+tick. (a) cannot be timed from inside: a simulation assembly may not read a wall clock
+(quality/BannedSymbols.Sim.txt), and the work is a handful of field writes, below the resolution of the
+machine's own timer. (c) is the whole tick of a 100,000-entity world - about 2 ms measured, and 4 ms budgeted -
+so it would be 20 to 40 times the 100 us limit whatever the swap cost, and the limit would say nothing about
+the swap. A fourth option, the swap tick's `Advance` minus the pass's median tick, was measured and rejected
+below.
+
+**Sources:** the engine's own code, read this session: `src/Economicon.Sim/WorldContent.cs` (`Apply` is four
+field writes), `src/Economicon.Sim/CommandStep.cs:16` (the command step is an `ISystem`, so the world's own
+profiler times it like any other system), `src/Economicon.Sim/World.cs` (`GetSystemTime(order, timedTick)`,
+`TimedTickCount`), `src/Economicon.Sim/WorldSystemTimes.cs` (how `econ bench` already reports per-system
+times), `quality/BannedSymbols.Sim.txt` (no wall clock in a simulation assembly). The jitter that rules out
+subtracting a median is this repo's own measurement: core-load's baseline 99th percentile is 2.2 to 2.7 ms
+against a median of about 2.0 ms and worst ticks of 14 to 19 ms on a busy PC
+(EngineSuite.CoreLoadBudgets.cs, from work/m1-\* measurements), so tick-to-tick noise alone is hundreds of
+microseconds to milliseconds - several times a 100 us limit.
+
+**Chosen:** (b), (c) and (b) respectively.
+
+- **File saved:** the instant the atomic replace of the edited def file returns, read from the host clock on
+  the thread that saved it.
+- **New content in use:** the instant `World.Advance` returns for the tick whose command step applied the
+  reload, read from the host clock on the tick thread. The save-to-use time is the difference, and it
+  contains everything the engine spends: the file system telling the watcher, the 250 ms quiet window, the
+  whole background load and validation, and the wait for the next tick boundary.
+- **Boundary swap:** the time the command step of that tick took, read from the world's own profiler
+  (`World.GetSystemTime`) right after that `Advance`, in the clock's units and converted to nanoseconds by
+  the bench as every other time it reports is. The scenario submits no other command on that tick, so what
+  the number covers is exactly the reload: the payload read, the verdict check and the reference exchange.
+
+None of the epic's three limits moves: they are still 2 s, 100 us and 13.9 ms. This record only says between
+which two instants each is measured.
