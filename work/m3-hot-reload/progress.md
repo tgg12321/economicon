@@ -287,3 +287,100 @@ the background work item, where `Task.Run`'s unobserved fault is swallowed and p
 forever; T6 owns the host boundary that starts the work, and should log such a fault and let preparation
 recover. A `Superseded` attempt throws away a database it finished loading, which is the point of newest-wins
 but does mean one wasted load per overlapping burst; T4's measurement will say whether that is worth avoiding.
+
+## 2026-12-18, T3: apply a prepared reload as a command at a tick boundary
+
+A running world now takes another content database only one way: the engine's own `engine:reload-content`
+command, applied at the start of the tick it targets. `WorldContent` (internal, owned by the `World`) holds the
+database the systems read, the staging a host prepared and the count and record of what was applied;
+`SystemContext.Defs` hands each system the database in use at the tick that is running, so a swap reaches every
+system without a module re-registering anything. `World.StageReload(defs, fingerprint)` returns the
+`ContentReload(Number, Fingerprint)` payload a host then submits as a command. Applying clears the staging, so
+the same command applied twice is refused, and the old database is never touched.
+
+**Evidence.** Fast check GREEN in 61.5s (build 36.8s, fast tests 22.2s, guard scan 2.5s); the earlier green
+runs of this task were 36.2s, 32.3s and 48.7s. Tests: `WorldReloadContentTests` (6, the swap at the boundary,
+the untouched old database, nothing-staged, wrong-fingerprint, superseded-staging and applied-twice refusals,
+and the module that tries to register the engine's reload type), `SampleDataModReloadTests` (2, `[Category("Slow")]`,
+end to end over real copies of the shipped packs: an editor's save of the mod's def file is in use at the next
+boundary, and a save with a wrong-typed field leaves the loaded content in use while the world ticks on),
+`PlaySessionCommandLogTests.TryAdvance_WithAReloadTheHostStagedAndSubmitted_RecordsItAsTheTicksOwnCommand`,
+`RunReportReloadTests` (2), and `RunReportTests`'s determinism comparison, which now covers `reloads`.
+
+**Looked at it.** Ran `econ run` over a three-tick scenario into a scratch runs folder and read the report:
+`"reloads": {"applied": 0, "last": null}` - every run writes the section, so no reader has to tell a run with no
+reload from an older report. `econ run` cannot yet trigger a reload (the watcher reaches a host, not the run
+verb; T6 adds `econ serve`), so the applied case is proven at the report's own level plus the `ScenarioRun`
+wiring the CLI run exercised.
+
+### Decision: how a prepared database is associated with the recorded command (T3, 2026-12-18)
+**Options:**
+- *Carry the content in the payload.* The log would be self-contained: a replay rebuilds the database from the
+  bytes it reads. The session's payload limit is 1,024 bytes (`src/Economicon.Session/PlaySessionBuilder.cs:33`)
+  and a database is orders of magnitude larger, so this means a second blob store beside the log, a format for
+  a serialized database, and content loading on the replay's tick path - none of which this goal scopes
+  (goal.md lines 237-238 leave the replay's starting content to `m3-save-pack-changes` and T7).
+- *Stage on the world, name the staging in the payload (chosen).* `World.StageReload` keeps the prepared
+  database in the world's own `WorldContent` and hands back a 16-byte payload: `Number`, the staging counted
+  from one, and `Fingerprint`, the content it stands for. The command is small, the log stays a log of
+  intentions, and the swap is a reference assignment.
+- *Key a process-wide registry of candidates by fingerprint.* Rejected outright: static mutable state is banned
+  in the sim tier (`.claude/rules/determinism.md`), and many worlds run in one process.
+**Sources:** the repo, read this session: the payload limit above; `src/Economicon.Session/PlaySession.cs:227-249`,
+where `RecordTheCommandsOf` records every command the world's own queue holds for the tick, rejected ones
+included, so a host that submits straight to the world is logged without a second path; `World.Submit<TInput>`
+as that path; the `[ByteFormat]` generator's `ByteCount` for the 16-byte payload. No external source: this is a
+shape choice inside the engine's own command log.
+**Chosen:** stage and name. Two steps on purpose - a replay has the logged command but nothing staged, so the
+action refuses it with `engine:no-reload-candidate`, which is exactly the hook T7 needs for the recorded-reload
+refusal. `Number` disambiguates two stagings with equal fingerprints (an edit from A to B and back to A), and
+`Fingerprint` makes the logged line mean something to a reader of the log and the report. Applying clears the
+staging, so a duplicate command is refused rather than swapping twice. Cost of reversing: the payload is a
+`[ByteFormat]` record struct, so another shape is a format change to the log and the report - cheap while the
+goal is open, a save-compatibility question afterwards.
+
+### Decision: which worlds a host's reload targets (T3, 2026-12-18)
+**Options:**
+- *Swap the database every sharing world holds, from the host.* One edit reaches all of them at once, but the
+  swap happens outside any tick, so two worlds ticking on different threads would read a different database
+  mid-tick - the determinism rule's "all state belongs to a World".
+- *Target the world the command is submitted to (chosen).* Each world applies its own reload at its own tick
+  boundary; a host with several worlds on one database stages and submits once per world.
+**Sources:** the repo, read this session: `src/Economicon.Sim/World.cs` holds `_content` per world and
+`ContextAt` passes `Defs` into every `SystemContext` (`World.Tick.cs`); the determinism rule's no-static-mutable-state
+and per-world-state clauses. No external source: the constraint is this engine's own.
+**Chosen:** the submitted world, nothing else. The shared old database is never mutated, so the worlds that did
+not reload keep reading exactly what they loaded - proved by the end-to-end test's assertion that the database
+the world started on still reads the mod's patched value after the swap. Worlds of one host can therefore sit
+on different content for a tick, which is correct for a host that reloads them one at a time and is what T6's
+control API will report per world.
+
+**Routine choices** (one line each): `SystemContext.Defs` (one field, one ctor parameter, one call site) over a
+`WorldContentView` handle, because modules capture `ModuleBuilder.Defs` at registration and would never see a
+swap otherwise; the readonly struct grows by 8 bytes. `CommandRegistration` with no `Writes`, because a reload
+moves no store hash. The report's fingerprint as 16 hex digits through `ReportJson.Hash`, the engine's existing
+form for a 64-bit value, over the decimal `econ content fingerprint` prints in text. `reloads.last` written as
+`null` rather than left out, so a reader never has to tell a run with no reload from an older report.
+`Plays.LogWriter` gained an `alsoCarrying` parameter so a test's own command type can be in the log's type
+table.
+
+**Reasons for the "Notes for review" lines this task added.** `src/Economicon.Sim/PublicAPI.Unshipped.txt`:
+declares `ContentReload`, `AppliedReload`, `ContentReloads`, `World.StageReload`, `World.Defs`, `World.Reloads`,
+`World.LastReload` and `SystemContext.Defs` - the surface a host and T6's control API reach. No `.verified.*`
+golden exists for `report.json` (the format is checked field by field in `RunReportTests`), so criterion 4's
+"run report golden updated" had nothing to re-record; the new `reloads` section is covered by
+`RunReportReloadTests` and by the determinism comparison, which now reads it.
+
+**Other changed-file reasons.** `tests/Economicon.Sim.Tests/CommandRegistrationTests.cs` and
+`tests/Economicon.Cli.Tests/RunSessionTests.cs`: both list the command types a world registers, and the engine
+now registers one more. `tests/Economicon.Cli.Tests/ReplayCommandTests.cs`: `TheLogOnlyHeadBytes` 172 to 197,
+because the log's type table carries the extra type and the cut must still land inside the head.
+`tests/Economicon.HotReload.Tests/Economicon.HotReload.Tests.csproj`: copies the shipped sample packs beside the
+tests, so the end-to-end test edits a real copy of the mod's file. The end-to-end test file is named after the
+sample data mod because the repo's own guard requires any test file mentioning that pack to be named for it.
+
+**Follow-ups** (not tasks): `CompiledRules` is not swapped - rules are resolved by (def, field) at registration,
+so changed rule *text* in a pack does not take effect through a reload, only changed def values do. goal.md
+line 160 scopes rule operators out of this goal, so this is a limit of the feature rather than a gap; a later
+goal that wants live rule edits has to rebuild the rule plan at the boundary too. A world whose host stages a
+candidate and never submits it holds that database alive until the next staging replaces it.

@@ -50,7 +50,7 @@
         "A candidate that fails validation while the world runs leaves the old database in use and the world ticks on, and git grep shows no file under src/, no test helper and no base-pack file names the sample data mod"
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
