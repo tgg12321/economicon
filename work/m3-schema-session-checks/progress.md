@@ -1615,3 +1615,73 @@ gate on the same PC. The adversary's clean run at the same commit was GREEN, and
 head is green on all eight jobs (three OS checks, `native-aot`, `multi-peer` on three OS, `compare-trails`).
 This is the background-load timing flake already listed as a follow-up; the gate is re-run clean after T11
 and T12.
+
+## 2026-12-18 — T11: refuse a pack named twice at the readers, and never crash comparing two fingerprints
+
+**What changed**
+
+- `ContentFingerprint.ThePackOutOfPlaceIn` now walks only the shorter of the two pack lists and reports
+  whatever lies past its end as the difference (`no pack at position N of M`), so the comparison can neither
+  throw nor return "no difference" for two lists of different lengths. The comment that claimed both sides are
+  the same length is gone: it was the untrue claim the crash came from.
+- `SessionStartClaim.ReadPacks` and `Replay.ContentIn` refuse a pack ID they have already read, at the offset
+  of the second copy's ID, with the peer and tick (claims) or the file (replays) the neighbouring refusals
+  already name. Both raise `ByteFormatException`, so `econ replay` prints it and exits 2 like any other
+  malformed file.
+- Tests: the two comparison probes, one reader probe each, two `econ replay` tests, and the fuzz property now
+  compares every claim it decodes against the ordering peer's fingerprint both ways round.
+
+**Evidence**
+
+- `check.ps1` GREEN in 131.9s (build 80.4s, tests (fast) 45.6s, guard scan 5.8s). No new "Notes for review"
+  lines: the 14 listed are the ones earlier tasks already explained.
+- Red before the fix, each probe with what it printed on 311590d7:
+  - `FirstDifferenceFrom_APackHeldTwiceAgainstTheSameListHoldingItOnce_NamesTheSecondCopyAsNoPackThere`
+    (the adversary's `DuplicatePackOnTheLeft_DoesNotCrash`): `System.IndexOutOfRangeException : Index was
+    outside the bounds of the array.`
+  - `FirstDifferenceFrom_APackListAgainstOneHoldingAPackTwice_NamesTheCopyTheOtherSideHas`
+    (`DuplicatePackOnTheRight_IsReportedAsADifference`): no exception, a null difference —
+    `Expected: "pack 'testpack.base' 1.0.0 at position 2 of 2" But was: null`.
+  - `Read_AClaimNamingOnePackTwice_RefusesItNamingThePeerAndTheTick` and
+    `ReadFrom_OfAReplayNamingOnePackTwice_IsRefusedAtTheSecondCopyOfTheName`: the input was accepted —
+    `Expected: <Economicon.Core.ByteFormatException> But was: null`.
+  - `Replay_OfAFileNamingOnePackTwice_SaysSoWithThePathAndDoesNotCrash` (the adversary's
+    `Of_AReplayNamingOnePackTwice_IsRefusedWithAClearErrorAndNotACrash`): with `--pack` given so the
+    comparison is reached, `System.IndexOutOfRangeException` escaped `Program.Run` unhandled.
+  - `Replay_OverAPackHandedInTwice_SaysTheFaultAndReadsNoContent`
+    (`Of_AReplayPlayedOverAPackListedTwiceHere_IsRefused`) passed already; it is kept as the guard that the
+    load's own refusal still reaches the shell.
+- Green after: `ContentFingerprintPartsTests` 14 passed; `Economicon.Sim.Tests` 1169 passed;
+  `Economicon.Persistence.Tests` 336 passed; `Economicon.Session.Tests` 180 passed;
+  `SessionStartClaimFuzzTests` 2 passed in 1 s, so the fast case stays well inside the gate's second and
+  needed no move to the slow tier.
+
+**Looked at it through the CLI**
+
+Recorded a real run over `testpack-base-game` (`econ run ... --threads 1` → "Ran 'test:packed-replay': 8 of 8
+ticks"), then spliced its head to name that one pack twice (pack count 1 → 2, the entry's bytes copied):
+
+- `econ replay <good file> --pack <pack>` → `Played the replay back: 5 of 5 checkpoints over 8 ticks. Pass.`,
+  exit 0.
+- `econ replay <spliced file> --pack <pack>` → `Cannot read '...': A replay names pack 'testpack.base' twice,
+  at positions 1 and 2, and a load holds one pack of a name.`, exit 2, no stack trace. Before the fix this
+  command died with an unhandled `IndexOutOfRangeException`.
+- `econ replay <good file> --pack <pack> --pack <pack>` → `the packs named hold 1 fault, so no content was
+  read` / `duplicate-pack-id: two packs both call themselves 'testpack.base'`, exit 1.
+
+**Decisions**
+
+- Chose a ten-line scan in each reader over a shared helper on `FingerprintedPack`: each reader needs its own
+  wording, its own `What` and its own offset, and a new public API surface in `Economicon.Sim` wants a
+  stronger reason than saving ten lines. Logged as an assumption; see questions.md.
+- The hostile replay in the CLI test is written through the real `ReplayWriter`, not spliced bytes, so the
+  test breaks if the head's layout changes rather than silently testing nothing. (The by-hand CLI check above
+  did splice, which is why it is a check and not the test.)
+- The comparison reports `no pack at position N of M` rather than treating the longer list's extra pack as
+  "missing": the pack ID is on both sides, so the missing-pack branch would say something untrue.
+
+**Follow-ups**
+
+- `Replays.FirstPackIdAt` / `FirstPackVersionAt` in the persistence test fixture derive their offsets from
+  `PacksRecorded`, so they are wrong for a file whose pack list is not that list. The new test anchors on
+  `ContentHashAt` instead; the two helpers could take the list they are measuring.

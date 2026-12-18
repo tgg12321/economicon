@@ -184,7 +184,7 @@
         "`pwsh -NoProfile -File scripts/check.ps1` is green here, and progress.md records each probe test with the failure it printed before the fix."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, findings 1 and 2. Both are one fix: the pack comparison matches a missing pack by ID alone (`ThePackEitherSideIsMissing`), so `[A, A]` against `[A]` passes both missing checks and `ThePackOutOfPlaceIn` then indexes `other.Packs[at]` past the end; the reverse order silently reports no difference and the replay is accepted. The module comparison merges two ID-sorted lists and already handles unequal lengths, so it is the shape to follow. Refusing the duplicate at the two byte readers is the narrower half and keeps the comparison's precondition true; the comparison is hardened as well because it is public and the goal's refusals rely on it. `ReplayCommand.TheRunOf` catches `ReplayRecordedElsewhereException`, `InvalidOperationException`, `WorldLoadException` and `ByteFormatException`, and `Program.cs` has no top-level catch, which is why the crash reaches the shell. Untrusted-input territory (design section 8), so the refusal is a `ByteFormatException` like its neighbours rather than a new type."
     },
