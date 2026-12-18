@@ -1,3 +1,3 @@
-**Now:** Replaying a run stops at the point content changed and says so; all 7 steps done
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-18T20:36:00Z
+**Updated:** 2026-12-18T20:45:00Z
