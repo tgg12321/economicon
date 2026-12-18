@@ -36,9 +36,7 @@
         "Evaluating over a run of rows inside a tick allocates exactly zero bytes after warm-up, proved by a fast test using the `Economicon.Testing` helper.",
         "A set of rows that is not one contiguous run is either compacted into the batch's columns or refused with a message naming what was asked, whichever the decision record chose, with a test for that boundary."
       ],
-      "depends": [
-        "T1"
-      ],
+      "depends": ["T1"],
       "passes": true,
       "blocked_by": null
     },
@@ -52,9 +50,7 @@
         "`econ bench` includes `modifier-load` (100,000 values with 8 modifiers each combined per tick, 1 thread) and exits 0 on the owner's PC in Release within a median of 3 ms at 0 bytes, with its first baseline committed in `benchmarks/baselines.jsonl` for that PC and the median, 99th percentile and maximum recorded in progress.md.",
         "A fast allocation test proves rule evaluation and modifier combining allocate exactly zero bytes per tick after warm-up at a small size."
       ],
-      "depends": [
-        "T2"
-      ],
+      "depends": ["T2"],
       "passes": true,
       "blocked_by": null
     },
@@ -66,9 +62,7 @@
         "A modifier with no condition applies to every row, and a condition false on every row leaves the base value unchanged to the bit.",
         "Gating costs no allocation inside a tick after warm-up and gives the same results at thread counts 1 and 8."
       ],
-      "depends": [
-        "T3"
-      ],
+      "depends": ["T3"],
       "passes": true,
       "blocked_by": null
     },
@@ -82,9 +76,7 @@
         "Conditions gate effects as they gate modifiers, with the gated and ungated results both shown.",
         "A world whose system applies effects gives the same hash at thread counts 1 and 8 and over two runs of one seed."
       ],
-      "depends": [
-        "T4"
-      ],
+      "depends": ["T4"],
       "passes": true,
       "blocked_by": null
     },
@@ -98,9 +90,7 @@
         "The report's JSON is bounded with a total and paging as the run's other reports are, pinned by a golden file, and collecting a failure inside a tick allocates zero bytes after warm-up.",
         "Two peers of one run handle the same failure identically: their hash trails match and both report it the same way."
       ],
-      "depends": [
-        "T5"
-      ],
+      "depends": ["T5"],
       "passes": true,
       "blocked_by": null
     },
@@ -113,9 +103,7 @@
         "TestMod registers one value a rule may read and one a rule may write through `IModule`, and a rule in its pack's data uses both, through the public API of the engine alone.",
         "progress.md records the `git grep` evidence: no engine file, test helper or base-pack file names the data mod, and no engine file names TestMod."
       ],
-      "depends": [
-        "T5"
-      ],
+      "depends": ["T5"],
       "passes": true,
       "blocked_by": null
     },
@@ -128,9 +116,7 @@
         "A shipped scenario and one recorded `econ run --json` command let the owner see the same change by hand, its hash trail differing from the base-only run's.",
         "The new section's own time on the owner's PC is recorded in progress.md and leaves the trail inside the 60 seconds CI gives it."
       ],
-      "depends": [
-        "T7"
-      ],
+      "depends": ["T7"],
       "passes": true,
       "blocked_by": null
     },
