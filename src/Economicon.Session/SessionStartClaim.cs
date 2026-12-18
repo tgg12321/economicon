@@ -158,27 +158,50 @@ internal static class SessionStartClaim
                 "message kind");
         }
 
-        var packs = ReadPacks(ref reader);
+        var packs = ReadPacks(ref reader, message.Length);
         var modules = ReadModules(ref reader);
         var contentHash = reader.ReadUInt64("claimed content hash");
         reader.ExpectEnd();
         return ContentFingerprint.Of(packs, modules, contentHash);
     }
 
-    private static FingerprintedPack[] ReadPacks(ref ByteReader reader)
+    private static FingerprintedPack[] ReadPacks(ref ByteReader reader, int claimBytes)
     {
         var count = reader.ReadCount("claimed packs", MostPacks, SmallestEntryBytes);
         var packs = new FingerprintedPack[count];
         for (var pack = 0; pack < count; pack++)
         {
+            var idAt = claimBytes - reader.Remaining;
             var id = reader.ReadPackId("claimed pack");
             var major = reader.ReadVersionPart("claimed pack version major", PackVersion.MaxPart);
             var minor = reader.ReadVersionPart("claimed pack version minor", PackVersion.MaxPart);
             var patch = reader.ReadVersionPart("claimed pack version patch", PackVersion.MaxPart);
+            RefuseAPackClaimedTwice(packs, pack, id, idAt);
             packs[pack] = new FingerprintedPack(id, new PackVersion(major, minor, patch));
         }
 
         return packs;
+    }
+
+    /// <summary>
+    /// A load refuses two packs of one name, so a claim naming one twice is not a load's pack list: the peer
+    /// is refused here rather than compared, which keeps every list the comparison sees one pack per name.
+    /// </summary>
+    private static void RefuseAPackClaimedTwice(FingerprintedPack[] packs, int read, string id, int idAt)
+    {
+        for (var earlier = 0; earlier < read; earlier++)
+        {
+            if (string.Equals(packs[earlier].Id, id, StringComparison.Ordinal))
+            {
+                throw new ByteFormatException(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"A peer's claim names pack '{id}' twice, at positions {earlier + 1} and {read + 1}, "
+                        + $"and a load holds one pack of a name."),
+                    idAt,
+                    "claimed pack");
+            }
+        }
     }
 
     private static FingerprintedModule[] ReadModules(ref ByteReader reader)

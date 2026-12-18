@@ -4,6 +4,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using Economicon.Content;
 using Economicon.Core;
+using Economicon.Sim;
 using NUnit.Framework;
 
 namespace Economicon.Persistence.Tests;
@@ -239,6 +240,28 @@ public class BadReplayTests
             Assert.That(refusal.What, Does.Contain("pack version"));
             Assert.That(refusal.Offset, Is.InRange(Replays.FirstPackIdAt(whole), cutShort.Length));
             Assert.That(refusal.Message, Does.Contain("left"));
+        });
+    }
+
+    // A load refuses two packs of one name, so a replay head naming one twice was not written by a load:
+    // it is refused here, where the file is read, rather than reaching the fingerprint comparison.
+    [Test]
+    public void ReadFrom_OfAReplayNamingOnePackTwice_IsRefusedAtTheSecondCopyOfTheName()
+    {
+        var pack = Replays.PacksRecorded[0];
+        var twice = ContentFingerprint.Of([pack, pack], [], Replays.ContentHashRecorded);
+        var bytes = Replays.BytesOf(commands: 1, checkpoints: 1, twice);
+
+        var refusal = Assert.Throws<ByteFormatException>(() => Replays.ReadFrom(bytes))!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal.What, Does.Contain("pack"));
+            // The second copy is the last pack, so it begins one pack's bytes before the content hash.
+            Assert.That(
+                refusal.Offset,
+                Is.EqualTo(Replays.ContentHashAt(bytes) - sizeof(uint) - pack.Id.Length - (3 * sizeof(int))));
+            Assert.That(refusal.Message, Does.Contain(pack.Id).And.Contain("twice"));
         });
     }
 

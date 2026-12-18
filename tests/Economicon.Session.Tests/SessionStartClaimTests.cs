@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
 using NUnit.Framework;
@@ -161,6 +162,24 @@ internal sealed class SessionStartClaimTests
         {
             Assert.That(refusal!.Message, Does.Contain("Peer 3").And.Contain("tick 7"));
             Assert.That(refusal.Message, Does.Contain("is not a pack ID"));
+            Assert.That(refusal.What, Does.Contain("claimed pack"));
+        });
+    }
+
+    // A load refuses two packs of one name, so a claim naming one twice is a peer the host cannot have
+    // loaded the same content as; it is refused where the bytes are read, not left to the comparison.
+    [Test]
+    public void Read_AClaimNamingOnePackTwice_RefusesItNamingThePeerAndTheTick()
+    {
+        var pack = new FingerprintedPack("testpack.base", new PackVersion(1, 0, 0));
+        var written = Written(ContentFingerprint.Of([pack, pack], [], 0));
+
+        var refusal = Assert.Throws<ByteFormatException>(() => ReadOf(written));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal!.Message, Does.Contain("Peer 3").And.Contain("tick 7"));
+            Assert.That(refusal.Message, Does.Contain("'testpack.base' twice"));
             Assert.That(refusal.What, Does.Contain("claimed pack"));
         });
     }

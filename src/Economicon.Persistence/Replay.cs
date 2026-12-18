@@ -127,7 +127,7 @@ public sealed class Replay
 
         var simulationVersion = (int)reader.ReadUInt32("simulation version");
         var modules = ModulesIn(ref reader, limits.MaxModules);
-        var content = ContentIn(ref reader, modules, limits.MaxPacks);
+        var content = ContentIn(ref reader, modules, limits.MaxPacks, replay.Length);
         var inputs = InputsIn(ref reader, replay.Length, limits.MaxWorldInput);
         var chunksAt = replay.Length - reader.Remaining;
         var (commandLog, checkpoints, snapshot) = ChunksIn(ref reader, limits);
@@ -170,17 +170,20 @@ public sealed class Replay
     // The packs and the hash over their defs, which with the modules already read make up the fingerprint
     // of the content the run had. The module list is the one the world is built from, so there is one list
     // of modules in a replay and not two that could disagree.
-    private static ContentFingerprint ContentIn(ref ByteReader reader, ReplayModule[] modules, int maxPacks)
+    private static ContentFingerprint ContentIn(
+        ref ByteReader reader, ReplayModule[] modules, int maxPacks, int replayBytes)
     {
         // A pack takes at least its length, one character of its ID and its three version numbers.
         var count = reader.ReadCount("packs", maxPacks, sizeof(uint) + 1 + (3 * sizeof(int)));
         var packs = new FingerprintedPack[count];
         for (var pack = 0; pack < count; pack++)
         {
+            var idAt = replayBytes - reader.Remaining;
             var id = reader.ReadPackId("pack");
             var major = reader.ReadVersionPart("pack version major", PackVersion.MaxPart);
             var minor = reader.ReadVersionPart("pack version minor", PackVersion.MaxPart);
             var patch = reader.ReadVersionPart("pack version patch", PackVersion.MaxPart);
+            RefuseAPackNamedTwice(packs, pack, id, idAt);
             packs[pack] = new FingerprintedPack(id, new PackVersion(major, minor, patch));
         }
 
@@ -192,6 +195,28 @@ public sealed class Replay
         }
 
         return ContentFingerprint.Of(packs, fingerprinted, contentHash);
+    }
+
+    /// <summary>
+    /// A load refuses two packs of one name, so a head naming one twice was not written by a load: the file
+    /// is refused here rather than played, which keeps every list the fingerprint comparison sees one pack
+    /// per name.
+    /// </summary>
+    private static void RefuseAPackNamedTwice(FingerprintedPack[] packs, int read, string id, int idAt)
+    {
+        for (var earlier = 0; earlier < read; earlier++)
+        {
+            if (string.Equals(packs[earlier].Id, id, StringComparison.Ordinal))
+            {
+                throw new ByteFormatException(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"A replay names pack '{id}' twice, at positions {earlier + 1} and {read + 1}, "
+                        + $"and a load holds one pack of a name."),
+                    idAt,
+                    "pack");
+            }
+        }
     }
 
     // Read in the order the head holds them, each within the bounds a world can be built at: a value outside
