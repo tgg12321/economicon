@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using Economicon.Sim;
+using Economicon.Testing;
+using NUnit.Framework;
+
+namespace Economicon.Cli.Tests;
+
+/// <summary>
+/// A run whose pack divides by zero on every row keeps ticking: the run passes, every tick is run, and the
+/// rules that failed come back in the run's own report, bounded as its other reports are and naming the
+/// tick, system, pack, file and line of each.
+/// </summary>
+public class RunRuleFailureTests
+{
+    private const int Ok = 0;
+
+    private const string PackId = "spoilage";
+
+    private const string DefsFile = "defs/spoiling.json";
+
+    /// <summary>The line the failing effect is written on, which the report names.</summary>
+    private const int FailingLine = 6;
+
+    /// <summary>How many ticks the scenario runs, each abandoning every row.</summary>
+    private const int Ticks = 3;
+
+    private static readonly DateTimeOffset Now = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+
+    private RunsFolder _runs = null!;
+
+    private ScenarioFolder _scenarios = null!;
+
+    private static ModuleCatalog TheModules =>
+        new(() => new SpoilageModule(), () => new EngineDefsModule());
+
+    [SetUp]
+    public void MakeTheFolders()
+    {
+        _runs = RunsFolder.Create();
+        _scenarios = ScenarioFolder.Create();
+    }
+
+    [TearDown]
+    public void RemoveTheFolders()
+    {
+        _runs.Dispose();
+        _scenarios.Dispose();
+    }
+
+    [Test]
+    public void Run_AScenarioWhoseEffectDividesByZero_RunsEveryTickAndPasses()
+    {
+        using var folder = PackFolder.Create();
+        var run = Running(folder, "--json");
+
+        using var summary = JsonDocument.Parse(run.Output);
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(Ok), run.Error);
+            Assert.That(summary.RootElement.GetProperty("pass").GetBoolean(), Is.True);
+            Assert.That(summary.RootElement.GetProperty("ticksRun").GetInt64(), Is.EqualTo(Ticks));
+            Assert.That(TheReport().GetProperty("pass").GetBoolean(), Is.True);
+        });
+    }
+
+    [Test]
+    public void Run_AScenarioWhoseEffectDividesByZero_ReportsItWithTickSystemPackFileAndLine()
+    {
+        using var folder = PackFolder.Create();
+        var run = Running(folder);
+
+        var failures = TheReport().GetProperty("ruleFailures");
+        var only = failures.GetProperty("failed")[0];
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(Ok), run.Error);
+            Assert.That(failures.GetProperty("total").GetInt32(), Is.EqualTo(1));
+            Assert.That(only.GetProperty("firstTick").GetInt64(), Is.Zero);
+            Assert.That(only.GetProperty("latestTick").GetInt64(), Is.EqualTo(Ticks - 1));
+            Assert.That(only.GetProperty("system").GetString(), Is.EqualTo(SpoilageModule.SystemId));
+            Assert.That(only.GetProperty("kind").GetString(), Is.EqualTo("DivideByZero"));
+            Assert.That(only.GetProperty("pack").GetString(), Is.EqualTo(PackId));
+            Assert.That(only.GetProperty("file").GetString(), Is.EqualTo(DefsFile));
+            Assert.That(only.GetProperty("line").GetInt32(), Is.EqualTo(FailingLine));
+        });
+    }
+
+    // One entry counts every row it abandoned, however many ticks and rows failed, so a rule that fails on a
+    // whole store cannot flood the page.
+    [Test]
+    public void Run_AnEffectFailingOnEveryRowOfEveryTick_CountsTheRowsAgainstOneEntry()
+    {
+        using var folder = PackFolder.Create();
+        var run = Running(folder);
+
+        var failures = TheReport().GetProperty("ruleFailures");
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(Ok), run.Error);
+            Assert.That(failures.GetProperty("failed").GetArrayLength(), Is.EqualTo(1));
+            Assert.That(failures.GetProperty("rows").GetInt64(), Is.EqualTo(Ticks * SpoilageModule.Rows));
+            Assert.That(failures.GetProperty("failed")[0].GetProperty("rows").GetInt64(),
+                Is.EqualTo(Ticks * SpoilageModule.Rows));
+            Assert.That(failures.GetProperty("dropped").GetInt64(), Is.Zero);
+        });
+    }
+
+    // The shape the run report and the summary both print, pinned so a change to either is seen.
+    [Test]
+    public void Run_AScenarioWhoseEffectDividesByZero_PrintsTheFailuresInTheShapeTheGoldenHolds()
+    {
+        using var folder = PackFolder.Create();
+        var run = Running(folder, "--json");
+
+        Assert.That(run.ExitCode, Is.EqualTo(Ok), run.Error);
+        using var summary = JsonDocument.Parse(run.Output);
+        Golden.Verify(
+            summary.RootElement.GetProperty("ruleFailures").GetRawText()
+            + Environment.NewLine
+            + TheReport().GetProperty("ruleFailures").GetRawText(),
+            "RunRuleFailuresJson");
+    }
+
+    private JsonElement TheReport() =>
+        JsonDocument.Parse(File.ReadAllBytes(Path.Combine(_runs.Runs()[0], "report.json"))).RootElement;
+
+    // Two effects on one value: the first sets the stock of every row, the second divides by a stock the
+    // first made zero, so every row of every tick is abandoned. The failing effect sits on FailingLine.
+    private static string TheSpoilingDef() => $$"""
+        {
+          "type": "{{SpoilageModule.StockingType}}",
+          "id": "{{PackId}}:spoiling-001",
+          "effects": [
+            { "target": "{{SpoilageModule.Stock}}", "kind": "set", "value": "4" },
+            { "target": "{{SpoilageModule.Stock}}", "kind": "add", "value": "100 // ({{SpoilageModule.Stock}} - 4)" }
+          ]
+        }
+        """;
+
+    private static string ThePack(PackFolder folder) =>
+        folder.Pack(
+            "spoilage",
+            PackFolder.Manifest(PackId),
+            (DefsFile, "[" + TheSpoilingDef() + "]"));
+
+    // A pack named in the JSON of a scenario file, where the separators of this machine are not the escape
+    // JSON reads a backslash as.
+    private static string Named(string pack) =>
+        FormattableString.Invariant($"\"{pack.Replace('\\', '/')}\"");
+
+    private static string TheScenarioOver(string pack) => $$"""
+        {
+          "formatVersion": 3,
+          "name": "test:rule-failures",
+          "packs": [{{Named(pack)}}],
+          "modules": [
+            { "id": "spoilage:base", "version": "1.0.0" },
+            { "id": "engine:defs", "version": "1.0.0" }
+          ],
+          "seed": 5,
+          "ticks": {{Ticks}}
+        }
+        """;
+
+    private (int ExitCode, string Output, string Error) Running(PackFolder folder, params string[] options)
+    {
+        var path = _scenarios.Write(TheScenarioOver(ThePack(folder)));
+        string[] arguments = ["run", path, "--runs", _runs.Path, "--threads", "1", .. options];
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var exitCode = Program.Run(arguments, output, error, new FakeClock(Now), TheModules);
+        TestContext.Out.WriteLine($"econ {string.Join(' ', arguments)} -> {exitCode}");
+        TestContext.Out.WriteLine(output.ToString());
+        TestContext.Out.WriteLine(error.ToString());
+        return (exitCode, output.ToString(), error.ToString());
+    }
+}

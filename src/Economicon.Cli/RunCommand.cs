@@ -185,6 +185,7 @@ internal static partial class RunCommand
         SayWhatTheWatchesSaw(run.Watches, output);
         SayWhatDidNotHold(run.Claims, peer: null, scenario.Settings.PageSize, output);
         SayWhatWasBroken(run, scenario.Settings.PageSize, output);
+        SayWhichRulesFailed(run.World.Rules, scenario.Settings.PageSize, output);
         foreach (var error in run.Errors)
         {
             var where = FormattableString.Invariant(
@@ -279,6 +280,23 @@ internal static partial class RunCommand
         {
             output.WriteLine(FormattableString.Invariant(
                 $"{broken.Count} rules broke, {pageSize} of them listed."));
+        }
+    }
+
+    // Bounded as the broken rules are: a page of the rules that failed while the world ticked and then how
+    // many there were in all. Every one the world held is in report.json whatever is printed.
+    private static void SayWhichRulesFailed(WorldRules rules, int pageSize, TextWriter output)
+    {
+        for (var index = 0; index < rules.FailureCount && index < pageSize; index++)
+        {
+            output.WriteLine(FormattableString.Invariant($"Rule failed at {rules.GetFailure(index)}"));
+        }
+
+        var total = rules.FailureCount + rules.FailuresDropped;
+        if (total > pageSize)
+        {
+            output.WriteLine(FormattableString.Invariant(
+                $"{total} rules failed over {rules.RowsAbandoned} rows, {pageSize} of them listed."));
         }
     }
 

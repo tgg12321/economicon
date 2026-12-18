@@ -29,7 +29,8 @@ internal sealed record RunSummary(
     CommandCounts Commands,
     RunWatchSummary? Watches,
     RunInvariants Invariants,
-    RunBrokenRules BrokenRules)
+    RunBrokenRules BrokenRules,
+    RunRuleFailures RuleFailures)
 {
     /// <summary>The run as it stands once it has finished, with its lists cut to the scenario's page size.</summary>
     public static RunSummary Of(ScenarioRun run, ScenarioFile scenario)
@@ -56,6 +57,7 @@ internal sealed record RunSummary(
             CommandCounts.Of(run.Commands),
             RunWatchSummary.Of(run.Watches),
             RunInvariants.Of(run.World, pageSize),
-            RunBrokenRules.Of(run.BrokenRules, pageSize));
+            RunBrokenRules.Of(run.BrokenRules, pageSize),
+            RunRuleFailures.Of(run.World.Rules, pageSize));
     }
 }

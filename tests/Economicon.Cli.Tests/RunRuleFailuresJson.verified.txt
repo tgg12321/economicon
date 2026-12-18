@@ -1,0 +1,2 @@
+{"total":1,"limit":20,"dropped":0,"rows":9,"failed":[{"firstTick":0,"latestTick":2,"system":"spoilage:spoiling","kind":"DivideByZero","operation":"FloorDivideLong","pack":"spoilage","file":"defs/spoiling.json","line":6,"column":64,"rows":9}]}
+{"total":1,"limit":64,"dropped":0,"rows":9,"failed":[{"firstTick":0,"latestTick":2,"system":"spoilage:spoiling","kind":"DivideByZero","operation":"FloorDivideLong","pack":"spoilage","file":"defs/spoiling.json","line":6,"column":64,"rows":9}]}

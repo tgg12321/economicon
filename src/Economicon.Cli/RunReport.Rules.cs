@@ -60,4 +60,44 @@ internal sealed partial class RunReport
 
         _writer.WriteEndArray();
     }
+
+    /// <summary>
+    /// The rules that failed while the world ticked, in the order the run first met them: what went wrong,
+    /// the system working it out, and the pack, file and line the compiler read it at, with how many rows it
+    /// abandoned. A rule that fails again is one entry counting the rows between its first and latest tick,
+    /// so a rule that fails on a whole store does not fill the file. The limit is what the world keeps; any
+    /// further distinct failure is counted as dropped.
+    /// </summary>
+    public void RuleFailures(WorldRules rules)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+
+        _writer.WriteStartObject("ruleFailures");
+        _writer.WriteNumber("total", rules.FailureCount + rules.FailuresDropped);
+        _writer.WriteNumber("limit", rules.FailureCapacity);
+        _writer.WriteNumber("dropped", rules.FailuresDropped);
+        _writer.WriteNumber("rows", rules.RowsAbandoned);
+        _writer.WriteStartArray("failed");
+        for (var index = 0; index < rules.FailureCount; index++)
+        {
+            var failure = rules.GetFailure(index);
+            _writer.WriteStartObject();
+            _writer.WriteNumber("firstTick", failure.FirstTick);
+            _writer.WriteNumber("latestTick", failure.LatestTick);
+            _writer.WriteString("system", failure.System.ToString());
+            _writer.WriteString("kind", failure.Rule.Kind.ToString());
+            _writer.WriteString("operation", failure.Rule.Operation);
+            _writer.WriteString("pack", failure.Rule.Position.Pack);
+            _writer.WriteString("file", failure.Rule.Position.File);
+            _writer.WriteNumber("line", failure.Rule.Position.Line);
+            _writer.WriteNumber("column", failure.Rule.Position.Column);
+            _writer.WriteNumber("rows", failure.Rows);
+            _writer.WriteEndObject();
+            FlushWhenTheBufferIsFull();
+        }
+
+        _writer.WriteEndArray();
+        _writer.WriteEndObject();
+        FlushWhenTheBufferIsFull();
+    }
 }

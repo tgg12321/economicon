@@ -212,6 +212,7 @@ internal sealed partial class ScenarioRun : IDisposable
         _report.Invariants(_world);
         _report.StoresOfDecimalNumbers(_world);
         _report.BrokenRules(_brokenRules);
+        _report.RuleFailures(_world.Rules);
         _report.Errors(_errors);
         _report.Bundle(_bundle);
         _report.Hitches(_hitches);
