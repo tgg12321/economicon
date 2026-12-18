@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Collections.Immutable;
+
+using Economicon.Content;
+using Economicon.Core;
+using Economicon.Sim;
+
+using NUnit.Framework;
+
+using SampleBasePack;
+
+namespace Economicon.HotReload.Tests;
+
+/// <summary>
+/// The whole path a reload takes, over real copies of the packs the engine ships: an editor saves a def file,
+/// the watcher reports it, a candidate prepares off the tick loop, and the reload command swaps what the
+/// running world's systems read at the next tick boundary. Waits on the file system, so it runs in the full
+/// check rather than between TDD steps.
+/// </summary>
+[Category("Slow")]
+public class SampleDataModReloadTests
+{
+    private const string BasePackFolder = "base";
+    private const string ModFolder = "mod";
+    private const string ModPack = "sample.mod";
+    private const string ChangesFile = "defs/changes.json";
+
+    // The count the mod's file patches onto the base pack's first thing, and what the test edits it to.
+    private const string PatchedCount = "\"count\": 9";
+    private const string EditedCount = "\"count\": 11";
+
+    // The counts the world's system reads: the mod's patched value, then the value the test saved.
+    private static readonly long[] PatchedThenEdited = [9, 11];
+
+    // Far longer than a save or a small load takes on a busy PC, and only reached when nothing is watching.
+    private static readonly TimeSpan GiveUpAfter = TimeSpan.FromSeconds(30);
+
+    // Where SpinUntil's predicate leaves what it took: a local cannot be assigned from inside a lambda's out.
+    private PackEdit _edit;
+    private ReloadAttempt? _attempt;
+
+    [Test]
+    public void Advance_AfterAnEditorSavedADefFileOfAMod_ReadsTheSavedValueFromThatTickOn()
+    {
+        using var folder = WatchFolder.Create();
+        folder.CopyFrom(BasePackFolder, BasePack.Folder);
+        folder.CopyFrom(ModFolder, ModPackFolder);
+        var counts = new List<long>();
+        var loaded = TheContentOf(folder);
+        // The modules a host runs these packs with, so the load's rules bind to the state they name, and
+        // the test's own reader beside them.
+        using var host = new TickingWorld(
+            loaded.Defs, loaded.Rules, new SampleModule(), new EngineDefsModule(), new WatchingModule(counts));
+        using var watch = PackWatch.Over(ModPack, folder.PathOf(ModFolder), TimeProvider.System);
+        var preparation = PreparationOver(folder);
+        WaitUntilTheWatcherIsLive(folder, watch);
+        host.World.Advance();
+
+        folder.SaveAtomically(ChangesFile.Insert(0, $"{ModFolder}/"), TheChangesFileWriting(EditedCount));
+        preparation.Begin(WaitForAnEdit(watch));
+        var candidate = WaitForACandidate(preparation);
+        var staged = host.World.StageReload(candidate.Defs, candidate.Fingerprint);
+        host.World.Submit(
+            new NamespacedId(ContentReloads.CommandType),
+            playerSlot: 0,
+            targetTick: host.World.Tick,
+            sequence: 0,
+            staged,
+            ContentReload.Write);
+        host.World.Advance();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(counts, Is.EqualTo(PatchedThenEdited), "the saved value was not in use at the swap");
+            Assert.That(host.World.Reloads, Is.EqualTo(1));
+            Assert.That(host.World.LastReload!.Value.Fingerprint, Is.EqualTo(candidate.Fingerprint.Value));
+            Assert.That(
+                loaded.Defs.Get<ThingDef>(SlotOfTheFirstThing(loaded.Defs)).Count,
+                Is.EqualTo(9),
+                "the database the world started on was mutated");
+        });
+    }
+
+    /// <summary>The pack folder of a mod that carries no code, as the build copies it beside the tests.</summary>
+    private static string ModPackFolder =>
+        Path.Combine(AppContext.BaseDirectory, "samplepacks", "SampleDataMod", "pack");
+
+    private static int SlotOfTheFirstThing(DefDatabase defs) =>
+        defs.TryGetSlot(BasePack.FirstThing, out var slot) ? slot : -1;
+
+    private static string TheChangesFileWriting(string count)
+    {
+        var path = Path.Combine(ModPackFolder, "defs", "changes.json");
+        var text = File.ReadAllText(path);
+        Assert.That(text, Does.Contain(PatchedCount), "the mod's file no longer patches the count this reads");
+        return text.Replace(PatchedCount, count, StringComparison.Ordinal);
+    }
+
+    // What a host loads when it starts: both pack folders, through the loader an initial load uses.
+    private static (DefDatabase Defs, CompiledRules Rules) TheContentOf(WatchFolder folder)
+    {
+        IModule[] modules = [new SampleModule(), new EngineDefsModule()];
+        using var packs = PackSet.Open(FoldersOf(folder));
+        var load = ContentLoad.Of(
+            packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), WorldSettingsDef.Check);
+
+        Assert.That(load.Ok, Is.True, string.Join("; ", load.Errors));
+        return (load.Database!, load.Rules);
+    }
+
+    private static ReloadPreparation PreparationOver(WatchFolder folder)
+    {
+        IModule[] modules = [new SampleModule(), new EngineDefsModule()];
+        return ReloadPreparation.Of(
+            FoldersOf(folder),
+            ModuleDefTypes.Of(modules),
+            ModuleRuleValues.Of(modules),
+            modules,
+            WorldSettingsDef.Check);
+    }
+
+    private static ImmutableArray<string> FoldersOf(WatchFolder folder) =>
+        [folder.PathOf(BasePackFolder), folder.PathOf(ModFolder)];
+
+    /// <summary>
+    /// Writes one file and waits for its edit, so the save under test cannot race the file system starting to
+    /// watch.
+    /// </summary>
+    private void WaitUntilTheWatcherIsLive(WatchFolder folder, PackWatch watch)
+    {
+        folder.Write($"{ModFolder}/watching.txt", string.Empty);
+        WaitForAnEdit(watch);
+    }
+
+    private PackEdit WaitForAnEdit(PackWatch watch)
+    {
+        if (!SpinWait.SpinUntil(() => watch.TryTakeEdit(out _edit), GiveUpAfter))
+        {
+            throw new TimeoutException("The watcher reported no edit for the save the test made.");
+        }
+
+        return _edit;
+    }
+
+    private ReloadCandidate WaitForACandidate(ReloadPreparation preparation)
+    {
+        if (!SpinWait.SpinUntil(() => preparation.TryTakeAttempt(out _attempt), GiveUpAfter))
+        {
+            throw new TimeoutException("No candidate was prepared for the save the test made.");
+        }
+
+        Assert.That(
+            _attempt!.Result,
+            Is.EqualTo(ReloadAttemptResult.Prepared),
+            string.Join("; ", _attempt.Errors));
+        return _attempt.Candidate!;
+    }
+}

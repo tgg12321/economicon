@@ -9,4 +9,8 @@
     <!-- A real pack with real defs, so a prepared candidate is proved against content the engine ships. -->
     <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The sample packs that carry no code, so the end-to-end test edits a copy of a real mod's files. -->
+    <Content Include="../../samples/*/pack/**/*.json" Exclude="../../samples/SampleBasePack/pack/**/*.json" LinkBase="samplepacks" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

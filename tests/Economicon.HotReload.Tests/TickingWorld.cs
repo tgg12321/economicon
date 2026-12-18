@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Sim;
@@ -18,9 +19,17 @@ internal sealed class TickingWorld : IDisposable
     private readonly JsonLinesLog _log = new(Stream.Null, world: 1, LogLevel.Information);
     private readonly MetricSampler _metrics = new(capacity: 4);
 
-    public TickingWorld(params IModule[] modules) =>
+    public TickingWorld(params IModule[] modules)
+        : this(DefDatabase.None(), CompiledRules.None(), modules)
+    {
+    }
+
+    /// <summary>A world on content a host loaded, which is what a reload of that content swaps.</summary>
+    public TickingWorld(DefDatabase defs, CompiledRules rules, params IModule[] modules) =>
         World = new WorldBuilder(modules)
         {
+            Defs = defs,
+            Rules = rules,
             Seed = new WorldSeed(1),
             Time = TimeProvider.System,
             Log = _log,
