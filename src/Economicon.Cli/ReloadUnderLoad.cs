@@ -2,6 +2,7 @@
 
 using System.Globalization;
 
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.HotReload;
 using Economicon.Sim;
@@ -79,6 +80,10 @@ internal sealed class ReloadUnderLoad : IDisposable
     private ReloadAttemptResult _attempt = ReloadAttemptResult.Prepared;
     private bool _hadACandidate;
 
+    // Why the attempt carried no content: the errors of a load that failed or the reasons of a refusal, so a
+    // pass that measured nothing says what stopped it instead of only that it came back empty.
+    private string _whyNot = string.Empty;
+
     /// <summary>
     /// Watches <paramref name="content"/>'s mod pack over <paramref name="world"/>, saving its edit on the
     /// pass tick <paramref name="savesOnPassTick"/> so the whole wait lies inside the measured ticks.
@@ -92,6 +97,8 @@ internal sealed class ReloadUnderLoad : IDisposable
         _commandStepOrder = OrderOfTheCommandStep(world);
 
         IModule[] modules = [new ContentReadModule()];
+        var defTypes = ModuleDefTypes.Of(modules);
+        var ruleValues = ModuleRuleValues.Of(modules);
         // The watch reads the machine's clock and not the pass's. A quiet window is real time passing with no
         // further save, so it closes only while a real clock runs: handed a pass clock that stands still (the
         // suite's own pass of the whole verb does exactly that, EngineSuiteTests), the watch would hold the
@@ -99,7 +106,7 @@ internal sealed class ReloadUnderLoad : IDisposable
         // stay on the clock the verb handed in, which on a real run is this same clock.
         _watch = PackWatch.Over(PatchedContentPack.PackId, content.Folder, TimeProvider.System);
         _preparation = ReloadPreparation.Of(
-            content.Sources, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), modules, _world.Defs);
+            content.Sources, defTypes, ruleValues, modules, ContentInUse(content, defTypes, ruleValues));
 
         // The process's first command submit and first database swap cost one-time runtime setup: 160 bytes
         // of it on the submitting thread (work/m3-hot-reload/progress.md, T4). A game has been submitting
@@ -191,7 +198,8 @@ internal sealed class ReloadUnderLoad : IDisposable
         if (_attempt != ReloadAttemptResult.Prepared || !_hadACandidate)
         {
             faults.Add(string.Create(
-                CultureInfo.InvariantCulture, $"The prepared reload came back {_attempt}, with no content to use."));
+                CultureInfo.InvariantCulture,
+                $"The prepared reload came back {_attempt}, with no content to use. {_whyNot}"));
         }
 
         if (_appliedOnTick < 0)
@@ -246,6 +254,26 @@ internal sealed class ReloadUnderLoad : IDisposable
             text.AsSpan(0, from), raised.ToString(CultureInfo.InvariantCulture), text.AsSpan(to));
     }
 
+    // The content the host has in use when the editor saves: the pack set as it stands before the edit. A
+    // reload is refused unless the candidate holds the same def IDs and the same world settings and tunable
+    // defaults (T5), and this pass's world is a core-load world whose stores read no defs, so its own
+    // database is empty and all 24500 defs of the pack set would read as content a reload may not add. Read
+    // once here, before the warm-up ticks, so the load is off the measured ticks.
+    private static DefDatabase ContentInUse(
+        PatchedContentLoad content, DefTypeRegistry defTypes, RuleValueCatalogue ruleValues)
+    {
+        using var packs = PackSet.Open(content.Sources);
+        var load = ContentLoad.Of(packs, defTypes, ruleValues);
+        if (!load.Ok || load.Database is null)
+        {
+            throw new InvalidOperationException(
+                $"The benchmark's pack set under '{content.Folder}' did not load before the pass edited it: "
+                    + $"{(load.Ok ? "no database was built" : load.Errors[0].ToString())}");
+        }
+
+        return load.Database;
+    }
+
     private static int OrderOfTheCommandStep(World world)
     {
         var step = new NamespacedId(CommandStep);
@@ -293,6 +321,10 @@ internal sealed class ReloadUnderLoad : IDisposable
         var candidate = attempt.Candidate;
         if (candidate is null)
         {
+            _whyNot = string.Join(
+                " ",
+                attempt.Refusals.Select(refusal => refusal.Message)
+                    .Concat(attempt.Errors.Select(error => error.ToString())));
             return;
         }
 
