@@ -63,7 +63,9 @@ internal static class ServedMethods
     public static readonly ServedArgument StateToQuery = new(
         "query",
         ServedArgumentKind.Text,
-        $"What to read, as '{StateQuery.Form}', '{StateQuery.EntityForm}' or '{StateQuery.SeriesForm}'.");
+        $"What to read, as '{StateQuery.Form}', '{StateQuery.EntityForm}', '{StateQuery.SeriesForm}', "
+            + $"'{StateQuery.DefForm}' for a def of the content the world is running on, or "
+            + $"'{StateQuery.IdsForm}' for the table mapping its numbers back to IDs.");
 
     /// <summary>Which row of that state <c>world:query</c> answers from.</summary>
     public static readonly ServedArgument RowToStartAt = new(

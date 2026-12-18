@@ -8,9 +8,9 @@ namespace Economicon.Sim;
 
 public static partial class WorldStateJson
 {
-    // A def and the ID table are of the content the world was built from, not of one of its stores: the
-    // database a world holds answers both, so a snapshot restored into a world built from the same packs
-    // answers them the same way a running world does.
+    // A def and the ID table are of the content the world is running on, not of one of its stores: the
+    // database a world holds answers both, so a reload that swapped that database is read back here, and a
+    // snapshot restored into a world built from the same packs answers them the same way a running world does.
     private static void WriteTheFieldsOfTheDef(World world, StateQuery query, StatePage page, Stream output)
     {
         var slot = TheDefSlotOf(world, query, page.Size);
@@ -85,7 +85,7 @@ public static partial class WorldStateJson
 
         if (world.Defs.Count == 0)
         {
-            throw Refused(query, "this world was built from no content, so it holds no defs");
+            throw Refused(query, "this world is running on no content, so it holds no defs");
         }
 
         var held = WorldState.NamesOnAPage(world.Defs.Count, pageSize, at => world.Defs.IdAt(at).ToString());
@@ -93,6 +93,6 @@ public static partial class WorldStateJson
         throw Refused(
             query,
             FormattableString.Invariant(
-                $"the content this world was built from holds no def '{query.Id}'. It holds: {held}"));
+                $"the content this world is running on holds no def '{query.Id}'. It holds: {held}"));
     }
 }

@@ -22,6 +22,9 @@
     <!-- The decimal module the save tests drift, linked rather than copied: one fixture holds the values a
          decimal store must keep as they lie, whichever tool reads them (DecimalQueryTests). -->
     <Compile Include="../Economicon.Sim.Tests/SpecialDecimals.cs" Link="SpecialDecimals.cs" />
+    <!-- The folder a reload test saves into, linked rather than copied: one definition of a pack folder a
+         test may write, with the editor-style save the watcher is meant to see. -->
+    <Compile Include="../Economicon.HotReload.Tests/WatchFolder.cs" Link="WatchFolder.cs" />
     <Compile Include="../Economicon.Persistence.Tests/DriftModule.cs" Link="DriftModule.cs" />
     <Compile Include="../Economicon.Persistence.Tests/DriftingSystem.cs" Link="DriftingSystem.cs" />
     <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />

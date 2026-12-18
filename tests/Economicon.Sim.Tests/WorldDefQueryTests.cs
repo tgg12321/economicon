@@ -69,7 +69,7 @@ public class WorldDefQueryTests
     }
 
     [Test]
-    public void Write_OfADefOfAWorldBuiltFromNoContent_IsRefusedSayingItHoldsNoDefs()
+    public void Write_OfADefOfAWorldWithNoContent_IsRefusedSayingItRunsOnNoDefs()
     {
         using var host = new WorldHost();
         var world = AWorldOf(host);
@@ -77,7 +77,7 @@ public class WorldDefQueryTests
         var refusal = Assert.Throws<ArgumentException>(
             () => JsonOf(world, "def/sample:thing-001", Limits.FirstPage));
 
-        Assert.That(refusal!.Message, Does.Contain("was built from no content"));
+        Assert.That(refusal!.Message, Does.Contain("is running on no content"));
     }
 
     [Test]
