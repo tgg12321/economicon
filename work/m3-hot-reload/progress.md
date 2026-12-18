@@ -427,7 +427,7 @@ profiler times it like any other system), `src/Economicon.Sim/World.cs` (`GetSys
 times), `quality/BannedSymbols.Sim.txt` (no wall clock in a simulation assembly). The jitter that rules out
 subtracting a median is this repo's own measurement: core-load's baseline 99th percentile is 2.2 to 2.7 ms
 against a median of about 2.0 ms and worst ticks of 14 to 19 ms on a busy PC
-(EngineSuite.CoreLoadBudgets.cs, from work/m1-\* measurements), so tick-to-tick noise alone is hundreds of
+(EngineSuite.CoreLoadBudgets.cs, from work/m1 measurements), so tick-to-tick noise alone is hundreds of
 microseconds to milliseconds - several times a 100 us limit.
 
 **Chosen:** (b), (c) and (b) respectively.
