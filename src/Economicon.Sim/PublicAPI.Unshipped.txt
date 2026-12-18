@@ -11,6 +11,17 @@ Economicon.Sim.ActionVerdict
 Economicon.Sim.ActionVerdict.ActionVerdict() -> void
 Economicon.Sim.ActionVerdict.IsAccepted.get -> bool
 Economicon.Sim.ActionVerdict.Reason.get -> Economicon.Core.NamespacedId
+Economicon.Sim.AppliedReload
+Economicon.Sim.AppliedReload.AppliedReload() -> void
+Economicon.Sim.AppliedReload.AppliedReload(long Tick, long Number, ulong Fingerprint) -> void
+Economicon.Sim.AppliedReload.Deconstruct(out long Tick, out long Number, out ulong Fingerprint) -> void
+Economicon.Sim.AppliedReload.Equals(Economicon.Sim.AppliedReload other) -> bool
+Economicon.Sim.AppliedReload.Fingerprint.get -> ulong
+Economicon.Sim.AppliedReload.Fingerprint.init -> void
+Economicon.Sim.AppliedReload.Number.get -> long
+Economicon.Sim.AppliedReload.Number.init -> void
+Economicon.Sim.AppliedReload.Tick.get -> long
+Economicon.Sim.AppliedReload.Tick.init -> void
 Economicon.Sim.Archetype
 Economicon.Sim.AutosaveLoadModule
 Economicon.Sim.AutosaveLoadModule.AutosaveLoadModule() -> void
@@ -114,6 +125,16 @@ Economicon.Sim.ContentFingerprint.Packs.get -> System.Collections.Immutable.Immu
 Economicon.Sim.ContentFingerprint.ReasonItDiffersFrom(Economicon.Sim.ContentFingerprint! other) -> string?
 Economicon.Sim.ContentFingerprint.Value.get -> ulong
 Economicon.Sim.ContentFingerprint.WithItsParts() -> string!
+Economicon.Sim.ContentReload
+Economicon.Sim.ContentReload.ContentReload() -> void
+Economicon.Sim.ContentReload.ContentReload(long Number, ulong Fingerprint) -> void
+Economicon.Sim.ContentReload.Deconstruct(out long Number, out ulong Fingerprint) -> void
+Economicon.Sim.ContentReload.Equals(Economicon.Sim.ContentReload other) -> bool
+Economicon.Sim.ContentReload.Fingerprint.get -> ulong
+Economicon.Sim.ContentReload.Fingerprint.init -> void
+Economicon.Sim.ContentReload.Number.get -> long
+Economicon.Sim.ContentReload.Number.init -> void
+Economicon.Sim.ContentReloads
 Economicon.Sim.CoreLoadModule
 Economicon.Sim.CoreLoadModule.ChunksPerTick(int chunkSize) -> int
 Economicon.Sim.CoreLoadModule.ChurnPerTick.get -> int
@@ -426,6 +447,7 @@ Economicon.Sim.StoreMigration
 Economicon.Sim.SystemContext
 Economicon.Sim.SystemContext.ChunkSize.get -> int
 Economicon.Sim.SystemContext.ChunkStream(in Economicon.Core.Jobs.Chunk chunk) -> Economicon.Core.RandomSource
+Economicon.Sim.SystemContext.Defs.get -> Economicon.Content.DefDatabase!
 Economicon.Sim.SystemContext.Jobs.get -> Economicon.Core.Jobs.JobScheduler!
 Economicon.Sim.SystemContext.LogAbout(Economicon.Core.EntityId entity) -> Economicon.Core.LoggedEntity
 Economicon.Sim.SystemContext.Remove(Economicon.Core.EntityId entity) -> void
@@ -556,6 +578,7 @@ Economicon.Sim.World.GetWatchedChange(int index) -> Economicon.Sim.WatchedChange
 Economicon.Sim.World.HashTrail.get -> Economicon.Sim.HashTrail!
 Economicon.Sim.World.HashesEveryStoreEveryTick.get -> bool
 Economicon.Sim.World.InvariantCount.get -> int
+Economicon.Sim.World.LastReload.get -> Economicon.Sim.AppliedReload?
 Economicon.Sim.World.Log.get -> Economicon.Core.JsonLinesLog!
 Economicon.Sim.World.Metrics.get -> Economicon.Core.MetricSampler!
 Economicon.Sim.World.ModuleCount.get -> int
@@ -565,12 +588,14 @@ Economicon.Sim.World.Profiler.get -> Economicon.Core.Profiler!
 Economicon.Sim.World.PublicationCount.get -> int
 Economicon.Sim.World.QueuedCommandCount.get -> int
 Economicon.Sim.World.RejectedCommandCount.get -> int
+Economicon.Sim.World.Reloads.get -> long
 Economicon.Sim.World.Restore(Economicon.Sim.ISavedWorldState! saved) -> void
 Economicon.Sim.World.Restore(Economicon.Sim.ISavedWorldState! saved, System.ReadOnlySpan<int> savedStoreVersions) -> void
 Economicon.Sim.World.RestoreWhatWasChecked() -> void
 Economicon.Sim.World.Rules.get -> Economicon.Sim.WorldRules!
 Economicon.Sim.World.RunningSystem.get -> Economicon.Core.NamespacedId
 Economicon.Sim.World.Seed.get -> Economicon.Core.WorldSeed
+Economicon.Sim.World.StageReload(Economicon.Content.DefDatabase! defs, Economicon.Sim.ContentFingerprint! fingerprint) -> Economicon.Sim.ContentReload
 Economicon.Sim.World.StateHashNow() -> ulong
 Economicon.Sim.World.StoreCount.get -> int
 Economicon.Sim.World.StoreHashInterval.get -> int
@@ -729,6 +754,10 @@ const Economicon.Sim.CommandRejections.UnreadablePayload = "engine:unreadable-pa
 const Economicon.Sim.ContentDifference.TheContentHash = "the content hash" -> string!
 const Economicon.Sim.ContentDifference.TheModuleList = "the module list" -> string!
 const Economicon.Sim.ContentDifference.ThePackList = "the pack list" -> string!
+const Economicon.Sim.ContentReload.ByteCount = 16 -> int
+const Economicon.Sim.ContentReloads.CommandType = "engine:reload-content" -> string!
+const Economicon.Sim.ContentReloads.Module = "engine:content" -> string!
+const Economicon.Sim.ContentReloads.NoCandidate = "engine:no-reload-candidate" -> string!
 const Economicon.Sim.CoreLoadModule.Archetypes = 4 -> int
 const Economicon.Sim.CoreLoadModule.ScenarioChunkSize = 1024 -> int
 const Economicon.Sim.CoreLoadModule.ScenarioChurnPerTick = 1000 -> int
@@ -773,11 +802,13 @@ const Economicon.Sim.World.PublicationByteSeries = "engine:publications.bytes" -
 const Economicon.Sim.World.PublicationCopyNanosecondSeries = "engine:publications.copy_nanoseconds" -> string!
 const Economicon.Sim.World.PublicationRowSeries = "engine:publications.rows" -> string!
 const Economicon.Sim.World.PublicationSimWaitSeries = "engine:publications.sim_waits" -> string!
+override Economicon.Sim.AppliedReload.GetHashCode() -> int
 override Economicon.Sim.CommandLoadEvent.GetHashCode() -> int
 override Economicon.Sim.CommandLoadOrder.GetHashCode() -> int
 override Economicon.Sim.CommandRejected.GetHashCode() -> int
 override Economicon.Sim.ContentDifference.GetHashCode() -> int
 override Economicon.Sim.ContentFingerprint.ToString() -> string!
+override Economicon.Sim.ContentReload.GetHashCode() -> int
 override Economicon.Sim.DesyncPlant.GetHashCode() -> int
 override Economicon.Sim.FingerprintedModule.GetHashCode() -> int
 override Economicon.Sim.FingerprintedPack.GetHashCode() -> int
@@ -800,6 +831,8 @@ override Economicon.Sim.WorldRuleFailure.GetHashCode() -> int
 override Economicon.Sim.WorldRuleFailure.ToString() -> string!
 static Economicon.Sim.ActionVerdict.Accepted.get -> Economicon.Sim.ActionVerdict
 static Economicon.Sim.ActionVerdict.RejectedBecause(Economicon.Core.NamespacedId reason) -> Economicon.Sim.ActionVerdict
+static Economicon.Sim.AppliedReload.operator !=(Economicon.Sim.AppliedReload left, Economicon.Sim.AppliedReload right) -> bool
+static Economicon.Sim.AppliedReload.operator ==(Economicon.Sim.AppliedReload left, Economicon.Sim.AppliedReload right) -> bool
 static Economicon.Sim.AutosaveLoadModule.FillStepId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.AutosaveLoadModule.GridId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.CommandLoadEvent.operator !=(Economicon.Sim.CommandLoadEvent left, Economicon.Sim.CommandLoadEvent right) -> bool
@@ -822,6 +855,10 @@ static Economicon.Sim.ContentDifference.operator ==(Economicon.Sim.ContentDiffer
 static Economicon.Sim.ContentFingerprint.Of(Economicon.Content.ContentLoad! content, Economicon.Content.PackSet! packs, Economicon.Content.DefTypeRegistry! defTypes, System.Collections.Generic.IReadOnlyList<Economicon.Sim.FingerprintedModule>! modules) -> Economicon.Sim.ContentFingerprint!
 static Economicon.Sim.ContentFingerprint.Of(System.Collections.Generic.IReadOnlyList<Economicon.Sim.FingerprintedPack>! packs, System.Collections.Generic.IReadOnlyList<Economicon.Sim.FingerprintedModule>! modules, ulong contentHash) -> Economicon.Sim.ContentFingerprint!
 static Economicon.Sim.ContentFingerprint.OfNoPacks(System.Collections.Generic.IReadOnlyList<Economicon.Sim.IModule!>! modules) -> Economicon.Sim.ContentFingerprint!
+static Economicon.Sim.ContentReload.Read(ref Economicon.Core.ByteReader reader) -> Economicon.Sim.ContentReload
+static Economicon.Sim.ContentReload.Write(Economicon.Core.ByteWriter! writer, in Economicon.Sim.ContentReload value) -> void
+static Economicon.Sim.ContentReload.operator !=(Economicon.Sim.ContentReload left, Economicon.Sim.ContentReload right) -> bool
+static Economicon.Sim.ContentReload.operator ==(Economicon.Sim.ContentReload left, Economicon.Sim.ContentReload right) -> bool
 static Economicon.Sim.CoreLoadModule.ChurnId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.CoreLoadModule.ExtentId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.CoreLoadModule.FieldBoundId(int bound) -> Economicon.Core.NamespacedId
@@ -909,6 +946,8 @@ virtual Economicon.Sim.CommandPayloadWriter<TInput>.Invoke(Economicon.Core.ByteW
 virtual Economicon.Sim.DecimalFieldDrawing.Invoke(Economicon.Core.FieldRasterizer! rasterizer, Economicon.Sim.TableStore! table, int column, Economicon.Sim.GridShape shape) -> Economicon.Core.FieldImage
 virtual Economicon.Sim.StoreByteRange.Invoke(long at, System.Span<byte> into) -> void
 virtual Economicon.Sim.StoreMigration.Invoke(Economicon.Sim.TableStore! from) -> Economicon.Sim.TableStore!
+~override Economicon.Sim.AppliedReload.Equals(object obj) -> bool
+~override Economicon.Sim.AppliedReload.ToString() -> string
 ~override Economicon.Sim.CommandLoadEvent.Equals(object obj) -> bool
 ~override Economicon.Sim.CommandLoadEvent.ToString() -> string
 ~override Economicon.Sim.CommandLoadOrder.Equals(object obj) -> bool
@@ -917,6 +956,8 @@ virtual Economicon.Sim.StoreMigration.Invoke(Economicon.Sim.TableStore! from) ->
 ~override Economicon.Sim.CommandRejected.ToString() -> string
 ~override Economicon.Sim.ContentDifference.Equals(object obj) -> bool
 ~override Economicon.Sim.ContentDifference.ToString() -> string
+~override Economicon.Sim.ContentReload.Equals(object obj) -> bool
+~override Economicon.Sim.ContentReload.ToString() -> string
 ~override Economicon.Sim.DesyncPlant.Equals(object obj) -> bool
 ~override Economicon.Sim.DesyncPlant.ToString() -> string
 ~override Economicon.Sim.FingerprintedModule.Equals(object obj) -> bool

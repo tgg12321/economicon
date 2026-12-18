@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 using Economicon.Core.Jobs;
@@ -116,7 +116,10 @@ public class RunSessionTests
         Assert.Multiple(() =>
         {
             Assert.That(recorded, Is.False);
-            Assert.That(types, Is.EqualTo(new[] { new NamespacedId(Tunables.CommandType) }));
+            Assert.That(types, Is.EqualTo(new[]
+            {
+                new NamespacedId(Tunables.CommandType), new NamespacedId(ContentReloads.CommandType),
+            }));
         });
     }
 

@@ -50,10 +50,23 @@ internal static class SampleContent
     internal static ContentLoad Load(params string[] folders)
     {
         using var packs = PackSet.Open([.. folders]);
-        return ContentLoad.Of(
-            packs,
-            ModuleDefTypes.Of(new SampleModule(), new EngineDefsModule()),
-            ModuleRuleValues.Of(new SampleModule(), new EngineDefsModule()));
+        return ContentLoad.Of(packs, DefTypes(), ModuleRuleValues.Of(Modules()));
+    }
+
+    /// <summary>
+    /// The same load with the fingerprint of the packs it read, which is how a host names the content it
+    /// hands a world: the two belong together, because a reload is applied by the fingerprint of the
+    /// database that was prepared.
+    /// </summary>
+    internal static (DefDatabase Defs, CompiledRules Rules, ContentFingerprint Fingerprint) Fingerprinted(
+        params string[] folders)
+    {
+        using var packs = PackSet.Open([.. folders]);
+        var defTypes = DefTypes();
+        var load = ContentLoad.Of(packs, defTypes, ModuleRuleValues.Of(Modules()));
+        var named = Array.ConvertAll(
+            Modules(), static module => new FingerprintedModule(module.Id, module.Version));
+        return (DatabaseOf(load), load.Rules, ContentFingerprint.Of(load, packs, defTypes, named));
     }
 
     /// <summary>The slot of the def called <paramref name="id"/>, which the pack holds.</summary>
@@ -65,6 +78,10 @@ internal static class SampleContent
     /// <summary>A reference to the def called <paramref name="id"/>, which the pack holds.</summary>
     internal static ContentRef ReferenceTo(DefDatabase defs, NamespacedId id) =>
         ContentRef.Of(SlotOf(defs, id));
+
+    private static IModule[] Modules() => [new SampleModule(), new EngineDefsModule()];
+
+    private static DefTypeRegistry DefTypes() => ModuleDefTypes.Of(Modules());
 
     private static DefDatabase DatabaseOf(ContentLoad load) =>
         load.Database

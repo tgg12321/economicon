@@ -231,5 +231,5 @@ public sealed partial class World
 
     /// <summary>What the system a tick runs <paramref name="order"/>th is told when the next tick runs it.</summary>
     internal SystemContext ContextAt(int order) =>
-        new(Tick, Seed, _schedule.IdAt(order), order, _jobs, ChunkSize, _entityCommands, Log, _access);
+        new(Tick, Seed, _schedule.IdAt(order), order, _jobs, ChunkSize, _entityCommands, Log, _access, Defs);
 }

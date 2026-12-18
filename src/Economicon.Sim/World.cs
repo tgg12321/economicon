@@ -63,12 +63,17 @@ public sealed partial class World
     // The run order of the system a tick is running right now.
     private int _running = NoSystem;
 
+    // Set in the constructor, like the other parts the world was built with, and the only thing that reads
+    // or replaces the database: Defs, the context of every system, and the engine's reload action go through
+    // it.
+    private readonly WorldContent _content;
+
     internal World(
         Schedule schedule, Invariants invariants, WorldStores stores, int[] storeHashIntervals,
         StoreVersions storeVersions, WorldPublications publications, SystemStoreAccess access,
         CommandQueue commandQueue, RegisteredCommands registeredCommands, RejectedCommands rejectedCommands,
         WorldEvents events, WorldTunables tunables, EntityTables entities, EntityIdStore entityIds,
-        WorldRules rules, RegisteredModule[] modules, WorldBuilder built)
+        WorldRules rules, WorldContent content, RegisteredModule[] modules, WorldBuilder built)
     {
         _modules = modules;
         _schedule = schedule;
@@ -89,7 +94,7 @@ public sealed partial class World
         CheckInterval = built.CheckIntervalOfTheWorld;
         _times = new long[schedule.Count * built.TimedTickCapacity];
         Seed = built.Seed;
-        Defs = built.Defs;
+        _content = content;
         Rules = rules;
         Log = built.Log;
         Metrics = built.Metrics;
@@ -114,11 +119,36 @@ public sealed partial class World
     public WorldSeed Seed { get; }
 
     /// <summary>
-    /// The defs this world's content came to, as its host loaded them. The same database serves any number
-    /// of worlds: the world holds a reference to it and never a copy, and nothing changes it while the world
-    /// runs.
+    /// The defs this world is running on: the ones its host loaded, until a reload puts another database in
+    /// use (<see cref="StageReload"/>). The same database serves any number of worlds: the world holds a
+    /// reference to it and never a copy, and a reload replaces that reference rather than changing anything
+    /// the other worlds are reading.
     /// </summary>
-    public DefDatabase Defs { get; }
+    public DefDatabase Defs => _content.Defs;
+
+    /// <summary>How many reloads this world has applied, which no refused reload counts towards.</summary>
+    public long Reloads => _content.Reloads;
+
+    /// <summary>
+    /// The last reload this world applied: the tick it swapped at and the fingerprint of the content in use
+    /// since. None until a reload is applied, whatever the world's host has staged.
+    /// </summary>
+    public AppliedReload? LastReload => _content.LastReload;
+
+    /// <summary>
+    /// Stages a prepared content database for this world and returns the reload to submit as a command: the
+    /// swap itself happens when that command applies, at the start of its target tick, so one mutation path
+    /// stays. Staging again before the command applies replaces what is staged, and a reload names the
+    /// staging it came from, so only the staging a command was taken from can apply it.
+    /// </summary>
+    /// <param name="defs">The prepared database, which must outlive the command naming it.</param>
+    /// <param name="fingerprint">The fingerprint of the content that database was loaded from.</param>
+    public ContentReload StageReload(DefDatabase defs, ContentFingerprint fingerprint)
+    {
+        ArgumentNullException.ThrowIfNull(defs);
+        ArgumentNullException.ThrowIfNull(fingerprint);
+        return _content.Stage(defs, fingerprint.Value);
+    }
 
     /// <summary>
     /// The compiled rules of the load this world was built from, bound to this world's own stores: a system

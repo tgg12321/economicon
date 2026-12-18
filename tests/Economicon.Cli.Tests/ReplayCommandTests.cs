@@ -48,7 +48,7 @@ public class ReplayCommandTests
     // Where a recording of the turn-order scenario ends its command log, before the first checkpoint it
     // wrote: a file cut off there is a whole replay to the reader and holds nothing to compare (adversary
     // round 1, finding 1).
-    private const int TheLogOnlyHeadBytes = 172;
+    private const int TheLogOnlyHeadBytes = 197;
 
     // How many numbers a replay's head records a world's inputs as, and one of them no world can be built at.
     private const int WorldInputCount = 10;

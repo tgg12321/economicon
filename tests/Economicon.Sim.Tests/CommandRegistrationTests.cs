@@ -59,7 +59,7 @@ public class CommandRegistrationTests
     }
 
     // What a host hands a session, a command log's header or a scripted command to resolve a pack:name by:
-    // the types the world's modules registered, the engine's own set-tunable among them, in the order they
+    // the types the world's modules registered, the engine's own set-tunable and reload among them, in the order they
     // registered. A module's registration order is the modules' dependency order, so the list reads the
     // same in every process.
     [Test]
@@ -80,6 +80,7 @@ public class CommandRegistrationTests
             new NamespacedId(PostingsModule.PostToAnEmptyRow),
             new NamespacedId(PostingsModule.PostToAnAccount),
             new NamespacedId(Tunables.CommandType),
+            new NamespacedId(ContentReloads.CommandType),
         }));
     }
 

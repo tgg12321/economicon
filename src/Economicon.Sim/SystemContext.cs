@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Runtime.InteropServices;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 
@@ -21,11 +22,12 @@ public readonly struct SystemContext
 
     internal SystemContext(
         long tick, WorldSeed seed, NamespacedId system, int order, JobScheduler jobs, int chunkSize,
-        EntityCommands commands, JsonLinesLog log, SystemStoreAccess access)
+        EntityCommands commands, JsonLinesLog log, SystemStoreAccess access, DefDatabase defs)
     {
         _commands = commands;
         _log = log;
         Access = access;
+        Defs = defs;
         Tick = tick;
         Seed = seed;
         System = system;
@@ -42,6 +44,14 @@ public readonly struct SystemContext
     /// in a context no world gave out.
     /// </summary>
     internal SystemStoreAccess? Access { get; }
+
+    /// <summary>
+    /// The defs the world is running on this tick: what a system reads its content from. A reload applies at
+    /// the start of a tick (<see cref="ContentReloads.CommandType"/>), so every system of one tick reads one
+    /// database, and the next tick's may be another one. A system that keeps content across ticks keeps the
+    /// IDs, never the def objects.
+    /// </summary>
+    public DefDatabase Defs { get; }
 
     /// <summary>The number of the tick being run: 0 for a new world's first tick.</summary>
     public long Tick { get; }
