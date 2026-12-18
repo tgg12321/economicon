@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
+
+using Economicon.Content;
+using Economicon.Sim;
+
+namespace Economicon.HotReload;
+
+/// <summary>
+/// Turns a coalesced pack edit into a reload candidate, reading and checking the content away from the tick
+/// loop. The host begins an attempt when its watcher settles an edit and takes the finished attempt on a
+/// later tick; nothing here touches the world.
+/// </summary>
+/// <remarks>
+/// One load runs at a time and the newest edit wins: an edit that arrives while a load is running waits, and
+/// edits that arrive after it fold into the same wait, so the next load reads the newest content on disk once
+/// instead of reading every state the editor passed through. The load in flight cannot be cancelled, so it is
+/// let finish and its result thrown away as <see cref="ReloadAttemptResult.Superseded"/>.
+/// </remarks>
+public sealed class ReloadPreparation
+{
+    private readonly Lock _gate = new();
+    private readonly Queue<ReloadAttempt> _finished = new();
+    private readonly Action<Action> _inTheBackground;
+    private readonly ImmutableArray<string> _folders;
+    private readonly DefTypeRegistry _defTypes;
+    private readonly RuleValueCatalogue _values;
+    private readonly ImmutableArray<FingerprintedModule> _modules;
+    private readonly ImmutableArray<ContentCheck> _checks;
+
+    private bool _loading;
+    private PackEdit? _waiting;
+    private int _attempts;
+
+    private ReloadPreparation(
+        ImmutableArray<string> folders,
+        DefTypeRegistry defTypes,
+        RuleValueCatalogue values,
+        ImmutableArray<FingerprintedModule> modules,
+        Action<Action> inTheBackground,
+        ImmutableArray<ContentCheck> checks)
+    {
+        _folders = folders;
+        _defTypes = defTypes;
+        _values = values;
+        _modules = modules;
+        _inTheBackground = inTheBackground;
+        _checks = checks;
+    }
+
+    /// <summary>
+    /// A preparation over the same pack folders, def types, rule values, modules and checks the host's
+    /// initial load used: a candidate is only comparable with the content in use if it was made the same way.
+    /// </summary>
+    /// <param name="folders">The pack folders, in the order the host loaded them.</param>
+    /// <param name="defTypes">The def types the host's modules registered.</param>
+    /// <param name="values">The rule values the host's modules registered.</param>
+    /// <param name="modules">The host's modules, which the fingerprint names beside the packs.</param>
+    /// <param name="checks">The staged checks that run after binding, in the order they run.</param>
+    public static ReloadPreparation Of(
+        IReadOnlyList<string> folders,
+        DefTypeRegistry defTypes,
+        RuleValueCatalogue values,
+        IReadOnlyList<IModule> modules,
+        params ReadOnlySpan<ContentCheck> checks) =>
+        Of(folders, defTypes, values, modules, work => _ = Task.Run(work), checks);
+
+    /// <summary>Starts loading for <paramref name="edit"/>, or folds it into the load already running.</summary>
+    public void Begin(PackEdit edit)
+    {
+        int number;
+        lock (_gate)
+        {
+            if (_loading)
+            {
+                _waiting = _waiting is { } already ? Folded(already, edit) : edit;
+                return;
+            }
+
+            _loading = true;
+            number = ++_attempts;
+        }
+
+        Start(number, edit);
+    }
+
+    /// <summary>
+    /// Takes the attempt that finished longest ago, if one has. The host calls this once a tick, so it
+    /// allocates nothing when there is nothing to take.
+    /// </summary>
+    public bool TryTakeAttempt([NotNullWhen(true)] out ReloadAttempt? attempt)
+    {
+        lock (_gate)
+        {
+            if (_finished.Count > 0)
+            {
+                attempt = _finished.Dequeue();
+                return true;
+            }
+        }
+
+        attempt = null;
+        return false;
+    }
+
+    internal static ReloadPreparation Of(
+        IReadOnlyList<string> folders,
+        DefTypeRegistry defTypes,
+        RuleValueCatalogue values,
+        IReadOnlyList<IModule> modules,
+        Action<Action> inTheBackground,
+        params ReadOnlySpan<ContentCheck> checks)
+    {
+        ArgumentNullException.ThrowIfNull(folders);
+        ArgumentNullException.ThrowIfNull(defTypes);
+        ArgumentNullException.ThrowIfNull(values);
+        ArgumentNullException.ThrowIfNull(modules);
+        ArgumentNullException.ThrowIfNull(inTheBackground);
+
+        var named = new FingerprintedModule[modules.Count];
+        for (var at = 0; at < modules.Count; at++)
+        {
+            named[at] = new FingerprintedModule(modules[at].Id, modules[at].Version);
+        }
+
+        return new ReloadPreparation(
+            [.. folders], defTypes, values, [.. named], inTheBackground, [.. checks]);
+    }
+
+    /// <summary>
+    /// One edit's files and the next one's together. An empty file list means the whole pack has to be read
+    /// again, so it swallows the other list rather than being merged into it.
+    /// </summary>
+    private static PackEdit Folded(PackEdit already, PackEdit next)
+    {
+        if (already.Files.IsEmpty || next.Files.IsEmpty)
+        {
+            return already with { Files = [] };
+        }
+
+        var files = new SortedSet<string>(already.Files, StringComparer.Ordinal);
+        files.UnionWith(next.Files);
+        return already with { Files = [.. files] };
+    }
+
+    private void Start(int number, PackEdit edit) => _inTheBackground(() => Load(number, edit));
+
+    private void Load(int number, PackEdit edit)
+    {
+        var attempt = Read(number, edit);
+
+        PackEdit? next;
+        var nextNumber = 0;
+        lock (_gate)
+        {
+            next = _waiting;
+            _waiting = null;
+            if (next is null)
+            {
+                _loading = false;
+            }
+            else
+            {
+                nextNumber = ++_attempts;
+                attempt = attempt with
+                {
+                    Result = ReloadAttemptResult.Superseded,
+                    Candidate = null,
+                    Errors = [],
+                };
+            }
+
+            _finished.Enqueue(attempt);
+        }
+
+        if (next is { } overtaking)
+        {
+            Start(nextNumber, overtaking);
+        }
+    }
+
+    /// <summary>
+    /// Reads the whole pack set, not only the edited files: the loader binds, resolves and checks defs
+    /// across packs, so there is no smaller unit it could read. The edit rides along to say what provoked it.
+    /// </summary>
+    private ReloadAttempt Read(int number, PackEdit edit)
+    {
+        using var packs = PackSet.Open(_folders);
+        var load = ContentLoad.Of(packs, _defTypes, _values, _checks.AsSpan());
+        return load.Database is { } database && load.Ok
+            ? new ReloadAttempt(
+                number,
+                edit,
+                ReloadAttemptResult.Prepared,
+                new ReloadCandidate(
+                    database, load.Rules, packs.Packs, ContentFingerprint.Of(load, packs, _defTypes, _modules)),
+                [])
+            : new ReloadAttempt(number, edit, ReloadAttemptResult.Failed, null, load.Errors);
+    }
+}

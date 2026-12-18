@@ -6,5 +6,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.HotReload/Economicon.HotReload.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <!-- A real pack with real defs, so a prepared candidate is proved against content the engine ships. -->
+    <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
   </ItemGroup>
 </Project>

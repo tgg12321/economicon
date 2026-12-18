@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Collections.Immutable;
+
+using Economicon.Content;
+using Economicon.Sim;
+
+using NUnit.Framework;
+
+using SampleBasePack;
+
+namespace Economicon.HotReload.Tests;
+
+/// <summary>
+/// Preparing a reload candidate from a coalesced edit: the load runs off the caller's thread, through the
+/// same loader an initial load uses, and the newest edit wins when two overlap.
+/// </summary>
+public class ReloadPreparationTests
+{
+    private const string Pack = "base";
+
+    [Test]
+    public void Begin_WithAnEditOverGoodContent_PreparesACandidateCarryingItsFingerprint()
+    {
+        using var folder = WatchFolder.Create();
+        folder.CopyFrom(Pack, BasePack.Folder);
+        var background = new HeldBackground();
+        var preparation = PreparationOver(folder, background);
+
+        preparation.Begin(new PackEdit(Pack, ["defs/things.json"]));
+        background.ReleaseOne();
+
+        Assert.That(preparation.TryTakeAttempt(out var attempt), Is.True);
+        Assert.Multiple(() =>
+        {
+            Assert.That(attempt!.Result, Is.EqualTo(ReloadAttemptResult.Prepared), Because(attempt));
+            Assert.That(attempt.Number, Is.EqualTo(1));
+            Assert.That(attempt.Errors, Is.Empty);
+            Assert.That(attempt.Candidate, Is.Not.Null);
+            Assert.That(attempt.Candidate!.Fingerprint.Value, Is.Not.Zero);
+            Assert.That(attempt.Candidate.Defs.Count, Is.GreaterThan(0));
+        });
+    }
+
+    [Test]
+    public void Begin_WhileTheWorldTicks_RunsNoLoadOnTheCallingThread()
+    {
+        using var folder = WatchFolder.Create();
+        folder.CopyFrom(Pack, BasePack.Folder);
+        var background = new HeldBackground();
+        var preparation = PreparationOver(folder, background);
+        using var host = new TickingWorld();
+
+        preparation.Begin(new PackEdit(Pack, []));
+        var takenWhilePreparing = preparation.TryTakeAttempt(out _);
+        host.World.Advance();
+        host.World.Advance();
+        host.World.Advance();
+        background.ReleaseOne();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(takenWhilePreparing, Is.False, "Begin loaded the content on the calling thread.");
+            Assert.That(host.World.Tick, Is.EqualTo(3), "The world could not tick while a candidate prepared.");
+            Assert.That(preparation.TryTakeAttempt(out var attempt), Is.True);
+            Assert.That(attempt!.Result, Is.EqualTo(ReloadAttemptResult.Prepared));
+        });
+    }
+
+    [Test]
+    public void Begin_WithBrokenContent_PreparesNoCandidateAndReportsWhereItIsBroken()
+    {
+        using var folder = WatchFolder.Create();
+        folder.CopyFrom(Pack, BasePack.Folder);
+        folder.Write($"{Pack}/defs/things.json", """{ "things": [ { "id": "sample:broken", "nope": 1 } ] }""");
+        var background = new HeldBackground();
+        var preparation = PreparationOver(folder, background);
+
+        preparation.Begin(new PackEdit(Pack, ["defs/things.json"]));
+        background.ReleaseOne();
+
+        Assert.That(preparation.TryTakeAttempt(out var attempt), Is.True);
+        Assert.Multiple(() =>
+        {
+            Assert.That(attempt!.Result, Is.EqualTo(ReloadAttemptResult.Failed));
+            Assert.That(attempt.Candidate, Is.Null);
+            Assert.That(attempt.Errors, Is.Not.Empty);
+            Assert.That(attempt.Errors[0].Where.Pack, Is.EqualTo("sample"));
+            Assert.That(attempt.Errors[0].Where.Path, Is.EqualTo("defs/things.json"));
+            Assert.That(attempt.Errors[0].Where.Line, Is.GreaterThan(0));
+        });
+    }
+
+    [Test]
+    public void Begin_WithAnEditWhileACandidatePrepares_SupersedesTheOneInFlight()
+    {
+        using var folder = WatchFolder.Create();
+        folder.CopyFrom(Pack, BasePack.Folder);
+        var background = new HeldBackground();
+        var preparation = PreparationOver(folder, background);
+
+        preparation.Begin(new PackEdit(Pack, ["defs/things.json"]));
+        preparation.Begin(new PackEdit(Pack, ["defs/groups.json"]));
+        background.ReleaseOne();
+        background.ReleaseOne();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(preparation.TryTakeAttempt(out var first), Is.True);
+            Assert.That(first!.Number, Is.EqualTo(1));
+            Assert.That(first.Result, Is.EqualTo(ReloadAttemptResult.Superseded));
+            Assert.That(first.Candidate, Is.Null, "A superseded attempt describes content no longer on disk.");
+            Assert.That(preparation.TryTakeAttempt(out var second), Is.True);
+            Assert.That(second!.Number, Is.EqualTo(2));
+            Assert.That(second.Result, Is.EqualTo(ReloadAttemptResult.Prepared));
+            Assert.That(second.Edit.Files, Is.EqualTo(ImmutableArray.Create("defs/groups.json")));
+        });
+    }
+
+    [Test]
+    public void Begin_WithTwoEditsWhileACandidatePrepares_PreparesThemAsOne()
+    {
+        using var folder = WatchFolder.Create();
+        folder.CopyFrom(Pack, BasePack.Folder);
+        var background = new HeldBackground();
+        var preparation = PreparationOver(folder, background);
+
+        preparation.Begin(new PackEdit(Pack, ["defs/things.json"]));
+        preparation.Begin(new PackEdit(Pack, ["defs/groups.json"]));
+        preparation.Begin(new PackEdit(Pack, ["defs/variants.json"]));
+        background.ReleaseOne();
+        background.ReleaseOne();
+
+        Assert.That(background.Waiting, Is.Zero, "The two edits that arrived while preparing were not one.");
+        Assert.Multiple(() =>
+        {
+            Assert.That(preparation.TryTakeAttempt(out var first), Is.True);
+            Assert.That(first!.Result, Is.EqualTo(ReloadAttemptResult.Superseded));
+            Assert.That(preparation.TryTakeAttempt(out var second), Is.True);
+            Assert.That(second!.Number, Is.EqualTo(2));
+            Assert.That(
+                second.Edit.Files,
+                Is.EqualTo(ImmutableArray.Create("defs/groups.json", "defs/variants.json")));
+            Assert.That(preparation.TryTakeAttempt(out _), Is.False);
+        });
+    }
+
+    [Test]
+    public void TryTakeAttempt_WithNothingBegun_TakesNothing()
+    {
+        using var folder = WatchFolder.Create();
+        var preparation = PreparationOver(folder, new HeldBackground());
+
+        Assert.That(preparation.TryTakeAttempt(out var attempt), Is.False);
+        Assert.That(attempt, Is.Null);
+    }
+
+    private static string Because(ReloadAttempt attempt) => string.Join("; ", attempt.Errors);
+
+    private static ReloadPreparation PreparationOver(WatchFolder folder, HeldBackground background)
+    {
+        IModule[] modules = [new SampleModule(), new EngineDefsModule()];
+        return ReloadPreparation.Of(
+            [folder.PathOf(Pack)],
+            ModuleDefTypes.Of(modules),
+            ModuleRuleValues.Of(modules),
+            modules,
+            background.Hold,
+            WorldSettingsDef.Check);
+    }
+}

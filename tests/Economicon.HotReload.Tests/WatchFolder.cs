@@ -36,6 +36,18 @@ internal sealed class WatchFolder : IDisposable
         File.WriteAllBytes(full, Encoding.UTF8.GetBytes(text));
     }
 
+    /// <summary>Copies a folder's whole tree into this folder, so a test can edit a pack of its own.</summary>
+    public void CopyFrom(string relativePath, string sourceFolder)
+    {
+        var target = PathOf(relativePath);
+        foreach (var source in Directory.EnumerateFiles(sourceFolder, "*", SearchOption.AllDirectories))
+        {
+            var copy = System.IO.Path.Combine(target, System.IO.Path.GetRelativePath(sourceFolder, source));
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(copy)!);
+            File.Copy(source, copy);
+        }
+    }
+
     /// <summary>Makes a folder inside this folder, so the watcher sees a path that is one.</summary>
     public void WriteFolder(string relativePath) => Directory.CreateDirectory(PathOf(relativePath));
 

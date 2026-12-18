@@ -3,6 +3,11 @@
     <RootNamespace>Economicon.HotReload</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Economicon.Sim brings the content loader and the fingerprint with it: a prepared candidate goes
+         through exactly the loader and the fingerprint an initial load uses. -->
+    <ProjectReference Include="../Economicon.Sim/Economicon.Sim.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- The raw watcher events and the restart are the seam the coalescing tests drive, so a test can settle
          a burst without waiting on a real save, and no test depends on how long an editor takes. -->
     <InternalsVisibleTo Include="Economicon.HotReload.Tests" />
