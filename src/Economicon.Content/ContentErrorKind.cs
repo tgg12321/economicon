@@ -201,4 +201,8 @@ public enum ContentErrorKind
 
     /// <summary>A field holds a number outside the bounds its def type allows.</summary>
     FieldOutOfRange = 59,
+
+    /// <summary>The file is in the pack but the file system would not give its bytes: it is held open by
+    /// another writer, or the pack folder's permissions refuse the read.</summary>
+    FileUnreadable = 60,
 }

@@ -52,7 +52,21 @@ public abstract class ContentPack : IDisposable
                 Fault(Pack, path, ContentErrorKind.FileNotInPack, "this pack has no file at that path"));
         }
 
-        return ReadWithinTheLimits(path);
+        // Loading a pack reports its faults as values (ContentException), and the file system can refuse a
+        // file the pack lists: a hot reload reads a folder a person is editing, where an editor or a backup
+        // tool may still hold the file it just wrote.
+        try
+        {
+            return ReadWithinTheLimits(path);
+        }
+        catch (IOException cause)
+        {
+            return new PackFileResult(default, Unreadable(Pack, path, cause));
+        }
+        catch (UnauthorizedAccessException cause)
+        {
+            return new PackFileResult(default, Unreadable(Pack, path, cause));
+        }
     }
 
     /// <summary>Releases what the pack holds open. A folder pack holds nothing; an archive holds its file.</summary>
@@ -70,6 +84,9 @@ public abstract class ContentPack : IDisposable
     protected virtual void Dispose(bool disposing)
     {
     }
+
+    private static ContentError Unreadable(string pack, string path, Exception cause) =>
+        Fault(pack, path, ContentErrorKind.FileUnreadable, $"this file could not be read: {cause.Message}");
 
     internal static ContentError Fault(string pack, string path, ContentErrorKind kind, string message) =>
         new(kind, ContentStage.Reading, new ContentLocation(pack, path, 0, 0), message);

@@ -146,6 +146,42 @@ public class ReloadPreparationTests
     }
 
     [Test]
+    public void Begin_WithADefFileHeldOpen_FailsTheAttemptAndStillPreparesTheNextEdit()
+    {
+        using var folder = WatchFolder.Create();
+        folder.CopyFrom(Pack, BasePack.Folder);
+        var background = new HeldBackground();
+        var preparation = PreparationOver(folder, background);
+
+        using (new FileStream(
+            System.IO.Path.Combine(folder.PathOf(Pack), "defs", "things.json"),
+            FileMode.Open,
+            FileAccess.Write,
+            FileShare.None))
+        {
+            preparation.Begin(new PackEdit(Pack, ["defs/things.json"]));
+            background.ReleaseOne();
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(preparation.TryTakeAttempt(out var held), Is.True);
+            Assert.That(held!.Result, Is.EqualTo(ReloadAttemptResult.Failed));
+            Assert.That(
+                held.Errors.Select(error => error.Kind),
+                Does.Contain(ContentErrorKind.FileUnreadable),
+                Because(held));
+        });
+
+        // The one that matters: a failed read must not leave preparation thinking a load is still running.
+        preparation.Begin(new PackEdit(Pack, ["defs/things.json"]));
+        background.ReleaseOne();
+
+        Assert.That(preparation.TryTakeAttempt(out var after), Is.True);
+        Assert.That(after!.Result, Is.EqualTo(ReloadAttemptResult.Prepared), Because(after));
+    }
+
+    [Test]
     public void TryTakeAttempt_WithNothingBegun_TakesNothing()
     {
         using var folder = WatchFolder.Create();

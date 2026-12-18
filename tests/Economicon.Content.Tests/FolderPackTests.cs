@@ -55,6 +55,22 @@ public class FolderPackTests
     }
 
     [Test]
+    public void Read_WithTheFileHeldOpenByAnotherWriter_GivesAContentErrorRatherThanAnException()
+    {
+        using var folder = TestFolder.Create();
+        folder.Write("defs/goods.json", "{}");
+        var pack = OpenWithoutFault(folder);
+        // What a hot reload reads: an editor or a backup tool can still hold the file it just wrote.
+        using var held = new FileStream(
+            folder.PathOf("defs/goods.json"), FileMode.Open, FileAccess.Write, FileShare.None);
+
+        var read = pack.Read("defs/goods.json");
+
+        Assert.That(read.Error?.Kind, Is.EqualTo(ContentErrorKind.FileUnreadable));
+        Assert.That(read.Error?.Where, Is.EqualTo(new ContentLocation(Pack, "defs/goods.json", 0, 0)));
+    }
+
+    [Test]
     public void Read_WithAPathThePackDoesNotHave_GivesAContentErrorRatherThanAnException()
     {
         using var folder = TestFolder.Create();

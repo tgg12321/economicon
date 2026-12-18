@@ -77,6 +77,7 @@ public sealed record ContentError
         "def-id-already-declared",
         "picture-unreadable",
         "field-out-of-range",
+        "file-unreadable",
     ];
 
     // Indexed by ContentStage, for the same reason: by the stage's value, which is not the order the stages

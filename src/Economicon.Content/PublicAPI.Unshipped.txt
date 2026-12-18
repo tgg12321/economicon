@@ -106,6 +106,7 @@ Economicon.Content.ContentErrorKind.ExpectedMemberName = 4 -> Economicon.Content
 Economicon.Content.ContentErrorKind.FieldOutOfRange = 59 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.FileNotInPack = 20 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.FileTooLarge = 24 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.FileUnreadable = 60 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.GameVersionMismatch = 41 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.InvalidEscape = 12 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.InvalidUtf8 = 16 -> Economicon.Content.ContentErrorKind
