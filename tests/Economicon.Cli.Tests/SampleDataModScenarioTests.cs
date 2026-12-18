@@ -16,9 +16,11 @@ public class SampleDataModScenarioTests
 {
     private const int Ok = 0;
 
-    // How many defs the two packs leave: the base pack's ten, the one the mod brings in, and the one it
-    // takes away.
-    private const int DefsOfBothPacks = 10;
+    /// <summary>How many defs the base pack leaves on its own.</summary>
+    private const int DefsOfThePackAlone = 10;
+
+    // How many the two packs leave together: those ten, the two the mod brings in, and the one it takes away.
+    private const int DefsOfBothPacks = 11;
 
     // What the def the mod patches counts, as the base pack wrote it and as the mod's patch leaves it.
     private const int AsThePackWroteIt = 1;
@@ -45,7 +47,8 @@ public class SampleDataModScenarioTests
     public void Run_WithAScenarioNamingThePackAndTheModAfterIt_ExitsZero_AndItsWorldReadsTheModsPatch()
     {
         using var scenarios = ScenarioFolder.Create();
-        var path = scenarios.Write(ShelfScenario(Both(BasePack.Folder, Folder), AsTheModPatchesIt));
+        var path = scenarios.Write(
+            ShelfScenario(Both(BasePack.Folder, Folder), DefsOfBothPacks, AsTheModPatchesIt));
 
         var exitCode = RunScenario(path, out var output, out var error);
 
@@ -62,7 +65,8 @@ public class SampleDataModScenarioTests
     public void Run_WithAScenarioNamingThePackAlone_ExitsZero_AndItsWorldReadsThePacksOwnNumber()
     {
         using var scenarios = ScenarioFolder.Create();
-        var path = scenarios.Write(ShelfScenario(Both(BasePack.Folder), AsThePackWroteIt));
+        var path = scenarios.Write(
+            ShelfScenario(Both(BasePack.Folder), DefsOfThePackAlone, AsThePackWroteIt));
 
         var exitCode = RunScenario(path, out _, out var error);
 
@@ -74,7 +78,7 @@ public class SampleDataModScenarioTests
     private static string Both(params string[] packs) =>
         string.Join(", ", packs.Select(pack => FormattableString.Invariant($"\"{pack.Replace('\\', '/')}\"")));
 
-    private static string ShelfScenario(string packs, int patchedCount) =>
+    private static string ShelfScenario(string packs, int defs, int patchedCount) =>
         $$"""
         {
           "formatVersion": 3,
@@ -88,7 +92,7 @@ public class SampleDataModScenarioTests
           "seed": 5,
           "ticks": 2,
           "assertions": [
-            { "select": "shelf:stock/0/0", "expected": {{DefsOfBothPacks}} },
+            { "select": "shelf:stock/0/0", "expected": {{defs}} },
             { "select": "shelf:stock/0/2", "expected": {{patchedCount}} }
           ]
         }

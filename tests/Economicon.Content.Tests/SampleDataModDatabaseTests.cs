@@ -142,9 +142,9 @@ public class SampleDataModDatabaseTests
     }
 
     /// <summary>
-    /// The base pack and the mod, loaded through the one public call a game makes, with the def types the
-    /// base pack registers through the public registry and no rule values: this content carries no rule that
-    /// reads one.
+    /// The base pack and the mod, loaded through the one public call a game makes, with the def types and
+    /// the rule values the base pack's module registers, which is what the rules in both packs are checked
+    /// against.
     /// </summary>
     private static DefDatabase Database()
     {
@@ -152,7 +152,7 @@ public class SampleDataModDatabaseTests
         SamplePackTypes.Register(registry);
         using var packs = PackSet.Open([BasePack.Folder, SampleDataModTests.Folder]);
         Assert.That(packs.Errors, Is.Empty, string.Join("; ", packs.Errors.Select(fault => fault.ToString())));
-        var load = ContentLoad.Of(packs, registry, new RuleValueCatalogue([]));
+        var load = ContentLoad.Of(packs, registry, SamplePackTypes.Values());
         Assert.That(load.Errors, Is.Empty, string.Join("; ", load.Errors.Select(fault => fault.ToString())));
         return load.Database!;
     }

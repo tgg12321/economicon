@@ -30,7 +30,7 @@ public class SampleDataModDefPrintTests
 
     // The def the mod patches: the field the patch wrote comes from the mod's own file and line, and every
     // field the patch left alone still comes from the file of the pack that declared the def.
-    [TestCase("rate", "3.5000000000", Mod, Changes, 52)]
+    [TestCase("rate", "3.5000000000", Mod, Changes, 77)]
     [TestCase("count", "4", Pack, Variants, 9)]
     [TestCase("label", "the def the two below build on", Pack, Variants, 12)]
     [TestCase("needs", "sample:thing-001", Pack, Variants, 13)]
@@ -56,7 +56,7 @@ public class SampleDataModDefPrintTests
     // mod's patch of its parent, and the rest come from where its parent was declared. Three packs' and
     // files' worth of places in one printed def is what tells a modder which change reached this def.
     [TestCase("label", "a def that takes its parent's rate", Pack, Variants, 23)]
-    [TestCase("rate", "3.5000000000", Mod, Changes, 52)]
+    [TestCase("rate", "3.5000000000", Mod, Changes, 77)]
     [TestCase("count", "4", Pack, Variants, 9)]
     [TestCase("needs", "sample:thing-001", Pack, Variants, 13)]
     public void ContentDef_TheChildOfTheDefTheDataModPatched_PrintsEachFieldWhereItsValueCameFrom(
@@ -79,7 +79,7 @@ public class SampleDataModDefPrintTests
     // The engine's own numbers for a world, printed the way any other def is: the one the mod patched comes
     // from the mod's file and line, the five it left alone from the base pack's. This is how an agent or a
     // modder sees which pack a world's chunk size really came from (goal.md, T4).
-    [TestCase("chunkSize", "128", Mod, Changes, 60)]
+    [TestCase("chunkSize", "128", Mod, Changes, 85)]
     [TestCase("storeHashInterval", "3", Pack, World, 10)]
     [TestCase("commandCapacity", "32", Pack, World, 11)]
     [TestCase("commandPayloadByteCapacity", "512", Pack, World, 12)]

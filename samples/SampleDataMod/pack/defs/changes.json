@@ -15,7 +15,30 @@
       "needs": "sample:thing-001",
       "steps": [3],
       "measure": { "weight": 0.5, "limit": 3 },
+      // A modifier on a value a module of the pack below registered, written on a def of this mod's own: it
+      // is the whole load's, so it reaches every row of that value and not only this def's.
+      "modifiers": [
+        { "target": "sample.rate", "kind": "add", "value": "0.25" }
+      ],
       "note": "brought in under this mod's own name"
+    }
+  },
+  {
+    // A def that exists for what it writes on a value, not for a row of its own: its effect adds to the
+    // stock of every row whose rate passes the gate, which the system below decides row by row.
+    "type": "sample:thing",
+    "id": "sample.mod:thing-gated",
+    "add": {
+      "count": 0,
+      "rate": 1.0,
+      "enabled": true,
+      "label": "a def this mod brings for its effect alone",
+      "needs": "sample:thing-001",
+      "steps": [],
+      "measure": { "weight": 0.5, "limit": 1 },
+      "effects": [
+        { "target": "sample.stock", "kind": "add", "value": "5", "when": "sample.rate > 1.0" }
+      ]
     }
   },
   {
@@ -33,10 +56,12 @@
     }
   },
   {
-    // One field: everything else about the def stays as the pack that wrote it left it.
+    // Two fields: everything else about the def stays as the pack that wrote it left it.
     "type": "sample:thing",
     "id": "sample:thing-001",
-    "patch": { "count": 9 }
+    // The formula the pack below wrote on this def as well: a patch of one field replaces the rule that
+    // field held, and the world compiles this one instead.
+    "patch": { "count": 9, "output": "self.rate * 3.0 + sqrt(self.rate)" }
   },
   {
     // Gone from the set. Nothing refers to this def, which is why it can go.

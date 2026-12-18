@@ -62,7 +62,7 @@
     "source": {
       "from": "sample:thing-002"
     },
-    "output": "self.rate * 2.0 + sqrt(self.rate)",
+    "output": "self.rate * 3.0 + sqrt(self.rate)",
     "note": "a thing that leaves nothing out"
   },
   {
@@ -170,7 +170,36 @@
       "weight": 0.5,
       "limit": 3
     },
+    "modifiers": [
+      {
+        "target": "sample.rate",
+        "kind": "add",
+        "value": "0.25"
+      }
+    ],
     "note": "brought in under this mod's own name"
+  },
+  {
+    "type": "sample:thing",
+    "id": "sample.mod:thing-gated",
+    "count": 0,
+    "rate": 1,
+    "enabled": true,
+    "label": "a def this mod brings for its effect alone",
+    "needs": "sample:thing-001",
+    "steps": [],
+    "measure": {
+      "weight": 0.5,
+      "limit": 1
+    },
+    "effects": [
+      {
+        "target": "sample.stock",
+        "kind": "add",
+        "value": "5",
+        "when": "sample.rate > 1.0"
+      }
+    ]
   },
   {
     "type": "sample:thing",

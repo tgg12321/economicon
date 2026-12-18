@@ -220,7 +220,7 @@ public class SampleDataModFingerprintTests
 
     private static ContentLoad Loaded(PackSet packs, DefTypeRegistry defTypes)
     {
-        var load = ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]));
+        var load = ContentLoad.Of(packs, defTypes, ModuleRuleValues.Of(new SampleModule(), new EngineDefsModule()));
         Assert.That(load.Errors, Is.Empty, string.Join("; ", load.Errors.Select(fault => fault.ToString())));
         return load;
     }

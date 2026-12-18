@@ -30,13 +30,17 @@ public static class Program
     /// a def has, so the defs are reported as not checked rather than as a pack full of unknown types.
     /// <paramref name="catalog"/> are the modules the run is made with, which <c>content</c> prints as one
     /// part of the fingerprint; without one the engine's own modules are what a run would have.
+    /// <paramref name="values"/> are the values a pack's rules may name, handed in beside the def types for
+    /// the same reason: a caller whose def types come from modules the catalog does not hold would otherwise
+    /// have its packs checked against values nothing registered.
     /// </summary>
     public static int Run(
         string[] args,
         TextWriter output,
         TextWriter error,
         DefTypeRegistry? defTypes,
-        ModuleCatalog? catalog = null)
+        ModuleCatalog? catalog = null,
+        RuleValueCatalogue? values = null)
     {
         var host = TheHost(output, error, TimeProvider.System) with
         {
@@ -45,7 +49,12 @@ public static class Program
         if (args is ["content", .. var options])
         {
             return ContentCommand.Run(
-                options, output, error, defTypes, host.Catalog.RuleValues(), host.Catalog.IdsWithVersions);
+                options,
+                output,
+                error,
+                defTypes,
+                values ?? host.Catalog.RuleValues(),
+                host.Catalog.IdsWithVersions);
         }
 
         return Dispatch(args, host);

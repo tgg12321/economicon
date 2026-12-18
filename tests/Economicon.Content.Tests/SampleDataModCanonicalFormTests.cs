@@ -14,7 +14,8 @@ namespace Economicon.Content.Tests;
 /// </summary>
 public class SampleDataModCanonicalFormTests
 {
-    private static readonly string[] TheDataModsOwnDefs = ["sample.mod:thing-added", "sample:thing-swap"];
+    private static readonly string[] TheDataModsOwnDefs =
+        ["sample.mod:thing-added", "sample.mod:thing-gated", "sample:thing-swap"];
 
     /// <summary>The rate the mod patched into the parent, as a rate is printed: an exact step, not a float.</summary>
     private const string Rate = "3.5000000000";
@@ -104,7 +105,7 @@ public class SampleDataModCanonicalFormTests
         using var written = PackSet.Open([folder.PathOf("sample"), folder.PathOf("sample.mod")]);
         Assert.That(
             written.Errors, Is.Empty, string.Join("; ", written.Errors.Select(fault => fault.ToString())));
-        var again = ContentLoad.Of(written, registry, new RuleValueCatalogue([]));
+        var again = ContentLoad.Of(written, registry, SamplePackTypes.Values());
 
         Assert.That(again.Errors, Is.Empty, string.Join("; ", again.Errors.Select(fault => fault.ToString())));
         Assert.That(WrittenForm.FieldsOf(again, registry), Is.EqualTo(TheModdedFields()));
@@ -165,7 +166,7 @@ public class SampleDataModCanonicalFormTests
 
     private static ContentLoad Loaded(PackSet packs, DefTypeRegistry registry)
     {
-        var load = ContentLoad.Of(packs, registry, new RuleValueCatalogue([]));
+        var load = ContentLoad.Of(packs, registry, SamplePackTypes.Values());
         Assert.That(load.Errors, Is.Empty, string.Join("; ", load.Errors.Select(fault => fault.ToString())));
         return load;
     }
@@ -214,7 +215,7 @@ public class SampleDataModCanonicalFormTests
         SamplePackTypes.Register(registry);
         var packs = PackSet.Open([BasePack.Folder, DataModFolder]);
         Assert.That(packs.Errors, Is.Empty, string.Join("; ", packs.Errors.Select(fault => fault.ToString())));
-        load = ContentLoad.Of(packs, registry, new RuleValueCatalogue([]));
+        load = ContentLoad.Of(packs, registry, SamplePackTypes.Values());
         Assert.That(load.Errors, Is.Empty, string.Join("; ", load.Errors.Select(fault => fault.ToString())));
         return packs;
     }

@@ -18,4 +18,11 @@ internal static class SamplePackTypes
         BasePack.Register(registry);
         new EngineDefsModule().RegisterDefTypes(registry);
     }
+
+    /// <summary>
+    /// The rule values those same modules register, which a rule in the pack's files - or in a mod over it -
+    /// may name. A load checks every rule against this, so content naming one of them loads without fault.
+    /// </summary>
+    internal static RuleValueCatalogue Values() =>
+        ModuleRuleValues.Of(new SampleModule(), new EngineDefsModule());
 }
