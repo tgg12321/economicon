@@ -30,8 +30,14 @@ public class SampleDataModReloadTests
     private const string PatchedCount = "\"count\": 9";
     private const string EditedCount = "\"count\": 11";
 
+    // The same field saved with a value of the wrong type, as a typo in an editor leaves it.
+    private const string BrokenCount = "\"count\": \"nine\"";
+
     // The counts the world's system reads: the mod's patched value, then the value the test saved.
     private static readonly long[] PatchedThenEdited = [9, 11];
+
+    // What the same system reads across three ticks when the edit in between never became a candidate.
+    private static readonly long[] PatchedThroughout = [9, 9, 9];
 
     // Far longer than a save or a small load takes on a busy PC, and only reached when nothing is watching.
     private static readonly TimeSpan GiveUpAfter = TimeSpan.FromSeconds(30);
@@ -79,6 +85,43 @@ public class SampleDataModReloadTests
                 loaded.Defs.Get<ThingDef>(SlotOfTheFirstThing(loaded.Defs)).Count,
                 Is.EqualTo(9),
                 "the database the world started on was mutated");
+        });
+    }
+
+    /// <summary>
+    /// The save an editor makes while the world runs can be broken, and then nothing swaps: the attempt
+    /// carries the loader's faults, the host has nothing to stage, and the world goes on ticking on the
+    /// content it loaded rather than stopping or reading half an edit.
+    /// </summary>
+    [Test]
+    public void Advance_AfterAnEditorSavedABrokenDefFileOfAMod_KeepsTheLoadedContentInUseAndTicksOn()
+    {
+        using var folder = WatchFolder.Create();
+        folder.CopyFrom(BasePackFolder, BasePack.Folder);
+        folder.CopyFrom(ModFolder, ModPackFolder);
+        var counts = new List<long>();
+        var loaded = TheContentOf(folder);
+        using var host = new TickingWorld(
+            loaded.Defs, loaded.Rules, new SampleModule(), new EngineDefsModule(), new WatchingModule(counts));
+        using var watch = PackWatch.Over(ModPack, folder.PathOf(ModFolder), TimeProvider.System);
+        var preparation = PreparationOver(folder);
+        WaitUntilTheWatcherIsLive(folder, watch);
+        host.World.Advance();
+
+        folder.SaveAtomically(ChangesFile.Insert(0, $"{ModFolder}/"), TheChangesFileWriting(BrokenCount));
+        preparation.Begin(WaitForAnEdit(watch));
+        var attempt = WaitForAnAttempt(preparation);
+        host.World.Advance();
+        host.World.Advance();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(attempt.Result, Is.EqualTo(ReloadAttemptResult.Failed));
+            Assert.That(attempt.Candidate, Is.Null);
+            Assert.That(attempt.Errors, Is.Not.Empty, "a failed load named no fault to report");
+            Assert.That(counts, Is.EqualTo(PatchedThroughout), "the world read something other than its own content");
+            Assert.That(host.World.Reloads, Is.Zero);
+            Assert.That(host.World.LastReload, Is.Null);
         });
     }
 
@@ -143,17 +186,22 @@ public class SampleDataModReloadTests
         return _edit;
     }
 
-    private ReloadCandidate WaitForACandidate(ReloadPreparation preparation)
+    private ReloadAttempt WaitForAnAttempt(ReloadPreparation preparation)
     {
         if (!SpinWait.SpinUntil(() => preparation.TryTakeAttempt(out _attempt), GiveUpAfter))
         {
-            throw new TimeoutException("No candidate was prepared for the save the test made.");
+            throw new TimeoutException("The preparation reported no attempt for the save the test made.");
         }
 
+        return _attempt!;
+    }
+
+    private ReloadCandidate WaitForACandidate(ReloadPreparation preparation)
+    {
+        var attempt = WaitForAnAttempt(preparation);
+
         Assert.That(
-            _attempt!.Result,
-            Is.EqualTo(ReloadAttemptResult.Prepared),
-            string.Join("; ", _attempt.Errors));
-        return _attempt.Candidate!;
+            attempt.Result, Is.EqualTo(ReloadAttemptResult.Prepared), string.Join("; ", attempt.Errors));
+        return attempt.Candidate!;
     }
 }
