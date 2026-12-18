@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.HotReload</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The raw watcher events and the restart are the seam the coalescing tests drive, so a test can settle
+         a burst without waiting on a real save, and no test depends on how long an editor takes. -->
+    <InternalsVisibleTo Include="Economicon.HotReload.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt, which the package
+         finds beside the project: an undeclared, removed or changed public member fails the build. Private,
+         so projects that reference Economicon.HotReload are not checked. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

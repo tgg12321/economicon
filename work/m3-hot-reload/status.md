@@ -1,3 +1,3 @@
-**Now:** Planned in seven steps; file watching first, then the speed check
+**Now:** Saved files are noticed and turned into one change each; 1 of 7 steps done
 **Health:** on-track
-**Updated:** 2026-12-18T13:30:52Z
+**Updated:** 2026-12-18T14:05:00Z

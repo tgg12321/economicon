@@ -39,7 +39,7 @@ public class PresentationArchitectureTests
 
     // The headless projects, which carry no tier stamp and must still stay free of presentation.
     private static readonly string[] HeadlessProjects =
-        ["Economicon.Core", "Economicon.Sim", "Economicon.Testing"];
+        ["Economicon.Core", "Economicon.HotReload", "Economicon.Sim", "Economicon.Testing"];
 
     // The folders the repo's layout keeps projects in (CLAUDE.md, *Layout*).
     private static readonly string[] ProjectFolders =
@@ -79,7 +79,7 @@ public class PresentationArchitectureTests
             Is.EquivalentTo(
             [
                 "Economicon.Authority", "Economicon.Content", "Economicon.Core",
-                "Economicon.FloatMath", "Economicon.Persistence",
+                "Economicon.FloatMath", "Economicon.HotReload", "Economicon.Persistence",
                 "Economicon.Session", "Economicon.Sim", "Economicon.Testing", "SampleBasePack", "TestMod",
                 "TestMod.Authority",
             ]));

@@ -1,0 +1,19 @@
+#nullable enable
+Economicon.HotReload.PackEdit
+Economicon.HotReload.PackEdit.Deconstruct(out string! Pack, out System.Collections.Immutable.ImmutableArray<string!> Files) -> void
+Economicon.HotReload.PackEdit.Equals(Economicon.HotReload.PackEdit other) -> bool
+Economicon.HotReload.PackEdit.Files.get -> System.Collections.Immutable.ImmutableArray<string!>
+Economicon.HotReload.PackEdit.Files.init -> void
+Economicon.HotReload.PackEdit.Pack.get -> string!
+Economicon.HotReload.PackEdit.Pack.init -> void
+Economicon.HotReload.PackEdit.PackEdit() -> void
+Economicon.HotReload.PackEdit.PackEdit(string! Pack, System.Collections.Immutable.ImmutableArray<string!> Files) -> void
+Economicon.HotReload.PackWatch
+Economicon.HotReload.PackWatch.Dispose() -> void
+Economicon.HotReload.PackWatch.TryTakeEdit(out Economicon.HotReload.PackEdit edit) -> bool
+override Economicon.HotReload.PackEdit.GetHashCode() -> int
+static Economicon.HotReload.PackEdit.operator !=(Economicon.HotReload.PackEdit left, Economicon.HotReload.PackEdit right) -> bool
+static Economicon.HotReload.PackEdit.operator ==(Economicon.HotReload.PackEdit left, Economicon.HotReload.PackEdit right) -> bool
+static Economicon.HotReload.PackWatch.Over(string! pack, string! root, System.TimeProvider! time) -> Economicon.HotReload.PackWatch!
+~override Economicon.HotReload.PackEdit.Equals(object obj) -> bool
+~override Economicon.HotReload.PackEdit.ToString() -> string

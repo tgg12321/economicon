@@ -22,7 +22,7 @@
         "The watcher is reachable from the public API of the assembly the decision record names, declared in that project's PublicAPI.Unshipped.txt, with a reason in progress.md"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
