@@ -118,8 +118,10 @@ public class RunRuleFailureTests
         Assert.That(run.ExitCode, Is.EqualTo(Ok), run.Error);
         using var summary = JsonDocument.Parse(run.Output);
         Golden.Verify(
+            // Golden.Verify compares ordinally against a file checked out with LF, so the join is \n, never
+            // the machine's own line end.
             summary.RootElement.GetProperty("ruleFailures").GetRawText()
-            + Environment.NewLine
+            + "\n"
             + TheReport().GetProperty("ruleFailures").GetRawText(),
             "RunRuleFailuresJson");
     }
