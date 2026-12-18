@@ -54,6 +54,7 @@ internal sealed partial class ScenarioRun : IDisposable
     private readonly HitchCapture? _hitches;
     private readonly ScenarioAssertions _claims;
     private readonly RunWatches? _watches;
+    private readonly RunReloads? _reloads;
 
     private readonly PlayedWorld _played;
 
@@ -65,13 +66,14 @@ internal sealed partial class ScenarioRun : IDisposable
         ScenarioFile scenario, ModuleCatalog catalog, RunFolder folder, TimeProvider time, bool writesTrace,
         bool capturesHitches, bool keepsSnapshot, JobScheduler jobs, FileStream logFile, JsonLinesLog log,
         MetricSampler metrics, Profiler profiler, World world, ScenarioAssertions claims, RunWatches? watches,
-        PlayedWorld played, ScriptedCommands scripted)
+        RunReloads? reloads, PlayedWorld played, ScriptedCommands scripted)
     {
         _scenario = scenario;
         _catalog = catalog;
         _jobs = jobs;
         _claims = claims;
         _watches = watches;
+        _reloads = reloads;
         _scripted = scripted;
         _commands = new CommandTally(scenario.Slots, CommandTally.DefaultRejectedLimit);
         _time = time;
@@ -126,6 +128,12 @@ internal sealed partial class ScenarioRun : IDisposable
     public RunWatches? Watches => _watches;
 
     /// <summary>
+    /// The reloads of the run, or null where it watches no pack: only a served world watches, since a run
+    /// of a fixed number of ticks is the same run whatever its packs say afterwards.
+    /// </summary>
+    public RunReloads? Reloads => _reloads;
+
+    /// <summary>
     /// Plays one tick and records what it cost: the whole tick's time and each system's, every metric
     /// series' sample, and the world's hash where the tick is a checkpoint or the run's last. The tick's
     /// turn is gathered, sent over the loopback transport, polled back, applied and recorded inside the
@@ -178,6 +186,7 @@ internal sealed partial class ScenarioRun : IDisposable
         RecordTheHash(tick);
         _claims.Judge(tick, _world);
         TheOrdersOf(tick);
+        TheReloadOf();
         return true;
     }
 
@@ -246,6 +255,7 @@ internal sealed partial class ScenarioRun : IDisposable
     // The log before the stream it writes: its own thread ends once every line is in the stream.
     public void Dispose()
     {
+        _reloads?.Dispose();
         _played.Dispose();
         _report.Dispose();
         _reportFile.Dispose();

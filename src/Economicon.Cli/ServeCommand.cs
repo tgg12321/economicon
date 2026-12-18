@@ -53,7 +53,8 @@ internal static class ServeCommand
         try
         {
             run = ScenarioRun.Start(
-                scenario, catalog, folder, time, jobs, line.WritesTrace, line.CapturesHitches);
+                scenario, catalog, folder, time, jobs, line.WritesTrace, line.CapturesHitches,
+                watchesPacks: true);
         }
         catch (WorldLoadException cannotLoad)
         {

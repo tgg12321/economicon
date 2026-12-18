@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Sim;
 
 namespace Economicon.Cli;
 
@@ -11,6 +12,12 @@ namespace Economicon.Cli;
 /// </summary>
 internal sealed partial class ScenarioRun
 {
+    // A reload is an order like any other: the host submits it from its own slot, so it is counted in the
+    // report and recorded in the command log and the replay, which is what makes a reloaded run replayable.
+    private const int TheHostsSlot = 0;
+
+    private static readonly NamespacedId TheReloadCommand = new(ContentReloads.CommandType);
+
     private readonly ScriptedCommands _scripted;
     private readonly CommandTally _commands;
 
@@ -46,5 +53,16 @@ internal sealed partial class ScenarioRun
     {
         _commands.TickClosed(_world);
         _scripted.SubmitThoseAfter(tick, _played.Session, _commands);
+    }
+
+    // What an edit to a watched pack came to, once the tick that closed is behind it: a candidate the
+    // background read staged is put in use by a command of this tick, so the swap lands at the start of the
+    // next one and no system ever sees a database change under it (work/m3-hot-reload/goal.md).
+    private void TheReloadOf()
+    {
+        if (_reloads is { } reloads && reloads.TickClosed(out var reload))
+        {
+            _ = Submit(TheHostsSlot, TheReloadCommand, reload);
+        }
     }
 }

@@ -34,7 +34,7 @@ internal sealed partial class ScenarioRun
     public static ScenarioRun Start(
         ScenarioFile scenario, ModuleCatalog catalog, RunFolder folder, TimeProvider time, JobScheduler jobs,
         bool writesTrace, bool capturesHitches, bool keepsSnapshot = false,
-        IReadOnlyList<StateQuery>? watches = null, long watchesFrom = 0)
+        IReadOnlyList<StateQuery>? watches = null, long watchesFrom = 0, bool watchesPacks = false)
     {
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(catalog);
@@ -48,7 +48,7 @@ internal sealed partial class ScenarioRun
         var content = ScenarioContent.LoadedFor(scenario, modules, out var packs, out var fingerprint);
         return Opened(
             scenario, catalog, modules, content, packs, fingerprint, folder, time, jobs, writesTrace, capturesHitches,
-            keepsSnapshot, watches, watchesFrom);
+            keepsSnapshot, watches, watchesFrom, watchesPacks);
     }
 
     // The run's own files, its world and the writers over them, in the order a reader of the folder expects
@@ -57,7 +57,7 @@ internal sealed partial class ScenarioRun
         ScenarioFile scenario, ModuleCatalog catalog, IModule[] modules, ScenarioWorldContent content,
         ImmutableArray<OrderedPack> packs, ContentFingerprint fingerprint, RunFolder folder, TimeProvider time, JobScheduler jobs,
         bool writesTrace, bool capturesHitches, bool keepsSnapshot, IReadOnlyList<StateQuery>? watches,
-        long watchesFrom)
+        long watchesFrom, bool watchesPacks)
     {
         var logFile = folder.CreateFile(RunFiles.Log);
         var log = new JsonLinesLog(logFile, world: 1, LogLevel.Information);
@@ -69,13 +69,16 @@ internal sealed partial class ScenarioRun
             var world = builder.Build();
             var claims = ScenarioAssertions.Over(scenario, world);
             var watching = RunWatches.Over(world, log, watches ?? [], watchesFrom, scenario.Settings.PageSize);
+            var reloading = watchesPacks
+                ? RunReloads.Over(world, log, scenario.Packs, modules, scenario.Settings.PageSize)
+                : null;
             var scripted = ScriptedCommands.Over(scenario, world);
             var played = ThePlayedWorldOf(builder, world, modules, fingerprint, folder, scenario.Slots);
             try
             {
                 return new ScenarioRun(
                     scenario, catalog, folder, time, writesTrace, capturesHitches, keepsSnapshot, jobs,
-                    logFile, log, metrics, profiler, world, claims, watching, played, scripted)
+                    logFile, log, metrics, profiler, world, claims, watching, reloading, played, scripted)
                 {
                     Packs = packs,
                 };
@@ -83,6 +86,7 @@ internal sealed partial class ScenarioRun
             catch
             {
                 played.Dispose();
+                reloading?.Dispose();
                 throw;
             }
         }

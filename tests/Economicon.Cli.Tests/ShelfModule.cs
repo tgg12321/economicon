@@ -34,6 +34,13 @@ internal sealed class ShelfModule : IModule
     /// </summary>
     public const int PatchedCountColumn = 2;
 
+    /// <summary>
+    /// The column holding what <see cref="Thing"/> counts in the database the world is running on this tick,
+    /// read fresh every tick: a content reload swaps that database, so this number follows the reload where
+    /// <see cref="ThingCountColumn"/>, resolved once at registration, keeps the number the world started on.
+    /// </summary>
+    public const int ReloadedCountColumn = 3;
+
     /// <summary>The thing whose def the system reads, as the sample base pack's own file names it.</summary>
     public static readonly NamespacedId Thing = new("sample:thing-002");
 
@@ -51,7 +58,7 @@ internal sealed class ShelfModule : IModule
         ArgumentNullException.ThrowIfNull(builder);
 
         var stock = builder.AddTableStore(
-            new NamespacedId(Stock), rowCount: 1, typeof(long), typeof(long), typeof(long));
+            new NamespacedId(Stock), rowCount: 1, typeof(long), typeof(long), typeof(long), typeof(long));
         builder.AddSystem(
             new SystemDeclaration(
                 new NamespacedId("shelf:stocking"), SystemPhase.Update, new Stocking(stock, builder.Defs))
@@ -76,6 +83,9 @@ internal sealed class ShelfModule : IModule
             stock.Write<long>(DefCountColumn)[0] = defs.Count;
             stock.Write<long>(ThingCountColumn)[0] = _counted;
             stock.Write<long>(PatchedCountColumn)[0] = _patched;
+            stock.Write<long>(ReloadedCountColumn)[0] = context.Defs.TryGetSlot(Thing, out var slot)
+                ? context.Defs.Get<ThingDef>(slot).Count
+                : 0L;
         }
     }
 }
