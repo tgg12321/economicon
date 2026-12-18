@@ -117,7 +117,7 @@
         "The new section's own time on the owner's PC is recorded in progress.md and leaves the trail inside the 60 seconds CI gives it."
       ],
       "depends": ["T7"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

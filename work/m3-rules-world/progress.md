@@ -669,3 +669,57 @@ both packs' defs apart (the mod adds two defs and takes one away, so the two cou
 Adding rules to the shipped `samples/SampleBasePack/pack/defs/things.json` turns about 28 golden and
 fingerprint tests red at once: the base pack's data is pinned in many places, so a future base-pack rule
 belongs in a new file or wants those goldens accepted in one pass.
+
+## 2026-12-18 - T8: Compare the data-mod rules trail across the three operating systems
+
+**What changed.** `econ hash-trail engine` gained a last section, `engine:pack-rules`, built by
+`src/Economicon.Cli/PackRulesTrail.cs`. It loads and ticks the sample world twice at seed 1 for 16 ticks:
+once from the base pack alone, once from the base pack with every other sample pack over it, and writes one
+line per load holding the pack count, the def count, the tick count and the final state hash. The two lines
+differ, which is the proof that the data over the base pack changes the world. The CI matrix already writes
+the engine trail on windows-x64, linux-x64 and macos-arm64 and from the NativeAOT build and compares all four
+(`compare-trails -Expected 4`), so no workflow step was added, removed or allowed to fail; the section is
+appended last so every earlier section keeps its byte offsets.
+
+The second sample pack and its scenarios now publish beside the binary (`Economicon.Cli.csproj`, two `Content`
+globs over `samples/*/pack/**/*.json` and `samples/*/scenarios/*.json`), so the trail and the owner's own
+commands find them in a checkout, in the test output and in `dotnet publish` output (checked in Release: both
+packs present under `samples/`). The shipped scenario pair is `samples/SampleDataMod/scenarios/pack-and-mod.json`
+beside the engine's own `scenarios/pack-load.json`: the same modules, seed and ticks, differing only in the
+packs they name, and in the grid values they expect (23 against 11, 22999980 against 10999992) - that
+difference is the mod's effect, recorded in the file.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 33.1s (build 7.9s, fast tests 21.4s, guard
+scan 3.7s), with the nine notes already explained in T6 and T7 and none new. New tests:
+`PackRulesTrailTests.Section_HoldsOneLinePerLoad_TheBasePackAloneThenTheSamePackWithTheOnesOverIt` (pins both
+lines), `...Section_TheLineOfTheLoadWithThePacksOverIt_EndsOnAnotherHashThanTheBasePacksOwn`,
+`...ThePacksOverTheBasePack_AreFoundBesideTheBinary_SoNeitherLineIsWrittenOverNothing`,
+`...Section_WrittenTwiceInOneProcess_HoldsTheSameLines`,
+`PackAndModScenarioTests.Run_OnBothShippedScenarios_ExitsZeroOnEach_AndTheirHashTrailsDiffer` and
+`...TheShippedScenarioOfBothPacks_NamesTheSameModulesAsTheBasePacksOwn_AndBothAreTheBinarysOwn`.
+`EngineTrailTests` and `HashTrailJsonTests` list the new section.
+
+**Looked at it.** `econ hash-trail engine --out` wrote 9303 lines ending on
+`engine:pack-rules base-pack packs=1 defs=10 ticks=16 ok 8c7e6113e17d8b1d` and
+`engine:pack-rules base-pack-and-mods packs=2 defs=11 ticks=16 ok 99ae1c0cb578a4c1`.
+`econ run samples/SampleDataMod/scenarios/pack-and-mod.json --json` passed with trail
+`5f24fed9...`, `f2c178c2...`, `f5c13160...`, `90f30b09...`, `03f82d6c...` (the trail is in the run folder's
+`report.json` under `hashTrail`); `econ run scenarios/pack-load.json --json` passed with `84ece47b7790906f`
+five times. Different trails, by hand, from two commands.
+
+**Time (the 60-second CI budget).** Whole engine trail in Release on the owner's PC: 4.467s, 4.450s, 4.458s
+over three runs, against 4.4s before the section, so the section's own cost is about 15ms - the four
+per-test durations of `PackRulesTrailTests` in Release were 15ms, 15ms, 20ms and under 1ms. The trail stays
+an order of magnitude inside its budget.
+
+Chose to find the other sample packs beside the binary (`PackRulesTrail.ThePacksOverTheBasePack`, and the same
+route for the scenario in `PackAndModScenarioTests`) over naming the mod's folder: goal.md's *Done when* says
+no engine file, test helper or base-pack file names the data mod, and `SamplePackNamesTests` enforces it.
+
+**Notes for review, with reasons.** None new. `tests/Economicon.Cli.Tests/CommittedScenarioTests.cs`'s shipped
+list gained `pack-and-mod.json`: that test exists to say which scenarios are published beside the binary, and
+this task publishes one more.
+
+**Follow-ups.** `PackRulesTrail` ticks its two worlds inside the trail command, which is why the section costs
+milliseconds rather than microseconds; if the trail ever grows several such sections, they could share one
+job scheduler instead of building one per load.
