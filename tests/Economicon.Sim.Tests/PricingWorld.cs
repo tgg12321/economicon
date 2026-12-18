@@ -16,11 +16,14 @@ internal sealed class PricingWorld : IDisposable
     private readonly JsonLinesLog _log = new(Stream.Null, world: 1, LogLevel.Information);
     private readonly MetricSampler _metrics = new(capacity: 8);
 
-    internal PricingWorld(PricingBinding binding = PricingBinding.AsRegistered, int threadCount = 1)
+    internal PricingWorld(
+        PricingBinding binding = PricingBinding.AsRegistered,
+        PricingEffects effects = PricingEffects.NoneAtAll,
+        int threadCount = 1)
     {
         _jobs = new JobScheduler(threadCount);
-        _pack = PricingPack.Writing();
-        Module = new PricingModule(binding);
+        _pack = PricingPack.Writing(effects: effects);
+        Module = new PricingModule(binding, effects);
         Load = _pack.Loaded(Module);
     }
 
@@ -54,6 +57,13 @@ internal sealed class PricingWorld : IDisposable
     {
         var goods = Module.Goods ?? throw new InvalidOperationException("The module registered no store.");
         return MemoryMarshal.Cast<Fixed64, long>(goods.Read<Fixed64>(PricingModule.PriceColumn)).ToArray();
+    }
+
+    /// <summary>What the effects left in the store's stock column, row by row.</summary>
+    internal long[] Stocks()
+    {
+        var goods = Module.Goods ?? throw new InvalidOperationException("The module registered no store.");
+        return goods.Read<long>(PricingModule.StockColumn).ToArray();
     }
 
     /// <summary>The same rule over the same values, evaluated with no world: what the world must match.</summary>

@@ -44,32 +44,33 @@ public sealed class WorldRules : IRuleValues
     /// </exception>
     public ReadOnlySpan<long> Column(int value, int firstRow, int count)
     {
-        if (value < 0 || value >= _bindings.Length)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(value),
-                FormattableString.Invariant($"No rule value is numbered {value}: the load registered {_bindings.Length} of them."));
-        }
-
-        var binding = _bindings[value];
-        if (binding.Store is not { } store)
-        {
-            throw new InvalidOperationException(
-                $"The rule value '{NameOf(value)}' is bound to no column of this world's state.");
-        }
-
-        if (firstRow < 0 || count < 0 || (long)firstRow + count > store.RowCount)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(firstRow),
-                FormattableString.Invariant($"The rule value '{NameOf(value)}' was asked for {count} rows from row {firstRow} of store '{store.Id}', which has {store.RowCount} rows."));
-        }
+        var binding = Bound(value, firstRow, count);
 
         // Fixed64 is one long wide and holds nothing but that long, so its rows are the same bytes a rule
         // works in: the cast hands the rule the store's own memory and copies nothing.
         return binding.HoldsFixed64
-            ? MemoryMarshal.Cast<Fixed64, long>(store.Read<Fixed64>(binding.Column)).Slice(firstRow, count)
-            : store.Read<long>(binding.Column).Slice(firstRow, count);
+            ? MemoryMarshal.Cast<Fixed64, long>(binding.Store!.Read<Fixed64>(binding.Column)).Slice(firstRow, count)
+            : binding.Store!.Read<long>(binding.Column).Slice(firstRow, count);
+    }
+
+    /// <summary>
+    /// The same rows as <see cref="Column"/>, to be written: what an effect on the value numbered
+    /// <paramref name="value"/> sets or adds to. Writing goes through the store, so the running system must
+    /// have declared the write of that store and there must be a system running at all; the store refuses
+    /// anything else.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No module bound that value to a column.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The rows asked for are not rows of that store.</exception>
+    /// <exception cref="StoreAccessException">
+    /// The running system did not declare the write, or no system is running.
+    /// </exception>
+    public Span<long> Target(int value, int firstRow, int count)
+    {
+        var binding = Bound(value, firstRow, count);
+
+        return binding.HoldsFixed64
+            ? MemoryMarshal.Cast<Fixed64, long>(binding.Store!.Write<Fixed64>(binding.Column)).Slice(firstRow, count)
+            : binding.Store!.Write<long>(binding.Column).Slice(firstRow, count);
     }
 
     // The column a module says a value's rows are in. The module's own store, so the world makes no copy and
@@ -138,6 +139,34 @@ public sealed class WorldRules : IRuleValues
     };
 
     private string NameOf(int value) => Compiled.Values.Values[value].Name;
+
+    // The binding a read or a write of one run of rows works out of, with everything a rule may not ask for
+    // refused first. Reading and writing part on the last line alone, so they share this.
+    private RuleValueBinding Bound(int value, int firstRow, int count)
+    {
+        if (value < 0 || value >= _bindings.Length)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(value),
+                FormattableString.Invariant($"No rule value is numbered {value}: the load registered {_bindings.Length} of them."));
+        }
+
+        var binding = _bindings[value];
+        if (binding.Store is not { } store)
+        {
+            throw new InvalidOperationException(
+                $"The rule value '{NameOf(value)}' is bound to no column of this world's state.");
+        }
+
+        if (firstRow < 0 || count < 0 || (long)firstRow + count > store.RowCount)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(firstRow),
+                FormattableString.Invariant($"The rule value '{NameOf(value)}' was asked for {count} rows from row {firstRow} of store '{store.Id}', which has {store.RowCount} rows."));
+        }
+
+        return binding;
+    }
 
     private void RefuseTheUnboundOf(CompiledRule? rule, NamespacedId def, string field)
     {

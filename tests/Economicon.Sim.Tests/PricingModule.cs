@@ -42,13 +42,19 @@ internal sealed class PricingModule : IModule
     internal const long FreightOfEveryRow = RawOne + (RawOne / 2);
 
     private static readonly NamespacedId StoreId = new("pricing:goods");
+    private static readonly NamespacedId StockingId = new("pricing:stocking");
 
     private readonly PricingBinding _binding;
+    private readonly PricingEffects _effects;
     private readonly string _rulesOn;
 
-    internal PricingModule(PricingBinding binding = PricingBinding.AsRegistered, string rulesOn = PricingPack.Priced)
+    internal PricingModule(
+        PricingBinding binding = PricingBinding.AsRegistered,
+        PricingEffects effects = PricingEffects.NoneAtAll,
+        string rulesOn = PricingPack.Priced)
     {
         _binding = binding;
+        _effects = effects;
         _rulesOn = rulesOn;
     }
 
@@ -63,6 +69,12 @@ internal sealed class PricingModule : IModule
 
     /// <summary>The system the module added, which evaluates the rule every tick.</summary>
     internal PricingSystem? Pricing { get; private set; }
+
+    /// <summary>The system that applies the pack's effects, when the module was asked for one.</summary>
+    internal StockingSystem? Stocking { get; private set; }
+
+    public void RegisterDefTypes(DefTypeRegistry defTypes) =>
+        defTypes.Add<StockingDef>(new NamespacedId(PricingPack.StockingType), StockingDefs.Default);
 
     public void RegisterRuleValues(RuleValueRegistry values)
     {
@@ -91,6 +103,11 @@ internal sealed class PricingModule : IModule
             Reads = [StoreId],
             Writes = [StoreId],
         });
+
+        if (_effects != PricingEffects.NoneAtAll)
+        {
+            AddTheStocking(builder, goods);
+        }
     }
 
     /// <summary>What a row of this store costs: a quarter a row, which no two rows share.</summary>
@@ -107,6 +124,24 @@ internal sealed class PricingModule : IModule
             cost[row] = CostOfRow(row);
             freight[row] = FreightOfEveryRow;
         }
+    }
+
+    // The system that applies the pack's effects on the stock, declaring the write only when asked to: the
+    // store's own check is what refuses the other case, and nothing in the rules repeats that check.
+    private void AddTheStocking(ModuleBuilder builder, TableStore goods)
+    {
+        if (!builder.Rules.Compiled.Values.TryNumberOf(Stock, out var stock))
+        {
+            throw new InvalidOperationException($"The load registered no rule value called '{Stock}'.");
+        }
+
+        Stocking = new StockingSystem(
+            builder.Rules, builder.Rules.Compiled.EffectsOn(Stock), stock, goods.RowCount);
+        builder.AddSystem(new SystemDeclaration(StockingId, SystemPhase.Update, Stocking)
+        {
+            Reads = [StoreId],
+            Writes = _effects == PricingEffects.AsItsSystemDeclared ? [StoreId] : [],
+        });
     }
 
     private void Bind(ModuleBuilder builder, TableStore goods)

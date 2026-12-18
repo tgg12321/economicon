@@ -24,14 +24,28 @@ internal sealed class PricingPack : IDisposable
     /// <summary>The rule itself: two of the module's values, a constant and a multiplication.</summary>
     internal const string Rule = "pricing.cost * 2.0 + pricing.freight";
 
+    /// <summary>The def type the pack's effects are written on, which the pricing module registers.</summary>
+    internal const string StockingType = PackId + ":stocking";
+
+    /// <summary>What the pack's first effect sets the stock of every row to.</summary>
+    internal const long StockSetTo = 4;
+
+    /// <summary>What its second effect adds, on the rows whose cost its condition accepts.</summary>
+    internal const long StockAdded = 3;
+
     private const string Other = PackId + ":good-002";
+
+    private const string Stocking = PackId + ":stocking-001";
 
     private readonly DirectoryInfo _folder;
 
     private PricingPack(DirectoryInfo folder) => _folder = folder;
 
-    /// <summary>A pack whose first def carries <paramref name="rule"/>, or <see cref="Rule"/> by default.</summary>
-    internal static PricingPack Writing(string rule = Rule)
+    /// <summary>
+    /// A pack whose first def carries <paramref name="rule"/>, or <see cref="Rule"/> by default, and which
+    /// writes a def of effects on the stock when the module is going to apply them.
+    /// </summary>
+    internal static PricingPack Writing(string rule = Rule, PricingEffects effects = PricingEffects.NoneAtAll)
     {
         var folder = Directory.CreateTempSubdirectory("econ-pricing-pack");
         File.WriteAllText(
@@ -41,6 +55,11 @@ internal sealed class PricingPack : IDisposable
         File.WriteAllText(
             Path.Combine(folder.FullName, "defs", "goods.json"),
             "[" + Def(Priced, Other, rule) + "," + Def(Other, Priced, formula: null) + "]");
+        if (effects != PricingEffects.NoneAtAll)
+        {
+            File.WriteAllText(Path.Combine(folder.FullName, "defs", "stocking.json"), "[" + StockingDef() + "]");
+        }
+
         return new PricingPack(folder);
     }
 
@@ -53,7 +72,7 @@ internal sealed class PricingPack : IDisposable
         using var packs = PackSet.Open([_folder.FullName]);
         var load = ContentLoad.Of(
             packs,
-            ModuleDefTypes.Of(new SampleModule(), new EngineDefsModule()),
+            ModuleDefTypes.Of(new SampleModule(), new EngineDefsModule(), pricing),
             ModuleRuleValues.Of(pricing));
         return load.Database is null
             ? throw new InvalidOperationException(
@@ -74,6 +93,24 @@ internal sealed class PricingPack : IDisposable
           "needs": "{{needs}}",
           "steps": [],
           "measure": { "weight": 0.25, "limit": 4 }{{Formula(formula)}}
+        }
+        """;
+
+    // A set of the stock on every row and an add on the rows whose cost passes the condition, so one def
+    // shows both kinds and shows a condition gating one of them.
+    private static string StockingDef() => $$"""
+        {
+          "type": "{{StockingType}}",
+          "id": "{{Stocking}}",
+          "effects": [
+            { "target": "{{PricingModule.Stock}}", "kind": "set", "value": "{{StockSetTo}}" },
+            {
+              "target": "{{PricingModule.Stock}}",
+              "kind": "add",
+              "value": "{{StockAdded}}",
+              "when": "{{PricingModule.Cost}} > 1.0"
+            }
+          ]
         }
         """;
 

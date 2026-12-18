@@ -664,6 +664,7 @@ Economicon.Sim.WorldPartBuilder.Systems.get -> System.ReadOnlySpan<Economicon.Si
 Economicon.Sim.WorldRules
 Economicon.Sim.WorldRules.Column(int value, int firstRow, int count) -> System.ReadOnlySpan<long>
 Economicon.Sim.WorldRules.Compiled.get -> Economicon.Content.CompiledRules!
+Economicon.Sim.WorldRules.Target(int value, int firstRow, int count) -> System.Span<long>
 Economicon.Sim.WorldState
 Economicon.Sim.WorldStateDiff
 Economicon.Sim.WorldStateHashes
