@@ -210,6 +210,25 @@ public class ReloadPreparationTests
     }
 
     [Test]
+    public void Begin_OverTheFoldersAHostLoaded_GivesTheFingerprintAnInitialLoadOfThemGives()
+    {
+        using var folder = WatchFolder.Create();
+        folder.CopyFrom(Pack, BasePack.Folder);
+        var background = new HeldBackground();
+        var preparation = PreparationOver(folder, background);
+        var initial = InitialLoadOf(folder);
+
+        preparation.Begin(new PackEdit(Pack, []));
+        background.ReleaseOne();
+
+        Assert.That(preparation.TryTakeAttempt(out var attempt), Is.True);
+        Assert.That(
+            attempt!.Candidate!.Fingerprint.ReasonItDiffersFrom(initial),
+            Is.Null,
+            "a prepared candidate does not match what loading the same folders from scratch gives");
+    }
+
+    [Test]
     public void TryTakeAttempt_WithNothingBegun_TakesNothing()
     {
         using var folder = WatchFolder.Create();
@@ -220,6 +239,22 @@ public class ReloadPreparationTests
     }
 
     private static string Because(ReloadAttempt attempt) => string.Join("; ", attempt.Errors);
+
+    // The composition a host's initial load uses (Economicon.Cli's ScenarioContent): the same folders, no
+    // player order, the same registries and the same staged check. T6 wires the CLI itself to this layer.
+    private static ContentFingerprint InitialLoadOf(WatchFolder folder)
+    {
+        IModule[] modules = [new SampleModule(), new EngineDefsModule()];
+        var defTypes = ModuleDefTypes.Of(modules);
+        using var packs = PackSet.Open([folder.PathOf(Pack)]);
+        var load = ContentLoad.Of(packs, defTypes, ModuleRuleValues.Of(modules), WorldSettingsDef.Check);
+
+        Assert.That(load.Ok, Is.True, string.Join("; ", load.Errors));
+        return ContentFingerprint.Of(load, packs, defTypes, Fingerprinted(modules));
+    }
+
+    private static FingerprintedModule[] Fingerprinted(IReadOnlyList<IModule> modules) =>
+        [.. modules.Select(module => new FingerprintedModule(module.Id, module.Version))];
 
     internal static ReloadPreparation PreparationOver(WatchFolder folder, HeldBackground background)
     {
