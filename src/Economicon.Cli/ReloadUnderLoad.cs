@@ -42,6 +42,9 @@ internal sealed class ReloadUnderLoad : IDisposable
     // times outside that assembly names it this way (BenchSystemTimesTests, DiagWorld).
     private const string CommandStep = "engine:apply-commands";
 
+    // The reload the constructor submits so the path is warm before the measured ticks reach it.
+    private const int WarmUpReloads = 1;
+
     // Both read once, off the tick: building the command type's ID per submit allocates, and so does a method
     // group converted to a delegate where it is used (work/m2-commands-events/progress.md, T10).
     private static readonly NamespacedId ReloadCommand = new(ContentReloads.CommandType);
@@ -58,6 +61,15 @@ internal sealed class ReloadUnderLoad : IDisposable
 
     private volatile bool _saveNow;
     private volatile bool _stopping;
+
+    // What the collector cost the measured ticks. A reload's tick times stand or fall on it: the background
+    // load is the only thing in the pass that allocates, and a collection stops all eight tick threads
+    // (work/m3-hot-reload/progress.md, T4).
+    private TimeSpan _pauseAt;
+    private int _gen0At;
+    private int _gen1At;
+    private int _gen2At;
+
     private long _savedAt;
     private long _inUseAt;
     private long _swapTimestamps = -1;
@@ -83,6 +95,13 @@ internal sealed class ReloadUnderLoad : IDisposable
         _watch = PackWatch.Over(PatchedContentPack.PackId, content.Folder, time);
         _preparation = ReloadPreparation.Of(
             content.Sources, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), modules);
+
+        // The process's first command submit and first database swap cost one-time runtime setup: 160 bytes
+        // of it on the submitting thread (work/m3-hot-reload/progress.md, T4). A game has been submitting
+        // commands for its whole run by the time a modder saves a file, so the pass spends them before its
+        // warm-up ticks. This reload puts the world's own database back in use and changes nothing in it.
+        var warmUp = _world.StageReload(_world.Defs, ContentFingerprint.OfNoPacks(modules));
+        _world.Submit(ReloadCommand, playerSlot: 0, _world.Tick, sequence: 0, warmUp, WriteReload);
 
         _editor = new Thread(SaveAndPrepare) { IsBackground = true, Name = "econ bench reload editor" };
         _editor.Start();
@@ -114,6 +133,10 @@ internal sealed class ReloadUnderLoad : IDisposable
     {
         if (passTick == _savesOnPassTick)
         {
+            _pauseAt = GC.GetTotalPauseDuration();  // Read here: the measured ticks start with this one.
+            _gen0At = GC.CollectionCount(0);
+            _gen1At = GC.CollectionCount(1);
+            _gen2At = GC.CollectionCount(2);
             _saveNow = true;
         }
 
@@ -124,7 +147,7 @@ internal sealed class ReloadUnderLoad : IDisposable
 
         _world.Advance();
 
-        if (_appliedOnTick < 0 && _world.Reloads > 0)
+        if (_appliedOnTick < 0 && _world.Reloads > WarmUpReloads)
         {
             _inUseAt = _time.GetTimestamp();
             _swapTimestamps = _world.GetSystemTime(_commandStepOrder, _world.TimedTickCount - 1);
@@ -141,7 +164,11 @@ internal sealed class ReloadUnderLoad : IDisposable
             ["boundarySwapNanoseconds"] = (long)BoundarySwap.TotalNanoseconds,
             ["reloadAppliedOnTick"] = _appliedOnTick,
             ["defsInUseAfterTheSwap"] = _defsInUse,
-            ["reloadsApplied"] = _world.Reloads,
+            ["reloadsApplied"] = _world.Reloads - WarmUpReloads,
+            ["pauseMicroseconds"] = (long)(GC.GetTotalPauseDuration() - _pauseAt).TotalMicroseconds,
+            ["gen0"] = GC.CollectionCount(0) - _gen0At,
+            ["gen1"] = GC.CollectionCount(1) - _gen1At,
+            ["gen2"] = GC.CollectionCount(2) - _gen2At,
         };
 
     /// <summary>Every way the pass failed to be the reload it claims to measure, one line each.</summary>
@@ -171,10 +198,11 @@ internal sealed class ReloadUnderLoad : IDisposable
             AddTimeFaults(faults);
         }
 
-        if (_world.Reloads != 1)
+        if (_world.Reloads != WarmUpReloads + 1)
         {
             faults.Add(string.Create(
-                CultureInfo.InvariantCulture, $"The world applied {_world.Reloads} reloads, not the pass's one."));
+                CultureInfo.InvariantCulture,
+                $"The world applied {_world.Reloads - WarmUpReloads} reloads, not the pass's one."));
         }
 
         return faults;

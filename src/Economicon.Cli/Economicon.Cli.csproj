@@ -8,6 +8,15 @@
     <TieredPGO>true</TieredPGO>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Server GC gives itself one heap, and one collector thread, per processor the process may use, so its
+         threads fight the sim's worker threads for cores. With sixteen heaps, a reload loading content in the
+         background behind an eight-thread core-load pushed one tick to 21 ms, 19 ms of it collector pause;
+         with eight, no tick passed 3 ms and the load took the same time (work/m3-hot-reload/progress.md, T4).
+         A host picks this for its own thread budget; the runtime clamps it to the processors it may use. -->
+    <RuntimeHostConfigurationOption Include="System.GC.HeapCount" Value="8" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The scenarios the engine ships travel with the binary, so econ run can be handed one wherever it was
          published - a CI job, the owner's machine - without anyone locating the repository. -->
     <Content Include="../../scenarios/*.json" Link="scenarios/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
