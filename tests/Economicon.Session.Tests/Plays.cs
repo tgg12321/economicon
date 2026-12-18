@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using Economicon.Content;
@@ -152,10 +152,15 @@ internal static class Plays
         World world, int slotCount = 1, int turnDelay = 1, CommandLogWriter? commandLog = null) =>
         Builder(world, Network().PeerAt(0), slotCount, turnDelay, commandLog: commandLog).Build();
 
-    /// <summary>A writer of the command log of a run carrying the orders module's command type.</summary>
+    /// <summary>
+    /// A writer of the command log of a run carrying the orders module's command type, and any further type
+    /// a test's commands carry.
+    /// </summary>
     internal static CommandLogWriter LogWriter(
-        Stream into, int payloadByteLimit = PlaySessionBuilder.DefaultCommandPayloadByteLimit) =>
-        new(into, [PostType], payloadByteLimit, CommandLogWriter.DefaultBufferByteCapacity);
+        Stream into,
+        int payloadByteLimit = PlaySessionBuilder.DefaultCommandPayloadByteLimit,
+        IReadOnlyList<NamespacedId>? alsoCarrying = null) =>
+        new(into, [PostType, .. alsoCarrying ?? []], payloadByteLimit, CommandLogWriter.DefaultBufferByteCapacity);
 
     /// <summary>
     /// Every command of <paramref name="log"/> targeting <paramref name="fromTick"/> or a later tick, as one

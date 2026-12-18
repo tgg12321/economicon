@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
 using Economicon.Content;
@@ -211,6 +211,7 @@ internal sealed partial class ScenarioRun : IDisposable
         _report.Metrics(_metricsOfTheRun);
         _report.Invariants(_world);
         _report.StoresOfDecimalNumbers(_world);
+        _report.Reloads(_world);
         _report.BrokenRules(_brokenRules);
         _report.RuleFailures(_world.Rules);
         _report.Errors(_errors);

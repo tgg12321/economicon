@@ -1,5 +1,8 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
+using Economicon.Core;
+using Economicon.Sim;
 using NUnit.Framework;
 
 namespace Economicon.Session.Tests;
@@ -11,6 +14,9 @@ namespace Economicon.Session.Tests;
 public class PlaySessionCommandLogTests
 {
     private const int Slots = OrdersModule.Rows;
+
+    /// <summary>The engine's own reload command type, as a host reads it.</summary>
+    private static readonly NamespacedId ReloadType = new(ContentReloads.CommandType);
 
     // What the world applies in its first tick when the commands below are submitted before it, in the
     // order a tick orders them: player slot, then sequence. The session submitted them in another order.
@@ -109,6 +115,32 @@ public class PlaySessionCommandLogTests
     }
 
     [Test]
+    public void TryAdvance_WithAReloadTheHostStagedAndSubmitted_RecordsItAsTheTicksOwnCommand()
+    {
+        using var host = new WorldHost();
+        var orders = new OrdersModule();
+        var world = host.Build(orders);
+        using var into = new MemoryStream();
+        using var log = Plays.LogWriter(into, alsoCarrying: [ReloadType]);
+        var session = Plays.Loopback(world, Slots, commandLog: log);
+
+        // What a host does when a candidate is ready: stage it, then submit the command the staging gives it
+        // for the tick about to run. The session records whatever that tick applies, this included.
+        var staged = world.StageReload(DefDatabase.None(), Plays.FingerprintOf(orders));
+        world.Submit(ReloadType, playerSlot: 0, targetTick: world.Tick, sequence: 0, staged, ContentReload.Write);
+        Plays.Run(session, ticks: 1);
+        log.Flush();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Plays.CommandsLoggedIn(into.ToArray()), Is.EqualTo(new[] { TheRecordOf(staged) }));
+            Assert.That(world.Reloads, Is.EqualTo(1));
+            Assert.That(
+                world.LastReload!.Value.Fingerprint, Is.EqualTo(Plays.FingerprintOf(orders).Value));
+        });
+    }
+
+    [Test]
     public void Build_WithALogThatCarriesLessPayloadThanTheSession_IsRefusedNamingBothLimits()
     {
         using var host = new WorldHost();
@@ -120,5 +152,14 @@ public class PlaySessionCommandLogTests
         var refusal = Assert.Throws<ArgumentOutOfRangeException>(() => _ = builder.Build());
 
         Assert.That(refusal.Message, Does.Contain("8 payload bytes").And.Contain("1024"));
+    }
+
+    // The one line the log holds for a reload: the tick that applied it, the slot and sequence it was
+    // submitted with, the engine's reload command type, and the staging it names as its payload.
+    private static string TheRecordOf(in ContentReload reload)
+    {
+        var payload = new ByteWriter(ContentReload.ByteCount);
+        ContentReload.Write(payload, in reload);
+        return $"tick 0 slot 0 sequence 0 {ReloadType} payload {Convert.ToHexString(payload.Written)}";
     }
 }

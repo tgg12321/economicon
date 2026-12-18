@@ -212,6 +212,35 @@ internal sealed partial class RunReport : IDisposable
         _writer.WriteEndArray();
     }
 
+    /// <summary>
+    /// The content reloads the run applied: how many, and the last one with the tick it was applied at, the
+    /// staging the host named in it, and the fingerprint of the content in use from that tick on. A run
+    /// whose content never changed says so with none applied and no last, and every run writes the section,
+    /// so no reader has to tell a run with no reload from a report that predates the field.
+    /// </summary>
+    public void Reloads(World world)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+
+        _writer.WriteStartObject("reloads");
+        _writer.WriteNumber("applied", world.Reloads);
+        if (world.LastReload is { } last)
+        {
+            _writer.WriteStartObject("last");
+            _writer.WriteNumber("tick", last.Tick);
+            _writer.WriteNumber("number", last.Number);
+            ReportJson.Hash(_writer, "fingerprint", last.Fingerprint);
+            _writer.WriteEndObject();
+        }
+        else
+        {
+            _writer.WriteNull("last");
+        }
+
+        _writer.WriteEndObject();
+        FlushWhenTheBufferIsFull();
+    }
+
     /// <summary>The engine errors the run met, each naming its tick, its system and that system's module.</summary>
     public void Errors(IReadOnlyList<RunError> errors)
     {
