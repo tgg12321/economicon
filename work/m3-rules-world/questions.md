@@ -32,3 +32,21 @@ failure of one rule is represented (a count against one entry, rather than one e
 fails on 100,000 rows cannot flood the page); the shape is pinned by a golden file.
 **To change it later:** A separate verb would read the same report, so the failure collection itself would not
 move; only its presentation.
+
+## A3 (T4, 2026-12-17): A condition that cannot be worked out abandons its row, not applies as false
+
+**Question:** A modifier's condition that overflows or divides by zero on a row: is that row rejected (the
+modifier simply does not apply) or abandoned (the row keeps its value and every later modifier leaves it
+alone)?
+**Options:** (a) Abandon the row and report the failure against the condition's own line. goal.md's
+*Conditions and effects* decision says "failure abandons that evaluation, never wraps and never crashes the
+world", and the amount rule already behaves that way, so a modifier has one failure story however its two
+rules fail. The row is reported with the condition's line, which is what a pack writer has to fix. (b) Treat
+an unworkable condition as false: no failure is reported, so a condition that is wrong on every row looks
+exactly like one the content meant to switch off, and the pack writer sees nothing. (c) Report the failure but
+still let later modifiers apply: two kinds of abandonment, and a row's value would then depend on where in the
+order the broken condition sits.
+**Chosen:** (a). The failure carries which of the two rules failed, so reading it names the condition's line
+rather than the amount's, and a row the condition merely rejects stays a plain untouched row with no failure.
+**To change it later:** The gate already writes 0 for both cases; (b) would mean dropping the failure the gate
+records and the flag that tells the two rules apart, and rewriting the tests that read the condition's line.

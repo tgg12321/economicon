@@ -343,3 +343,58 @@ was changed or lost; the writer keeps the file sorted.
   fix recorded here.
 - `ModifierScratch` is built per caller and sized from the modifier list. Nothing yet pools one per world; T5
   will need a place to keep it when effects start writing combined values every tick.
+
+## 2026-12-17 - T4: Gate modifiers with conditions
+
+A modifier's `when` rule now gates it row by row. `ValueModifiers.CombineOneBatch` evaluates the condition
+into `ModifierScratch.Gates` before the amount; where no row of the batch passes, the amount rule is not
+evaluated at all. `Fold` skips a rejected row without marking it failed, so a rejected row carries no failure
+and keeps its value to the bit. `ModifierFailure` gained `InCondition`, and `FailureOf` reads a condition
+failure through the condition's own compiled rule, so it names the condition's line and not the amount's.
+
+- The condition and the amount share `ModifierScratch.Rule` (one rule is evaluated at a time) but not their
+  results: the gate's results live in `Gates` and its failures in `GateFailures`, both one batch long.
+  `ModifierScratch` now sizes `Rule` from the longest of every amount *and* every condition.
+- Chose an empty `gates` span to mean "every row passes" over filling a batch with ones per ungated modifier:
+  the fill would be 256 writes a modifier a batch in a path that does nothing with them.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 54.6s` (build 31.2s, fast tests 20.7s,
+guard scan 2.7s). New tests, all in `tests/Economicon.Content.Tests/ModifierConditionTests.cs`:
+
+- `Combine_AModifierGatedByACondition_ChangesTheRowsTheConditionAcceptsAndNoOther` - the gated and the
+  ungated result of the same modifier over the same rows (acceptance 1).
+- `Combine_AConditionFalseOnEveryRow_LeavesEveryBaseUnchangedToTheBit` - a multiply by a half over bases one
+  raw step apart, so an applied modifier could not hide (acceptance 2).
+- `Combine_AConditionRejectingTheRowsItsAmountCannotBeEvaluatedOn_AbandonsNoRow` and
+  `Combine_AConditionNoRowOfTheBatchPasses_DoesNotEvaluateTheAmountAtAll` (the second counts the columns the
+  rows were asked for) - the condition is read before the amount (acceptance 1).
+- `FailureOf_AModifierWhoseConditionCannotBeEvaluated_NamesTheOperationInTheCondition` and
+  `Combine_ARowAConditionAbandoned_IsNotTouchedByTheNextModifier` - assumption A3.
+- `Combine_EightThreadsCombiningGatedModifiers_GiveWhatOneThreadGives` - acceptance 3, thread counts 1 and 8.
+- `ModifiersOf_AModifierADefFileGated_GatesItOverTheRowsTheConditionAccepts` - the same through a loaded
+  pack's `when` field, so the whole path a mod writes is covered.
+- `ValueModifiersAllocationTests.Combine_GatedModifiersAfterWarmUp_AllocateNothing` - acceptance 3, zero
+  bytes over 600 rows with a condition true on some rows, one true on none and an ungated modifier beside
+  them.
+
+**What I looked at.** `econ bench engine --only engine:modifier-load --json` on the owner's PC (Release,
+Ryzen 9 9950X3D, 16 logical processors, agent cores 16-31): median 2,499,600 ns and 99th 2,552,400 ns on one
+run, median 2,547,300 ns, 99th 2,615,900 ns and maximum 2,627,700 ns on the next, hitches 0, allocated 0, fold
+`0x17D6B936204C1E80` unchanged against the T3 baseline of 2,466,000 ns - +1.4 % to +3.3 %, inside the 3 ms
+budget, and the scenario's own numbers are the proof gating costs an
+ungated load nothing. A gated modifier's condition is already visible as JSON wherever a modifier is
+(`RulePrinter.ToJson(CompiledModifier)` writes `when`, pinned by `RulePrinterTests`), which is what
+`econ content rules --json` prints; the engine binary ships no pack carrying modifiers yet, so seeing one
+through that verb waits on T7, which registers them on the sample base pack's module.
+
+**Measured, then changed.** With the gate-emptiness test inside the fold's row loop the scenario measured
+2,606,000 and 2,627,300 ns over two runs (+5.7 %); reading it once a batch instead brought it back to
+2,499,600 and 2,547,300 ns. The comment at that line records both numbers.
+
+**Notes for review.** `src/Economicon.Content/PublicAPI.Unshipped.txt` changed: `ModifierFailure` gained
+`InCondition`, so its constructor, its deconstructor and the property itself are redeclared.
+(`src/Economicon.Sim/PublicAPI.Unshipped.txt` was already changed before this task, by T2.)
+
+**Follow-ups.** `ModifierScratch` allocates `Gates` and `GateFailures` even for a value whose modifiers are
+all ungated (two batch-long arrays, built once per scratch); worth skipping when T5 pools one scratch per
+world. Still open from T3: `src/Economicon.Cli/ScenarioContent.cs:56` drops `load.Rules`, which T7 needs.

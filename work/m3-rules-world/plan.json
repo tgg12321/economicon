@@ -63,7 +63,7 @@
         "Gating costs no allocation inside a tick after warm-up and gives the same results at thread counts 1 and 8."
       ],
       "depends": ["T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
