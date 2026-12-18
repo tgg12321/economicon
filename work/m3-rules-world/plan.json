@@ -119,6 +119,34 @@
       "depends": ["T7"],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Make the rule-failure golden test pass in a fresh checkout on every machine",
+      "acceptance": [
+        "`tests/Economicon.Cli.Tests/RunRuleFailureTests.cs` joins the two JSON blocks it verifies with `\\n`, not `Environment.NewLine`, so what it hands `Golden.Verify` matches the line ends the committed golden file and `Golden.Verify`'s own contract use; the committed golden is not re-recorded.",
+        "The test passes against the committed golden in a checkout that has never run it: `git stash`-free proof is a fresh worktree or `git checkout-index`, and `dotnet test tests/Economicon.Cli.Tests --filter \"FullyQualifiedName~PrintsTheFailuresInTheShapeTheGoldenHolds\"` is green there, with the evidence in progress.md.",
+        "No other test in the repo hands `Environment.NewLine` to `Golden.Verify`: a `git grep` for it beside `Golden.Verify` returns nothing, recorded in progress.md.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on this branch, and a run of the `../tradegame-game` gate against this worktree is green with that repo unchanged, both recorded in progress.md (goal.md, *Done when* - Gates).",
+        "CI on the branch head is green on Windows x64, Linux x64, macOS ARM64, NativeAOT and the cross-machine hash comparison."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Count a dropped rule failure once, not once a tick",
+      "acceptance": [
+        "progress.md records the choice: whether `Dropped` folds a repeat the way a held entry folds, or becomes a count of occurrences with `Total` changed and both doc comments reworded - with why, since the bounded report's total must stay meaningful over a long run (goal.md, *Done when* - Run-time failures).",
+        "A world with no room to hold a failure, advanced three ticks with the same rule failing each tick, reports the number the field's doc comment promises; the test fails when the fix is reverted.",
+        "The `dropped` and `total` fields of the JSON report mean what `src/Economicon.Cli/RunRuleFailures.cs` says they mean, and the golden file agrees.",
+        "`FailureCount + FailuresDropped` cannot silently wrap when it is narrowed in `src/Economicon.Cli/RunRuleFailures.cs:31`.",
+        "Collecting and dropping a failure inside a tick still allocates exactly zero bytes after warm-up."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

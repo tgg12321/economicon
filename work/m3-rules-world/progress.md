@@ -723,3 +723,51 @@ this task publishes one more.
 **Follow-ups.** `PackRulesTrail` ticks its two worlds inside the trail command, which is why the section costs
 milliseconds rather than microseconds; if the trail ever grows several such sections, they could share one
 job scheduler instead of building one per load.
+
+## Adversary round 1 (2026-12-18, commit e619e8fb)
+
+**Verdict: FIX FIRST.** Two findings, both confirmed in this session; both become tasks.
+
+1. *(goal gap / bug, now T9)* `tests/Economicon.Cli.Tests/RunRuleFailureTests.cs:122` joins the two JSON
+   blocks it verifies with `Environment.NewLine`, which is CRLF here, while `Golden.Verify` compares
+   ordinally and documents `\n` line ends (`src/Economicon.Testing/Golden.cs:20`) and `.gitattributes`
+   (`* text=auto eol=lf`) checks the golden out with LF. Confirmed: the working copy of
+   `RunRuleFailuresJson.verified.txt` holds 1 CR, the committed blob holds 0, so the test only passes in this
+   worktree and is red in every fresh checkout. This is the goal's *Gates* item: my own
+   `check.ps1 -Full` on e619e8fb came back RED, and CI run `50262894019` failed on `check (windows-latest)`
+   at "Check (full), with main's gate".
+2. *(bug, now T10)* `src/Economicon.Sim/RuleFailures.cs:51-55` counts dropped *occurrences*, so once the
+   world's failure capacity is full, the `dropped` and `total` fields of the bounded JSON report grow by one
+   per tick for ever. Both doc comments in `src/Economicon.Cli/RunRuleFailures.cs:11,13` say "distinct", and
+   goal.md's *Run-time failures* item asks for bounded JSON visibility with a total. The existing test
+   advances one tick, so it cannot see it. The adversary's three-tick probe got `dropped` 3 where 1 was
+   documented.
+
+**Probes that held** (so these are not in doubt): identical 5-tick trails at thread counts 1, 2, 4, 8 and 16;
+`econ hash-trail engine` reproduced both recorded hashes; `engine:modifier-load` passed at median 2.45 ms of
+its 3 ms budget with 0 bytes allocated, still 0 bytes and linear at four times the size; a third data-only
+pack both added a multiply and removed the data mod's add through pack data alone; the naming greps for the
+data mod and TestMod return nothing; no process file changed; three mutations (load order comparison,
+modifier gate, failure row accumulation) each broke tests.
+
+**Follow-ups from the round (not tasks).**
+- goal.md's *Gates* item names the `../tradegame-game` gate; the adversary ran it green (`GREEN in 7.9s`, that
+  repo still clean) but no progress entry here records a run of it. T9 should record one.
+- That repo's `scripts/check.ps1` hardcodes the sibling `economicon/` checkout, so building it against a
+  worktree needs the `EngineRoot` environment variable. Worth knowing for the next goal.
+- `RuleValueRegistry` defers name-validity and "a bool accepts no modifier" refusals to `Close()`, so a
+  module author's mistake is reported without naming the module that made it.
+- `PackRulesTrail` finds the sample packs by enumerating directories beside the binary, which is what keeps
+  the engine from naming the mod, but a stale sample folder in `bin` would quietly change the trail section.
+- A third modifier kind would have to be threaded through `ValueModifiers.Fold`, `ByValue`'s two-pass `Take`,
+  the registry's accepts-flags and `docs/formats/modifiers.md` together, and `ValueEffects` mirrors
+  `ValueModifiers`, so an ordering change has to be made twice.
+- `RuleFailures.Add` linear-scans up to the capacity (64 by default) per failing rule per tick. Nothing in the
+  repo reaches a size where that costs anything.
+
+**Flakiness seen in the two full-gate runs, not caused by this goal.** The adversary's run failed
+`ARun_WithNoBaselineFileNamed_...` and `APass_GivenABaselineFileNothingIsAt_...` with "Making a base build
+took longer than 00:02:00" (`BaseBuildCache`); mine failed the nested gate inside
+`PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_...` on
+`DecimalQueryTests.Inspect_OfASnapshotOfDecimalStateAsText_...` with "Unable to read beyond the end of the
+stream". Different tests each time, neither touched by this goal, both on a loaded PC. Listed for the owner.
