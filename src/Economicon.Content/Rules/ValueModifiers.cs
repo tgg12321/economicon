@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
-using System.Globalization;
 
 namespace Economicon.Content;
 
@@ -62,21 +61,21 @@ public sealed class ValueModifiers
         int firstRow,
         int count,
         ReadOnlySpan<long> baseValues,
-        ModifierScratch scratch,
+        RuleScratch scratch,
         Span<long> results,
         Span<ModifierFailure> failures)
         where TValues : IRuleValues
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
         ArgumentNullException.ThrowIfNull(scratch);
-        if (!ReferenceEquals(scratch.Modifiers, this))
+        if (!ReferenceEquals(scratch.Owner, this))
         {
             throw new ArgumentException("The working space was made for the modifiers of another value.", nameof(scratch));
         }
 
-        RefuseABufferTooShort(baseValues.Length, count, nameof(baseValues));
-        RefuseABufferTooShort(results.Length, count, nameof(results));
-        RefuseABufferTooShort(failures.Length, count, nameof(failures));
+        CompiledRule.RefuseABufferTooShort(baseValues.Length, count, nameof(baseValues));
+        CompiledRule.RefuseABufferTooShort(results.Length, count, nameof(results));
+        CompiledRule.RefuseABufferTooShort(failures.Length, count, nameof(failures));
 
         baseValues[..count].CopyTo(results);
         failures[..count].Clear();
@@ -162,23 +161,13 @@ public sealed class ValueModifiers
         }
     }
 
-    private static void RefuseABufferTooShort(int length, int needed, string parameter)
-    {
-        if (length < needed)
-        {
-            throw new ArgumentException(
-                string.Create(CultureInfo.InvariantCulture, $"The buffer holds {length} elements and the run needs {needed}."),
-                parameter);
-        }
-    }
-
     // Each modifier's amount is evaluated for the whole batch and folded into the results before the next
     // one is: one dispatch a modifier a batch, and the fold is a plain loop over two arrays.
     private void CombineOneBatch<TValues>(
         ref TValues values,
         int firstRow,
         int rows,
-        ModifierScratch scratch,
+        RuleScratch scratch,
         Span<long> results,
         Span<ModifierFailure> failures)
         where TValues : IRuleValues
@@ -230,7 +219,7 @@ public sealed class ValueModifiers
         scoped ref TValues values,
         int firstRow,
         int rows,
-        ModifierScratch scratch,
+        RuleScratch scratch,
         Span<ModifierFailure> failures)
         where TValues : IRuleValues
     {

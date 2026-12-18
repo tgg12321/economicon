@@ -64,18 +64,23 @@ internal sealed partial class DefRules
     }
 
     private CompiledRules Compiled(Func<string, int> readAt) =>
-        new(_rules.DrainToImmutable(), InLoadOrder(readAt), _effects.DrainToImmutable(), _values);
+        new(
+            _rules.DrainToImmutable(),
+            InLoadOrder(_modifiers.DrainToImmutable(), static modifier => modifier.Where, readAt),
+            InLoadOrder(_effects.DrainToImmutable(), static effect => effect.Where, readAt),
+            _values);
 
     /// <summary>
-    /// The modifiers in the order a value's list is taken in (docs/formats/modifiers.md): by pack in load
-    /// order, then by file, then by the line in that file. The walk above meets them in another order
-    /// altogether - def by def, and within a def in the order its type declares the fields - and a later
-    /// pack that patches a def an earlier pack wrote reaches the value at that def's place in the walk. Ties
-    /// are broken by when the modifier was met, so nothing depends on what the sort does with equal keys.
+    /// The modifiers or the effects of one kind in the order a value's list is taken in
+    /// (docs/formats/modifiers.md): by pack in load order, then by file, then by the line in that file. The
+    /// walk above meets them in another order altogether - def by def, and within a def in the order its type
+    /// declares the fields - and a later pack that patches a def an earlier pack wrote reaches the value at
+    /// that def's place in the walk. Ties are broken by when the rule was met, so nothing depends on what the
+    /// sort does with equal keys.
     /// </summary>
-    private ImmutableArray<DefModifier> InLoadOrder(Func<string, int> readAt)
+    private static ImmutableArray<T> InLoadOrder<T>(
+        ImmutableArray<T> met, Func<T, RulePosition> whereOf, Func<string, int> readAt)
     {
-        var met = _modifiers.DrainToImmutable();
         var order = new int[met.Length];
         for (var at = 0; at < order.Length; at++)
         {
@@ -84,11 +89,11 @@ internal sealed partial class DefRules
 
         Array.Sort(order, (left, right) =>
         {
-            var place = ComparePlace(met[left].Where, met[right].Where, readAt);
+            var place = ComparePlace(whereOf(met[left]), whereOf(met[right]), readAt);
             return place != 0 ? place : left.CompareTo(right);
         });
 
-        var sorted = ImmutableArray.CreateBuilder<DefModifier>(met.Length);
+        var sorted = ImmutableArray.CreateBuilder<T>(met.Length);
         foreach (var at in order)
         {
             sorted.Add(met[at]);

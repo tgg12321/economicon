@@ -88,7 +88,7 @@ public class ModifierConditionTests
         var results = new long[StockBases.Length];
         var failures = new ModifierFailure[StockBases.Length];
 
-        modifiers.Combine(ref rows, 0, StockBases.Length, StockBases, new ModifierScratch(modifiers), results, failures);
+        modifiers.Combine(ref rows, 0, StockBases.Length, StockBases, new RuleScratch(modifiers), results, failures);
 
         Assert.Multiple(() =>
         {
@@ -184,7 +184,7 @@ public class ModifierConditionTests
         var rows = Columns();
         var results = new long[bases.Length];
         var failures = new ModifierFailure[bases.Length];
-        modifiers.Combine(ref rows, 0, bases.Length, bases, new ModifierScratch(modifiers), results, failures);
+        modifiers.Combine(ref rows, 0, bases.Length, bases, new RuleScratch(modifiers), results, failures);
         return (results, failures);
     }
 

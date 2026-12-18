@@ -106,7 +106,7 @@ public class ModifierOrderTests
         var rows = new SampleRows([baseRaw]);
         var results = new long[1];
         var failures = new ModifierFailure[1];
-        modifiers.Combine(ref rows, 0, 1, [baseRaw], new ModifierScratch(modifiers), results, failures);
+        modifiers.Combine(ref rows, 0, 1, [baseRaw], new RuleScratch(modifiers), results, failures);
         Assert.That(failures[0].Modifier, Is.Zero, "every modifier has a result for the row");
         return results[0];
     }

@@ -217,7 +217,7 @@ public class ValueModifiersTests
         var rows = new SampleRows();
         var results = new long[bases.Length];
         var failures = new ModifierFailure[bases.Length];
-        modifiers.Combine(ref rows, 0, bases.Length, bases, new ModifierScratch(modifiers), results, failures);
+        modifiers.Combine(ref rows, 0, bases.Length, bases, new RuleScratch(modifiers), results, failures);
         return (results, failures);
     }
 

@@ -22,6 +22,9 @@ public sealed class CompiledRules
     // for when its module registers, so no tick groups or orders anything. Never enumerated either.
     private readonly Dictionary<string, ValueModifiers> _byValue;
 
+    // The effects on each value any of them changes, grouped and ordered the same way, and never enumerated.
+    private readonly Dictionary<string, ValueEffects> _byTarget;
+
     internal CompiledRules(
         ImmutableArray<DefRule> rules,
         ImmutableArray<DefModifier> modifiers,
@@ -39,6 +42,7 @@ public sealed class CompiledRules
         }
 
         _byValue = ValueModifiers.ByValue(modifiers);
+        _byTarget = ValueEffects.ByTarget(effects);
     }
 
     /// <summary>The formulas and conditions, in the order their defs and fields were read.</summary>
@@ -87,15 +91,39 @@ public sealed class CompiledRules
             return modifiers;
         }
 
+        return ValueModifiers.None(Registered(value));
+    }
+
+    /// <summary>
+    /// The effects the load carries on the registered value called <paramref name="value"/>, in the order
+    /// applying takes them, which a system asks for when its module registers and keeps for as long as the
+    /// world lives. A value nothing changes has none.
+    /// </summary>
+    /// <param name="value">The value's name, as <see cref="RuleValue.Name"/> writes it.</param>
+    /// <exception cref="ArgumentOutOfRangeException">No value of that name is registered.</exception>
+    public ValueEffects EffectsOn(string value)
+    {
+        if (_byTarget.TryGetValue(value, out var effects))
+        {
+            return effects;
+        }
+
+        return ValueEffects.None(Registered(value));
+    }
+
+    /// <summary>No rules at all against <paramref name="values"/>: the defs carried none, or a stage found a fault.</summary>
+    internal static CompiledRules None(RuleValueCatalogue values) => new([], [], [], values);
+
+    /// <summary>The registered value of that name, which a value with no modifier and no effect still has.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">No value of that name is registered.</exception>
+    private RuleValue Registered(string value)
+    {
         if (!Values.TryFind(value, out var registered))
         {
             throw new ArgumentOutOfRangeException(
                 nameof(value), value, "No value of that name is registered with the rules of this load.");
         }
 
-        return ValueModifiers.None(registered);
+        return registered;
     }
-
-    /// <summary>No rules at all against <paramref name="values"/>: the defs carried none, or a stage found a fault.</summary>
-    internal static CompiledRules None(RuleValueCatalogue values) => new([], [], [], values);
 }

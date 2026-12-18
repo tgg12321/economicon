@@ -59,7 +59,7 @@ public sealed class ModifierLoad
 
     private readonly int _rows;
     private readonly long[] _bases;
-    private readonly ModifierScratch _scratch;
+    private readonly RuleScratch _scratch;
     private readonly long[] _results = new long[RowsACall];
     private readonly ModifierFailure[] _failures = new ModifierFailure[RowsACall];
     private Table _table;
@@ -100,7 +100,7 @@ public sealed class ModifierLoad
         }
 
         Modifiers = load.Rules.ModifiersOf(ModifierLoadPack.Rate);
-        _scratch = new ModifierScratch(Modifiers);
+        _scratch = new RuleScratch(Modifiers);
         _rows = valuesPerTick;
         var columns = Drawn(valuesPerTick);
         _bases = columns[0];

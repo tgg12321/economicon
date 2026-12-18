@@ -86,7 +86,7 @@ public class ValueModifiersAllocationTests
     {
         var rows = Columns();
         var bases = Column(One / 4);
-        var scratch = new ModifierScratch(modifiers);
+        var scratch = new RuleScratch(modifiers);
         var results = new long[Rows];
         var failures = new ModifierFailure[Rows];
         var named = 0;

@@ -147,7 +147,11 @@ public sealed class CompiledRule
             : string.Create(CultureInfo.InvariantCulture, $"r{value - Values.Length}");
     }
 
-    private static void RefuseABufferTooShort(int length, int needed, string parameter)
+    /// <summary>
+    /// Refuses a buffer a run would not fit in, naming both lengths. Shared with the modifiers and the
+    /// effects of a value, which hand over buffers of their own.
+    /// </summary>
+    internal static void RefuseABufferTooShort(int length, int needed, string parameter)
     {
         if (length < needed)
         {
