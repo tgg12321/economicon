@@ -71,6 +71,7 @@ Economicon.Content.CompiledRules
 Economicon.Content.CompiledRules.Count.get -> int
 Economicon.Content.CompiledRules.Effects.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.DefEffect!>
 Economicon.Content.CompiledRules.Modifiers.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.DefModifier!>
+Economicon.Content.CompiledRules.ModifiersOf(string! value) -> Economicon.Content.ValueModifiers!
 Economicon.Content.CompiledRules.Rules.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.DefRule!>
 Economicon.Content.CompiledRules.TryFind(Economicon.Core.NamespacedId def, string! field, out Economicon.Content.CompiledRule? rule) -> bool
 Economicon.Content.CompiledRules.Values.get -> Economicon.Content.RuleValueCatalogue!
@@ -335,6 +336,17 @@ Economicon.Content.LayeredFileResult.LayeredFileResult(Economicon.Content.PackFi
 Economicon.Content.LayeredFileResult.Ok.get -> bool
 Economicon.Content.LayeredFileResult.Overrides.get -> System.Collections.Immutable.ImmutableArray<string!>
 Economicon.Content.LayeredFileResult.Overrides.init -> void
+Economicon.Content.ModifierFailure
+Economicon.Content.ModifierFailure.Code.get -> int
+Economicon.Content.ModifierFailure.Code.init -> void
+Economicon.Content.ModifierFailure.Deconstruct(out int Modifier, out int Code) -> void
+Economicon.Content.ModifierFailure.Equals(Economicon.Content.ModifierFailure other) -> bool
+Economicon.Content.ModifierFailure.Modifier.get -> int
+Economicon.Content.ModifierFailure.Modifier.init -> void
+Economicon.Content.ModifierFailure.ModifierFailure() -> void
+Economicon.Content.ModifierFailure.ModifierFailure(int Modifier, int Code) -> void
+Economicon.Content.ModifierScratch
+Economicon.Content.ModifierScratch.ModifierScratch(Economicon.Content.ValueModifiers! modifiers) -> void
 Economicon.Content.OrderedPack
 Economicon.Content.OrderedPack.Deconstruct(out Economicon.Content.PackManifest! Manifest, out Economicon.Content.PackOrderReason Reason, out string! Follows) -> void
 Economicon.Content.OrderedPack.Equals(Economicon.Content.OrderedPack other) -> bool
@@ -633,6 +645,12 @@ Economicon.Content.RuleValueType.Fixed64 = 0 -> Economicon.Content.RuleValueType
 Economicon.Content.RuleValueType.Whole = 1 -> Economicon.Content.RuleValueType
 Economicon.Content.StepFormula
 Economicon.Content.TargetFormula
+Economicon.Content.ValueModifiers
+Economicon.Content.ValueModifiers.Adds.get -> int
+Economicon.Content.ValueModifiers.Combine<TValues>(ref TValues values, int firstRow, int count, System.ReadOnlySpan<long> baseValues, Economicon.Content.ModifierScratch! scratch, System.Span<long> results, System.Span<Economicon.Content.ModifierFailure> failures) -> void
+Economicon.Content.ValueModifiers.FailureOf(Economicon.Content.ModifierFailure failure) -> Economicon.Content.RuleFailure
+Economicon.Content.ValueModifiers.InOrder.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.DefModifier!>
+Economicon.Content.ValueModifiers.Value.get -> Economicon.Content.RuleValue!
 Economicon.Content.WholeFormula
 Economicon.Content.WorldSettingsDef
 Economicon.Content.WorldSettingsDef.<Clone>$() -> Economicon.Content.WorldSettingsDef!
@@ -691,6 +709,7 @@ override Economicon.Content.DefRule.Equals(object? obj) -> bool
 override Economicon.Content.DefRule.GetHashCode() -> int
 override Economicon.Content.DefRule.ToString() -> string!
 override Economicon.Content.LayeredFileResult.GetHashCode() -> int
+override Economicon.Content.ModifierFailure.GetHashCode() -> int
 override Economicon.Content.OrderedPack.GetHashCode() -> int
 override Economicon.Content.PackDependency.GetHashCode() -> int
 override Economicon.Content.PackFile.GetHashCode() -> int
@@ -766,6 +785,8 @@ static Economicon.Content.IdTable.Read(ref Economicon.Core.ByteReader reader, in
 static Economicon.Content.IdTable.StoreSection.get -> Economicon.Core.NamespacedId
 static Economicon.Content.LayeredFileResult.operator !=(Economicon.Content.LayeredFileResult left, Economicon.Content.LayeredFileResult right) -> bool
 static Economicon.Content.LayeredFileResult.operator ==(Economicon.Content.LayeredFileResult left, Economicon.Content.LayeredFileResult right) -> bool
+static Economicon.Content.ModifierFailure.operator !=(Economicon.Content.ModifierFailure left, Economicon.Content.ModifierFailure right) -> bool
+static Economicon.Content.ModifierFailure.operator ==(Economicon.Content.ModifierFailure left, Economicon.Content.ModifierFailure right) -> bool
 static Economicon.Content.OrderedPack.operator !=(Economicon.Content.OrderedPack left, Economicon.Content.OrderedPack right) -> bool
 static Economicon.Content.OrderedPack.operator ==(Economicon.Content.OrderedPack left, Economicon.Content.OrderedPack right) -> bool
 static Economicon.Content.PackDependency.operator !=(Economicon.Content.PackDependency left, Economicon.Content.PackDependency right) -> bool
@@ -834,6 +855,8 @@ virtual Economicon.Content.ContentCheck.Invoke(System.Collections.Immutable.Immu
 ~override Economicon.Content.ContentValue.Equals(object obj) -> bool
 ~override Economicon.Content.LayeredFileResult.Equals(object obj) -> bool
 ~override Economicon.Content.LayeredFileResult.ToString() -> string
+~override Economicon.Content.ModifierFailure.Equals(object obj) -> bool
+~override Economicon.Content.ModifierFailure.ToString() -> string
 ~override Economicon.Content.OrderedPack.Equals(object obj) -> bool
 ~override Economicon.Content.OrderedPack.ToString() -> string
 ~override Economicon.Content.PackDependency.Equals(object obj) -> bool

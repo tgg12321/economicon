@@ -18,6 +18,10 @@ public sealed class CompiledRules
     // cannot reach any result (the determinism rule).
     private readonly Dictionary<(NamespacedId Def, string Field), CompiledRule> _byDefAndField;
 
+    // The modifiers of each value any of them changes, grouped and ordered once at load: what a system asks
+    // for when its module registers, so no tick groups or orders anything. Never enumerated either.
+    private readonly Dictionary<string, ValueModifiers> _byValue;
+
     internal CompiledRules(
         ImmutableArray<DefRule> rules,
         ImmutableArray<DefModifier> modifiers,
@@ -33,6 +37,8 @@ public sealed class CompiledRules
         {
             _byDefAndField[(rule.Def, rule.Field)] = rule.Rule;
         }
+
+        _byValue = ValueModifiers.ByValue(modifiers);
     }
 
     /// <summary>The formulas and conditions, in the order their defs and fields were read.</summary>
@@ -66,6 +72,29 @@ public sealed class CompiledRules
     /// <param name="rule">The compiled rule, or none when this load has no rule on that field.</param>
     public bool TryFind(NamespacedId def, string field, [NotNullWhen(true)] out CompiledRule? rule) =>
         _byDefAndField.TryGetValue((def, field), out rule);
+
+    /// <summary>
+    /// The modifiers the load carries for the registered value called <paramref name="value"/>, in the order
+    /// combining takes them, which a system asks for when its module registers and keeps for as long as the
+    /// world lives. A value nothing modifies has none.
+    /// </summary>
+    /// <param name="value">The value's name, as <see cref="RuleValue.Name"/> writes it.</param>
+    /// <exception cref="ArgumentOutOfRangeException">No value of that name is registered.</exception>
+    public ValueModifiers ModifiersOf(string value)
+    {
+        if (_byValue.TryGetValue(value, out var modifiers))
+        {
+            return modifiers;
+        }
+
+        if (!Values.TryFind(value, out var registered))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(value), value, "No value of that name is registered with the rules of this load.");
+        }
+
+        return ValueModifiers.None(registered);
+    }
 
     /// <summary>No rules at all against <paramref name="values"/>: the defs carried none, or a stage found a fault.</summary>
     internal static CompiledRules None(RuleValueCatalogue values) => new([], [], [], values);
