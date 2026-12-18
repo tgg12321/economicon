@@ -10,7 +10,8 @@ namespace Economicon.Cli.Tests;
 /// <summary>
 /// A run whose pack divides by zero on every row keeps ticking: the run passes, every tick is run, and the
 /// rules that failed come back in the run's own report, bounded as its other reports are and naming the
-/// tick, system, pack, file and line of each.
+/// tick, system, pack, file and line of each. Played as two peers of one game, the same failure happens the
+/// same way on both: their checkpoints agree and each reports it identically.
 /// </summary>
 public class RunRuleFailureTests
 {
@@ -123,6 +124,32 @@ public class RunRuleFailureTests
             "RunRuleFailuresJson");
     }
 
+    // Every peer of one game works the rule out the same way, so a failure is not a source of drift: the
+    // checkpoints of their state agree and both report the same entry (goal.md, Done when - Run-time
+    // failures; acceptance 5 of this task).
+    [Category("Slow")]
+    [Test]
+    public void Run_TheSameFailureAsTwoPeers_AgreesOnEveryCheckpointAndReportsItIdentically()
+    {
+        using var folder = PackFolder.Create();
+        var run = Running(folder, "--peers", "2", "--json");
+
+        using var summary = JsonDocument.Parse(run.Output);
+        var peers = summary.RootElement.GetProperty("ruleFailures");
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(Ok), run.Error);
+            Assert.That(summary.RootElement.GetProperty("checkpointsCompared").GetInt64(), Is.Positive);
+            Assert.That(summary.RootElement.GetProperty("checkpointsAgreed").GetBoolean(), Is.True);
+            Assert.That(peers.GetArrayLength(), Is.EqualTo(2));
+            Assert.That(peers[0].GetProperty("failures").GetProperty("failed").GetArrayLength(),
+                Is.EqualTo(1));
+            Assert.That(
+                peers[1].GetProperty("failures").GetRawText(),
+                Is.EqualTo(peers[0].GetProperty("failures").GetRawText()));
+        });
+    }
+
     private JsonElement TheReport() =>
         JsonDocument.Parse(File.ReadAllBytes(Path.Combine(_runs.Runs()[0], "report.json"))).RootElement;
 
@@ -160,7 +187,8 @@ public class RunRuleFailureTests
             { "id": "engine:defs", "version": "1.0.0" }
           ],
           "seed": 5,
-          "ticks": {{Ticks}}
+          "ticks": {{Ticks}},
+          "settings": { "checkpointInterval": 1 }
         }
         """;
 

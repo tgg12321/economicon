@@ -228,6 +228,14 @@ internal sealed partial class ScenarioPeers : IDisposable
         return true;
     }
 
+    /// <summary>The rules of <paramref name="peer"/>'s world, and so the failures it collected while ticking.</summary>
+    public WorldRules RulesOf(int peer)
+    {
+        RefuseAPeerTheRunHasNot(peer);
+
+        return _worlds[peer].Rules;
+    }
+
     /// <summary>The claims the scenario made of <paramref name="peer"/>'s world, as far as it has answered them.</summary>
     public ScenarioAssertions ClaimsOf(int peer)
     {
