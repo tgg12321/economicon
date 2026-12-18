@@ -45,16 +45,16 @@ internal sealed partial class ScenarioRun
         // Before any file is opened: a scenario naming a pack that is not there or holds a fault cannot run,
         // and the only thing its host is handed is the faults, not a half-written folder.
         var modules = catalog.Build(scenario);
-        var defs = ScenarioContent.LoadedFor(scenario, modules, out var packs);
+        var content = ScenarioContent.LoadedFor(scenario, modules, out var packs);
         return Opened(
-            scenario, catalog, modules, defs, packs, folder, time, jobs, writesTrace, capturesHitches,
+            scenario, catalog, modules, content, packs, folder, time, jobs, writesTrace, capturesHitches,
             keepsSnapshot, watches, watchesFrom);
     }
 
     // The run's own files, its world and the writers over them, in the order a reader of the folder expects
     // them: everything here is undone again by the catch below if anything in it throws.
     private static ScenarioRun Opened(
-        ScenarioFile scenario, ModuleCatalog catalog, IModule[] modules, DefDatabase defs,
+        ScenarioFile scenario, ModuleCatalog catalog, IModule[] modules, ScenarioWorldContent content,
         ImmutableArray<OrderedPack> packs, RunFolder folder, TimeProvider time, JobScheduler jobs,
         bool writesTrace, bool capturesHitches, bool keepsSnapshot, IReadOnlyList<StateQuery>? watches,
         long watchesFrom)
@@ -65,7 +65,7 @@ internal sealed partial class ScenarioRun
         var profiler = TheProfilerOf(time, jobs, writesTrace, capturesHitches);
         try
         {
-            var builder = TheWorldBuilderOf(scenario, modules, defs, time, jobs, log, metrics, profiler);
+            var builder = TheWorldBuilderOf(scenario, modules, content, time, jobs, log, metrics, profiler);
             var world = builder.Build();
             var claims = ScenarioAssertions.Over(scenario, world);
             var watching = RunWatches.Over(world, log, watches ?? [], watchesFrom, scenario.Settings.PageSize);
@@ -111,12 +111,14 @@ internal sealed partial class ScenarioRun
     }
 
     private static WorldBuilder TheWorldBuilderOf(
-        ScenarioFile scenario, IModule[] modules, DefDatabase defs, TimeProvider time, JobScheduler jobs,
+        ScenarioFile scenario, IModule[] modules, ScenarioWorldContent content, TimeProvider time,
+        JobScheduler jobs,
         JsonLinesLog log, MetricSampler metrics, Profiler profiler) =>
         new WorldBuilder(modules)
         {
             Seed = scenario.Seed,
-            Defs = defs,
+            Defs = content.Defs,
+            Rules = content.Rules,
             Time = time,
             Log = log,
             Metrics = metrics,

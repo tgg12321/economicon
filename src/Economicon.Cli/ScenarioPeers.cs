@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
-using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Persistence;
@@ -143,7 +142,7 @@ internal sealed partial class ScenarioPeers : IDisposable
         // one database (progress.md, T2), so a peered run reads the content a single-world run of the same
         // file reads instead of playing an empty world. The module set here is built for the def types its
         // modules register and is not a peer's; each peer builds its own below.
-        var defs = ScenarioContent.LoadedFor(scenario, catalog.Build(scenario), out _);
+        var content = ScenarioContent.LoadedFor(scenario, catalog.Build(scenario), out _);
 
         var logs = new JsonLinesLog[peerCount];
         var metrics = new MetricSampler[peerCount];
@@ -163,7 +162,7 @@ internal sealed partial class ScenarioPeers : IDisposable
                 metrics[peer] = new MetricSampler(TheLatestTickAlone);
                 modules[peer] = catalog.Build(scenario);
                 worlds[peer] = TheWorldOf(
-                    modules[peer], scenario, defs, time, jobs, logs[peer], metrics[peer], profiler);
+                    modules[peer], scenario, content, time, jobs, logs[peer], metrics[peer], profiler);
                 claims[peer] = ScenarioAssertions.Over(scenario, worlds[peer]);
                 if (recorded is not null && recorders is not null)
                 {
@@ -333,12 +332,13 @@ internal sealed partial class ScenarioPeers : IDisposable
     }
 
     private static World TheWorldOf(
-        IReadOnlyList<IModule> modules, ScenarioFile scenario, DefDatabase defs, TimeProvider time,
-        JobScheduler jobs, JsonLinesLog log, MetricSampler metrics, Profiler profiler) =>
+        IReadOnlyList<IModule> modules, ScenarioFile scenario, ScenarioWorldContent content,
+        TimeProvider time, JobScheduler jobs, JsonLinesLog log, MetricSampler metrics, Profiler profiler) =>
         new WorldBuilder(modules)
         {
             Seed = scenario.Seed,
-            Defs = defs,
+            Defs = content.Defs,
+            Rules = content.Rules,
             Time = time,
             Log = log,
             Metrics = metrics,

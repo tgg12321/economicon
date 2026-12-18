@@ -15,20 +15,22 @@ namespace Economicon.Cli;
 internal static class ScenarioContent
 {
     /// <summary>
-    /// The database the world of <paramref name="scenario"/> reads, loaded from the packs it names. A
-    /// scenario that names none is a world with no content, which is every scenario of a format before the
-    /// packs were in it.
+    /// What the world of <paramref name="scenario"/> is built from, loaded from the packs it names: their
+    /// defs and the rules compiled from them. A scenario that names no pack is a world with no content,
+    /// which is every scenario of a format before the packs were in it.
     /// </summary>
     /// <param name="scenario">The scenario whose packs to read.</param>
     /// <param name="modules">The modules it named, whose def types say what its packs may hold.</param>
     /// <param name="packs">The packs in load order, which the run says it was built from.</param>
     /// <exception cref="ScenarioContentException">A pack it names is missing or holds a fault.</exception>
-    public static DefDatabase LoadedFor(
+    public static ScenarioWorldContent LoadedFor(
         ScenarioFile scenario, IModule[] modules, out ImmutableArray<OrderedPack> packs)
     {
         var read = LoadedFrom(scenario.Packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules));
         packs = read.Packs;
-        return read.Defs ?? throw ScenarioContentException.Of(scenario.Path, read.Faults);
+        return read.Defs is { } defs
+            ? new ScenarioWorldContent(defs, read.Rules)
+            : throw ScenarioContentException.Of(scenario.Path, read.Faults);
     }
 
     /// <summary>
@@ -45,7 +47,7 @@ internal static class ScenarioContent
         ArgumentNullException.ThrowIfNull(folders);
         if (folders.Count == 0)
         {
-            return new ContentRead(DefDatabase.None(), [], []);
+            return new ContentRead(DefDatabase.None(), CompiledRules.None(), [], []);
         }
 
         // No player order: the order the packs load in is the one their dependencies and their IDs give, so
@@ -54,7 +56,7 @@ internal static class ScenarioContent
 
         var load = ContentLoad.Of(packs, defTypes, values, WorldSettingsDef.Check);
         return load.Database is { } database && load.Ok
-            ? new ContentRead(database, packs.Packs, [])
-            : new ContentRead(null, packs.Packs, load.Errors);
+            ? new ContentRead(database, load.Rules, packs.Packs, [])
+            : new ContentRead(null, load.Rules, packs.Packs, load.Errors);
     }
 }
