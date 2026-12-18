@@ -1,3 +1,3 @@
-**Now:** A broken rule now shows up in the run's report while the world keeps going; 6 of 8 steps done
+**Now:** The mod proof is done; both the data mod and a module change a running world
 **Health:** on-track
-**Updated:** 2026-12-18T07:16:00Z
+**Updated:** 2026-12-18T08:31:59Z

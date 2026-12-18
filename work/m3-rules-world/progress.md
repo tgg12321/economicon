@@ -575,3 +575,97 @@ whose module declares rule values would still be refused by `WorldRules.Bind`: `
 only overload the CLI can reach and its catalogue is empty (the catalogue overload is internal to Content).
 Still open from T5: nothing pools a `RuleScratch` per world, and `RuleScratch` allocates `Gates` and
 `GateFailures` for a value whose rules are all ungated.
+
+## 2026-12-18 - T7: Prove a data mod and a C# module change a running world through rules
+
+**What changed.** Three commits, one per acceptance criterion.
+
+`fc6cc4c7` (criterion 1): the sample base pack's module now registers two rule values (`sample.rate`,
+readable and open to add and multiply; `sample.stock`, readable and writable), owns a four-column
+`sample:things` store, binds both values to columns of it, and runs a `sample:rating` system that combines the
+modifiers on the rate and applies the effects on the stock row by row (`samples/SampleBasePack/SampleModule.cs`,
+`SampleRating.cs`). `ThingDef` gained the optional `Modifiers` and `Effects` lists. So that a module's rules
+can run at all from the CLI, every file-based verb now builds its world with the rules it loaded, and a world
+with no packs gets `CompiledRules.None(catalogue)` against its own modules' catalogue instead of an empty one
+(`ScenarioContent`, `ReplayCommand`, `BisectCommand`, `InspectCommand`, `SnapshotWorld.Rules`,
+`ReplayWorldHost.Rules`). `SampleRulesTests` (4, Sim) is the base-pack-alone baseline.
+
+`3610cf30` (criterion 2): the sample data mod now changes that world with files alone
+(`samples/SampleDataMod/pack/defs/changes.json`): it patches the formula one thing carries
+(`self.rate * 3.0 + sqrt(self.rate)`), writes a modifier on `sample.rate`, a value the pack below it
+registered in code, and brings a new def whose gated effect (`sample.stock` += 5 when `sample.rate > 1.0`) the
+base pack's own system applies per row. `SampleDataModRulesTests` (4, Sim) holds the patched formula, the
+modifier reaching every row, the gated effect landing only where its condition holds, and the rates left
+alone. No code of the pack below, and no code at all, knows the mod is there.
+
+`053c85a5` (criterion 3): one of the stand-in mod's modules registers `testmod.price` (readable) and
+`testmod.takings` (writable) through `IModule`, binds them to its own two-column `testmod:till` store, and runs
+a `testmod:tilling` system that applies the effects written on its own widget defs
+(`testmods/TestMod/TillModule.cs`; `WidgetDef` gained the same optional `Effects` list the sample def types
+carry). A rule in the mod's pack data, `{ "target": "testmod.takings", "kind": "set", "value":
+"testmod.price * 2.0" }`, names both. `TestModRuleValuesTests` (2, CLI) writes that pack at test time, runs a
+scenario naming it, and holds the till at 1.0 and 3.0 against prices 0.5 and 1.5; the second test is the
+control - the same pack with the rule taken out leaves the written value at the zero its column was made with,
+so the first test is not reading the column or the price beside it. Everything goes through the public API of
+Core, Sim and Content alone.
+
+**Criterion 4, the evidence.** No engine file, test helper or base-pack file names the data mod:
+`git grep -n -i -e 'sample\.mod' -e 'SampleDataMod' -- src samples/SampleBasePack quality` finds nothing. Every
+file that names it at all is the mod's own pack, a test whose subject is the mod (`SampleDataMod*Tests`, four
+projects) or `.github/sample-fingerprints.ps1`, which only joins the pack's path for the CI fingerprint. The
+shared test helpers (`ContentChecked.cs`, `SamplePackTypes.cs`, `SampleContent.cs`) take the modules' def types
+and rule value catalogue, never the mod. No engine file names TestMod:
+`git grep -l -i 'testmod' -- src samples quality scripts docs/design` finds nothing, so the mod's values,
+store, system and def type are reached only through `IModule` and pack data.
+
+**Checks.** Fast check GREEN in 36.2s (build 12.5s, fast tests 20.2s, guard scan 3.5s) at `053c85a5`; it was
+GREEN at 38.5s and 38.2s for the two earlier commits. `SampleRulesTests` 4/4 in 18ms, `SampleDataModRulesTests`
+4/4 in 19ms, `TestModRuleValuesTests` 2/2 in 238ms.
+
+**Looked at.** For criteria 1 and 2:
+`econ content rules samples/SampleBasePack/pack samples/SampleDataMod/pack` printed 3 rules with no faults,
+attributing the patched formula to `sample.mod defs/changes.json:64:39`, the modifier to `21:9` and the gated
+effect to `40:9` - the engine naming the mod's own file and line for every rule it loaded. For criterion 3 the
+same verb cannot help: a scratch copy of the mod's pack gave
+`unknown-def-type: no def type 'testmod:widget' is registered`, since the shipped `econ` catalogue holds no
+test-mod def types (that is the verb working correctly, not a gap). The look there is the run's own report:
+`Ran 'test:till': 2 of 2 ticks of 3 systems, seed 5. Pass.` and
+`World built from 2 packs: sample 1.0.0, testmod 1.0.0`, with the four assertions on `testmod:till` rows 0 and
+1 of both columns passing inside it.
+
+**Decisions.**
+- Chose threading the loaded rules through every file-based verb over compiling rules only in the scenario
+  verb: a module that binds a value is otherwise refused by `WorldRules.Bind` in `replay`, `bisect` and
+  `inspect`, so the sample module could not have registered values at all. Cheap: each verb already carried the
+  loaded content.
+- Chose an optional `RuleValueCatalogue? values = null` parameter on `Program.Run` over widening
+  `ContentChecked`'s `ModuleCatalog`: the fingerprint goldens pin that catalog's module list, so widening it
+  would have moved goldens that record content, not code.
+- Chose writing the stand-in mod's pack at test time (`PackFolder`) over committing a pack folder, as
+  `TestModWorldDefsTests` already does.
+- Chose passing the failures array whole in `Tilling.Run` over `_failures.AsSpan(0, rows)`: the array is
+  exactly `RowCount` long, and `AsSpan` pulled a `System.Memory` reference into TestMod that
+  `TestMod_ReferencesTheEngineAssembliesAModSeesAndNoOther` refuses. The test was not touched.
+
+**Notes for review, with reasons.** `src/Economicon.Content/PublicAPI.Unshipped.txt`: the new
+`CompiledRules.None(RuleValueCatalogue)`, which a world with no packs needs to bind its own modules' values.
+`src/Economicon.Persistence/PublicAPI.Unshipped.txt` and `src/Economicon.Sim/PublicAPI.Unshipped.txt`:
+`SnapshotWorld.Rules` and `ReplayWorldHost.Rules`, the rules a rebuilt world is given.
+`tests/Economicon.Cli.Tests/InspectIdsJson.verified.txt`: the sample module now adds the `sample:things` store,
+so the ids table has one more entry. `SampleDataMod.CanonicalForm`, `SampleDataMod.Validate` (fingerprint
+`0x4CB026265CD0AB51` to `0x905327ADA7ACDE99`) and `SampleDataMod.ValidateJson` (content hash `0xE24A658FB5534095`
+to `0xED10FB0BFDDE17DB`) goldens: the mod carries one more def and a longer file, so the def list, the
+fingerprint and the line numbers the engine defs came from all move; the CanonicalForm diff was read line by
+line before accepting. `RunPeersJson` and `RunRuleFailuresJson` goldens: T6's, unchanged here. Test premises
+changed because the subject changed, not to get green: `ModuleRuleValuesTests` uses `EngineDefsModule` for
+"registers nothing" (the sample module now registers two values), `ContentValidateRulesTests` seeds
+`nobody.rate` (`sample.rate` is now registered), `SampleDataModScenarioTests` counts the base pack's defs and
+both packs' defs apart (the mod adds two defs and takes one away, so the two counts differ),
+`SampleDataModTests.WhatTheSetLeaves` and `TheDataModsOwnDefs` list the new gated def, and
+`SampleDataModDefPrintTests` moved its line numbers 52 to 77 and 60 to 85.
+
+**Follow-ups.** `econ content rules` cannot read a pack whose def types live in a test or game module; a
+`--modules` switch naming an assembly's catalogue would let an agent look at any mod's rules from the CLI.
+Adding rules to the shipped `samples/SampleBasePack/pack/defs/things.json` turns about 28 golden and
+fingerprint tests red at once: the base pack's data is pinned in many places, so a future base-pack rule
+belongs in a new file or wants those goldens accepted in one pass.

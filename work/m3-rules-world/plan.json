@@ -104,7 +104,7 @@
         "progress.md records the `git grep` evidence: no engine file, test helper or base-pack file names the data mod, and no engine file names TestMod."
       ],
       "depends": ["T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
