@@ -920,3 +920,51 @@ failed job). `check (macos-latest)` ran the whole gate on macOS in the same run 
 covered; only the three-peer variant is missing. Rerunning one job needs the owner (`gh run rerun` is outside
 the agent's allowed set), so this is for the owner to re-run from the pull request if he wants that job's tick
 before merging.
+
+## Adversary round 2 (2026-12-18, commit e92f7ef0)
+
+**Verdict: SHIP.** No findings. Round 2 only confirmed round 1's two fixes, and both hold with a test that
+fails when the fix is reverted.
+
+1. *(T9, the golden's line ends)* All three claimed parts verified independently: the join is a literal
+   `+ "\n"`, the committed golden is byte-identical across `e619e8fb..HEAD` (same blob `5c33706858...`, 0 CR),
+   and no `Golden.Verify` call site in the repo is handed `Environment.NewLine` - all 30 call sites read
+   against the 25 remaining uses, which are console-output assertions. All 29 committed `.verified.txt` files
+   now hold 0 CR on disk, so the stale CRLF working copy is gone as well. Probe in a detached worktree that
+   had never run the test: green; reverting only the join there: `Failed: 1`, failing inside
+   `Golden.Verify` at `src/Economicon.Testing/Golden.cs:49`; restored: green.
+2. *(T10, the unbounded total)* `total` is `rules.FailureCount` in both writers, the field means what its doc
+   comment says, the golden still reads `"total":1,...,"dropped":0` (consistent under the new meaning, so the
+   shape was not re-recorded), the `(int)(FailureCount + FailuresDropped)` narrowing is gone and no place in
+   `src/` adds the two any more, and the drop path still allocates zero bytes. The adversary's own probe runs
+   the overflowing 80-failure scenario at 3 and at 12 ticks and asserts `total` is identical, equals `limit`
+   and bounds the `failed` array: green at HEAD, and on revert it fails with `Expected: 112, But was: 256` and
+   `Expected: 64, But was: 256`, alongside our own
+   `Run_AScenarioWithMoreFailingRulesThanTheWorldHolds_CountsWhatItHoldsAsTheTotal`.
+   Worth knowing: the Sim-level `Advance_AWorldWithNoRoomToHoldAFailureFailingEveryTick_CountsItOnEveryTick`
+   is *not* a guard for the fix (it asserts the occurrence count, which the old code also produced); the two
+   CLI tests are.
+
+**Diff sweep since round 1** (`e619e8fb..HEAD`, which round 2 is allowed to do over the fixes only): no test
+removed, skipped, renamed or loosened, no `[Ignore]`, no suppression, no budget or setting change;
+`plan.json` changed only by the two new tasks; the guard-scan notes are the same six goldens and three
+PublicAPI files as before round 1, and T9/T10 add none. Neither fix introduced a defect: the new
+`spoilage.row` column and row count in `tests/Economicon.Cli.Tests/SpoilageModule.cs` reach only
+`RunRuleFailureTests`.
+
+**Owner text and records** checked with the rest: status.md holds the three lines, 36 characters on `**Now:**`,
+no ids, paths or jargon; the T9 and T10 entries record every acceptance item.
+
+**Notes from the round (not findings, not tasks).**
+- The console's first line reads "<n> rules failed over <m> rows", and the rows include rows abandoned by
+  failures the world had no room to hold, so the two numbers come from slightly different populations. The
+  doc comment says so and the dropped line follows it.
+- No scenario setting reaches `WorldBuilder.RuleFailureCapacity`, so a world that fills its 64 slots can only
+  be re-measured by a code change (already a T10 follow-up).
+- The other goldens handed `run.Output` rely on the CLI writing `\n` rather than the machine's line end, and
+  nothing asserts that; a change to how the CLI ends lines would break several goldens at once rather than one
+  with a clear message (already a T9 follow-up).
+- `Help_AdvertisesOneFormatForEveryWriterTheEngineHas` crossed the 3-second fast-test limit again in the
+  adversary's cold throwaway worktree (5.4s, against 5.3s recorded in
+  `work/m2-tooling-acceptance/progress.md:2049`), green on the next run. Pre-existing, untouched by this goal,
+  and it will keep turning the fast check red for whoever works in a cold worktree.
