@@ -10,8 +10,8 @@ namespace Economicon.Sim;
 
 /// <summary>
 /// The reloads a running world will not take: a candidate whose def IDs are not the ones in use, one that
-/// changes what a world reads only while it is being built, and any reload in a session of more than one
-/// peer. A host asks here before it stages a candidate, so every host refuses the same edits for the same
+/// changes what a world reads or compiles only while it is being built, and any reload in a session of more
+/// than one peer. A host asks here before it stages a candidate, so every host refuses the same edits for the same
 /// named reasons (work/m3-hot-reload/goal.md, "Reload limits").
 /// </summary>
 public static class ReloadLimits
@@ -50,8 +50,11 @@ public static class ReloadLimits
     /// (work/m3-hot-reload/progress.md, T5).
     /// </summary>
     /// <param name="inUse">The database the host loaded and the world runs on.</param>
+    /// <param name="inUseRules">The rules compiled by that same load, which the world's systems evaluate.</param>
     /// <param name="candidate">The database a prepared candidate carries.</param>
-    public static ImmutableArray<ReloadRefusal> RefusalsForContent(DefDatabase inUse, DefDatabase candidate)
+    /// <param name="candidateRules">The rules compiled by the candidate's load.</param>
+    public static ImmutableArray<ReloadRefusal> RefusalsForContent(
+        DefDatabase inUse, CompiledRules inUseRules, DefDatabase candidate, CompiledRules candidateRules)
     {
         ArgumentNullException.ThrowIfNull(inUse);
         ArgumentNullException.ThrowIfNull(candidate);
@@ -60,6 +63,7 @@ public static class ReloadLimits
         AddIdRefusals(refusals, inUse, candidate);
         AddSettingsRefusal(refusals, inUse, candidate);
         AddTunableRefusal(refusals, inUse, candidate);
+        AddRuleRefusal(refusals, inUseRules, candidateRules);
         return refusals.DrainToImmutable();
     }
 
@@ -156,6 +160,32 @@ public static class ReloadLimits
                 $"A reload cannot change the default of {string.Join(", ", tunables)}, which a world reads "
                 + "once, while it is built",
                 inAll,
+                named)));
+    }
+
+    /// <summary>
+    /// Why a candidate whose rules compile to something else cannot replace the content in use. A world's
+    /// systems take the compiled rules they evaluate when their module registers and size their working space
+    /// from them, so swapping the database alone would leave the old formula running while the reload
+    /// reported the edit as applied (work/m3-hot-reload/progress.md, T9).
+    /// </summary>
+    private static void AddRuleRefusal(
+        ImmutableArray<ReloadRefusal>.Builder refusals, CompiledRules inUse, CompiledRules candidate)
+    {
+        var changed = RuleChanges.Between(inUse, candidate);
+        if (changed.IsEmpty)
+        {
+            return;
+        }
+
+        var named = changed.Length <= MostIdsNamed ? changed : ImmutableArray.Create(changed, 0, MostIdsNamed);
+        refusals.Add(new ReloadRefusal(
+            new NamespacedId(ContentReloads.RulesChanged),
+            named,
+            Saying(
+                "A reload cannot change a rule, which a world's systems take and size their working space "
+                + "from once, while they register",
+                changed.Length,
                 named)));
     }
 

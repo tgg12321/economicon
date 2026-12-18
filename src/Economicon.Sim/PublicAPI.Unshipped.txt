@@ -772,6 +772,7 @@ const Economicon.Sim.ContentReloads.DefsAdded = "engine:reload-adds-defs" -> str
 const Economicon.Sim.ContentReloads.DefsRemoved = "engine:reload-removes-defs" -> string!
 const Economicon.Sim.ContentReloads.Module = "engine:content" -> string!
 const Economicon.Sim.ContentReloads.NoCandidate = "engine:no-reload-candidate" -> string!
+const Economicon.Sim.ContentReloads.RulesChanged = "engine:reload-changes-a-rule" -> string!
 const Economicon.Sim.ContentReloads.SeveralPeers = "engine:reload-in-a-session-of-several-peers" -> string!
 const Economicon.Sim.ContentReloads.TunableDefaultChanged = "engine:reload-changes-a-tunable-default" -> string!
 const Economicon.Sim.ContentReloads.WorldSettingsChanged = "engine:reload-changes-world-settings" -> string!
@@ -927,7 +928,7 @@ static Economicon.Sim.PublishedColumn.operator ==(Economicon.Sim.PublishedColumn
 static Economicon.Sim.RejectedCommand.operator !=(Economicon.Sim.RejectedCommand left, Economicon.Sim.RejectedCommand right) -> bool
 static Economicon.Sim.RejectedCommand.operator ==(Economicon.Sim.RejectedCommand left, Economicon.Sim.RejectedCommand right) -> bool
 static Economicon.Sim.ReloadLimits.RefusalForPeers(int peers) -> Economicon.Sim.ReloadRefusal?
-static Economicon.Sim.ReloadLimits.RefusalsForContent(Economicon.Content.DefDatabase! inUse, Economicon.Content.DefDatabase! candidate) -> System.Collections.Immutable.ImmutableArray<Economicon.Sim.ReloadRefusal!>
+static Economicon.Sim.ReloadLimits.RefusalsForContent(Economicon.Content.DefDatabase! inUse, Economicon.Content.CompiledRules! inUseRules, Economicon.Content.DefDatabase! candidate, Economicon.Content.CompiledRules! candidateRules) -> System.Collections.Immutable.ImmutableArray<Economicon.Sim.ReloadRefusal!>
 static Economicon.Sim.ReloadRefusal.operator !=(Economicon.Sim.ReloadRefusal? left, Economicon.Sim.ReloadRefusal? right) -> bool
 static Economicon.Sim.ReloadRefusal.operator ==(Economicon.Sim.ReloadRefusal? left, Economicon.Sim.ReloadRefusal? right) -> bool
 static Economicon.Sim.SetTunable.Of(Economicon.Core.NamespacedId tunable, Economicon.Core.Fixed64 value) -> Economicon.Sim.SetTunable

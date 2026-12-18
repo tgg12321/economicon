@@ -29,6 +29,7 @@ public sealed class ReloadPreparation
     private readonly RuleValueCatalogue _values;
     private readonly ImmutableArray<FingerprintedModule> _modules;
     private readonly DefDatabase _inUse;
+    private readonly CompiledRules _inUseRules;
     private readonly ImmutableArray<ContentCheck> _checks;
 
     private bool _loading;
@@ -41,6 +42,7 @@ public sealed class ReloadPreparation
         RuleValueCatalogue values,
         ImmutableArray<FingerprintedModule> modules,
         DefDatabase inUse,
+        CompiledRules inUseRules,
         Action<Action> inTheBackground,
         ImmutableArray<ContentCheck> checks)
     {
@@ -49,6 +51,7 @@ public sealed class ReloadPreparation
         _values = values;
         _modules = modules;
         _inUse = inUse;
+        _inUseRules = inUseRules;
         _inTheBackground = inTheBackground;
         _checks = checks;
     }
@@ -64,6 +67,10 @@ public sealed class ReloadPreparation
     /// <param name="inUse">
     /// The database the host loaded, which every candidate is measured against (<see cref="ReloadLimits"/>).
     /// </param>
+    /// <param name="inUseRules">
+    /// The rules that same load compiled, which the world's systems evaluate: a candidate that compiles them
+    /// differently is refused, because a database swap would leave the old formula running.
+    /// </param>
     /// <param name="checks">The staged checks that run after binding, in the order they run.</param>
     public static ReloadPreparation Of(
         IReadOnlyList<string> folders,
@@ -71,8 +78,9 @@ public sealed class ReloadPreparation
         RuleValueCatalogue values,
         IReadOnlyList<IModule> modules,
         DefDatabase inUse,
+        CompiledRules inUseRules,
         params ReadOnlySpan<ContentCheck> checks) =>
-        Of(folders, defTypes, values, modules, inUse, work => _ = Task.Run(work), checks);
+        Of(folders, defTypes, values, modules, inUse, inUseRules, work => _ = Task.Run(work), checks);
 
     /// <summary>
     /// Starts loading for <paramref name="edit"/>, or folds it into the load already running. A session of
@@ -130,6 +138,7 @@ public sealed class ReloadPreparation
         RuleValueCatalogue values,
         IReadOnlyList<IModule> modules,
         DefDatabase inUse,
+        CompiledRules inUseRules,
         Action<Action> inTheBackground,
         params ReadOnlySpan<ContentCheck> checks)
     {
@@ -138,6 +147,7 @@ public sealed class ReloadPreparation
         ArgumentNullException.ThrowIfNull(values);
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(inUse);
+        ArgumentNullException.ThrowIfNull(inUseRules);
         ArgumentNullException.ThrowIfNull(inTheBackground);
 
         var named = new FingerprintedModule[modules.Count];
@@ -147,7 +157,7 @@ public sealed class ReloadPreparation
         }
 
         return new ReloadPreparation(
-            [.. folders], defTypes, values, [.. named], inUse, inTheBackground, [.. checks]);
+            [.. folders], defTypes, values, [.. named], inUse, inUseRules, inTheBackground, [.. checks]);
     }
 
     /// <summary>
@@ -218,7 +228,7 @@ public sealed class ReloadPreparation
 
         // Checked here, on the thread that read the content, so the tick that takes the attempt has nothing
         // left to decide and a refused candidate is never staged.
-        var refusals = ReloadLimits.RefusalsForContent(_inUse, database);
+        var refusals = ReloadLimits.RefusalsForContent(_inUse, _inUseRules, database, load.Rules);
         return refusals.IsEmpty
             ? new ReloadAttempt(
                 number,

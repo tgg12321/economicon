@@ -194,13 +194,15 @@ public class ReloadPreparationTests
         using var folder = WatchFolder.Create();
         folder.CopyFrom(Pack, BasePack.Folder);
         IModule[] modules = [new SampleModule(), new EngineDefsModule()];
+        var inUse = LoadedContent.Of(folder.PathOf(Pack));
         // The overload a host uses, with no test seam: the work really goes to the thread pool.
         var preparation = ReloadPreparation.Of(
             [folder.PathOf(Pack)],
             ModuleDefTypes.Of(modules),
             ModuleRuleValues.Of(modules),
             modules,
-            LoadedContent.Of(folder.PathOf(Pack)).Defs,
+            inUse.Defs,
+            inUse.Rules,
             WorldSettingsDef.Check);
 
         preparation.Begin(new PackEdit(Pack, ["defs/things.json"]), peers: 1);
@@ -234,7 +236,7 @@ public class ReloadPreparationTests
     public void TryTakeAttempt_WithNothingBegun_TakesNothing()
     {
         using var folder = WatchFolder.Create();
-        var preparation = PreparationOver(folder, new HeldBackground(), DefDatabase.None());
+        var preparation = PreparationOver(folder, new HeldBackground(), (DefDatabase.None(), CompiledRules.None()));
 
         Assert.That(preparation.TryTakeAttempt(out var attempt), Is.False);
         Assert.That(attempt, Is.Null);
@@ -259,15 +261,17 @@ public class ReloadPreparationTests
         [.. modules.Select(module => new FingerprintedModule(module.Id, module.Version))];
 
     internal static ReloadPreparation PreparationOver(
-        WatchFolder folder, HeldBackground background, DefDatabase? inUse = null)
+        WatchFolder folder, HeldBackground background, (DefDatabase Defs, CompiledRules Rules)? inUse = null)
     {
         IModule[] modules = [new SampleModule(), new EngineDefsModule()];
+        var content = inUse ?? LoadedContent.Of(folder.PathOf(Pack));
         return ReloadPreparation.Of(
             [folder.PathOf(Pack)],
             ModuleDefTypes.Of(modules),
             ModuleRuleValues.Of(modules),
             modules,
-            inUse ?? LoadedContent.Of(folder.PathOf(Pack)).Defs,
+            content.Defs,
+            content.Rules,
             background.Hold,
             WorldSettingsDef.Check);
     }

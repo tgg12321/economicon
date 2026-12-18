@@ -105,8 +105,9 @@ internal sealed class ReloadUnderLoad : IDisposable
         // editor's save for a window that never closes and nothing would be measured. The pass's own numbers
         // stay on the clock the verb handed in, which on a real run is this same clock.
         _watch = PackWatch.Over(PatchedContentPack.PackId, content.Folder, TimeProvider.System);
+        var inUse = ContentInUse(content, defTypes, ruleValues);
         _preparation = ReloadPreparation.Of(
-            content.Sources, defTypes, ruleValues, modules, ContentInUse(content, defTypes, ruleValues));
+            content.Sources, defTypes, ruleValues, modules, inUse.Defs, inUse.Rules);
 
         // The process's first command submit and first database swap cost one-time runtime setup: 160 bytes
         // of it on the submitting thread (work/m3-hot-reload/progress.md, T4). A game has been submitting
@@ -259,7 +260,7 @@ internal sealed class ReloadUnderLoad : IDisposable
     // defaults (T5), and this pass's world is a core-load world whose stores read no defs, so its own
     // database is empty and all 24500 defs of the pack set would read as content a reload may not add. Read
     // once here, before the warm-up ticks, so the load is off the measured ticks.
-    private static DefDatabase ContentInUse(
+    private static (DefDatabase Defs, CompiledRules Rules) ContentInUse(
         PatchedContentLoad content, DefTypeRegistry defTypes, RuleValueCatalogue ruleValues)
     {
         using var packs = PackSet.Open(content.Sources);
@@ -271,7 +272,7 @@ internal sealed class ReloadUnderLoad : IDisposable
                     + $"{(load.Ok ? "no database was built" : load.Errors[0].ToString())}");
         }
 
-        return load.Database;
+        return (load.Database, load.Rules);
     }
 
     private static int OrderOfTheCommandStep(World world)

@@ -63,6 +63,6 @@ static Economicon.HotReload.ReloadAttempt.operator !=(Economicon.HotReload.Reloa
 static Economicon.HotReload.ReloadAttempt.operator ==(Economicon.HotReload.ReloadAttempt? left, Economicon.HotReload.ReloadAttempt? right) -> bool
 static Economicon.HotReload.ReloadCandidate.operator !=(Economicon.HotReload.ReloadCandidate? left, Economicon.HotReload.ReloadCandidate? right) -> bool
 static Economicon.HotReload.ReloadCandidate.operator ==(Economicon.HotReload.ReloadCandidate? left, Economicon.HotReload.ReloadCandidate? right) -> bool
-static Economicon.HotReload.ReloadPreparation.Of(System.Collections.Generic.IReadOnlyList<string!>! folders, Economicon.Content.DefTypeRegistry! defTypes, Economicon.Content.RuleValueCatalogue! values, System.Collections.Generic.IReadOnlyList<Economicon.Sim.IModule!>! modules, Economicon.Content.DefDatabase! inUse, params System.ReadOnlySpan<Economicon.Content.ContentCheck!> checks) -> Economicon.HotReload.ReloadPreparation!
+static Economicon.HotReload.ReloadPreparation.Of(System.Collections.Generic.IReadOnlyList<string!>! folders, Economicon.Content.DefTypeRegistry! defTypes, Economicon.Content.RuleValueCatalogue! values, System.Collections.Generic.IReadOnlyList<Economicon.Sim.IModule!>! modules, Economicon.Content.DefDatabase! inUse, Economicon.Content.CompiledRules! inUseRules, params System.ReadOnlySpan<Economicon.Content.ContentCheck!> checks) -> Economicon.HotReload.ReloadPreparation!
 ~override Economicon.HotReload.PackEdit.Equals(object obj) -> bool
 ~override Economicon.HotReload.PackEdit.ToString() -> string

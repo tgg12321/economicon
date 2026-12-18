@@ -500,6 +500,7 @@ Economicon.Content.RuleBoolLiteral.Value.get -> bool
 Economicon.Content.RuleCall
 Economicon.Content.RuleCall.Arguments.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.RuleSyntax!>
 Economicon.Content.RuleCall.Function.get -> string!
+Economicon.Content.RuleChanges
 Economicon.Content.RuleChecker
 Economicon.Content.RuleCompiler
 Economicon.Content.RuleCondition
@@ -845,6 +846,7 @@ static Economicon.Content.PackVersionRange.operator !=(Economicon.Content.PackVe
 static Economicon.Content.PackVersionRange.operator ==(Economicon.Content.PackVersionRange left, Economicon.Content.PackVersionRange right) -> bool
 static Economicon.Content.PrintedDefField.operator !=(Economicon.Content.PrintedDefField left, Economicon.Content.PrintedDefField right) -> bool
 static Economicon.Content.PrintedDefField.operator ==(Economicon.Content.PrintedDefField left, Economicon.Content.PrintedDefField right) -> bool
+static Economicon.Content.RuleChanges.Between(Economicon.Content.CompiledRules! inUse, Economicon.Content.CompiledRules! candidate) -> System.Collections.Immutable.ImmutableArray<string!>
 static Economicon.Content.RuleChecker.TryCheckCondition(Economicon.Content.RuleSyntax! tree, Economicon.Content.RuleValueCatalogue! catalogue, out Economicon.Content.CheckedRule? rule, out System.Collections.Immutable.ImmutableArray<Economicon.Content.RuleTypeError!> errors) -> bool
 static Economicon.Content.RuleChecker.TryCheckEffect(Economicon.Content.RuleEffectSyntax! effect, Economicon.Content.RuleValueCatalogue! catalogue, out Economicon.Content.CheckedEffect? checked, out System.Collections.Immutable.ImmutableArray<Economicon.Content.RuleTypeError!> errors) -> bool
 static Economicon.Content.RuleChecker.TryCheckFormula(Economicon.Content.RuleSyntax! tree, Economicon.Content.RuleValueType expected, Economicon.Content.RuleValueCatalogue! catalogue, out Economicon.Content.CheckedRule? rule, out System.Collections.Immutable.ImmutableArray<Economicon.Content.RuleTypeError!> errors) -> bool

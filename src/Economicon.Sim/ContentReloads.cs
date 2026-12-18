@@ -57,6 +57,14 @@ public static class ContentReloads
     public const string TunableDefaultChanged = "engine:reload-changes-a-tunable-default";
 
     /// <summary>
+    /// Why a reload is refused: the candidate compiles a formula, a modifier or an effect to something other
+    /// than the content in use did. A world's systems take the compiled rules they evaluate once, while they
+    /// register, and size their scratch space from them, so a database swap leaves the old formula running:
+    /// reporting such a reload as applied would say the edit took when it did not.
+    /// </summary>
+    public const string RulesChanged = "engine:reload-changes-a-rule";
+
+    /// <summary>
     /// Why a reload is refused: the session has more than one peer. Every peer would have to load the same
     /// content and apply it at the same tick, and nothing in the engine ships a pack edit between peers.
     /// </summary>

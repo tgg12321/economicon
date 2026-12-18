@@ -23,6 +23,7 @@ public class ReloadRefusalTests
     private const string Pack = "base";
     private const string AddedFile = "defs/extra.json";
     private const string WorldFile = "defs/world.json";
+    private const string ThingsFile = "defs/things.json";
     private const string AddedId = "sample:thing-003";
 
     // What the watching module reads on each of two ticks while a refused reload comes and goes: the count
@@ -108,6 +109,46 @@ public class ReloadRefusalTests
     }
 
     [Test]
+    public void Begin_WithACandidateThatRewritesARule_RefusesItAndNamesTheFieldTheRuleIsWrittenOn()
+    {
+        using var folder = WatchFolder.Create();
+        folder.CopyFrom(Pack, BasePack.Folder);
+
+        var refused = Refusing(
+            folder,
+            () => Rewrite(folder, ThingsFile, "self.rate * 2.0", "self.rate * 3.0"),
+            ThingsFile);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ReasonsOf(refused.Attempt), Is.EqualTo(new[] { ContentReloads.RulesChanged }));
+            Assert.That(
+                refused.Attempt.Refusals[0].Ids, Is.EqualTo(ImmutableArray.Create("sample:thing-001.output")));
+            Assert.That(refused.Attempt.Refusals[0].Message, Does.Contain("sample:thing-001.output"));
+            Assert.That(refused.Counts, Is.EqualTo(TheOldCountTwice), "the world read content it had not loaded");
+            Assert.That(refused.Reloads, Is.Zero);
+        });
+    }
+
+    [Test]
+    public void Begin_WithACandidateThatOnlyRespacesARule_PreparesIt()
+    {
+        using var folder = WatchFolder.Create();
+        folder.CopyFrom(Pack, BasePack.Folder);
+
+        var attempted = Attempting(
+            folder,
+            () => Rewrite(folder, ThingsFile, "self.rate * 2.0 +", "self.rate*2.0   +"),
+            ThingsFile);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(attempted.Attempt.Refusals, Is.Empty, "a rule that compiles the same was called a change");
+            Assert.That(attempted.Attempt.Result, Is.EqualTo(ReloadAttemptResult.Prepared));
+        });
+    }
+
+    [Test]
     public void Begin_WithACandidateThatAddsMoreDefIdsThanARefusalNames_NamesTheFirstOnesAndCountsTheRest()
     {
         using var folder = WatchFolder.Create();
@@ -134,7 +175,7 @@ public class ReloadRefusalTests
         using var host = new TickingWorld(
             loaded.Defs, loaded.Rules, new SampleModule(), new EngineDefsModule(), new WatchingModule(counts));
         var background = new HeldBackground();
-        var preparation = PreparationOver(folder, background, loaded.Defs);
+        var preparation = PreparationOver(folder, background, loaded.Defs, loaded.Rules);
         host.World.Advance();
 
         folder.Write($"{Pack}/{AddedFile}", Things(3, 1));
@@ -160,14 +201,30 @@ public class ReloadRefusalTests
     /// pack, the candidate read in the background and a second tick, so every case asserts on the same
     /// attempt and on what the world read while that attempt was waiting.
     /// </summary>
-    private static Refused Refusing(WatchFolder folder, Action edit, string editedFile)
+    private static Attempted Refusing(WatchFolder folder, Action edit, string editedFile)
+    {
+        var attempted = Attempting(folder, edit, editedFile);
+        Assert.Multiple(() =>
+        {
+            Assert.That(attempted.Attempt.Result, Is.EqualTo(ReloadAttemptResult.Refused));
+            Assert.That(
+                attempted.Attempt.Candidate, Is.Null, "a refused reload still offered a database to swap in");
+            Assert.That(attempted.Attempt.Errors, Is.Empty, "a refusal is not a fault in the content");
+            Assert.That(attempted.Attempt.Refusals, Is.Not.Empty);
+        });
+
+        return attempted;
+    }
+
+    /// <summary>The same run without a verdict, for the case that asserts a candidate was not refused.</summary>
+    private static Attempted Attempting(WatchFolder folder, Action edit, string editedFile)
     {
         var loaded = LoadedContent.Of(folder.PathOf(Pack));
         var counts = new List<long>();
         using var host = new TickingWorld(
             loaded.Defs, loaded.Rules, new SampleModule(), new EngineDefsModule(), new WatchingModule(counts));
         var background = new HeldBackground();
-        var preparation = PreparationOver(folder, background, loaded.Defs);
+        var preparation = PreparationOver(folder, background, loaded.Defs, loaded.Rules);
         host.World.Advance();
 
         edit();
@@ -176,15 +233,7 @@ public class ReloadRefusalTests
         host.World.Advance();
 
         Assert.That(preparation.TryTakeAttempt(out var attempt), Is.True);
-        Assert.Multiple(() =>
-        {
-            Assert.That(attempt!.Result, Is.EqualTo(ReloadAttemptResult.Refused));
-            Assert.That(attempt.Candidate, Is.Null, "a refused reload still offered a database to swap in");
-            Assert.That(attempt.Errors, Is.Empty, "a refusal is not a fault in the content");
-            Assert.That(attempt.Refusals, Is.Not.Empty);
-        });
-
-        return new Refused(attempt!, counts, host.World.Reloads);
+        return new Attempted(attempt!, counts, host.World.Reloads);
     }
 
     /// <summary>A def file an editor could add beside the pack's own: more things of the base pack's type.</summary>
@@ -221,7 +270,7 @@ public class ReloadRefusalTests
         [.. attempt.Refusals.Select(refusal => refusal.Reason.ToString())];
 
     private static ReloadPreparation PreparationOver(
-        WatchFolder folder, HeldBackground background, DefDatabase inUse)
+        WatchFolder folder, HeldBackground background, DefDatabase inUse, CompiledRules rulesInUse)
     {
         IModule[] modules = [new SampleModule(), new EngineDefsModule()];
         return ReloadPreparation.Of(
@@ -230,9 +279,10 @@ public class ReloadRefusalTests
             ModuleRuleValues.Of(modules),
             modules,
             inUse,
+            rulesInUse,
             background.Hold,
             WorldSettingsDef.Check);
     }
 
-    private sealed record Refused(ReloadAttempt Attempt, IReadOnlyList<long> Counts, long Reloads);
+    private sealed record Attempted(ReloadAttempt Attempt, IReadOnlyList<long> Counts, long Reloads);
 }

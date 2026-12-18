@@ -64,6 +64,7 @@ internal sealed partial class RunReloads : IDisposable
             ModuleRuleValues.Of(modules),
             modules,
             world.Defs,
+            world.Rules.Compiled,
             WorldSettingsDef.Check);
     }
 

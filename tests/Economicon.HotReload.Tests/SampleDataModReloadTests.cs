@@ -155,12 +155,14 @@ public class SampleDataModReloadTests
     private static ReloadPreparation PreparationOver(WatchFolder folder)
     {
         IModule[] modules = [new SampleModule(), new EngineDefsModule()];
+        var inUse = TheContentOf(folder);
         return ReloadPreparation.Of(
             FoldersOf(folder),
             ModuleDefTypes.Of(modules),
             ModuleRuleValues.Of(modules),
             modules,
-            TheContentOf(folder).Defs,
+            inUse.Defs,
+            inUse.Rules,
             WorldSettingsDef.Check);
     }
 
