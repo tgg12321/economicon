@@ -133,7 +133,7 @@ internal sealed class PeeredSaveContinuationTests
                     SlotCount = Slots,
                     TurnDelay = TurnDelay,
                     CommandTypes = [Plays.PostType],
-                    Modules = OneOrdersModulePerPeer(),
+                    Fingerprints = Plays.FingerprintsOf(OneOrdersModulePerPeer()),
                     CommandLogs = _logs,
                 }.Build();
 

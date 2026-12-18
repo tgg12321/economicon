@@ -13,17 +13,20 @@ using SampleBasePack;
 namespace Economicon.Cli.Tests;
 
 /// <summary>
-/// A run over a scenario's packs played again (design section 6, and the pre-review of
-/// <c>work/m3-world-content</c>): the defs a world reads decide what its systems compute, so the content is
-/// an input of the run as much as its seed is. A replay records how many defs its run held, a playback's
-/// host brings the database, and a playback whose content is not the recording's is refused before a tick
-/// runs rather than quietly computing another run and reporting the difference as a failure.
+/// Replays over scenario packs require the recording's content and compiled rules. A playback over other
+/// content is refused before any tick runs.
 /// </summary>
 public class ScenarioPackReplayTests
 {
     private const int Ok = 0;
     private const int ContentFaults = 1;
-    private const int UsageError = 2;
+    // What a replay refused over content the playback did not load leaves the shell (design section 9).
+    private const int OverOtherContent = 3;
+    // What a file the reader refuses as a replay at all leaves the shell.
+    private const int CannotReadTheFile = 2;
+
+    // The ID the sample base pack's manifest declares, which a refusal over it names it by.
+    private const string ThePackOfTheRun = "sample";
     private const string OneThread = "1";
     private const string ReplayFile = "replay.erpl";
     private const int Ticks = 6;
@@ -79,7 +82,8 @@ public class ScenarioPackReplayTests
         var replay = TheReplayOfARun(overThePack: true);
         using var playback = new Playback();
 
-        var played = ReplayedRun.Of(replay, Catalog.New, playback.With(TheContentOfTheSamplePack()));
+        var loaded = TheContentOfTheSamplePack();
+        var played = ReplayedRun.Of(replay, Catalog.New, playback.With(loaded.World, loaded.Fingerprint));
         played.PlayToTheEnd();
 
         Assert.Multiple(() =>
@@ -92,11 +96,12 @@ public class ScenarioPackReplayTests
 
     /// <summary>
     /// A tool that loads nothing but the replay - <c>econ replay</c> is one - brings no content, and a
-    /// recording over a pack means nothing without it: it is refused before a world is built, naming what
-    /// the replay records and what the playback has, as a recording of another engine version is.
+    /// recording over a pack means nothing without it: it is refused before a world is built, naming the
+    /// pack the recording read and that the playback has it not, as a recording of another engine version
+    /// is. The recording names its packs, so the refusal names them rather than counting defs.
     /// </summary>
     [Test]
-    public void Replay_OfARunOverAPack_WithNoContent_RefusesNamingBothCounts()
+    public void Replay_OfARunOverAPack_WithNoContent_RefusesNamingThePackItHasNot()
     {
         var replay = TheReplayOfARun(overThePack: true);
         using var playback = new Playback();
@@ -106,10 +111,11 @@ public class ScenarioPackReplayTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(refused!.What, Is.EqualTo("content"), "what differs");
-            Assert.That(refused.Recorded, Is.EqualTo("10"), "the defs the replay records");
-            Assert.That(refused.Here, Is.EqualTo("0"), "the defs the playback has");
-            Assert.That(refused.Message, Does.Contain("10").And.Contain("content"));
+            Assert.That(refused!.What, Is.EqualTo("the pack list"), "what differs");
+            Assert.That(refused.Recorded, Does.Contain(ThePackOfTheRun), "the pack the replay records");
+            Assert.That(refused.Here, Does.Contain("missing"), "that the playback has it not");
+            Assert.That(refused.OverOtherContent, Is.True, "the content, not the binary");
+            Assert.That(refused.Message, Does.Contain(ThePackOfTheRun).And.Contain("content"));
         });
     }
 
@@ -122,7 +128,7 @@ public class ScenarioPackReplayTests
         using var playback = new Playback();
 
         var refused = Assert.Throws<ReplayRecordedElsewhereException>(
-            () => ReplayedRun.Of(replay, Catalog.New, playback.With(TheContentOfTheSamplePack())));
+            () => ReplayedRun.Of(replay, Catalog.New, playback.With(TheContentOfTheSamplePack().World)));
 
         Assert.That(refused!.Recorded, Is.EqualTo("0"), "the defs the replay records");
         Assert.That(refused.Here, Is.EqualTo("10"), "the defs the playback has");
@@ -176,10 +182,11 @@ public class ScenarioPackReplayTests
         });
     }
 
-    // The same recording with no pack named: refused before a world is built, naming both counts, rather
-    // than quietly computing another run and reporting the difference as a failed comparison.
+    // The same recording with no pack named: refused before a world is built, naming the pack the run read
+    // and that the playback has it not, rather than quietly computing another run and reporting the
+    // difference as a failed comparison. A playback over other content leaves the engine's own code.
     [Test]
-    public void Replay_OfARunOverAPack_GivenNoPack_RefusesNamingBothCounts()
+    public void Replay_OfARunOverAPack_GivenNoPack_RefusesNamingThePackItHasNot()
     {
         var recording = TheRecordingOfARun(overThePack: true);
 
@@ -189,12 +196,13 @@ public class ScenarioPackReplayTests
         var refusal = JsonDocument.Parse(output).RootElement;
         Assert.Multiple(() =>
         {
-            Assert.That(code, Is.EqualTo(UsageError));
-            Assert.That(error, Does.Contain("content"), "what differs is said to a person too");
+            Assert.That(code, Is.EqualTo(OverOtherContent));
+            Assert.That(error, Does.Contain(ThePackOfTheRun), "what differs is said to a person too");
             Assert.That(refusal.GetProperty("pass").GetBoolean(), Is.False);
-            Assert.That(refusal.GetProperty("what").GetString(), Is.EqualTo("content"));
-            Assert.That(refusal.GetProperty("recorded").GetString(), Is.EqualTo("10"), "the run's defs");
-            Assert.That(refusal.GetProperty("here").GetString(), Is.EqualTo("0"), "the playback's");
+            Assert.That(refusal.GetProperty("what").GetString(), Is.EqualTo("the pack list"));
+            Assert.That(
+                refusal.GetProperty("recorded").GetString(), Does.Contain(ThePackOfTheRun), "the run's pack");
+            Assert.That(refusal.GetProperty("here").GetString(), Does.Contain("missing"), "the playback's");
         });
     }
 
@@ -217,6 +225,43 @@ public class ScenarioPackReplayTests
         });
     }
 
+    // A replay head naming one pack twice is a file no run wrote: the verb says so with the path and the
+    // reason, and the shell sees the code for a file it cannot read, never a stack trace.
+    [Test]
+    public void Replay_OfAFileNamingOnePackTwice_SaysSoWithThePathAndDoesNotCrash()
+    {
+        var path = TheRecordingWithItsPackNamedTwice();
+
+        var code = TheVerb(
+            ["replay", path, "--pack", BasePack.Folder, "--threads", OneThread], out _, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(CannotReadTheFile));
+            Assert.That(error, Does.Contain(path).And.Contain(ThePackOfTheRun).And.Contain("twice"));
+            Assert.That(error, Does.Not.Contain("   at Economicon."), "a stack trace is not an error message");
+        });
+    }
+
+    // The other side of the same input: the packs the playback is given here. The loader refuses two packs
+    // of one name, so the duplicate never reaches the fingerprint comparison from this side either.
+    [Test]
+    public void Replay_OverAPackHandedInTwice_SaysTheFaultAndReadsNoContent()
+    {
+        var recording = TheRecordingOfARun(overThePack: true);
+
+        var code = TheVerb(
+            ["replay", recording, "--pack", BasePack.Folder, "--pack", BasePack.Folder, "--threads", OneThread],
+            out _,
+            out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(ContentFaults));
+            Assert.That(error, Does.Contain(ThePackOfTheRun).And.Contain("duplicate-pack-id"));
+        });
+    }
+
     private static Replay TheReplayIn(string path)
     {
         using var file = File.OpenRead(path);
@@ -225,12 +270,12 @@ public class ScenarioPackReplayTests
 
     // The content the run was built from, loaded the way the run loaded it: the same packs through the same
     // public call, so a test never builds a database a scenario could not.
-    private static ScenarioWorldContent TheContentOfTheSamplePack()
+    private static (ScenarioWorldContent World, ContentFingerprint Fingerprint) TheContentOfTheSamplePack()
     {
         var read = ScenarioContent.LoadedFrom(
             [BasePack.Folder], Catalog.DefTypes(), Catalog.RuleValues());
-        return read.Defs is { } defs
-            ? new ScenarioWorldContent(defs, read.Rules)
+        return read is { Defs: { } defs, Fingerprint: { } fingerprint }
+            ? (new ScenarioWorldContent(defs, read.Rules), fingerprint)
             : throw new InvalidOperationException(string.Join("; ", read.Faults));
     }
 
@@ -274,13 +319,33 @@ public class ScenarioPackReplayTests
         using var problems = new StringWriter();
         var exitCode = Program.Run(
             ["run", path, "--runs", _runs.Path, "--threads", OneThread],
-            written,
-            problems,
-            new FakeClock(Now),
-            Catalog);
+            written, problems, new FakeClock(Now), Catalog);
         Assert.That((exitCode, problems.ToString()), Is.EqualTo((Ok, string.Empty)), "the recorded run");
 
         return Path.Combine(_runs.Runs()[0], ReplayFile);
+    }
+
+    // A recording of a real run, written again with its own head except that its pack list names its one
+    // pack twice: the file a hostile or broken writer would leave, built through the writer a run uses.
+    private string TheRecordingWithItsPackNamedTwice()
+    {
+        var recorded = TheReplayOfARun(overThePack: true);
+        var pack = recorded.Content.Packs[0];
+        var folder = Directory.CreateDirectory(Path.Combine(_runs.Path, "named-twice"));
+        var path = Path.Combine(folder.FullName, ReplayFile);
+        using (var file = File.Create(path))
+        using (new ReplayWriter(
+            file,
+            recorded.WorldInputs,
+            recorded.Modules,
+            [],
+            commandLogCopy: null,
+            start: null,
+            ContentFingerprint.Of([pack, pack], [], recorded.Content.ContentHash)))
+        {
+        }
+
+        return path;
     }
 
     private static int TheVerb(string[] options, out string output, out string error)
@@ -301,7 +366,8 @@ public class ScenarioPackReplayTests
         private readonly JsonLinesLog _log = new(Stream.Null, world: 1, LogLevel.Information);
         private readonly MetricSampler _metrics = new(TheLatestTickAlone);
 
-        public ReplayWorldHost With(ScenarioWorldContent content) => Holding(content.Defs, content.Rules);
+        public ReplayWorldHost With(ScenarioWorldContent content, ContentFingerprint? fingerprint = null) =>
+            Holding(content.Defs, content.Rules, fingerprint);
 
         // A host that brings no content still brings the catalogue its own modules register, as econ replay
         // does: a module that binds a rule value is refused by a world whose rules know none.
@@ -315,7 +381,8 @@ public class ScenarioPackReplayTests
             _jobs.Dispose();
         }
 
-        private ReplayWorldHost Holding(DefDatabase? defs, CompiledRules rules) =>
+        private ReplayWorldHost Holding(
+            DefDatabase? defs, CompiledRules rules, ContentFingerprint? fingerprint = null) =>
             new()
             {
                 Time = _clock,
@@ -325,6 +392,7 @@ public class ScenarioPackReplayTests
                 Jobs = _jobs,
                 Defs = defs,
                 Rules = rules,
+                Content = fingerprint,
             };
     }
 }

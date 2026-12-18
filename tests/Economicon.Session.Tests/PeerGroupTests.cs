@@ -253,7 +253,7 @@ internal sealed class PeerGroupTests
             SlotCount = slotCount,
             TurnDelay = turnDelay,
             CommandTypes = [Plays.PostType],
-            Modules = claims ?? OneOrdersModulePerPeer(worlds.Length),
+            Fingerprints = Plays.FingerprintsOf(claims ?? OneOrdersModulePerPeer(worlds.Length)),
             CommandLogs = commandLogs,
         };
 

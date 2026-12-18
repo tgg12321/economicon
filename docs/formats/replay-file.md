@@ -13,8 +13,15 @@ snapshot's own bytes inside it the same way, exactly as a saved world holds them
 A replay is valid only on the engine behaviour, the module list and the content it names. The simulation
 version in its head is raised by hand whenever a change moves a result, so a build reading a replay says
 which engine ran it rather than guessing from a result that does not match. The content is not in the file -
-a replay carries no pack - so the head records how many defs the run's world read, and whoever plays the
-replay back loads the packs and hands the database in.
+a replay carries no pack - so the head records the fingerprint of the content the run read, and whoever
+plays the replay back loads the packs and hands the database in.
+
+The fingerprint has three parts: the packs with their versions, the modules with theirs, and one hash over
+every def those packs resolved to. The head writes the packs and the hash of its own; its module list, which
+is the one the world is built from, is the fingerprint's third part, so a replay holds one list of modules
+and not two that could disagree. The fingerprint as one number is worked out from the parts when the file is
+read, never stored, so no file can claim a number its own parts do not come to. A peer's claim at the start
+of a multiplayer session carries the same three parts in the same order.
 
 ## The bytes
 
@@ -24,13 +31,19 @@ that many, which is how the byte format writes a string.
 ```
 head, once, identity first so a refusal needs only the opening bytes
   bytes  "ERPL", the four bytes a replay starts with
-  u8     format version, 2
+  u8     format version, 3
   u32    simulation version, the engine behaviour the run was recorded on
   u32    how many modules the run loaded, then that many in registration order
     u32 + bytes  the module as pack:name
     i32          version major
     i32          version minor
     i32          version patch
+  u32    how many packs the run loaded, then that many in load order
+    u32 + bytes  the pack's ID
+    i32          version major
+    i32          version minor
+    i32          version patch
+  u64    content hash, the hash over every def those packs resolved to
   u64    seed, then the world inputs the run was built from, in this fixed order
   i32    chunk size
   i32    maximum live entity IDs
@@ -96,13 +109,14 @@ a chunk of their own - is a `ByteFormatException` naming the byte it was refused
 and never a crash.
 
 The sizes it accepts are the caller's, in a `ReplayReadLimits` it passes in, never constants of this build: a
-host reading a replay from somewhere it trusts less hands over tighter numbers. There are four, with the
+host reading a replay from somewhere it trusts less hands over tighter numbers. There are five, with the
 defaults a game gets:
 
 | Limit | Default | What it bounds |
 |-------|---------|----------------|
 | `MaxReplayBytes` | 64 MiB | The whole file, counted as the bytes arrive, so a stream that reports its length wrongly gets no byte past it |
 | `MaxModules` | 256 | How many modules the head may name |
+| `MaxPacks` | 256 | How many packs the head may name, the number a session's start claim carries too |
 | `MaxChunkBytes` | 4 MiB | How many bytes one chunk may carry, and how many uncompressed bytes one chunk of a snapshot start may hold |
 | `MaxSnapshotBytes` | 150 MB | How many bytes a snapshot start may come to once uncompressed |
 
@@ -125,17 +139,23 @@ refused as a saved world is, naming what differs. A replay means nothing on a bu
 names, so both refuse it before the world is built, and no tick of it ever runs:
 
 - the replay's simulation version is not this build's, or
-- the def count the head records is not the number of defs the playback was handed, which includes a
-  pack-backed recording played back with no content at all, or
+- the content fingerprint the head records is not the fingerprint of the content the playback loaded: a pack
+  the recording had and the playback has not, a pack at another version or in another load order, or defs
+  that hash to another number, which is a pack edited between the recording and the playback, or
+- the def count the head records is not the number of defs the playback was handed, which catches a host
+  that hands defs without a fingerprint of the load they came from, or
 - a module the head names is one the playback has not, or has at another version, or - where the caller
   declares the list it is playing on - the playback has a module the head does not name.
 
-A count is all the head records of the content, so a playback over different defs that happen to come to the
-same number is not caught here; the content fingerprint catches that.
+The fingerprint is compared whole, so a playback over different defs that happen to come to the same number
+is refused where a count alone would let it through. Its module list is not compared here: the world of a
+playback is built from the module list the replay itself records, so both sides hold the same modules by
+construction and a module at another version is refused once, by the module check above, in its own wording.
 
 The refusal is a `ReplayRecordedElsewhereException`: its message names what differs and both values, and
 `What`, `Recorded` and `Here` carry the same three apart, so a tool branches on them without reading
-English. From `econ replay` it is **exit code 2**, a usage error: the replay handed to the verb is wrong
+English. `RecordedContent` and `ContentHere` carry both fingerprints with their parts - the packs, the
+modules and the content hash - so a refusal says what the run had and what is here, whatever differed. From `econ replay` it is **exit code 2**, a usage error: the replay handed to the verb is wrong
 with the build, as an unreadable file is. The message goes to the error output in both modes, and with
 `--json` the three parts and the message go to the output as one line opening with `"pass": false`, the
 field a playback's own summary opens with.

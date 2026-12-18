@@ -299,6 +299,7 @@ Economicon.Content.DefRule.Rule.get -> Economicon.Content.CompiledRule!
 Economicon.Content.DefRule.Rule.init -> void
 Economicon.Content.DefRule.Where.get -> Economicon.Content.RulePosition
 Economicon.Content.DefRule.Where.init -> void
+Economicon.Content.DefSchema
 Economicon.Content.DefSet
 Economicon.Content.DefSet.Defs.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!>
 Economicon.Content.DefSet.Errors.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentError!>
@@ -306,6 +307,7 @@ Economicon.Content.DefSet.Ok.get -> bool
 Economicon.Content.DefTypeRegistry
 Economicon.Content.DefTypeRegistry.Add<TDef>(Economicon.Core.NamespacedId typeId, System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver! metadata) -> void
 Economicon.Content.DefTypeRegistry.Count.get -> int
+Economicon.Content.DefTypeRegistry.TypeIds.get -> System.Collections.Immutable.ImmutableArray<Economicon.Core.NamespacedId>
 Economicon.Content.EffectFailure
 Economicon.Content.EffectFailure.Code.get -> int
 Economicon.Content.EffectFailure.Code.init -> void
@@ -694,6 +696,7 @@ Economicon.Content.ZipPack
 const Economicon.Content.ContentLimits.MaxPathLength = 200 -> int
 const Economicon.Content.ContentReader.MaxDepth = 64 -> int
 const Economicon.Content.ContentRef.NoContent = -1 -> int
+const Economicon.Content.DefSchema.Draft = "http://json-schema.org/draft-07/schema#" -> string!
 const Economicon.Content.DefSet.Folder = "defs/" -> string!
 const Economicon.Content.DefSet.MaxListLength = 4096 -> int
 const Economicon.Content.DefSet.MaxTextBytes = 8192 -> int
@@ -800,6 +803,7 @@ static Economicon.Content.DefModifier.operator ==(Economicon.Content.DefModifier
 static Economicon.Content.DefPrinter.FieldsOf(Economicon.Content.BoundDef! def, Economicon.Content.DefTypeRegistry! defTypes) -> System.Collections.Immutable.ImmutableArray<Economicon.Content.PrintedDefField>
 static Economicon.Content.DefRule.operator !=(Economicon.Content.DefRule? left, Economicon.Content.DefRule? right) -> bool
 static Economicon.Content.DefRule.operator ==(Economicon.Content.DefRule? left, Economicon.Content.DefRule? right) -> bool
+static Economicon.Content.DefSchema.Of(Economicon.Content.DefTypeRegistry! registry, Economicon.Core.NamespacedId typeId) -> System.Text.Json.Nodes.JsonObject!
 static Economicon.Content.DefSet.Of(Economicon.Content.ContentLookup! files, Economicon.Content.DefTypeRegistry! defTypes) -> Economicon.Content.DefSet!
 static Economicon.Content.EffectFailure.operator !=(Economicon.Content.EffectFailure left, Economicon.Content.EffectFailure right) -> bool
 static Economicon.Content.EffectFailure.operator ==(Economicon.Content.EffectFailure left, Economicon.Content.EffectFailure right) -> bool

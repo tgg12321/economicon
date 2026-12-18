@@ -60,6 +60,19 @@ internal static class ByteFormatRefusal
 
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void BadPackId(int offset, string name, string text, string reason)
+    {
+        var what = $"{name} (Text)";
+        throw new ByteFormatException(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"At byte {offset}, reading {what}: '{text}' is not a pack ID: {reason}."),
+            offset,
+            what);
+    }
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public static void OverLimit(int offset, string name, string kind, string measure, uint found, int limit)
     {
         var what = $"{name} ({kind})";

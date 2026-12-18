@@ -123,11 +123,15 @@ static Economicon.Session.PeerHashMismatch.operator !=(Economicon.Session.PeerHa
 static Economicon.Session.PeerHashMismatch.operator ==(Economicon.Session.PeerHashMismatch left, Economicon.Session.PeerHashMismatch right) -> bool
 ~override Economicon.Session.PeerHashMismatch.Equals(object obj) -> bool
 ~override Economicon.Session.PeerHashMismatch.ToString() -> string
-Economicon.Session.PeerGroupBuilder.Modules.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Economicon.Sim.IModule!>!>!
-Economicon.Session.PeerGroupBuilder.Modules.init -> void
+Economicon.Session.PeerGroupBuilder.Fingerprints.get -> System.Collections.Generic.IReadOnlyList<Economicon.Sim.ContentFingerprint!>!
+Economicon.Session.PeerGroupBuilder.Fingerprints.init -> void
 Economicon.Session.SessionStartRefusedException
 Economicon.Session.SessionStartRefusedException.Expected.get -> string?
 Economicon.Session.SessionStartRefusedException.Expected.init -> void
+Economicon.Session.SessionStartRefusedException.ExpectedContent.get -> string?
+Economicon.Session.SessionStartRefusedException.ExpectedContent.init -> void
+Economicon.Session.SessionStartRefusedException.FoundContent.get -> string?
+Economicon.Session.SessionStartRefusedException.FoundContent.init -> void
 Economicon.Session.SessionStartRefusedException.Found.get -> string!
 Economicon.Session.SessionStartRefusedException.Found.init -> void
 Economicon.Session.SessionStartRefusedException.Peer.get -> int

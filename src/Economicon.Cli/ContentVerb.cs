@@ -20,6 +20,12 @@ internal enum ContentVerb
     /// <summary>Print the table mapping each loaded def's dense ID back to its <c>pack:name</c>.</summary>
     Ids,
 
+    /// <summary>
+    /// Write the JSON Schema of every registered def type into a folder, for a modder's editor. Reads no
+    /// pack: what a def file may hold comes from the def types alone.
+    /// </summary>
+    Schema,
+
     /// <summary>Write the loaded content back out as packs in the canonical form.</summary>
     Write,
 }

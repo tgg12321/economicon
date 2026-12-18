@@ -30,7 +30,6 @@ internal static class InspectCommand
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(host);
-
         var asked = InspectOptions.Parse(options, out var whyNot);
         if (asked is null)
         {
@@ -39,7 +38,6 @@ internal static class InspectCommand
                 + $"Got: econ inspect {string.Join(' ', options)}");
             return ExitCode.UsageError;
         }
-
         SavedWorld saved;
         try
         {
@@ -64,7 +62,7 @@ internal static class InspectCommand
         // answer asked for or nothing at all, so a tool reading JSON from it never reads half an answer.
         var content = NamedPacks.Read(
             asked.Packs, $"Cannot inspect '{asked.Path}'", host.Catalog.DefTypes(), host.Catalog.RuleValues(),
-            host.Error, asked.Limit);
+            host.Error, asked.Limit, out _);
         if (content is not { } world)
         {
             return ExitCode.ContentFaults;
@@ -100,7 +98,6 @@ internal static class InspectCommand
                 host.Error.WriteLine(whyNot);
                 return ExitCode.EngineError;
             }
-
             WriteThePicture(into, query.Id, asked.Column ?? FirstColumn, file, described);
         }
         catch (ByteFormatException refusal)
@@ -111,8 +108,7 @@ internal static class InspectCommand
         }
         catch (ArgumentException nothingToDraw)
         {
-            // Every refusal of the picture is one of these, the one for a column the store has not among
-            // them: no store of that name, a store that is no grid, or a column of a kind nothing can draw.
+            // No store, no grid, or no drawable column: every refusal comes from the picture query.
             host.Error.WriteLine(nothingToDraw.Message);
             return ExitCode.NothingInTheSnapshot;
         }
@@ -121,7 +117,6 @@ internal static class InspectCommand
             host.Error.WriteLine($"Cannot write the picture '{file}': {problem.Message}");
             return ExitCode.EngineError;
         }
-
         var json = Encoding.UTF8.GetString(described.GetBuffer(), 0, (int)described.Length);
         if (asked.Json)
         {
@@ -129,11 +124,9 @@ internal static class InspectCommand
         }
         else
         {
-            // Where the file went first: the rest of the lines describe the picture that is now in it.
             host.Output.WriteLine($"image {file}");
             AnswerText.Write(json, host.Output);
         }
-
         return ExitCode.Ok;
     }
 
@@ -171,14 +164,9 @@ internal static class InspectCommand
                 host.Error.WriteLine(whyNot);
                 return ExitCode.EngineError;
             }
-
             SavedWorldStateJson.Write(
-                saved,
-                into,
-                query,
-                StatePage.Of(SnapshotBounds.TheLimits, asked.From, asked.Limit),
-                answer,
-                DecimalNumberPrinter.Text);
+                saved, into, query, StatePage.Of(SnapshotBounds.TheLimits, asked.From, asked.Limit),
+                answer, DecimalNumberPrinter.Text);
         }
         catch (ByteFormatException refusal)
         {

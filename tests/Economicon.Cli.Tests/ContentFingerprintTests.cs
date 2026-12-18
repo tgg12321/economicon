@@ -152,7 +152,8 @@ public class ContentFingerprintTests
             Assert.That(withIt.Value, Is.Not.EqualTo(withoutIt.Value));
             Assert.That(
                 withoutIt.ReasonItDiffersFrom(withIt),
-                Is.EqualTo("the pack list differs: 2 packs here and 3 in the other fingerprint."));
+                Is.EqualTo(
+                    "the pack list differs: pack 'beta' missing here and pack 'beta' 1.0.0 in the other fingerprint."));
         });
     }
 
@@ -173,7 +174,7 @@ public class ContentFingerprintTests
             Assert.That(
                 alphaFirst.ReasonItDiffersFrom(betaFirst),
                 Is.EqualTo(
-                    "the pack list differs: pack 1 is 'alpha' 1.0.0 here and 'beta' 1.0.0 in the other fingerprint."));
+                    "the pack list differs: pack 'alpha' 1.0.0 at position 2 of 3 here and pack 'beta' 1.0.0 at position 2 of 3 in the other fingerprint."));
         });
     }
 
@@ -191,7 +192,7 @@ public class ContentFingerprintTests
             Assert.That(
                 released.ReasonItDiffersFrom(patched),
                 Is.EqualTo(
-                    "the pack list differs: pack 1 is 'alpha' 1.0.0 here and 'alpha' 1.1.0 in the other fingerprint."));
+                    "the pack list differs: pack 'alpha' 1.0.0 at position 2 of 2 here and pack 'alpha' 1.1.0 at position 2 of 2 in the other fingerprint."));
         });
     }
 
@@ -210,7 +211,7 @@ public class ContentFingerprintTests
             Assert.That(
                 before.ReasonItDiffersFrom(after),
                 Is.EqualTo(
-                    "the module list differs: module 1 is 'engine:entities' 2.1.0 here and 'engine:entities' 2.2.0 in the other fingerprint."));
+                    "the module list differs: module 'engine:entities' version 2.1.0 here and module 'engine:entities' version 2.2.0 in the other fingerprint."));
         });
     }
 

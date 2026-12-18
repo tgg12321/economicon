@@ -69,8 +69,10 @@ internal static class RecordedRuns
         long changedAt = NoCommandChanged,
         long refusedFrom = NoCommandRefused,
         long postedDifferentlyFrom = NoCommandChanged,
-        IModule? beside = null) =>
-        Replays.ReadFrom(BytesOf(ticks, threads, changedAt, refusedFrom, postedDifferentlyFrom, beside));
+        IModule? beside = null,
+        ContentFingerprint? content = null) =>
+        Replays.ReadFrom(
+            BytesOf(ticks, threads, changedAt, refusedFrom, postedDifferentlyFrom, beside, content));
 
     /// <summary>
     /// The same recording as its bytes, for a test that changes what the replay says of itself - the engine
@@ -82,7 +84,8 @@ internal static class RecordedRuns
         long changedAt = NoCommandChanged,
         long refusedFrom = NoCommandRefused,
         long postedDifferentlyFrom = NoCommandChanged,
-        IModule? beside = null)
+        IModule? beside = null,
+        ContentFingerprint? content = null)
     {
         using var host = new SnapshotHost(threads, CheckpointInterval);
         var trade = new TradeModule(leavesTheLedgerToCommands: true);
@@ -91,7 +94,7 @@ internal static class RecordedRuns
         var inputs = ReplayWorldInputs.Of(builder);
         using var written = new MemoryStream();
         using (var replay = new ReplayWriter(
-            written, inputs, ModulesWith(beside), CommandTypes, commandLogCopy: null))
+            written, inputs, ModulesWith(beside), CommandTypes, commandLogCopy: null, content: content))
         {
             Recorded(replay, world, from: 0, to: ticks, changedAt, refusedFrom, postedDifferentlyFrom);
         }

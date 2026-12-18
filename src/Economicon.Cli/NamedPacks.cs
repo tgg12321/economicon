@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Content;
+using Economicon.Sim;
 
 namespace Economicon.Cli;
 
@@ -24,13 +25,15 @@ internal static class NamedPacks
     /// <param name="values">The values the modules of the program let a rule name.</param>
     /// <param name="error">Where the faults are written: a verb's answer never holds half of one.</param>
     /// <param name="limit">How many of the faults to print.</param>
+    /// <param name="fingerprint">The fingerprint of the loaded packs, or no packs on failure.</param>
     public static ScenarioWorldContent? Read(
         IReadOnlyList<string> folders, string cannot, DefTypeRegistry defTypes, RuleValueCatalogue values,
-        TextWriter error, int limit)
+        TextWriter error, int limit, out ContentFingerprint fingerprint)
     {
         ArgumentNullException.ThrowIfNull(error);
 
         var read = ScenarioContent.LoadedFrom(folders, defTypes, values);
+        fingerprint = read.Fingerprint ?? ContentFingerprint.OfNoPacks([]);
         if (read.Defs is { } defs)
         {
             return new ScenarioWorldContent(defs, read.Rules);

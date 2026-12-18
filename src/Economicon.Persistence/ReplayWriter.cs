@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Sim;
 
 namespace Economicon.Persistence;
 
@@ -47,21 +48,29 @@ public sealed class ReplayWriter : IDisposable
     /// the world's seed; null for a run recorded from tick zero. It is written here, before the run's first
     /// command, so a replay cannot carry a start the middle of its run reached.
     /// </param>
-    /// <exception cref="ByteFormatException">The modules take more bytes to name than a head holds.</exception>
+    /// <param name="content">
+    /// The fingerprint of the content the run read, whose packs and content hash the head records beside
+    /// <paramref name="modules"/>, which is its third part; null for a run that read no pack, which records
+    /// the fingerprint of a load with none. A playback on other content is refused by it.
+    /// </param>
+    /// <exception cref="ByteFormatException">
+    /// The modules and packs take more bytes to name than a head holds.
+    /// </exception>
     public ReplayWriter(
         Stream output,
         ReplayWorldInputs inputs,
         IReadOnlyList<ReplayModule> modules,
         IReadOnlyList<NamespacedId> commandTypes,
         Stream? commandLogCopy,
-        WorldSnapshot? start = null)
+        WorldSnapshot? start = null,
+        ContentFingerprint? content = null)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(inputs);
         ArgumentNullException.ThrowIfNull(modules);
 
         _output = output;
-        WriteTheHead(inputs, modules);
+        WriteTheHead(inputs, modules, content ?? ContentFingerprint.OfNoPacks([]));
         WriteTheStart(start);
         _chunks = new FileChunks(output, ReplayFormat.CommandLogChunk, commandLogCopy);
         _commands = new CommandLogWriter(
@@ -107,7 +116,8 @@ public sealed class ReplayWriter : IDisposable
     /// <summary>Writes out what is buffered. The stream stays open for its owner to close.</summary>
     public void Dispose() => _commands.Dispose();
 
-    private void WriteTheHead(ReplayWorldInputs inputs, IReadOnlyList<ReplayModule> modules)
+    private void WriteTheHead(
+        ReplayWorldInputs inputs, IReadOnlyList<ReplayModule> modules, ContentFingerprint content)
     {
         var head = new ByteWriter(ReplayFormat.HeadByteLimit);
         head.WriteRawBytes(ReplayFormat.Magic);
@@ -122,6 +132,18 @@ public sealed class ReplayWriter : IDisposable
             head.WriteInt32(module.Version.Patch);
         }
 
+        // The packs of the load and the hash over its defs: the fingerprint's third part is the module
+        // list above, so the one list the world is built from is the one the fingerprint is taken over.
+        head.WriteCount(content.Packs.Length);
+        foreach (var pack in content.Packs)
+        {
+            head.WriteText(pack.Id);
+            head.WriteInt32(pack.Version.Major);
+            head.WriteInt32(pack.Version.Minor);
+            head.WriteInt32(pack.Version.Patch);
+        }
+
+        head.WriteUInt64(content.ContentHash);
         head.WriteUInt64(inputs.Seed.Value);
         head.WriteInt32(inputs.ChunkSize);
         head.WriteInt32(inputs.MaximumLiveEntityIds);

@@ -158,6 +158,18 @@ public class TestModPeersTests
             Assert.That(error, Does.Contain("Peer 1").And.Contain(StockroomModule.Named));
             Assert.That(error, Does.Contain(TheModsVersion).And.Contain(TheOtherVersion));
             Assert.That(output, Does.Contain("\"pass\":false").And.Contain(StockroomModule.Named));
+
+            var refusal = JsonDocument.Parse(output).RootElement;
+            var ofPeerZero = refusal.GetProperty("expectedContent").GetString();
+            var ofTheOtherPeer = refusal.GetProperty("foundContent").GetString();
+            Assert.That(refusal.GetProperty("what").GetString(), Is.EqualTo(ContentDifference.TheModuleList));
+            Assert.That(ofPeerZero, Does.Contain("packs:").And.Contain("modules:").And.Contain("content 0x"));
+            Assert.That(ofTheOtherPeer, Does.Contain("packs:").And.Contain("modules:").And.Contain("content 0x"));
+
+            // Which of the two peers the drifting catalog handed the patched mod to is the run's business;
+            // what the JSON must carry is the whole content of each, and they cannot be the same content.
+            Assert.That(ofPeerZero + ofTheOtherPeer, Does.Contain(TheModsVersion).And.Contain(TheOtherVersion));
+            Assert.That(ofPeerZero, Is.Not.EqualTo(ofTheOtherPeer));
         });
     }
 
@@ -254,12 +266,12 @@ public class TestModPeersTests
             _logged = new MemoryStream[peerCount];
             _logs = new CommandLogWriter[peerCount];
             var worlds = new World[peerCount];
-            var claims = new IReadOnlyList<IModule>[peerCount];
+            var claims = new ContentFingerprint[peerCount];
             for (var peer = 0; peer < peerCount; peer++)
             {
                 _peers[peer] = new ModWorld();
                 worlds[peer] = _peers[peer].World;
-                claims[peer] = _peers[peer].Modules;
+                claims[peer] = ContentFingerprint.OfNoPacks(_peers[peer].Modules);
                 _logged[peer] = new MemoryStream();
                 _logs[peer] = new CommandLogWriter(
                     _logged[peer],
@@ -273,7 +285,7 @@ public class TestModPeersTests
                 SlotCount = SlotsTheModPlays,
                 TurnDelay = TurnDelay,
                 CommandTypes = [DispatchModule.Dispatch],
-                Modules = claims,
+                Fingerprints = claims,
                 CommandLogs = _logs,
             }.Build();
         }

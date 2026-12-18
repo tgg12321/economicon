@@ -16,6 +16,10 @@ namespace Economicon.Persistence;
 ///   u32   module count             then, for each module in registration order:
 ///     u32 + bytes                    its 'pack:name' ID
 ///     i32, i32, i32                  its version: major, minor, patch
+///   u32   pack count               then, for each pack of the load, in load order:
+///     u32 + bytes                    its ID
+///     i32, i32, i32                  its version: major, minor, patch
+///   u64   content hash             the hash over every def those packs resolved to
 ///   u64   seed                     then the world inputs the run was built from, in one fixed order
 ///   i32   chunk size
 ///   i32   maximum live entity IDs
@@ -48,7 +52,7 @@ namespace Economicon.Persistence;
 internal static class ReplayFormat
 {
     /// <summary>The version of this layout, raised when a change breaks a reader of the version before.</summary>
-    internal const int Version = 2;
+    internal const int Version = 3;
 
     /// <summary>A chunk of the command log's own bytes.</summary>
     internal const byte CommandLogChunk = 1;

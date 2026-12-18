@@ -165,6 +165,43 @@ public ref struct ByteReader
         return new NamespacedId(text);
     }
 
+    /// <summary>
+    /// Reads a length and that many bytes of text that must be a pack ID: the part of a namespaced ID that
+    /// stands before the colon, on its own, which is how a pack is named wherever a run says which packs it
+    /// read.
+    /// </summary>
+    public string ReadPackId(string name)
+    {
+        var start = _position;
+        var text = ReadText(name, NamespacedId.MaxPackIdLength);
+        var reason = NamespacedId.ReasonItIsNotAPackId(text);
+        if (reason is not null)
+        {
+            ByteFormatRefusal.BadPackId(start, name, text, reason);
+        }
+
+        return text;
+    }
+
+    /// <summary>
+    /// Reads one part of a version - its major, minor or patch - which must be from zero to
+    /// <paramref name="most"/>. A version a program parsed is within what its type holds, but a version read
+    /// off bytes anyone may have written need not be, so the bound is checked here and the refusal is the
+    /// reader's own rather than whatever the version type would throw.
+    /// </summary>
+    public int ReadVersionPart(string name, int most)
+    {
+        var start = _position;
+        var part = ReadInt32(name);
+        if (part < 0 || part > most)
+        {
+            ByteFormatRefusal.BadValue(
+                start, name, "Int32", FormattableString.Invariant($"a version part is from 0 to {most}"), part);
+        }
+
+        return part;
+    }
+
     /// <summary>Refuses input that has bytes left after everything the caller meant to read.</summary>
     public readonly void ExpectEnd()
     {

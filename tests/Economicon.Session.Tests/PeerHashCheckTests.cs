@@ -104,7 +104,7 @@ public class PeerHashCheckTests
             SlotCount = 2,
             TurnDelay = 2,
             CommandTypes = [],
-            Modules = [[new DriftModule()], [new OrdersModule()]],
+            Fingerprints = [Plays.FingerprintOf(new DriftModule()), Plays.FingerprintOf(new OrdersModule())],
         };
 
         var refused = Assert.Throws<ArgumentException>(() => setup.Build());
@@ -149,7 +149,7 @@ public class PeerHashCheckTests
             SlotCount = 2,
             TurnDelay = 2,
             CommandTypes = [],
-            Modules = [[new DriftModule()], [new DriftModule()]],
+            Fingerprints = [Plays.FingerprintOf(new DriftModule()), Plays.FingerprintOf(new DriftModule())],
         };
 
         // Refused at the start, because six ticks of these two worlds reported "mismatch tick 1 peer 1 store
@@ -207,7 +207,7 @@ public class PeerHashCheckTests
                 SlotCount = peerCount,
                 TurnDelay = 2,
                 CommandTypes = [],
-                Modules = modules,
+                Fingerprints = Plays.FingerprintsOf(modules),
             }.Build();
         }
 

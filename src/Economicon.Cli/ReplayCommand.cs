@@ -40,15 +40,15 @@ internal static partial class ReplayCommand
         // that does not load is the fault, not a playback refused for reading no content.
         var content = NamedPacks.Read(
             line.Packs, $"Cannot play '{line.ReplayFile}' back", catalog.DefTypes(), catalog.RuleValues(),
-            error, SnapshotBounds.DefaultLimit);
+            error, SnapshotBounds.DefaultLimit, out var fingerprint);
         if (content is not { } world)
         {
             return ExitCode.ContentFaults;
         }
 
         return bundle is null
-            ? PlayItBack(replay, line, output, error, time, catalog, world)
-            : ReproduceTheFailure(bundle, line, output, error, time, catalog, world);
+            ? PlayItBack(replay, line, output, error, time, catalog, world, fingerprint)
+            : ReproduceTheFailure(bundle, line, output, error, time, catalog, world, fingerprint);
     }
 
     // A replay or the failure bundle of a run comes off a disk, out of a bug report or from another player:
@@ -92,7 +92,7 @@ internal static partial class ReplayCommand
 
     private static int PlayItBack(
         Replay replay, ReplayOptions line, TextWriter output, TextWriter error, TimeProvider time,
-        ModuleCatalog catalog, ScenarioWorldContent content)
+        ModuleCatalog catalog, ScenarioWorldContent content, ContentFingerprint fingerprint)
     {
         using var jobs = new JobScheduler(line.JobThreads ?? JobThreads.Default);
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
@@ -100,7 +100,7 @@ internal static partial class ReplayCommand
 
         // No interval of its own: a plain playback checks the rules as a world of these modules checks them
         // by default, because a replay does not record what the run that wrote it was checking.
-        var host = TheHost(time, log, metrics, jobs, checkInterval: null, content);
+        var host = TheHost(time, log, metrics, jobs, checkInterval: null, content, fingerprint);
         var played = TheRunOf(
             () => ReplayedRun.Of(replay, catalog.New, host), line, output, error, catalog, out var refused);
         return played is null ? refused : PlayToTheEnd(replay, played, line, output, error, time, log);
@@ -111,7 +111,7 @@ internal static partial class ReplayCommand
     // run read, which the playback is held to def for def.
     private static ReplayWorldHost TheHost(
         TimeProvider time, JsonLinesLog log, MetricSampler metrics, JobScheduler jobs, int? checkInterval,
-        ScenarioWorldContent content) =>
+        ScenarioWorldContent content, ContentFingerprint fingerprint) =>
         new()
         {
             Time = time,
@@ -122,6 +122,7 @@ internal static partial class ReplayCommand
             CheckInterval = checkInterval,
             Defs = content.Defs,
             Rules = content.Rules,
+            Content = fingerprint,
         };
 
     // What no playback can be built from, said the same way for a replay and for a bundle: a recording of
@@ -178,7 +179,10 @@ internal static partial class ReplayCommand
                 JsonSerializer.Serialize(ReplayRefusal.Of(refused), EconJsonContext.Default.ReplayRefusal));
         }
 
-        return ExitCode.UsageError;
+        // Which packs to load is the playback's to get right, so a refusal over other content is the
+        // engine's code; a refusal on the module list or the engine version is the binary's, and the
+        // command line asking a build for a recording it cannot play stays a usage error.
+        return refused.OverOtherContent ? ExitCode.ReplayOverOtherContent : ExitCode.UsageError;
     }
 
     private static int PlayToTheEnd(

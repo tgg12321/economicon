@@ -147,7 +147,7 @@ internal sealed class CoreLoadPeers : IDisposable
                 // same modules. core-load registers none, so every turn of this game is an empty one: what
                 // the peers cost is the turns and the comparison, never a command's own work.
                 CommandTypes = OnePlayerSession.CommandTypesOf(_worlds[PeerGroup.OrderingPeer]),
-                Modules = _modules,
+                Fingerprints = WhatEachPeerLoaded(),
             }.Build();
         }
 
@@ -210,6 +210,18 @@ internal sealed class CoreLoadPeers : IDisposable
         {
             log.Dispose();
         }
+    }
+
+    // core-load loads no content packs, so what a peer claims at the start is the module its world runs.
+    private ContentFingerprint[] WhatEachPeerLoaded()
+    {
+        var fingerprints = new ContentFingerprint[Peers];
+        for (var peer = 0; peer < Peers; peer++)
+        {
+            fingerprints[peer] = ContentFingerprint.OfNoPacks(_modules[peer]);
+        }
+
+        return fingerprints;
     }
 
     private void Build(int peer, JobScheduler jobs, TimeProvider time, Profiler profiler, int timedTicks)

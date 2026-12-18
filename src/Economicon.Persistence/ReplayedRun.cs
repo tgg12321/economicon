@@ -122,8 +122,9 @@ public sealed partial class ReplayedRun
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(host);
 
-        RefuseUnlessRecordedHere(replay, playing, host);
-        var world = TheWorldOf(replay, modules, host);
+        var here = TheContentHere(replay, host);
+        RefuseUnlessRecordedHere(replay, playing, host, here);
+        var world = TheWorldOf(replay, modules, host, here);
         replay.Snapshot?.RestoreInto(world);
         var commands = TheCommandsOf(replay.CommandLog.Span, out var payloads);
         return new ReplayedRun(replay, world, commands, payloads);

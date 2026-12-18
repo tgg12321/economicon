@@ -102,8 +102,9 @@ internal static partial class Verbs
             "content",
             "Loads a set of content packs through the API a game uses and shows what it found: the load "
                 + "order, where one path comes from, the rules the defs carry, one def as it was loaded, "
-                + "every def ID, and every fault with its place.",
-            "validate|file|rules|def|ids|write <pack>...",
+                + "every def ID, and every fault with its place; or writes the editor schema of every kind "
+                + "of content it knows.",
+            "validate|file|rules|def|ids|schema|write <pack>... (or: schema <folder>)",
             [
                 VerbOption.Alone("--json", "Print the report as JSON instead of as text."),
                 new("--path", "path", "The path 'file' answers for, over the set's load order."),
@@ -115,10 +116,10 @@ internal static partial class Verbs
                 new("--skip", "n", "How many entries of that list to pass over first."),
             ],
             [
-                VerbExit.Ok("the packs loaded with no fault"),
+                VerbExit.Ok("the packs loaded with no fault, or the schemas were written"),
                 new(ExitCode.ContentFaults, "a pack has a fault, reported with its pack, file and line"),
                 VerbExit.UsageError(TheCommandLineWasWrong),
-                VerbExit.EngineError("a pack could not be read at all"),
+                VerbExit.EngineError("a pack could not be read at all, or the schemas could not be written"),
                 new(ExitCode.NothingOfThatName, "'def' was asked for an ID the loaded set has no def of"),
             ],
             (options, host) => ContentCommand.Run(

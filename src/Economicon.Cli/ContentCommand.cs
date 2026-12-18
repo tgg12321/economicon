@@ -37,6 +37,17 @@ internal static partial class ContentCommand
             return Usage(error, options);
         }
 
+        // What a def file may hold comes from the def types alone, so schema opens no pack: it writes the
+        // schema of every def type this run knows and reads nothing.
+        return asked.Verb == ContentVerb.Schema
+            ? WriteSchemas(asked, output, error, defTypes)
+            : ReadPacks(asked, options, output, error, defTypes, values, modules ?? []);
+    }
+
+    private static int ReadPacks(
+        ContentOptions asked, string[] options, TextWriter output, TextWriter error, DefTypeRegistry? defTypes,
+        RuleValueCatalogue? values, IReadOnlyList<FingerprintedModule> modules)
+    {
         PackSet packs;
         try
         {
@@ -75,7 +86,7 @@ internal static partial class ContentCommand
             }
 
             return Reported(
-                asked, Report(asked, packs, load, defTypes ?? ModuleDefTypes.Of(), wrote, modules ?? []), output, error);
+                asked, Report(asked, packs, load, defTypes ?? ModuleDefTypes.Of(), wrote, modules), output, error);
         }
     }
 
@@ -219,6 +230,12 @@ internal static partial class ContentCommand
                 : "defs: not checked, no def types reached this run");
             output.WriteLine(OneLineOf(report));
         }
+        WriteDetails(report, output);
+        WriteFaults(report.Errors, output);
+    }
+
+    private static void WriteDetails(ContentReport report, TextWriter output)
+    {
         if (report.EngineDefs is { } engineDefs)
         {
             WriteEngineDefs(engineDefs, report.DefsChecked, output);
@@ -246,8 +263,6 @@ internal static partial class ContentCommand
         {
             WriteWritten(wrote, output);
         }
-
-        WriteFaults(report.Errors, output);
     }
 
     /// <summary>
@@ -313,6 +328,8 @@ internal static partial class ContentCommand
         error.WriteLine("       econ content rules <pack>... [the same options]");
         error.WriteLine("       econ content def --id <pack:name> <pack>... [the same options]");
         error.WriteLine("       econ content ids <pack>... [the same options]");
+        error.WriteLine("       econ content fingerprint <pack>... [the same options as validate]");
+        error.WriteLine("       econ content schema <folder> [--json] [--limit <n>] [--skip <n>]");
         error.WriteLine("       econ content write --out <folder> <pack>... [the same options]");
         error.WriteLine($"Got: econ content {string.Join(' ', options)}");
 
@@ -324,6 +341,10 @@ internal static partial class ContentCommand
             + "--player-order must name every pack exactly once and replaces the pack ID tie-break.");
         error.WriteLine(FormattableString.Invariant(
             $"--limit is at least 1 and {ContentOptions.DefaultLimit} by default; --skip pages through whichever list the verb prints."));
+        error.WriteLine(
+            "schema takes one folder and reads no pack: it writes the JSON Schema of every def type this "
+            + "run knows into it, one file each, plus one for a whole def file. The folder is made if it is "
+            + "not there, a file of the same name is replaced, and nothing else in it is touched.");
         error.WriteLine(
             "--out <folder> is where write puts the packs it writes, one folder per pack of the load; it is "
             + "made if it does not exist, and a file already there under a pack's name is overwritten.");

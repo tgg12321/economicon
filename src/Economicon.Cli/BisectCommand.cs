@@ -58,10 +58,10 @@ internal static class BisectCommand
         // runs that can be compared at all are of the same scenario, and one database serves many worlds.
         var content = NamedPacks.Read(
             asked.Packs, "Cannot compare the two runs", host.Catalog.DefTypes(), host.Catalog.RuleValues(),
-            host.Error, asked.Limit);
+            host.Error, asked.Limit, out var fingerprint);
         return content is not { } world
             ? ExitCode.ContentFaults
-            : Compare(first, second, world, asked, host);
+            : Compare(first, second, world, fingerprint, asked, host);
     }
 
     /// <summary>
@@ -100,20 +100,20 @@ internal static class BisectCommand
     }
 
     private static int Compare(
-        Replay first, Replay second, ScenarioWorldContent content, BisectOptions asked, VerbHost host)
+        Replay first, Replay second, ScenarioWorldContent content, ContentFingerprint fingerprint,
+        BisectOptions asked, VerbHost host)
     {
         // The log outlives the search: it is what remembers the system a world was running, which the
         // engine-error message names.
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         RunDivergence divergence;
         (string First, string Second)? written;
-
         // What the whole search took: the trail comparison, both re-simulations and the diff at the tick they
         // part ways at. The host reads the clock, never the worlds: a simulation reads no clock (econ replay).
         var started = host.Time.GetTimestamp();
         try
         {
-            divergence = Searched(first, second, content, asked, host, log, out written);
+            divergence = Searched(first, second, content, fingerprint, asked, host, log, out written);
         }
         catch (RunsCannotBeComparedException refused)
         {
@@ -126,9 +126,13 @@ internal static class BisectCommand
             when (problem is ReplayRecordedElsewhereException or WorldLoadException or ByteFormatException)
         {
             // A recording this build cannot play back at all, or a world of it that will not load: the two
-            // files are not a pair to compare, which is the command line's fault and not the engine's.
+            // files are not a pair to compare. The packs are the command line's to name, so a search refused
+            // over content left unloaded leaves the code econ replay leaves for it, and one refused on the
+            // binary's own module list or engine version stays the command line's fault.
             host.Error.WriteLine($"Cannot compare the two runs: {problem.Message}");
-            return ExitCode.UsageError;
+            return problem is ReplayRecordedElsewhereException { OverOtherContent: true }
+                ? ExitCode.ReplayOverOtherContent
+                : ExitCode.UsageError;
         }
         catch (Exception failure)
         {
@@ -139,7 +143,6 @@ internal static class BisectCommand
                 $"Engine error while re-simulating the two runs in system '{log.System}': {failure.Message}");
             return ExitCode.EngineError;
         }
-
         var milliseconds =
             (long)host.Time.GetElapsedTime(started, host.Time.GetTimestamp()).TotalMilliseconds;
         Answer(divergence, first.WorldInputs.CheckpointInterval, written, milliseconds, asked, host);
@@ -155,6 +158,7 @@ internal static class BisectCommand
         Replay first,
         Replay second,
         ScenarioWorldContent content,
+        ContentFingerprint fingerprint,
         BisectOptions asked,
         VerbHost host,
         JsonLinesLog log,
@@ -172,8 +176,8 @@ internal static class BisectCommand
             first,
             second,
             host.Catalog.New,
-            TheHost(host.Time, log, firstMetrics, jobs, content),
-            TheHost(host.Time, log, secondMetrics, jobs, content),
+            TheHost(host.Time, log, firstMetrics, jobs, content, fingerprint),
+            TheHost(host.Time, log, secondMetrics, jobs, content, fingerprint),
             StatePage.Of(SnapshotBounds.TheLimits, asked.From, asked.Limit),
             asked.Snapshots is { } folder
                 ? (tick, firstWorld, secondWorld) =>
@@ -189,7 +193,7 @@ internal static class BisectCommand
     // re-simulations share it as many worlds of a game share one (goal.md, T2).
     private static ReplayWorldHost TheHost(
         TimeProvider time, JsonLinesLog log, MetricSampler metrics, JobScheduler jobs,
-        ScenarioWorldContent content) =>
+        ScenarioWorldContent content, ContentFingerprint fingerprint) =>
         new()
         {
             Time = time,
@@ -199,6 +203,7 @@ internal static class BisectCommand
             Jobs = jobs,
             Defs = content.Defs,
             Rules = content.Rules,
+            Content = fingerprint,
         };
 
     // Both worlds as they stood at the tick they parted ways at, which is the only moment they exist

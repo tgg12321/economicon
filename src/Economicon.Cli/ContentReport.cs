@@ -65,6 +65,12 @@ internal sealed record ContentReport
     public IdListing? Ids { get; init; }
 
     /// <summary>
+    /// The schemas written, each def type with its file. Left out where no schemas were asked for.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SchemaListing? Schemas { get; init; }
+
+    /// <summary>
     /// The folder the loaded content was written to and the packs written there. Left out where no write was
     /// asked for, and where the content has faults and so has no canonical form.
     /// </summary>

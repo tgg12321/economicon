@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Net;
 using Economicon.Persistence;
@@ -47,6 +48,63 @@ internal static class Plays
         }
 
         return modules;
+    }
+
+    /// <summary>
+    /// <paramref name="count"/> packs whose IDs are each as long as a pack ID may be and whose version
+    /// parts are the largest one holds, which is the heaviest pack list a peer can claim.
+    /// </summary>
+    internal static FingerprintedPack[] LongestNamedPacks(int count)
+    {
+        var packs = new FingerprintedPack[count];
+        for (var pack = 0; pack < count; pack++)
+        {
+            var number = pack.ToString(CultureInfo.InvariantCulture);
+            var id = "p" + new string('x', NamespacedId.MaxPackIdLength - 1 - number.Length) + number;
+            packs[pack] = new FingerprintedPack(
+                id, new PackVersion(PackVersion.MaxPart, PackVersion.MaxPart, PackVersion.MaxPart));
+        }
+
+        return packs;
+    }
+
+    /// <summary>
+    /// The largest claim a peer may send: as many packs and modules as a claim carries, each named as long
+    /// as a name may be.
+    /// </summary>
+    internal static ContentFingerprint TheHeaviestClaim(int packs, int modules) =>
+        ContentFingerprint.Of(
+            LongestNamedPacks(packs), Named(LongestNamedModules(modules)), contentHash: 0xFEDC_BA98_7654_3210);
+
+    /// <summary>These modules as a fingerprint names them, by ID and version.</summary>
+    internal static FingerprintedModule[] Named(IReadOnlyList<IModule> modules)
+    {
+        var named = new FingerprintedModule[modules.Count];
+        for (var at = 0; at < modules.Count; at++)
+        {
+            named[at] = new FingerprintedModule(modules[at].Id, modules[at].Version);
+        }
+
+        return named;
+    }
+
+    /// <summary>
+    /// What one peer claims at the start. These tests load no packs, so a peer's content is the modules it
+    /// runs.
+    /// </summary>
+    internal static ContentFingerprint FingerprintOf(params IModule[] modules) =>
+        ContentFingerprint.OfNoPacks(modules);
+
+    /// <summary>One claim per peer, in peer order.</summary>
+    internal static ContentFingerprint[] FingerprintsOf(IReadOnlyList<IReadOnlyList<IModule>> claims)
+    {
+        var fingerprints = new ContentFingerprint[claims.Count];
+        for (var peer = 0; peer < claims.Count; peer++)
+        {
+            fingerprints[peer] = ContentFingerprint.OfNoPacks(claims[peer]);
+        }
+
+        return fingerprints;
     }
 
     /// <summary>The command type of <see cref="OrdersModule"/>, read once as a host reads it.</summary>

@@ -71,12 +71,11 @@ public sealed class PeerGroupBuilder
     public required IReadOnlyList<NamespacedId> CommandTypes { get; init; }
 
     /// <summary>
-    /// The modules each peer loaded, one list per peer, which is what each peer claims at the start of the
-    /// game. They come from the caller because a world keeps its stores and systems, not the modules and
-    /// versions they came from, and because the content fingerprint that joins the claim later is the host's
-    /// too (work/m2-multi-peer-checks/progress.md, T3).
+    /// What content each peer loaded, one fingerprint per peer, which is what that peer claims at the start
+    /// of the game. It comes from the caller because a world keeps its stores and systems, not the packs and
+    /// modules they came from (work/m3-schema-session-checks/progress.md, T7).
     /// </summary>
-    public required IReadOnlyList<IReadOnlyList<IModule>> Modules { get; init; }
+    public required IReadOnlyList<ContentFingerprint> Fingerprints { get; init; }
 
     /// <summary>
     /// Where each peer records every command of every turn, or null for a group that records none. One log
@@ -86,11 +85,11 @@ public sealed class PeerGroupBuilder
 
     /// <summary>Builds the group: one loopback network, and one session per peer over its own world.</summary>
     /// <exception cref="ArgumentException">
-    /// The command logs are neither none nor one per peer, the module lists are not one per peer, or a peer
-    /// loaded more modules than a claim carries.
+    /// The command logs are neither none nor one per peer, the fingerprints are not one per peer, or a peer
+    /// loaded more packs or modules than a claim carries.
     /// </exception>
     /// <exception cref="SessionStartRefusedException">
-    /// A peer's world runs a system of the authority tier, or a peer claims modules the peer that orders the
+    /// A peer's world runs a system of the authority tier, or a peer claims content the peer that orders the
     /// turns did not load (design section 8).
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">

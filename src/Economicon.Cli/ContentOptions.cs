@@ -41,6 +41,12 @@ internal sealed record ContentOptions
     public required string Out { get; init; }
 
     /// <summary>
+    /// The folder <see cref="ContentVerb.Schema"/> writes the schemas into. Empty for every other verb,
+    /// which read packs rather than writing files.
+    /// </summary>
+    public required string Folder { get; init; }
+
+    /// <summary>
     /// The command line, or null when it is not one. Nothing is read from disk until it holds up, so a usage
     /// error is reported as one even where no pack could have been read.
     /// </summary>
@@ -67,10 +73,12 @@ internal sealed record ContentOptions
     private static ContentVerb? VerbOf(string verb) => verb switch
     {
         "validate" => ContentVerb.Validate,
+        "fingerprint" => ContentVerb.Validate,
         "file" => ContentVerb.File,
         "rules" => ContentVerb.Rules,
         "def" => ContentVerb.Def,
         "ids" => ContentVerb.Ids,
+        "schema" => ContentVerb.Schema,
         "write" => ContentVerb.Write,
         _ => null,
     };
@@ -123,28 +131,35 @@ internal sealed record ContentOptions
         /// <summary>The whole command line, or null when what was read is not one.</summary>
         public ContentOptions? Whole()
         {
-            if (_sources.Count == 0
-                || (verb == ContentVerb.File && _path.Length == 0)
-                || (verb == ContentVerb.Def && _id is null)
-                || (verb == ContentVerb.Write && _out.Length == 0))
+            // schema reads no pack: the one word after its name is the folder it writes into, so none, two,
+            // or a folder of no name at all is not a command line.
+            if (verb == ContentVerb.Schema)
             {
-                return null;
+                return _sources is [{ Length: > 0 } folder] ? Read(sources: [], folder) : null;
             }
 
-            return new ContentOptions
-            {
-                Verb = verb,
-                Sources = _sources.DrainToImmutable(),
-                Json = _json,
-                Game = _game,
-                PlayerOrder = _playerOrder,
-                Limit = _limit,
-                Skipped = _skipped,
-                Path = _path,
-                Id = _id,
-                Out = _out,
-            };
+            return _sources.Count == 0
+                || (verb == ContentVerb.File && _path.Length == 0)
+                || (verb == ContentVerb.Def && _id is null)
+                || (verb == ContentVerb.Write && _out.Length == 0)
+                ? null
+                : Read(_sources.DrainToImmutable(), folder: string.Empty);
         }
+
+        private ContentOptions Read(ImmutableArray<string> sources, string folder) => new()
+        {
+            Verb = verb,
+            Sources = sources,
+            Json = _json,
+            Game = _game,
+            PlayerOrder = _playerOrder,
+            Limit = _limit,
+            Skipped = _skipped,
+            Path = _path,
+            Id = _id,
+            Out = _out,
+            Folder = folder,
+        };
 
         private bool Set(string option, string value) => option switch
         {

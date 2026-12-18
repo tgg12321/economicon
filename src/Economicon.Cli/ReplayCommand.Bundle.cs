@@ -24,12 +24,12 @@ internal static partial class ReplayCommand
 {
     private static int ReproduceTheFailure(
         FailureBundle bundle, ReplayOptions line, TextWriter output, TextWriter error, TimeProvider time,
-        ModuleCatalog catalog, ScenarioWorldContent content)
+        ModuleCatalog catalog, ScenarioWorldContent content, ContentFingerprint fingerprint)
     {
         using var jobs = new JobScheduler(line.JobThreads ?? JobThreads.Default);
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         using var metrics = new MetricSampler(TheLatestTickAlone);
-        var host = TheHost(time, log, metrics, jobs, bundle.CheckInterval, content);
+        var host = TheHost(time, log, metrics, jobs, bundle.CheckInterval, content, fingerprint);
         var played = TheRunOf(
             () => TheBundledRun(bundle, catalog, host), line, output, error, catalog, out var refused);
         if (played is null)
