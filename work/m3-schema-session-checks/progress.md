@@ -1554,3 +1554,64 @@ through to the def count, which is the looser check; every CLI path now hands on
 holds the step that replays every shipped scenario with the shipping build, handed each scenario's own
 packs). The `check` jobs of that run were cancelled by the push of this task's commit, which starts a run of
 its own.
+
+## Adversary round 1 (2026-12-17, commit 311590d7)
+
+**Verdict: FIX FIRST.** Three findings, two of which are bugs the goal's own *Done when* items depend on.
+The adversary's own clean `check.ps1 -Full` at this commit was GREEN in 1,025.0s.
+
+**Finding 1 (bug, becomes T11).** `ContentFingerprint.ThePackDifferenceFrom` matches a missing pack by ID
+alone, so a pack list holding the same ID twice slips past both missing-pack checks and reaches
+`ThePackOutOfPlaceIn`, whose comment ("Both sides hold the same pack IDs by here, so they are the same
+length") is then false: `[A, A]` against `[A]` indexes `other.Packs[at]` out of range and throws
+`IndexOutOfRangeException`, and `[A]` against `[A, A]` reports no difference and is *accepted*. Both reach
+this goal's untrusted byte readers (`Replay.ContentIn`, `SessionStartClaim.Read`), neither of which refuses a
+duplicate ID, and `ReplayCommand.TheRunOf` catches four exception types that do not include it, so
+`econ replay` on a corrupt file prints a stack trace. That breaks "never a crash or an unbounded allocation"
+and the one-refusal-per-difference promise. Accepted: a real load cannot produce a duplicate
+(`econ content fingerprint` on the same pack twice gives a `duplicate-pack-id` fault), but the two readers
+this goal added can, which is the point. The module comparison merges two ID-sorted lists and has no such
+defect.
+
+**Finding 2 (untested, folded into T11).** `SessionStartClaimFuzzTests` fuzzes only that a claim reads back;
+nothing feeds two fingerprints read from bytes into `FirstDifferenceFrom`, which is how finding 1 shipped
+green. The *Done when* line asks the decoding to be bounds-checked and fuzz-tested, and the comparison is the
+part that breaks, so the property extends to it rather than a new test file.
+
+**Finding 3 (bug, becomes T12).** T10's partial shape (`DefSchema.OmitRequired`) strips `required` from
+records nested inside **lists** as well as from records nested in records, but `MergedFields` merges a record
+field by field and *replaces a list whole*, so a list item must stay complete. A patch or a parented
+declaration that replaces a list with an incomplete record therefore validates against the schema and is then
+refused by the loader: the adversary showed exactly that with a real draft-07 validator against the committed
+goldens (cases U and V accepted by the schema) and a paired loader probe that refused the same body. This
+breaks "the schema accepts `parent` and the patch operations exactly where and as that loader accepts them" in
+the loosening direction, which is the direction that misleads a modder's editor. `tests/Economicon.Content.Tests/SchemaFit.cs`
+never descends into `items`, which is why the suite did not catch it.
+
+**Round 1 findings taken as follow-ups, not tasks** (workflow doc, *Keep the goal the size it was approved
+at*): none of these change whether the work functions for what the goal's own use reaches.
+
+- `ReplayedRun.TheContentHere` builds the "content here" fingerprint with the *recorded* module list, so a
+  module-version refusal prints a module list that is not the playback's. It is deliberate and commented (it
+  is what keeps one refusal per difference), but the printed parts misstate the playback side; worth a
+  narrower shape later.
+- `src/Economicon.Cli/Economicon.Cli.csproj` names `SampleBasePack` in a `Content Exclude` glob. The
+  "no engine file names the sample packs" guard scans `.cs` only, so the claim holds for C# and is disclosed
+  in T9's entry; a guard over project files would close it.
+- `ContentFingerprint.WithItsParts()` prints up to 256 packs and 256 modules in one message: bounded, but a
+  refusal over a large modlist is very long.
+- `SchemaFit` is a second, partial draft-07 implementation in the test project; a schema defect inside a
+  keyword it does not model passes the whole suite silently (that is finding 3's root cause). One acceptance
+  test against a real validator would close the class, but no validator package is granted (goal.md, *Out*),
+  so it stays a follow-up for the epic.
+- The session-start fingerprint crosses only the in-process loopback today, so the oversized and truncated
+  behaviour at a true network edge is unproven. Network handshakes beyond in-process peers are out of scope
+  (goal.md, *Out*).
+
+**The gate here.** This session's `check.ps1 -Full` was RED at 1,475.1s, every failure a child-process or
+`dotnet build` timeout (`HashTrail_WrittenByTwoProcesses_IsTheSameBytes`, two `BaseBuildCache` setups,
+`Of_ACommitWhoseKeptBuildHasNoEcon_...`), because it ran concurrently with the adversary's own full Release
+gate on the same PC. The adversary's clean run at the same commit was GREEN, and CI run 50186469201 on this
+head is green on all eight jobs (three OS checks, `native-aot`, `multi-peer` on three OS, `compare-trails`).
+This is the background-load timing flake already listed as a follow-up; the gate is re-run clean after T11
+and T12.

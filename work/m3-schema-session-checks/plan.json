@@ -172,6 +172,36 @@
       "depends": [],
       "passes": true,
       "notes": "Done by the orchestrator via Codex run 20261217-001518-schema-partial, built and tested locally: nested records get a partial shape (no required at any depth) in patches and parented declarations."
+    },
+    {
+      "id": "T11",
+      "title": "Refuse a duplicate pack ID where the bytes are read, and never crash comparing two fingerprints",
+      "acceptance": [
+        "A pack list holding the same pack ID twice is refused where the untrusted bytes are read - `SessionStartClaim.Read` and `Replay.ContentIn` - with the peer and tick, or the file, that the neighbouring refusals already name, with a test each; both tests fail before the fix.",
+        "`ContentFingerprint.FirstDifferenceFrom` never throws and never misses a difference on any pair of fingerprints: a list holding a pack twice compared against one holding it once reports a difference in both directions, with a test each (round 1's `DuplicatePackOnTheLeft_DoesNotCrash` and `DuplicatePackOnTheRight_IsReportedAsADifference`, which fail on 311590d7 with `IndexOutOfRangeException` and a null difference), and the comment on `ThePackOutOfPlaceIn` no longer claims a length the code has not checked.",
+        "`econ replay` on a replay file whose head names one pack twice exits with the refusal's own code and prints the clear error, never a stack trace: round 1's `Of_AReplayNamingOnePackTwice_IsRefusedWithAClearErrorAndNotACrash` and `Of_AReplayPlayedOverAPackListedTwiceHere_IsRefused` pass, and the path is reached through the same entry point as the binary.",
+        "The CsCheck property in `SessionStartClaimFuzzTests` compares the decoded claim's fingerprint against the ordering peer's and asserts that the comparison always either reports a difference or reports equality, never throws, so the hole that let this ship green is closed; it stays inside the gate's one second or moves to the slow tier with the reason in progress.md.",
+        "`pwsh -NoProfile -File scripts/check.ps1` is green here, and progress.md records each probe test with the failure it printed before the fix."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, findings 1 and 2. Both are one fix: the pack comparison matches a missing pack by ID alone (`ThePackEitherSideIsMissing`), so `[A, A]` against `[A]` passes both missing checks and `ThePackOutOfPlaceIn` then indexes `other.Packs[at]` past the end; the reverse order silently reports no difference and the replay is accepted. The module comparison merges two ID-sorted lists and already handles unequal lengths, so it is the shape to follow. Refusing the duplicate at the two byte readers is the narrower half and keeps the comparison's precondition true; the comparison is hardened as well because it is public and the goal's refusals rely on it. `ReplayCommand.TheRunOf` catches `ReplayRecordedElsewhereException`, `InvalidOperationException`, `WorldLoadException` and `ByteFormatException`, and `Program.cs` has no top-level catch, which is why the crash reaches the shell. Untrusted-input territory (design section 8), so the refusal is a `ByteFormatException` like its neighbours rather than a new type."
+    },
+    {
+      "id": "T12",
+      "title": "Keep list items complete in a patch or a parented declaration, as the loader does",
+      "acceptance": [
+        "`DefSchema.OmitRequired` no longer strips `required` from a record inside a list: a patch body that replaces a list with an incomplete record is refused by the schema, as the loader refuses it, and a parented declaration doing the same is refused too, with a test each; both fail before the fix (round 1's cases U and V, which the schema accepted).",
+        "A record nested in a record still gets the partial shape T10 gave it, in a patch and under a parent, and a complete declaration with no parent still requires every required field at every depth: T10's tests in `DefSchemaOperationTests` stay green unedited.",
+        "`tests/Economicon.Content.Tests/SchemaFit.cs` descends into `items`, so a defect inside a list's item schema fails the suite rather than passing silently; a test shows it failing when the fix is reverted.",
+        "The committed goldens are updated and the verb's bytes stay identical across two runs and under the `tr-TR` culture; progress.md gives the one-line reason for each changed `.verified.txt`.",
+        "`pwsh -NoProfile -File scripts/check.ps1` is green here, and the registry comparison test of T3 still passes."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 3, against goal.md's *Done when* item 4 (\"exactly where and as that loader accepts them\"). The asymmetry is in the loader: `MergedFields` merges a record field by field, which is why a nested record may be partial, but it replaces a list whole, which is why a list item may not. The fix is to drop the `shape[\"items\"]` recursion in `OmitRequired` (`src/Economicon.Content/DefSchema.cs:210-213`), not to add a keyword. This loosens nothing: it narrows what the schema accepts back to what the loader accepts, so the goldens change in the restrictive direction. `SchemaFit` reads only `properties, required, additionalProperties, anyOf, oneOf, const, maxProperties, $ref`, and its blindness to `items` is the reason the suite missed this, so widening it is part of the fix rather than a follow-up."
     }
   ]
 }
