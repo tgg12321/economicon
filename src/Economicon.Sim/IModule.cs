@@ -39,4 +39,15 @@ public interface IModule
     public void RegisterDefTypes(DefTypeRegistry defTypes)
     {
     }
+
+    /// <summary>
+    /// Declares the values the module's rules may name, if it has any. Called once over a module list before
+    /// anything is loaded, beside <see cref="RegisterDefTypes"/>: a rule is checked and compiled while the
+    /// content loads, so what it may read, write, add to and multiply has to be known by then. Each
+    /// registration says what a rule may do with that value; a value nothing registered is a fault in the
+    /// pack that names it. A module whose content has no rules leaves this alone.
+    /// </summary>
+    public void RegisterRuleValues(RuleValueRegistry values)
+    {
+    }
 }

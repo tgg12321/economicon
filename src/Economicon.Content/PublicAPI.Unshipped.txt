@@ -621,6 +621,8 @@ Economicon.Content.RuleValueCatalogue
 Economicon.Content.RuleValueCatalogue.RuleValueCatalogue(System.Collections.Generic.IEnumerable<Economicon.Content.RuleValue!>! values) -> void
 Economicon.Content.RuleValueCatalogue.TryFind(string! name, out Economicon.Content.RuleValue? value) -> bool
 Economicon.Content.RuleValueCatalogue.Values.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.RuleValue!>
+Economicon.Content.RuleValueRegistry
+Economicon.Content.RuleValueRegistry.Add(Economicon.Content.RuleValue! value) -> void
 Economicon.Content.RuleValueType
 Economicon.Content.RuleValueType.Bool = 2 -> Economicon.Content.RuleValueType
 Economicon.Content.RuleValueType.Fixed64 = 0 -> Economicon.Content.RuleValueType
