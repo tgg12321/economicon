@@ -33,6 +33,12 @@ public sealed record WidgetDef
     /// <summary>How it is graded, written as a record of its own in the def file.</summary>
     public required GradeDef Grade { get; init; }
 
+    /// <summary>
+    /// Effects this widget writes on values a module registered: what the world sets or adds, in the order
+    /// the file writes them. A widget writing none leaves this as nothing.
+    /// </summary>
+    public IReadOnlyList<RuleEffect>? Effects { get; init; }
+
     /// <summary>A note a def file may leave out, which then reads as nothing.</summary>
     public string? Note { get; init; }
 }
