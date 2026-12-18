@@ -224,3 +224,23 @@ replay naming the folders its packs came from, which are one machine's paths and
 compares what was loaded against what the replay records.
 **To change it later:** a replay would have to carry pack identities a host could resolve to folders itself,
 which is a content-resolution feature well beyond this goal.
+
+## A19 (T11, 2026-12-18): Each reader of untrusted bytes scans for a repeated pack name itself
+
+**Question:** Should the check for a pack ID read twice live once in `Economicon.Sim`, next to
+`FingerprintedPack`, or once in each reader of untrusted bytes?
+
+**Options:**
+- A shared helper (e.g. `FingerprintedPack.FirstRepeatedIdIn`) would hold the scan once, but it has to be
+  `public` to be reachable from `Economicon.Session` and `Economicon.Persistence`, so it joins the engine's
+  API and `PublicAPI.Unshipped.txt`, and it still cannot carry the refusal: each reader needs its own wording
+  ("a peer's claim" against "a replay"), its own `What` and its own byte offset.
+- A scan in each reader is about ten lines twice, with nothing added to the public API, and each refusal reads
+  the way the refusals next to it do.
+
+**Chosen:** The scan in each reader (`SessionStartClaim.ReadPacks`, `Replay.ContentIn`). What a shared helper
+would save is the loop, not the part that differs, and a public API addition wants a stronger reason.
+
+**To change it later:** Move the loop into a `public static` member on `FingerprintedPack` (or an internal one
+plus `InternalsVisibleTo`), add the line to `src/Economicon.Sim/PublicAPI.Unshipped.txt`, and have each reader
+turn the index it returns into its own `ByteFormatException`. The tests stay as they are.
