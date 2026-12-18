@@ -62,8 +62,10 @@ public class SessionStartClaimFuzzTests
             {
                 try
                 {
-                    _ = SessionStartClaim.Read(BytesOf(in plan), FromPeer, AtTick);
+                    var claimed = SessionStartClaim.Read(BytesOf(in plan), FromPeer, AtTick);
                     read++;
+                    AssertTheComparisonAnswers(claimed, FingerprintOf(in plan));
+                    AssertTheComparisonAnswers(claimed, OneOfItsPacksTwice(in plan));
                 }
                 catch (ByteFormatException)
                 {
@@ -83,6 +85,37 @@ public class SessionStartClaimFuzzTests
             Assert.That(refused, Is.GreaterThan(cases / 200));
             Assert.That(read, Is.GreaterThan(cases / 200));
         });
+    }
+
+    /// <summary>
+    /// What the host does with a claim it read: compares it against the ordering peer's fingerprint, which
+    /// decides whether the peer plays. Both ways round, because either side may be the one holding more
+    /// packs. A difference or equality is an answer; an exception is not, and neither is a null difference
+    /// between two fingerprints that fold to different values - that is a peer accepted into another game.
+    /// </summary>
+    private static void AssertTheComparisonAnswers(ContentFingerprint claimed, ContentFingerprint ordering)
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                claimed.FirstDifferenceFrom(ordering) is null && claimed.Value != ordering.Value,
+                Is.False,
+                "the claim read as the ordering peer's content while fingerprinting differently");
+            Assert.That(
+                ordering.FirstDifferenceFrom(claimed) is null && ordering.Value != claimed.Value,
+                Is.False,
+                "the ordering peer's content read as the claim while fingerprinting differently");
+        });
+    }
+
+    // The ordering peer as a list no load produces: its first pack named twice. Bytes can claim such a list,
+    // so the comparison meets one whether or not a reader refuses it, and has to answer rather than index
+    // past the end of the shorter side.
+    private static ContentFingerprint OneOfItsPacksTwice(in Case plan)
+    {
+        var packs = PacksOf(in plan);
+        FingerprintedPack[] withACopy = packs.Length == 0 ? [] : [packs[0], .. packs];
+        return ContentFingerprint.Of(withACopy, Plays.Named(ModulesOf(in plan)), plan.ContentHash);
     }
 
     private static Gen<Case> Cases =>
