@@ -57,7 +57,16 @@ public static class RuleChecker
 
         var faults = new List<RuleTypeError>();
         var target = FindTarget(modifier.Target, modifier.TargetPosition, catalogue, faults);
-        if (target is not null && !Accepts(target, modifier.Kind))
+        // A bool is never registered as accepting a modifier (RuleValueCatalogue), so "does not accept" is
+        // true of every bool; the fault says what it is instead of what it lacks.
+        if (target is { Type: RuleValueType.Bool })
+        {
+            faults.Add(new RuleTypeError(
+                RuleTypeErrorKind.KindNotAccepted,
+                modifier.KindPosition,
+                $"'{target.Name}' is a bool; a modifier only changes numbers"));
+        }
+        else if (target is not null && !Accepts(target, modifier.Kind))
         {
             var kind = modifier.Kind == RuleModifierKind.Add ? "add" : "multiply";
             faults.Add(new RuleTypeError(

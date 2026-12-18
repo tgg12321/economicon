@@ -197,6 +197,8 @@ public class RuleStageTests
     [TestCase(@"""amount"": ""sample.secret + 1""", "rules may not read it")]
     [TestCase(@"""modifiers"": [{ ""target"": ""sample.stock"", ""kind"": ""multiply"", ""value"": ""1"" }]",
         "does not accept 'multiply'")]
+    [TestCase(@"""modifiers"": [{ ""target"": ""sample.closed"", ""kind"": ""add"", ""value"": ""sample.closed"" }]",
+        "is a bool; a modifier only changes numbers")]
     [TestCase(@"""modifiers"": [{ ""target"": ""sample.rate"", ""kind"": ""scale"", ""value"": ""1.0"" }]",
         "is not a kind here")]
     [TestCase(@"""effects"": [{ ""target"": ""sample.rate"", ""kind"": ""set"", ""value"": ""1.0"" }]",
