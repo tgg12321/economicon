@@ -176,7 +176,8 @@ public class EngineSuiteTests
     // (EngineSuite.SweepLoad.cs).
     private static readonly string[] WorldScenarios =
     [
-        DiagLoad, ScheduleLoad, EntityLoad, CoreLoad, CommandLoad, CoreLoadInSession, CoreLoadRunReport,
+        DiagLoad, ScheduleLoad, EntityLoad, CoreLoad, CommandLoad, EngineSuite.ReloadUnderLoadName,
+        CoreLoadInSession, CoreLoadRunReport,
         CoreLoadServed, CoreLoadReplay, WithNoDiagnostics,
         WithCaptureOff, WithCaptureOn, FromContent, FourWorldsAlone, FourPeers, EngineSuite.PublishLoadNoViewName,
         EngineSuite.PublishLoadName, AutosaveLoad, EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName,
@@ -380,7 +381,8 @@ public class EngineSuiteTests
                 ScheduleLoad, HashLoadScenario, FieldImage,
                 SerializeLoad, PackOrder, EntityLoad, ContentRead, RulesLoadName, ModifierLoadName, DefsLookup,
                 ContentLoadName,
-                PatchedContentLoadName, ContentFingerprintName, JobsLoadOnOneThread, JobsLoadOnEightThreads, CoreLoad, CommandLoad, CoreLoadInSession,
+                PatchedContentLoadName, ContentFingerprintName, JobsLoadOnOneThread, JobsLoadOnEightThreads, CoreLoad, CommandLoad,
+                EngineSuite.ReloadUnderLoadName, CoreLoadInSession,
                 CoreLoadRunReport, CoreLoadServed, CoreLoadReplay, WithNoDiagnostics, WithCaptureOff,
                 WithCaptureOn, FromContent, FourWorldsAlone, FourPeers, SweepLoadSolo, SweepLoad,
                 EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad,
@@ -1127,7 +1129,8 @@ public class EngineSuiteTests
 
         var scenarios = engine.Scenarios();
         string[] thatCount =
-            [HashLoadScenario, EntityLoad, CoreLoad, CommandLoad, CoreLoadInSession, CoreLoadRunReport,
+            [HashLoadScenario, EntityLoad, CoreLoad, CommandLoad, EngineSuite.ReloadUnderLoadName,
+                CoreLoadInSession, CoreLoadRunReport,
                 CoreLoadServed, CoreLoadReplay, WithNoDiagnostics, WithCaptureOff, WithCaptureOn, FromContent, FourWorldsAlone,
                 FourPeers, SweepLoadSolo, SweepLoad, EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName,
                 AutosaveLoad, ArtLoad, EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName,

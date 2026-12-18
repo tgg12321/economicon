@@ -9,6 +9,10 @@
     <TieredPGO>true</TieredPGO>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Part of those settings, and set the same way econ sets it. -->
+    <RuntimeHostConfigurationOption Include="System.GC.HeapCount" Value="8" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
   </ItemGroup>
 </Project>
