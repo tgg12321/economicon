@@ -1,3 +1,3 @@
-**Now:** Fixing 4 problems the final review found
+**Now:** Waiting on your answer about the brief freeze while a saved file loads; other work goes on
 **Health:** slowed
-**Updated:** 2026-12-18T21:40:00Z
+**Updated:** 2026-12-18T22:56:41Z

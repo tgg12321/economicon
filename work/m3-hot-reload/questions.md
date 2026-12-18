@@ -1,7 +1,51 @@
 # Questions for the owner
 
-No questions. The open technical items are decided inside the tasks that make them (plan.json, T1 to T4 and
-T7 each open with a decision record) and are listed below as assumptions as they are decided.
+One question is open: **Q1**. The other open technical items are decided inside the tasks that make them
+and are listed below as assumptions as they are decided.
+
+## Q1 (T8, 2026-12-18): A reload's loading stops the game for up to 91 ms; the limit is 13.9 ms
+
+**Decision:** May a reload's loading stop the game longer than normal play allows, and if so for how long?
+**Why it matters:** When a modder saves a file, the game freezes briefly - roughly one dropped frame to a
+sixth of a second. Everything else about reload is well inside its limits.
+**Choices:**
+- **Allow a stated pause while content loads** (recommended): reload ships now. The game keeps its normal
+  smoothness limit for play, with a separate, stated allowance for the moment a saved file is being loaded.
+- **Speed up loading first**: loading uses far more memory than it needs to. Fixing that cuts the freeze to
+  about 5 ms and speeds up every load, but it is a goal of its own and reload waits for it.
+- **Ship reload as it is, limit unchanged**: nothing changes, but the reload speed measurement stays over its
+  limit, so it cannot warn you if reload gets slower later.
+**Recommendation:** The freeze happens only while a saved file is being loaded, never during play, and no
+collector setting removes it. Allowing it, with the real fix as its own goal, ships reload hiding nothing.
+
+**Question:** The reload benchmark's maximum is budgeted at the engine's 13.9 ms tick limit. Ten consecutive
+Release passes on the owner's PC give worst ticks of 91.30, 6.50, 3.58, 24.39, 16.71, 8.69, 90.44, 5.56, 3.23
+and 61.39 ms (five exit 1). Should the scenario's maximum budget stay at 13.9 ms, and should
+`benchmarks/baselines.jsonl` keep its current line for `engine:reload-under-load`?
+**Context:** The stall is one garbage-collection suspension inside `World.Advance`, 200 to 350 ticks before
+the candidate is taken, so it is not the swap, the staging or the take (take-and-stage never passed 1.11 ms;
+`WorldContent.Stage`/`Apply` only assign a reference; a pass with no gen2 in the window peaks at 3.37 ms).
+`ContentLoad.Of` allocates 217 MB and holds 120 to 190 MB live to build 24500 defs from 1.99 MB of pack JSON
+(`src/Economicon.Content`, the canonical and binding stages). `GCMemoryInfo.PromotedBytes` at the collection
+is 51 to 192 MB, and the worst tick tracks promoted bytes, not total pause: ~51 MB promoted gives 5.26 ms,
+~166 MB gives 40.01 ms, and one pass with 134.7 ms of total pause across two collections peaked at 6.50 ms.
+Nine GC configurations were measured (progress.md, T8's decision record); none meets the budget, and four
+heaps (55-62 ms) and workstation GC (116-119 ms) are far worse than the committed eight. The other two limits
+hold on all ten passes: new content in use 785-907 ms (limit 2 s), boundary swap 3.2-23.7 us (limit 100 us).
+Median 1.59-1.64 ms and p99 1.96-2.50 ms are steady but 9-12 % and 14-45 % above the committed baseline.
+**Options:**
+- *Give `engine:reload-under-load` its own maximum* (recommended), set from these ten passes - 91.30 ms worst,
+  so roughly 100 ms - and replace the baseline line with median ~1 620 000 ns, p99 ~2 100 000 ns, maximum
+  ~95 000 000 ns. Keeps the 13.9 ms limit for every other scenario, records the hitch where a reader sees it,
+  and the check guards against further slowdown. Cheap to reverse once the loader is streamed.
+- *Leave the budget and the baseline alone and open a content-system goal* to stream the pack read so the
+  peak live set falls from 120-190 MB to roughly 30 MB. On the measurements this is the only option that
+  reaches 13.9 ms (~50 MB promoted already measures 5.26 ms), and it speeds up startup and saves too. But
+  `engine:reload-under-load` stays red in the full check until that goal lands, so the gate cannot be used.
+- *Set the process gen0 budget to 1 MB.* Two of three passes came in at 5.26 and 7.82 ms, but the third still
+  hitched 40.01 ms, so the budget is still not met; it also changes a process-wide GC setting for every
+  scenario. Not recommended.
+**Answer:** _(owner)_
 
 ## A1 (T3, 2026-12-18): A changed file takes effect in the one game world you point it at
 
@@ -38,11 +82,14 @@ content in the background never stops the game for that long?
 make the loader do less work, which is a goal of its own and would help at any setting; switch the collector to
 a lower-latency mode, which was measured and did not help; or give the collector half as many working threads
 as the computer has cores, so it stops competing with the eight threads the simulation is using.
-**Chosen:** Half the cores. Over eight measured runs no step passed 3.4 ms, against the limit of 13.9 ms, and
-a reload still puts the new content in use under a second after the file is saved. Every other speed
-measurement in the engine stayed inside its budget. The full reasoning, the measurements at seven settings and
-why this is marked for your review are in progress.md under "how many heaps the collector gets in the engine
-host".
+**Chosen:** Half the cores. A reload still puts the new content in use under a second after the file is
+saved, and every other speed measurement in the engine stayed inside its budget.
+
+**Corrected 2026-12-18:** the eight runs this was first written from were not enough. Measured again thirty
+times since, the longest step of a reload run is between 3.2 ms and 91 ms, and half the runs are over the
+13.9 ms limit. The choice above still stands and is still the best of the nine collector settings measured -
+a quarter of the cores gives 55 to 62 ms, and the collector's single-player setting gives 116 to 119 ms - but
+it does not on its own keep a reload inside the limit. Why, and what would, is **Q1**.
 **To change it later:** one number in two files and one speed measurement re-recorded. A game built on the
 engine chooses its own setting; nothing in the engine itself depends on this one.
 

@@ -926,3 +926,127 @@ same commit was green, and a third run on an idle machine confirms it.
 workflow's half-again mark. All four come from a *Done when* item that is not met or from an input the goal's
 own use reaches, so each earns its place; from here on only a *Done when* item that is not met earns another
 task.
+
+## 2026-12-18 — T8: the reload scenario's tick budget, measured ten times over (parked as Q1)
+
+The budget cannot be met without changing the content loader, which is not this goal's. Ten passes are
+recorded below, the cause is pinned to a measurement rather than a guess, and the decision the measurements
+force is the owner's (loosening a budget), so T8 is blocked on **Q1**. Nothing was loosened and no baseline
+was touched.
+
+### Decision: why the background load's collection reaches the tick thread, and what can stop it (T8, 2026-12-18)
+
+**Question:** The reload scenario's worst tick is 3 to 91 ms against a 13.9 ms budget, while the same world
+without a reload (`engine:core-load`) never passes 3.3 ms. What in the background load reaches the tick
+thread, and what change inside this goal's reach stops it?
+
+**What was measured.** `src/Economicon.Cli/ReloadUnderLoad.cs` was instrumented in this session (reverted
+before the recorded passes, so the ten passes below are the committed code) with per-segment timestamps around
+`TryTakeAttempt`/`Take` and `World.Advance`, `GC.GetTotalPauseDuration`, `GC.CollectionCount`,
+`GC.GetTotalAllocatedBytes`, `GCMemoryInfo.HeapSizeBytes`, `GCMemoryInfo.PromotedBytes`,
+`GCMemoryInfo.PauseDurations` and `GCMemoryInfo.Generation/Concurrent/Compacted`, plus
+`GC.GetTotalAllocatedBytes(precise: true)` either side of `PackSet.Open` and `ContentLoad.Of`.
+
+1. **The stall is one GC suspension, not reload work.** Over four instrumented passes the hitch was always
+   inside `World.Advance` and the pause accounted for essentially all of it: 47.9 of 50.3 ms, 113.6 of
+   116.4 ms, 32.4 of 34.4 ms. `GCMemoryInfo` reported generation 2, `Concurrent` true, `Compacted` false, with
+   `PauseDurations[0]` (the background collection's initial suspension) 41.4 to 95.8 ms and `PauseDurations[1]`
+   1.9 to 4.7 ms.
+2. **It is not the swap, the staging or the take.** The hitch lands at pass tick 445 to 589; the candidate is
+   taken at pass tick 674 to 810, 200 to 350 ticks later. The take-and-stage segment never passed 1.11 ms, and
+   `WorldContent.Stage`/`Apply` only assign a reference. In a pass with no gen2 in the window the worst tick
+   was 3.37 ms.
+3. **It is not leftover garbage from filling the world.** The heap stands at 430 to 490 MB when the measured
+   ticks begin, of which only 31 MB is live. Collecting it to 31 MB before the save (`ECON_T8_SETTLE`, three
+   passes) left the hitch unchanged at 37.5, 53.4 and 44.4 ms. This refutes the hypothesis the adversary round
+   and the first half of this session worked from.
+4. **It is the load's own live object graph being promoted.** `PackSet.Open` allocates ~0 bytes;
+   `ContentLoad.Of` allocates **217 MB** for the scenario's **1.99 MB** of pack JSON (24500 defs), and
+   `PromotedBytes` at the collection is **51 to 192 MB**. The worst tick tracks promoted bytes, not total GC
+   work: ~51 MB promoted gives a 5.3 ms worst tick, ~166 MB gives 40 ms; one pass with 134.7 ms of *total*
+   pause spread over two collections had a worst tick of 6.5 ms. The load holds its canonical and bound def
+   graph live at once, so a collection landing at that peak must copy 120 to 190 MB with every thread stopped.
+
+**Options compared** (three passes each unless noted; `econ bench engine --only engine:reload-under-load`,
+Release, the owner's PC, GC settings patched in `econ.runtimeconfig.json` because `DOTNET_gc*` environment
+variables are overridden by `configProperties` and had no effect):
+
+| Option | worst tick (ms), 3 passes | over 13.9 |
+|---|---|---|
+| Eight heaps, background GC (committed) | 6.59 / 33.56 / 44.97 | 2 of 3 |
+| Gen0 budget 256 MB | 11.30 / 41.87 / 81.03 | 2 of 3 |
+| `RetainVM` | 7.13 / 7.44 / 35.33 | 1 of 3 |
+| Background GC off | 169.51 / 179.57 / 216.46 | 3 of 3 |
+| Four heaps | 54.94 / 60.72 / 62.42 | 3 of 3 |
+| Gen0 budget 4 MB | 13.29 / 22.13 / 201.95 | 2 of 3 |
+| **Gen0 budget 1 MB** | **5.26 / 7.82 / 40.01** | **1 of 3** |
+| Workstation GC | 116.41 / 117.79 / 118.64 | 3 of 3 |
+| Workstation GC, gen0 1 MB | 113.84 / 115.78 / 116.17 | 3 of 3 |
+| Settling collect before the save | 37.46 / 44.35 / 53.38 | 3 of 3 |
+
+- **Shrink the loader's peak live set** (stream the pack read so canonical defs are bound and released a file
+  or a batch at a time, instead of holding all 24500 at once). The only option the measurements say can reach
+  the budget: promoted bytes would have to fall from 120–190 MB to roughly 30 MB, and at ~50 MB promoted the
+  worst tick already measures 5.3 ms. It also pays off at startup and on every save. But it is a change to
+  `src/Economicon.Content` — the canonical, binding and database stages, 40-odd files from M1 and M2 — not to
+  anything this goal built. Out of scope here; a follow-up goal.
+- **Smaller gen0 budget (1 MB).** Cheapest and reversible, and it does cut the common case: two of three
+  passes came in at 5.26 and 7.82 ms with ~51 MB promoted. It does not fix it, because it only changes *when*
+  a collection lands, not what is live when one lands at the loader's peak — the third pass promoted 166 MB
+  and hitched 40.01 ms. Save-to-use rose from ~850 ms to ~900–1030 ms, still inside the 2 s limit. Not taken:
+  it would trade a process-wide GC setting for a budget that still is not met.
+- **Give the collector a larger gen0 so no collection lands inside the measured window at all.** Rejected
+  without measuring further: it moves the hitch past the 1001 measured ticks rather than removing it, which is
+  gaming the benchmark.
+- **Loosen the maximum for this scenario, or state a separate budget for ticks during a content load.**
+  Reserved to the owner (workflow: never loosen a budget or re-record a baseline). This is Q1.
+
+**Sources:** the measurements above, all taken in this session on the owner's PC. `GCMemoryInfo.PromotedBytes`
+and `PauseDurations` are the runtime's own accounting of the suspension, read in-process at the pass's end.
+No external source was consulted: the question is what this engine's loader does on this machine, and nothing
+published answers that.
+
+**Chosen:** none of the options inside this goal's reach meets the budget, so nothing was changed and nothing
+was loosened. The committed eight-heap background-GC setting stays (A3's choice is still the best of the
+settings measured: four heaps is 55–62 ms and workstation GC is 116–119 ms). The measurements are parked as
+**Q1** and the loader's peak live set is recorded as a follow-up.
+
+### The ten recorded passes (criteria 2 and 3)
+
+Ten consecutive Release passes of `econ bench engine --only engine:reload-under-load` on the owner's PC,
+committed code, nothing else patched. **Five exit 0, five exit 1** — the budget is not met.
+
+| Pass | exit | worst tick (ms) | median | p99 | hitches | gen2 | pause (us) | save-to-use (ms) | swap (us) |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1 | 91.30 | 1.64 | 2.07 | 1 | 1 | 93 881 | 860 | 21.7 |
+| 2 | 0 | 6.50 | 1.62 | 2.50 | 0 | 2 | 134 744 | 907 | 3.2 |
+| 3 | 0 | 3.58 | 1.61 | 1.98 | 0 | 1 | 2 433 | 812 | 19.7 |
+| 4 | 1 | 24.39 | 1.59 | 1.98 | 1 | 1 | 25 152 | 853 | 20.3 |
+| 5 | 1 | 16.71 | 1.61 | 2.10 | 1 | 2 | 19 793 | 844 | 21.6 |
+| 6 | 0 | 8.69 | 1.62 | 2.02 | 0 | 2 | 11 214 | 788 | 17.9 |
+| 7 | 1 | 90.44 | 1.62 | 2.02 | 1 | 1 | 90 094 | 903 | 19.9 |
+| 8 | 0 | 5.56 | 1.59 | 1.96 | 0 | 1 | 5 047 | 785 | 20.1 |
+| 9 | 0 | 3.23 | 1.62 | 1.99 | 0 | 1 | 1 582 | 822 | 23.7 |
+| 10 | 1 | 61.39 | 1.61 | 1.98 | 1 | 1 | 59 968 | 905 | 17.3 |
+
+- **Worst tick:** 3.23 to 91.30 ms, median of the ten 16.71 ms. Five of ten over 13.9 ms.
+- **The other two limits hold on all ten.** New content in use 785 to 907 ms after the save (limit 2 s); the
+  boundary swap 3.2 to 23.7 us (limit 100 us). Every pass applied the reload with all 24500 defs in use, on
+  pass tick 788 to 929.
+- **Median and p99 are steady and tight:** 1.59 to 1.64 ms and 1.96 to 2.50 ms. Against the committed
+  baseline (median 1.4621 ms, p99 1.7197 ms) that is +8.7 % to +12.2 % median and +14.0 % to +45.4 % p99, so
+  the stored baseline is too fast for this PC under the agent job even where the scenario passes.
+
+### What was not done, and why (criterion 4 and 6)
+
+- **`benchmarks/baselines.jsonl` was not touched.** A representative baseline cannot honestly be taken from a
+  set in which half the passes fail their own maximum: replacing the line now would record the hitch as
+  expected, which is exactly the re-recording the workflow reserves to the owner. The line to replace, the
+  numbers to replace it with and the reason are all in Q1, ready to apply the moment he answers.
+- **A3 was corrected, not reversed** (criterion 5): its claim that no step passed 3.4 ms over eight runs is
+  replaced by what twenty-plus passes since show, and its chosen option (eight heaps) stands, because every
+  other setting measured is worse.
+
+**Follow-up:** `ContentLoad.Of` allocates 217 MB and holds 120 to 190 MB live to build 24500 defs from 1.99 MB
+of JSON. Streaming that read would cut a reload's worst tick to around 5 ms on the measurements above and
+would speed up every load in the engine. It belongs to the content system, not to hot reload.
