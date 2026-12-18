@@ -860,3 +860,69 @@ serve above really printed.
 - A playback refuses at the first reload a recording holds. Were playing on across a reload ever in scope, the
   refusal is the one place to hand a staged candidate to, which is why the tick and both fingerprints are held
   apart from the message.
+
+## Adversary round 1 (2026-12-18)
+
+**Verdict: FIX FIRST.** The adversary ran `scripts/check.ps1 -Full` green in its own worktree at `931bba63`
+(874.9 s, 8 notes for review) and probed the branch through the live CLI, `econ serve` and its own tests.
+What held: background preparation and the tick-boundary apply reported with tick, number, result and
+fingerprint; `world:reloads` paging and its out-of-range refusals; `econ replay` exit 3 with both
+fingerprints; all four refusals with the old content left in use; broken edits reported as `Failed` with the
+running world ticking on; zero bytes per tick in all 12 of its benchmark passes; `econ run` deliberately not
+watching packs. It also confirmed two mutants the suite kills (`peers <= 1` widened, the quiet-window
+condition removed) and that all 8 guard-scan notes have a reason here.
+
+**Findings taken as tasks.** Four, T8 to T11 below.
+
+- **The tick budget does not hold (T8).** Twelve Release passes of `engine:reload-under-load` on this PC gave
+  maximum ticks of 4.83, 29.15, 13.67, 53.07, 13.08, 12.47, 3.03, 38.81, 6.52, 19.15, 10.99 and 6.63 ms; four
+  exited 1 over the 13.9 ms limit. The failing passes report `hitches: 1`, `gen2: 1` and pauses of 71 to
+  135 ms, so the background load's gen2 collection still lands on a tick even at eight heaps. A `core-load`
+  control on the same world maxed at 1.99, 1.99 and 3.26 ms, so the hitch is this scenario's. Every pass also
+  ran over the baseline this goal committed (median +12.4 % to +35.6 %, p99 +19.9 % to +31.1 %): the stored
+  line is a lucky sample and would report a regression on this PC from day one. The *Reload under load* Done
+  when item is therefore not met, and A3's "over eight measured runs no step passed 3.4 ms" is wrong.
+- **A rule edit is applied but never takes effect (T9).** `WorldContent`'s stage and apply carry only the
+  `DefDatabase` and `ReloadLimits.RefusalsForContent` compares only def IDs, world settings and tunable
+  defaults, so an edited rule formula is accepted, applied, counted and reported with the new fingerprint
+  while the world keeps evaluating the old formula. `ReloadCandidate` already carries `load.Rules`; the apply
+  path drops them. The goal's own shipped sample patch holds such a field, and the adversary saw
+  `sample:things/0/2` stay at 2.2071067812 across an applied reload whose new formula gives 3.5. The report
+  and the control API then state content is in use that is not. Recorded at progress.md as a known limit
+  during T3, but goal.md scopes out new rule *operators*, not rule values, and its Moddability section
+  promises the edited field changes the value a running world uses.
+- **The content in use cannot be seen (T10).** Nothing in the `econ` CLI or the control API answers a def
+  value from a running world: the method list holds only `host:stop`, `world:field-image`, `world:query`,
+  `world:reloads`, `world:run-to`, `world:set-tunable`, `world:snapshot`, `world:state-hash`, `world:step`,
+  `world:submit-command`, `world:tick`, `world:watch` and `world:watched`, and `econ content def` reads packs
+  from disk rather than the world. The only proof that a reload put a new value in use is the test-only
+  `WatchingModule`. That fails *Agents must be able to see everything* and the owner's own check 2, and
+  finding 2 shows the fingerprint alone can be untrue.
+- **A non-content read error wedges reload for the rest of the run (T11).** `ReloadPreparation.Read` opens the
+  pack set outside any `catch`, so an exception that is not a content fault escapes `Load` before the
+  `lock` that clears `_loading`. `_loading` then stays set forever, every later edit folds into a `_waiting`
+  nothing will ever take, and the exception is unobserved on the `Task.Run`. Reload dies silently for the rest
+  of the run. The watcher exists to read files an editor is mid-save on, so a sharing violation is an input
+  this goal's own use reaches, and the adversary's probes confirmed only *missing* files come back as content
+  faults.
+
+**Follow-ups from the review.** None blocks a *Done when* item.
+- A later pack declaring a base def whole re-homes it and reorders dense def slots with an identical ID set;
+  `ReloadLimits` accepts that, against `ContentReloads.DefsAdded`'s own doc. Nothing under `src/` or
+  `samples/` stores a slot across ticks, so there is no victim today.
+- Two mutants survive in code nothing reaches: the trailing loops of `ReloadLimits.ChangedFieldsOf` (the def
+  types compared have all-`required` fields) and `last.Number != flight.Staged.Number` in
+  `RunReloads.TheReloadThatLanded` (one staging is in flight at a time).
+- `PackWatch`'s 250 ms quiet window is a compile-time constant a host or a modder cannot tune.
+- `Economicon.Render.Tests.FrameReportTests.EndFrame_OfAFrameWhoseGpuWorkIsHeavy_ReportsAFrameTimeFarAboveItsCpuTime`
+  failed once under two concurrent gates and passed on the clean run: a timing-sensitive test of other work.
+
+**Nothing disagreed with.** The gate run in this session went red on two
+`Economicon.Quality.Tests.BaseBuildCacheTests` cases, both `dotnet build` timeouts at the 2 minute mark
+caused by the adversary's gate building Release in parallel on the same PC; the adversary's clean run at the
+same commit was green, and a third run on an idle machine confirms it.
+
+**Goal size.** With T8 to T11 the goal stands at 11 tasks against the 7 it was planned with, past the
+workflow's half-again mark. All four come from a *Done when* item that is not met or from an input the goal's
+own use reaches, so each earns its place; from here on only a *Done when* item that is not met earns another
+task.

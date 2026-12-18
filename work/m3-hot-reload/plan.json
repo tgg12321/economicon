@@ -35,7 +35,9 @@
         "An edit arriving while a candidate is preparing resolves to the rule the decision record states, proved by a test that drives both edits deterministically with no wall-clock sleep",
         "Preparation never runs inside a tick: a test asserts the world advanced its ticks while a candidate was preparing"
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -49,7 +51,9 @@
         "The applied reload is recorded in the run's command log and appears in the run report with the new fingerprint (run report golden updated, with a reason in progress.md)",
         "A candidate that fails validation while the world runs leaves the old database in use and the world ticks on, and git grep shows no file under src/, no test helper and no base-pack file names the sample data mod"
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -63,7 +67,9 @@
         "An allocation test proves the tick that applies the reload command and swaps the database allocates zero bytes after warm-up, with the background preparation's own bytes reported separately",
         "The scenario's first baseline for the owner's PC is committed to benchmarks/baselines.jsonl as exactly one new line, with no existing baseline re-recorded"
       ],
-      "depends": ["T3"],
+      "depends": [
+        "T3"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -77,7 +83,9 @@
         "A reload in a session with more than one peer is refused, naming the reason and the peer count, and no peer's database changes",
         "Each refusal is reported in the same form a failed candidate uses (T2's decision record), and a test per case proves the running world kept ticking with its old content"
       ],
-      "depends": ["T3"],
+      "depends": [
+        "T3"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -91,7 +99,9 @@
         "The new method is in econ serve's method listing with its arguments described, and its JSON output has a golden covering an applied, a failed and a refused reload (golden added, with a reason in progress.md)",
         "Every reload, whatever its result, is written to the run's structured log with the same fields"
       ],
-      "depends": ["T5"],
+      "depends": [
+        "T5"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -105,8 +115,66 @@
         "A save taken after the reload records the reloaded content, and a replay started from that save plays to the end normally with matching hashes",
         "A recording with no reload still plays back exactly as before, proved by the existing replay tests staying green and the replay format reading files written before this change"
       ],
-      "depends": ["T3"],
+      "depends": [
+        "T3"
+      ],
       "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Keep the reload scenario inside the tick budget over repeated runs and record a representative baseline",
+      "acceptance": [
+        "progress.md holds a decision record for why the background load's gen2 collection reaches a tick thread at eight heaps and what was changed to stop it, with at least two real options compared (for example keeping the prepared database off the paths that induce a gen2 at the swap, against running the read on a thread the tick never joins) and the measurements behind the choice",
+        "Ten consecutive Release passes of econ bench engine --only engine:reload-under-load on the owner's PC each exit 0 with no tick over 13.9 ms; every pass's maximum tick, its hitch and gen2 counts and its pause microseconds are recorded in progress.md",
+        "Those same ten passes keep the other two limits: new content in use no more than 2 s after the save and a boundary swap no more than 100 us, with the measured ranges recorded",
+        "benchmarks/baselines.jsonl's line for engine:reload-under-load is replaced by one taken from a representative set of these passes rather than a single lucky run, so a later pass on this PC does not report a regression; the replacement is still exactly one line for this new scenario and no other baseline is touched, with the reason in progress.md",
+        "questions.md A3's claim that no step passed 3.4 ms over eight runs is corrected to what the repeated measurements show, with A3's chosen option left as the owner approved it unless the new evidence changes it",
+        "If after the research the budget still cannot be met, nothing is loosened: the measurements are parked as a Q entry for the owner (the goal reserves loosening a budget to him) and this task says so in progress.md"
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Stop reporting a reload as applied when its edited rules are not in use",
+      "acceptance": [
+        "progress.md holds a decision record for the choice between refusing a candidate whose compiled rules differ from the running ones and swapping the rules with the database, measured against the goal's one-mutation path, the 100 us swap and what goal.md scopes out (new rule operators, not rule values); the chosen option is recorded in questions.md as an Owner review assumption, since it settles what a rule edit does to a running world",
+        "A candidate whose rule, modifier or effect text differs from the content in use no longer ends as an applied reload reporting the new fingerprint while the old formula still runs: a test loads the shipped sample packs, rewrites only a rule's output expression, reloads, and asserts the world's behavior and its reported reload result agree",
+        "Whichever option is chosen is reported the way the rest of the goal reports: a refusal names the reason and the rules involved in the same form as the other four refusals, or an applied swap puts the new rules in use at the same tick boundary as the database with no def object of the old database mutated",
+        "The end-to-end sample data mod test covers a rule-value edit beside the def-field edit it already covers, so the Moddability promise that an edited field changes the value a running world uses is proved for both kinds of field",
+        "The existing reload tests, goldens and the control API reload report stay green, with any golden change given a reason in progress.md"
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Answer a running world's def values so an applied reload can be seen",
+      "acceptance": [
+        "A control method answers a def value from the running world's current database by def ID, so the content a reload put in use can be read without rebuilding the world; it is in econ serve's method listing with its arguments described",
+        "The method is reachable from the econ CLI, and a test drives the owner's check 2 through it: serve the shipped sample packs, read the field, edit it, step, and read the new value back without a restart",
+        "Its output is bounded like the host's other lists (a page size, a total and where the next page starts where results form a list) and a limit outside what the host answers at once is refused with its range",
+        "Its JSON output has a golden covering a def that exists and one that does not (golden added, with a reason in progress.md)",
+        "progress.md records why this is answered from the world rather than from econ content def, which reads packs from disk"
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Keep a non-content read error from wedging reload for the rest of the run",
+      "acceptance": [
+        "A read that throws something other than a content fault (a sharing violation on a file an editor still holds, say) leaves the preparation able to start the next edit: a test drives a throwing read, then a good edit, and the good edit prepares and applies",
+        "That failed attempt is reported like any other failed reload, with a reason naming what could not be read, so it reaches the command log, the structured log and the control API rather than being swallowed on the background thread",
+        "The exception never escapes the background work, so nothing is left unobserved on the task and the host is never thrown into, proved by a test asserting the world kept ticking",
+        "progress.md records which errors are treated as a failed attempt and which, if any, are still allowed to escape, and why that boundary is where the repo's use needs it"
+      ],
+      "depends": [],
+      "passes": false,
       "blocked_by": null
     }
   ]
