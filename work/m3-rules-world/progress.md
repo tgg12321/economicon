@@ -497,3 +497,81 @@ writes effects through, so it is public like `Column`.
 which is where a game's module would too, but a world applying effects to many values will want one place to
 keep them. `RuleScratch` still allocates `Gates` and `GateFailures` for a value whose rules are all ungated
 (from T4). Still open from T3: `src/Economicon.Cli/ScenarioContent.cs:56` drops `load.Rules`, which T7 needs.
+
+## 2026-12-18 - T6: Report a rule that fails at run time while the world keeps ticking
+
+A rule that overflows or divides by zero now abandons its rows without wrapping and without faulting the
+world, the world keeps ticking, and every such failure comes back in the run's own report naming tick, system,
+pack, file and line.
+
+**What changed.** `WorldRules` gained a fixed-size collector (`RuleFailures`, built by `WorldBuilder` at
+`RuleFailureCapacity`, default 64) and two `ReportAbandonedRows` overloads a system calls after applying a
+value's effects; both return how many rows were abandoned, so the system decides what follows (carry on or
+throw). An entry is a `WorldRuleFailure(System, Rule, FirstTick, LatestTick, Rows)`. The CLI prints a bounded
+page of them from `econ run`, puts `ruleFailures` in `report.json` and in the `--json` summary
+(`RunRuleFailures`/`FailedRule`), and gives every peer of a peered run its own entry (`PeerRuleFailures`).
+
+**The blocker this task had to clear first.** `ScenarioContent.LoadedFor` dropped `load.Rules` and no CLI
+world-building site set `WorldBuilder.Rules`, so no `econ run` could evaluate a pack's rules at all and none of
+this task's criteria could be met through the CLI. `ContentRead` now carries `Rules`, `LoadedFor` returns a
+`ScenarioWorldContent(Defs, Rules)` and both world-building sites (`ScenarioRun.Start`, `ScenarioPeers`) set
+`Rules`. Chose a two-field record struct over a second `out` parameter: `Opened` and `TheWorldOf` keep their
+parameter counts. This was the open follow-up from T3; T7 inherits a working path.
+
+### Decision: which report carries run-time rule failures, and how a repeated failure is represented (T6, 2026-12-18)
+**Options:** (a) The run report the run already writes: `report.json` gains a `ruleFailures` object and the
+`--json` summary a matching field, bounded with a total and a page exactly as `brokenRules` and `claims` are
+(`RunBrokenRules.Of(..., pageSize)`, `RunClaims.Of(..., pageSize)`), and the printed page follows
+`SayWhatWasBroken`. Nothing new to discover: a reader already opens one file per run. (b) A new
+`econ rules failures` verb reading the run folder: a second surface for the same data, and goal.md's
+*Visibility* says this goal does not prescribe another command. (c) The structured log alone: unbounded, and
+nothing a tool can assert a total against.
+**How a repeat is represented:** (a) one entry per `(system, rule)` with `FirstTick`, `LatestTick` and a row
+count folded into it, so a rule failing on 100,000 rows of 10,000 ticks is still one line; (b) one entry per
+failing row, which floods any page and makes the total useless; (c) a count only, with no position, which
+fails the "says where" rule. Chose (a): the lookup is a linear scan of at most `Capacity` entries, taken only
+on the failing path, and the position strings are reference-equal so `==` takes the reference fast path.
+**A page:** the world holds at most `RuleFailureCapacity` entries and counts the rest as `dropped`; the
+printed page and the `--json` summary cut to the scenario's page size and say the total. `report.json` carries
+every entry the world held, so nothing is lost by what is printed.
+**Sources:** the repo's own bounded reports, read this session: `src/Economicon.Cli/RunBrokenRules.cs`,
+`src/Economicon.Cli/RunCommand.cs:265` (`SayWhatWasBroken`), `src/Economicon.Sim/Watches.cs` (the ring that
+counts what it dropped), and A2's answer in questions.md. The shape of both outputs is pinned by
+`RunRuleFailuresJson.verified.txt`.
+**Chosen:** (a) throughout. Run pass/fail is not changed by a rule failure: the world kept ticking, so the run
+did what the scenario asked.
+
+Chose a plain `+=` for the long counters over `checked`: `Watches.Logged++` is the house pattern and no
+project in the repo sets `CheckForOverflowUnderflow`.
+
+**Evidence.** `scripts/check.ps1`: GREEN in 50.0s (build 25.4s, fast tests 21.4s, guard scan 3.2s). Tests:
+`RuleFailureTests` (6, Sim) covers rows that had a result keeping it, the world ticking on, the reported tick,
+system, pack, file and line, a repeat folded into one entry, dropped entries when there is no room, and a
+system that stops instead. `RuleFailureAllocationTests` (2) measures 1,000 runs after 100 warm-up runs and
+asserts zero bytes, both with room to hold the failure and with none; injecting an allocation into
+`RuleFailures.Add` turned both red ("But was: 24000"), so they catch a regression. `RunRuleFailureTests` (5,
+CLI) runs a real pack whose second effect divides by a stock the first made zero and holds the run to exit 0,
+every tick run, the five named fields, one entry counting 9 rows over 3 ticks, the golden shape of both JSON
+outputs, and two peers agreeing on every checkpoint while reporting the identical entry.
+
+**Looked at.** Ran the failing scenario through `econ run` (the test prints the real command line and output):
+exit 0, `Ran 'test:rule-failures': 3 of 3 ticks of 2 systems, seed 5. Pass.`, then
+`Rule failed at tick 0 spoilage:spoiling: DivideByZero in FloorDivideLong at spoilage/defs/spoiling.json:6
+(9 rows)`. Read `report.json`'s `ruleFailures`: total 1, limit 64, dropped 0, rows 9, one entry with
+firstTick 0, latestTick 2, line 6, column 64.
+
+**Notes for review, with reasons.** `src/Economicon.Sim/PublicAPI.Unshipped.txt`: 29 lines for the failure
+surface a game's module needs (`WorldRuleFailure`, `WorldRules`'s counters and `ReportAbandonedRows`,
+`WorldBuilder.RuleFailureCapacity`). `src/Economicon.Content/PublicAPI.Unshipped.txt`: unchanged by this task
+(T2 and T5 declared it, with their reasons). `tests/.../RunRuleFailuresJson.verified.txt`: the new golden this
+task's first criterion asks for. `tests/.../RunPeersJson.verified.txt`: the peered summary gained the per-peer
+`ruleFailures` list, which is the intended change. Also `tests/Economicon.Cli.Tests/DemandModule.cs` gained a
+store and bound its value: once the CLI carries compiled rules, a world whose module registers a value but
+binds no column is refused, so the fixture became a realistic module rather than the assertion being loosened.
+
+**Follow-ups.** No `ReportAbandonedRows` overload yet for a modifier failure (`ModifierFailure`) or a bare
+rule evaluated outside effects (`Span<int>`); nothing in the repo reaches them. A scenario naming no pack
+whose module declares rule values would still be refused by `WorldRules.Bind`: `CompiledRules.None()` is the
+only overload the CLI can reach and its catalogue is empty (the catalogue overload is internal to Content).
+Still open from T5: nothing pools a `RuleScratch` per world, and `RuleScratch` allocates `Gates` and
+`GateFailures` for a value whose rules are all ungated.

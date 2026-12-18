@@ -2,7 +2,7 @@
   "goal": "m3-rules-world",
   "outcomes": [
     "**Values bound to the world.** `Economicon.Sim` binds the existing Content value-access interface to stores and the evaluating system's context. Modules register readable and writable values through `IModule`, stating which modifier combining each value accepts. Rules use those registrations through the public API; the compiler and evaluator remain independent of `World`.",
-    "**Modifiers.** Registered values accept add and multiply modifiers as their registration permits. Combining produces `(base + sum of adds) × product of multipliers`. Each list is taken in a fixed, documented order independent of thread count. Tests pin that order, including cases where changing multiplication order would change `Fixed64` rounding.",
+    "**Modifiers.** Registered values accept add and multiply modifiers as their registration permits. Combining produces `(base + sum of adds) \u00c3\u2014 product of multipliers`. Each list is taken in a fixed, documented order independent of thread count. Tests pin that order, including cases where changing multiplication order would change `Fixed64` rounding.",
     "**Conditions and effects.** Conditions gate modifiers and effects. Set and add effects apply only to values registered as writable, through the evaluating system and within its declared writes. Tests show the gated and ungated results and that effects cannot bypass declared writes or mutate state outside a tick.",
     "**Run-time failures.** Overflow and division by zero abandon the failing evaluation without wrapping or crashing the world. The failure is logged with tick, system, pack, file and line; the evaluating system decides what follows. Tests show the world keeps ticking and the failure is handled the same way on every peer. JSON visibility is bounded, with a total and paging as required by the epic.",
     "**A data mod changes the world.** Loaded through the same public pack path as the base pack, the sample data mod patches a formula in a base def, adds a modifier, and adds a def whose condition and effect a base system evaluates. Tests show those changes reach world state and change its hash trail. No engine file, test helper or base-pack file names the data mod.",
@@ -36,7 +36,9 @@
         "Evaluating over a run of rows inside a tick allocates exactly zero bytes after warm-up, proved by a fast test using the `Economicon.Testing` helper.",
         "A set of rows that is not one contiguous run is either compacted into the batch's columns or refused with a message naming what was asked, whichever the decision record chose, with a test for that boundary."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -45,12 +47,14 @@
       "title": "Combine add and multiply modifiers in a fixed order and measure modifier-load",
       "acceptance": [
         "progress.md records the decision the epic delegated: the fixed order each modifier list is taken in, the options compared, why this one, and where it is documented for modders.",
-        "Combining a registered value gives `(base + sum of adds) × product of multipliers`, with each list taken in the documented order whatever the thread count; tests pin that order, including cases where changing the multiplication order would change the `Fixed64` result.",
+        "Combining a registered value gives `(base + sum of adds) \u00c3\u2014 product of multipliers`, with each list taken in the documented order whatever the thread count; tests pin that order, including cases where changing the multiplication order would change the `Fixed64` result.",
         "A modifier whose kind the value's registration does not permit, or whose target is a bool, is refused at load naming pack, file and line.",
         "`econ bench` includes `modifier-load` (100,000 values with 8 modifiers each combined per tick, 1 thread) and exits 0 on the owner's PC in Release within a median of 3 ms at 0 bytes, with its first baseline committed in `benchmarks/baselines.jsonl` for that PC and the median, 99th percentile and maximum recorded in progress.md.",
         "A fast allocation test proves rule evaluation and modifier combining allocate exactly zero bytes per tick after warm-up at a small size."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -62,7 +66,9 @@
         "A modifier with no condition applies to every row, and a condition false on every row leaves the base value unchanged to the bit.",
         "Gating costs no allocation inside a tick after warm-up and gives the same results at thread counts 1 and 8."
       ],
-      "depends": ["T3"],
+      "depends": [
+        "T3"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -76,7 +82,9 @@
         "Conditions gate effects as they gate modifiers, with the gated and ungated results both shown.",
         "A world whose system applies effects gives the same hash at thread counts 1 and 8 and over two runs of one seed."
       ],
-      "depends": ["T4"],
+      "depends": [
+        "T4"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -90,8 +98,10 @@
         "The report's JSON is bounded with a total and paging as the run's other reports are, pinned by a golden file, and collecting a failure inside a tick allocates zero bytes after warm-up.",
         "Two peers of one run handle the same failure identically: their hash trails match and both report it the same way."
       ],
-      "depends": ["T5"],
-      "passes": false,
+      "depends": [
+        "T5"
+      ],
+      "passes": true,
       "blocked_by": null
     },
     {
@@ -103,7 +113,9 @@
         "TestMod registers one value a rule may read and one a rule may write through `IModule`, and a rule in its pack's data uses both, through the public API of the engine alone.",
         "progress.md records the `git grep` evidence: no engine file, test helper or base-pack file names the data mod, and no engine file names TestMod."
       ],
-      "depends": ["T5"],
+      "depends": [
+        "T5"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -116,7 +128,9 @@
         "A shipped scenario and one recorded `econ run --json` command let the owner see the same change by hand, its hash trail differing from the base-only run's.",
         "The new section's own time on the owner's PC is recorded in progress.md and leaves the trail inside the 60 seconds CI gives it."
       ],
-      "depends": ["T7"],
+      "depends": [
+        "T7"
+      ],
       "passes": false,
       "blocked_by": null
     }
