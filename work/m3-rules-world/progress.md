@@ -827,3 +827,78 @@ branch's notes because the goal created it in an earlier task; this task did not
 **Follow-ups.** The other `.verified.txt` goldens that are handed `run.Output` pass because the CLI writes
 `\n` itself; nothing in the repo asserts that, so a future change to how the CLI ends its lines would break
 several goldens at once rather than one test with a clear message.
+
+## 2026-12-18 - T10: a dropped rule failure is counted once, not once a tick
+
+**What changed.** The bounded rule-failure report's `total` is now `WorldRules.FailureCount` alone - the
+distinct failures the world holds - instead of `FailureCount + FailuresDropped`, which grew by one a tick for
+every failure the world had no room for and so could not stay meaningful over a long run. `dropped` keeps
+counting occurrences (every time a failure is turned away, on every tick it happens), and the doc comments of
+all four places that describe it now say so: `src/Economicon.Sim/RuleFailures.cs:26`,
+`src/Economicon.Sim/WorldRules.cs:44`, `src/Economicon.Cli/RunRuleFailures.cs:7` and
+`src/Economicon.Cli/RunReport.Rules.cs:64`. The console page gained its own line for them
+(`RunCommand.cs:302`), because what the total no longer carries a reader still needs to see: `64 rules failed
+over 240 rows, 20 of them listed.` then `48 failures had no room to be held.` The `(int)(...)` narrowing at
+`RunRuleFailures.cs:31` is gone with the addition that needed it, so nothing can wrap (T10 acceptance 4, by
+construction: `FailureCount` is an `int` bounded by the world's capacity).
+
+**Evidence.** Red first:
+`Run_AScenarioWithMoreFailingRulesThanTheWorldHolds_CountsWhatItHoldsAsTheTotal` failed with
+`Expected: 64, But was: 112` on the old total (80 distinct failures a tick, 64 held, 16 turned away a tick over
+3 ticks). Green after the change, with `Run_AScenarioWithMoreFailingRulesThanTheWorldHolds_SaysHowManyItHadNoRoomFor`
+pinning the new console line. `Advance_AWorldWithNoRoomToHoldAFailureFailingEveryTick_CountsItOnEveryTick`
+(`tests/Economicon.Sim.Tests/RuleFailureTests.cs`) advances a world with no room three ticks and asserts the
+number the field's doc comment now promises: 0 entries, 3 dropped, three ticks' worth of abandoned rows
+(acceptance 2). The golden `RunRuleFailuresJson.verified.txt` is byte-identical: in its scenario the world
+holds its one failure and drops none, so `total` 1 and `dropped` 0 mean the same under both readings
+(acceptance 3). `RuleFailureAllocationTests` (both cases, including `failureCapacity: 0`) still measure zero
+bytes after warm-up - `Passed! - Failed: 0, Passed: 2` - and nothing in `RuleFailures.Add` changed
+(acceptance 5). Fast check `GREEN in 32.6s` (build 8.1s, tests (fast) 20.7s, guard scan 3.8s).
+
+**The test harness.** `tests/Economicon.Cli.Tests/SpoilageModule.cs` now takes a row count and registers a
+second, read-only rule value `spoilage.row` bound to a column its registration numbers, so a pack's effect *n*
+can divide by `(spoilage.row - n)` and abandon row *n* alone. That was needed because `SpoilageSystem` holds
+one `EffectFailure` per row, so at most one failure is recorded per row per tick: with the old three-row store
+a run could never meet more distinct failures than the world holds, whatever the pack wrote.
+
+### Decision: how a turned-away rule failure is counted (T10, 2026-12-18)
+**Question:** acceptance 1 - does `Dropped` fold a repeat the way a held entry folds its rows, or stay a count
+of occurrences with `Total` changed instead, so the bounded report's total stays meaningful over a long run?
+**Options:**
+- *Fold the repeats into `Dropped`*: it would then be "how many distinct failures were turned away", which
+  makes `FailureCount + FailuresDropped` a true count of distinct failures. Infeasible as designed:
+  recognising a repeat needs somewhere to keep its identity (system + rule + position), which is exactly the
+  room the capacity has already run out of. Paying for it would mean a second, unbounded store of identities -
+  the thing the capacity exists to prevent.
+- *Keep `Dropped` an occurrence count and bound `Total` to what is held* (chosen): one counter, no storage, no
+  per-tick work added, and `total` is bounded by the capacity however long the run. It costs a reader the
+  ability to learn how many *distinct* rules broke once the world is full; the console and JSON say plainly
+  that failures were turned away, and the fix for a full report is to raise the world's capacity.
+**Sources:** OpenTelemetry's attribute, event and link limits work this way: the spec records dropped items as
+their own count beside the retained list, never as part of a total
+(https://opentelemetry.io/docs/specs/otel/common/#attribute-limits,
+https://opentelemetry.io/docs/specs/otel/trace/api/#add-events,
+https://opentelemetry.io/docs/specs/otel/trace/sdk/#span-limits), surfaced as separate
+`otel.dropped_attributes_count`-style keys and only when non-zero
+(https://opentelemetry.io/docs/specs/otel/common/mapping-to-non-otlp/#dropped-attributes-count). OTLP's own
+schema has `dropped_attributes_count`, `dropped_events_count` and `dropped_links_count` each as a `uint32`
+next to the retained `repeated` field, with no combined total anywhere
+(https://github.com/open-telemetry/opentelemetry-proto/blob/main/opentelemetry/proto/trace/v1/trace.proto).
+No published counter of this kind de-duplicates what it dropped, for the reason above.
+**Chosen:** the occurrence count with a bounded total. It also matches this repo's own convention for `total`:
+`invariants.total` is `world.InvariantCount`, "how many exist", not "how many were ever seen"
+(`src/Economicon.Cli/RunReport.Rules.cs:22`).
+
+**What I looked at, not only the tests.** The overflowing run through the CLI's own run path printed
+`"ruleFailures":{"total":64,"limit":64,"dropped":48,"rows":240,"failed":[...64 entries...]}` with the first
+entry at `defs/spoiling.json:5` and the last at line 68 - a report whose total equals the world's room for
+failures, whose dropped count is exactly the 16 turned away on each of 3 ticks, and whose rows are the 80
+effects' one abandoned row each over 3 ticks. The console above it read `64 rules failed over 240 rows, 20 of
+them listed.` and `48 failures had no room to be held.`
+
+**Notes for review.** None new: no setting, golden, public API or test expectation changed. The branch's
+existing notes are unchanged by this task.
+
+**Follow-ups.** A run cannot ask for more room than the default 64: `RuleFailureCapacity` is settable on
+`WorldBuilder` but no scenario setting reaches it, so a world that fills its failure list can only be
+re-measured by a code change. Worth a scenario setting if a real game ever fills it.

@@ -145,7 +145,7 @@
         "Collecting and dropping a failure inside a tick still allocates exactly zero bytes after warm-up."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]
