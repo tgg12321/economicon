@@ -771,3 +771,59 @@ took longer than 00:02:00" (`BaseBuildCache`); mine failed the nested gate insid
 `PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_...` on
 `DecimalQueryTests.Inspect_OfASnapshotOfDecimalStateAsText_...` with "Unable to read beyond the end of the
 stream". Different tests each time, neither touched by this goal, both on a loaded PC. Listed for the owner.
+
+## 2026-12-18 - T9: the rule-failure golden now matches in a fresh checkout
+
+`tests/Economicon.Cli.Tests/RunRuleFailureTests.cs:122` joined the two JSON blocks it verifies with
+`Environment.NewLine`, which is CRLF on Windows, while `Golden.Verify` compares ordinally and documents `\n`
+line ends (`src/Economicon.Testing/Golden.cs:20`) and `.gitattributes` (`* text=auto eol=lf`) checks the
+golden out with LF. The join is now a literal `"\n"`, with a comment saying why. The committed golden was not
+re-recorded: `git diff HEAD` for `RunRuleFailuresJson.verified.txt` is empty, 485 bytes, 0 CR, 1 LF, the same
+bytes as before the task.
+
+**Why it looked green here.** The working copy of the golden held the CRLF form (486 bytes, 1 CR) because an
+earlier session wrote it from a Windows run, and `text=auto` normalises CRLF to LF on the commit side, so
+`git status` called the worktree clean while the committed blob had LF. The test therefore passed only in a
+worktree that had already written that file, and was red in every fresh checkout.
+
+**Evidence.**
+- Red first: restoring the disk golden to the committed bytes made
+  `Run_AScenarioWhoseEffectDividesByZero_PrintsTheFailuresInTheShapeTheGoldenHolds` fail with
+  "Line 1 is '...rows":9}]}' but the test produced '...rows":9}]}\r'". Green after the join changed.
+- Fresh checkout that had never run it: `git checkout-index -a --prefix=tmp/t9-fresh/` (no `git stash`, which
+  worktrees share), then
+  `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~PrintsTheFailuresInTheShapeTheGoldenHolds"`
+  there - `Passed! - Failed: 0, Passed: 1`. Putting `ed2dd0cf`'s version of the test file back into that same
+  fresh tree made it fail again (`Failed! - Failed: 1, Passed: 0`), so the join is what fixes it. The scratch
+  tree was removed afterwards.
+- `git grep -n "Environment.NewLine"` over `src` and `tests`, read against every `Golden.Verify` call site:
+  line 122 of `RunRuleFailureTests.cs` was the only place a machine's line end reached `Golden.Verify`, and it
+  is gone. The other 25 `Environment.NewLine` uses are all `Does.Contain`/`Is.EqualTo` assertions on console
+  output, which the console writes with the machine's line end; none goes to a golden file.
+- Fast check: `GREEN in 33.0s` (build 8.0s, tests (fast) 21.3s, guard scan 3.8s).
+- Full check on this branch (Release, slow tests): `GREEN in 763.0s` (build 41.4s, tests (all) 717.8s, guard
+  scan 3.8s). None of the flakiness the adversary and the previous run hit (`BaseBuildCache` timeouts, a
+  nested-gate stream read) came back.
+- The `../tradegame-game` gate against this worktree: that repo's `scripts/check.ps1` walks up for a sibling
+  folder named `economicon`, so the worktree is reached by running this worktree's `scripts/check.ps1` from
+  that repo with `EngineRoot` set to this worktree (its `Directory.Build.props:5` takes the override).
+  `GREEN in 10.5s` (build 6.7s, tests (fast) 3.7s, guard scan 0.1s) at its commit `ea0ed96`, and
+  `git status --porcelain` there is empty before and after, so that repo is unchanged.
+
+**What I looked at, not only the tests.** The failing run printed the whole `econ run <scenario> --json`
+summary, whose `ruleFailures` object is the first of the two blocks the golden holds:
+`{"total":1,"limit":20,"dropped":0,"rows":9,"failed":[{"firstTick":0,"latestTick":2,"system":"spoilage:spoiling","kind":"DivideByZero","operation":"FloorDivideLong","pack":"spoilage","file":"defs/spoiling.json","line":6,"column":64,"rows":9}]}`
+- a bounded report that names the pack, file, line and column of the rule that divided by zero, which is what
+goal.md's *Run-time failures* item asks an agent to be able to see. I also read the golden's bytes directly
+(485 bytes, 0 CR) rather than trusting the editor's view of them.
+
+Chose a literal `"\n"` over normalising inside `Golden.Verify`: the helper's contract already says the text it
+is handed uses `\n` (`Golden.cs:20`), and a helper that silently rewrote line ends would stop a golden from
+freezing them, which is part of what these formats must keep the same on every machine.
+
+**Notes for review, with reasons.** None new. `RunRuleFailuresJson.verified.txt` still appears under the
+branch's notes because the goal created it in an earlier task; this task did not change its committed bytes.
+
+**Follow-ups.** The other `.verified.txt` goldens that are handed `run.Output` pass because the CLI writes
+`\n` itself; nothing in the repo asserts that, so a future change to how the CLI ends its lines would break
+several goldens at once rather than one test with a clear message.
