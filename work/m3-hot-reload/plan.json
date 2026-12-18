@@ -1,0 +1,113 @@
+{
+  "goal": "m3-hot-reload",
+  "outcomes": [
+    "**Watch and prepare.** A host-side watcher with debouncing notices content edits in a headless run. Reading, loading and validation happen in the background, outside tier L. The candidate goes through the existing content loading and staged validation path. Tests drive file events directly, including the temp-file and rename pattern editors use, without wall-clock sleeps.",
+    "**Apply through a command.** A successfully prepared reload is submitted as an engine command and applied at the start of a tick, like other commands. Editing a field in the sample data mod's file while a headless world runs puts the new value in use at that boundary. The reload appears in the run's command log and report with the new fingerprint.",
+    "**Keep working content on failure or refusal.** A failed reload leaves the old database in use and reports the content errors with pack, file and line. A reload is refused when it adds or removes def IDs, changes a world setting or tunable default, or the session has more than one peer. The refusal names the reason and, for changed content, the IDs or fields involved. Tests prove each refusal and that the old content remains in use.",
+    "**Reach it through the control API.** Hot reload is reachable from `econ serve`. Every reload is logged and reported through the control API with its tick, result, new fingerprint and any content errors with pack, file and line. Failed and refused reloads say why the old content remains in use. JSON output is bounded, with a total and paging where results form a list.",
+    "**Replay and save boundary.** A replay runs up to a recorded reload, then refuses with exit 3, naming the tick and both fingerprints. A save taken after the reload replays normally. Tests cover both paths through the existing persistence and replay APIs; replaying across a reload remains out of scope.",
+    "**Reload under load.** `econ bench` includes the scenario in *Performance*. On the owner's PC in Release it exits 0 within all three limits, with a first stored baseline for that PC. The measured save-to-use time, boundary-swap time and maximum tick time are recorded in progress.md.",
+    "**A mod can use it.** The sample data mod's edited field reaches a running world through the public loading and reload path, with its new fingerprint in the command log and report. No engine file, test helper or base-pack file names the mod; the summary includes the search evidence.",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. CI is green on Windows x64, Linux x64 and macOS ARM64, including the NativeAOT and cross-machine hash comparison jobs. The proof of `tradegame-game`'s full gate against engine `main` is that game's own CI run against engine `main`, with no game-repo file changed for this goal, following the owner's 2026-12-17 answer in `work/m2-tooling-acceptance/questions.md` Q2."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Watch content pack files and coalesce an editor's save into one edit",
+      "acceptance": [
+        "progress.md holds a decision record for the watcher: which assembly it lives in (it may not be a tier L assembly, so Economicon.Content, .Sim, .Session and .Persistence are out), the debounce window and how it is clocked, and how FileSystemWatcher's created/changed/renamed/deleted events for one editor save are handled - at least two real options compared against official FileSystemWatcher documentation and how established editors and watchers handle the temp-file-and-rename save, with links opened in that session",
+        "A watcher over a pack folder reports one coalesced edit for a burst of events inside its window, and two edits for bursts separated by more than it; the whole test drives events and time directly, with no wall-clock sleep",
+        "The temp-file-and-rename save pattern (write sibling temp file, rename over the original) reports exactly one edit naming the pack and the file, not one per event",
+        "A deleted or unreadable watched file reports an edit like any other, so the preparation step is what judges it, and the watcher never throws into the host",
+        "The watcher is reachable from the public API of the assembly the decision record names, declared in that project's PublicAPI.Unshipped.txt, with a reason in progress.md"
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Prepare and validate a reload candidate in the background",
+      "acceptance": [
+        "progress.md holds a decision record for two open choices: how several candidates prepared before application are ordered or superseded (risks, overlapping edits), and how a failed candidate - which may have no new fingerprint and may never reach a tick - fills the required tick and fingerprint report fields (risks, failed-attempt reports); options compared and the choice justified",
+        "A coalesced edit prepares a candidate off the calling thread through ContentLoad.Of with the same pack set, def-type registry and staged checks an initial load uses, and the prepared candidate carries its ContentFingerprint",
+        "A candidate whose content is broken (a bad field, a missing reference) produces no candidate and reports the loader's content errors with pack, file and line, in the form the decision record names",
+        "An edit arriving while a candidate is preparing resolves to the rule the decision record states, proved by a test that drives both edits deterministically with no wall-clock sleep",
+        "Preparation never runs inside a tick: a test asserts the world advanced its ticks while a candidate was preparing"
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Apply a prepared reload as a command that swaps the database at a tick boundary",
+      "acceptance": [
+        "progress.md holds a decision record for the command payload and the candidate's lifetime - how a prepared database is associated with the recorded command while keeping one mutation path, the replay refusal and the 100 us swap - and for which worlds a host's reload targets when several share one immutable database (risks, shared databases and command payload)",
+        "Submitting the reload command swaps World.Defs at the start of the next tick: a system reads the old value on the tick before and the new value from the applying tick on, and no def object of the old database is mutated",
+        "Editing a field in samples/SampleDataMod's pack file while a headless world runs puts the new value in use at that tick boundary, end to end through the watcher of T1 and the preparation of T2",
+        "The applied reload is recorded in the run's command log and appears in the run report with the new fingerprint (run report golden updated, with a reason in progress.md)",
+        "A candidate that fails validation while the world runs leaves the old database in use and the world ticks on, and git grep shows no file under src/, no test helper and no base-pack file names the sample data mod"
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Measure reload under load and store its first baseline",
+      "acceptance": [
+        "progress.md holds a decision record defining the three measurement points - when the file is counted as saved, when the new content is counted as in use, and what the boundary-swap duration covers - leaving the epic's limits unchanged",
+        "econ bench gains a scenario that edits one file of the patched content-load pack set while a core-load world runs on 8 threads, reporting the save-to-use time, the boundary-swap time and the tick times",
+        "In Release on the owner's PC the scenario exits 0 inside all three limits: new content in use no more than 2 s after the save, boundary swap no more than 100 us, and no tick over 13.9 ms; the three measured numbers, the machine and the scenario name are recorded in progress.md",
+        "An allocation test proves the tick that applies the reload command and swaps the database allocates zero bytes after warm-up, with the background preparation's own bytes reported separately",
+        "The scenario's first baseline for the owner's PC is committed to benchmarks/baselines.jsonl as exactly one new line, with no existing baseline re-recorded"
+      ],
+      "depends": ["T3"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Refuse the four reload changes the goal does not allow",
+      "acceptance": [
+        "A candidate that adds or removes a def ID is refused, naming the reason and the added or removed IDs, and the old database stays in use",
+        "A candidate that changes a value of the engine:world-settings def is refused, naming the reason and the fields that changed, and the old database stays in use",
+        "A candidate that changes a tunable default def is refused, naming the reason and the tunable and field involved, and the old database stays in use",
+        "A reload in a session with more than one peer is refused, naming the reason and the peer count, and no peer's database changes",
+        "Each refusal is reported in the same form a failed candidate uses (T2's decision record), and a test per case proves the running world kept ticking with its old content"
+      ],
+      "depends": ["T3"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Reach reload from econ serve and report it through the control API",
+      "acceptance": [
+        "econ serve watches the pack folders its scenario named, so an edit to one of them prepares and applies a reload on the served world without restarting it, and the served world answers the new value through the existing state query",
+        "A control method answers this run's reloads: each carries its tick, its result, the new fingerprint and any content errors with pack, file and line, and failed and refused reloads carry the reason the old content remains in use",
+        "The reload list is bounded like the host's other lists: a page size, a total and where the next page starts, and a limit outside what the host answers at once is refused with its range",
+        "The new method is in econ serve's method listing with its arguments described, and its JSON output has a golden covering an applied, a failed and a refused reload (golden added, with a reason in progress.md)",
+        "Every reload, whatever its result, is written to the run's structured log with the same fields"
+      ],
+      "depends": ["T5"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Refuse a replay at a recorded reload and prove a post-reload save replays",
+      "acceptance": [
+        "progress.md holds a decision record for the post-reload save boundary: what the existing save path needs to record the new starting content, and which of it belongs to m3-save-pack-changes rather than here",
+        "The public replay call plays a recording up to the tick that applied a reload and then refuses, naming that tick and both the recorded content fingerprint before and after the reload",
+        "econ replay of such a recording exits 3 and prints the same refusal in text and under --json, naming the tick and both fingerprints (replay golden and format version updated if the head changes, with a reason in progress.md)",
+        "A save taken after the reload records the reloaded content, and a replay started from that save plays to the end normally with matching hashes",
+        "A recording with no reload still plays back exactly as before, proved by the existing replay tests staying green and the replay format reading files written before this change"
+      ],
+      "depends": ["T3"],
+      "passes": false,
+      "blocked_by": null
+    }
+  ]
+}
