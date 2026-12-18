@@ -1748,3 +1748,67 @@ ticks"), then spliced its head to name that one pack twice (pack count 1 → 2, 
 - `SchemaFit` is still a partial draft-07 reader in the test project (round 1's own follow-up). It now reads
   `items`, but a keyword it still does not model would pass silently; the standing suggestion of one test
   against a real validator remains, and no validator package is granted (goal.md, *Out*).
+
+## Adversary round 2 (2026-12-18, commit 5c516bf3)
+
+**Verdict: SHIP.** No findings. Round 2 confirmed round 1's three fixes and swept nothing new, as the
+finish-goal skill asks of a second round. Each fix is guarded by a test that fails when only that fix is
+reverted; the adversary reverted each of T11's three files on its own in a throwaway worktree, leaving the
+other two in place, to show which half carries which guarantee.
+
+- **Finding 1 (the crash and the silent accept comparing two pack lists) — fixed, and the whole class with
+  it.** Reverting `ContentFingerprint.ThePackOutOfPlaceIn` alone turns the adversary's own probe red with both
+  halves of the bug at once (four pairs reporting "said no difference" and an `IndexOutOfRangeException`). Its
+  probe is stronger than T11's two cases: it compares every pack list of up to three packs drawn from two IDs
+  (225 ordered pairs, `[A,A]`, `[A,A,A]`, `[A,B,A]` and `[A,A]` against `[A,A,A]` among them) and asserts
+  `FirstDifferenceFrom(other) is null` is exactly `Value == other.Value`. All 225 hold. Reverting
+  `SessionStartClaim.RefuseAPackClaimedTwice` alone reddens three tests, including a claim of `[base, mod,
+  base]` whose copies are not neighbours and a claim of the full 256 packs whose last entry repeats the first;
+  reverting `Replay.RefuseAPackNamedTwice` alone reddens the replay equivalents. With only `Replay.cs`
+  reverted the CLI test fails `Expected: 2 But was: 3`, so the reader refusal is what gives exit 2 and the
+  comparison fix independently prevents the crash: both halves are load-bearing on that path. The adversary
+  also looked for a fourth reader and found none: the other callers of the parts-based `ContentFingerprint.Of`
+  take packs from a real load, which already refuses a duplicate ID.
+- **Finding 2 (the fuzz property did not reach the comparison) — fixed.** With only `ContentFingerprint.cs`
+  reverted, `SessionStartClaimFuzzTests` goes red on its own: six shrunk cases report "the claim read as the
+  ordering peer's content while fingerprinting differently", and the run ends in `CsCheckException ---->
+  System.IndexOutOfRangeException`. The property catches both the silent accept and the crash, which is the
+  hole round 1 named.
+- **Finding 3 (the schema accepted an incomplete record inside a list) — fixed, and T10's acceptance is
+  intact.** Reverting the `DefSchema` change alone reddens T12's two cases, all five of the adversary's, and
+  one golden test. Its probe covers three merging forms round 1 did not name and the same defect loosened:
+  `add` beside a parent, `replace` beside a parent, and a two-item list whose *second* item is incomplete, each
+  refused by the schema and by the loader together. The other direction is probed too: a complete item in a
+  patch, an empty `measures: []`, a scalar list, and the parented versions of each are accepted by both. The
+  adversary read `MergedFields.Written` itself and confirmed the rule the fix rests on (a record merges field
+  by field, a list is replaced whole), so not descending into `items` is the shape that matches the loader at
+  every depth.
+
+**Its diff sweep since round 1** found no test removed, skipped or loosened, no suppression added and no
+budget raised. The one golden that changed only adds `"required": ["weight","limit"]` inside `measures.items`,
+which tightens. `SchemaFit`'s move of `items` out of the keywords it leaves alone makes the helper read more,
+not less. The "Notes for review" lines are unchanged from round 1.
+
+**Round 2 notes taken as follow-ups, not tasks.**
+
+- `tests/Economicon.Content.Tests/SchemaFit.cs` now descends into any written array, so a future test writing
+  an array where the schema states a scalar (`{"patch":{"count":[1,2]}}` on `sample:thing`) gets a
+  `NullReferenceException` instead of a refusal. Test-helper only: no committed test reaches it, and it fails
+  loudly rather than passing silently, which is what the old code did. Returning "'count' is not a list" there
+  would be two lines. Left as a follow-up rather than fixed here because changing test code after the branch's
+  full gate went green would need another full run for no shipped-code gain.
+- `RefuseAPackNamedTwice` and `RefuseAPackClaimedTwice` scan the pack list pairwise, bounded at 256 a side
+  (~32k ordinal compares worst case, once per file or per session). Fine as it stands; worth knowing if a game
+  ever raises `ReplayReadLimits.MaxPacks` a long way.
+- Round 1's own follow-ups still stand, unchanged: `SchemaFit` is a partial draft-07 reader (one test against
+  a real validator package is the real closure, and no such package is granted by goal.md), the fuzz property
+  samples rather than enumerates, and the adversary's exhaustive 225-pair probe is not in the suite.
+
+**The gate here.** `check.ps1 -Full` on this head came back RED in 1,016.8s on one test,
+`FrameReportTests.EndFrame_OfAFrameWhoseGpuWorkIsHeavy_ReportsAFrameTimeFarAboveItsCpuTime` (expected a frame
+time over 2.05 ms against a 1.86 ms CPU submit), while the adversary's own Release build and test runs were
+using the machine. It is a render timing test in a file this goal never touches: `git diff --name-only
+main...HEAD` names nothing under `Economicon.Render`, and the same test has gone red under load in
+`m2-diff-bisect`, `m2-faulted-world`, `m2-tier-a-stores`, `m3-world-content` and `m4-pack-art`, with
+`m4-frame-pacing`'s goal.md already holding it as work of its own. Re-run alone on the quiet machine it passed
+in 20 ms, and the gate was re-run clean afterwards.
