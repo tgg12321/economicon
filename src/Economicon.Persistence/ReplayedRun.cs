@@ -33,6 +33,10 @@ public sealed partial class ReplayedRun
     private readonly byte[] _payloads;
     private readonly IReadOnlyList<ReplayCheckpoint> _checkpoints;
     private readonly long _checkpointInterval;
+    private readonly ContentFingerprint _content;
+
+    // The first reload the recording holds, which is where playback stops (RefuseAtARecordedReload).
+    private readonly AppliedReload? _reload;
     private readonly RejectedCommand[] _rejections = new RejectedCommand[RejectionsKept];
     private int _rejectionsKept;
     private int _nextCommand;
@@ -45,6 +49,8 @@ public sealed partial class ReplayedRun
         _payloads = payloads;
         _checkpoints = replay.Checkpoints;
         _checkpointInterval = replay.WorldInputs.CheckpointInterval;
+        _content = replay.Content;
+        _reload = TheFirstReloadIn(commands, payloads);
 
         // The run that recorded the replay took a checkpoint of its last tick, whichever tick that was.
         Ticks = _checkpoints.Count == 0 ? 0 : _checkpoints[^1].Tick + 1;
@@ -112,6 +118,10 @@ public sealed partial class ReplayedRun
     /// The replay starts from a snapshot that does not restore into the world its modules build, which names
     /// what differs - a store, the queued commands, the random root - the way a saved world does.
     /// </exception>
+    /// <remarks>
+    /// A recording that reloaded its content is read and built like any other: the refusal comes at the tick
+    /// the reload applied at (<see cref="ReplayStoppedAtAReloadException"/>), so the ticks before it play.
+    /// </remarks>
     public static ReplayedRun Of(
         Replay replay,
         Func<NamespacedId, IModule?> modules,
@@ -219,8 +229,41 @@ public sealed partial class ReplayedRun
 
         while (World.Tick <= last && FirstDifference is null)
         {
+            RefuseAtARecordedReload();
             PlayOneTick();
         }
+    }
+
+    // Playing on across a reload is out of scope (work/m3-hot-reload/goal.md): the swap puts the candidate
+    // the run's host staged in use, a playback has none staged, and the world would quietly keep the content
+    // the recording was made over and differ at every checkpoint from here. Thrown before the tick runs, so
+    // the playback stands at the reload and everything it played matches. Thrown again on a second call: the
+    // world is still at that tick, and there is no further to go.
+    private void RefuseAtARecordedReload()
+    {
+        if (_reload is { } reload && World.Tick >= reload.Tick)
+        {
+            throw ReplayStoppedAtAReloadException.At(reload.Tick, _content, reload.Fingerprint);
+        }
+    }
+
+    // The engine's reload command as the recording logged it: its target tick is the tick the swap applied
+    // at, and its payload the fingerprint of the content it swapped to. A recording holds at most one that a
+    // playback ever reaches, because it stops at the first.
+    private static AppliedReload? TheFirstReloadIn(LoggedCommand[] commands, byte[] payloads)
+    {
+        var reloadCommand = new NamespacedId(ContentReloads.CommandType);
+        foreach (var command in commands)
+        {
+            if (command.Type == reloadCommand)
+            {
+                var reader = new ByteReader(payloads.AsSpan(command.PayloadAt, command.PayloadLength));
+                var reload = ContentReload.Read(ref reader);
+                return new AppliedReload(command.TargetTick, reload.Number, reload.Fingerprint);
+            }
+        }
+
+        return null;
     }
 
     private void PlayOneTick()

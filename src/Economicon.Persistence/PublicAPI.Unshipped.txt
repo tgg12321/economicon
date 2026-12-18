@@ -157,6 +157,14 @@ Economicon.Persistence.ReplayRecordedElsewhereException.RecordedContent.init -> 
 Economicon.Persistence.ReplayRecordedElsewhereException.ReplayRecordedElsewhereException(string! message, System.Exception? innerException = null) -> void
 Economicon.Persistence.ReplayRecordedElsewhereException.What.get -> string!
 Economicon.Persistence.ReplayRecordedElsewhereException.What.init -> void
+Economicon.Persistence.ReplayStoppedAtAReloadException
+Economicon.Persistence.ReplayStoppedAtAReloadException.ContentAfter.get -> string!
+Economicon.Persistence.ReplayStoppedAtAReloadException.ContentAfter.init -> void
+Economicon.Persistence.ReplayStoppedAtAReloadException.ContentBefore.get -> string!
+Economicon.Persistence.ReplayStoppedAtAReloadException.ContentBefore.init -> void
+Economicon.Persistence.ReplayStoppedAtAReloadException.ReplayStoppedAtAReloadException(string! message, System.Exception? innerException = null) -> void
+Economicon.Persistence.ReplayStoppedAtAReloadException.Tick.get -> long
+Economicon.Persistence.ReplayStoppedAtAReloadException.Tick.init -> void
 Economicon.Persistence.ReplayWorldHost
 Economicon.Persistence.ReplayWorldHost.<Clone>$() -> Economicon.Persistence.ReplayWorldHost!
 Economicon.Persistence.ReplayWorldHost.CheckInterval.get -> int?

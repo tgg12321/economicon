@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
 
@@ -21,6 +22,9 @@ internal static class RecordedRuns
     /// <summary>Every command of the run is one its action accepts.</summary>
     internal const long NoCommandRefused = -1;
 
+    /// <summary>The run reloads no content: it reads the one load it was built from throughout.</summary>
+    internal const long NoReload = -1;
+
     /// <summary>The module these runs are played by, which a playback must be given under this id.</summary>
     internal static readonly NamespacedId TradeId = new("a:trade");
 
@@ -30,7 +34,13 @@ internal static class RecordedRuns
     // Enough to tell one tick's posting from another's wherever the log says it belongs.
     private const long AChangedAmount = 100;
 
+    // The reload is submitted after the tick's own orders, as a served run submits it: the commands of one
+    // slot and tick are ordered by their sequence.
+    private const long ReloadSequence = long.MaxValue;
+
+    private static readonly NamespacedId ReloadId = new(ContentReloads.CommandType);
     private static readonly NamespacedId[] CommandTypes = [TradeModule.PostId];
+    private static readonly NamespacedId[] CommandTypesWithTheReload = [TradeModule.PostId, ReloadId];
     private static readonly ReplayModule[] Modules = [new(TradeId, new ModuleVersion(1, 0, 0))];
 
     // The ledger is left to the module's command, so what a command posted is in the tick's state hash.
@@ -108,15 +118,20 @@ internal static class RecordedRuns
     /// <paramref name="to"/> are recorded over it. <paramref name="beside"/> is a module the recorded world
     /// is built with and the replay does not name, for a snapshot that cannot restore into the world the
     /// replay's own modules build, and <paramref name="postedDifferentlyFrom"/> posts another amount from
-    /// that tick on, as a seed-start recording does.
+    /// that tick on, as a seed-start recording does. <paramref name="reloadAt"/> reloads the world's content
+    /// to <paramref name="reloadedTo"/> at that tick before the snapshot is taken, and the recording names
+    /// that content as its own: the start a save taken after a reload leaves.
     /// </summary>
     internal static Replay SnapshotStartReplayOf(
         int from,
         int to,
         int threads = 1,
         long postedDifferentlyFrom = NoCommandChanged,
-        IModule? beside = null) =>
-        Replays.ReadFrom(SnapshotStartBytesOf(from, to, threads, postedDifferentlyFrom, beside));
+        IModule? beside = null,
+        long reloadAt = NoReload,
+        ContentFingerprint? reloadedTo = null) =>
+        Replays.ReadFrom(
+            SnapshotStartBytesOf(from, to, threads, postedDifferentlyFrom, beside, reloadAt, reloadedTo));
 
     /// <summary>The same recording as its bytes, for a test that reads the snapshot section itself.</summary>
     internal static byte[] SnapshotStartBytesOf(
@@ -124,17 +139,19 @@ internal static class RecordedRuns
         int to,
         int threads = 1,
         long postedDifferentlyFrom = NoCommandChanged,
-        IModule? beside = null)
+        IModule? beside = null,
+        long reloadAt = NoReload,
+        ContentFingerprint? reloadedTo = null)
     {
         using var host = new SnapshotHost(threads, CheckpointInterval);
         var trade = new TradeModule(leavesTheLedgerToCommands: true);
         var builder = beside is null ? host.Builder(trade) : host.Builder(trade, beside);
         var world = builder.Build();
         var inputs = ReplayWorldInputs.Of(builder);
-        Ran(world, to: from);
+        Ran(world, to: from, reloadAt, reloadedTo);
         using var written = new MemoryStream();
         using (var replay = new ReplayWriter(
-            written, inputs, Modules, CommandTypes, commandLogCopy: null, WorldSnapshot.Of(world)))
+            written, inputs, Modules, CommandTypes, commandLogCopy: null, WorldSnapshot.Of(world), reloadedTo))
         {
             Recorded(replay, world, from, to, NoCommandChanged, NoCommandRefused, postedDifferentlyFrom);
         }
@@ -142,14 +159,67 @@ internal static class RecordedRuns
         return written.ToArray();
     }
 
+    /// <summary>
+    /// Records <paramref name="ticks"/> ticks of a run that reloads its content to
+    /// <paramref name="reloadedTo"/> at tick <paramref name="reloadAt"/>, as a served run whose packs were
+    /// edited does: the reload is submitted from the host's slot and recorded in the log beside the tick's
+    /// own order, so the recording holds a reload no playback of it has a candidate for.
+    /// </summary>
+    internal static Replay ReloadedReplayOf(int ticks, long reloadAt, ContentFingerprint reloadedTo)
+    {
+        using var host = new SnapshotHost(threads: 1, CheckpointInterval);
+        var builder = host.Builder(new TradeModule(leavesTheLedgerToCommands: true));
+        var world = builder.Build();
+        using var written = new MemoryStream();
+        using (var replay = new ReplayWriter(
+            written,
+            ReplayWorldInputs.Of(builder),
+            Modules,
+            CommandTypesWithTheReload,
+            commandLogCopy: null))
+        {
+            for (var tick = 0L; tick < ticks; tick++)
+            {
+                world.Submit(TradeModule.PostId, Slot, tick, tick, new Posting(Row, tick + 1), Posting.Write);
+                replay.CommandLog.Record(world.GetQueuedCommand(world.QueuedCommandCount - 1));
+                if (tick == reloadAt)
+                {
+                    Reloaded(world, tick, reloadedTo);
+                    replay.CommandLog.Record(world.GetQueuedCommand(world.QueuedCommandCount - 1));
+                }
+
+                world.Advance();
+                Checkpointed(replay, world, tick, ticks);
+            }
+        }
+
+        return Replays.ReadFrom(written.ToArray());
+    }
+
     // The ticks before a snapshot start, which the replay does not record: its start is the state they left.
-    private static void Ran(World world, int to)
+    // A reload among them leaves no mark in the snapshot - content is not state - so it is the recording's
+    // head that has to say which content the ticks after it read.
+    private static void Ran(World world, int to, long reloadAt, ContentFingerprint? reloadedTo)
     {
         for (var tick = 0; tick < to; tick++)
         {
             world.Submit(TradeModule.PostId, Slot, tick, tick, new Posting(Row, tick + 1), Posting.Write);
+            if (tick == reloadAt)
+            {
+                Reloaded(world, tick, reloadedTo!);
+            }
+
             world.Advance();
         }
+    }
+
+    // A reload as a served run submits one: a candidate prepared off the tick, staged, and put in use by a
+    // command of the host's own slot (src/Economicon.Cli/ScenarioRun.Orders.cs). What the candidate holds does
+    // not matter to a playback, which has none of it.
+    private static void Reloaded(World world, long tick, ContentFingerprint reloadedTo)
+    {
+        var staged = world.StageReload(DefDatabase.None(), reloadedTo);
+        world.Submit(ReloadId, Slot, tick, ReloadSequence, staged, ContentReload.Write);
     }
 
     private static void Recorded(
