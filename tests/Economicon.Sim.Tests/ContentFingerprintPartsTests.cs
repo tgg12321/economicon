@@ -81,6 +81,41 @@ internal sealed class ContentFingerprintPartsTests
         });
     }
 
+    // A pack list holding one pack twice cannot come from a load, which refuses duplicate pack IDs, so it
+    // only arrives from bytes someone else wrote. The readers refuse it, and the comparison is public, so it
+    // must answer rather than walk off the end of the shorter list.
+    [Test]
+    public void FirstDifferenceFrom_APackHeldTwiceAgainstTheSameListHoldingItOnce_NamesTheSecondCopyAsNoPackThere()
+    {
+        var twice = ContentFingerprint.Of([BasePack, BasePack], [Stockroom], AContentHash);
+        var once = ContentFingerprint.Of([BasePack], [Stockroom], AContentHash);
+
+        var difference = twice.FirstDifferenceFrom(once);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(difference?.Part, Is.EqualTo("the pack list"));
+            Assert.That(difference?.Expected, Is.EqualTo("pack 'testpack.base' 1.0.0 at position 2 of 2"));
+            Assert.That(difference?.Found, Is.EqualTo("no pack at position 2 of 1"));
+        });
+    }
+
+    [Test]
+    public void FirstDifferenceFrom_APackListAgainstOneHoldingAPackTwice_NamesTheCopyTheOtherSideHas()
+    {
+        var once = ContentFingerprint.Of([BasePack], [Stockroom], AContentHash);
+        var twice = ContentFingerprint.Of([BasePack, BasePack], [Stockroom], AContentHash);
+
+        var difference = once.FirstDifferenceFrom(twice);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(difference?.Part, Is.EqualTo("the pack list"));
+            Assert.That(difference?.Expected, Is.EqualTo("no pack at position 2 of 1"));
+            Assert.That(difference?.Found, Is.EqualTo("pack 'testpack.base' 1.0.0 at position 2 of 2"));
+        });
+    }
+
     [Test]
     public void FirstDifferenceFrom_AModuleTheOtherDidNotRegister_NamesItAndSaysTheOtherHasNone()
     {

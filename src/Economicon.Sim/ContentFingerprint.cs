@@ -219,6 +219,9 @@ public sealed class ContentFingerprint
     private static string AtPosition(FingerprintedPack pack, int at, int of) =>
         Invariant($"pack '{pack.Id}' {pack.Version} at position {at + 1} of {of}");
 
+    private static string NoPackAtPosition(int at, int of) =>
+        Invariant($"no pack at position {at + 1} of {of}");
+
     private static string Text(FingerprintedModule module) =>
         Invariant($"module '{module.Id}' version {module.Version}");
 
@@ -262,11 +265,14 @@ public sealed class ContentFingerprint
             ?? ThePackEitherSideIsMissing(other.Packs, Packs, mine: false)
             ?? ThePackOutOfPlaceIn(other);
 
-    // Both sides hold the same pack IDs by here, so they are the same length and a difference is a pack in
-    // another place in the load order or at another version: the position tells a reader which it is.
+    // Both sides hold the same pack IDs by here, so a difference is a pack in another place in the load order
+    // or at another version: the position tells a reader which it is. The lengths are equal for any list a
+    // load produced, but one read off the wire may hold a pack twice, so the walk stops at the shorter list
+    // and whatever is past its end is the difference.
     private ContentDifference? ThePackOutOfPlaceIn(ContentFingerprint other)
     {
-        for (var at = 0; at < Packs.Length; at++)
+        var shared = int.Min(Packs.Length, other.Packs.Length);
+        for (var at = 0; at < shared; at++)
         {
             if (Packs[at] != other.Packs[at])
             {
@@ -277,7 +283,17 @@ public sealed class ContentFingerprint
             }
         }
 
-        return null;
+        if (Packs.Length == other.Packs.Length)
+        {
+            return null;
+        }
+
+        var longer = Packs.Length > other.Packs.Length;
+        var named = longer
+            ? AtPosition(Packs[shared], shared, Packs.Length)
+            : AtPosition(other.Packs[shared], shared, other.Packs.Length);
+        var none = NoPackAtPosition(shared, longer ? other.Packs.Length : Packs.Length);
+        return new ContentDifference(ThePackList, longer ? named : none, longer ? none : named);
     }
 
     /// <summary>
