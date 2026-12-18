@@ -23,7 +23,10 @@ internal sealed class RuleFailures
     /// <summary>How many it holds.</summary>
     internal int Count => _count;
 
-    /// <summary>How many it had no room for, which no entry says anything about.</summary>
+    /// <summary>
+    /// How many times it had no room for a failure, which no entry says anything about: counted every time a
+    /// failure is turned away, so one rule turned away on every tick raises it on every tick.
+    /// </summary>
     internal long Dropped { get; private set; }
 
     /// <summary>Every row every rule abandoned, the dropped ones included.</summary>

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text;
 using System.Text.Json;
 using Economicon.Sim;
 using Economicon.Testing;
@@ -27,6 +28,12 @@ public class RunRuleFailureTests
     /// <summary>How many ticks the scenario runs, each abandoning every row.</summary>
     private const int Ticks = 3;
 
+    /// <summary>
+    /// The rows, and the failing effects, of the overflowing pack: one effect fails on each row, so the run
+    /// meets this many distinct failures a tick - comfortably more than a world has room to hold.
+    /// </summary>
+    private const int Overflowing = 80;
+
     private static readonly DateTimeOffset Now = new(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
 
     private RunsFolder _runs = null!;
@@ -35,6 +42,9 @@ public class RunRuleFailureTests
 
     private static ModuleCatalog TheModules =>
         new(() => new SpoilageModule(), () => new EngineDefsModule());
+
+    private static ModuleCatalog TheOverflowingModules =>
+        new(() => new SpoilageModule(Overflowing), () => new EngineDefsModule());
 
     [SetUp]
     public void MakeTheFolders()
@@ -108,6 +118,48 @@ public class RunRuleFailureTests
         });
     }
 
+    // A run that meets more distinct failures than the world holds still reports a bounded total: what it
+    // holds, never what it has turned away. The ones it had no room for are counted as they happen, once an
+    // evaluation, so over three ticks the same turned-away rule is counted three times (goal.md, Done when -
+    // Run-time failures).
+    [Test]
+    public void Run_AScenarioWithMoreFailingRulesThanTheWorldHolds_CountsWhatItHoldsAsTheTotal()
+    {
+        using var folder = PackFolder.Create();
+        var run = RunningOverflowing(folder);
+
+        var failures = TheReport().GetProperty("ruleFailures");
+        var held = failures.GetProperty("limit").GetInt32();
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(Ok), run.Error);
+            Assert.That(failures.GetProperty("failed").GetArrayLength(), Is.EqualTo(held), "failed");
+            Assert.That(failures.GetProperty("total").GetInt32(), Is.EqualTo(held), "total");
+            Assert.That(
+                failures.GetProperty("dropped").GetInt64(),
+                Is.EqualTo((Overflowing - held) * (long)Ticks),
+                "dropped");
+        });
+    }
+
+    // What the total no longer says, the printed page says itself, so a reader of the console still learns
+    // that failures were turned away.
+    [Test]
+    public void Run_AScenarioWithMoreFailingRulesThanTheWorldHolds_SaysHowManyItHadNoRoomFor()
+    {
+        using var folder = PackFolder.Create();
+        var run = RunningOverflowing(folder);
+
+        var dropped = TheReport().GetProperty("ruleFailures").GetProperty("dropped").GetInt64();
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(Ok), run.Error);
+            Assert.That(
+                run.Output,
+                Does.Contain(FormattableString.Invariant($"{dropped} failures had no room to be held.")));
+        });
+    }
+
     // The shape the run report and the summary both print, pinned so a change to either is seen.
     [Test]
     public void Run_AScenarioWhoseEffectDividesByZero_PrintsTheFailuresInTheShapeTheGoldenHolds()
@@ -168,11 +220,29 @@ public class RunRuleFailureTests
         }
         """;
 
-    private static string ThePack(PackFolder folder) =>
-        folder.Pack(
-            "spoilage",
-            PackFolder.Manifest(PackId),
-            (DefsFile, "[" + TheSpoilingDef() + "]"));
+    // One def whose effects each divide by one row's own number, on a line of its own: effect n abandons
+    // row n and no other, so the run meets one distinct failure a row.
+    private static string TheOverflowingDefs()
+    {
+        var effects = new StringBuilder();
+        for (var row = 0; row < Overflowing; row++)
+        {
+            effects.Append(row == 0 ? "\n    " : ",\n    ").Append(FormattableString.Invariant(
+                $$"""{ "target": "{{SpoilageModule.Stock}}", "kind": "add", "value": "100 // ({{SpoilageModule.Row}} - {{row}})" }"""));
+        }
+
+        return $$"""
+            [{
+              "type": "{{SpoilageModule.StockingType}}",
+              "id": "{{PackId}}:overflowing-001",
+              "effects": [{{effects}}
+              ]
+            }]
+            """;
+    }
+
+    private static string ThePack(PackFolder folder, string defs) =>
+        folder.Pack("spoilage", PackFolder.Manifest(PackId), (DefsFile, defs));
 
     // A pack named in the JSON of a scenario file, where the separators of this machine are not the escape
     // JSON reads a backslash as.
@@ -194,13 +264,20 @@ public class RunRuleFailureTests
         }
         """;
 
-    private (int ExitCode, string Output, string Error) Running(PackFolder folder, params string[] options)
+    private (int ExitCode, string Output, string Error) Running(PackFolder folder, params string[] options) =>
+        Running(folder, "[" + TheSpoilingDef() + "]", TheModules, options);
+
+    private (int ExitCode, string Output, string Error) RunningOverflowing(PackFolder folder) =>
+        Running(folder, TheOverflowingDefs(), TheOverflowingModules, []);
+
+    private (int ExitCode, string Output, string Error) Running(
+        PackFolder folder, string defs, ModuleCatalog modules, string[] options)
     {
-        var path = _scenarios.Write(TheScenarioOver(ThePack(folder)));
+        var path = _scenarios.Write(TheScenarioOver(ThePack(folder, defs)));
         string[] arguments = ["run", path, "--runs", _runs.Path, "--threads", "1", .. options];
         using var output = new StringWriter();
         using var error = new StringWriter();
-        var exitCode = Program.Run(arguments, output, error, new FakeClock(Now), TheModules);
+        var exitCode = Program.Run(arguments, output, error, new FakeClock(Now), modules);
         TestContext.Out.WriteLine($"econ {string.Join(' ', arguments)} -> {exitCode}");
         TestContext.Out.WriteLine(output.ToString());
         TestContext.Out.WriteLine(error.ToString());

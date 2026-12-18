@@ -284,7 +284,8 @@ internal static partial class RunCommand
     }
 
     // Bounded as the broken rules are: a page of the rules that failed while the world ticked and then how
-    // many there were in all. Every one the world held is in report.json whatever is printed.
+    // many the world holds. Every one the world held is in report.json whatever is printed. The ones it had
+    // no room for get their own line, because they are occurrences and not entries: nothing was kept of them.
     private static void SayWhichRulesFailed(WorldRules rules, int pageSize, TextWriter output)
     {
         for (var index = 0; index < rules.FailureCount && index < pageSize; index++)
@@ -292,11 +293,16 @@ internal static partial class RunCommand
             output.WriteLine(FormattableString.Invariant($"Rule failed at {rules.GetFailure(index)}"));
         }
 
-        var total = rules.FailureCount + rules.FailuresDropped;
-        if (total > pageSize)
+        if (rules.FailureCount > pageSize)
         {
             output.WriteLine(FormattableString.Invariant(
-                $"{total} rules failed over {rules.RowsAbandoned} rows, {pageSize} of them listed."));
+                $"{rules.FailureCount} rules failed over {rules.RowsAbandoned} rows, {pageSize} of them listed."));
+        }
+
+        if (rules.FailuresDropped > 0)
+        {
+            output.WriteLine(FormattableString.Invariant(
+                $"{rules.FailuresDropped} failures had no room to be held."));
         }
     }
 

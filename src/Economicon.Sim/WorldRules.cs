@@ -39,7 +39,10 @@ public sealed class WorldRules : IRuleValues
     /// <summary>How many it holds, each readable through <see cref="GetFailure"/>.</summary>
     public int FailureCount => _failures.Count;
 
-    /// <summary>How many more rules failed than it had room to hold.</summary>
+    /// <summary>
+    /// How many times a failed rule found no room to be held, counted every time it happens rather than once
+    /// a rule, so the same rule turned away on every tick is counted on every one of them.
+    /// </summary>
     public long FailuresDropped => _failures.Dropped;
 
     /// <summary>Every row every failing rule abandoned, the dropped rules' rows included.</summary>

@@ -65,15 +65,16 @@ internal sealed partial class RunReport
     /// The rules that failed while the world ticked, in the order the run first met them: what went wrong,
     /// the system working it out, and the pack, file and line the compiler read it at, with how many rows it
     /// abandoned. A rule that fails again is one entry counting the rows between its first and latest tick,
-    /// so a rule that fails on a whole store does not fill the file. The limit is what the world keeps; any
-    /// further distinct failure is counted as dropped.
+    /// so a rule that fails on a whole store does not fill the file. The total is what the world holds and the
+    /// limit is what it has room for; a failure it has no room for is counted as dropped each time it happens,
+    /// so the total stays bounded however long the run.
     /// </summary>
     public void RuleFailures(WorldRules rules)
     {
         ArgumentNullException.ThrowIfNull(rules);
 
         _writer.WriteStartObject("ruleFailures");
-        _writer.WriteNumber("total", rules.FailureCount + rules.FailuresDropped);
+        _writer.WriteNumber("total", rules.FailureCount);
         _writer.WriteNumber("limit", rules.FailureCapacity);
         _writer.WriteNumber("dropped", rules.FailuresDropped);
         _writer.WriteNumber("rows", rules.RowsAbandoned);

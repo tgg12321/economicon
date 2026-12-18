@@ -113,6 +113,26 @@ public class RuleFailureTests
         });
     }
 
+    // Dropped counts occurrences, not rules: a failure turned away on every tick is counted on every one of
+    // them, which is why the report's total is what the world holds and never holds this number.
+    [Test]
+    public void Advance_AWorldWithNoRoomToHoldAFailureFailingEveryTick_CountsItOnEveryTick()
+    {
+        using var host = new PricingWorld(effects: PricingEffects.AndOneThatFails, failureCapacity: 0);
+        var world = host.Build();
+
+        world.Advance();
+        world.Advance();
+        world.Advance();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(world.Rules.FailureCount, Is.Zero, "entries");
+            Assert.That(world.Rules.FailuresDropped, Is.EqualTo(3), "dropped");
+            Assert.That(world.Rules.RowsAbandoned, Is.EqualTo(AbandonedRows * 3), "rows");
+        });
+    }
+
     [Test]
     public void Advance_ASystemThatStopsOnAFailure_FaultsTheWorldWithTheFailureStillReported()
     {
