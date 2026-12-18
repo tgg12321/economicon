@@ -78,7 +78,7 @@
         "Each refusal is reported in the same form a failed candidate uses (T2's decision record), and a test per case proves the running world kept ticking with its old content"
       ],
       "depends": ["T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

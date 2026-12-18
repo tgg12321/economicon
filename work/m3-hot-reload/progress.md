@@ -581,3 +581,90 @@ pass of all 49 scenarios, which failed on it and passes now (9 m 41 s, 1 test).
   a host that wants a truly cold first tick would have to spend them deliberately, as the scenario does.
 - `engine:core-load-4-worlds` and `engine:peers-load` sit about 20 % above their baselines on this machine at
   every collector setting, so the drift predates this task; both are inside their budgets.
+
+## 2026-12-18, T5: refuse the reloads a running world cannot take
+
+A prepared candidate is now checked against the content the host loaded before it is offered to the world, and
+an edit a running world cannot take comes back refused instead of staged. Four limits, each with its own named
+reason under `ContentReloads`: `engine:reload-adds-defs`, `engine:reload-removes-defs`,
+`engine:reload-changes-world-settings`, `engine:reload-changes-a-tunable-default` and
+`engine:reload-in-a-session-of-several-peers`.
+
+- `src/Economicon.Sim/ReloadLimits.cs` (new) holds the check: `RefusalForPeers(int peers)` and
+  `RefusalsForContent(DefDatabase inUse, DefDatabase candidate)`.
+- `src/Economicon.Sim/ReloadRefusal.cs` (new): `(NamespacedId Reason, ImmutableArray<string> Ids, string Message)`.
+- `ReloadAttempt` carries `ImmutableArray<ReloadRefusal> Refusals` and `ReloadAttemptResult.Refused`;
+  `ReloadPreparation.Begin` takes the peer count and `ReloadPreparation.Of` the database in use.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 58.9s` (build 33.0s, tests (fast) 22.3s,
+guard scan 3.6s). Six new tests in `ReloadRefusalTests`, one per acceptance item plus the bound on how many IDs
+a refusal names: `Begin_WithACandidateThatAddsADefId_...`, `...ThatRemovesADefId_...`,
+`...ThatChangesAWorldSetting_RefusesItAndNamesTheFieldThatChanged`,
+`...ThatChangesATunableDefault_RefusesItAndNamesTheTunable`,
+`...AddsMoreDefIdsThanARefusalNames_NamesTheFirstOnesAndCountsTheRest`,
+`Begin_InASessionOfSeveralPeers_RefusesWithoutReadingTheContent`. Each asserts the attempt is `Refused` with no
+candidate and no errors, and that the world kept ticking on its old content (the watching module read the same
+count on both ticks, `World.Reloads` stayed zero). Each would fail if the check let the candidate through: the
+attempt would come back `Prepared` with a database and the second tick would read the edited count.
+
+**Looked at it.** `dotnet run -c Release --project src/Economicon.Cli -- bench engine --only
+engine:reload-under-load --json` is how the refusal was read outside a test: before the bench was fixed (below)
+its fault line carried the refusal verbatim - "A reload cannot add content: the candidate has 24500 def IDs the
+content in use has not: contentread:group-01000, ... and 24490 more." After the fix the same command reports
+`"passes": true`, `reloadsApplied: 1`, `allocatedBytes: 0`, swap 21.5 us of the 100 us allowed and 767 ms from
+save to use of the 2 s allowed; median 1.563 ms and 99th percentile 1.920 ms, +6.9 % and +11.7 % against T4's
+baseline, both inside the budget and in line with the drift T4 already recorded on this machine.
+
+### Decision: what a candidate is compared against (T5, 2026-12-18)
+**Options:** (a) the live `World.Defs`, read on the background thread while the world ticks - the tick thread
+can swap that reference under the reader, so the check would race a reload applied between the read and the
+verdict; (b) the database the host loaded and handed to the preparation, read once at construction - no race,
+and no weaker: a reload that was applied had itself passed this check, so it left the def IDs, the world
+settings and the tunable defaults of the loaded content exactly as they were, and the two databases give the
+same verdict.
+**Sources:** the repo itself - `World.Tick.cs` swaps the database inside the command step
+(T3's entry above), and `ReloadPreparation.Read` runs on the background seam.
+**Chosen:** (b). The preparation takes the database in use as a constructor argument. This is why the bench
+scenario had to change: its world is a core-load world whose stores read no defs, so handing it `_world.Defs`
+meant comparing a real pack set against an empty database and every def read as added content.
+
+### Decision: how a session's peer count reaches the check (T5, 2026-12-18)
+**Options:** (a) `Economicon.HotReload` references `Economicon.Session` and reads the peer count itself - one
+less argument per edit, but the hot-reload assembly would then depend on the session layer, and a host without
+a session (the CLI bench, the tests) would have to build one to reload; (b) the host passes the count per edit,
+`Begin(PackEdit edit, int peers)`.
+**Sources:** the repo's own assembly graph (`src/Economicon.HotReload/Economicon.HotReload.csproj` references
+Core, Content and Sim, not Session).
+**Chosen:** (b). The host already knows how many peers it is serving, and a multi-peer edit is refused without
+reading anything, so no load is started for a session that cannot use it.
+
+Routine choices, one line each. Chose field-by-field comparison over record equality: a refusal has to name
+what changed, and `DefDatabase.FieldsOf` already yields fields in declaration order with culture-invariant
+values. Chose `"<defId>.<fieldPath>"` for the IDs of a value-change refusal over bare def IDs: one def can
+change in several fields. Chose `peers: 1` as a named argument at each call site over a shared constant: a
+reader of a call site should see the count, not a name to look up. Chose to mirror a failed candidate for a
+refused one (`Candidate = null`, `Errors` empty, `Refusals` not empty) over a separate report shape, so a host
+reads one attempt record either way.
+
+**Notes for review.** `src/Economicon.Sim/PublicAPI.Unshipped.txt`: declares the five reason names,
+`ReloadLimits` and `ReloadRefusal`, which the host calls. `src/Economicon.HotReload/PublicAPI.Unshipped.txt`:
+`ReloadAttempt` gained `Refusals`, `ReloadAttemptResult` gained `Refused`, and `Begin` and `Of` gained a
+parameter each, so the superseded lines were removed and the new signatures declared.
+
+**Test changed.** `Begin_WithBrokenContent_PreparesNoCandidateAndReportsWhereItIsBroken` now breaks the pack
+after the preparation is built instead of before it: the preparation needs the content in use, which is the
+pack as it loaded, and a host only ever reloads content it is already running on. The behaviour it asserts is
+unchanged.
+
+**Why the tunable comparison holds no delegate.** `SimStaticStateTests` bans static mutable state in
+`Economicon.Sim`, and a lambda or method group that captures nothing is compiled to a cached static field. The
+first draft read both kinds of tunable-default def through a generic helper taking `def => def.Tunable` and
+failed that test with `<>9__5_0`; it now reads the defs out as `(Id, Tunable)` pairs and compares them in one
+loop.
+
+**Follow-ups.** None of these blocks a *Done when* item.
+- A refusal names at most ten IDs. A host that wants the whole list has no way to ask for it; nothing in the
+  repo does.
+- `ReloadLimits` compares every def of both databases, field by field, on every candidate. It runs on the
+  background seam, inside the 767 ms save-to-use measured above at 24500 defs, which is well under the 2 s the
+  goal allows, so it is not worth indexing yet.

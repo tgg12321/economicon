@@ -1,3 +1,3 @@
-**Now:** A saved file reaches the running game in under a second, with no stutter; 4 of 7 steps done
+**Now:** The game now turns down edits it cannot take safely, saying why; 5 of 7 steps done
 **Health:** on-track
-**Updated:** 2026-12-18T17:41:00Z
+**Updated:** 2026-12-18T18:22:00Z
