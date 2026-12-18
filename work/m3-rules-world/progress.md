@@ -398,3 +398,102 @@ through that verb waits on T7, which registers them on the sample base pack's mo
 **Follow-ups.** `ModifierScratch` allocates `Gates` and `GateFailures` even for a value whose modifiers are
 all ungated (two batch-long arrays, built once per scratch); worth skipping when T5 pools one scratch per
 world. Still open from T3: `src/Economicon.Cli/ScenarioContent.cs:56` drops `load.Rules`, which T7 needs.
+
+## 2026-12-18 - T5: Apply set and add effects within the system's declared writes
+
+A registered writable value now carries the loaded content's effects, and the system that evaluates them
+writes them into its own store. `ValueEffects` (new, beside `ValueModifiers`) holds one value's effects in
+load order and applies them a batch of 256 rows at a time: each effect's condition gates the rows, its value
+rule is evaluated into the scratch, and a `set` replaces or an `add` adds into the rows the caller passed.
+`EffectFailure` reports an abandoned row the same way `ModifierFailure` does, condition failures included.
+`ModifierScratch` became `RuleScratch`, built from either a value's modifiers or its effects and refusing a
+call for the other value by reference, so one working space serves both paths. On the world side,
+`WorldRules.Target(value, firstRow, count)` is the write seam: it resolves a registered writable value to its
+store column and returns the rows as `long`s, through `TableStore.Write<T>`.
+
+### Decision: What happens when modifiers and effects act on one registered value (T5, 2026-12-18)
+**Options:** (a) Effects write the value's state; a later combine reads the new state as its base, so effects
+come first and modifiers derive a number from what the state holds. (b) Combine first and let an effect write
+the combined number back, which makes the combined number part of the state and the modifiers' result
+depend on how often a system ran. (c) Give effects their own second pass after every modifier in the tick,
+which would need a per-world ordering nobody declares.
+**Sources:** `src/Economicon.Content/Rules/ValueModifiers.cs` (combining takes a base from the caller and
+never writes), `src/Economicon.Sim/WorldRules.cs` (`Column` reads, `Target` writes, both per system run) and
+`work/m3-rules-world/goal.md`'s "Effects belong to the evaluating system" line, all opened this session.
+**Chosen:** (a). Combining is already a pure function of (base, modifiers, rows) and writes nothing, so the
+only state an effect can touch is the store column; a system that wants the combined number applies its
+effects first and reads the value afterwards. It needs no new ordering and no new state, and (b) would make
+the same tick give different numbers depending on how many systems had run.
+
+### Decision: The order several applicable effects are applied in (T5, 2026-12-18)
+**Options:** (a) Load order - pack load index, then file, then line, then column - the same order T3 fixed for
+modifiers and documented in `docs/formats/modifiers.md`. (b) Set effects before add effects, so a set never
+erases an add that ran first. (c) An explicit priority number on the def.
+**Sources:** `docs/formats/modifiers.md` (the load order as modders read it) and
+`src/Economicon.Content/Rules/DefRules.cs` (`InLoadOrder`, already written for modifiers), both opened this
+session.
+**Chosen:** (a), by generalizing `DefRules.InLoadOrder` over the rule kind. A modder already has to know one
+ordering rule to predict a value's modifiers; giving effects a second rule would mean two. (b) hides which
+pack won behind a kind, and (c) is a number every pack would have to coordinate on. A pack that wants its set
+to beat another pack's add loads after it, which is the lever pack order already gives.
+
+### Decision: How the system context holds an effect to the system's declared writes (T5, 2026-12-18)
+**Options:** (a) Write through `WorldRules.Target` into `TableStore.Write<T>`, so the store access check the
+world already runs is what refuses an undeclared write and a write outside a tick. (b) Have `Economicon.Content`
+consult the running system's declared writes before applying an effect, which puts the world's access model
+in the content assembly and duplicates the check. (c) Let the system pass whatever span it likes to `Apply`,
+which checks nothing at all.
+**Sources:** `src/Economicon.Sim/SystemStoreAccess.cs:205-325` (`Writing` already throws `StoreAccessException`
+for a store the system did not declare, for one it declared read-only, and when no system is running) and
+`src/Economicon.Sim/TableStore.cs` (`Write<T>` goes through that check), both opened this session.
+**Chosen:** (a). The check exists, names the system and the store, and covers "no system is running" for free,
+so an effect cannot change state outside a tick; `ValueEffects` stays a function over rows and knows nothing
+about worlds. (c) was rejected because it would leave the goal's declared-writes rule unenforced, and (b)
+because two checks over one rule drift apart.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 55.6s` (build 32.1s, fast tests 20.7s,
+guard scan 2.8s). New tests:
+
+- `tests/Economicon.Content.Tests/ValueEffectsTests.cs` (18): `Apply_ASetEffect_PutsItsResultOnEveryRow` and
+  `Apply_AnAddEffect_AddsItsResultToWhatEachRowHeld` (acceptance 2),
+  `Apply_AnEffectGatedByACondition_ChangesOnlyTheRowsTheConditionAccepts` with the gated and the ungated
+  result of the same effect over the same rows (acceptance 4),
+  `Apply_SeveralEffectsOnOneValue_AppliesThemInLoadOrder`, `Apply_ARowAnEffectAbandoned_IsNotTouchedByTheNextEffect`,
+  `FailureOf_AnEffectWhoseConditionCannotBeEvaluated_NamesTheOperationInTheCondition`, and
+  `Apply_WorkingSpaceMadeForAnotherValue_IsRefused`.
+- `tests/Economicon.Content.Tests/ValueEffectsAllocationTests.cs` (3): zero bytes over a run of rows for set,
+  add and gated effects after warm-up.
+- `tests/Economicon.Content.Tests/RuleStageTests.cs`: a case for an `add` effect on a bool, refused at load
+  naming pack, file and line (acceptance 2; a readable-only target was already covered there).
+- `tests/Economicon.Sim.Tests/RuleEffectBindingTests.cs` (5):
+  `Tick_ASystemApplyingEffects_ChangesTheRowsOfTheValueTheyTarget` (set, add and the gate through a real
+  world: the first five rows 4, the rest 7),
+  `Tick_ASystemThatDeclaredOnlyToReadItsStore_IsRefusedWhenAnEffectWrites` (acceptance 3, the exception naming
+  the system and the store, every row still zero),
+  `Target_OutsideAnySystemsRun_IsRefusedAndWritesNothing` (acceptance 3, "no system is running"),
+  `Tick_ApplyingEffectsOverARunOfRows_AllocatesNothing`, and
+  `Advance_AWorldApplyingEffects_HashesTheSameAtOneAndEightThreadsAndOverTwoRuns` (acceptance 5).
+
+The Sim tests apply the effects through a pack: `PricingPack` writes a `defs/stocking.json` whose def type
+`PricingModule` registers, and `StockingSystem` is an ordinary `ISystem` holding a `ValueEffects`, a
+`RuleScratch` and a failure buffer - the path a game's module would take. Its store declaration is what the
+tests vary, not any check of their own.
+
+**What I looked at.** `econ content rules samples/SampleBasePack/pack --json`: one rule, `"errors":{"total":0}`
+- the listing path still compiles and prints the base pack's formula with effects now in the same compile
+pass. `econ rules samples --json`: 10,000 samples, 82,912 rows, fingerprint `0x73AC6E0BC80181A4`, unchanged.
+As with modifiers at T4, no pack the binary ships carries an effect yet, so seeing a compiled effect through
+`econ content rules` waits on T7, which registers rules on the sample base pack's module;
+`ContentCommand.cs:178` already prints an effect under kind `effect` when a loaded def carries one. What I
+looked at for the effects themselves is the world: the stock column read back after a tick (4 on the gated
+rows, 7 on the rest) and the state hash at thread counts 1 and 8.
+
+**Notes for review.** `src/Economicon.Content/PublicAPI.Unshipped.txt` changed: `ModifierScratch` is now
+`RuleScratch` and the new public surface (`EffectFailure`, `ValueEffects`, `CompiledRules.EffectsOn`) is
+declared. `src/Economicon.Sim/PublicAPI.Unshipped.txt` changed: `WorldRules.Target` is the seam a system
+writes effects through, so it is public like `Column`.
+
+**Follow-ups.** Nothing pools a `RuleScratch` per world yet: `StockingSystem` builds its own at registration,
+which is where a game's module would too, but a world applying effects to many values will want one place to
+keep them. `RuleScratch` still allocates `Gates` and `GateFailures` for a value whose rules are all ungated
+(from T4). Still open from T3: `src/Economicon.Cli/ScenarioContent.cs:56` drops `load.Rules`, which T7 needs.

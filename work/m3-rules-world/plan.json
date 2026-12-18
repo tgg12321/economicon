@@ -77,7 +77,7 @@
         "A world whose system applies effects gives the same hash at thread counts 1 and 8 and over two runs of one seed."
       ],
       "depends": ["T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
