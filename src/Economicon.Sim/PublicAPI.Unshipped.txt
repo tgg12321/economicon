@@ -614,6 +614,8 @@ Economicon.Sim.WorldBuilder.Metrics.get -> Economicon.Core.MetricSampler!
 Economicon.Sim.WorldBuilder.Metrics.init -> void
 Economicon.Sim.WorldBuilder.Profiler.get -> Economicon.Core.Profiler!
 Economicon.Sim.WorldBuilder.Profiler.init -> void
+Economicon.Sim.WorldBuilder.RuleFailureCapacity.get -> int
+Economicon.Sim.WorldBuilder.RuleFailureCapacity.init -> void
 Economicon.Sim.WorldBuilder.Rules.get -> Economicon.Content.CompiledRules!
 Economicon.Sim.WorldBuilder.Rules.init -> void
 Economicon.Sim.WorldBuilder.Seed.get -> Economicon.Core.WorldSeed
@@ -661,9 +663,31 @@ Economicon.Sim.WorldLoadException.WorldLoadException(string! message, System.Exc
 Economicon.Sim.WorldPartBuilder
 Economicon.Sim.WorldPartBuilder.AddStep(Economicon.Sim.SystemDeclaration! step) -> void
 Economicon.Sim.WorldPartBuilder.Systems.get -> System.ReadOnlySpan<Economicon.Sim.RegisteredSystem>
+Economicon.Sim.WorldRuleFailure
+Economicon.Sim.WorldRuleFailure.Deconstruct(out Economicon.Core.NamespacedId System, out Economicon.Content.RuleFailure Rule, out long FirstTick, out long LatestTick, out long Rows) -> void
+Economicon.Sim.WorldRuleFailure.Equals(Economicon.Sim.WorldRuleFailure other) -> bool
+Economicon.Sim.WorldRuleFailure.FirstTick.get -> long
+Economicon.Sim.WorldRuleFailure.FirstTick.init -> void
+Economicon.Sim.WorldRuleFailure.LatestTick.get -> long
+Economicon.Sim.WorldRuleFailure.LatestTick.init -> void
+Economicon.Sim.WorldRuleFailure.Rows.get -> long
+Economicon.Sim.WorldRuleFailure.Rows.init -> void
+Economicon.Sim.WorldRuleFailure.Rule.get -> Economicon.Content.RuleFailure
+Economicon.Sim.WorldRuleFailure.Rule.init -> void
+Economicon.Sim.WorldRuleFailure.System.get -> Economicon.Core.NamespacedId
+Economicon.Sim.WorldRuleFailure.System.init -> void
+Economicon.Sim.WorldRuleFailure.WorldRuleFailure() -> void
+Economicon.Sim.WorldRuleFailure.WorldRuleFailure(Economicon.Core.NamespacedId System, Economicon.Content.RuleFailure Rule, long FirstTick, long LatestTick, long Rows) -> void
 Economicon.Sim.WorldRules
 Economicon.Sim.WorldRules.Column(int value, int firstRow, int count) -> System.ReadOnlySpan<long>
 Economicon.Sim.WorldRules.Compiled.get -> Economicon.Content.CompiledRules!
+Economicon.Sim.WorldRules.FailureCapacity.get -> int
+Economicon.Sim.WorldRules.FailureCount.get -> int
+Economicon.Sim.WorldRules.FailuresDropped.get -> long
+Economicon.Sim.WorldRules.GetFailure(int index) -> Economicon.Sim.WorldRuleFailure
+Economicon.Sim.WorldRules.ReportAbandonedRows(in Economicon.Sim.SystemContext context, Economicon.Content.ValueEffects! effects, System.ReadOnlySpan<Economicon.Content.EffectFailure> failures) -> long
+Economicon.Sim.WorldRules.ReportAbandonedRows(in Economicon.Sim.SystemContext context, in Economicon.Content.RuleFailure failure, long rows) -> long
+Economicon.Sim.WorldRules.RowsAbandoned.get -> long
 Economicon.Sim.WorldRules.Target(int value, int firstRow, int count) -> System.Span<long>
 Economicon.Sim.WorldState
 Economicon.Sim.WorldStateDiff
@@ -754,6 +778,8 @@ override Economicon.Sim.TunableSetting.GetHashCode() -> int
 override Economicon.Sim.TurnOrderMark.GetHashCode() -> int
 override Economicon.Sim.WatchedChange.GetHashCode() -> int
 override Economicon.Sim.WatchedChange.ToString() -> string!
+override Economicon.Sim.WorldRuleFailure.GetHashCode() -> int
+override Economicon.Sim.WorldRuleFailure.ToString() -> string!
 static Economicon.Sim.ActionVerdict.Accepted.get -> Economicon.Sim.ActionVerdict
 static Economicon.Sim.ActionVerdict.RejectedBecause(Economicon.Core.NamespacedId reason) -> Economicon.Sim.ActionVerdict
 static Economicon.Sim.AutosaveLoadModule.FillStepId.get -> Economicon.Core.NamespacedId
@@ -846,6 +872,8 @@ static Economicon.Sim.TurnOrderModule.MarkId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.TurnOrderModule.TrailId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.WatchedChange.operator !=(Economicon.Sim.WatchedChange left, Economicon.Sim.WatchedChange right) -> bool
 static Economicon.Sim.WatchedChange.operator ==(Economicon.Sim.WatchedChange left, Economicon.Sim.WatchedChange right) -> bool
+static Economicon.Sim.WorldRuleFailure.operator !=(Economicon.Sim.WorldRuleFailure left, Economicon.Sim.WorldRuleFailure right) -> bool
+static Economicon.Sim.WorldRuleFailure.operator ==(Economicon.Sim.WorldRuleFailure left, Economicon.Sim.WorldRuleFailure right) -> bool
 static Economicon.Sim.WorldState.WhatAnswers(Economicon.Sim.World! world, Economicon.Core.StateQuery query, int pageSize, out string? whyNot) -> Economicon.Sim.IStateStore?
 static Economicon.Sim.WorldStateDiff.Between(Economicon.Sim.World! first, Economicon.Sim.World! second, Economicon.Core.NamespacedId id, Economicon.Sim.StateDifferences! into) -> void
 static Economicon.Sim.WorldStateHashes.Of(Economicon.Sim.World! world) -> Economicon.Core.ScenarioStateHashes!
@@ -888,3 +916,4 @@ virtual Economicon.Sim.StoreMigration.Invoke(Economicon.Sim.TableStore! from) ->
 ~override Economicon.Sim.TurnOrderMark.Equals(object obj) -> bool
 ~override Economicon.Sim.TurnOrderMark.ToString() -> string
 ~override Economicon.Sim.WatchedChange.Equals(object obj) -> bool
+~override Economicon.Sim.WorldRuleFailure.Equals(object obj) -> bool

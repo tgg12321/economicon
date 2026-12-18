@@ -17,11 +17,13 @@ public sealed class WorldRules : IRuleValues
     // By value number, so a rule's own numbers index this directly: what keeps a tick's reads at one array
     // read and no lookup (the performance rule).
     private readonly RuleValueBinding[] _bindings;
+    private readonly RuleFailures _failures;
 
-    internal WorldRules(CompiledRules compiled)
+    internal WorldRules(CompiledRules compiled, int failureCapacity)
     {
         Compiled = compiled;
         _bindings = new RuleValueBinding[compiled.Values.Values.Length];
+        _failures = new RuleFailures(failureCapacity);
     }
 
     /// <summary>
@@ -30,6 +32,35 @@ public sealed class WorldRules : IRuleValues
     /// evaluates it.
     /// </summary>
     public CompiledRules Compiled { get; }
+
+    /// <summary>How many failed rules this world has room to hold, which its host named when it built it.</summary>
+    public int FailureCapacity => _failures.Capacity;
+
+    /// <summary>How many it holds, each readable through <see cref="GetFailure"/>.</summary>
+    public int FailureCount => _failures.Count;
+
+    /// <summary>How many more rules failed than it had room to hold.</summary>
+    public long FailuresDropped => _failures.Dropped;
+
+    /// <summary>Every row every failing rule abandoned, the dropped rules' rows included.</summary>
+    public long RowsAbandoned => _failures.Rows;
+
+    /// <summary>
+    /// The failed rule held <paramref name="index"/>th, in the order the rules were first reported.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">There is no such failure.</exception>
+    public WorldRuleFailure GetFailure(int index)
+    {
+        if (index < 0 || index >= _failures.Count)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(index),
+                index,
+                FormattableString.Invariant($"This world holds {_failures.Count} failed rules."));
+        }
+
+        return _failures.At(index);
+    }
 
     /// <summary>
     /// The rows <paramref name="firstRow"/> to <paramref name="count"/> of the column the value numbered
@@ -71,6 +102,73 @@ public sealed class WorldRules : IRuleValues
         return binding.HoldsFixed64
             ? MemoryMarshal.Cast<Fixed64, long>(binding.Store!.Write<Fixed64>(binding.Column)).Slice(firstRow, count)
             : binding.Store!.Write<long>(binding.Column).Slice(firstRow, count);
+    }
+
+    /// <summary>
+    /// Reports that a rule abandoned <paramref name="rows"/> rows of the system <paramref name="context"/>
+    /// is running, and gives that number back so the system can decide what follows: the engine neither
+    /// faults the world nor stops the tick for a rule it could not work out. The same rule failing the same
+    /// way in the same system is one entry of the world's report, whatever tick it failed on. Allocates
+    /// nothing.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="rows"/> is negative.</exception>
+    /// <exception cref="ArgumentException">No system is running in that context.</exception>
+    public long ReportAbandonedRows(in SystemContext context, in RuleFailure failure, long rows)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(rows);
+        if (context.System == default)
+        {
+            throw new ArgumentException(
+                "A failed rule is reported against the system that was working it out, and that context "
+                + "names no system.",
+                nameof(context));
+        }
+
+        if (rows == 0)
+        {
+            return 0;
+        }
+
+        _failures.Add(context.System, context.Tick, in failure, rows);
+        return rows;
+    }
+
+    /// <summary>
+    /// The same, for every row <see cref="ValueEffects.Apply"/> abandoned: the rows of one run that failed
+    /// the same way are reported together, so a rule that fails on a whole store costs one entry and one
+    /// walk of the rows rather than one report a row. Allocates nothing.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// No system is running in that context, or a row names an effect these are not the effects of.
+    /// </exception>
+    public long ReportAbandonedRows(
+        in SystemContext context, ValueEffects effects, ReadOnlySpan<EffectFailure> failures)
+    {
+        ArgumentNullException.ThrowIfNull(effects);
+
+        var abandoned = 0L;
+        var run = default(EffectFailure);
+        var rows = 0L;
+        foreach (var failure in failures)
+        {
+            if (failure.Effect == 0)
+            {
+                continue;
+            }
+
+            if (rows > 0 && failure != run)
+            {
+                abandoned += ReportAbandonedRows(in context, effects.FailureOf(run), rows);
+                rows = 0;
+            }
+
+            run = failure;
+            rows++;
+        }
+
+        return rows > 0
+            ? abandoned + ReportAbandonedRows(in context, effects.FailureOf(run), rows)
+            : abandoned;
     }
 
     // The column a module says a value's rows are in. The module's own store, so the world makes no copy and

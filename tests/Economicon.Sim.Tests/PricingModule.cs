@@ -41,21 +41,27 @@ internal sealed class PricingModule : IModule
     /// <summary>The freight of every row: one and a half.</summary>
     internal const long FreightOfEveryRow = RawOne + (RawOne / 2);
 
+    /// <summary>The system that applies the pack's effects, as a failure of one of them names it.</summary>
+    internal const string StockingSystemId = "pricing:stocking";
+
     private static readonly NamespacedId StoreId = new("pricing:goods");
-    private static readonly NamespacedId StockingId = new("pricing:stocking");
+    private static readonly NamespacedId StockingId = new(StockingSystemId);
 
     private readonly PricingBinding _binding;
     private readonly PricingEffects _effects;
     private readonly string _rulesOn;
+    private readonly bool _stopOnFailure;
 
     internal PricingModule(
         PricingBinding binding = PricingBinding.AsRegistered,
         PricingEffects effects = PricingEffects.NoneAtAll,
-        string rulesOn = PricingPack.Priced)
+        string rulesOn = PricingPack.Priced,
+        bool stopOnFailure = false)
     {
         _binding = binding;
         _effects = effects;
         _rulesOn = rulesOn;
+        _stopOnFailure = stopOnFailure;
     }
 
     public NamespacedId Id { get; } = new("pricing:base");
@@ -136,11 +142,11 @@ internal sealed class PricingModule : IModule
         }
 
         Stocking = new StockingSystem(
-            builder.Rules, builder.Rules.Compiled.EffectsOn(Stock), stock, goods.RowCount);
+            builder.Rules, builder.Rules.Compiled.EffectsOn(Stock), stock, goods.RowCount, _stopOnFailure);
         builder.AddSystem(new SystemDeclaration(StockingId, SystemPhase.Update, Stocking)
         {
             Reads = [StoreId],
-            Writes = _effects == PricingEffects.AsItsSystemDeclared ? [StoreId] : [],
+            Writes = _effects == PricingEffects.WithoutDeclaringTheWrite ? [] : [StoreId],
         });
     }
 

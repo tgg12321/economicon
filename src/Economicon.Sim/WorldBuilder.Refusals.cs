@@ -127,6 +127,12 @@ public sealed partial class WorldBuilder
                 $"A world's watches must keep at least one change, not {WatchedChangeCapacity}."));
         }
 
+        if (RuleFailureCapacity < 0)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world keeps 0 or more of the rules that failed while it ran, not {RuleFailureCapacity}."));
+        }
+
         if (StartingEntityRows < 0)
         {
             throw new WorldLoadException(FormattableString.Invariant(

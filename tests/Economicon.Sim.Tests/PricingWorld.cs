@@ -16,15 +16,20 @@ internal sealed class PricingWorld : IDisposable
     private readonly JsonLinesLog _log = new(Stream.Null, world: 1, LogLevel.Information);
     private readonly MetricSampler _metrics = new(capacity: 8);
 
+    private readonly int _failureCapacity;
+
     internal PricingWorld(
         PricingBinding binding = PricingBinding.AsRegistered,
         PricingEffects effects = PricingEffects.NoneAtAll,
-        int threadCount = 1)
+        int threadCount = 1,
+        int failureCapacity = 8,
+        bool stopOnFailure = false)
     {
         _jobs = new JobScheduler(threadCount);
         _pack = PricingPack.Writing(effects: effects);
-        Module = new PricingModule(binding, effects);
+        Module = new PricingModule(binding, effects, stopOnFailure: stopOnFailure);
         Load = _pack.Loaded(Module);
+        _failureCapacity = failureCapacity;
     }
 
     internal PricingModule Module { get; }
@@ -42,6 +47,7 @@ internal sealed class PricingWorld : IDisposable
         Jobs = _jobs,
         Defs = Load.Database ?? throw new InvalidOperationException("The pricing pack loaded no defs."),
         Rules = Load.Rules,
+        RuleFailureCapacity = _failureCapacity,
         ChunkSize = 1_024,
         MaximumLiveEntityIds = 1,
         TimedTickCapacity = 1,

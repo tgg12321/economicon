@@ -13,4 +13,10 @@ internal enum PricingEffects
 
     /// <summary>The same, by a system that declared only to read that store.</summary>
     WithoutDeclaringTheWrite,
+
+    /// <summary>
+    /// The effects a declaring system applies, with one more whose rule divides by zero on every row the
+    /// conditional add reached: what a rule failing in a tick looks like.
+    /// </summary>
+    AndOneThatFails,
 }

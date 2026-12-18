@@ -20,6 +20,9 @@ public sealed partial class WorldBuilder
     // (work/m1-table-stores-hashing/progress.md, T7).
     private const int DefaultHashTickCapacity = 256;
     private const int DefaultWatchedChangeCapacity = 256;
+    // As many as a run holds rejected commands: a run with more than this many distinct broken rules has
+    // one problem, not sixty-five (work/m3-rules-world/progress.md, T6).
+    private const int DefaultRuleFailureCapacity = 64;
     // Four ticks of the 1,000 commands a tick the engine is budgeted for, at 16 bytes of payload a command
     // and no command over 1 KB: about 0.4 MB a world (work/m2-commands-events/progress.md, T2).
     private const int DefaultCommandCapacity = 4096;
@@ -178,6 +181,13 @@ public sealed partial class WorldBuilder
     public int WatchedChangeCapacity { get; init; } = DefaultWatchedChangeCapacity;
 
     /// <summary>
+    /// How many rules that failed while the world ran it keeps (<see cref="WorldRules.GetFailure"/>), one
+    /// entry a rule however many rows or ticks it failed on. 0 for a world that keeps none and only counts
+    /// them. The world takes the memory for all of them once.
+    /// </summary>
+    public int RuleFailureCapacity { get; init; } = DefaultRuleFailureCapacity;
+
+    /// <summary>
     /// How many of the latest hash ticks the world's <see cref="World.HashTrail"/> keeps every store's hash
     /// for. The world takes the memory for all of them once, 8 bytes a store a hash tick.
     /// </summary>
@@ -268,7 +278,7 @@ public sealed partial class WorldBuilder
         // Room for one refusal a command, as the event above has, and for the same reason.
         var refused = new RejectedCommands(CommandCapacity);
         var entities = new EntityTables(StartingEntityRows, MaximumLiveEntityIds);
-        var rules = new WorldRules(Rules);
+        var rules = new WorldRules(Rules, RuleFailureCapacity);
         RegisterEveryModule(
             ordered, systems, parts, invariants, stores, publications, hashIntervals, storeVersions,
             storeMigrations, commands, events, tunables, entities, rules);

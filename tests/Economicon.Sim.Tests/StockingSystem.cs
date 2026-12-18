@@ -17,20 +17,32 @@ internal sealed class StockingSystem : ISystem
     private readonly EffectFailure[] _failures;
     private readonly int _target;
     private readonly int _rows;
+    private readonly bool _stopOnFailure;
 
     // The world's own rule values, held as a field because Apply takes them by reference.
     private WorldRules _values;
 
-    internal StockingSystem(WorldRules values, ValueEffects effects, int target, int rows)
+    internal StockingSystem(
+        WorldRules values, ValueEffects effects, int target, int rows, bool stopOnFailure = false)
     {
         _values = values;
         _effects = effects;
         _target = target;
         _rows = rows;
+        _stopOnFailure = stopOnFailure;
         _scratch = new RuleScratch(effects);
         _failures = new EffectFailure[rows];
     }
 
-    public void Run(in SystemContext context) => _effects.Apply(
-        ref _values, firstRow: 0, _rows, _scratch, _values.Target(_target, firstRow: 0, _rows), _failures);
+    public void Run(in SystemContext context)
+    {
+        _effects.Apply(
+            ref _values, firstRow: 0, _rows, _scratch, _values.Target(_target, firstRow: 0, _rows), _failures);
+        var abandoned = _values.ReportAbandonedRows(in context, _effects, _failures.AsSpan(0, _rows));
+        if (_stopOnFailure && abandoned > 0)
+        {
+            throw new InvalidOperationException(
+                FormattableString.Invariant($"Stocking stops: {abandoned} rows were abandoned."));
+        }
+    }
 }

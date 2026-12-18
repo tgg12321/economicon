@@ -33,6 +33,15 @@ internal sealed class PricingPack : IDisposable
     /// <summary>What its second effect adds, on the rows whose cost its condition accepts.</summary>
     internal const long StockAdded = 3;
 
+    /// <summary>The file the pack's effects are written in, as a failure names it.</summary>
+    internal const string StockingFile = "defs/stocking.json";
+
+    /// <summary>What the third effect's rule subtracts from the stock, which the second add makes zero.</summary>
+    internal const long StockTheFailingEffectSubtracts = StockSetTo + StockAdded;
+
+    /// <summary>The line the third effect is written on, which a failure of its rule names.</summary>
+    internal const int FailingLine = 12;
+
     private const string Other = PackId + ":good-002";
 
     private const string Stocking = PackId + ":stocking-001";
@@ -57,7 +66,9 @@ internal sealed class PricingPack : IDisposable
             "[" + Def(Priced, Other, rule) + "," + Def(Other, Priced, formula: null) + "]");
         if (effects != PricingEffects.NoneAtAll)
         {
-            File.WriteAllText(Path.Combine(folder.FullName, "defs", "stocking.json"), "[" + StockingDef() + "]");
+            File.WriteAllText(
+                Path.Combine(folder.FullName, StockingFile.Replace('/', Path.DirectorySeparatorChar)),
+                "[" + StockingDef(effects == PricingEffects.AndOneThatFails) + "]");
         }
 
         return new PricingPack(folder);
@@ -98,7 +109,7 @@ internal sealed class PricingPack : IDisposable
 
     // A set of the stock on every row and an add on the rows whose cost passes the condition, so one def
     // shows both kinds and shows a condition gating one of them.
-    private static string StockingDef() => $$"""
+    private static string StockingDef(bool andOneThatFails) => $$"""
         {
           "type": "{{StockingType}}",
           "id": "{{Stocking}}",
@@ -109,10 +120,19 @@ internal sealed class PricingPack : IDisposable
               "kind": "add",
               "value": "{{StockAdded}}",
               "when": "{{PricingModule.Cost}} > 1.0"
-            }
+            }{{Failing(andOneThatFails)}}
           ]
         }
         """;
+
+    // On the rows the add above reached the stock is 7, so the divisor is zero and the row is abandoned; on
+    // the rest it is -3 and the row takes a result. Written on FailingLine, which the failure names.
+    private static string Failing(bool andOneThatFails) => andOneThatFails
+        ? $$"""
+        ,
+            { "target": "{{PricingModule.Stock}}", "kind": "add", "value": "100 // ({{PricingModule.Stock}} - {{StockTheFailingEffectSubtracts}})" }
+        """
+        : string.Empty;
 
     private static string Formula(string? formula) => formula is null
         ? string.Empty
