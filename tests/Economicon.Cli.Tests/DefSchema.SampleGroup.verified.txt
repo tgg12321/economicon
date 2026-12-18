@@ -31,6 +31,10 @@
                 "maximum": 9223372036854775807
               }
             },
+            "required": [
+              "weight",
+              "limit"
+            ],
             "additionalProperties": false
           }
         },
@@ -105,6 +109,10 @@
                 "maximum": 9223372036854775807
               }
             },
+            "required": [
+              "weight",
+              "limit"
+            ],
             "additionalProperties": false
           }
         },

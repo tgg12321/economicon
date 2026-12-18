@@ -184,7 +184,8 @@ public static class DefSchema
     }
 
     // Patches and inherited declarations merge records field by field. Their shape keeps every value
-    // rule but drops required fields at every depth; the original shape checks complete declarations.
+    // rule but drops required fields from every record a record holds; the original shape checks complete
+    // declarations.
     private static JsonObject Partial(JsonObject fields)
     {
         var partial = fields.DeepClone().AsObject();
@@ -196,6 +197,9 @@ public static class DefSchema
         return partial;
     }
 
+    // Descends through 'properties' and never into 'items': a list is replaced whole rather than merged item
+    // by item (MergedFields.Written), so the loader asks a record inside a list for every required field even
+    // in a patch, and the schema has to ask for them too.
     private static void OmitRequired(JsonObject shape)
     {
         shape.Remove("required");
@@ -205,11 +209,6 @@ public static class DefSchema
             {
                 OmitRequired(field.Value!.AsObject());
             }
-        }
-
-        if (shape["items"] is JsonObject item)
-        {
-            OmitRequired(item);
         }
     }
 

@@ -199,7 +199,7 @@
         "`pwsh -NoProfile -File scripts/check.ps1` is green here, and the registry comparison test of T3 still passes."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 3, against goal.md's *Done when* item 4 (\"exactly where and as that loader accepts them\"). The asymmetry is in the loader: `MergedFields` merges a record field by field, which is why a nested record may be partial, but it replaces a list whole, which is why a list item may not. The fix is to drop the `shape[\"items\"]` recursion in `OmitRequired` (`src/Economicon.Content/DefSchema.cs:210-213`), not to add a keyword. This loosens nothing: it narrows what the schema accepts back to what the loader accepts, so the goldens change in the restrictive direction. `SchemaFit` reads only `properties, required, additionalProperties, anyOf, oneOf, const, maxProperties, $ref`, and its blindness to `items` is the reason the suite missed this, so widening it is part of the fix rather than a follow-up."
     }

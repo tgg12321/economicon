@@ -16,6 +16,9 @@ internal sealed class DefSchemaOperationTests
 {
     private static readonly NamespacedId ThingType = new("sample:thing");
 
+    // The def type whose fields are lists, one of them a list of records.
+    private static readonly NamespacedId GroupType = new("sample:group");
+
     private static IEnumerable<DefOperation> EveryOperation() =>
         Enum.GetValues<DefOperation>().Where(static operation => operation is not DefOperation.Declare);
 
@@ -179,10 +182,43 @@ internal sealed class DefSchemaOperationTests
         Assert.That(SchemaFit.ReasonTheSchemaRefuses(SampleThing(), entry), Is.Not.Null);
     }
 
+    // A list is replaced whole rather than item by item (MergedFields.Written), so a record inside one must
+    // be written complete even where the entry merges: a measure with no weight. Case U and case V of the
+    // adversary's round one, which the schema accepted and the loader refused.
+    [TestCase("""{"type":"sample:group","id":"sample:group-001","patch":{"measures":[{"limit":9}]}}""")]
+    [TestCase("""{"type":"sample:group","id":"sample:group-heir","parent":"sample:group-001","measures":[{"limit":9}]}""")]
+    public void Of_AnIncompleteRecordInsideAList_IsRefusedAndWouldNotLoad(string text)
+    {
+        var entry = JsonNode.Parse(text)!.AsObject();
+
+        Assert.That(SchemaFit.ReasonTheSchemaRefuses(SampleGroup(), entry), Is.Not.Null);
+
+        using var folder = TestFolder.Create();
+        var mod = TestPacks.PackAt(folder, "mod", "sample", ("defs/partial.json", $"[{text}]"));
+        using var packs = PackSet.Open([SampleBasePack.BasePack.Folder, mod]);
+
+        Assert.That(DefSet.Of(packs.Lookup, Registered()).Errors, Is.Not.Empty,
+            "the loader refuses the same body, which is what the schema has to match");
+    }
+
+    // A record inside a list of a def written whole with no parent was always complete; this holds the pair
+    // above to the one thing that changed, which is the merging entry.
+    [Test]
+    public void Of_ACompleteRecordInsideAList_IsAcceptedInAPatch()
+    {
+        var entry = JsonNode.Parse(
+            """{"type":"sample:group","id":"sample:group-001","patch":{"measures":[{"weight":0.5,"limit":9}]}}""")!
+            .AsObject();
+
+        Assert.That(SchemaFit.ReasonTheSchemaRefuses(SampleGroup(), entry), Is.Null);
+    }
+
     // The two the loader reads off every entry before it knows what else the entry says.
     private static readonly string[] TheLoadersOwnTwo = [ReservedFieldNames.Type, ReservedFieldNames.Id];
 
     private static JsonObject SampleThing() => DefSchema.Of(Registered(), ThingType);
+
+    private static JsonObject SampleGroup() => DefSchema.Of(Registered(), GroupType);
 
     private static DefTypeRegistry Registered()
     {

@@ -19,13 +19,15 @@ namespace Economicon.Content.Tests;
 /// </remarks>
 internal static class SchemaFit
 {
-    // The keywords that decide which members an entry writes, which this reads.
+    // The keywords that decide which members an entry writes, which this reads. 'items' is among them
+    // because a record inside a list states members of its own, and a defect there would otherwise pass.
     private static readonly ImmutableArray<string> Read =
-        ["properties", "required", "additionalProperties", "anyOf", "oneOf", "const", "maxProperties", "$ref"];
+        ["properties", "required", "additionalProperties", "anyOf", "oneOf", "const", "maxProperties", "$ref",
+         "items"];
 
     // The keywords that decide what one value holds, which the tests about fields read instead.
     private static readonly ImmutableArray<string> LeftToTheFieldTests =
-        ["$schema", "$id", "definitions", "type", "items", "maxItems", "maxLength", "pattern",
+        ["$schema", "$id", "definitions", "type", "maxItems", "maxLength", "pattern",
          "minimum", "maximum"];
 
     /// <summary>
@@ -102,6 +104,15 @@ internal static class SchemaFit
         if ((string?)holds["const"] is { } only && !string.Equals((string?)written, only, StringComparison.Ordinal))
         {
             return $"'{name}' is not '{only}'";
+        }
+
+        if (written is JsonArray items)
+        {
+            // A list is replaced whole, so every item a file writes stands on its own against the one item
+            // schema, and a record among them is judged as a written record is anywhere else.
+            return items.Select((item, at) =>
+                    ReasonTheMemberDoesNotFit(schema, Schemas.ItemsOf(holds), $"{name}[{at}]", item))
+                .FirstOrDefault(static why => why is not null);
         }
 
         if (written is not JsonObject body)

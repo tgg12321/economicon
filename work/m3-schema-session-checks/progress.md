@@ -1685,3 +1685,66 @@ ticks"), then spliced its head to name that one pack twice (pack count 1 → 2, 
 - `Replays.FirstPackIdAt` / `FirstPackVersionAt` in the persistence test fixture derive their offsets from
   `PacksRecorded`, so they are wrong for a file whose pack list is not that list. The new test anchors on
   `ContentHashAt` instead; the two helpers could take the list they are measuring.
+
+## 2026-12-18 — T12: keep list items complete in a patch or a parented declaration
+
+**What changed**
+
+- `DefSchema.OmitRequired` no longer recurses into `items`. The partial shape a patch body and a parented
+  declaration are read under still drops `required` from every record a record holds, but a record inside a
+  list keeps every required field, because `MergedFields.Written` merges a record field by field and replaces
+  a list whole: the loader asks a list item for all of its fields even in a patch, so the schema asks too.
+  This only narrows what the schema accepts; nothing it refused before is accepted now.
+- `tests/Economicon.Content.Tests/SchemaFit.cs` now descends into `items`: a written array is judged item by
+  item against the one item schema, so `items` moved from the keywords it leaves to the field tests to the
+  keywords it reads. Without this the suite could not see the defect at all, which is why round 1 found it
+  with an outside validator and the suite did not.
+- `tests/Economicon.Cli.Tests/DefSchema.SampleGroup.verified.txt`: the two partial shapes of the group type
+  (the shared `definitions/fields` and the declaring form's own properties) now state
+  `"required": ["weight", "limit"]` inside `measures.items`. That is the only golden that changed; it is the
+  only committed schema whose def type holds a list of records.
+
+**Evidence**
+
+- `check.ps1` GREEN in 39.7s. No new "Notes for review" lines beyond the changed golden above, which earlier
+  tasks' entries already cover as a category.
+- Red before the fix, with both cases of the new
+  `Of_AnIncompleteRecordInsideAList_IsRefusedAndWouldNotLoad` printing
+  `Assert.That(SchemaFit.ReasonTheSchemaRefuses(SampleGroup(), entry), Is.Not.Null) / Expected: not null /
+  But was: null` — case U (`patch` replacing `measures` with `[{"limit":9}]`) and case V (the same body under
+  `parent: sample:group-001`). Each test also loads the same entry as a real pack over the sample base pack
+  and asserts the loader refuses it, which is the asymmetry the finding was about.
+  - Reverting only the `DefSchema` change (restoring the `items` recursion) turns both red again; reverting
+    only the `SchemaFit` change turns both red as well, since without descending into `items` nothing in the
+    item schema is read. Both halves are load-bearing.
+- `Of_ACompleteRecordInsideAList_IsAcceptedInAPatch` is the control: a patch whose list item writes both
+  fields is still accepted, so the fix refuses the incomplete item and not every item.
+- T10's tests in `DefSchemaOperationTests` are unedited and green:
+  `Of_ANestedRecordMergedWithExistingFields_IsAcceptedAndLoads` (4 cases) and
+  `Of_ANestedRecordWithoutAParent_RequiresItsRequiredFields` (3 cases). `DefSchema*` filter: 94 passed,
+  `DefSchemaRegistryTests` (T3's comparison against the registry) among them.
+
+**Looked at it through the CLI**
+
+- `econ content schema <folder>` wrote 20 schema files and exited 0. In `sample~group.schema.json`,
+  `definitions/fields → measures.items` now reads `"required": ["weight","limit"]` beside
+  `"additionalProperties": false`, and the patch form still points at it with
+  `{"$ref": "#/definitions/fields"}`, so one shape serves both merging forms.
+- Ran the verb into three folders: two plain runs and one with `LANG=tr_TR.UTF-8` and
+  `DOTNET_SYSTEM_GLOBALIZATION_PREDEFINED_CULTURES_ONLY=false`. `diff -r` reports no difference between any
+  pair, and the written `sample~group.schema.json` is byte-for-byte the committed golden.
+
+**Decisions**
+
+- Chose dropping the `items` recursion over adding a keyword that would re-state the required fields inside a
+  list: the loader has one rule here (a list is replaced whole), so the schema needs one shape, and anything
+  else would have to be kept in step with `MergedFields` by hand. Routine: it is what the finding itself
+  identified and nothing else in the repo reads list items differently.
+- `SchemaFit` descends into `items` rather than a new test asserting the golden's bytes: the blind spot was
+  that no written array was ever judged, so widening the reader closes the class of defect, not just this one.
+
+**Follow-ups**
+
+- `SchemaFit` is still a partial draft-07 reader in the test project (round 1's own follow-up). It now reads
+  `items`, but a keyword it still does not model would pass silently; the standing suggestion of one test
+  against a real validator remains, and no validator package is granted (goal.md, *Out*).
