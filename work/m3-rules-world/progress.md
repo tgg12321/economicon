@@ -968,3 +968,37 @@ no ids, paths or jargon; the T9 and T10 entries record every acceptance item.
   adversary's cold throwaway worktree (5.4s, against 5.3s recorded in
   `work/m2-tooling-acceptance/progress.md:2049`), green on the next run. Pre-existing, untouched by this goal,
   and it will keep turning the fast check red for whoever works in a cold worktree.
+
+## 2026-12-18 - Finishing the goal (the full gate and CI at the head)
+
+**CI, run 50285606763 on commit e92f7ef0 - all nine jobs green.** `check (windows-latest)`,
+`check (ubuntu-latest)`, `check (macos-latest)`, `native-aot`, `full-size-acceptance`, `compare-trails`,
+`multi-peer (windows-latest)`, `multi-peer (ubuntu-latest)` and `multi-peer (macos-latest)`. The macOS
+three-peer job, which every earlier run of this branch had queue-cancelled with no steps, ran in full this
+time, so nothing is left for the owner to re-run and the earlier note about it is withdrawn.
+
+**The local full gate took three attempts; the third is the real one.** `GREEN in 740.2s` (build 14.6s,
+tests (all) 721.8s, guard scan 3.8s). Both earlier reds were outside the work and neither touched a file this
+goal changed.
+
+- Attempt 1, `RED in 868.2s` on
+  `BaseBuildCacheTests.Of_TheSameCommitTwice_ReusesTheBuildWithoutBuildingAgain`: the test builds the base at
+  HEAD twice and asserts the second call reuses the first, and I committed the round-2 review notes
+  (`db87cde5`) while it was running, so its first build was at `e92f7ef0` and its second at `db87cde5`. All six
+  assertions failed on that one sha difference, including the "that is a second build" timing one.
+  Self-inflicted by committing mid-run, not a defect; the lesson for the next session is to hold HEAD still
+  for the thirteen minutes the full gate takes.
+- Attempt 2, `RED in 765.8s` on
+  `KeyboardInputTests.PressKey_InjectedFromAnotherThreadWhileThePumpRuns_LandsEveryKeyInExactlyOneFrame`: 0 of
+  213 injected key presses arrived, at the 1000-frame cap. `git log main..HEAD` over
+  `src/Economicon.Platform.WindowAndInput` and its test project is empty, so this goal never touched that
+  code, and the same test had passed in attempt 1 forty minutes earlier on the same commit. Re-running the
+  whole project afterwards gave `Passed! - Failed: 0, Passed: 175` in 11s, and `check (windows-latest)` passed
+  on CI on this exact code. Intermittent and environmental (the injection reaches a real window on the owner's
+  desktop); nothing was changed, skipped or loosened for it. Worth knowing that running it alone with
+  `--filter` also failed in 45ms while the whole project passes, so whatever it needs is set up by the project
+  run.
+
+**Notes for review at the head** - the nine the guard scan lists are the same nine as before the review
+rounds, each already carrying its reason in the T1, T6, T7 and T3 entries above, and repeated in summary.md
+for the owner. T9 and T10 added none.
