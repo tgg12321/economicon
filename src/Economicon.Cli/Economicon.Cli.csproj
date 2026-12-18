@@ -22,6 +22,11 @@
          pack of files alone without any file here naming one. -->
     <Content Include="../../samples/*/pack/**/*.json" Exclude="../../samples/SampleBasePack/pack/**/*.json"
              LinkBase="samples" CopyToOutputDirectory="PreserveNewest" />
+    <!-- And the scenarios a sample pack ships of its own, beside its files: the one a pack of files alone
+         changes a world through is run by hand from where that pack is, so the paths it names reach the
+         packs both in a checkout and beside the binaries. -->
+    <Content Include="../../samples/*/scenarios/*.json" LinkBase="samples"
+             CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fonts/**/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

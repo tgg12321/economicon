@@ -24,6 +24,7 @@ public class CommittedScenarioTests
         "desync-table.json",
         "diag-load.json",
         "dispatch.json",
+        "pack-and-mod.json",
         "pack-load.json",
         "stockroom.json",
         "turn-order.json",
