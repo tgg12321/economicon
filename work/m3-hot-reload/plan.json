@@ -92,7 +92,7 @@
         "Every reload, whatever its result, is written to the run's structured log with the same fields"
       ],
       "depends": ["T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

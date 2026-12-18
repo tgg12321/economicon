@@ -129,6 +129,18 @@ internal sealed partial class ServedWorld
         result.WriteEndObject();
     }
 
+    // What became of every edit to a pack this run watches, bounded the same way: counted from the first
+    // reload the run ever had, so a number a client was given still means that reload after the run has
+    // dropped older ones. A run that watches no pack has had none, and says so rather than refusing.
+    private void Reloads(in ControlRequest request, Utf8JsonWriter result)
+    {
+        var reloads = _run.Reloads;
+        var limit = TheLimitAsked(request, ServedMethods.ReloadsInThePage);
+        var from = TheStartAsked(request, ServedMethods.ReloadToStartAt, reloads?.OldestHeld ?? 0);
+        ReloadsJson.Write(
+            result, _run.TicksRun, reloads?.Page(from, limit) ?? new StateListing<RunReload>(0, 0, limit, []));
+    }
+
     private static void WriteTheChange(Utf8JsonWriter result, in WatchedChange change)
     {
         result.WriteStartObject();

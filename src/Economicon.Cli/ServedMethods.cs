@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 
@@ -103,6 +103,21 @@ internal static class ServedMethods
             + "host reads at once.",
         Optional: true);
 
+    /// <summary>Which reload <c>world:reloads</c> answers from.</summary>
+    public static readonly ServedArgument ReloadToStartAt = new(
+        "from",
+        ServedArgumentKind.WholeNumber,
+        "Which reload to answer from, counted from the first this run had; left out, the oldest it still holds.",
+        Optional: true);
+
+    /// <summary>How many reloads <c>world:reloads</c> answers at once.</summary>
+    public static readonly ServedArgument ReloadsInThePage = new(
+        "limit",
+        ServedArgumentKind.WholeNumber,
+        "How many reloads to answer at once; left out, the scenario's own page size, and never more than this "
+            + "host reads at once.",
+        Optional: true);
+
     public static readonly ServedMethod Stop = new(
         "host:stop",
         [],
@@ -119,6 +134,13 @@ internal static class ServedMethods
         [StateToQuery, RowToStartAt, RowsInThePage],
         "Answers a page of the world's state as it stands: what was asked for, its shape, how much of it there "
             + "is in all and which row the next page starts at. State the world does not hold is refused.");
+
+    public static readonly ServedMethod Reloads = new(
+        "world:reloads",
+        [ReloadToStartAt, ReloadsInThePage],
+        "Answers a page of this run's content reloads, each with the tick it landed on, what became of it and "
+            + "the fingerprint of the content it carried; one the world would not take says why the content "
+            + "it had stays in use, with the faults the edit holds by pack, file and line.");
 
     public static readonly ServedMethod RunTo = new(
         "world:run-to",
@@ -176,6 +198,7 @@ internal static class ServedMethods
         Stop,
         FieldImage,
         Query,
+        Reloads,
         RunTo,
         SetTunable,
         Snapshot,

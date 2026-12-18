@@ -668,3 +668,90 @@ loop.
 - `ReloadLimits` compares every def of both databases, field by field, on every candidate. It runs on the
   background seam, inside the 767 ms save-to-use measured above at 24500 defs, which is well under the 2 s the
   goal allows, so it is not worth indexing yet.
+
+## 2026-12-18, T6: reach reload from econ serve and report it through the control API
+
+`econ serve` now watches the pack folders its scenario names: an edit to one of them prepares a reload in the
+background, stages it on the running world and swaps it in at a tick start, without restarting the serve, and
+the served world answers the new value through the state query it already had. Whatever becomes of an edit is
+held for the run, answered by a new control method and written to the run's log.
+
+- `src/Economicon.Cli/RunReload.cs` (new): one reload as a run reports it -
+  `(Tick, Number, Result, Fingerprint, Reason, Refusals, Errors)`, with `Applied` and `Settled` turning an
+  `AppliedReload` or a `ReloadAttempt` into one. `Result` is `applied`, `failed`, `refused` or `superseded`;
+  a failed, refused or superseded one carries the sentence that says the world is still running on the
+  content it had.
+- `src/Economicon.Cli/RunReloads.cs` (new): the run's watch over its packs. It owns a `PackWatch` per pack
+  folder and one `ReloadPreparation`, stages a prepared candidate, holds a bounded list of `RunReload`,
+  counts every reload in `Recorded`, and logs each one. `Over(...)` answers null where a scenario names no
+  pack, so `econ run`, the sweeps and the benchmarks pay nothing for it.
+- `ScenarioRun` takes the watch (`Start(..., watchesPacks: true)`, which only `serve` passes), submits a
+  staged reload as an `engine:reload-content` command through its own `Submit`, and disposes it first.
+- `src/Economicon.Cli/ReloadsJson.cs` (new) writes a page of reloads, and `world:reloads` (`--from`,
+  `--limit`) answers it: `tick`, `total`, `from`, the page, and `next` or null, like every other list this
+  host answers.
+- `tests/Economicon.Cli.Tests/ShelfModule.cs` gained a live-database column (`ReloadedCountColumn`) read from
+  `context.Defs` each tick, so a reload's new value is observable through the state query; the column beside
+  it still holds the number resolved at registration.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 35.1s` (guard scan 3.4s). Six tests in
+`ServedReloadTests`, one per acceptance item: `Serve_APackItWatchesIsEdited_AnswersTheNewValueWithoutARestart`,
+`Reloads_AnEditThatLands_CarriesItsTickItsResultAndTheNewFingerprint`,
+`Reloads_AnEditThatDoesNotLoad_SaysWhereTheFaultIsAndThatTheOldContentStays`,
+`Reloads_AnEditThatAddsADefId_IsRefusedSayingWhatTheLimitWas`,
+`Reloads_WhateverBecameOfThem_AreEachWrittenToTheRunLog`,
+`Reloads_ALimitOutsideWhatTheHostAnswers_IsRefusedWithItsRange`; two in `ReloadsJsonTests` over the page
+shape. `world:reloads` is also covered by `CallCommandTests`' per-method call, which asks every listed method
+for a tick, and by its listing test; its two arguments are named `from` and `limit` like the host's other
+paging arguments, so that test's value table already answered for them.
+
+**What I looked at.** A scratch serve over a copy of the sample base pack, driven with the real `econ` binary.
+`econ call` with no method listed `world:reloads takes [--from], [--limit]` with its description and both
+argument descriptions. Before any edit it answered `{"tick":0,"total":0,"from":0,"reloads":[],"next":null}`.
+Changing a def's `count` from 2 to 42 in `defs/things.json` gave
+`{"tick":5,"total":1,...,"result":"applied","fingerprint":"63f883d1fe705b28"...}` and
+`econ call world:query --query def/sample:thing-002` then answered `42` on the same live world - no restart.
+A half-written file gave `"result":"failed"` with `stage: binding`, `pack: sample`, `path: defs/things.json`,
+`line: 5`, `column: 1`. Adding a new def gave `"result":"refused"` naming `engine:reload-adds-defs` and
+`sample:thing-003`. `--from 2 --limit 2` answered `"total":4,"from":2` with the last two and `"next":null`;
+`--limit 0` was refused with `a limit of 0 is outside the 1 to 1000 this host answers at once.` (exit 3).
+
+### Decision: what the serve's quiet window is timed against (T6, 2026-12-18)
+**Options:** (a) the scenario's clock, so a test can close the 250 ms quiet window by advancing a `FakeClock`
+and the whole reload path is deterministic in tests; (b) `TimeProvider.System`, so the window is wall-clock.
+**Sources:** the repo's own seam - `PackWatch` takes a `TimeProvider` (T2's entry above), and `ScenarioRun`
+threads the scenario clock, which in a test is a `FakeClock` that only advances when the test advances it.
+**Chosen:** (b). The quiet window is about the editor's keystrokes, not the world's ticks: with (a) a serve
+whose world is paused would never see an edit at all, because nothing would advance the clock. The cost is
+that the serve tests cannot step the window; they poll `world:reloads` with `SpinWait.SpinUntil` over a 20 s
+patience instead, which is a boundary a busy PC does not cross (the whole suite runs in about 1 s).
+
+### Decision: where the page of reloads is written (T6, 2026-12-18)
+**Options:** (a) in the `ServedWorld` handler, beside the other query answers; (b) in its own
+`ReloadsJson` writer the handler calls.
+**Sources:** `src/Economicon.Cli/ReportJson.cs` and the other `*Json` writers in the CLI, which is how this
+repo already splits "what the answer looks like" from "what the host does".
+**Chosen:** (b). The shape of the answer is the part worth a golden, and a golden over a live serve would be
+unstable: the tick an edit lands on depends on file-system timing. With the writer split out, the golden is
+taken over three hand-built reloads - an applied, a failed and a refused one, each shaped like what the
+scratch serve above really reported - while the serve tests prove the three results behaviourally.
+
+Routine choices, one line each. Chose a bounded `List<RunReload>` capped at the scenario's page size, with
+`Recorded` counting every reload the run ever had, over keeping them all: the visibility rule wants bounded
+output, and `from` is counted from the first reload so a number a client was given keeps its meaning after
+older ones are dropped. Chose `peers: 1` for a serve: it serves one client. Chose to report no fingerprint
+for a failed or refused reload over hashing the candidate anyway, because `ReloadPreparation` only fingerprints
+content it prepared, and no world is going to run on content the limits turned down. Chose to submit the
+reload through `ScenarioRun.Submit` over applying it directly, so it is counted and recorded in
+`commands.ecmd` and `replay.erpl` - T7 needs it there. Chose two new argument records for `--from` and
+`--limit` over reusing the row-paging ones, so the listing describes reloads rather than rows; they keep the
+same names, which is what the host's other lists call them.
+
+**Notes for review.** `tests/Economicon.Cli.Tests/ReloadsJson.verified.txt`: new golden, the page shape this
+task adds, reviewed by hand against what the scratch serve reported (the decision above).
+
+**Follow-ups.** Neither blocks a *Done when* item.
+- A run holds only a page of reloads. A serve left running for a long session cannot be asked what became of
+  an edit that has scrolled off; the log still holds every one.
+- `RunReloads.Page` copies the slice with `List.GetRange`. It is a page of at most a few hundred records,
+  answered once per control call, so it is not worth a span over the backing array.

@@ -45,6 +45,7 @@ internal sealed partial class ServedWorld
         (ServedMethods.Stop.Name, Stop),
         (ServedMethods.FieldImage.Name, FieldImage),
         (ServedMethods.Query.Name, Query),
+        (ServedMethods.Reloads.Name, Reloads),
         (ServedMethods.RunTo.Name, RunTo),
         (ServedMethods.SetTunable.Name, SetATunable),
         (ServedMethods.Snapshot.Name, Snapshot),

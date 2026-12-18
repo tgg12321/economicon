@@ -70,8 +70,27 @@ internal sealed partial class RunReloads : IDisposable
     /// <summary>How many reloads this run has had, counting those it no longer holds.</summary>
     public long Recorded => _recorded;
 
-    /// <summary>The reloads it still holds, oldest first: at most a page of them.</summary>
-    public IReadOnlyList<RunReload> Held => _held;
+    /// <summary>
+    /// The oldest reload it still holds, counted from the first the run ever had, so a client that was given
+    /// a number can tell whether that reload is still there to read.
+    /// </summary>
+    public long OldestHeld => _recorded - _held.Count;
+
+    /// <summary>
+    /// A page of the run's reloads, oldest first, for a reader that pages through them.
+    /// </summary>
+    /// <param name="from">
+    /// Which reload to start at, counted from the first the run ever had; one older than it still holds
+    /// starts at the oldest it has instead, which the page says, so a reader can tell it missed some.
+    /// </param>
+    /// <param name="limit">How many to answer at once.</param>
+    public StateListing<RunReload> Page(long from, int limit)
+    {
+        var start = long.Clamp(from, OldestHeld, _recorded);
+        var count = (int)long.Min(limit, _recorded - start);
+        return new StateListing<RunReload>(
+            _recorded, start, limit, _held.GetRange((int)(start - OldestHeld), count));
+    }
 
     /// <summary>
     /// Watches over the pack folders <paramref name="packs"/> names, or null where a scenario named no pack:
