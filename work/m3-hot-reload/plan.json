@@ -36,7 +36,7 @@
         "Preparation never runs inside a tick: a test asserts the world advanced its ticks while a candidate was preparing"
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

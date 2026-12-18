@@ -185,3 +185,105 @@ be public rather than internal to the CLI.
 distinct paths allocates on the file system's thread; nothing the goal reaches does that, and T4's measurement
 will say whether it matters. `InternalBufferSize` is left at its 8 KB default, as dotnet-watch leaves it; the
 lost-track path is what covers an overflow.
+
+## 2026-12-18, T2: prepare and validate a reload candidate in the background
+
+`Economicon.HotReload` now turns a coalesced edit into a reload candidate off the calling thread.
+`ReloadPreparation.Of(folders, defTypes, values, modules, checks)` takes the same inputs a host's initial load
+used; `Begin(edit)` hands the load to the background and `TryTakeAttempt(out attempt)` gives the host the
+finished attempt on a later tick. An attempt (`ReloadAttempt`) carries its number, the edit that provoked it,
+one of three results, the candidate when there is one, and the loader's content errors when there is not. A
+candidate (`ReloadCandidate`) carries the new `DefDatabase`, its `CompiledRules`, the ordered packs and the
+`ContentFingerprint`, all immutable, so the applying tick only exchanges references (T3).
+
+**Evidence.** `GREEN in 63.7s` (build 39.9s, tests (fast) 21.4s, guard scan 2.4s). Ten tests in
+`ReloadPreparationTests` and `ReloadPreparationAllocationTests`:
+`Begin_WithAnEditOverGoodContent_PreparesACandidateCarryingItsFingerprint`,
+`Begin_WhileTheWorldTicks_RunsNoLoadOnTheCallingThread` (a real `World` advances three ticks while a candidate
+is held mid-load), `Begin_WithBrokenContent_PreparesNoCandidateAndReportsWhereItIsBroken` (pack, file and line
+of an unknown field), `Begin_WithAnEditWhileACandidatePrepares_SupersedesTheOneInFlight`,
+`Begin_WithTwoEditsWhileACandidatePrepares_PreparesThemAsOne`,
+`Begin_WithADefFileHeldOpen_FailsTheAttemptAndStillPreparesTheNextEdit`,
+`Begin_OnTheThreadPool_PreparesACandidateWithoutTheCallerWaiting` (the public overload, no test seam),
+`Begin_OverTheFoldersAHostLoaded_GivesTheFingerprintAnInitialLoadOfThemGives`,
+`TryTakeAttempt_WithNoAttemptToTakeAfterWarmUp_AllocatesNothing` (0 bytes; the host polls once a tick), and
+`TryTakeAttempt_WithNothingBegun_TakesNothing`. Every overlap test drives both edits through a synchronous
+background seam, so none of them sleeps on the wall clock.
+
+**Looked at it through the CLI.** `econ content fingerprint samples/SampleBasePack/pack --json` reports
+`"contentHash":"0xBCC6A2DF4E02EC47"` for the sample pack. A candidate prepared from a copy of that same folder
+carries `contentHash=0xBCC6A2DF4E02EC47` - the same content, loaded the same way, as acceptance criterion 2
+requires. (The whole `value` differs only because `econ run` composes nine modules and the test composes two.)
+
+### Decision: how several candidates prepared before application are ordered or superseded (T2, 2026-12-18)
+**Options:**
+- *Queue every candidate and apply them in order.* Each on-disk state an editor passes through becomes a
+  database swap. T1 measured one editor save as six events over 1.5 ms across three paths, with the target's
+  `Deleted` arriving before its `Renamed`, so the intermediate states include a pack with a def file missing:
+  queueing would apply content that never existed as a save and report content errors for it.
+- *Ignore edits that arrive while a load is running.* Cheapest, but the newest save is the one the person
+  wants and it is exactly the one that would be dropped.
+- *Newest edit wins (chosen).* At most one load in flight and at most one waiting edit; further edits fold
+  into that waiting edit (an edit naming no files swallows the others, because it means the whole pack).
+  `ContentLoad.Of` takes no cancellation token, so the load in flight is let finish and its result thrown away
+  as `Superseded`, with no candidate and no errors - what it read is already out of date, including its faults.
+**Sources:** webpack's watch configuration (`https://webpack.js.org/configuration/watch/`): `aggregateTimeout`
+"adds a delay before rebuilding once the first file changed" so "other changes made during this time period"
+fold into one rebuild, and "Filesystem inaccuracies may trigger multiple builds for a single change"; the Node
+API page (`https://webpack.js.org/api/node/`) on `watching.invalidate()`: "you can manually invalidate the
+current compiling round, without stopping the watch process". Chokidar's README
+(`https://raw.githubusercontent.com/paulmillr/chokidar/main/README.md`): `awaitWriteFinish` holds an event
+"until the file size has stayed constant", and `atomic` turns an editor's unlink-then-add save into a single
+`change`. None of the three documents what happens to a change that arrives mid-build, so the measurement from
+T1 is the evidence for the rest.
+**Chosen:** newest edit wins. It is the only option that both never applies a half-written state and never
+drops the newest save, it needs no cancellation the loader cannot give, and the cost is one wasted load per
+overlapping burst - a load of the sample pack measured 176 ms, far inside the goal's two-second budget.
+
+### Decision: how a failed candidate fills the tick and fingerprint report fields (T2, 2026-12-18)
+**Options:**
+- *Leave the fields out or null for a failure.* The goal requires every reload to be reported "with its tick,
+  result, new fingerprint and any content errors"; a reader then has to special-case two shapes, and a null
+  fingerprint says nothing about what content is actually running.
+- *Report the fingerprint of the content in use after the attempt (chosen).* An applied reload reports the
+  candidate's fingerprint; a failure or a refusal reports the unchanged old one. Equality with the previous
+  report is then itself the proof the old database is still in use, which is what the goal's "failure keeps the
+  old database" promises, and every report has the same shape.
+**Sources:** the loader already treats a failed load this way - `src/Economicon.Cli/ScenarioContent.cs:88-93`
+returns the fingerprint only when `load.Ok`, with the faults beside it, and `ContentException`'s own summary
+says "Loading a pack reports its faults as values". No external source: this is a shape choice inside the
+engine's own report.
+**Chosen:** the field means "the fingerprint of the content in use after this attempt", and the tick is the
+tick at which the host resolved the attempt - a failure is resolved at a tick too, because the host takes
+finished attempts on its tick loop. T2 defines the types and the failure case (`ReloadAttempt.Errors` with no
+candidate); T3 and T6 fill the tick and write the report.
+
+**Routine choices** (one line each): `Economicon.HotReload` composes `PackSet.Open` + `ContentLoad.Of` +
+`ContentFingerprint.Of` itself over a delegate seam where the host supplies the load, because acceptance
+criterion 2 asks for the load to go "through `ContentLoad.Of`", which a delegate would move out of reach of
+this task's tests; the equivalence with a host's own initial load is proved by comparing fingerprints over the
+same folders. `Action<Action>` as the background seam over an injected `TaskScheduler`, because the only thing
+a test needs is to decide *when* the work runs. A `Queue<ReloadAttempt>` of finished attempts rather than one
+slot, because a superseded attempt and the attempt that overtook it can both finish before the host's next
+tick and the host must see both.
+
+**A bug this session found and fixed.** Reading the diff of the first green step: a def file held open by
+another writer threw `IOException` out of `PackSet.Open`, which on the background thread left preparation
+thinking a load was still running - reload would then be silently dead for the rest of the run. The fault
+belongs where the read is, and the loader's own contract is that "loading a pack reports its faults as
+values", so `ContentPack.Read` now catches `IOException` and `UnauthorizedAccessException` and returns a new
+`ContentErrorKind.FileUnreadable` fault with the pack and file. That fixes the initial load too, which threw
+the same way. `Read_WithTheFileHeldOpenByAnotherWriter_GivesAContentErrorRatherThanAnException` and
+`Begin_WithADefFileHeldOpen_FailsTheAttemptAndStillPreparesTheNextEdit` both fail when the catch is reverted.
+
+**Reasons for the "Notes for review" lines this task added.**
+`src/Economicon.Content/PublicAPI.Unshipped.txt`: one line, `ContentErrorKind.FileUnreadable = 60`, for the
+fault above. `src/Economicon.HotReload/PublicAPI.Unshipped.txt`: declares `ReloadPreparation`,
+`ReloadAttempt`, `ReloadAttemptResult` and `ReloadCandidate`, which a game host and T6's `econ serve` both
+reach. (The other two notes are T1's and already have their reasons above.)
+
+**Follow-ups** (not tasks): a load that throws for a reason other than I/O (a loader bug) still escapes into
+the background work item, where `Task.Run`'s unobserved fault is swallowed and preparation stays "loading"
+forever; T6 owns the host boundary that starts the work, and should log such a fault and let preparation
+recover. A `Superseded` attempt throws away a database it finished loading, which is the point of newest-wins
+but does mean one wasted load per overlapping burst; T4's measurement will say whether that is worth avoiding.
