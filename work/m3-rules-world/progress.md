@@ -902,3 +902,21 @@ existing notes are unchanged by this task.
 **Follow-ups.** A run cannot ask for more room than the default 64: `RuleFailureCapacity` is settable on
 `WorldBuilder` but no scenario setting reaches it, so a world that fills its failure list can only be
 re-measured by a code change. Worth a scenario setting if a real game ever fills it.
+
+## 2026-12-18 - CI on the branch head (T9 acceptance 5, T10)
+
+Run 50277273637 on `4c687c41` (the head after both review fixes): `check (windows-latest)`,
+`check (ubuntu-latest)`, `check (macos-latest)`, `native-aot`, `full-size-acceptance`, `compare-trails`,
+`multi-peer (windows-latest)` and `multi-peer (ubuntu-latest)` all **success** - the full gate, the build games
+ship as, the full-size acceptance and the cross-machine trail comparison are green on all three operating
+systems, which is the proof T9 asked for that the rule-failure golden matches in a fresh checkout on every
+machine.
+
+`multi-peer (macos-latest)` is **cancelled** and the run's overall conclusion is therefore failure. The job
+never started: it was queued at 10:34:58Z and cancelled at 10:49:59Z, exactly fifteen minutes later, with no
+steps and no log - GitHub's hosted macOS queue giving up before a runner was free, the same thing that
+cancelled this branch's three earlier runs (workflow doc: cancelled by the hosted queue does not count as a
+failed job). `check (macos-latest)` ran the whole gate on macOS in the same run and passed, so macOS is
+covered; only the three-peer variant is missing. Rerunning one job needs the owner (`gh run rerun` is outside
+the agent's allowed set), so this is for the owner to re-run from the pull request if he wants that job's tick
+before merging.
