@@ -1,3 +1,3 @@
-**Now:** A formula edit is now refused by name instead of reported as taken; 9 of 11 steps done
+**Now:** You can now read a value a running game is using, and watch an edit change it
 **Health:** on-track
-**Updated:** 2026-12-18T23:29:00Z
+**Updated:** 2026-12-18T23:52:00Z

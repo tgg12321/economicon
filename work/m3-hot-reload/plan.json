@@ -161,7 +161,7 @@
         "progress.md records why this is answered from the world rather than from econ content def, which reads packs from disk"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

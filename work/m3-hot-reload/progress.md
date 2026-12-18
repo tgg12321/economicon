@@ -1137,3 +1137,64 @@ No golden file changed: the control API's reload report already carries any refu
 **Follow-up:** make the compiled rules swappable with the database, so a rule edit applies to a running world
 instead of being refused. It needs systems that read their rules per tick and scratch sized at the swap, which
 is the `m3-rules-world` goal's subject, not this one's.
+
+## 2026-12-18, T10: answer a running world's def values so an applied reload can be seen
+
+**What changed.** `world:query` already answered `def/pack:name` out of the live `World.Defs`, so no second
+control method was added (code-quality: no near-duplicates). What was missing around it is now there:
+
+- `ServedMethods.StateToQuery` names the def and ID-table forms in its description, so `econ call --json`
+  tells a reader the query can name a def of "the content the world is running on"
+  (`src/Economicon.Cli/ServedMethods.cs:63`).
+- The def refusals say the content the world *is running on* rather than the content it *was built from*,
+  which after a reload is a different thing (`src/Economicon.Sim/WorldStateJson.Content.cs:88,96`).
+- `ServedDefQueryTests` covers the shape: the fields of a def, a def the world does not hold, a limit outside
+  the host's range, and the listing's description.
+- `SampleDataModServedQueryTests` drives the owner's check 2 end to end: serve the two shipped packs, read the
+  field, save over it as an editor does, step, read the edited value back, no restart.
+
+**Why from the world and not from `econ content def`** (criterion 5): `econ content def` loads packs from disk
+and prints what *those files* say, naming the pack, file and line each value came from. That answers "what is
+written", not "what is in use": it cannot see that a prepared reload was refused (T9), that one is still
+waiting for a tick boundary, or that the world was restored from a snapshot. `world:query def/<id>` reads the
+`DefDatabase` the world holds *this tick*, which is the object the sim's own systems read, so a value it gives
+is by construction the value in use. The two are complementary and the live look below shows the difference:
+after the mod's file is edited and the reload applies, the query answers 11 while the database's contents list
+also carries the mod's added defs and no longer carries the one the mod removes.
+
+Chose splitting the fixture in two over one fixture naming the mod: the quality scan allows only a test file
+named after a sample data pack to name it, and three of the five tests are about the def query, not the mod.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: green, 42.7 s (build 16.6 s, fast tests 22.1 s, guard scan 3.9 s).
+- `ServedDefQueryTests` (4) and `SampleDataModServedQueryTests` (1): 5 passed, 530 ms for the five together, so
+  they stay in the fast tier; the serve-edit-step-read test alone is 442 ms.
+- Red proof: before the change, the listing test failed (the description named neither form) and both golden
+  tests failed with no golden file; the serve-edit test and the limit test were green from the start, which is
+  the point of criterion 1 and 3 being about discoverability and bounds rather than new behaviour.
+- **Looked at it live, not only in tests**: `econ serve` over copies of the sample base pack and the shipped
+  data mod, then `econ call world:query --query def/sample:thing-001 --limit 2 --json` answered
+  `"count": "9"` (the mod's patch) with `total` 16, `from` 0, `next` 2 at tick 0; the mod's file was then saved
+  with 11, five `world:step` calls later the same query answered `"count": "11"` at tick 5, and
+  `world:reloads` reported `applied` at tick 2 with fingerprint `d754e7fd77f6743c`. `--query def/sample:thing-404`
+  exited 3 and listed what the world is running on, including `sample.mod:thing-added` and
+  `sample.mod:thing-gated` and no longer `sample:thing-spare`, which the mod removes - the live database, not
+  the packs the world was built from. Scratch folder removed afterwards.
+
+### Notes for review added by this change
+
+- `tests/Economicon.Cli.Tests/ServedDefJson.verified.txt` (new golden): freezes the served JSON of a def that
+  exists - shape, slot, total, every field path, kind and value, and `next` - because this is the answer the
+  owner's reload check reads, and its bytes are checked field by field against
+  `samples/SampleBasePack/pack/defs/things.json`.
+- `tests/Economicon.Cli.Tests/ServedDefNotHeldJson.verified.txt` (new golden): freezes the refusal of a def the
+  world does not hold, including the bounded list of what it does hold, so the error envelope and its code stay
+  as they are.
+- `tests` note "test removed or renamed:
+  `Write_OfADefOfAWorldBuiltFromNoContent_IsRefusedSayingItHoldsNoDefs`": renamed to
+  `Write_OfADefOfAWorldWithNoContent_IsRefusedSayingItRunsOnNoDefs` and its asserted sentence updated, because
+  this task changed that refusal's wording; the behaviour it checks is unchanged.
+
+Both goldens were produced by the tests, read by hand against the pack's own JSON, and committed under the
+golden names; `.verified.*` files are listed in goal.md under what this goal may change.
