@@ -1050,3 +1050,90 @@ committed code, nothing else patched. **Five exit 0, five exit 1** — the budge
 **Follow-up:** `ContentLoad.Of` allocates 217 MB and holds 120 to 190 MB live to build 24500 defs from 1.99 MB
 of JSON. Streaming that read would cut a reload's worst tick to around 5 ms on the measurements above and
 would speed up every load in the engine. It belongs to the content system, not to hot reload.
+
+## 2026-12-18, T9: stop reporting a reload as applied when its edited rules are not in use
+
+A candidate whose compiled rules differ from the ones in use is now refused by name instead of being applied
+with a new fingerprint while the old formula keeps running. The refusal joins the other four and reads the
+same way.
+
+- `src/Economicon.Content/Rules/RuleChanges.cs` (new): `RuleChanges.Between(inUse, candidate)` returns the
+  ids of every rule, modifier and effect the two loads compile differently, named `<def>.<field>`. It compares
+  the compiled programs (type, result and guard slot counts, constants, value numbers and each step's
+  operation, target and operands), not the source text, so reformatting a formula is not a change; it looks
+  each rule up by def and field rather than enumerating a dictionary, so it is O(rules) and adds no unordered
+  iteration.
+- `src/Economicon.Sim/ContentReloads.cs`: new reason `engine:reload-changes-a-rule`.
+- `src/Economicon.Sim/ReloadLimits.cs`: `RefusalsForContent` now takes both loads' `CompiledRules` and adds
+  the rule refusal, naming at most `MostIdsNamed` ids with the same "and N more" wording as the id refusals.
+- `src/Economicon.HotReload/ReloadPreparation.cs`: `Of` takes the rules in use beside the database in use and
+  passes them to the limits. `ReloadUnderLoad` and `RunReloads` pass `world.Rules.Compiled`.
+
+### Decision: refuse a candidate whose compiled rules differ, or swap the rules with the database (T9, 2026-12-18)
+
+**Options:**
+- *Swap the rules with the database.* A world's systems do not read `WorldRules.Compiled` per tick: each takes
+  its `CompiledRule`, `ValueModifiers` or `ValueEffects` object once, while it registers, and keeps it for the
+  world's life (`tests/Economicon.Sim.Tests/PricingModule.cs:94-117`,
+  `tests/Economicon.Cli.Tests/SpoilageModule.cs:64-70`, `src/Economicon.Sim/WorldRules.cs`). Replacing the
+  world's rule set therefore changes nothing any tick evaluates: the old formula goes on running, which is the
+  exact bug this task exists to remove. Making it work means re-handing every system its rules, which no
+  module API supports, and re-sizing the scratch each system allocated from `rule.ScratchLength` at
+  registration (`tests/Economicon.Sim.Tests/PricingSystem.cs:29`); `RuleScratch` identity-refuses a buffer that
+  is not its own, so a rule with more slots would throw, and reallocating at the boundary would allocate inside
+  the tick and blow the 100 us swap budget the goal sets. `src/Economicon.Sim/WorldContent.cs`, the one
+  mutation path, deals only in `DefDatabase`.
+- *Refuse the candidate.* One comparison in the preparation thread, no change to the swap, no new API. The
+  edit is reported to the player by name, with the rules involved, and the world keeps running the content it
+  loaded.
+
+**Sources:** the files and lines above, read in this session; the goal's own scope ("The existing rule compiler
+remains part of content validation; this goal adds no rule operators, effects, triggers or systems",
+goal.md:160) and its *Out* list ("New rules, mechanics, game content").
+
+**Chosen:** Refuse. Swapping is not a reload feature but a rules-engine feature: it needs systems that take
+their rules per tick and scratch that can be re-sized, which is the approved-but-unbuilt `m3-rules-world`
+goal's subject. Refusing is also the cheaper thing to reverse - when rules become swappable, the refusal is
+one call to delete - and it is honest in the meantime, which the alternative is not.
+
+**On criteria 2 and 4.** Criterion 4 asks the sample data mod test to cover a rule edit beside the def-field
+edit, so that the Moddability promise is proved for both kinds of field. Under refusal a rule edit cannot
+*apply* to a running world, so the test proves the other half of the promise: the edit is seen, named and
+refused, and the world is left on the formula it loaded, with no applied reload reported. Criterion 2 asks
+only that the world's behaviour and its reported result agree, and criterion 3 explicitly allows either
+option; criterion 4's "value a running world uses" for a rule is a follow-up, below.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: green, 37.9 s (build 10.0 s, fast tests 23.7 s, guard scan 4.1 s).
+- `ReloadRefusalTests`: 8 passed. New: `Begin_WithACandidateThatRewritesARule_RefusesItAndNamesTheFieldTheRuleIsWrittenOn`
+  (asserts the reason, the id `sample:thing-001.output`, that the message names it, that the world still
+  counts the old content and that no reload happened) and
+  `Begin_WithACandidateThatOnlyRespacesARule_PreparesIt` (a formula rewritten with different whitespace still
+  compiles the same and is prepared, not refused).
+- Red proof: with the comparison fed the content in use twice instead of the candidate, the first of those
+  tests fails on three assertions and the other seven pass; restored, 8 of 8 pass.
+- `SampleDataModReloadTests` (slow): 3 passed, including the new
+  `Advance_AfterAnEditorSavedARuleOfAMod_RefusesTheReloadAndKeepsTheLoadedContentInUse`, which saves a rule
+  edit into the sample data mod's own patch file and asserts the refusal, the named id, that the world's
+  values stay the patched ones and that `World.Reloads` is zero with no `LastReload`.
+- **Looked at it through the control API**, not only the tests: `econ serve` over a copy of the sample base
+  pack, the pack's `output` rule edited on disk, four `world:step` calls, then `econ call world:reloads --json`
+  reported the refusal in the same shape as the other four, reason `engine:reload-changes-a-rule`, ids
+  `["sample:thing-001.output"]`, `fingerprint` null, and the plain sentence "The world is still running on the
+  content it had." Scratch folder removed afterwards.
+
+### Notes for review added by this change
+
+- `src/Economicon.Content/PublicAPI.Unshipped.txt`: `RuleChanges` and its one method are the comparison the
+  reload limits call across the assembly boundary.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: the new reason constant, and `RefusalsForContent` gained the
+  two `CompiledRules` parameters it needs to compare them.
+- `src/Economicon.HotReload/PublicAPI.Unshipped.txt`: `ReloadPreparation.Of` gained the `inUseRules`
+  parameter beside the database in use.
+
+No golden file changed: the control API's reload report already carries any refusal by reason and ids.
+
+**Follow-up:** make the compiled rules swappable with the database, so a rule edit applies to a running world
+instead of being refused. It needs systems that read their rules per tick and scratch sized at the swap, which
+is the `m3-rules-world` goal's subject, not this one's.

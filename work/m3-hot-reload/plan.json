@@ -147,7 +147,7 @@
         "The existing reload tests, goldens and the control API reload report stay green, with any golden change given a reason in progress.md"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

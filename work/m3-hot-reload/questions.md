@@ -106,3 +106,21 @@ reload, and the tick times then measure the simulation under a background load r
 waiting thread uses a spin-wait with a one-minute cut-off, the repo's substitute for a banned sleep, so a
 scenario that never sees its save fails instead of hanging the suite.
 **To change it later:** the scenario's own code; nothing outside it would change.
+
+## A5 (T9, 2026-12-18): Owner review: editing a formula is refused, not applied, while the game is running
+
+**Question:** When a saved edit changes a formula rather than a plain value, should the game load the new
+content and keep running, or should it tell the player it cannot take that edit and stay on the content it has?
+**Options:** Load it, which would let a designer retune a formula without restarting, but which does not
+actually work today: the parts of the simulation that use a formula each take their copy once, when the world
+is built, so the game would report the edit as taken while the old formula went on running - the very thing
+this piece of work exists to stop, and making it real means rebuilding how formulas reach the simulation,
+which is a separate piece of work already approved. Or refuse it, which costs one comparison while the new
+content loads in the background, tells the player exactly which formulas changed, and leaves the running game
+untouched.
+**Chosen:** Refuse it. Plain values still change live, which is what a modder edits most; a formula edit now
+gets a clear message naming it instead of a silent lie, and the game keeps playing. Editing a formula live
+becomes possible when the separate work on formulas is done, and turning this refusal off then is a one-line
+change.
+**To change it later:** Delete the one check. Nothing saved, recorded or played back depends on it; a game
+that had been relying on the refusal would simply stop seeing it.

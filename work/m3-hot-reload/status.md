@@ -1,3 +1,3 @@
-**Now:** Waiting on your answer about the brief freeze while a saved file loads; other work goes on
-**Health:** slowed
-**Updated:** 2026-12-18T22:56:41Z
+**Now:** A formula edit is now refused by name instead of reported as taken; 9 of 11 steps done
+**Health:** on-track
+**Updated:** 2026-12-18T23:29:00Z
