@@ -55,6 +55,9 @@
          Machines). -->
     <ProjectReference Include="../Economicon.FloatMath/Economicon.FloatMath.csproj" />
     <ProjectReference Include="../Economicon.Content/Economicon.Content.csproj" />
+    <!-- The engine suite's reload-under-load scenario watches a pack folder and prepares a reload in the
+         background, which is what the hot-reload assembly does (work/m3-hot-reload/goal.md, Performance). -->
+    <ProjectReference Include="../Economicon.HotReload/Economicon.HotReload.csproj" />
     <!-- The engine's authority-tier module, which the catalog the binary runs with holds: a tier L assembly
          could not, because ECON0100 fails a lockstep file that names a double. -->
     <ProjectReference Include="../Economicon.Authority/Economicon.Authority.csproj" />

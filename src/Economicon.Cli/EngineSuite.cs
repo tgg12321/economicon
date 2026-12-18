@@ -146,7 +146,7 @@ public sealed partial class EngineSuite : IDisposable
     public BenchmarkScenario[] Scenarios() =>
     [
         .. ScenariosOnTheTickThread(), .. JobsLoadOnOneThreadAndOnEight(), CoreLoadScenario(),
-        CommandLoadScenarioOf(), CoreLoadInSessionScenario(), CoreLoadRunReportScenario(),
+        CommandLoadScenarioOf(), ReloadUnderLoadScenario(), CoreLoadInSessionScenario(), CoreLoadRunReportScenario(),
         CoreLoadServedScenario(), CoreLoadReplayScenario(),
         .. CoreLoadWorldsVariants(), CoreLoadWorldsFromContentScenario(), .. PeersLoadPair(), .. SweepLoadPair(), .. PublishLoadPair(),
         AutosaveLoadScenario(), .. QueryAndWatchScenarios(), SaveLoadScenario(),
@@ -224,6 +224,7 @@ public sealed partial class EngineSuite : IDisposable
         _coreLoadLog?.Dispose();
         _commandLoadMetrics?.Dispose();
         _commandLoadLog?.Dispose();
+        DisposeReloadUnderLoad();
         DisposeCoreLoadInSession();
         _fieldImage?.Dispose();
         DisposeCoreLoadReplay();

@@ -44,6 +44,7 @@ public class EngineSuiteRegistrationTests
             "engine:jobs-load-8-threads",
             "engine:core-load",
             "engine:command-load",
+            "engine:reload-under-load",
             "engine:core-load-in-session",
             "engine:core-load-run-report",
             "engine:core-load-served",
