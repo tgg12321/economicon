@@ -68,7 +68,7 @@ public sealed partial class World
         StoreVersions storeVersions, WorldPublications publications, SystemStoreAccess access,
         CommandQueue commandQueue, RegisteredCommands registeredCommands, RejectedCommands rejectedCommands,
         WorldEvents events, WorldTunables tunables, EntityTables entities, EntityIdStore entityIds,
-        RegisteredModule[] modules, WorldBuilder built)
+        WorldRules rules, RegisteredModule[] modules, WorldBuilder built)
     {
         _modules = modules;
         _schedule = schedule;
@@ -90,6 +90,7 @@ public sealed partial class World
         _times = new long[schedule.Count * built.TimedTickCapacity];
         Seed = built.Seed;
         Defs = built.Defs;
+        Rules = rules;
         Log = built.Log;
         Metrics = built.Metrics;
         Profiler = built.Profiler;
@@ -118,6 +119,12 @@ public sealed partial class World
     /// runs.
     /// </summary>
     public DefDatabase Defs { get; }
+
+    /// <summary>
+    /// The compiled rules of the load this world was built from, bound to this world's own stores: a system
+    /// finds the rule written on a def's field and evaluates it over a run of the rows those values live in.
+    /// </summary>
+    public WorldRules Rules { get; }
 
     /// <summary>The entity IDs of this world, which no other world shares.</summary>
     public WorldEntityIds Entities { get; }

@@ -63,6 +63,12 @@ public sealed class RuleValueCatalogue
         return value is not null;
     }
 
+    /// <summary>
+    /// The place in <see cref="Values"/> of the value called <paramref name="name"/>, which is the number a
+    /// compiled rule asks <see cref="IRuleValues.Column"/> for: what a host binds its own state by.
+    /// </summary>
+    public bool TryNumberOf(string name, out int number) => _numbers.TryGetValue(name, out number);
+
     /// <summary>The place in <see cref="Values"/> of a name the type checker found here.</summary>
     internal int NumberOf(string name) => _numbers[name];
 

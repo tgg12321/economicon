@@ -88,6 +88,13 @@ public sealed partial class WorldBuilder
         }
     }
     /// <summary>
+    /// The compiled rules the world's content came to, loaded once by the host beside its defs. The world
+    /// binds them to its own stores as its modules register (<see cref="ModuleBuilder.BindRuleValue"/>) and
+    /// carries the result as <see cref="World.Rules"/>. No rules unless the host names them, which is what
+    /// the engine's own worlds and a game's tests run on.
+    /// </summary>
+    public CompiledRules Rules { get; init; } = CompiledRules.None();
+    /// <summary>
     /// How many elements a chunk of a system's parallel work holds. It is part of what the world computes:
     /// a chunk's random stream is keyed by the chunk's index, so the same world run with another chunk size
     /// is another run. It never follows from the number of threads.
@@ -261,13 +268,17 @@ public sealed partial class WorldBuilder
         // Room for one refusal a command, as the event above has, and for the same reason.
         var refused = new RejectedCommands(CommandCapacity);
         var entities = new EntityTables(StartingEntityRows, MaximumLiveEntityIds);
+        var rules = new WorldRules(Rules);
         RegisterEveryModule(
             ordered, systems, parts, invariants, stores, publications, hashIntervals, storeVersions,
-            storeMigrations, commands, events, tunables, entities);
+            storeMigrations, commands, events, tunables, entities, rules);
         tunables.AddToTheWorldBeingBuilt(stores, systems, commands);
         var worldStores = WorldStores.Of(stores, entities.Components, entityIds);
         var worldPublications = WorldPublications.Of(publications, worldStores, entities);
         RefuseWhatTheModulesGotWrong(worldStores, entities, commands, events);
+        // After every module registered, because a value may be bound by a module that registers after the
+        // one whose def carries the rule.
+        rules.RefuseAValueNoModuleBound();
         var storeHashes = HashIntervalsOf(worldStores, hashIntervals);
         var versions = StoreVersions.Of(worldStores, storeVersions, storeMigrations);
         var queue = new CommandQueue(CommandCapacity, CommandPayloadByteCapacity, CommandPayloadByteLimit);
@@ -280,7 +291,7 @@ public sealed partial class WorldBuilder
             schedule, worldStores, worldPublications, commands, checks, ChecksStoreAccess);
         return new World(
             schedule, checks, worldStores, storeHashes, versions, worldPublications, access, queue, commands,
-            refused, events, tunables, entities, entityIds, Remembered(ordered), this);
+            refused, events, tunables, entities, entityIds, rules, Remembered(ordered), this);
     }
     // What the world remembers of the modules it was built from, taken while they are in hand: their own
     // properties are never read again, so nothing a module does later changes what the world was built from.
@@ -321,79 +332,5 @@ public sealed partial class WorldBuilder
         var schedule = Schedule.Of(systems);
         RefuseATimeRingTheWorldCannotHold(schedule.Count);
         return schedule;
-    }
-
-    // Each module in dependency order, each with a builder of its own that carries its ID into the world's
-    // load errors.
-    private void RegisterEveryModule(
-        IReadOnlyList<IModule> ordered,
-        List<SystemRegistration> systems, List<PartRegistration> parts,
-        List<InvariantRegistration> invariants, List<StoreRegistration> stores,
-        List<PublicationRegistration> publications, List<HashIntervalRegistration> hashIntervals,
-        List<StoreVersionRegistration> storeVersions, List<StoreMigrationRegistration> storeMigrations,
-        RegisteredCommands commands,
-        WorldEvents events,
-        WorldTunables tunables,
-        EntityTables entities)
-    {
-        foreach (var module in ordered)
-        {
-            var builder = new ModuleBuilder(
-                module.Id, systems, parts, invariants, stores, publications, hashIntervals,
-                storeVersions, storeMigrations, commands, events, tunables, entities, Defs, Log, Metrics, Profiler);
-            Register(module, builder);
-        }
-    }
-
-    // The load boundary for a mod's code: whatever a module throws, the host is told which module it was (the
-    // moddability rule: a bad mod fails loudly at load, naming its pack).
-    private static void Register(IModule module, ModuleBuilder builder)
-    {
-        try
-        {
-            module.Register(builder);
-        }
-        catch (Exception cause)
-        {
-            throw new WorldLoadException($"Module '{module.Id}' failed while it registered: {cause.Message}", cause);
-        }
-    }
-
-    // Every part after every module, so a part sees every system of the world it is building for, and in the
-    // order the parts were added, which the modules' dependency order already fixes.
-    private static void BuildEveryPart(List<PartRegistration> parts, List<SystemRegistration> systems)
-    {
-        foreach (var registration in parts)
-        {
-            var builder = new WorldPartBuilder(SeenBy(systems), systems, registration.Module);
-
-            // The same load boundary a module's own code gets: whatever a part throws, the host is told which
-            // part it was and which module brought it.
-            try
-            {
-                registration.Part.Build(builder);
-            }
-            catch (Exception cause)
-            {
-                throw new WorldLoadException(
-                    $"Part '{registration.Part.Id}' of module '{registration.Module}' failed while it built: "
-                    + cause.Message,
-                    cause);
-            }
-        }
-    }
-
-    // A part's own copy, because a part may add steps while it reads them and a span over a growing list is
-    // not safe to hold.
-    private static RegisteredSystem[] SeenBy(List<SystemRegistration> systems)
-    {
-        var seen = new RegisteredSystem[systems.Count];
-        for (var i = 0; i < systems.Count; i++)
-        {
-            var declaration = systems[i].Declaration;
-            seen[i] = new RegisteredSystem(declaration.Id, declaration.Phase, systems[i].Module);
-        }
-
-        return seen;
     }
 }

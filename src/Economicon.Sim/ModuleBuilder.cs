@@ -43,6 +43,7 @@ public sealed partial class ModuleBuilder
         WorldTunables tunables,
         EntityTables entities,
         DefDatabase defs,
+        WorldRules rules,
         JsonLinesLog log,
         MetricSampler metrics,
         Profiler profiler)
@@ -61,6 +62,7 @@ public sealed partial class ModuleBuilder
         _tunables = tunables;
         _entities = entities;
         Defs = defs;
+        Rules = rules;
         Log = log;
         Metrics = metrics;
         Profiler = profiler;
@@ -76,6 +78,32 @@ public sealed partial class ModuleBuilder
     /// changes it, so a system may hold a slot it resolved here for as long as the world lives.
     /// </summary>
     public DefDatabase Defs { get; }
+
+    /// <summary>
+    /// The rules of the world being built: the compiled rules of the load, which a module asks for the rule
+    /// on a def's field and hands to the system that evaluates it, and the binding of every rule value to
+    /// the state those rules are evaluated over (<see cref="BindRuleValue"/>).
+    /// </summary>
+    public WorldRules Rules { get; }
+
+    /// <summary>
+    /// Says that the rule value called <paramref name="name"/> holds, row by row, what
+    /// <paramref name="column"/> of <paramref name="store"/> holds: from here a rule that names the value
+    /// reads those rows themselves, with nothing copied. One value is bound once, by the module that
+    /// registered it (<see cref="IModule.RegisterRuleValues"/>), to a column of the type the value was
+    /// registered with: a fixed-point value to a <see cref="Fixed64"/> column and a whole-number value to a
+    /// <see cref="long"/> one.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// No module registered the name, the column holds another type, the value is true or false (no column
+    /// holds that), or the value is bound already. Thrown out of <see cref="IModule.Register"/>, it fails the
+    /// load naming the module.
+    /// </exception>
+    public void BindRuleValue(string name, TableStore store, int column)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        Rules.Bind(Module, name, store, column);
+    }
 
     /// <summary>
     /// The log of the world being built, so a module gives its systems loggers of that world and nothing is

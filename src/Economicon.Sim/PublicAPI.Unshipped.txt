@@ -269,6 +269,7 @@ Economicon.Sim.ModuleBuilder.AddSystem(Economicon.Sim.SystemDeclaration! system)
 Economicon.Sim.ModuleBuilder.AddTableStore(Economicon.Core.NamespacedId id, int rowCount, Economicon.Sim.GridShape shape, params System.ReadOnlySpan<System.Type!> columnTypes) -> Economicon.Sim.TableStore!
 Economicon.Sim.ModuleBuilder.AddTableStore(Economicon.Core.NamespacedId id, int rowCount, params System.ReadOnlySpan<System.Type!> columnTypes) -> Economicon.Sim.TableStore!
 Economicon.Sim.ModuleBuilder.AddTunable<T>(Economicon.Core.NamespacedId id, T minimum, T maximum, T default) -> Economicon.Sim.Tunable<T>!
+Economicon.Sim.ModuleBuilder.BindRuleValue(string! name, Economicon.Sim.TableStore! store, int column) -> void
 Economicon.Sim.ModuleBuilder.Defs.get -> Economicon.Content.DefDatabase!
 Economicon.Sim.ModuleBuilder.GetEventType<T>(Economicon.Core.NamespacedId id) -> Economicon.Sim.WorldEvent<T>!
 Economicon.Sim.ModuleBuilder.HashEvery(Economicon.Sim.IStateStore! store, int ticks) -> void
@@ -277,6 +278,7 @@ Economicon.Sim.ModuleBuilder.Metrics.get -> Economicon.Core.MetricSampler!
 Economicon.Sim.ModuleBuilder.MigrateStore(Economicon.Sim.TableStore! store, int fromVersion, Economicon.Sim.StoreMigration! migration) -> void
 Economicon.Sim.ModuleBuilder.Module.get -> Economicon.Core.NamespacedId
 Economicon.Sim.ModuleBuilder.Profiler.get -> Economicon.Core.Profiler!
+Economicon.Sim.ModuleBuilder.Rules.get -> Economicon.Sim.WorldRules!
 Economicon.Sim.ModuleBuilder.VersionStore(Economicon.Sim.IStateStore! store, int version) -> void
 Economicon.Sim.ModuleDefTypes
 Economicon.Sim.ModuleRuleValues
@@ -552,6 +554,7 @@ Economicon.Sim.World.RejectedCommandCount.get -> int
 Economicon.Sim.World.Restore(Economicon.Sim.ISavedWorldState! saved) -> void
 Economicon.Sim.World.Restore(Economicon.Sim.ISavedWorldState! saved, System.ReadOnlySpan<int> savedStoreVersions) -> void
 Economicon.Sim.World.RestoreWhatWasChecked() -> void
+Economicon.Sim.World.Rules.get -> Economicon.Sim.WorldRules!
 Economicon.Sim.World.RunningSystem.get -> Economicon.Core.NamespacedId
 Economicon.Sim.World.Seed.get -> Economicon.Core.WorldSeed
 Economicon.Sim.World.StateHashNow() -> ulong
@@ -611,6 +614,8 @@ Economicon.Sim.WorldBuilder.Metrics.get -> Economicon.Core.MetricSampler!
 Economicon.Sim.WorldBuilder.Metrics.init -> void
 Economicon.Sim.WorldBuilder.Profiler.get -> Economicon.Core.Profiler!
 Economicon.Sim.WorldBuilder.Profiler.init -> void
+Economicon.Sim.WorldBuilder.Rules.get -> Economicon.Content.CompiledRules!
+Economicon.Sim.WorldBuilder.Rules.init -> void
 Economicon.Sim.WorldBuilder.Seed.get -> Economicon.Core.WorldSeed
 Economicon.Sim.WorldBuilder.Seed.init -> void
 Economicon.Sim.WorldBuilder.StartingEntityCommands.get -> int
@@ -656,6 +661,9 @@ Economicon.Sim.WorldLoadException.WorldLoadException(string! message, System.Exc
 Economicon.Sim.WorldPartBuilder
 Economicon.Sim.WorldPartBuilder.AddStep(Economicon.Sim.SystemDeclaration! step) -> void
 Economicon.Sim.WorldPartBuilder.Systems.get -> System.ReadOnlySpan<Economicon.Sim.RegisteredSystem>
+Economicon.Sim.WorldRules
+Economicon.Sim.WorldRules.Column(int value, int firstRow, int count) -> System.ReadOnlySpan<long>
+Economicon.Sim.WorldRules.Compiled.get -> Economicon.Content.CompiledRules!
 Economicon.Sim.WorldState
 Economicon.Sim.WorldStateDiff
 Economicon.Sim.WorldStateHashes
