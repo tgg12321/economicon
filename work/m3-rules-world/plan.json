@@ -37,7 +37,7 @@
         "A set of rows that is not one contiguous run is either compacted into the batch's columns or refused with a message naming what was asked, whichever the decision record chose, with a test for that boundary."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -136,3 +136,102 @@ helper the criterion asks for. Both are required by the public-API analyzer (RS0
   tests of those verbs, not by a new one.
 - No engine module registers a rule value yet, so the positive path (`a pack whose rule names a registered
   value loads`) is proven by test modules, not by the shipped `econ` catalog. T2 binds the first real values.
+
+## 2026-12-17 - T2: Bind the registered values to the world's stores and the evaluating system
+
+A load's rule values now reach a world's own state. `WorldRules` (new, `src/Economicon.Sim/WorldRules.cs`) is
+one per world: it carries the load's `CompiledRules`, holds one binding a registered value, and implements
+Content's `IRuleValues` by handing a rule the raw 64 bits of a run of the column a value is bound to. A module
+binds its values while it registers (`ModuleBuilder.BindRuleValue(name, store, column)`), finds the rule
+written on a def's field through `builder.Rules.Compiled.TryFind(def, field)`, and keeps it and its scratch in
+the system that evaluates it. `WorldBuilder.Rules` takes the load's compiled rules (no rules unless a host
+names them) and `World.Rules` carries the bound result.
+
+The Content half went in first (commit 381b9c18): `CompiledRules` now carries the load's `RuleValueCatalogue`
+and a `(def, field)` lookup built once at compile time (a `Dictionary` that is only ever looked up, never
+enumerated, so nothing of a world's state depends on its order), `CompiledRule.ValueNumbers` became public
+(what a host binds before a world runs), and `RuleValueCatalogue.TryNumberOf` gives a host the number a value
+was registered under.
+
+### Decision: how a registered value reaches a world's rows (T2, 2026-12-17)
+
+**The question:** what a row is for a rule in a world, how a registered value reaches a store's column, where
+the evaluator's scratch lives, and what happens to a set of rows that is not one contiguous run.
+
+**Options:**
+- *A run of one store's rows, bound column by column (chosen).* A value is bound to one column of one table
+  store at registration; "the rows a rule is evaluated over" are rows `firstRow` to `firstRow + count` of that
+  store. `IRuleValues.Column` returns a `ReadOnlySpan<long>` over the store's own memory
+  (`MemoryMarshal.Cast<Fixed64, long>`), so a batch copies nothing and reads what the previous tick wrote.
+  A `Fixed64` column is one `long` wide and holds nothing else, which is what makes the cast free.
+- *Compact a scattered set of rows into the batch's columns.* DuckDB and Velox, the two vectorized engines whose
+  internals are published, do not copy filtered rows: they carry a selection vector or a dictionary index
+  beside the column and let the operators follow the indirection, because copying is the expensive part
+  (Ngom et al. on DuckDB's selection vectors, https://www.pdl.cmu.edu/PDL-FTP/Database/ngom-damon2021.pdf;
+  Velox's vector layouts, https://facebookincubator.github.io/velox/develop/vectors.html and
+  https://facebookincubator.github.io/velox/develop/dictionary-encoding.html). This engine's
+  `CompiledRule.Evaluate` has no indirection to carry: it hands each step a contiguous `Span<long>`, so
+  compaction here would mean copying every named column of every batch into a world-owned buffer each tick -
+  the one thing the performance rule forbids. Adding a selection vector instead would change the evaluator's
+  inner loop, which the epic fixes as Content's and independent of `World`.
+- *Scratch in a world-owned buffer handed through `SystemContext`.* Rejected: a parallel chunk copies the
+  context, so two chunks of one system would share one scratch buffer - a race, and different results on
+  different thread counts. Scratch is made once by the module that registers the system, sized from
+  `CompiledRule.ScratchLength`, and belongs to that system alone.
+
+**Sources:** the two engine write-ups above, read this session; plus this repo's own
+`CompiledRule.Evaluate` (`src/Economicon.Content/Rules/CompiledRule.cs`), whose buffers are plain spans, and
+`TableStore.Read<T>` (`src/Economicon.Sim/TableStore.cs`), whose column is already contiguous.
+**Measurement:** 20 ticks of one rule over 300 rows (two of the evaluator's 256-row batches) after 5 warm-up
+ticks allocate exactly 0 bytes (`Tick_EvaluatingOverARunOfRows_AllocatesNothing`).
+**Chosen:** the contiguous run, with a set of rows that is not one run **refused**, not compacted. The binding
+API cannot even express a scattered set - a value is bound to a column, and a system asks for a run of it - so
+the boundary that remains is a run that reaches past the store's last row, which `Column` refuses with the
+value, the store, the first row, the count and the store's row count
+(`Column_RowsOutsideTheStoresRows_RefusesNamingWhatWasAsked`). If a later goal needs per-row selection, it
+arrives as a selection vector in the Content evaluator, not as a copy in the Sim binding.
+
+**Other choices made (routine).** A `Fixed64` value binds to a `Fixed64` column and a `Whole` value to a
+`long` column; a `Bool` value is refused at bind time, because no column of a table store holds a bool and a
+condition is a rule of its own. A rule naming a value no module bound fails the load rather than the tick,
+checked after every module has registered (a value may be bound by a module that registers after the one whose
+def carries the rule), over rules, modifiers and effects including modifier and effect targets. Each refusal
+names the module, the value, the store and the column. Chose a `RuleValueBinding[]` indexed by value number
+over a dictionary: a rule's own `ValueNumbers` are those numbers, so a tick's read is one array read.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 33.2s (build 9.6s, fast tests 20.7s, guard
+scan 2.8s). Nine new tests in `tests/Economicon.Sim.Tests/RuleBindingTests.cs`, all passing:
+`Tick_ASystemEvaluatingARuleOverItsStoresRows_GivesTheSameResultsAsOutsideAWorld` (the same compiled rule over
+the same values, once through the world's stores and once over plain arrays with no world, row for row),
+`Build_AWorldBuiltFromALoad_CarriesItsRulesAndFindsADefsRuleByDefAndField`,
+`Tick_EvaluatingOverARunOfRows_AllocatesNothing`, `Column_RowsOutsideTheStoresRows_RefusesNamingWhatWasAsked`,
+and five refusals at bind time (a name no module registered, a column of another type, a true-or-false value,
+the same value bound twice, and a rule whose value no module bound). Two new Content tests from the first
+commit, `RuleStageTests.TryFind_*`.
+
+**Looked at.** `dotnet run --project src/Economicon.Cli -- content rules samples/SampleBasePack/pack --json`:
+one compiled rule, `{"def":"sample:thing-001","field":"output",...}` with its steps and their pack, file and
+line, and `"values":[]` - the sample rule reads only `self.` fields, which the compiler folds into constants,
+which is why a `ValueNumbers`-indexed binding array is safe to index. That is the same `(def, field)` key a
+module now looks a rule up by.
+
+**Reasons for the "Notes for review" lines.** `src/Economicon.Sim/PublicAPI.Unshipped.txt`: declares
+`WorldRules` and its `Compiled`/`Column`, `ModuleBuilder.Rules`/`BindRuleValue`, `WorldBuilder.Rules` and
+`World.Rules` - the surface a module binds and evaluates through.
+`src/Economicon.Content/PublicAPI.Unshipped.txt`: declares `RuleValueCatalogue.TryNumberOf`,
+`CompiledRules.TryFind`/`Values`/`None()` and `CompiledRule.ValueNumbers`, which a host needs to bind a value
+before a world runs. Both are required by the public-API analyzer (RS0016) for the new surface. The Content file's
+existing lines were alphabetised in the same commit (no declaration removed), which is why its diff is larger
+than the four new lines.
+
+**Split.** `WorldBuilder.cs` reached the guard's 400-line limit, so how the modules and parts register moved
+to `src/Economicon.Sim/WorldBuilder.Registration.cs` (a partial, no behaviour changed).
+
+**Follow-ups noticed.**
+- The `econ` scenario path does not hand `load.Rules` to the worlds it builds yet (`ScenarioContent.LoadedFor`
+  returns the defs alone), so a scenario world carries no rules. Nothing in the engine or the sample pack
+  binds a rule value yet, so nothing is lost today; T7 needs it, because that is where a data mod's rules must
+  reach a running world through the CLI.
+- `WorldRules.Column` validates its value number, its binding and its run on every call. That is the public
+  API boundary, and the allocation test shows the cost is no bytes, but if a profile ever shows the branches
+  mattering, a system could take a bound column once per tick instead.

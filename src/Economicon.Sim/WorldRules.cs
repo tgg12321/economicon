@@ -52,21 +52,22 @@ public sealed class WorldRules : IRuleValues
         }
 
         var binding = _bindings[value];
-        var name = Compiled.Values.Values[value].Name;
         if (binding.Store is not { } store)
         {
             throw new InvalidOperationException(
-                $"The rule value '{name}' is bound to no column of this world's state.");
+                $"The rule value '{NameOf(value)}' is bound to no column of this world's state.");
         }
 
         if (firstRow < 0 || count < 0 || (long)firstRow + count > store.RowCount)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(firstRow),
-                FormattableString.Invariant($"The rule value '{name}' was asked for {count} rows from row {firstRow} of store '{store.Id}', which has {store.RowCount} rows."));
+                FormattableString.Invariant($"The rule value '{NameOf(value)}' was asked for {count} rows from row {firstRow} of store '{store.Id}', which has {store.RowCount} rows."));
         }
 
-        return Compiled.Values.Values[value].Type == RuleValueType.Fixed64
+        // Fixed64 is one long wide and holds nothing but that long, so its rows are the same bytes a rule
+        // works in: the cast hands the rule the store's own memory and copies nothing.
+        return binding.HoldsFixed64
             ? MemoryMarshal.Cast<Fixed64, long>(store.Read<Fixed64>(binding.Column)).Slice(firstRow, count)
             : store.Read<long>(binding.Column).Slice(firstRow, count);
     }
@@ -97,7 +98,7 @@ public sealed class WorldRules : IRuleValues
                 nameof(name));
         }
 
-        _bindings[number] = new RuleValueBinding(store, column);
+        _bindings[number] = new RuleValueBinding(store, column, wanted == typeof(Fixed64));
     }
 
     // Once every module has registered: a rule that names a value nobody bound could only fail in a tick,
@@ -136,6 +137,8 @@ public sealed class WorldRules : IRuleValues
             nameof(value)),
     };
 
+    private string NameOf(int value) => Compiled.Values.Values[value].Name;
+
     private void RefuseTheUnboundOf(CompiledRule? rule, NamespacedId def, string field)
     {
         if (rule is null)
@@ -168,7 +171,7 @@ public sealed class WorldRules : IRuleValues
         }
     }
 
-    // Where one value's rows are: the store a module bound it to and the column in it. A struct, so the
-    // bindings of a world are one array and a tick's read of one allocates nothing.
-    private readonly record struct RuleValueBinding(TableStore? Store, int Column);
+    // Where one value's rows are: the store a module bound it to, the column in it, and whether that column
+    // holds Fixed64 rather than whole numbers, settled once at bind time so a tick's read is one array read.
+    private readonly record struct RuleValueBinding(TableStore? Store, int Column, bool HoldsFixed64);
 }
