@@ -101,6 +101,7 @@ public sealed partial class ReplayedRun
             Profiler = host.Profiler,
             Jobs = host.Jobs,
             Defs = host.Defs ?? DefDatabase.None(),
+            Rules = host.Rules ?? CompiledRules.None(),
             ChunkSize = inputs.ChunkSize,
             MaximumLiveEntityIds = inputs.MaximumLiveEntityIds,
             StartingEntityRows = inputs.StartingEntityRows,

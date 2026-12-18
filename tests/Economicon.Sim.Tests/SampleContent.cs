@@ -31,14 +31,29 @@ internal static class SampleContent
     /// The pack with whatever packs come after it, each named by the folder its files were copied to: a mod's
     /// pack reaches a test the way it reaches a game, as one source among the others.
     /// </summary>
-    internal static DefDatabase Of(params string[] folders)
+    internal static DefDatabase Of(params string[] folders) => DatabaseOf(Load(folders));
+
+    /// <summary>
+    /// A host whose worlds are handed both halves of one load: the defs the packs write and the rules their
+    /// files carry, which a world of the same modules binds its stores to.
+    /// </summary>
+    internal static WorldHost HostOf(params string[] folders)
+    {
+        var load = Load(folders);
+        return new WorldHost { Defs = DatabaseOf(load), Rules = load.Rules };
+    }
+
+    /// <summary>
+    /// The whole load and not only its defs: the rules the pack's files carry are compiled against the values
+    /// the same modules register, which is what a world of those modules binds its stores to.
+    /// </summary>
+    internal static ContentLoad Load(params string[] folders)
     {
         using var packs = PackSet.Open([.. folders]);
-        var load = ContentLoad.Of(
-            packs, ModuleDefTypes.Of(new SampleModule(), new EngineDefsModule()), new RuleValueCatalogue([]));
-        return load.Database
-            ?? throw new InvalidOperationException(
-                "The sample content did not load: " + string.Join("; ", load.Errors));
+        return ContentLoad.Of(
+            packs,
+            ModuleDefTypes.Of(new SampleModule(), new EngineDefsModule()),
+            ModuleRuleValues.Of(new SampleModule(), new EngineDefsModule()));
     }
 
     /// <summary>The slot of the def called <paramref name="id"/>, which the pack holds.</summary>
@@ -50,4 +65,9 @@ internal static class SampleContent
     /// <summary>A reference to the def called <paramref name="id"/>, which the pack holds.</summary>
     internal static ContentRef ReferenceTo(DefDatabase defs, NamespacedId id) =>
         ContentRef.Of(SlotOf(defs, id));
+
+    private static DefDatabase DatabaseOf(ContentLoad load) =>
+        load.Database
+        ?? throw new InvalidOperationException(
+            "The sample content did not load: " + string.Join("; ", load.Errors));
 }

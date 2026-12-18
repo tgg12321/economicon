@@ -53,6 +53,10 @@ internal sealed class SnapshotWorld : IDisposable
         // Nothing here runs a tick, so nothing logs; the lines a module writes while registering have
         // nowhere to go that a reader of the answer would want them.
         _log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Warning);
+
+        // No packs named is still a world whose modules bind their rule values, so the rules a world gets by
+        // default are none against the catalogue those modules register, not against an empty one.
+        Rules = CompiledRules.None(catalog.RuleValues());
     }
 
     /// <summary>
@@ -61,6 +65,13 @@ internal sealed class SnapshotWorld : IDisposable
     /// command line names, and a world given none holds no defs.
     /// </summary>
     public DefDatabase Defs { get; init; } = DefDatabase.None();
+
+    /// <summary>
+    /// The rules compiled from that content, which the world's systems read their values out of. A query is
+    /// answered without running a tick, so none of them is ever worked out here; they are what lets a module
+    /// that binds a rule value register at all.
+    /// </summary>
+    public CompiledRules Rules { get; init; }
 
     /// <summary>
     /// A world of the modules that registered the stores <paramref name="saved"/> holds, with the saved
@@ -195,6 +206,7 @@ internal sealed class SnapshotWorld : IDisposable
         return new WorldBuilder(_catalog.MadeWithWhatTheyDependOn(modules))
         {
             Defs = Defs,
+            Rules = Rules,
             Seed = seed,
             Time = _time,
             Log = _log,

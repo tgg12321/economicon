@@ -18,6 +18,12 @@ public static class BasePack
     /// <summary>The def type of <see cref="GroupDef"/>, as a def file names it.</summary>
     public static readonly NamespacedId GroupType = new("sample:group");
 
+    /// <summary>The thing whose own formula the pack writes, which is the first row of the pack's store.</summary>
+    public static readonly NamespacedId FirstThing = new("sample:thing-001");
+
+    /// <summary>The thing whose modifier and effect the pack writes, the second row of that store.</summary>
+    public static readonly NamespacedId SecondThing = new("sample:thing-002");
+
     /// <summary>
     /// Where the pack's own files are: beside the binaries, as a game's content pack ships, under the path
     /// it has in the repository so that one relative path from a scenario file reaches it in both.

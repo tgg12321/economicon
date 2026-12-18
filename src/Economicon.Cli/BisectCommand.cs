@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text;
-using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Persistence;
@@ -57,10 +56,12 @@ internal static class BisectCommand
         // Both re-simulations play a recording back, and a recording holds how many defs its run read and
         // never the defs themselves, so the content comes from the command line. One list serves both: two
         // runs that can be compared at all are of the same scenario, and one database serves many worlds.
-        var defs = NamedPacks.Read(
+        var content = NamedPacks.Read(
             asked.Packs, "Cannot compare the two runs", host.Catalog.DefTypes(), host.Catalog.RuleValues(),
             host.Error, asked.Limit);
-        return defs is null ? ExitCode.ContentFaults : Compare(first, second, defs, asked, host);
+        return content is not { } world
+            ? ExitCode.ContentFaults
+            : Compare(first, second, world, asked, host);
     }
 
     /// <summary>
@@ -99,7 +100,7 @@ internal static class BisectCommand
     }
 
     private static int Compare(
-        Replay first, Replay second, DefDatabase defs, BisectOptions asked, VerbHost host)
+        Replay first, Replay second, ScenarioWorldContent content, BisectOptions asked, VerbHost host)
     {
         // The log outlives the search: it is what remembers the system a world was running, which the
         // engine-error message names.
@@ -112,7 +113,7 @@ internal static class BisectCommand
         var started = host.Time.GetTimestamp();
         try
         {
-            divergence = Searched(first, second, defs, asked, host, log, out written);
+            divergence = Searched(first, second, content, asked, host, log, out written);
         }
         catch (RunsCannotBeComparedException refused)
         {
@@ -153,7 +154,7 @@ internal static class BisectCommand
     private static RunDivergence Searched(
         Replay first,
         Replay second,
-        DefDatabase defs,
+        ScenarioWorldContent content,
         BisectOptions asked,
         VerbHost host,
         JsonLinesLog log,
@@ -171,8 +172,8 @@ internal static class BisectCommand
             first,
             second,
             host.Catalog.New,
-            TheHost(host.Time, log, firstMetrics, jobs, defs),
-            TheHost(host.Time, log, secondMetrics, jobs, defs),
+            TheHost(host.Time, log, firstMetrics, jobs, content),
+            TheHost(host.Time, log, secondMetrics, jobs, content),
             StatePage.Of(SnapshotBounds.TheLimits, asked.From, asked.Limit),
             asked.Snapshots is { } folder
                 ? (tick, firstWorld, secondWorld) =>
@@ -187,7 +188,8 @@ internal static class BisectCommand
     // default (econ replay). Both worlds read one database: a database is read-only once loaded, so the two
     // re-simulations share it as many worlds of a game share one (goal.md, T2).
     private static ReplayWorldHost TheHost(
-        TimeProvider time, JsonLinesLog log, MetricSampler metrics, JobScheduler jobs, DefDatabase defs) =>
+        TimeProvider time, JsonLinesLog log, MetricSampler metrics, JobScheduler jobs,
+        ScenarioWorldContent content) =>
         new()
         {
             Time = time,
@@ -195,7 +197,8 @@ internal static class BisectCommand
             Metrics = metrics,
             Profiler = new Profiler(time, TheLatestTickAlone, jobs.ThreadCount),
             Jobs = jobs,
-            Defs = defs,
+            Defs = content.Defs,
+            Rules = content.Rules,
         };
 
     // Both worlds as they stood at the tick they parted ways at, which is the only moment they exist

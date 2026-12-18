@@ -2,7 +2,6 @@
 
 using Economicon.Content;
 using NUnit.Framework;
-using SampleBasePack;
 
 namespace Economicon.Sim.Tests;
 
@@ -48,7 +47,7 @@ public class ModuleRuleValuesTests
     [Test]
     public void Of_AModuleThatRegistersNoRuleValue_HoldsNone()
     {
-        var values = ModuleRuleValues.Of(new SampleModule());
+        var values = ModuleRuleValues.Of(new EngineDefsModule());
 
         Assert.That(values.Values, Is.Empty);
     }

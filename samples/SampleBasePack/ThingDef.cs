@@ -42,6 +42,19 @@ public sealed record ThingDef
     /// </summary>
     public StepFormula? Output { get; init; }
 
+    /// <summary>
+    /// Modifiers this def writes on values a module registered: an add or a multiply the world combines into
+    /// that value for every row, which is how a pack changes a number no def of its own holds. A def file may
+    /// leave them out.
+    /// </summary>
+    public IReadOnlyList<RuleModifier>? Modifiers { get; init; }
+
+    /// <summary>
+    /// Effects this def writes on values a module registered: what the world sets or adds, in the order the
+    /// packs were read, with a condition that decides it row by row. A def file may leave them out.
+    /// </summary>
+    public IReadOnlyList<RuleEffect>? Effects { get; init; }
+
     /// <summary>A field a def file may leave out, which then reads as nothing.</summary>
     public string? Note { get; init; }
 }

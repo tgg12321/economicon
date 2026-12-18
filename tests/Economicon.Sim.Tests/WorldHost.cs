@@ -98,6 +98,9 @@ internal sealed class WorldHost : IDisposable
     /// <summary>The defs the host hands its worlds: none unless the test loaded a pack.</summary>
     internal DefDatabase Defs { get; init; } = DefDatabase.None();
 
+    /// <summary>The rules the host hands its worlds: none unless the test loaded a pack that carries some.</summary>
+    internal CompiledRules Rules { get; init; } = CompiledRules.None();
+
     /// <summary>A builder of a world with these things, for a test that wants to watch the build itself.</summary>
     internal WorldBuilder Builder(IReadOnlyList<IModule> modules) =>
         new(modules)
@@ -109,6 +112,7 @@ internal sealed class WorldHost : IDisposable
             Profiler = Profiler,
             Jobs = Jobs,
             Defs = Defs,
+            Rules = Rules,
             ChunkSize = _chunkSize,
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = _timedTicks,

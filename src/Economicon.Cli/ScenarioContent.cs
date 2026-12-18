@@ -47,7 +47,9 @@ internal static class ScenarioContent
         ArgumentNullException.ThrowIfNull(folders);
         if (folders.Count == 0)
         {
-            return new ContentRead(DefDatabase.None(), CompiledRules.None(), [], []);
+            // Still against the modules' own catalogue: a scenario with no packs loads modules that bind
+            // rule values, and binding against an empty catalogue would refuse every one of them.
+            return new ContentRead(DefDatabase.None(), CompiledRules.None(values), [], []);
         }
 
         // No player order: the order the packs load in is the one their dependencies and their IDs give, so

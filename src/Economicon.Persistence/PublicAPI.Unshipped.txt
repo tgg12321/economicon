@@ -161,6 +161,8 @@ Economicon.Persistence.ReplayWorldHost.Metrics.get -> Economicon.Core.MetricSamp
 Economicon.Persistence.ReplayWorldHost.Metrics.init -> void
 Economicon.Persistence.ReplayWorldHost.Profiler.get -> Economicon.Core.Profiler!
 Economicon.Persistence.ReplayWorldHost.Profiler.init -> void
+Economicon.Persistence.ReplayWorldHost.Rules.get -> Economicon.Content.CompiledRules?
+Economicon.Persistence.ReplayWorldHost.Rules.init -> void
 Economicon.Persistence.ReplayWorldHost.ReplayWorldHost() -> void
 Economicon.Persistence.ReplayWorldHost.Time.get -> System.TimeProvider!
 Economicon.Persistence.ReplayWorldHost.Time.init -> void

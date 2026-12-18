@@ -68,6 +68,12 @@ public sealed class CompiledRules
     public static CompiledRules None() => None(new RuleValueCatalogue([]));
 
     /// <summary>
+    /// No rules at all, against the values <paramref name="values"/> registered: what a world built from no
+    /// content carries when its modules still bind rule values, and what a load that found a fault carries.
+    /// </summary>
+    public static CompiledRules None(RuleValueCatalogue values) => new([], [], [], values);
+
+    /// <summary>
     /// The formula or condition written on <paramref name="field"/> of the def called <paramref name="def"/>,
     /// which a system asks for when its module registers and keeps for as long as the world lives.
     /// </summary>
@@ -110,9 +116,6 @@ public sealed class CompiledRules
 
         return ValueEffects.None(Registered(value));
     }
-
-    /// <summary>No rules at all against <paramref name="values"/>: the defs carried none, or a stage found a fault.</summary>
-    internal static CompiledRules None(RuleValueCatalogue values) => new([], [], [], values);
 
     /// <summary>The registered value of that name, which a value with no modifier and no effect still has.</summary>
     /// <exception cref="ArgumentOutOfRangeException">No value of that name is registered.</exception>

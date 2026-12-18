@@ -79,7 +79,7 @@ public class ScenarioPackReplayTests
         var replay = TheReplayOfARun(overThePack: true);
         using var playback = new Playback();
 
-        var played = ReplayedRun.Of(replay, Catalog.New, playback.With(TheDefsOfTheSamplePack()));
+        var played = ReplayedRun.Of(replay, Catalog.New, playback.With(TheContentOfTheSamplePack()));
         played.PlayToTheEnd();
 
         Assert.Multiple(() =>
@@ -102,7 +102,7 @@ public class ScenarioPackReplayTests
         using var playback = new Playback();
 
         var refused = Assert.Throws<ReplayRecordedElsewhereException>(
-            () => ReplayedRun.Of(replay, Catalog.New, playback.With(defs: null)));
+            () => ReplayedRun.Of(replay, Catalog.New, playback.WithNoContent()));
 
         Assert.Multiple(() =>
         {
@@ -122,7 +122,7 @@ public class ScenarioPackReplayTests
         using var playback = new Playback();
 
         var refused = Assert.Throws<ReplayRecordedElsewhereException>(
-            () => ReplayedRun.Of(replay, Catalog.New, playback.With(TheDefsOfTheSamplePack())));
+            () => ReplayedRun.Of(replay, Catalog.New, playback.With(TheContentOfTheSamplePack())));
 
         Assert.That(refused!.Recorded, Is.EqualTo("0"), "the defs the replay records");
         Assert.That(refused.Here, Is.EqualTo("10"), "the defs the playback has");
@@ -136,7 +136,7 @@ public class ScenarioPackReplayTests
         var replay = TheReplayOfARun(overThePack: false);
         using var playback = new Playback();
 
-        var played = ReplayedRun.Of(replay, Catalog.New, playback.With(defs: null));
+        var played = ReplayedRun.Of(replay, Catalog.New, playback.WithNoContent());
         played.PlayToTheEnd();
 
         Assert.Multiple(() =>
@@ -223,14 +223,15 @@ public class ScenarioPackReplayTests
         return Replay.ReadFrom(file, new ReplayReadLimits());
     }
 
-    // The database the run was built from, loaded the way the run loaded it: the same packs through the same
+    // The content the run was built from, loaded the way the run loaded it: the same packs through the same
     // public call, so a test never builds a database a scenario could not.
-    private static DefDatabase TheDefsOfTheSamplePack()
+    private static ScenarioWorldContent TheContentOfTheSamplePack()
     {
-        IModule[] modules = [new SampleModule(), new ShelfModule(), new EngineDefsModule()];
         var read = ScenarioContent.LoadedFrom(
-            [BasePack.Folder], ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules));
-        return read.Defs ?? throw new InvalidOperationException(string.Join("; ", read.Faults));
+            [BasePack.Folder], Catalog.DefTypes(), Catalog.RuleValues());
+        return read.Defs is { } defs
+            ? new ScenarioWorldContent(defs, read.Rules)
+            : throw new InvalidOperationException(string.Join("; ", read.Faults));
     }
 
     // One pack named in the JSON of a scenario file, where the separators of this machine are not the
@@ -300,7 +301,21 @@ public class ScenarioPackReplayTests
         private readonly JsonLinesLog _log = new(Stream.Null, world: 1, LogLevel.Information);
         private readonly MetricSampler _metrics = new(TheLatestTickAlone);
 
-        public ReplayWorldHost With(DefDatabase? defs) =>
+        public ReplayWorldHost With(ScenarioWorldContent content) => Holding(content.Defs, content.Rules);
+
+        // A host that brings no content still brings the catalogue its own modules register, as econ replay
+        // does: a module that binds a rule value is refused by a world whose rules know none.
+        public ReplayWorldHost WithNoContent() =>
+            Holding(defs: null, CompiledRules.None(Catalog.RuleValues()));
+
+        public void Dispose()
+        {
+            _metrics.Dispose();
+            _log.Dispose();
+            _jobs.Dispose();
+        }
+
+        private ReplayWorldHost Holding(DefDatabase? defs, CompiledRules rules) =>
             new()
             {
                 Time = _clock,
@@ -309,13 +324,7 @@ public class ScenarioPackReplayTests
                 Profiler = new Profiler(_clock, TheLatestTickAlone, _jobs.ThreadCount),
                 Jobs = _jobs,
                 Defs = defs,
+                Rules = rules,
             };
-
-        public void Dispose()
-        {
-            _metrics.Dispose();
-            _log.Dispose();
-            _jobs.Dispose();
-        }
     }
 }

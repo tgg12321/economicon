@@ -103,6 +103,7 @@ internal sealed partial class ScenarioRun
                 // over an empty database would differ from the run at its first tick and say so about the
                 // wrong thing.
                 Defs = _world.Defs,
+                Rules = _world.Rules.Compiled,
                 CheckInterval = 0,
             });
 

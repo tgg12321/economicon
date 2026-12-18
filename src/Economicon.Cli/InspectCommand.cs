@@ -2,7 +2,6 @@
 
 using System.Text;
 using System.Text.Json;
-using Economicon.Content;
 using Economicon.Core;
 using Economicon.Persistence;
 using Economicon.Sim;
@@ -63,18 +62,18 @@ internal static class InspectCommand
         // a query of a def or of the ID table is answered from the packs the command line names. The faults
         // go where this verb's every other refusal goes, which is the error stream: what it prints is the
         // answer asked for or nothing at all, so a tool reading JSON from it never reads half an answer.
-        var defs = NamedPacks.Read(
+        var content = NamedPacks.Read(
             asked.Packs, $"Cannot inspect '{asked.Path}'", host.Catalog.DefTypes(), host.Catalog.RuleValues(),
             host.Error, asked.Limit);
-        if (defs is null)
+        if (content is not { } world)
         {
             return ExitCode.ContentFaults;
         }
 
         return (asked.Query, asked.Image) switch
         {
-            ({ } query, { } file) => Draw(saved, query, file, defs, asked, host),
-            ({ } query, _) => Answer(saved, query, defs, asked, host),
+            ({ } query, { } file) => Draw(saved, query, file, world, asked, host),
+            ({ } query, _) => Answer(saved, query, world, asked, host),
             _ => Summarize(saved, asked, host.Output),
         };
     }
@@ -84,10 +83,14 @@ internal static class InspectCommand
     /// the same description the engine gives whoever draws a column of a running world's store.
     /// </summary>
     private static int Draw(
-        SavedWorld saved, StateQuery query, string file, DefDatabase defs, InspectOptions asked,
+        SavedWorld saved, StateQuery query, string file, ScenarioWorldContent content, InspectOptions asked,
         VerbHost host)
     {
-        using var reading = new SnapshotWorld(host.Catalog, host.Time) { Defs = defs };
+        using var reading = new SnapshotWorld(host.Catalog, host.Time)
+        {
+            Defs = content.Defs,
+            Rules = content.Rules,
+        };
         using var described = new MemoryStream();
         try
         {
@@ -150,9 +153,14 @@ internal static class InspectCommand
     }
 
     private static int Answer(
-        SavedWorld saved, StateQuery query, DefDatabase defs, InspectOptions asked, VerbHost host)
+        SavedWorld saved, StateQuery query, ScenarioWorldContent content, InspectOptions asked,
+        VerbHost host)
     {
-        using var reading = new SnapshotWorld(host.Catalog, host.Time) { Defs = defs };
+        using var reading = new SnapshotWorld(host.Catalog, host.Time)
+        {
+            Defs = content.Defs,
+            Rules = content.Rules,
+        };
         using var answer = new MemoryStream();
         World? into;
         try

@@ -13,9 +13,10 @@ namespace Economicon.Cli;
 internal static class NamedPacks
 {
     /// <summary>
-    /// The database these folders hold, or null once what is wrong with them has been written to
+    /// The defs and rules these folders hold, or null once what is wrong with them has been written to
     /// <paramref name="error"/>. Naming no folder is a world with no content, which is what every file
-    /// recorded before packs were in the scenario format needs.
+    /// recorded before packs were in the scenario format needs; its rules are none, against the catalogue
+    /// the program's own modules register, so a module binding a rule value is still built.
     /// </summary>
     /// <param name="folders">Where each pack lies, as the command line named them.</param>
     /// <param name="cannot">What the verb cannot do and to which file, e.g. <c>Cannot inspect 'world.esnp'</c>.</param>
@@ -23,7 +24,7 @@ internal static class NamedPacks
     /// <param name="values">The values the modules of the program let a rule name.</param>
     /// <param name="error">Where the faults are written: a verb's answer never holds half of one.</param>
     /// <param name="limit">How many of the faults to print.</param>
-    public static DefDatabase? Read(
+    public static ScenarioWorldContent? Read(
         IReadOnlyList<string> folders, string cannot, DefTypeRegistry defTypes, RuleValueCatalogue values,
         TextWriter error, int limit)
     {
@@ -32,7 +33,7 @@ internal static class NamedPacks
         var read = ScenarioContent.LoadedFrom(folders, defTypes, values);
         if (read.Defs is { } defs)
         {
-            return defs;
+            return new ScenarioWorldContent(defs, read.Rules);
         }
 
         // A pack that does not load is said to be the fault, naming the pack and the file, rather than an

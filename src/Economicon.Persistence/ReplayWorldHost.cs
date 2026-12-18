@@ -38,6 +38,14 @@ public sealed record ReplayWorldHost
     public DefDatabase? Defs { get; init; }
 
     /// <summary>
+    /// The rules compiled from that content, which the played-back world's systems read their values out of.
+    /// Null, the default, is a playback against an empty catalogue, which no module that binds a rule value
+    /// can be built on: a host that loaded packs hands in the rules it compiled from them, and a host of a
+    /// run over no pack hands in none against its own modules' catalogue.
+    /// </summary>
+    public CompiledRules? Rules { get; init; }
+
+    /// <summary>
     /// How often the played-back world checks its invariants, with the meaning of
     /// <see cref="Economicon.Sim.WorldBuilder.CheckInterval"/>: null for the engine's own switch to decide, 0
     /// for a world that never checks, n for every nth tick. A replay does not record the interval the run

@@ -157,7 +157,7 @@ public class ContentValidateRulesTests
         "a rule nobody can read" => Instead(@"""self.rate * 2.0""", @"""self.rate * % 2.0"""),
         "a rule that mixes types" => Instead(@"""self.rate * 2.0""", @"""self.rate * 2"""),
         "a rule naming a field the def has not" => Instead(@"""self.rate * 2.0""", @"""self.nope * 2.0"""),
-        "a rule naming a value nobody registered" => Instead(@"""self.rate * 2.0""", @"""sample.rate * 2.0"""),
+        "a rule naming a value nobody registered" => Instead(@"""self.rate * 2.0""", @"""nobody.rate * 2.0"""),
         "a faulty rule and a faulty field" =>
             Instead(@"""self.rate * 2.0""", @"""self.rate * 2""").Replace(
                 @"""enabled"": true", @"""enabled"": ""yes""", StringComparison.Ordinal),

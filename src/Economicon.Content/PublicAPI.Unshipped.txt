@@ -770,6 +770,7 @@ static Economicon.Content.CanonicalFile.operator ==(Economicon.Content.Canonical
 static Economicon.Content.CanonicalPack.operator !=(Economicon.Content.CanonicalPack left, Economicon.Content.CanonicalPack right) -> bool
 static Economicon.Content.CanonicalPack.operator ==(Economicon.Content.CanonicalPack left, Economicon.Content.CanonicalPack right) -> bool
 static Economicon.Content.CompiledRules.None() -> Economicon.Content.CompiledRules!
+static Economicon.Content.CompiledRules.None(Economicon.Content.RuleValueCatalogue! values) -> Economicon.Content.CompiledRules!
 static Economicon.Content.ContentError.NameOf(Economicon.Content.ContentErrorKind kind) -> string!
 static Economicon.Content.ContentError.NameOf(Economicon.Content.ContentStage stage) -> string!
 static Economicon.Content.ContentError.operator !=(Economicon.Content.ContentError? left, Economicon.Content.ContentError? right) -> bool

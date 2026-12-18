@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
-using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Persistence;
@@ -39,17 +38,17 @@ internal static partial class ReplayCommand
         // A recording holds how many defs its run read and never the defs themselves, so the content a
         // playback needs comes from the command line. The packs are read before any world is built: a pack
         // that does not load is the fault, not a playback refused for reading no content.
-        var defs = NamedPacks.Read(
+        var content = NamedPacks.Read(
             line.Packs, $"Cannot play '{line.ReplayFile}' back", catalog.DefTypes(), catalog.RuleValues(),
             error, SnapshotBounds.DefaultLimit);
-        if (defs is null)
+        if (content is not { } world)
         {
             return ExitCode.ContentFaults;
         }
 
         return bundle is null
-            ? PlayItBack(replay, line, output, error, time, catalog, defs)
-            : ReproduceTheFailure(bundle, line, output, error, time, catalog, defs);
+            ? PlayItBack(replay, line, output, error, time, catalog, world)
+            : ReproduceTheFailure(bundle, line, output, error, time, catalog, world);
     }
 
     // A replay or the failure bundle of a run comes off a disk, out of a bug report or from another player:
@@ -93,7 +92,7 @@ internal static partial class ReplayCommand
 
     private static int PlayItBack(
         Replay replay, ReplayOptions line, TextWriter output, TextWriter error, TimeProvider time,
-        ModuleCatalog catalog, DefDatabase defs)
+        ModuleCatalog catalog, ScenarioWorldContent content)
     {
         using var jobs = new JobScheduler(line.JobThreads ?? JobThreads.Default);
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
@@ -101,7 +100,7 @@ internal static partial class ReplayCommand
 
         // No interval of its own: a plain playback checks the rules as a world of these modules checks them
         // by default, because a replay does not record what the run that wrote it was checking.
-        var host = TheHost(time, log, metrics, jobs, checkInterval: null, defs);
+        var host = TheHost(time, log, metrics, jobs, checkInterval: null, content);
         var played = TheRunOf(
             () => ReplayedRun.Of(replay, catalog.New, host), line, output, error, catalog, out var refused);
         return played is null ? refused : PlayToTheEnd(replay, played, line, output, error, time, log);
@@ -112,7 +111,7 @@ internal static partial class ReplayCommand
     // run read, which the playback is held to def for def.
     private static ReplayWorldHost TheHost(
         TimeProvider time, JsonLinesLog log, MetricSampler metrics, JobScheduler jobs, int? checkInterval,
-        DefDatabase defs) =>
+        ScenarioWorldContent content) =>
         new()
         {
             Time = time,
@@ -121,7 +120,8 @@ internal static partial class ReplayCommand
             Profiler = new Profiler(time, TheLatestTickAlone, jobs.ThreadCount),
             Jobs = jobs,
             CheckInterval = checkInterval,
-            Defs = defs,
+            Defs = content.Defs,
+            Rules = content.Rules,
         };
 
     // What no playback can be built from, said the same way for a replay and for a bundle: a recording of
