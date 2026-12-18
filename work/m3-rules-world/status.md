@@ -1,3 +1,3 @@
-**Now:** All parts are done; the pack and mod comparison runs on every machine the project checks
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-18T09:06:00Z
+**Updated:** 2026-12-18T09:20:00Z
