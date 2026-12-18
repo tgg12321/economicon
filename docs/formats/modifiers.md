@@ -1,4 +1,4 @@
-# Modifiers: the order a value's modifiers are taken in
+# Modifiers: when they apply and the order they are taken in
 
 A modifier is written in a def file against a registered value and changes that value for every row the
 value holds, without touching the formula that produced it. A pack writes one like this:
@@ -14,6 +14,26 @@ value holds, without touching the formula that produced it. A pack writes one li
 amount, evaluated against the same row as the value it changes. A value's registration says which kinds it
 accepts: a modifier of a kind the registration does not permit, or one against a bool, is refused at load
 naming the pack, the file and the line.
+
+## When a modifier applies
+
+A modifier with no `when` applies to every row. `when` is a rule that must give a bool, and it gates the
+modifier row by row:
+
+```json
+"modifiers": [
+  { "target": "sample.output_rate", "kind": "multiply", "value": "0.5", "when": "sample.closed" }
+]
+```
+
+The condition is read **before** the amount, and a row it rejects contributes nothing at all: the amount is
+not evaluated there, so an amount that could not be worked out on that row (a division by the row's zero, a
+sum past the type's range) costs the row nothing. Where no row of a batch passes, the amount is not evaluated
+at all.
+
+A condition that cannot be worked out on a row is not a rejection: it abandons that row the way a failing
+amount does. The row keeps the value it had when the modifier was reached, every modifier after it leaves that
+row alone, and the failure is reported against the condition's own line rather than the amount's.
 
 ## What the order is
 

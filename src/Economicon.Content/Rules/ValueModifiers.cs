@@ -262,9 +262,13 @@ public sealed class ValueModifiers
         Span<ModifierFailure> failures)
         where TOperation : IRuleCheckedBinaryOperation
     {
+        // Read once, not per row: with the emptiness test inside the loop the modifier-load scenario measured
+        // 2.61 ms a tick against 2.47 ms before gating existed, and 2.50 ms with it hoisted out (progress.md,
+        // T4). Every modifier of that scenario is ungated, so the whole difference is this one test.
+        var gated = !gates.IsEmpty;
         for (var row = 0; row < amounts.Length; row++)
         {
-            if (failures[row].Modifier != 0 || (!gates.IsEmpty && gates[row] == 0))
+            if (failures[row].Modifier != 0 || (gated && gates[row] == 0))
             {
                 continue;
             }
