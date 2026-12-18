@@ -339,12 +339,14 @@ Economicon.Content.LayeredFileResult.Overrides.init -> void
 Economicon.Content.ModifierFailure
 Economicon.Content.ModifierFailure.Code.get -> int
 Economicon.Content.ModifierFailure.Code.init -> void
-Economicon.Content.ModifierFailure.Deconstruct(out int Modifier, out int Code) -> void
+Economicon.Content.ModifierFailure.Deconstruct(out int Modifier, out int Code, out bool InCondition) -> void
 Economicon.Content.ModifierFailure.Equals(Economicon.Content.ModifierFailure other) -> bool
+Economicon.Content.ModifierFailure.InCondition.get -> bool
+Economicon.Content.ModifierFailure.InCondition.init -> void
 Economicon.Content.ModifierFailure.Modifier.get -> int
 Economicon.Content.ModifierFailure.Modifier.init -> void
 Economicon.Content.ModifierFailure.ModifierFailure() -> void
-Economicon.Content.ModifierFailure.ModifierFailure(int Modifier, int Code) -> void
+Economicon.Content.ModifierFailure.ModifierFailure(int Modifier, int Code, bool InCondition) -> void
 Economicon.Content.ModifierScratch
 Economicon.Content.ModifierScratch.ModifierScratch(Economicon.Content.ValueModifiers! modifiers) -> void
 Economicon.Content.OrderedPack

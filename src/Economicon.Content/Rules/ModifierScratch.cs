@@ -15,17 +15,23 @@ public sealed class ModifierScratch
         ArgumentNullException.ThrowIfNull(modifiers);
         Modifiers = modifiers;
 
-        // One rule is evaluated at a time, so the longest of them says how much room they all need.
+        // One rule is evaluated at a time, a condition before the amount it gates, so the longest of them all
+        // says how much room they need.
         var longest = 0;
         foreach (var modifier in modifiers.InOrder)
         {
-            var needed = modifier.Modifier.Value.ScratchLength;
-            longest = needed > longest ? needed : longest;
+            longest = Longer(longest, modifier.Modifier.Value);
+            if (modifier.Modifier.When is { } when)
+            {
+                longest = Longer(longest, when);
+            }
         }
 
         Rule = new long[longest];
         Amounts = new long[CompiledRule.RowsPerBatch];
         RuleFailures = new int[CompiledRule.RowsPerBatch];
+        Gates = new long[CompiledRule.RowsPerBatch];
+        GateFailures = new int[CompiledRule.RowsPerBatch];
     }
 
     internal ValueModifiers Modifiers { get; }
@@ -38,4 +44,13 @@ public sealed class ModifierScratch
 
     /// <summary>The failure of that modifier's rule on each row of a batch.</summary>
     internal int[] RuleFailures { get; }
+
+    /// <summary>Whether one modifier's condition holds on each row of a batch: 1 where it does.</summary>
+    internal long[] Gates { get; }
+
+    /// <summary>The failure of that condition on each row of a batch.</summary>
+    internal int[] GateFailures { get; }
+
+    private static int Longer(int longest, CompiledRule rule) =>
+        rule.ScratchLength > longest ? rule.ScratchLength : longest;
 }

@@ -102,10 +102,15 @@ public sealed class ValueModifiers
                 "The failure is not one these modifiers report: the default is a row whose result stands.");
         }
 
-        var modifier = InOrder[failure.Modifier - 1];
+        var modifier = InOrder[failure.Modifier - 1].Modifier;
+        if (failure.InCondition)
+        {
+            return modifier.When!.FailureOf(failure.Code);
+        }
+
         return failure.Code != 0
-            ? modifier.Modifier.Value.FailureOf(failure.Code)
-            : new RuleFailure(RuleFailureKind.Overflow, KindNames[(int)modifier.Modifier.Kind], modifier.Where);
+            ? modifier.Value.FailureOf(failure.Code)
+            : new RuleFailure(RuleFailureKind.Overflow, KindNames[(int)modifier.Kind], InOrder[failure.Modifier - 1].Where);
     }
 
     /// <summary>
@@ -183,42 +188,90 @@ public sealed class ValueModifiers
         for (var index = 0; index < InOrder.Length; index++)
         {
             var modifier = InOrder[index].Modifier;
+
+            // No condition leaves the gate empty, which every row passes; a gate no row passes leaves the
+            // amount unevaluated, so an amount with no result on a rejected row abandons nothing.
+            var gates = ReadOnlySpan<long>.Empty;
+            if (modifier.When is { } when)
+            {
+                gates = Gate(index, when, ref values, firstRow, rows, scratch, failures);
+                if (!gates.ContainsAnyExcept(0L))
+                {
+                    continue;
+                }
+            }
+
             modifier.Value.Evaluate(ref values, firstRow, rows, scratch.Rule, amounts, ruleFailures);
             if (index < Adds)
             {
                 // Adding the raw steps of two Fixed64 values adds the values, so one operation serves both
                 // types (RuleBinaryOperations.Add).
-                Fold<RuleBinaryOperations.Add>(index, amounts, ruleFailures, results, failures);
+                Fold<RuleBinaryOperations.Add>(index, amounts, ruleFailures, gates, results, failures);
             }
             else if (Value.Type == RuleValueType.Fixed64)
             {
-                Fold<RuleBinaryOperations.MultiplyFixed>(index, amounts, ruleFailures, results, failures);
+                Fold<RuleBinaryOperations.MultiplyFixed>(index, amounts, ruleFailures, gates, results, failures);
             }
             else
             {
-                Fold<RuleBinaryOperations.MultiplyLong>(index, amounts, ruleFailures, results, failures);
+                Fold<RuleBinaryOperations.MultiplyLong>(index, amounts, ruleFailures, gates, results, failures);
             }
         }
+    }
+
+    /// <summary>
+    /// Whether one modifier's condition holds on each row of a batch, with 0 for a row the condition rejects
+    /// and for one it abandoned. A row whose condition could not be evaluated is reported in
+    /// <paramref name="failures"/> against the condition, which no later modifier then touches.
+    /// </summary>
+    private static ReadOnlySpan<long> Gate<TValues>(
+        int index,
+        CompiledRule when,
+        scoped ref TValues values,
+        int firstRow,
+        int rows,
+        ModifierScratch scratch,
+        Span<ModifierFailure> failures)
+        where TValues : IRuleValues
+    {
+        var gates = scratch.Gates.AsSpan(0, rows);
+        var gateFailures = scratch.GateFailures.AsSpan(0, rows);
+        when.Evaluate(ref values, firstRow, rows, scratch.Rule, gates, gateFailures);
+        for (var row = 0; row < rows; row++)
+        {
+            if (failures[row].Modifier != 0)
+            {
+                gates[row] = 0;
+            }
+            else if (gateFailures[row] != 0)
+            {
+                gates[row] = 0;
+                failures[row] = new ModifierFailure(index + 1, gateFailures[row], InCondition: true);
+            }
+        }
+
+        return gates;
     }
 
     private static void Fold<TOperation>(
         int index,
         ReadOnlySpan<long> amounts,
         ReadOnlySpan<int> ruleFailures,
+        ReadOnlySpan<long> gates,
         Span<long> results,
         Span<ModifierFailure> failures)
         where TOperation : IRuleCheckedBinaryOperation
     {
         for (var row = 0; row < amounts.Length; row++)
         {
-            if (failures[row].Modifier != 0)
+            if (failures[row].Modifier != 0 || (!gates.IsEmpty && gates[row] == 0))
             {
                 continue;
             }
 
             if (ruleFailures[row] != 0)
             {
-                failures[row] = new ModifierFailure(index + 1, ruleFailures[row]);
+                failures[row] = new ModifierFailure(index + 1, ruleFailures[row], InCondition: false);
             }
             else if (TOperation.Apply(results[row], amounts[row], out var combined) == RuleFailureKind.None)
             {
@@ -226,7 +279,7 @@ public sealed class ValueModifiers
             }
             else
             {
-                failures[row] = new ModifierFailure(index + 1, 0);
+                failures[row] = new ModifierFailure(index + 1, 0, InCondition: false);
             }
         }
     }
