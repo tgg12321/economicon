@@ -1,3 +1,3 @@
-**Now:** An edited file is now in use in the running game at the next turn, and the run records it
+**Now:** A saved file reaches the running game in under a second, with no stutter; 4 of 7 steps done
 **Health:** on-track
-**Updated:** 2026-12-18T15:36:00Z
+**Updated:** 2026-12-18T16:57:00Z

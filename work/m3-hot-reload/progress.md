@@ -445,3 +445,139 @@ microseconds to milliseconds - several times a 100 us limit.
 
 None of the epic's three limits moves: they are still 2 s, 100 us and 13.9 ms. This record only says between
 which two instants each is measured.
+
+### Decision: how many heaps the collector gets in the engine host (T4, 2026-12-18)
+**Question:** The measured scenario kept every tick under 3 ms except one, which took 18 to 29 ms over several
+runs - above the 13.9 ms limit the epic sets. The hitch is not the swap (12 to 18 us) and not the tick thread
+allocating (the pass allocates zero bytes): temporary counters in the scenario attributed 19.4 ms of a 21.4 ms
+worst tick to garbage-collection pause, 100 to 180 ticks before the swap, i.e. while the background load was
+reading and validating the new content. What stops a background load's collections from stalling the tick?
+
+**Options:**
+
+(a) *Nothing: ask the owner to loosen the limit.* Refused by the workflow rules, and wrong on the evidence -
+the limit is reachable.
+
+(b) *Make the loader allocate less.* A reload reads about 24,500 defs and resolves 49,000 references, and the
+heap grows to 131 MB over the pass; that is real work and cutting it is a goal of its own, not a task of this
+one. It would reduce the collections at any setting, so it stays a follow-up either way.
+
+(c) *A lower-latency collector mode for the load.* `GCSettings.LatencyMode = SustainedLowLatency` for the
+duration of the pass: measured, no help (worst tick 22.8 ms), and it would also break every allocation test,
+which requires `Batch` (`src/Economicon.Testing/Allocation.cs:80`).
+
+(d) *Fewer collector heaps than the machine has processors.* Server GC makes one heap, and one collector
+thread, per processor the process may use, so on this 16-processor machine 16 collector threads suspend and
+resume beside the sim's 8 busy workers on the same cores.
+
+**Sources:** a sweep run in this session, each row one Release pass of `engine:reload-under-load` on the
+owner's PC (`DOTNET_GCHeapCount`, hex; `GC.GetTotalPauseDuration` and `GC.CollectionCount` read across the
+measured window by temporary counters in the scenario):
+
+| heaps | worst tick | median | ticks over 13.9 ms | pause in the worst tick | gen0/1/2 | pause over the window | in use after the save |
+|-------|-----------|--------|--------------------|-------------------------|----------|-----------------------|-----------------------|
+| 16 (the default) | 22.2 ms | 1.59 ms | 1 | 20.4 ms | 14/10/7 | 52.9 ms | 950 ms |
+| 12 | 2.36, 2.42 ms | 1.50 ms | 0 | 1.1 ms | 1/1/1 | 1.1, 2.3 ms | 828, 836 ms |
+| 8 | 2.30 to 3.32 ms | 1.47 ms | 0 | 0.9 to 6.1 ms | 2/2/2 | 1.9 to 7.5 ms | 868 to 960 ms |
+| 4 | 2.60 to 3.08 ms | 1.55 ms | 0 | 0.9 to 1.3 ms | 2/2/2 | 1.9 to 2.9 ms | 899 to 914 ms |
+| 2 | 30.9 ms | 1.54 ms | 1 | 28.6 ms | 4/3/3 | 31.2 ms | 908 ms |
+| 1 | 50.0 ms | 1.55 ms | 2 | 47.9 ms | 6/6/4 | 86.2 ms | 929 ms |
+| workstation, not server | 60.5 ms | 1.59 ms | 2 | 58.7 ms | 6/6/3 | 108.9 ms | 1014 ms |
+
+The gen0 budget is not the lever: `DOTNET_GCgen0size=4000000` (64 MB) with 16 heaps still hitched (46.8 ms
+worst tick, 44.5 ms of it pause). Microsoft's own documentation of the setting
+(https://learn.microsoft.com/en-us/dotnet/core/runtime-config/garbage-collector, `System.GC.HeapCount`) says
+it is honoured only for Server GC and is clamped to the processors the process may use.
+
+**Chosen:** (d), at 8 heaps, set as a runtime option of the engine host
+(`src/Economicon.Cli/Economicon.Cli.csproj`, and the same line in the benchmark program, which a test holds to
+econ's settings). Eight is half the processors this machine may use and the count the sim's own core-load
+worlds tick on, so the story is simple: the collector gets the processors the sim's workers do not. Twelve and
+four measure as well on this machine; 8 has the most runs behind it (eight passes, every tick under 3.4 ms) and
+sits in the middle of the flat part of the curve, so it is the least sensitive to being a little wrong about
+either side. The load time does not change (805 to 960 ms in every configuration, against a 2 s limit), and no
+other scenario of the suite pays for it: a 49-scenario Release pass has every scenario inside its budget, and
+`engine:jobs-load-8-threads`, the one most exposed to thread contention, measures 441,200 ns against a
+baseline of 437,000 ns when run on its own at 8 heaps (439,500 ns at 12, 436,200 ns at 16).
+
+**To change it later:** one number in two project files, and a re-record of this scenario's baseline. A game
+host sets it for its own thread budget; nothing in the engine reads it.
+
+### What T4 built
+
+`econ bench engine --only engine:reload-under-load` measures one reload of one edited file while a world of
+100,000 entities ticks on 8 threads (`src/Economicon.Cli/ReloadUnderLoad.cs`,
+`EngineSuite.ReloadUnderLoad.cs`). The world is core-load's, over core-load's 300 warm-up and 1,001 measured
+ticks, so its tick times compare with core-load's own baseline; the pack set is a copy of the patched
+content-load packs, and on pass tick 600 the scenario's editor thread bumps the first `"count"` of
+`defs/added.json`, waits for `PackWatch` to coalesce the save, loads and validates the candidate, stages it and
+submits `engine:reload-content`. The tick loop only raises a flag (A4). The scenario reports the three times
+the decision record above defines, the defs in use after the swap, the tick the reload landed on, and what the
+collector cost the measured window.
+
+**Evidence.** Release, owner's PC (AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 16 logical processors,
+run pinned to processors 16-31), scenario `engine:reload-under-load`, after the collector change:
+
+- **new content in use 821 ms after the save** (limit 2 s)
+- **boundary swap 11.0 us** (limit 100 us)
+- **longest tick 2.611 ms, no tick over 13.9 ms, 0 hitches** (limit 13.9 ms), median 1.4565 ms, 99th
+  percentile 1.7187 ms
+- **0 bytes allocated** over the measured ticks, against an allowance of 0
+- `econ bench engine --only engine:reload-under-load` exits **0**
+
+Baseline recorded from five runs on the same machine: median 1,462,100 ns, 99th percentile 1,719,700 ns,
+maximum 2,384,700 ns. `benchmarks/baselines.jsonl` gains exactly one line; no existing baseline is
+re-recorded (`git diff --numstat` reports `1 0`).
+
+Looked at through the CLI, not only through tests: the scenario's own `--json` report, pass by pass - the
+counts above, the 13 system times (slowest by median `engine:core-load-visit-0` at 112,200 ns, which is where
+the collector's pause used to land), the final state hash `0x6CF0D71E08FB928E` and the six store hashes, which
+came out identical on every run and every collector setting, and `parallelWork` confirming 8 threads and 1,108
+chunks. The whole engine suite was run the same way: 49 scenarios, 48 passed and the one failure was this
+scenario's missing baseline, now recorded.
+
+Tests: `ReloadUnderLoadTests` (3, fast) pin the scenario's ticks, budget and name;
+`EngineSuiteRegistrationTests` and `EngineSuiteTests` pin it into the suite's lists;
+`ReloadSwapAllocationTests.Advance_ApplyingAReloadCommandAfterWarmUp_AllocatesNothing` proves the swap tick
+allocates zero after warm-up and `Begin_PreparingACandidateAfterWarmUp_AllocatesTheBytesTheTickIsSpared`
+reports the background preparation's bytes separately;
+`WorldReloadContentTests.Submit_TheFirstCommandOfANewWorld_AllocatesNothing` is the fast test for the bug the
+measurement found.
+
+**The bug the measurement found.** The first typed `Submit` on a new world allocated 280 bytes on the tick
+thread: each world owns its command payload writer, and `ByteWriter`'s one-argument constructor leaves the
+buffer empty until the first write grows it into existence. A world now sizes it when it is built
+(`src/Economicon.Sim/World.cs:87`), so a host submitting a command on the tick thread allocates nothing. The
+remaining 160 bytes of the very first submit in a process are one-time runtime setup, the same for any world,
+which is why the test spends them on a world of its own first and why the scenario submits one reload in its
+constructor.
+
+**The second bug the pass found: a watch cannot run on a clock that stands still.** The suite's own pass of
+the whole verb drives every scenario from a clock that never advances, so that no number in it depends on the
+speed of the machine the tests run on. The reload pass was handed that clock for its file watch too, and a
+quiet window measured on it never closes: the editor's save was held forever, nothing was prepared and the
+pass reported "The save on pass tick 300 never came back as a candidate". The watch now reads the machine's
+clock, which is what a quiet window is about (real time passing with no further save), while the pass's three
+measured times stay on the clock the verb handed in - on a real run the same clock. Caught by
+`EngineSuiteTests.Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated`, the slow
+pass of all 49 scenarios, which failed on it and passes now (9 m 41 s, 1 test).
+
+**Notes for review added by this task** (all five earlier ones are T1 to T3's):
+
+- `src/Economicon.Cli/Economicon.Cli.csproj`: a project reference to `Economicon.HotReload`, because the
+  scenario drives the real `PackWatch` and `ReloadPreparation`, and the runtime option
+  `System.GC.HeapCount`, for the reason in the decision record above.
+- `benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj`: the same runtime option, because a test
+  holds the benchmark program's settings to econ's.
+- `tests/Economicon.Cli.Tests/EngineSuiteTests.cs` and `EngineSuiteRegistrationTests.cs`: the new scenario
+  added to the suite's pinned name lists, which is what those tests are for.
+
+**Follow-ups** (not tasks of this goal):
+
+- A reload allocates enough to make the collector work: about 24,500 defs and 49,000 references read and
+  resolved, and a heap that grows to 131 MB over the pass. Allocating less in the loader would cut the
+  collector's work at any setting.
+- The 160 bytes the first command submit of a process costs are runtime setup inside `Submit`'s own call path;
+  a host that wants a truly cold first tick would have to spend them deliberately, as the scenario does.
+- `engine:core-load-4-worlds` and `engine:peers-load` sit about 20 % above their baselines on this machine at
+  every collector setting, so the drift predates this task; both are inside their budgets.

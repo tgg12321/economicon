@@ -64,7 +64,7 @@
         "The scenario's first baseline for the owner's PC is committed to benchmarks/baselines.jsonl as exactly one new line, with no existing baseline re-recorded"
       ],
       "depends": ["T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
