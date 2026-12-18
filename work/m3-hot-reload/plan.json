@@ -106,7 +106,7 @@
         "A recording with no reload still plays back exactly as before, proved by the existing replay tests staying green and the replay format reading files written before this change"
       ],
       "depends": ["T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

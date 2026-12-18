@@ -755,3 +755,108 @@ task adds, reviewed by hand against what the scratch serve reported (the decisio
   an edit that has scrolled off; the log still holds every one.
 - `RunReloads.Page` copies the slice with `List.GetRange`. It is a page of at most a few hundred records,
   answered once per control call, so it is not worth a span over the backing array.
+
+## 2026-12-18, T7: refuse a playback at a recorded reload, and play one started after it
+
+**What changed.** A recording that reloaded its content mid-run is played up to the tick the swap applied at
+and then refused. `ReplayStoppedAtAReloadException` (new, public in `Economicon.Persistence`) carries that
+tick, the whole fingerprint the recording was made over and the fingerprint the reload put in use.
+`ReplayedRun` finds the first `engine:reload-content` in the recorded command log while it is built and
+refuses at the top of its play loop when the world stands at that command's target tick, so every tick before
+it runs and its checkpoint is compared. `econ replay` catches it before the host boundary, says
+`Cannot play '<file>' back: <the message>` and exits 3; under `--json` it writes `ReplayReloadRefusal`
+(`pass`, `tick`, `contentBefore`, `contentAfter`, `message`), keyed like the other replay refusal so a tool
+reads `pass` whichever answer it got. The `replay` verb's exit 3 now names the reload stop beside the
+system-threw case, which is the documented-exit-code half of the visibility rule.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` green. `ReplayReloadTests`, three tests:
+`PlayToTheEnd_ARecordingThatReloadedItsContent_RefusesAtTheTickTheReloadApplied`,
+`…_NamesTheContentOnBothSidesOfTheReload`,
+`PlayToTheEnd_ARecordingStartedAfterAReload_PlaysToTheEndOverTheReloadedContent`; in `ReplayCommandTests`,
+`Replay_OfARecordingThatReloadedItsContent_SaysTheTickAndBothFingerprintsAndExitsThree` and
+`Replay_WithJsonOfARecordingThatReloadedItsContent_SaysTheReloadFieldForField` with the new golden. The whole
+`Economicon.Persistence.Tests` project (339 tests) is green, which is acceptance 5: nothing about the format
+changed, so every recording written before this change still reads and plays.
+
+**What I looked at.** A scratch serve of the sample base pack over the real `econ` binary, stepped with
+`econ call world:step`, with a def's `count` edited from 2 to 42 mid-serve. `world:reloads` reported
+`{"tick":5,...,"result":"applied","fingerprint":"63f883d1fe705b28"}` and the live world answered 42. After
+`host:stop`, `econ replay` over that run's recording, pointed with `--pack` at a pristine copy of the pack,
+answered `Cannot play '…' back: The run reloaded its content at tick 5, which a playback cannot follow: … The
+recording was made over 0x33BA3E069BFEB141 (packs: 'sample' 1.0.0; modules: 'engine:defs' 1.0.0,
+'sample:base' 1.0.0; content 0xBCC6A2DF4E02EC47); the reload put 0x63F883D1FE705B28 in use. Play back from a
+save taken after the reload instead.` and exited 3; the same run under `--json` printed the five fields, with
+`"contentAfter":"0x63F883D1FE705B28"` matching the fingerprint `world:reloads` had reported. A recording with
+no reload (`econ run scenarios/turn-order.json`, then `econ replay`) still answered
+`Played the replay back: 6 of 6 checkpoints over 6 ticks. Pass.` and exited 0. The playback has to be pointed
+at a pristine copy of the pack, because the edit that caused the reload also changes what a playback would
+load: otherwise it is refused earlier, for other content, which is the older refusal doing its job.
+
+### Decision: what a save taken after a reload has to record, and what of it belongs here (T7, 2026-12-18)
+**Options:** (a) fill the save head's content fingerprint and pack list in this goal. Both slots exist and are
+deliberately empty: `SaveWriter.WriteTheHead` writes an empty fingerprint block and a pack count of 0
+(`src/Economicon.Persistence/SaveWriter.cs:55`), `SaveFormat` documents them as "no bytes until M3 computes
+one" and "0 until M3 loads packs; a count above 0 is refused by this version"
+(`src/Economicon.Persistence/SaveFormat.cs:15`), and `SaveMetadata` reads them back as an empty fingerprint
+and an empty pack list (`SaveMetadata.cs:47`). Filling them means four changes together: `SaveContents` has to
+carry the live `ContentFingerprint` and pack list, the writer has to write its parts, the reader has to stop
+refusing a pack count above 0, and a load has to compare what the save names with what the host loaded, refuse
+the content it cannot find and remap the dense IDs of a pack list that changed. (b) record nothing more in the
+save here, and prove the boundary where a fingerprint already is: the replay head. It records the fingerprint
+of the content the run read (`ReplayWriter.cs:52`, `Replay.cs:67`) and a playback over anything else is
+refused before a world is built, so a run that reloaded and then had its world written out starts a new
+recording whose head holds the reloaded content.
+**Sources:** the three save files above as they stand in this repo; the replay head and its refusal; goal.md,
+which puts "Save remapping after pack-list changes and missing-content refusals" in `m3-save-pack-changes` and
+says of this task only that "A save taken after the reload replays normally."
+**Chosen:** (b) here; (a) is `m3-save-pack-changes`. A fingerprint written into a save head is worth nothing
+until something compares it, and the comparing - the refusal when a pack the save names is not here, and the
+ID remapping when the pack list changed - is the whole of that goal. Writing the bytes here and checking them
+there would leave a version of the format whose head names content no reader checks, and would make the first
+save written by this build the one that needs a second format change. What T7 proves instead, with today's
+APIs: a recording whose start is a world written out after the reload carries the reloaded content in its own
+head, holds no reload command, and plays every tick to the end with every recorded hash matching
+(`PlayToTheEnd_ARecordingStartedAfterAReload_PlaysToTheEndOverTheReloadedContent`). When
+`m3-save-pack-changes` fills the head, nothing in this task changes: the refusal reads the command log, not
+the head.
+
+### Decision: how a playback finds the reload a recording holds (T7, 2026-12-18)
+**Options:** (a) read it from the recorded command log, which already holds every `engine:reload-content` a
+run applied, with its target tick and the fingerprint in its payload; (b) write a reload chunk of its own in
+`ReplayWriter`, which would name the reload explicitly in the head or beside the checkpoints.
+**Sources:** `src/Economicon.Sim/WorldContent.cs:44`, which registers the reload command type in every world,
+so every real recording's command-type header names it; `ScenarioRun.Orders.cs:65`, where a reload is
+submitted only when a candidate was actually staged, so the log holds the applied ones and nothing else
+(T6 chose that path for this reason); `ReplayWriter.Format = 3` and the format test that reads files written
+before this change.
+**Chosen:** (a). It needs no format version, no writer change and no golden: a recording written by any
+earlier build of this format reads and plays exactly as it did, which is acceptance 5. (b) would buy only
+tidiness, at the cost of a format bump that every reader and golden on the branch would have to follow. The
+one inexactness of (a) is a reload command whose staging was superseded before it applied - the engine answers
+`engine:no-reload-candidate` and the content never changed - which a playback refuses anyway; that is the
+conservative direction and is written down as a follow-up below.
+
+Routine choices, one line each. Chose a dedicated `ReplayStoppedAtAReloadException` over another refusal
+reason on `ReplayRecordedElsewhereException`, because that one answers "load this content instead" and this
+one answers "there is nothing to load"; it also leaves `ReplayRefusal` and its golden untouched. Chose to
+refuse at the top of the play loop over refusing in `ReplayedRun.Of`, so the ticks before the reload are
+played and their checkpoints compared, `PlayTo` and `PlayTicks` stay usable up to that tick, and a second call
+refuses the same way. Chose `ExitCode.ReplayOverOtherContent` over the usage error, because no option or pack
+the caller could pass would make the playback run. Chose a separate `ReloadedReplayOf` recorder in
+`RecordedRuns` over a ninth parameter on the shared one, and in the CLI test chose to splice the reload order
+into the recorded log by target tick so the rewritten log stays ordered like a real one.
+
+**Notes for review.** `src/Economicon.Persistence/PublicAPI.Unshipped.txt`: the new public exception a
+playback throws, declared as the analyzer requires.
+`tests/Economicon.Cli.Tests/ReplayStoppedAtAReloadJson.verified.txt`: new golden, the `--json` shape of this
+refusal, checked by hand against `ReplayRefusedJson.verified.txt`'s field style and against what the scratch
+serve above really printed.
+
+**Follow-ups.** Neither blocks a *Done when* item.
+- A reload command whose staging was superseded before it applied changed no content, and a playback refuses
+  at it all the same. A host only submits a reload for a candidate it staged, and a superseded candidate is
+  dropped before submission, so nothing in the repo reaches this; reading the command's answer instead of its
+  presence would need the reload's result in the recording, which is a format change.
+- A playback refuses at the first reload a recording holds. Were playing on across a reload ever in scope, the
+  refusal is the one place to hand a staged candidate to, which is why the tick and both fingerprints are held
+  apart from the message.

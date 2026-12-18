@@ -70,6 +70,16 @@ public class ReplayCommandTests
     // Every tick of the recorded world hashed, so every tick it records is a checkpoint a playback compares.
     private const int EveryTick = 1;
 
+    // The reload a recording holds, as a host's own reload records one: the tick the swap applied at, the
+    // fingerprint of the content it put in use, the staging it was for, and the slot and sequence a host
+    // submits under. Tick 3 leaves ticks before it for the playback to compare and orders after it in the
+    // log, so the refusal is not the end of the recording either way.
+    private const long TheReloadTick = 3;
+    private const ulong TheReloadedContent = 0x0123_4567_89AB_CDEF;
+    private const long TheFirstStaging = 1;
+    private const int TheReloadingSlot = 0;
+    private const long TheReloadSequence = long.MaxValue;
+
     /// <summary>The diag module registers no command, so a recording of it records no command type.</summary>
     private static readonly NamespacedId[] NoCommandTypes = [];
 
@@ -485,6 +495,79 @@ public class ReplayCommandTests
         var bytes = File.ReadAllBytes(Path.Combine(folder, ReplayFile));
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(SimulationVersionAt), AnotherEngineVersion);
         return _files.WriteBytes("recorded-elsewhere.erpl", bytes);
+    }
+
+    /// <summary>
+    /// A recording whose run reloaded its content is played up to the tick the swap applied at and then
+    /// refused: the verb names the path, the tick, the content the recording was made over and the content
+    /// the reload put in use, and exits 3 (work/m3-hot-reload/goal.md, Replay and save boundary).
+    /// </summary>
+    [Test]
+    public void Replay_OfARecordingThatReloadedItsContent_SaysTheTickAndBothFingerprintsAndExitsThree()
+    {
+        var path = TheReplayWithAReload(TheRunOf(Shipped("turn-order.json")));
+
+        var exitCode = ReplayThe(path, out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(EngineError));
+            Assert.That(error, Does.Contain(path));
+            Assert.That(error, Does.Contain($"reloaded its content at tick {TheReloadTick}"));
+            Assert.That(error, Does.Contain(TheReplayAt(path).Content.WithItsParts()));
+            Assert.That(error, Does.Contain(FormattableString.Invariant($"0x{TheReloadedContent:X16}")));
+            Assert.That(output, Is.Empty);
+        });
+    }
+
+    /// <summary>
+    /// What <c>econ replay --json</c> says of a recording it stopped at a reload, field for field: that the
+    /// playback did not pass, the tick the reload applied at, the content on both sides of it and the line a
+    /// person reads. A tool reads the tick and the two fingerprints without reading English.
+    /// </summary>
+    [Test]
+    public void Replay_WithJsonOfARecordingThatReloadedItsContent_SaysTheReloadFieldForField()
+    {
+        var path = TheReplayWithAReload(TheRunOf(Shipped("turn-order.json")));
+
+        var exitCode = ReplayThe(path, out var output, out var error, "--json");
+
+        Assert.That(exitCode, Is.EqualTo(EngineError));
+        Assert.That(error, Does.Contain(path));
+        Golden.Verify(output, "ReplayStoppedAtAReloadJson");
+    }
+
+    /// <summary>
+    /// The run's replay with a content reload recorded in it, as a file of its own. No scenario reloads its
+    /// content, so the command a host's own reload submits is written in among the recording's orders
+    /// through the public writer, in its place by target tick.
+    /// </summary>
+    private string TheReplayWithAReload(string folder)
+    {
+        var replay = TheReplayIn(folder);
+        var recorded = TheOrdersOf(replay);
+        var reload = new RecordedOrder(
+            new NamespacedId(ContentReloads.CommandType),
+            TheReloadingSlot,
+            TheReloadTick,
+            TheReloadSequence,
+            TheReloadPayload());
+        RecordedOrder[] orders =
+        [
+            .. recorded.Where(order => order.TargetTick <= TheReloadTick),
+            reload,
+            .. recorded.Where(order => order.TargetTick > TheReloadTick),
+        ];
+        return _files.WriteBytes("reloaded.erpl", WrittenAgain(replay, orders, replay.Checkpoints));
+    }
+
+    // The reload command's payload: which staging of the run it is for, and the fingerprint of the content
+    // that staging prepared.
+    private static byte[] TheReloadPayload()
+    {
+        var payload = new ByteWriter(ContentReload.ByteCount);
+        ContentReload.Write(payload, new ContentReload(TheFirstStaging, TheReloadedContent));
+        return payload.Written.ToArray();
     }
 
     /// <summary>

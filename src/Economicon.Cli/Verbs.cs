@@ -259,8 +259,10 @@ internal static partial class Verbs
                         + "recorded on another engine version, another module list or content of another "
                         + "size, which means nothing here"),
                 VerbExit.EngineError(
-                    "a system threw while the replay played back; the message says where. Of a bundle, the "
-                        + "engine error it holds came back as it was recorded"),
+                    "a system threw while the replay played back, or the recording reloaded its content "
+                        + "at a tick, which a playback stops at, naming that tick and the content on "
+                        + "both sides of it; the message says where. Of a bundle, the engine error it "
+                        + "holds came back as it was recorded"),
             ],
             (options, host) => ReplayCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
         new(

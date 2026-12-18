@@ -21,6 +21,7 @@ namespace Economicon.Cli;
 [JsonSerializable(typeof(SnapshotReport))]
 [JsonSerializable(typeof(WorldFaultReport))]
 [JsonSerializable(typeof(ReplayRefusal))]
+[JsonSerializable(typeof(ReplayReloadRefusal))]
 [JsonSerializable(typeof(ReplaySummary))]
 [JsonSerializable(typeof(RunRefusal))]
 [JsonSerializable(typeof(ReproducedFailure))]

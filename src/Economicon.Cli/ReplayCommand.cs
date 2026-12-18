@@ -196,6 +196,13 @@ internal static partial class ReplayCommand
         {
             played.PlayToTheEnd();
         }
+        catch (ReplayStoppedAtAReloadException stopped)
+        {
+            // Caught before the host boundary below, which an InvalidOperationException would otherwise land
+            // in: a playback that stopped at a recorded reload is not a system that threw, so it is said the
+            // way every other refusal is said and the tick and both fingerprints are held apart for a tool.
+            return TheReloadRefusalOf(stopped, line, output, error);
+        }
         catch (Exception failure)
         {
             // The load boundary a host has around a module's code, as a scenario run has around a tick: what
@@ -207,6 +214,24 @@ internal static partial class ReplayCommand
 
         var milliseconds = (long)time.GetElapsedTime(started, time.GetTimestamp()).TotalMilliseconds;
         return Answer(replay, played, line, output, milliseconds);
+    }
+
+    // A playback that ran into the reload the recording holds: the ticks before it played and their
+    // checkpoints matched, so this is not a failed playback but one that has nowhere further to go. Which
+    // packs a playback loads cannot mend it either, so it is the engine's code and not a usage error.
+    private static int TheReloadRefusalOf(
+        ReplayStoppedAtAReloadException stopped, ReplayOptions line, TextWriter output, TextWriter error)
+    {
+        error.WriteLine($"Cannot play '{line.ReplayFile}' back: {stopped.Message}");
+        if (line.AnswersInJson)
+        {
+            JsonAnswer.Write(
+                output,
+                JsonSerializer.Serialize(
+                    ReplayReloadRefusal.Of(stopped), EconJsonContext.Default.ReplayReloadRefusal));
+        }
+
+        return ExitCode.ReplayOverOtherContent;
     }
 
     private static int Answer(
