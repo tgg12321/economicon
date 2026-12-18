@@ -1,0 +1,1 @@
+{"query":"engine:core-load-total","shape":"store","store":"engine:core-load-total","columns":["Fixed64"],"total":1,"from":0,"rows":[[111230.5185268400]],"next":null}

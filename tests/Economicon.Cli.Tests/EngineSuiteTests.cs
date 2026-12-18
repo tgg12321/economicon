@@ -2787,10 +2787,11 @@ public class EngineSuiteTests
 
     // The goal's *Performance* shape, read off the three scenarios without running them: the same world and
     // the same ticks as core-load, so the medians of one pass are read against each other, the ten rules'
-    // median held to a tenth over the same world checking none of them, and the off path held to a tenth
-    // over plain core-load (goal.md, *Performance*).
+    // median held to the cost measured on this machine over the same world checking none of them, and the
+    // off path held to a tenth over plain core-load (goal.md, *Performance*; the owner re-set the
+    // invariants-on share from a fresh measurement, questions.md Q3/A-answer).
     [Test]
-    public void Scenarios_TheEnginesSuite_HoldTheRuleCheckingCoreLoadsAtATenthOverTheWorldTheyAreReadAgainst()
+    public void Scenarios_TheEnginesSuite_HoldTheRuleCheckingCoreLoadsAtTheirMeasuredCostOverTheWorldTheyAreReadAgainst()
     {
         using var engine = new EngineSuite();
 
@@ -2811,12 +2812,14 @@ public class EngineSuiteTests
                 Assert.That(scenario.BytesAllowedPerTick, Is.Zero, name);
             }
 
-            // The ten rules are the number the goal's row names, and what they may add is its tenth of the
-            // median the same world measures while it checks no rule.
+            // The ten rules are the number the goal's row names, and what they may add is what checking
+            // them costs on the owner's PC: three tenths of the median the same world measures while it
+            // checks no rule, which the owner's answer to Q3 re-set from the goal row's tenth
+            // (work/m2-tooling-acceptance/questions.md).
             Assert.That(CoreLoadModule.ScenarioFieldBoundInvariants, Is.EqualTo(10));
             Assert.That(
                 Named(scenarios, CoreLoadInvariants).AddedCostLimit,
-                Is.EqualTo(new AddedCostLimit(CoreLoadDebugRun, PercentOfItsMedian: 10)));
+                Is.EqualTo(new AddedCostLimit(CoreLoadDebugRun, PercentOfItsMedian: 30)));
             Assert.That(Named(scenarios, CoreLoadDebugRun).AddedCostLimit, Is.Null);
 
             // The off path is the tick players get, so it keeps core-load's own budget as well as the median

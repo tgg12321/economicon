@@ -1,0 +1,24 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+Test run for C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Cli.Tests\bin\Release\net10.0\Economicon.Cli.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Cli.Tests\bin\Release\net10.0\Economicon.Cli.Tests.dll
+  Passed EverySaveOfTheAutosaveScenarioAtItsOwnSize_RestoresToTheWorldOfItsOwnTick [4 s]
+  Standard Output Messages:
+ save 0: tick 500, 36524945 bytes in 7838671 written, restored 0x88D24A8257F99323 against 0x88D24A8257F99323
+ save 1: tick 600, 36524945 bytes in 7858687 written, restored 0x66BC75CA4762B5E8 against 0x66BC75CA4762B5E8
+ save 2: tick 700, 36524945 bytes in 7833336 written, restored 0xC78598DF7573422B against 0xC78598DF7573422B
+ save 3: tick 800, 36524945 bytes in 7816762 written, restored 0x24457B8FEFD3A82B against 0x24457B8FEFD3A82B
+ save 4: tick 900, 36524945 bytes in 7783795 written, restored 0x7E5DF08E975C4E79 against 0x7E5DF08E975C4E79
+ save 5: tick 1000, 36524945 bytes in 7771038 written, restored 0x2A5477CAB9A596FF against 0x2A5477CAB9A596FF
+ save 6: tick 1100, 36524945 bytes in 7756222 written, restored 0x237101A6B9F29F33 against 0x237101A6B9F29F33
+ save 7: tick 1200, 36524945 bytes in 7731083 written, restored 0x14D6951D904F14F3 against 0x14D6951D904F14F3
+ save 8: tick 1300, 36524945 bytes in 7739183 written, restored 0x843AA335C43A0E2F against 0x843AA335C43A0E2F
+ save 9: tick 1400, 36524945 bytes in 7746979 written, restored 0x048840F5B07C2948 against 0x048840F5B07C2948
+
+
+
+Test Run Successful.
+Total tests: 1
+     Passed: 1
+ Total time: 5.8764 Seconds

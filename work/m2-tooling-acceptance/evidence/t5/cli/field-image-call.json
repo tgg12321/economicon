@@ -1,0 +1,2 @@
+{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Table store \u0027engine:core-load-field\u0027 has no grid shape, so its 65536 rows are no grid: a store is registered with a width and a height to be drawn."}}
+The world refused the request (-32603): Table store 'engine:core-load-field' has no grid shape, so its 65536 rows are no grid: a store is registered with a width and a height to be drawn.

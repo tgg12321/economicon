@@ -1,0 +1,279 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Economicon.Analyzers -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\artifacts\Economicon.Analyzers.dll
+  Economicon.Core -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Core\bin\Release\net10.0\Economicon.Core.dll
+  Economicon.Content -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Content\bin\Release\net10.0\Economicon.Content.dll
+  Economicon.FloatMath -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.FloatMath\bin\Release\net10.0\Economicon.FloatMath.dll
+  Economicon.Platform -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Platform\bin\Release\net10.0\Economicon.Platform.dll
+  Economicon.Sim -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Sim\bin\Release\net10.0\Economicon.Sim.dll
+  Economicon.Render -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Render\bin\Release\net10.0\Economicon.Render.dll
+  Economicon.Authority -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Authority\bin\Release\net10.0\Economicon.Authority.dll
+  TestMod -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\testmods\TestMod\bin\Release\net10.0\TestMod.dll
+  Economicon.Persistence -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Persistence\bin\Release\net10.0\Economicon.Persistence.dll
+  Economicon.UI -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.UI\bin\Release\net10.0\Economicon.UI.dll
+  Economicon.Net -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Net\bin\Release\net10.0\Economicon.Net.dll
+  TestMod.Presentation -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\testmods\TestMod.Presentation\bin\Release\net10.0\TestMod.Presentation.dll
+  Economicon.Session -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Session\bin\Release\net10.0\Economicon.Session.dll
+  Economicon.Cli -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\src\Economicon.Cli\bin\Release\net10.0\econ.dll
+  Economicon.Quality.Tests -> C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\bin\Release\net10.0\Economicon.Quality.Tests.dll
+Test run for C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\bin\Release\net10.0\Economicon.Quality.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+  Passed Of_WithAScaleNamed_IsTheTimeoutThatManyTimesOver("3",180) [6 ms]
+  Passed Of_WithAScaleNamed_IsTheTimeoutThatManyTimesOver("2.5",150) [< 1 ms]
+  Passed CheckWorkflow_ScalesTheTimeoutsOfTheProgramsTestsStart [14 ms]
+  Passed Of_WithAScaleThatIsNoPositiveNumber_SaysSoAndNamesTheVariable("0") [5 ms]
+  Passed Of_WithAScaleThatIsNoPositiveNumber_SaysSoAndNamesTheVariable("-2") [< 1 ms]
+  Passed Of_WithAScaleThatIsNoPositiveNumber_SaysSoAndNamesTheVariable("three") [< 1 ms]
+  Passed Of_WithAScaleThatIsNoPositiveNumber_SaysSoAndNamesTheVariable("2,5") [< 1 ms]
+  Passed Of_WithAScaleThatIsNoPositiveNumber_SaysSoAndNamesTheVariable("NaN") [< 1 ms]
+  Passed Of_WithAScaleThatIsNoPositiveNumber_SaysSoAndNamesTheVariable("Infinity") [< 1 ms]
+  Passed Of_WithNoScaleNamed_IsTheTimeoutItself(null) [< 1 ms]
+  Passed Of_WithNoScaleNamed_IsTheTimeoutItself("") [< 1 ms]
+  Passed ControlRequestReaderSources_AreFoundByTheDeclarationRatherThanListed [81 ms]
+  Passed NightlyWorkflow_JudgesTheWholeEngineSuite [68 ms]
+  Passed Workflows_LetNoStepOrJobFailWithoutFailingTheRun [1 ms]
+  Passed Workflows_RecordNoBaseline [1 ms]
+  Passed ControlRequestReaderSources_CompareTheRunsTokenAtAll [6 ms]
+  Passed ControlRequestReaderSources_CompareTheRunsTokenInConstantTimeAlone [10 ms]
+  Passed In_ASourceThatComparesTheTokenByItsBytes_NamesTheFileTheLineAndTheCode [16 ms]
+  Passed In_ASourceThatComparesTheTokenInConstantTime_FindsNothing [< 1 ms]
+  Passed Manifests_AreOnDiskWhereTheReadBelowLooksForThem [149 ms]
+  Passed EngineSources_NameTheStandInModNowhere [136 ms]
+  Passed EngineSources_OfTheTableStore_AreAmongTheLinesSearched [123 ms]
+  Passed In_ASourceHoldingAStringLiteralTheScanCannotRead_ThrowsNamingTheFileAndTheLine [3 ms]
+  Passed In_ASourceThatCallsMathInsideAnInterpolatedStringsHole_NamesThatLine [7 ms]
+  Passed In_ASourceThatDeclaresADouble_NamesTheFileTheLineAndTheCode [1 ms]
+  Passed In_ASourceThatMultipliesByAFloatingPointLiteral_NamesOnlyTheLinesThatHoldOne [1 ms]
+  Passed In_ASourceThatOnlyTalksAboutFloatingPointInComments_FindsNothing [< 1 ms]
+  Passed In_ASourceThatOnlyTalksAboutFloatingPointInLiteralText_FindsNothing [< 1 ms]
+  Passed Open_EveryCommittedPackIncludingTheOneCommittedToFault_FaultsOnThatPackAndNoOther [249 ms]
+  Passed Open_EveryCommittedPackThatMeansToLoad_LoadsInTheOrderAndForTheReasonsItAlwaysHas [271 ms]
+  Passed Read_EveryPackCommittedInTheRepo_HasNoFault [169 ms]
+  Passed CheckArguments_WithASolutionNamed_RunTheGateOnThatFileFromTheFolderTheGateRunsIn [1 ms]
+  Passed CheckArguments_WithNoSolutionNamed_RunTheGateOnTheSolutionItFinds(null) [< 1 ms]
+  Passed CheckArguments_WithNoSolutionNamed_RunTheGateOnTheSolutionItFinds("") [< 1 ms]
+  Passed MacGateFilter_FiltersTheSolutionAtTheRepoRoot [1 ms]
+  Passed MacGateFilter_HoldsEveryProjectOfTheSolution_ButTheTestsThatNeedAGpuDevice [5 ms]
+  Passed DiagJson_ExitsZero_WithTheOneJsonObjectOnStandardOutput_AndTheThreeFilesAtThePathsItPrints [4 s]
+  Passed CompareTrails_WhenAFileArrivedEmpty_ExitsRed_AndNamesThatFile [4 s]
+  Passed Build_OfAProjectCallingABannedSymbol_FailsWithOnlyRS0030NamingTheSymbol("L") [4 s]
+  Passed Build_OfATierLProjectThatWritesANumberByTheMachinesLanguage_FailsWithECON0105 [4 s]
+  Passed DeclaredPublicApi_OfEveryEngineProject_NamesNoTypeOfTheHashingPackage [6 ms]
+  Passed IsRunning_AProcessIdFileNamingARunningProcessThatStartedAtAnotherTime_IsFalse [6 ms]
+  Passed DeclaredPublicApi_OfTheProjectThatHashes_IsAmongTheLinesSearched [4 ms]
+  Passed IsRunning_AProcessIdFileNamingARunningProcessThatStartedThatManySecondsOff_IsFalse(3) [4 ms]
+  Passed Build_OfAProgramWithTheEnginesSettings_TurnsTieredCompilationOff [4 s]
+  Passed IsRunning_AProcessIdFileNamingARunningProcessThatStartedThatManySecondsOff_IsFalse(-3) [5 ms]
+  Passed FixedMathSources_HoldTheFilesOfBothTypesAndOfTheMoneyHelpers [9 ms]
+  Passed In_ASourceThatDrawsFromSystemRandom_NamesTheFileTheLineAndTheCode [6 ms]
+  Passed In_ASourceThatOnlyTalksAboutRandomInCommentsAndText_FindsNothing [< 1 ms]
+  Passed FixedMathSources_NameFloatingPointOnlyWhereFixed64ConvertsOut [3 ms]
+  Passed In_ASourceThatComparesByTheBytes_FindsNothing [4 ms]
+  Passed In_ASourceThatComparesByTheCurrentCulture_NamesTheFileTheLineAndTheCode [1 ms]
+  Passed In_ASourceThatOnlyTalksAboutCulturesInCommentsAndText_FindsNothing [< 1 ms]
+  Passed RandomAndIdSources_AreFoundByTheDeclarationRatherThanListed [9 ms]
+  Passed RandomAndIdSources_NameNoFloatingPointAndNoSystemRandom [2 ms]
+  Passed NamespacedIdSources_AreFoundByTheDeclarationRatherThanListed [7 ms]
+  Passed NamespacedIdSources_CompareAndFoldTextByItsBytesAlone [1 ms]
+  Passed Econ_ReachesPresentation_ForThePresentationBenchSuiteItRuns [4 ms]
+  Passed HeadlessOrSimulationProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother("samples/SampleBasePack/SampleBasePack.csproj") [1 ms]
+  Passed HeadlessOrSimulationProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother("src/Economicon.Authority/Economicon.Authority.csproj") [< 1 ms]
+  Passed HeadlessOrSimulationProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother("src/Economicon.Content/Economicon.Content.csproj") [< 1 ms]
+  Passed HeadlessOrSimulationProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother("src/Economicon.Core/Economicon.Core.csproj") [< 1 ms]
+  Passed HeadlessOrSimulationProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother("src/Economicon.FloatMath/Economicon.FloatMath.csproj") [< 1 ms]
+  Passed HeadlessOrSimulationProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother("src/Economicon.Persistence/Economicon.Persistence.csproj") [< 1 ms]
+  Passed HeadlessOrSimulationProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother("src/Economicon.Session/Economicon.Session.csproj") [< 1 ms]
+  Passed HeadlessOrSimulationProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother("src/Economicon.Sim/Economicon.Sim.csproj") [< 1 ms]
+  Passed HeadlessOrSimulationProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother("src/Economicon.Testing/Economicon.Testing.csproj") [< 1 ms]
+  Passed HeadlessOrSimulationProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother("testmods/TestMod.Authority/TestMod.Authority.csproj") [< 1 ms]
+  Passed HeadlessOrSimulationProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother("testmods/TestMod/TestMod.csproj") [< 1 ms]
+  Passed PresentationAssembly_CarriesNoSimTierStamp("Economicon.Platform") [78 ms]
+  Passed Build_OfAProjectWithNoTierAndTheSameSource_Succeeds [4 s]
+  Passed PresentationAssembly_CarriesNoSimTierStamp("Economicon.Render") [112 ms]
+  Passed Build_OfAProjectWithNoTierAndTheSameSource_Succeeds [4 s]
+  Passed Build_OfATierAProjectHoldingFloatingPointInsideAnotherType_Succeeds [4 s]
+  Passed PresentationAssembly_CarriesNoSimTierStamp("TestMod.Presentation") [79 ms]
+  Passed Measure_ABuildThatMeasuredNothing_ThrowsCarryingWhatItPrintedOnBothStreams [324 ms]
+  Passed PresentationAssembly_CarriesNoSimTierStamp("Economicon.UI") [61 ms]
+  Passed PresentationAssembly_HasNoStaticFieldOfItsOwn("Economicon.Platform") [7 ms]
+  Passed PresentationAssembly_HasNoStaticFieldOfItsOwn("Economicon.Render") [< 1 ms]
+  Passed PresentationAssembly_HasNoStaticFieldOfItsOwn("TestMod.Presentation") [< 1 ms]
+  Passed PresentationAssembly_HasNoStaticFieldOfItsOwn("Economicon.UI") [< 1 ms]
+  Passed PresentationAssembly_NamesNoAdoptedLibraryTypeInItsDeclaredPublicApi("src/Economicon.Platform") [11 ms]
+  Passed PresentationAssembly_NamesNoAdoptedLibraryTypeInItsDeclaredPublicApi("src/Economicon.Render") [< 1 ms]
+  Passed PresentationAssembly_NamesNoAdoptedLibraryTypeInItsDeclaredPublicApi("testmods/TestMod.Presentation") [< 1 ms]
+  Passed PresentationAssembly_NamesNoAdoptedLibraryTypeInItsDeclaredPublicApi("src/Economicon.UI") [< 1 ms]
+  Passed PresentationProject_ReachesNoProjectThatWritesOrOrdersSimState("Economicon.Platform") [3 ms]
+  Passed PresentationProject_ReachesNoProjectThatWritesOrOrdersSimState("Economicon.Render") [< 1 ms]
+  Passed PresentationProject_ReachesNoProjectThatWritesOrOrdersSimState("Economicon.UI") [2 ms]
+  Passed ProjectFoldersSearched_HoldEveryProjectOfTheSolution [3 ms]
+  Passed ProjectReferences_ReachedFromATestProject_IncludeWhatItsProjectReferencesInTurn [2 ms]
+  Passed ProjectsHeldApartFromPresentation_AreEveryHeadlessProjectAndEverySimulationAssembly [155 ms]
+  Passed TheBenchmarkProgram_ReachesPresentationOnlyThroughEcon [7 ms]
+  Passed TheSubmissionABoundActionsCommandCrosses_TakesWhatTheSessionsOwnSubmitTakes [2 ms]
+  Passed Measure_ABuildThatMeasuredNothing_ThrowsNamingTheBuildTheCommandLineAndTheReason("nothing","printed no report on standard output") [894 ms]
+  Passed ABuildThatMeasuredNothing_SaysSoAndExitsThree [1 s]
+  Passed CompareTrails_WhenAFileStopsEarly_ExitsRed_AndNamesTheLineItRanOutOn [1 s]
+  Passed Measure_ABuildThatMeasuredNothing_ThrowsNamingTheBuildTheCommandLineAndTheReason("not-json","is not a report") [432 ms]
+  Passed Build_OfATierLProjectThatHashesAString_FailsWithECON0104 [5 s]
+  Passed Measure_ABuildThatMeasuredNothing_ThrowsNamingTheBuildTheCommandLineAndTheReason("truncated engine:diag-load=57600","is not a report") [365 ms]
+  Passed CompareTrails_WhenOneFileDiffers_ExitsRed_AndNamesItAndItsFirstDifferingLine [556 ms]
+  Passed ComparisonCommit_InACloneWhoseLogOnlyKnowsTheClone_AnswersFromHistoryAndNotFromTheLog [6 s]
+  Passed Measure_ABuildThatMeasuredNothing_ThrowsNamingTheBuildTheCommandLineAndTheReason("exit 2","it exited 2") [534 ms]
+  Passed Measure_ABuildThatMeasuredNothing_ThrowsNamingTheBuildTheCommandLineAndTheReason("exit 3","it exited 3") [338 ms]
+  Passed CompareTrails_WhenOneFileEndsItsLinesWithACarriageReturn_ExitsRed_AndNamesThatFile [850 ms]
+  Passed Measure_ABuildThatMeasuredNothing_ThrowsNamingTheBuildTheCommandLineAndTheReason("ok engine:diag-load=57600 engine:diag-load=60100","reported 'engine:diag-load' more than once") [967 ms]
+  Passed Measure_ABuildThatMeasuredNothing_ThrowsNamingTheBuildTheCommandLineAndTheReason("print null","no scenarios") [312 ms]
+  Passed CompareTrails_WhenOneFileNeverArrived_ExitsRed_AndSaysHowManyArrivedAndWhichTheyWere [1 s]
+  Passed Measure_ABuildThatMeasuredNothing_ThrowsNamingTheBuildTheCommandLineAndTheReason("print {}","no scenarios") [345 ms]
+  Passed Build_OfAProjectCallingABannedSymbol_FailsWithOnlyRS0030NamingTheSymbol(null) [4 s]
+  Passed NoFileOfTheSamplePackThatBringsTheDefTypes_NamesASampleDataPack [16 ms]
+  Passed NoFileTheEngineShips_NamesASampleDataPack [112 ms]
+  Passed Measure_ABuildThatMeasuredNothing_ThrowsNamingTheBuildTheCommandLineAndTheReason("print {\"suite\":\"engine\",\"scenarios\":null}","no scenarios") [295 ms]
+  Passed Build_OfATierLProjectThatBreaksEveryDeterminismRule_FailsWithAllSixIds [4 s]
+  Passed NoTestFileButTheSampleDataPacksOwn_NamesOne [167 ms]
+  Passed TheSamplePacksThatBringNoCode_AreOnDiskUnderTheNamesTheScansBelowLookFor [1 ms]
+  Passed Build_OfATierLProjectWithAnAsyncMethod_FailsWithOnlyECON0103NamingTheMethod [4 s]
+  Passed Measure_ABuildThatMeasuredNothing_ThrowsNamingTheBuildTheCommandLineAndTheReason("print {\"scenarios\":[{\"medianNanoseconds\":57600}]}","a scenario with no name") [770 ms]
+  Passed Build_OfATierAProjectWithTheSameSource_Succeeds [8 s]
+  Passed CompareTrails_WhenTheFourFilesAreTheSameBytes_ExitsZero_AndNamesTheReference [4 s]
+  Passed Measure_ABuildThatMeasuredNothing_ThrowsNamingTheBuildTheCommandLineAndTheReason("print {\"scenarios\":[null]}","a scenario with no name") [3 s]
+  Passed ComparisonCommit_OfABranchWhoseNewestCommitIsTooYoung_AnswersTheNewestOneOldEnough [7 s]
+  Passed Run_OfABuildThatOutlivesItsTimeout_ThrowsAndLeavesNoBuildProcessRunning [14 s]
+  Passed CompareTrails_WhenTheReferenceNeverArrived_ExitsRed_AndNamesTheReferenceItWanted [1 s]
+  Passed DeterminismRules_AreDescribedToTheCompiler_AsErrorsThatAreOnByDefault [1 ms]
+  Passed ProjectFile_OfAnEngineProjectHoldingLockstepState_SetsTheLockstepTier("Economicon.Core") [1 ms]
+  Passed ProjectFile_OfAnEngineProjectHoldingLockstepState_SetsTheLockstepTier("Economicon.Sim") [< 1 ms]
+  Passed Build_OfAProjectWithNoTierAndTheSameSource_Succeeds(the system sine) [5 s]
+  Passed Settings_EveryProjectBuildsUnder_LeaveTheFloatingPointRuleAtItsOwnSeverity [5 ms]
+  Passed Sources_OfAnEngineProjectHoldingLockstepState_SuppressNoRule("Economicon.Core") [10 ms]
+  Passed Build_OfAProjectWithTheReferenceItsTierNeeds_Succeeds("L",True) [5 s]
+  Passed Sources_OfAnEngineProjectHoldingLockstepState_SuppressNoRule("Economicon.Sim") [28 ms]
+  Passed NoFileTheEngineShips_NamesATestPack [498 ms]
+  Passed TestPacks_AreOnDiskUnderTheNamesTheScanBelowLooksFor [1 ms]
+  Passed AComparisonAskedForJson_PrintsOneObjectCarryingTheRatioTheIntervalTheTestThePairsAndTheSeed [9 s]
+  Passed Build_OfAProjectWithNoTierAndTheSameSource_Succeeds [7 s]
+  Passed Build_OfATierLProjectHoldingFloatingPointInsideAnotherType_FailsWithOnlyECON0100 [5 s]
+  Passed ComparisonCommit_WhenNoCommitOfTheBranchIsOldEnough_ExitsRed_NamingTheBranchAndTheAge [5 s]
+  Passed ReleaseBuild_WithTheEngineRootGivenFromOutside_ShipsTheEngineBesideTheGame [19 s]
+  Passed Build_OfAProjectWithAnUnknownSimTier_FailsWithOnlyCS0117NamingSimTierAndTheValue [5 s]
+  Passed Build_OfATypedLogCallWithAValueThatIsNeitherIntegerNorString_FailsNamingTheValuesType [6 s]
+  Passed Build_OfAProjectWithNoTierAndTheSameSource_Succeeds(a fixed-width vector sine) [6 s]
+  Passed Build_OfAProjectWithTheReferenceItsTierNeeds_Succeeds(null,False) [7 s]
+  Passed AComparisonOverItsBudgetAskedForJson_CarriesTheBrokenBudget_AndStillPasses [7 s]
+  Passed Build_OfATierLProjectCallingASimBannedSymbol_FailsWithOnlyRS0030NamingTheSymbol [6 s]
+  Passed Measure_ABuildThatNeverEndsAfterStartingAnother_StopsTheOneItStartedOnWindows [10 s]
+  Passed Build_OfATierLProjectWithADoubleRate_FailsWithOnlyECON0100NamingTheField [6 s]
+  Passed Build_OfATierLProjectThatDoesNotReferenceCore_FailsWithOnlyAnErrorNamingThePropertyAndCore [3 s]
+  Passed ComparisonCommit_WhenTheCommitItAnswersIsTheRunsOwnHead_AndNothingAsksToSkip_DoesNot [6 s]
+  Passed Create_CopiesTheTrackedFilesIntoACleanGitRepositoryOutsideTheWorktree [20 s]
+  Passed AComparisonWithAScenarioOnlyOneBuildHasAskedForJson_CarriesItUnderNotCompared [5 s]
+  Passed Build_OfAProjectWithNoTierAndTheSameSource_Succeeds(a CPU-width vector sine) [6 s]
+  Passed Build_OfAProjectWithNoTierAndTheSameSource_Succeeds [8 s]
+  Passed ComparisonCommit_WhenTheCommitItAnswersIsTheRunsOwnHead_OnAScheduledRun_SkipsAndSaysSo [5 s]
+  Passed AHeadBuildAFifthSlowerThanTheBase_FailsTheScenarioSayingWhy_AndExitsOne [4 s]
+  Passed HashTrail_WrittenByTwoProcesses_IsTheSameBytes [28 s]
+  Passed InfoJson_ExitsZero_WithTheOneJsonLineOnStandardOutput_AndNothingOnStandardError [598 ms]
+  Passed Measure_ABuildThatNeverEnds_StopsItAndThrowsNamingTheBuildAndTheCommandLine [10 s]
+  Passed Info_ExitsZero_WithItsTextOnStandardOutput_AndNothingOnStandardError [263 ms]
+  Passed Measure_ABuildWhoseOwnScenariosFailed_AnswersTheMediansItPrintedAllTheSame [297 ms]
+  Passed Measure_ABuildWhoseTicksAllocated_AnswersTheBytesItReported [372 ms]
+  Passed AHeadRunOverItsOwnMedianBudget_IsReportedWithoutFailingTheScenario_AndExitsZero [3 s]
+  Passed Measure_APass_IsGivenABaselineFileNothingIsAt_AndMeasuresAllTheSame [478 ms]
+  Passed Measure_AReportOfTwoScenarios_AnswersWhatItMeasuredForEachUnderItsName [456 ms]
+  Passed Measure_ThreeTimes_AnswersEachRunsOwnNumbers [1 s]
+  Passed Build_OfATierLProjectThatWalksADictionary_FailsWithECON0101 [7 s]
+  Passed Build_OfAProjectWithNoTierAndTheSameSource_Succeeds(a system rotation) [10 s]
+  Passed ReleaseBuild_WithTheEngineRootInTheGamesOwnProps_ShipsTheEngineBesideTheGame [18 s]
+  Passed Stop_WhileAClientHoldsTheConnectionFileOpen_FinishesTheRun_AndTakesTheFileWithIt [4 s]
+  Passed AHeadRunThatAllocated_FailsTheScenarioWhereTheRatioPasses_AndExitsOne [5 s]
+  Passed Stop_WhileAReaderNeverLetsGoOfTheConnectionFile_StillFinishesTheRun [3 s]
+  Passed Dispose_RemovesTheCopy [15 s]
+  Passed UnknownVerb_ExitsTwo_WithTheUsageMessageOnStandardError_AndNothingOnStandardOutput [245 ms]
+  Passed AMedianOverTheToleranceWhoseIntervalStraddlesIt_IsReportedAsOk_AndExitsZero [4 s]
+  Passed APassThatReportedAMedianOfZero_SaysItCannotBeJudgedAndExitsThree [1 s]
+  Passed Build_OfAProjectWithNoTierAndTheSameSource_Succeeds(generic math) [8 s]
+  Passed AScenarioOnlyThisBuildHasOverItsOwnBudget_IsReportedWithoutFailingTheRun [1 s]
+  Passed Of_ACommitThatDoesNotBuild_ThrowsCarryingTheBuildsOwnErrorLines [48 s]
+  Passed AScenarioOnlyThisBuildHasWhoseRunsAllocated_FailsOnTheZeroByteRule_AndExitsOne [1 s]
+  Passed AScenarioTheBaseBuildDoesNotHave_IsReportedAsNotCompared_AndTheRestStillAre [1 s]
+  Passed Build_OfAProjectWithNoTierAndTheSameSource_Succeeds(a hardware fused multiply-add) [4 s]
+  Passed AScenarioTheSuiteDoesNotDeclare_SaysItsBudgetIsUnknownAndExitsThree [1 s]
+  Passed EconsReleaseBuild_CarriesNoNativeBuildForAPhoneOrATablet [2 ms]
+  Passed EconsReleaseBuild_CarriesTheNativeBuildOfEveryDesktopSystem [< 1 ms]
+  Passed EconsReleaseBuild_HasNoPathThatWouldCrowdTheWindowsLimit [2 ms]
+  Passed AScenarioThisBuildNoLongerHas_IsReportedAsNotCompared_WithNothingOfThisBuildToJudge [1 s]
+  Passed Replace_ChangesTheFileInTheCopyAndNotInTheWorktree [15 s]
+  Passed OneOfTwoScenariosSlower_FailsOnlyThatOne_AndExitsOne [4 s]
+  Passed Build_OfATierAProjectBuildingARotation_FailsNamingTheMemberAndFMath [8 s]
+  Passed TheJudgedBuildsOwnNumbers_AreReportedAtTheWorstOfItsRuns_InTextAndInJson [5 s]
+  Passed TheModsScenarioOverTheBudgetTheModDeclared_IsReportedWithoutFailing_AndExitsZero [1 s]
+  Passed Build_OfATierAProjectCallingEveryMemberTheListKeeps_Succeeds(double) [6 s]
+  Passed TheModsScenarioWhoseRunAllocated_FailsOnTheZeroByteRule_AndExitsOne [1 s]
+  Passed TheModsTwoScenarios_AreEachComparedOnItsOwnRatio_AndExitZero [2 s]
+  Passed TwoBuildsThatMeasureTheSame_AreReportedAtARatioOfOne_AndExitZero [1 s]
+  Passed TwoBuildsWithNoScenarioInCommon_SaysNothingCouldBeCompared_AndExitsThree [916 ms]
+  Passed Build_OfATierAProjectCallingEveryMemberTheListKeeps_Succeeds(float) [5 s]
+  Passed Replace_OfTextTheFileDoesNotHold_Throws [14 s]
+  Passed Build_OfATierAProjectCallingTheCpuWidthVectorSine_FailsNamingTheMemberAndFMath [5 s]
+  Passed Build_OfATierAProjectCallingTheFixedWidthVectorSine_FailsNamingTheMemberAndFMath [7 s]
+  Passed Build_OfATierAProjectCallingTheSineThroughGenericMath_FailsNamingTheInterfaceAndFMath [6 s]
+  Passed Build_OfATierAProjectCallingTheSystemSine_FailsNamingTheMemberAndFMath [3 s]
+  Passed Build_OfATierAProjectFusingAMultiplyAndAddInHardware_FailsNamingTheNamespaceAndFMath [3 s]
+  Passed Build_OfATierLProjectCallingTheFloatMathLibrary_FailsOnTheDoubleItWouldHold [6 s]
+  Passed Of_ACommitWhoseKeptBuildHasNoEcon_ThrowsNamingThatAndLeavesNoWorktree [55 s]
+  Failed Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted(a constant added to EngineInfo) [2 m 17 s]
+  Error Message:
+     [ok  ] build            63.1s
+[FAIL] tests (fast)     41.8s
+  ReadTheSave_WithNothingDrivingTheLoad_ReadsNothingOfItsOwnAccord: took 4.2s; fast tests must take <= 3s. Speed it up or mark it [Category("Slow")].
+  NoTestFileButTheSampleDataPacksOwn_NamesOne: took 7.3s; fast tests must take <= 3s. Speed it up or mark it [Category("Slow")].
+[ok  ] guard scan        2.6s
+RED in 107.6s
+
+Assert.That(reverted.ExitCode, Is.Zero)
+  Expected: 0
+  But was:  1
+
+  Stack Trace:
+     at Economicon.Quality.Tests.PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted(String file, String original, String changed, String error) in C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\PublicApiGateTests.cs:line 61
+
+1)    at Economicon.Quality.Tests.PublicApiGateTests.<>c__DisplayClass13_0.<Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted>b__0() in C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\PublicApiGateTests.cs:line 63
+   at NUnit.Framework.Assert.Multiple(Action action)
+   at Economicon.Quality.Tests.PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted(String file, String original, String changed, String error) in C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\PublicApiGateTests.cs:line 61
+  Passed APass_GivenABaselineFileNothingIsAt_InAFolderWhoseOwnBaselinesCannotBeRead_Measures [2 m 25 s]
+  Passed ARun_WithNoBaselineFileNamed_InAFolderWhoseBaselinesCannotBeRead_ExitsThreeSayingSo [293 ms]
+  Passed Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted(SimTier.A removed) [56 s]
+  Failed Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted(SimTier.A given another value) [51 s]
+  Error Message:
+     [ok  ] build            12.7s
+[FAIL] tests (fast)     26.0s
+  Call_CarryingATokenThatIsNotThisRuns_SaysTheTokenWasWhatWasWrong_AndExitsWithTheEngineCode: took 3.6s; fast tests must take <= 3s. Speed it up or mark it [Category("Slow")].
+[ok  ] guard scan        2.6s
+RED in 41.4s
+
+Assert.That(reverted.ExitCode, Is.Zero)
+  Expected: 0
+  But was:  1
+
+  Stack Trace:
+     at Economicon.Quality.Tests.PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted(String file, String original, String changed, String error) in C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\PublicApiGateTests.cs:line 61
+
+1)    at Economicon.Quality.Tests.PublicApiGateTests.<>c__DisplayClass13_0.<Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted>b__0() in C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\PublicApiGateTests.cs:line 63
+   at NUnit.Framework.Assert.Multiple(Action action)
+   at Economicon.Quality.Tests.PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted(String file, String original, String changed, String error) in C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\PublicApiGateTests.cs:line 61
+  Passed Of_ACommitWithTheCacheFolderReachedThroughALink_BuildsAnEconThatMeasures [3 m 3 s]
+  Passed Of_ACommit_LeavesNothingInTheWorktreeItRanIn [23 s]
+  Passed Of_ACommitishGitDoesNotKnow_ThrowsNamingItAndBuildsNothing [15 ms]
+  Passed Of_ARepositoryFolderThatIsNotThere_ThrowsNamingGitAndTheCommandLineAndTheFolder [2 ms]
+  Passed Of_TheSameCommitTwice_ReusesTheBuildWithoutBuildingAgain [24 s]
+  Passed Of_TwoCommitsOfThisRepo_BuildsAnEconOfEachUnderItsOwnSha [3 m 24 s]
+  Passed Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing [228 ms]
+  Passed Dispose_OfAFolderThatStaysHeld_Throws [996 ms]
+  Passed EconInfoAndEconBenchEngine_LoadNoSdl_WhereTheInputFrameScenarioLoadsIt [1 s]
+
+Test Run Failed.
+Total tests: 218
+     Passed: 216
+     Failed: 2
+ Total time: 9.0347 Minutes

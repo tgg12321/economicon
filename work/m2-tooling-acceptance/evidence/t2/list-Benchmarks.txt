@@ -1,0 +1,37 @@
+Test run for C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Benchmarks.Tests\bin\Release\net10.0\Economicon.Benchmarks.Tests.dll (.NETCoreApp,Version=v10.0)
+The following Tests are available:
+    Run_TimesTheMeasuredTicks_AndTheyAllocateNothingOnTheirThread
+    RuntimeSettings_AreTheOnesEconRunsWith
+    Describe_OverBudget_SaysItIsNotMet
+    Describe_WithinBudget_GivesTheNumbersTheBudgetAndThatItIsMet
+    IsWithinBudget_AtAndJustOverEachLimit(200,400,2000,0,6192)
+    IsWithinBudget_AtAndJustOverEachLimit(201,400,2000,0,0)
+    IsWithinBudget_AtAndJustOverEachLimit(200,401,2000,0,0)
+    IsWithinBudget_AtAndJustOverEachLimit(200,400,2001,0,0)
+    IsWithinBudget_AtAndJustOverEachLimit(200,400,2000,1,1)
+    Of_TickTimes_GivesTheMedianThe99thPercentileAndTheMaximum
+    ExitCodeFor_AGlyphOfTheSampleThatDrewNothing_Fails
+    Run_OnBytesThatAreNoFont_SaysSoAndDoesNotCrash
+    Run_OnTheTestFont_DrawsEveryGlyphOfItsSampleAndSucceeds
+    Run_OnTheTestFont_PrintsCoverageForEveryGlyphOfItsSample
+    Run_Twice_PrintsTheSameBytes
+    ExitCodeFor_AByteAllocatedOnTheTicksThread_IsNotZeroEitherWay(True)
+    ExitCodeFor_AByteAllocatedOnTheTicksThread_IsNotZeroEitherWay(False)
+    ExitCodeFor_ARunInsideTheBudget_IsZeroEitherWay(True)
+    ExitCodeFor_ARunInsideTheBudget_IsZeroEitherWay(False)
+    ExitCodeFor_ATickOverTheTimeBudget_IsNotZeroWhenTheTimeIsJudged
+    ExitCodeFor_ATickOverTheTimeBudget_IsZeroWhenTheTimeIsNotJudged
+    FontFileToLoad_OnlyWithItsFlagAndAFileBesideIt
+    JudgesTheTime_WithAnArgumentItDoesNotKnow_ThrowsNamingTheOneItDoes("--allocation")
+    JudgesTheTime_WithAnArgumentItDoesNotKnow_ThrowsNamingTheOneItDoes("--help")
+    JudgesTheTime_WithAnArgumentItDoesNotKnow_ThrowsNamingTheOneItDoes("")
+    JudgesTheTime_WithMoreThanOneArgument_Throws
+    JudgesTheTime_WithNoArgument_IsTrue
+    JudgesTheTime_WithTheAllocationOnlyFlag_IsFalse
+    JudgesTheTime_WithTheSerializeLoadFlagBesideAnother_ThrowsNamingBothFlags
+    RunsTheSerializeLoadCheck_OnlyWithItsFlagAlone
+    BytesAllocatedBy_TheMeasuredTicks_IsNone
+    ExitCodeFor_AByteAllocatedOnTheTicksThread_IsNotZero
+    Run_PrintsTheSampleBytesAndNothingElseOnStandardOutput_AndExitsZero
+    SampleBytes_OfTheDefaultRecordAndOneCountingUp_AreTheBytesOfTheGoldenFile
+    Collector_InThisTestHost_NeverCollectsInTheBackground

@@ -1,0 +1,16 @@
+Build started 12/16/2026 10:53:55 PM.
+Test run for C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Cli.Tests\bin\Release\net10.0\Economicon.Cli.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+  Passed RunOfAModsScenarioWithOrders_CountsTheOneItsModApplied_AndNamesTheOneTheModRefused [225 ms]
+  Passed RunOfAModsScenarioWithOrders_ThenInspectOfItsSnapshot_DrawsTheModsGridAsItStoodAtTheLastTick [87 ms]
+
+Test Run Successful.
+Total tests: 2
+     Passed: 2
+ Total time: 1.5010 Seconds
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:01.90

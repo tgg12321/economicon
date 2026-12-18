@@ -1,0 +1,228 @@
+GitHub run 50039204875 (goal/m2-tooling-acceptance at e233a8d4), full-size-acceptance job, ubuntu-latest.
+
+[Run actions/checkout@v4] ##[group]Run actions/checkout@v4
+[Run actions/checkout@v4] with:
+[Run actions/checkout@v4]   repository: tgg12321/economicon
+[Run actions/checkout@v4]   token: ***
+[Run actions/checkout@v4]   ssh-strict: true
+[Run actions/checkout@v4]   ssh-user: git
+[Run actions/checkout@v4]   persist-credentials: true
+[Run actions/checkout@v4]   clean: true
+[Run actions/checkout@v4]   sparse-checkout-cone-mode: true
+[Run actions/checkout@v4]   fetch-depth: 1
+[Run actions/checkout@v4]   fetch-tags: false
+[Run actions/checkout@v4]   show-progress: true
+[Run actions/checkout@v4]   lfs: false
+[Run actions/checkout@v4]   submodules: false
+[Run actions/checkout@v4]   set-safe-directory: true
+[Run actions/checkout@v4]   allow-unsafe-pr-checkout: false
+[Run actions/checkout@v4] env:
+[Run actions/checkout@v4]   TRAIL: engine
+[Run actions/checkout@v4]   ECONOMICON_CI_ENTITIES: 
+[Run actions/checkout@v4] ##[endgroup]
+[Run actions/checkout@v4] Syncing repository: tgg12321/economicon
+[Run actions/checkout@v4] ##[group]Getting Git version info
+[Run actions/checkout@v4] Working directory is '/home/runner/work/economicon/economicon'
+[Run actions/checkout@v4] [command]/usr/bin/git version
+[Run actions/checkout@v4] git version 2.56.1
+[Run actions/checkout@v4] ##[endgroup]
+[Run actions/checkout@v4] Temporarily overriding HOME='/home/runner/work/_temp/30d2c172-a01e-4351-b598-4e272f3157ec' before making global git config changes
+[Run actions/checkout@v4] Adding repository directory to the temporary git global config as a safe directory
+[Run actions/checkout@v4] [command]/usr/bin/git config --global --add safe.directory /home/runner/work/economicon/economicon
+[Run actions/checkout@v4] Deleting the contents of '/home/runner/work/economicon/economicon'
+[Run actions/checkout@v4] ##[group]Initializing the repository
+[Run actions/checkout@v4] [command]/usr/bin/git init /home/runner/work/economicon/economicon
+[Run actions/checkout@v4] hint: Using 'master' as the name for the initial branch. This default branch name
+[Run actions/checkout@v4] hint: will change to "main" in Git 3.0. To configure the initial branch name
+[Run actions/checkout@v4] hint: to use in all of your new repositories, which will suppress this warning,
+[Run actions/checkout@v4] hint: call:
+[Run actions/checkout@v4] hint:
+[Run actions/checkout@v4] hint: 	git config --global init.defaultBranch <name>
+[Run actions/checkout@v4] hint:
+[Run actions/checkout@v4] hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+[Run actions/checkout@v4] hint: 'development'. The just-created branch can be renamed via this command:
+[Run actions/checkout@v4] hint:
+[Run actions/checkout@v4] hint: 	git branch -m <name>
+[Run actions/checkout@v4] hint:
+[Run actions/checkout@v4] hint: Disable this message with "git config set advice.defaultBranchName false"
+[Run actions/checkout@v4] Initialized empty Git repository in /home/runner/work/economicon/economicon/.git/
+[Run actions/checkout@v4] [command]/usr/bin/git remote add origin https://github.com/tgg12321/economicon
+[Run actions/checkout@v4] ##[endgroup]
+[Run actions/checkout@v4] ##[group]Disabling automatic garbage collection
+[Run actions/checkout@v4] [command]/usr/bin/git config --local gc.auto 0
+[Run actions/checkout@v4] ##[endgroup]
+[Run actions/checkout@v4] ##[group]Setting up auth
+[Run actions/checkout@v4] [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[Run actions/checkout@v4] [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[Run actions/checkout@v4] [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+[Run actions/checkout@v4] [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[Run actions/checkout@v4] [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[Run actions/checkout@v4] [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+[Run actions/checkout@v4] [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+[Run actions/checkout@v4] ##[endgroup]
+[Run actions/checkout@v4] ##[group]Fetching the repository
+[Run actions/checkout@v4] [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +e233a8d40c646b618210854ee1efde5a08bc9eea:refs/remotes/origin/goal/m2-tooling-acceptance
+[Run actions/checkout@v4] From https://github.com/tgg12321/economicon
+[Run actions/checkout@v4]  * [new ref]         e233a8d40c646b618210854ee1efde5a08bc9eea -> origin/goal/m2-tooling-acceptance
+[Run actions/checkout@v4] ##[endgroup]
+[Run actions/checkout@v4] ##[group]Determining the checkout info
+[Run actions/checkout@v4] ##[endgroup]
+[Run actions/checkout@v4] [command]/usr/bin/git sparse-checkout disable
+[Run actions/checkout@v4] [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+[Run actions/checkout@v4] ##[group]Checking out the ref
+[Run actions/checkout@v4] [command]/usr/bin/git checkout --progress --force -B goal/m2-tooling-acceptance refs/remotes/origin/goal/m2-tooling-acceptance
+[Run actions/checkout@v4] Switched to a new branch 'goal/m2-tooling-acceptance'
+[Run actions/checkout@v4] branch 'goal/m2-tooling-acceptance' set up to track 'origin/goal/m2-tooling-acceptance'.
+[Run actions/checkout@v4] ##[endgroup]
+[Run actions/checkout@v4] [command]/usr/bin/git log -1 --format=%H
+[Run actions/checkout@v4] e233a8d40c646b618210854ee1efde5a08bc9eea
+[Run actions/setup-dotnet@v4] ##[group]Run actions/setup-dotnet@v4
+[Run actions/setup-dotnet@v4] with:
+[Run actions/setup-dotnet@v4]   global-json-file: global.json
+[Run actions/setup-dotnet@v4]   cache: false
+[Run actions/setup-dotnet@v4] env:
+[Run actions/setup-dotnet@v4]   TRAIL: engine
+[Run actions/setup-dotnet@v4]   ECONOMICON_CI_ENTITIES: 
+[Run actions/setup-dotnet@v4] ##[endgroup]
+[Run actions/setup-dotnet@v4] (node:2307) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+[Run actions/setup-dotnet@v4] (Use `node --trace-deprecation ...` to show where the warning was created)
+[Run actions/setup-dotnet@v4] [command]/home/runner/work/_actions/actions/setup-dotnet/v4/externals/install-dotnet.sh --skip-non-versioned-files --runtime dotnet --channel LTS
+[Run actions/setup-dotnet@v4] dotnet-install: Attempting to download using aka.ms link https://builds.dotnet.microsoft.com/dotnet/Runtime/10.0.16/dotnet-runtime-10.0.16-linux-x64.tar.gz
+[Run actions/setup-dotnet@v4] dotnet-install: Remote file https://builds.dotnet.microsoft.com/dotnet/Runtime/10.0.16/dotnet-runtime-10.0.16-linux-x64.tar.gz size is 36689690 bytes.
+[Run actions/setup-dotnet@v4] dotnet-install: Extracting archive from https://builds.dotnet.microsoft.com/dotnet/Runtime/10.0.16/dotnet-runtime-10.0.16-linux-x64.tar.gz
+[Run actions/setup-dotnet@v4] dotnet-install: Downloaded file size is 36689690 bytes.
+[Run actions/setup-dotnet@v4] dotnet-install: The remote and local file sizes are equal.
+[Run actions/setup-dotnet@v4] dotnet-install: Installed version is 10.0.16
+[Run actions/setup-dotnet@v4] dotnet-install: Adding to current process PATH: `/usr/share/dotnet`. Note: This change will be visible only when sourcing script.
+[Run actions/setup-dotnet@v4] dotnet-install: Note that the script does not resolve dependencies during installation.
+[Run actions/setup-dotnet@v4] dotnet-install: To check the list of dependencies, go to https://learn.microsoft.com/dotnet/core/install, select your operating system and check the "Dependencies" section.
+[Run actions/setup-dotnet@v4] dotnet-install: Installation finished successfully.
+[Run actions/setup-dotnet@v4] [command]/home/runner/work/_actions/actions/setup-dotnet/v4/externals/install-dotnet.sh --skip-non-versioned-files --channel 10.0
+[Run actions/setup-dotnet@v4] dotnet-install: Attempting to download using aka.ms link https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-linux-x64.tar.gz
+[Run actions/setup-dotnet@v4] dotnet-install: Remote file https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-linux-x64.tar.gz size is 243163691 bytes.
+[Run actions/setup-dotnet@v4] dotnet-install: Extracting archive from https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-linux-x64.tar.gz
+[Run actions/setup-dotnet@v4] dotnet-install: Downloaded file size is 243163691 bytes.
+[Run actions/setup-dotnet@v4] dotnet-install: The remote and local file sizes are equal.
+[Run actions/setup-dotnet@v4] dotnet-install: Installed version is 10.0.405
+[Run actions/setup-dotnet@v4] dotnet-install: Adding to current process PATH: `/usr/share/dotnet`. Note: This change will be visible only when sourcing script.
+[Run actions/setup-dotnet@v4] dotnet-install: Note that the script does not resolve dependencies during installation.
+[Run actions/setup-dotnet@v4] dotnet-install: To check the list of dependencies, go to https://learn.microsoft.com/dotnet/core/install, select your operating system and check the "Dependencies" section.
+[Run actions/setup-dotnet@v4] dotnet-install: Installation finished successfully.
+[Run the full-size acceptance cases] ##[group]Run ./.github/full-size-acceptance.ps1 -Results "$env:RUNNER_TEMP/full-size"
+[Run the full-size acceptance cases] [36;1m./.github/full-size-acceptance.ps1 -Results "$env:RUNNER_TEMP/full-size"[0m
+[Run the full-size acceptance cases] shell: /usr/bin/pwsh -command ". '{0}'"
+[Run the full-size acceptance cases] env:
+[Run the full-size acceptance cases]   TRAIL: engine
+[Run the full-size acceptance cases]   ECONOMICON_CI_ENTITIES: 
+[Run the full-size acceptance cases]   DOTNET_ROOT: /usr/share/dotnet
+[Run the full-size acceptance cases] ##[endgroup]
+[Run the full-size acceptance cases] == core-load: tests/Economicon.Sim.Tests
+[Run the full-size acceptance cases]   Determining projects to restore...
+[Run the full-size acceptance cases]   Restored /home/runner/work/economicon/economicon/src/Economicon.Core/Economicon.Core.csproj (in 2.14 sec).
+[Run the full-size acceptance cases]   Restored /home/runner/work/economicon/economicon/src/Economicon.Content/Economicon.Content.csproj (in 2.14 sec).
+[Run the full-size acceptance cases]   Restored /home/runner/work/economicon/economicon/src/Economicon.Testing/Economicon.Testing.csproj (in 7 ms).
+[Run the full-size acceptance cases]   Restored /home/runner/work/economicon/economicon/src/Economicon.Sim/Economicon.Sim.csproj (in 9 ms).
+[Run the full-size acceptance cases]   Restored /home/runner/work/economicon/economicon/src/Economicon.Analyzers/Economicon.Analyzers.csproj (in 2.2 sec).
+[Run the full-size acceptance cases]   Restored /home/runner/work/economicon/economicon/tests/Economicon.Sim.Tests/Economicon.Sim.Tests.csproj (in 2.24 sec).
+[Run the full-size acceptance cases]   Economicon.Analyzers -> /home/runner/work/economicon/economicon/artifacts/Economicon.Analyzers.dll
+[Run the full-size acceptance cases]   Economicon.Testing -> /home/runner/work/economicon/economicon/src/Economicon.Testing/bin/Release/net10.0/Economicon.Testing.dll
+[Run the full-size acceptance cases]   Economicon.Core -> /home/runner/work/economicon/economicon/src/Economicon.Core/bin/Release/net10.0/Economicon.Core.dll
+[Run the full-size acceptance cases]   Economicon.Content -> /home/runner/work/economicon/economicon/src/Economicon.Content/bin/Release/net10.0/Economicon.Content.dll
+[Run the full-size acceptance cases]   Economicon.Sim -> /home/runner/work/economicon/economicon/src/Economicon.Sim/bin/Release/net10.0/Economicon.Sim.dll
+[Run the full-size acceptance cases]   Economicon.Sim.Tests -> /home/runner/work/economicon/economicon/tests/Economicon.Sim.Tests/bin/Release/net10.0/Economicon.Sim.Tests.dll
+[Run the full-size acceptance cases] Test run for /home/runner/work/economicon/economicon/tests/Economicon.Sim.Tests/bin/Release/net10.0/Economicon.Sim.Tests.dll (.NETCoreApp,Version=v10.0)
+[Run the full-size acceptance cases] A total of 1 test files matched the specified pattern.
+[Run the full-size acceptance cases] Results File: /home/runner/work/_temp/full-size/core-load.trx
+[Run the full-size acceptance cases] 
+[Run the full-size acceptance cases] Passed!  - Failed:     0, Passed:     6, Skipped:     0, Total:     6, Duration: 16 s - Economicon.Sim.Tests.dll (net10.0)
+[Run the full-size acceptance cases] == stores: tests/Economicon.Cli.Tests
+[Run the full-size acceptance cases]   Determining projects to restore...
+[Run the full-size acceptance cases]   Restored /home/runner/work/economicon/economicon/samples/SampleBasePack/SampleBasePack.csproj (in 488 ms).
+[Run the full-size acceptance cases]   Restored /home/runner/work/economicon/economicon/src/Economicon.Authority/Economicon.Authority.csproj (in 487 ms).
+[Run the full-size acceptance cases]   Restored /home/runner/work/economicon/economicon/testmods/TestMod/TestMod.csproj (in 3 ms).
+[Run the full-size acceptance cases]   Restored /home/runner/work/economicon/economicon/src/Economicon.Session/Economicon.Session.csproj (in 4 ms).
+[Run the full-size acceptance cases]   Restored /home/runner/work/economicon/economicon/src/Economicon.Platform/Economicon.Platform.csproj (in 727 ms).
+[Run the full-size acceptance cases]   Restored /home/runner/work/economicon/economicon/src/Economicon.Render/Economicon.Render.csproj (in 730 ms).
+[Run the full-size acceptance cases]   Restored /home/runner/work/economicon/economicon/src/Economicon.Cli/Economicon.Cli.csproj (in 1.24 sec).
+[Run the full-size acceptance cases]   Restored /home/runner/work/economicon/economicon/src/Economicon.Persistence/Economicon.Persistence.csproj (in 4 ms).
+[Run the full-size acceptance cases]   Restored /home/runner/work/economicon/economicon/testmods/TestMod.Presentation/TestMod.Presentation.csproj (in 6 ms).
+[Run the full-size acceptance cases]   Restored /home/runner/work/economicon/economicon/src/Economicon.Net/Economicon.Net.csproj (in 4 ms).
+[Run the full-size acceptance cases]   Restored /home/runner/work/economicon/economicon/src/Economicon.UI/Economicon.UI.csproj (in 5 ms).
+[Run the full-size acceptance cases]   Restored /home/runner/work/economicon/economicon/src/Economicon.FloatMath/Economicon.FloatMath.csproj (in 3 ms).
+[Run the full-size acceptance cases]   Restored /home/runner/work/economicon/economicon/tests/Economicon.Cli.Tests/Economicon.Cli.Tests.csproj (in 1.18 sec).
+[Run the full-size acceptance cases]   5 of 18 projects are up-to-date for restore.
+[Run the full-size acceptance cases]   Economicon.Analyzers -> /home/runner/work/economicon/economicon/artifacts/Economicon.Analyzers.dll
+[Run the full-size acceptance cases]   Economicon.Testing -> /home/runner/work/economicon/economicon/src/Economicon.Testing/bin/Release/net10.0/Economicon.Testing.dll
+[Run the full-size acceptance cases]   Economicon.Core -> /home/runner/work/economicon/economicon/src/Economicon.Core/bin/Release/net10.0/Economicon.Core.dll
+[Run the full-size acceptance cases]   Economicon.Content -> /home/runner/work/economicon/economicon/src/Economicon.Content/bin/Release/net10.0/Economicon.Content.dll
+[Run the full-size acceptance cases]   Economicon.FloatMath -> /home/runner/work/economicon/economicon/src/Economicon.FloatMath/bin/Release/net10.0/Economicon.FloatMath.dll
+[Run the full-size acceptance cases]   SampleBasePack -> /home/runner/work/economicon/economicon/samples/SampleBasePack/bin/Release/net10.0/SampleBasePack.dll
+[Run the full-size acceptance cases]   Economicon.Sim -> /home/runner/work/economicon/economicon/src/Economicon.Sim/bin/Release/net10.0/Economicon.Sim.dll
+[Run the full-size acceptance cases]   Economicon.Platform -> /home/runner/work/economicon/economicon/src/Economicon.Platform/bin/Release/net10.0/Economicon.Platform.dll
+[Run the full-size acceptance cases]   TestMod -> /home/runner/work/economicon/economicon/testmods/TestMod/bin/Release/net10.0/TestMod.dll
+[Run the full-size acceptance cases]   Economicon.Persistence -> /home/runner/work/economicon/economicon/src/Economicon.Persistence/bin/Release/net10.0/Economicon.Persistence.dll
+[Run the full-size acceptance cases]   Economicon.Authority -> /home/runner/work/economicon/economicon/src/Economicon.Authority/bin/Release/net10.0/Economicon.Authority.dll
+[Run the full-size acceptance cases]   Economicon.Render -> /home/runner/work/economicon/economicon/src/Economicon.Render/bin/Release/net10.0/Economicon.Render.dll
+[Run the full-size acceptance cases]   Economicon.UI -> /home/runner/work/economicon/economicon/src/Economicon.UI/bin/Release/net10.0/Economicon.UI.dll
+[Run the full-size acceptance cases]   Economicon.Net -> /home/runner/work/economicon/economicon/src/Economicon.Net/bin/Release/net10.0/Economicon.Net.dll
+[Run the full-size acceptance cases]   TestMod.Presentation -> /home/runner/work/economicon/economicon/testmods/TestMod.Presentation/bin/Release/net10.0/TestMod.Presentation.dll
+[Run the full-size acceptance cases]   Economicon.Session -> /home/runner/work/economicon/economicon/src/Economicon.Session/bin/Release/net10.0/Economicon.Session.dll
+[Run the full-size acceptance cases]   Economicon.Cli -> /home/runner/work/economicon/economicon/src/Economicon.Cli/bin/Release/net10.0/econ.dll
+[Run the full-size acceptance cases]   Economicon.Cli.Tests -> /home/runner/work/economicon/economicon/tests/Economicon.Cli.Tests/bin/Release/net10.0/Economicon.Cli.Tests.dll
+[Run the full-size acceptance cases] Test run for /home/runner/work/economicon/economicon/tests/Economicon.Cli.Tests/bin/Release/net10.0/Economicon.Cli.Tests.dll (.NETCoreApp,Version=v10.0)
+[Run the full-size acceptance cases] A total of 1 test files matched the specified pattern.
+[Run the full-size acceptance cases] Results File: /home/runner/work/_temp/full-size/stores.trx
+[Run the full-size acceptance cases] 
+[Run the full-size acceptance cases] Passed!  - Failed:     0, Passed:     5, Skipped:     0, Total:     5, Duration: 2 s - Economicon.Cli.Tests.dll (net10.0)
+[Run the full-size acceptance cases] == save-round-trip: tests/Economicon.Persistence.Tests
+[Run the full-size acceptance cases]   Determining projects to restore...
+[Run the full-size acceptance cases]   Restored /home/runner/work/economicon/economicon/testmods/TestMod.Authority/TestMod.Authority.csproj (in 255 ms).
+[Run the full-size acceptance cases]   Restored /home/runner/work/economicon/economicon/tests/Economicon.Persistence.Tests/Economicon.Persistence.Tests.csproj (in 315 ms).
+[Run the full-size acceptance cases]   7 of 9 projects are up-to-date for restore.
+[Run the full-size acceptance cases]   Economicon.Analyzers -> /home/runner/work/economicon/economicon/artifacts/Economicon.Analyzers.dll
+[Run the full-size acceptance cases]   Economicon.Core -> /home/runner/work/economicon/economicon/src/Economicon.Core/bin/Release/net10.0/Economicon.Core.dll
+[Run the full-size acceptance cases]   Economicon.FloatMath -> /home/runner/work/economicon/economicon/src/Economicon.FloatMath/bin/Release/net10.0/Economicon.FloatMath.dll
+[Run the full-size acceptance cases]   Economicon.Content -> /home/runner/work/economicon/economicon/src/Economicon.Content/bin/Release/net10.0/Economicon.Content.dll
+[Run the full-size acceptance cases]   Economicon.Testing -> /home/runner/work/economicon/economicon/src/Economicon.Testing/bin/Release/net10.0/Economicon.Testing.dll
+[Run the full-size acceptance cases]   Economicon.Sim -> /home/runner/work/economicon/economicon/src/Economicon.Sim/bin/Release/net10.0/Economicon.Sim.dll
+[Run the full-size acceptance cases]   Economicon.Persistence -> /home/runner/work/economicon/economicon/src/Economicon.Persistence/bin/Release/net10.0/Economicon.Persistence.dll
+[Run the full-size acceptance cases]   TestMod.Authority -> /home/runner/work/economicon/economicon/testmods/TestMod.Authority/bin/Release/net10.0/TestMod.Authority.dll
+[Run the full-size acceptance cases]   Economicon.Persistence.Tests -> /home/runner/work/economicon/economicon/tests/Economicon.Persistence.Tests/bin/Release/net10.0/Economicon.Persistence.Tests.dll
+[Run the full-size acceptance cases] Test run for /home/runner/work/economicon/economicon/tests/Economicon.Persistence.Tests/bin/Release/net10.0/Economicon.Persistence.Tests.dll (.NETCoreApp,Version=v10.0)
+[Run the full-size acceptance cases] A total of 1 test files matched the specified pattern.
+[Run the full-size acceptance cases] Results File: /home/runner/work/_temp/full-size/save-round-trip.trx
+[Run the full-size acceptance cases] 
+[Run the full-size acceptance cases] Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 1 s - Economicon.Persistence.Tests.dll (net10.0)
+[Run the full-size acceptance cases] core-load: every proof ran.
+[Run the full-size acceptance cases] stores: every proof ran.
+[Run the full-size acceptance cases] save-round-trip: every proof ran.
+[Run the full-size acceptance cases] Runner timings, recorded and not a budget - no budget is judged on a shared runner:
+[Run the full-size acceptance cases] { "cases": [ { "case": "core-load", "seconds": 72.2 }, { "case": "stores", "seconds": 47.6 }, { "case": "save-round-trip", "seconds": 13.9 } ] }
+[Run the full-size acceptance cases] 
+[Run the full-size acceptance cases] Full-size acceptance: every case ran its whole proof.
+[Upload the results and the runner timings] ##[group]Run actions/upload-artifact@v7
+[Upload the results and the runner timings] with:
+[Upload the results and the runner timings]   name: full-size-acceptance
+[Upload the results and the runner timings]   path: /home/runner/work/_temp/full-size
+[Upload the results and the runner timings]   if-no-files-found: error
+[Upload the results and the runner timings]   compression-level: 6
+[Upload the results and the runner timings]   overwrite: false
+[Upload the results and the runner timings]   include-hidden-files: false
+[Upload the results and the runner timings]   archive: true
+[Upload the results and the runner timings] env:
+[Upload the results and the runner timings]   TRAIL: engine
+[Upload the results and the runner timings]   ECONOMICON_CI_ENTITIES: 
+[Upload the results and the runner timings]   DOTNET_ROOT: /usr/share/dotnet
+[Upload the results and the runner timings] ##[endgroup]
+[Upload the results and the runner timings] With the provided path, there will be 4 files uploaded
+[Upload the results and the runner timings] Artifact name is valid!
+[Upload the results and the runner timings] Root directory input is valid!
+[Upload the results and the runner timings] Uploading artifact: full-size-acceptance.zip
+[Upload the results and the runner timings] Beginning upload of artifact content to blob storage
+[Upload the results and the runner timings] Uploaded bytes 5908
+[Upload the results and the runner timings] Finished uploading artifact content to blob storage!
+[Upload the results and the runner timings] SHA256 digest of uploaded artifact is 1c4a063cfb8acd2557bf1f32bc52775e678529c28005ed466e7a2767c447cdde
+[Upload the results and the runner timings] Finalizing artifact upload
+[Upload the results and the runner timings] Artifact full-size-acceptance successfully finalized. Artifact ID 17107368875
+[Upload the results and the runner timings] Artifact full-size-acceptance has been successfully uploaded! Final size is 5908 bytes. Artifact ID is 17107368875
+[Upload the results and the runner timings] Artifact download URL: https://github.com/tgg12321/economicon/actions/runs/50039204875/artifacts/17107368875

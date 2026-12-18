@@ -56,6 +56,28 @@ internal sealed class InspectQueryTests
         });
     }
 
+    /// <summary>
+    /// The mod's own shelves as the snapshot answer decodes them, pinned: every shelf holds one crate more
+    /// than the shelf before it for each delivery the run made, which is what the mod's own system put
+    /// there. The bug this catches is a snapshot answer that is accepted and well shaped but carries the
+    /// wrong rows, columns or values of a mod's store - which the tests that compare it with another answer
+    /// of the same code cannot see.
+    /// </summary>
+    [Test]
+    public void Inspect_OfTheModsStockroom_PrintsTheCratesItsOwnDeliveriesPutOnEveryShelf()
+    {
+        using var folder = SnapshotFolder.Create();
+        var path = TheSnapshotOfTheModsWorld(folder);
+
+        var code = TheBinary([path, "testmod:stock", "--json"], out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(Ok), error);
+            Assert.That(output, Is.EqualTo(TheModsShelvesAsTheyAreAnswered + "\n"));
+        });
+    }
+
     [Test]
     public void Inspect_OfAQueryAtAPage_AnswersThatPageAlone()
     {
@@ -162,6 +184,11 @@ internal sealed class InspectQueryTests
             Assert.That(output, Is.Empty);
         });
     }
+
+    // The mod's four shelves after the two deliveries four ticks hold, as the snapshot answer prints them:
+    // shelf 0 took a crate each delivery, shelf 1 two, and so on, which is the mod's own rule.
+    private const string TheModsShelvesAsTheyAreAnswered =
+        """{"query":"testmod:stock","shape":"store","store":"testmod:stock","columns":["long"],"total":4,"from":0,"rows":[[2],[4],[6],[8]],"next":null}""";
 
     // The mod's own world, four ticks in: the stores a snapshot of it holds are the ones its modules
     // registered, and the catalog the binary is handed holds exactly those modules.

@@ -104,7 +104,7 @@ public class HelpCommandTests
         Assert.Multiple(() =>
         {
             Assert.That(listed.GetProperty("summary").GetString(), Is.Not.Empty);
-            Assert.That(ExitCodesOf(listed), Is.Not.Empty.And.All.InRange(ExitCode.Ok, ExitCode.EngineError));
+            Assert.That(ExitCodesOf(listed), Is.Not.Empty.And.All.InRange(ExitCode.Ok, ExitCode.NothingOfThatName));
             Assert.That(
                 listed.GetProperty("options").EnumerateArray().Select(option => option.GetProperty("name").GetString()),
                 Is.Unique);

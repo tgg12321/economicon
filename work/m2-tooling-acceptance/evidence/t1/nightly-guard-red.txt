@@ -1,0 +1,12 @@
+  Expected: equivalent to < "--against", "--json" >
+  But was:  < "--scenarios", "--against", "--json" >
+  Extra (1): < "--scenarios" >
+
+  Stack Trace:
+     at Economicon.Quality.Tests.CiWorkflowTests.NightlyWorkflow_JudgesTheWholeEngineSuite() in C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\CiWorkflowTests.cs:line 83
+
+1)    at Economicon.Quality.Tests.CiWorkflowTests.<>c__DisplayClass4_0.<NightlyWorkflow_JudgesTheWholeEngineSuite>b__6() in C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\CiWorkflowTests.cs:line 86
+   at NUnit.Framework.Assert.Multiple(Action action)
+   at Economicon.Quality.Tests.CiWorkflowTests.NightlyWorkflow_JudgesTheWholeEngineSuite() in C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\CiWorkflowTests.cs:line 83
+
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 48 ms - Economicon.Quality.Tests.dll (net10.0)

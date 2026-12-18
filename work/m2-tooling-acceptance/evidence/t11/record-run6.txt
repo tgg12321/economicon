@@ -1,0 +1,319 @@
+econ bench engine on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 16 logical processors
+processors this run may use: 16-31 (mask 0xFFFF0000)
+baselines: C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\benchmarks\baselines.jsonl (the default, 'benchmarks\baselines.jsonl' under the folder econ was run in)
+the stored baseline is information: a difference from it does not fail the run, and --against <commit> is how a slowdown is judged.
+
+ok      engine:diag-load: median 59000 ns, 99th percentile 63400 ns, maximum 141700 ns, hitches 0, bytes 0
+        engine:diag-load: the median of 59000 ns is -0.7 % against its baseline of 59400 ns.
+        engine:diag-load: the 99th percentile of 63400 ns is -4.7 % against its baseline of 66500 ns.
+        systems 11, slowest by median: diag:system0 (Update) 5900 ns, diag:system3 (Update) 5900 ns, diag:system5 (Update) 5900 ns
+        final state hash 0xE4F564B215F1AB88, stores 1
+ok      engine:fixed-math: median 1321900 ns, 99th percentile 1349400 ns, maximum 1365000 ns, hitches 0, bytes 0
+        engine:fixed-math: the median of 1321900 ns is -2.5 % against its baseline of 1355100 ns.
+        engine:fixed-math: the 99th percentile of 1349400 ns is -2.4 % against its baseline of 1382100 ns.
+        produced 192056.1716371523
+ok      engine:dmath: median 4296100 ns, 99th percentile 4436100 ns, maximum 4463000 ns, hitches 0, bytes 0
+        engine:dmath: the median of 4296100 ns is +1.4 % against its baseline of 4235800 ns.
+        engine:dmath: the 99th percentile of 4436100 ns is +2.0 % against its baseline of 4347100 ns.
+ok      engine:decimal-math-double: median 4988600 ns, 99th percentile 5120100 ns, maximum 5127600 ns, hitches 0, bytes 0
+        engine:decimal-math-double: the median of 4988600 ns is +3.3 % against its baseline of 4827200 ns.
+        engine:decimal-math-double: the 99th percentile of 5120100 ns is +3.0 % against its baseline of 4972600 ns.
+        produced 0x579ECB904CF6515C
+        systems 11, slowest by median: engine:pow (double) 891000 ns, engine:acos (double) 759500 ns, engine:asin (double) 716900 ns
+ok      engine:decimal-math-float: median 3043700 ns, 99th percentile 3110800 ns, maximum 3111800 ns, hitches 0, bytes 0
+        engine:decimal-math-float: the median of 3043700 ns is +3.1 % against its baseline of 2951200 ns.
+        engine:decimal-math-float: the 99th percentile of 3110800 ns is +2.8 % against its baseline of 3026700 ns.
+        produced 0x0013776F01F7D30E
+        systems 7, slowest by median: engine:pow (float) 905100 ns, engine:acos (float) 890600 ns, engine:sin (float) 424600 ns
+ok      engine:rng-draws: median 2419300 ns, 99th percentile 2445800 ns, maximum 2445800 ns, hitches 0, bytes 0
+        engine:rng-draws: the median of 2419300 ns is +3.1 % against its baseline of 2346900 ns.
+        engine:rng-draws: the 99th percentile of 2445800 ns is +1.5 % against its baseline of 2410000 ns.
+        produced 0xD1E940238A00AE71
+ok      engine:entity-ids: median 7400 ns, 99th percentile 7900 ns, maximum 39300 ns, hitches 0, bytes 0
+        engine:entity-ids: the median of 7400 ns is +1.4 % against its baseline of 7300 ns.
+        engine:entity-ids: the 99th percentile of 7900 ns is -24.0 % against its baseline of 10400 ns.
+        produced 0x3E04D91D9703ECE4
+ok      engine:schedule-load: median 13800 ns, 99th percentile 16100 ns, maximum 22000 ns, hitches 0, bytes 0
+        engine:schedule-load: the median of 13800 ns is +20.0 % against its baseline of 11500 ns, more than the 10 % tolerance.
+        engine:schedule-load: the 99th percentile of 16100 ns is +17.5 % against its baseline of 13700 ns.
+        systems 201, slowest by median: engine:apply-commands (ApplyCommands) 100 ns, engine:system000 (ApplyCommands) 100 ns, engine:system001 (PreUpdate) 100 ns
+        final state hash 0xE4F564B215F1AB88, stores 1
+ok      engine:hash-load: median 1900400 ns, 99th percentile 2419300 ns, maximum 2581600 ns, hitches 0, bytes 0
+        engine:hash-load: the median of 1900400 ns is +13.4 % against its baseline of 1675700 ns, more than the 10 % tolerance.
+        engine:hash-load: the 99th percentile of 2419300 ns is +33.1 % against its baseline of 1817300 ns, more than the 25 % tolerance.
+        produced 0xDB34E59C3CEE6BE5
+        counted unwrittenStoreHashCount 0
+ok      engine:field-image: median 54595400 ns, 99th percentile 73759900 ns, maximum 91763700 ns, hitches 0, bytes 28280 of 51712 allowed
+        engine:field-image: the median of 54595400 ns is -6.0 % against its baseline of 58092200 ns.
+        engine:field-image: the 99th percentile of 73759900 ns is -28.2 % against its baseline of 102695100 ns.
+        produced 2347158 bytes
+ok      engine:serialize-load: median 14100 ns, 99th percentile 24300 ns, maximum 44900 ns, hitches 0, bytes 0
+        engine:serialize-load: the median of 14100 ns is -3.4 % against its baseline of 14600 ns.
+        engine:serialize-load: the 99th percentile of 24300 ns is +45.5 % against its baseline of 16700 ns, more than the 25 % tolerance.
+        produced 10101000
+ok      engine:pack-order: median 17571600 ns, 99th percentile 21033100 ns, maximum 21033100 ns, hitches 0, bytes 24020528
+        engine:pack-order: the median of 17571600 ns is +2.7 % against its baseline of 17106300 ns.
+        engine:pack-order: the 99th percentile of 21033100 ns is -7.4 % against its baseline of 22709300 ns.
+        produced 5200 packs ordered
+ok      engine:entity-load: median 249600 ns, 99th percentile 368100 ns, maximum 395500 ns, hitches 0, bytes 0
+        engine:entity-load: the median of 249600 ns is +8.3 % against its baseline of 230500 ns.
+        engine:entity-load: the 99th percentile of 368100 ns is +36.1 % against its baseline of 270500 ns, more than the 25 % tolerance.
+        counted liveEntityCount 100000
+        systems 3, slowest by median: engine:entity-load-churn (PostUpdate) 38000 ns, engine:entity-load-update (Update) 20000 ns, engine:apply-commands (ApplyCommands) 100 ns
+        final state hash 0x25EA0409B861474E, stores 4
+FAILED  engine:content-read: median 547440800 ns, 99th percentile 1033527200 ns, maximum 1033527200 ns, hitches 1, bytes 1945233600
+        engine:content-read: the median of 547440800 ns is over its budget of 300000000 ns.
+        engine:content-read: the 99th percentile of 1033527200 ns is over its budget of 900000000 ns.
+        engine:content-read: the maximum of 1033527200 ns is over its budget of 900000000 ns.
+        engine:content-read: the median of 547440800 ns is +157.9 % against its baseline of 212250500 ns, more than the 10 % tolerance.
+        engine:content-read: the 99th percentile of 1033527200 ns is +357.2 % against its baseline of 226076500 ns, more than the 25 % tolerance.
+        produced 320000 defs bound
+ok      engine:rules-load: median 1647900 ns, 99th percentile 2401300 ns, maximum 2453000 ns, hitches 0, bytes 0
+        engine:rules-load: the median of 1647900 ns is +7.2 % against its baseline of 1536600 ns.
+        engine:rules-load: the 99th percentile of 2401300 ns is +48.2 % against its baseline of 1620600 ns, more than the 25 % tolerance.
+        produced 0x21FE8D3646E90A14
+ok      engine:defs-lookup: median 926700 ns, 99th percentile 1092200 ns, maximum 1132900 ns, hitches 0, bytes 0
+        engine:defs-lookup: the median of 926700 ns is -29.0 % against its baseline of 1304800 ns.
+        engine:defs-lookup: the 99th percentile of 1092200 ns is -34.9 % against its baseline of 1678000 ns.
+        produced 106000000 fields read, fold 0x000030FAB84DD377
+ok      engine:content-load: median 349065800 ns, 99th percentile 697277100 ns, maximum 697277100 ns, hitches 0, bytes 1945240976
+        engine:content-load: the median of 349065800 ns is -0.3 % against its baseline of 350283100 ns.
+        engine:content-load: the 99th percentile of 697277100 ns is +38.1 % against its baseline of 504798600 ns, more than the 25 % tolerance.
+        produced 320000 defs bound, 640000 references resolved
+ok      engine:patched-content-load: median 436626900 ns, 99th percentile 597953000 ns, maximum 597953000 ns, hitches 0, bytes 2428117688
+        engine:patched-content-load: the median of 436626900 ns is +59.1 % against its baseline of 274377400 ns, more than the 10 % tolerance.
+        engine:patched-content-load: the 99th percentile of 597953000 ns is +94.4 % against its baseline of 307611900 ns, more than the 25 % tolerance.
+        produced 392000 defs bound, 784000 references resolved
+ok      engine:jobs-load-1-thread: median 3482400 ns, 99th percentile 4764600 ns, maximum 5073700 ns, hitches 0, bytes 0
+        engine:jobs-load-1-thread: the median of 3482400 ns is +9.9 % against its baseline of 3168500 ns.
+        engine:jobs-load-1-thread: the 99th percentile of 4764600 ns is +45.9 % against its baseline of 3266200 ns, more than the 25 % tolerance.
+        produced 0x030B47FBA13AE3FB
+ok      engine:jobs-load-8-threads: median 835500 ns, 99th percentile 861800 ns, maximum 873000 ns, hitches 0, bytes 0
+        engine:jobs-load-8-threads: the median of 835500 ns is +91.2 % against its baseline of 437000 ns, more than the 10 % tolerance.
+        engine:jobs-load-8-threads: the 99th percentile of 861800 ns is +81.3 % against its baseline of 475400 ns, more than the 25 % tolerance.
+        engine:jobs-load-8-threads: the median of 835500 ns is 0.240 of engine:jobs-load-1-thread's median of 3482400 ns; its limit is 0.5.
+        produced 0x030B47FBA13AE3FB
+ok      engine:core-load: median 1991000 ns, 99th percentile 2168700 ns, maximum 2246800 ns, hitches 0, bytes 0
+        engine:core-load: the median of 1991000 ns is -3.2 % against its baseline of 2056900 ns.
+        engine:core-load: the 99th percentile of 2168700 ns is -3.8 % against its baseline of 2253500 ns.
+        counted liveEntityCount 100000
+        systems 13, slowest by median: engine:core-load-visit-0 (Update) 162200 ns, engine:core-load-visit-9 (Update) 162200 ns, engine:core-load-visit-1 (Update) 162000 ns
+        final state hash 0x6CF0D71E08FB928E, stores 6
+ok      engine:command-load: median 2188000 ns, 99th percentile 2543600 ns, maximum 3961000 ns, hitches 0, bytes 0
+        engine:command-load: the median of 2188000 ns is -3.1 % against its baseline of 2258500 ns.
+        engine:command-load: the 99th percentile of 2543600 ns is -0.4 % against its baseline of 2552700 ns.
+        engine:command-load: it adds median 197000 ns, 99th percentile 374900 ns, maximum 1714200 ns over engine:core-load; its median may add 1000000 ns.
+        produced orders 586620900, events 79849995000
+        counted commandsApplied 900900
+        counted commandsRejected 100100
+        counted simEventsPublished 10010000
+        counted simEventsRead 10010000
+        systems 15, slowest by median: engine:core-load-visit-9 (Update) 162400 ns, engine:core-load-visit-0 (Update) 162300 ns, engine:core-load-visit-3 (Update) 162300 ns
+        final state hash 0xE0A5DD73B730D50C, stores 8
+ok      engine:core-load-in-session: median 1998200 ns, 99th percentile 2184300 ns, maximum 2442400 ns, hitches 0, bytes 0
+        engine:core-load-in-session: the median of 1998200 ns is +17.2 % against its baseline of 1704300 ns, more than the 10 % tolerance.
+        engine:core-load-in-session: the 99th percentile of 2184300 ns is +16.3 % against its baseline of 1878700 ns.
+        engine:core-load-in-session: it adds median 7200 ns, 99th percentile 15600 ns, maximum 195600 ns over engine:core-load; its median may add 50000 ns.
+        counted commandsRecorded 0
+        counted turnsGathered 1301
+        systems 13, slowest by median: engine:core-load-visit-9 (Update) 163100 ns, engine:core-load-visit-0 (Update) 162700 ns, engine:core-load-visit-1 (Update) 162600 ns
+        final state hash 0x6CF0D71E08FB928E, stores 6
+ok      engine:core-load-run-report: median 2001700 ns, 99th percentile 2252200 ns, maximum 3328900 ns, hitches 0, bytes 0
+        engine:core-load-run-report: the median of 2001700 ns is +14.9 % against its baseline of 1742700 ns, more than the 10 % tolerance.
+        engine:core-load-run-report: the 99th percentile of 2252200 ns is +17.7 % against its baseline of 1913100 ns.
+        engine:core-load-run-report: it adds median 10700 ns, 99th percentile 83500 ns, maximum 1082100 ns over engine:core-load; its median may add 199100 ns.
+        counted bytesBuffered 4134
+        counted ticksRecorded 1301
+        systems 13, slowest by median: engine:core-load-visit-4 (Update) 212800 ns, engine:core-load-visit-5 (Update) 178300 ns, engine:core-load-visit-7 (Update) 164100 ns
+        final state hash 0x6CF0D71E08FB928E, stores 6
+ok      engine:core-load-served: median 2005100 ns, 99th percentile 2229700 ns, maximum 2316800 ns, hitches 0, bytes 0
+        engine:core-load-served: the median of 2005100 ns is +43.4 % against its baseline of 1398500 ns, more than the 10 % tolerance.
+        engine:core-load-served: the 99th percentile of 2229700 ns is +36.5 % against its baseline of 1633600 ns, more than the 25 % tolerance.
+        engine:core-load-served: it adds median 14100 ns, 99th percentile 61000 ns, maximum 70000 ns over engine:core-load; its median may add 199100 ns.
+        counted clientsConnected 0
+        counted ticksRecorded 1301
+        systems 13, slowest by median: engine:core-load-visit-0 (Update) 164300 ns, engine:core-load-visit-6 (Update) 162400 ns, engine:core-load-visit-7 (Update) 162000 ns
+        final state hash 0x6CF0D71E08FB928E, stores 6
+ok      engine:core-load-replay: median 2003700 ns, 99th percentile 2184700 ns, maximum 2428000 ns, hitches 0, bytes 0
+        engine:core-load-replay: the median of 2003700 ns is +1.7 % against its baseline of 1971000 ns.
+        engine:core-load-replay: the 99th percentile of 2184700 ns is +2.3 % against its baseline of 2136000 ns.
+        engine:core-load-replay: the median of 2003700 ns is 1.001 of engine:core-load-run-report's median of 2001700 ns; its limit is 1.1.
+        counted checkpointsCompared 1401
+        counted replayBytes 29550
+        counted replayReadNanoseconds 14648200
+        counted ticksPlayed 1301
+        counted worldBuiltNanoseconds 8439900
+        systems 13, slowest by median: engine:core-load-visit-4 (Update) 172600 ns, engine:core-load-visit-6 (Update) 164600 ns, engine:core-load-visit-9 (Update) 164400 ns
+        final state hash 0x6CF0D71E08FB928E, stores 6
+ok      engine:core-load-8-worlds-no-diagnostics: median 19004600 ns, 99th percentile 19255800 ns, maximum 19255800 ns, hitches 0, bytes 0
+        engine:core-load-8-worlds-no-diagnostics: the median of 19004600 ns is +0.3 % against its baseline of 18941900 ns.
+        engine:core-load-8-worlds-no-diagnostics: the 99th percentile of 19255800 ns is -16.8 % against its baseline of 23150400 ns.
+        counted logLinesDropped 0
+        counted logLinesWritten 0
+        counted metricSeries 24
+        counted zonesClosed 0
+        systems 13, slowest by median: engine:core-load-visit-0 (Update) 1309100 ns, engine:core-load-visit-2 (Update) 1296000 ns, engine:core-load-visit-1 (Update) 1294200 ns
+        final state hash 0x12D8BEC2D9246ADA, stores 8
+ok      engine:core-load-8-worlds-capture-off: median 19491400 ns, 99th percentile 19909600 ns, maximum 19909600 ns, hitches 0, bytes 0
+        engine:core-load-8-worlds-capture-off: the median of 19491400 ns is +1.3 % against its baseline of 19236000 ns.
+        engine:core-load-8-worlds-capture-off: the 99th percentile of 19909600 ns is -2.1 % against its baseline of 20345700 ns.
+        engine:core-load-8-worlds-capture-off: it adds median 486800 ns, 99th percentile 653800 ns, maximum 653800 ns over engine:core-load-8-worlds-no-diagnostics; its median may add 3800920 ns.
+        counted logLinesDropped 0
+        counted logLinesWritten 100800
+        counted metricSeries 824
+        counted zonesClosed 0
+        systems 23, slowest by median: engine:core-load-visit-0 (Update) 1314100 ns, engine:core-load-visit-4 (Update) 1298600 ns, engine:core-load-visit-3 (Update) 1297500 ns
+        final state hash 0x12D8BEC2D9246ADA, stores 8
+ok      engine:core-load-8-worlds-capture-on: median 19897900 ns, 99th percentile 26842300 ns, maximum 26842300 ns, hitches 0, bytes 0
+        engine:core-load-8-worlds-capture-on: the median of 19897900 ns is +2.8 % against its baseline of 19348100 ns.
+        engine:core-load-8-worlds-capture-on: the 99th percentile of 26842300 ns is +31.7 % against its baseline of 20383000 ns, more than the 25 % tolerance.
+        engine:core-load-8-worlds-capture-on: it adds median 893300 ns, 99th percentile 7586500 ns, maximum 7586500 ns over engine:core-load-8-worlds-no-diagnostics; its median may add 3800920 ns.
+        counted logLinesDropped 0
+        counted logLinesWritten 100800
+        counted metricSeries 824
+        counted zonesClosed 1031184
+        systems 23, slowest by median: engine:core-load-visit-0 (Update) 1326100 ns, engine:core-load-visit-1 (Update) 1304000 ns, engine:core-load-visit-2 (Update) 1299700 ns
+        final state hash 0x12D8BEC2D9246ADA, stores 8
+ok      engine:core-load-4-worlds: median 9579100 ns, 99th percentile 10030200 ns, maximum 10135400 ns, hitches 0, bytes 0
+        engine:core-load-4-worlds: the median of 9579100 ns is +38.9 % against its baseline of 6895500 ns, more than the 10 % tolerance.
+        engine:core-load-4-worlds: the 99th percentile of 10030200 ns is +7.0 % against its baseline of 9377600 ns.
+        counted checkpointsCompared 0
+        counted liveEntityCount 400000
+        counted peerMismatches 0
+        systems 13, slowest by median: engine:core-load-visit-0 (Update) 654100 ns, engine:core-load-visit-1 (Update) 648400 ns, engine:core-load-visit-2 (Update) 648000 ns
+        final state hash 0xF4311D0C293E113D, stores 4
+ok      engine:peers-load: median 9535500 ns, 99th percentile 10003900 ns, maximum 10148000 ns, hitches 0, bytes 0
+        engine:peers-load: the median of 9535500 ns is +35.0 % against its baseline of 7064300 ns, more than the 10 % tolerance.
+        engine:peers-load: the 99th percentile of 10003900 ns is +23.2 % against its baseline of 8120000 ns.
+        engine:peers-load: it adds median -43600 ns, 99th percentile -26300 ns, maximum 12600 ns over engine:core-load-4-worlds; its median may add 957910 ns.
+        counted checkpointsCompared 105
+        counted liveEntityCount 400000
+        counted peerMismatches 0
+        systems 13, slowest by median: engine:core-load-visit-0 (Update) 650100 ns, engine:core-load-visit-1 (Update) 645000 ns, engine:core-load-visit-2 (Update) 644700 ns
+        final state hash 0xF4311D0C293E113D, stores 4
+ok      engine:sweep-load-solo: median 112610800 ns, 99th percentile 254479800 ns, maximum 254479800 ns, hitches 0, bytes 1232396664
+        engine:sweep-load-solo: the median of 112610800 ns is +11.5 % against its baseline of 100988000 ns, more than the 10 % tolerance.
+        engine:sweep-load-solo: the 99th percentile of 254479800 ns is -10.6 % against its baseline of 284741900 ns.
+        produced 0xD2B86A9F2BF0EE01,0xFEC30F5C54170FCC,0xF001CA0D23B8263E,0x7C629CE505D11777,0x9BD2AC349D620271,0xEAB19A4A002C4AC2,0x4B3DD9E054754F32,0xBF17CA4030B64C9F,0x738B3AB091EEFC39,0x0E4DC6958E584722,0x60D8DC9028FE6506,0xE81ADE4CC2C08359,0xEF4BB083E2CEE0CE,0x26A6B8CFD2084045,0xF1EB646ECFDD35DC,0x18CE5B29DF4C5DCF,0xFE0FA7A7BB89308C,0x45C3CD92555B1AC8,0x8AA0DCF90DF40932,0x2B2EA6ACC52DC102,0x068720277B2E9DB8,0x3F5C9998A112812C,0x0216FF8FCC12103B,0x9B6786283F11F3C6,0xE50DB6EBEB53AE16,0xD58E5F0DA78125CE,0xD6781E0B6A9AEB13,0xD8E410F54FCA7A75,0xF26DA0330F843759,0x21E39CD8E40904EC,0x04F1652F6CF72360,0x63FC525D37014AAC
+        counted tickBytes 119783856
+        counted totalNanoseconds 3777179400
+        counted worldsRun 32
+ok      engine:sweep-load: median 112216300 ns, 99th percentile 146623200 ns, maximum 146623200 ns, hitches 0, bytes 1232331200
+        engine:sweep-load: the median of 112216300 ns is +13.1 % against its baseline of 99259200 ns, more than the 10 % tolerance.
+        engine:sweep-load: the 99th percentile of 146623200 ns is -38.8 % against its baseline of 239556200 ns.
+        engine:sweep-load: the median of 112216300 ns is 0.996 of engine:sweep-load-solo's median of 112610800 ns; its limit is 1.1.
+        produced 0xD2B86A9F2BF0EE01,0xFEC30F5C54170FCC,0xF001CA0D23B8263E,0x7C629CE505D11777,0x9BD2AC349D620271,0xEAB19A4A002C4AC2,0x4B3DD9E054754F32,0xBF17CA4030B64C9F,0x738B3AB091EEFC39,0x0E4DC6958E584722,0x60D8DC9028FE6506,0xE81ADE4CC2C08359,0xEF4BB083E2CEE0CE,0x26A6B8CFD2084045,0xF1EB646ECFDD35DC,0x18CE5B29DF4C5DCF,0xFE0FA7A7BB89308C,0x45C3CD92555B1AC8,0x8AA0DCF90DF40932,0x2B2EA6ACC52DC102,0x068720277B2E9DB8,0x3F5C9998A112812C,0x0216FF8FCC12103B,0x9B6786283F11F3C6,0xE50DB6EBEB53AE16,0xD58E5F0DA78125CE,0xD6781E0B6A9AEB13,0xD8E410F54FCA7A75,0xF26DA0330F843759,0x21E39CD8E40904EC,0x04F1652F6CF72360,0x63FC525D37014AAC
+        counted tickBytes 119781728
+        counted totalNanoseconds 3700391100
+        counted worldsRun 32
+ok      engine:publish-load-no-view: median 302900 ns, 99th percentile 418200 ns, maximum 527700 ns, hitches 0, bytes 0
+        engine:publish-load-no-view: the median of 302900 ns is +18.4 % against its baseline of 255900 ns, more than the 10 % tolerance.
+        engine:publish-load-no-view: the 99th percentile of 418200 ns is +11.1 % against its baseline of 376400 ns.
+        counted liveEntityCount 100000
+        counted publishedRowCount 0
+        counted readerTakeCount 0
+        systems 4, slowest by median: engine:publish-load-move (Update) 65800 ns, engine:publish-load-churn (PostUpdate) 39100 ns, engine:publish (Publish) 200 ns
+        publications 0, copy median 0 ns, 99th percentile 100 ns, maximum 200 ns, rows 0, bytes 0, sim waits 0, reader waits 0
+        final state hash 0xB927F6CD922FC1C5, stores 5
+FAILED  engine:publish-load: median 721300 ns, 99th percentile 1079700 ns, maximum 1158800 ns, hitches 0, bytes 0
+        engine:publish-load: it adds median 418400 ns, 99th percentile 661500 ns, maximum 631100 ns over engine:publish-load-no-view; its median may add 1000000 ns.
+        counted liveEntityCount 100000
+        counted publishedRowCount 100000
+        counted readerTakeCount 1301
+        systems 4, slowest by median: engine:publish (Publish) 370700 ns, engine:publish-load-move (Update) 66700 ns, engine:publish-load-churn (PostUpdate) 39800 ns
+        publications 1, copy median 370500 ns, 99th percentile 660600 ns, maximum 768300 ns, rows 100000, bytes 3200000, sim waits 0, reader waits 0
+        final state hash 0xB927F6CD922FC1C5, stores 5
+        recorded the baseline of engine:publish-load from 5 runs: median 1035100 ns, 99th percentile 1215600 ns, maximum 1303500 ns. This run was not judged against it.
+ok      engine:autosave-load: median 2123300 ns, 99th percentile 3373600 ns, maximum 5125600 ns, hitches 0, bytes 0
+        engine:autosave-load: the median of 2123300 ns is +22.8 % against its baseline of 1728800 ns, more than the 10 % tolerance.
+        engine:autosave-load: the 99th percentile of 3373600 ns is +33.8 % against its baseline of 2522200 ns, more than the 25 % tolerance.
+        counted collectionPauseNanoseconds 0
+        counted collectionsOfGeneration0 0
+        counted collectionsOfGeneration1 0
+        counted collectionsOfGeneration2 0
+        counted largeGridHashCount 0
+        counted liveEntityCount 100000
+        counted saveProgressDoneBytes 36524945
+        counted saveProgressTotalBytes 36524945
+        counted savesRefused 0
+        counted savesWritten 13
+        systems 13, slowest by median: engine:core-load-visit-0 (Update) 160800 ns, engine:core-load-visit-2 (Update) 159500 ns, engine:core-load-visit-1 (Update) 158900 ns
+        final state hash 0x048840F5B07C2948, stores 8
+        saves 10, slowest save tick 4620200 ns, slowest background 118917700 ns, largest 36524945 bytes into 7858687, at most 4480 bytes allocated a save
+ok      engine:live-query: median 3200 ns, 99th percentile 3800 ns, maximum 4000 ns, hitches 0, bytes 543784 of 620544 allowed
+        engine:live-query: the median of 3200 ns is -25.6 % against its baseline of 4300 ns.
+        engine:live-query: the 99th percentile of 3800 ns is -42.4 % against its baseline of 6600 ns.
+        produced 20 rows of 1000000, 458 bytes of JSON
+ok      engine:snapshot-query: median 6002900 ns, 99th percentile 6128000 ns, maximum 6128000 ns, hitches 0, bytes 7301616
+        engine:snapshot-query: the median of 6002900 ns is +56.8 % against its baseline of 3828800 ns, more than the 10 % tolerance.
+        engine:snapshot-query: the 99th percentile of 6128000 ns is +40.7 % against its baseline of 4356500 ns, more than the 25 % tolerance.
+        produced 20 rows of 1000000, 458 bytes of JSON, read 461210 of 7459683 bytes of the snapshot
+ok      engine:watch-load-no-watch: median 2046900 ns, 99th percentile 2331800 ns, maximum 2514700 ns, hitches 0, bytes 0
+        engine:watch-load-no-watch: the median of 2046900 ns is +8.2 % against its baseline of 1892600 ns.
+        engine:watch-load-no-watch: the 99th percentile of 2331800 ns is +5.0 % against its baseline of 2220800 ns.
+        counted liveEntityCount 100000
+        counted watchedChangeCount 0
+        counted watchedChangesLogged 0
+        systems 13, slowest by median: engine:core-load-visit-0 (Update) 156200 ns, engine:core-load-visit-1 (Update) 156000 ns, engine:core-load-visit-4 (Update) 156000 ns
+        final state hash 0x6CF0D71E08FB928E, stores 6
+ok      engine:watch-load: median 2060100 ns, 99th percentile 2411900 ns, maximum 3341200 ns, hitches 0, bytes 0
+        engine:watch-load: the median of 2060100 ns is +8.2 % against its baseline of 1903600 ns.
+        engine:watch-load: the 99th percentile of 2411900 ns is +10.9 % against its baseline of 2175700 ns.
+        engine:watch-load: it adds median 13200 ns, 99th percentile 80100 ns, maximum 826500 ns over engine:watch-load-no-watch; its median may add 102345 ns.
+        counted liveEntityCount 100000
+        counted watchedChangeCount 256
+        counted watchedChangesLogged 1301
+        systems 13, slowest by median: engine:core-load-visit-0 (Update) 156800 ns, engine:core-load-visit-1 (Update) 156400 ns, engine:core-load-visit-3 (Update) 156400 ns
+        final state hash 0x6CF0D71E08FB928E, stores 6
+ok      engine:save-load: median 100833800 ns, 99th percentile 121661200 ns, maximum 121661200 ns, hitches 0, bytes 1714677392
+        engine:save-load: the median of 100833800 ns is -8.5 % against its baseline of 110232200 ns.
+        engine:save-load: the 99th percentile of 121661200 ns is -13.9 % against its baseline of 141274200 ns.
+        produced loaded 7461422 bytes 9 times, 9 of them to state hash 0xF0CA63AB8486FB84 at tick 100, saved at 0xF0CA63AB8486FB84
+        counted checkNanoseconds 8544800
+        counted collectionsOfGeneration0 0
+        counted collectionsOfGeneration1 0
+        counted collectionsOfGeneration2 0
+        counted decompressNanoseconds 865167100
+        counted emptyWorldBuildNanoseconds 134005500
+        counted emptyWorldsBuilt 9
+        counted loadAllocatedBytes 1367072056
+        counted loadsMeasured 9
+        counted loadsWhoseStateHashMatched 9
+        counted readNanoseconds 19298500
+        counted remapNanoseconds 4613700
+        counted restoreNanoseconds 43758000
+        counted saveBytes 7461422
+        counted saveWriteNanoseconds 117305100
+ok      engine:core-load-debug-run: median 2062300 ns, 99th percentile 2410300 ns, maximum 5457800 ns, hitches 0, bytes 0
+        engine:core-load-debug-run: the median of 2062300 ns is +4.0 % against its baseline of 1982600 ns.
+        engine:core-load-debug-run: the 99th percentile of 2410300 ns is +9.5 % against its baseline of 2201200 ns.
+        counted checkInterval 1
+        counted invariants 0
+        counted liveEntityCount 100000
+        systems 13, slowest by median: engine:core-load-visit-0 (Update) 156300 ns, engine:core-load-visit-1 (Update) 156100 ns, engine:core-load-visit-4 (Update) 156100 ns
+        final state hash 0x6CF0D71E08FB928E, stores 6
+ok      engine:core-load-invariants: median 2484400 ns, 99th percentile 12915900 ns, maximum 20842100 ns, hitches 0, bytes 0
+        engine:core-load-invariants: the median of 2484400 ns is +3.7 % against its baseline of 2395000 ns.
+        engine:core-load-invariants: the 99th percentile of 12915900 ns is +353.7 % against its baseline of 2847100 ns, more than the 25 % tolerance.
+        engine:core-load-invariants: it adds median 422100 ns, 99th percentile 10505600 ns, maximum 15384300 ns over engine:core-load-debug-run; its median may add 618690 ns.
+        counted checkInterval 1
+        counted invariants 10
+        counted liveEntityCount 100000
+        systems 13, slowest by median: engine:core-load-visit-0 (Update) 162400 ns, engine:core-load-visit-9 (Update) 161900 ns, engine:core-load-visit-1 (Update) 161600 ns
+        final state hash 0x6CF0D71E08FB928E, stores 6
+FAILED  engine:core-load-invariants-off: median 2147900 ns, 99th percentile 4446000 ns, maximum 14376200 ns, hitches 1, bytes 0
+        engine:core-load-invariants-off: the maximum of 14376200 ns is over its budget of 13900000 ns.
+        engine:core-load-invariants-off: the median of 2147900 ns is +9.0 % against its baseline of 1970400 ns.
+        engine:core-load-invariants-off: the 99th percentile of 4446000 ns is +105.7 % against its baseline of 2161400 ns, more than the 25 % tolerance.
+        engine:core-load-invariants-off: it adds median 156900 ns, 99th percentile 2277300 ns, maximum 12129400 ns over engine:core-load; its median may add 199100 ns.
+        counted checkInterval 0
+        counted invariants 10
+        counted liveEntityCount 100000
+        systems 13, slowest by median: engine:core-load-visit-9 (Update) 164800 ns, engine:core-load-visit-5 (Update) 162700 ns, engine:core-load-visit-8 (Update) 162700 ns
+        final state hash 0x6CF0D71E08FB928E, stores 6
+ok      engine:snapshot-diff: median 336095100 ns, 99th percentile 380375200 ns, maximum 380375200 ns, hitches 0, bytes 5652499000
+        engine:snapshot-diff: the median of 336095100 ns is +25.8 % against its baseline of 267225800 ns, more than the 10 % tolerance.
+        engine:snapshot-diff: the 99th percentile of 380375200 ns is -1.2 % against its baseline of 384950700 ns.
+        produced 3 differences and 298 bytes of JSON, over files of 7459683 and 7459774 bytes holding 36524528 bytes of state each
+
+45 scenarios: 42 passed, 3 failed.

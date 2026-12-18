@@ -101,13 +101,14 @@ internal static partial class Verbs
         new(
             "content",
             "Loads a set of content packs through the API a game uses and shows what it found: the load "
-                + "order, where one path comes from, the rules the defs carry, and every fault with its "
-                + "place; or writes the editor schema of every kind of content it knows.",
-            "validate|fingerprint|file|rules|def|ids|write <pack>... | schema <folder>",
+                + "order, where one path comes from, the rules the defs carry, one def as it was loaded, "
+                + "every def ID, and every fault with its place; or writes the editor schema of every kind "
+                + "of content it knows.",
+            "validate|file|rules|def|ids|schema|write <pack>... (or: schema <folder>)",
             [
                 VerbOption.Alone("--json", "Print the report as JSON instead of as text."),
                 new("--path", "path", "The path 'file' answers for, over the set's load order."),
-                new("--id", "pack:name", "The def to print with 'def'."),
+                new("--id", "pack:name", "The def 'def' answers for, as it stands after the whole set loaded."),
                 new("--out", "folder", "Where 'write' writes the canonical packs."),
                 new("--game", "version", "The version of the game that is running, as major.minor.patch."),
                 new("--player-order", "id,id,...", "Every pack exactly once, replacing the pack ID tie-break."),
@@ -119,6 +120,7 @@ internal static partial class Verbs
                 new(ExitCode.ContentFaults, "a pack has a fault, reported with its pack, file and line"),
                 VerbExit.UsageError(TheCommandLineWasWrong),
                 VerbExit.EngineError("a pack could not be read at all, or the schemas could not be written"),
+                new(ExitCode.NothingOfThatName, "'def' was asked for an ID the loaded set has no def of"),
             ],
             (options, host) => ContentCommand.Run(
                 options, host.Output, host.Error, host.Catalog.DefTypes(), host.Catalog.IdsWithVersions)),

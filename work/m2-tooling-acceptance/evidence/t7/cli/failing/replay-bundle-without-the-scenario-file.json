@@ -1,0 +1,1 @@
+{"matched":true,"runId":"20261217-081912-15bacc","scenario":"engine:turn-order","kind":"claim","tick":5,"rule":"engine:turn-order-trail/0/0","source":"","module":"","message":"expected 999999999, and the world held 123457689","ticks":6,"checkpoints":6,"checkpointsCompared":6,"differed":null,"milliseconds":30}

@@ -64,6 +64,13 @@ public sealed partial class DefSet
             return;
         }
 
+        // One list entry and one claim per def of the file, so the collections of a 20,000-def load are
+        // sized once instead of doubling their way up: every doubling above about 1,200 defs allocates on the
+        // large object heap, and those allocations are what turn a collection into a full gen2 pass (T13).
+        entries.EnsureCapacity(entries.Count + all.ChildCount);
+        found.EnsureCapacity(found.Count + all.ChildCount);
+        claimed.EnsureCapacity(claimed.Count + all.ChildCount);
+
         for (var at = 0; at < all.ChildCount; at++)
         {
             var written = all.Child(at);

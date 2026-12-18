@@ -28,6 +28,11 @@ public class ScenarioSessionContinuationTests
     private const int SavedAt = 300;
     private const int RunTo = 600;
 
+    // What a run submits in the tick before the save over the orders its own script holds: none, or a busy
+    // game's worth, all of them for a tick the world has not run when the save is taken.
+    private const int NoOrdersBeyondTheScript = 0;
+    private const int OrdersForTheTickAfterTheSave = 400;
+
     /// <summary>
     /// The full span the goal names: three hundred ticks before the save and three hundred after it. Four
     /// runs of six hundred ticks of this world cost 33 ms a case, so it stays in the fast tier.
@@ -39,7 +44,33 @@ public class ScenarioSessionContinuationTests
     public void Advance_AfterALoadAtTick300_GivesTheSameHashTrailAsTheUninterruptedRunTo600(
         int savedWith, int loadedWith) =>
         TheSameTrailAfterALoad(
-            PathOf(TheMultiSlotScenario), ModuleCatalog.OfTheEngine, savedWith, loadedWith, SavedAt, RunTo);
+            PathOf(TheMultiSlotScenario),
+            ModuleCatalog.OfTheEngine,
+            savedWith,
+            loadedWith,
+            SavedAt,
+            RunTo,
+            NoOrdersBeyondTheScript);
+
+    /// <summary>
+    /// The case the goal names beside the thread counts: the save is taken while the session already holds
+    /// orders for a tick the world has not run, which here is the first tick after the save (the trail numbers
+    /// its result 301). Four hundred of the scenario's own orders are submitted in the tick before the save, so
+    /// the peer that orders them is keeping all four hundred when the save is taken, and the loaded run has to
+    /// apply them where the uninterrupted run applied them.
+    /// </summary>
+    [TestCase(1, 8)]
+    [TestCase(8, 1)]
+    public void Advance_AfterALoadOfASaveHoldingOrdersForLaterTicks_GivesTheSameHashTrailAsTheUninterruptedRun(
+        int savedWith, int loadedWith) =>
+        TheSameTrailAfterALoad(
+            PathOf(TheMultiSlotScenario),
+            ModuleCatalog.OfTheEngine,
+            savedWith,
+            loadedWith,
+            SavedAt,
+            RunTo,
+            OrdersForTheTickAfterTheSave);
 
     /// <summary>
     /// Runs the scenario file at <paramref name="scenario"/> to <paramref name="runTo"/> uninterrupted, then twice more from a
@@ -48,16 +79,26 @@ public class ScenarioSessionContinuationTests
     /// on the same state hash.
     /// </summary>
     internal static void TheSameTrailAfterALoad(
-        string scenario, ModuleCatalog catalog, int savedWith, int loadedWith, long savedAt, long runTo)
+        string scenario,
+        ModuleCatalog catalog,
+        int savedWith,
+        int loadedWith,
+        long savedAt,
+        long runTo,
+        int ordersAtTheSave)
     {
         var file = ScenarioFile.ReadFrom(scenario);
         var hashedTicks = (int)runTo + 1;
 
         using var uninterrupted = ScenarioSessionRun.Of(file, catalog, savedWith, hashedTicks);
+        uninterrupted.AdvanceTo(savedAt - 1);
+        uninterrupted.SubmitTheFirstOrderOver(ordersAtTheSave);
         uninterrupted.AdvanceTo(runTo);
         var expected = uninterrupted.TrailAfter(savedAt);
 
         using var taken = ScenarioSessionRun.Of(file, catalog, savedWith, hashedTicks);
+        taken.AdvanceTo(savedAt - 1);
+        taken.SubmitTheFirstOrderOver(ordersAtTheSave);
         taken.AdvanceTo(savedAt);
         var saved = taken.StateToSave();
         var bytes = new MemoryStream();
@@ -74,6 +115,10 @@ public class ScenarioSessionContinuationTests
         Assert.Multiple(() =>
         {
             Assert.That(expected, Is.Not.Empty, "the run left no trail to compare");
+            Assert.That(
+                OrdersForTicksNotRun(saved.Session!, taken.World.Tick),
+                Is.GreaterThanOrEqualTo(ordersAtTheSave),
+                "the orders the save carried for ticks the world had not run");
             Assert.That(fromTheSnapshot.TrailAfter(savedAt), Is.EqualTo(expected));
             Assert.That(fromTheBytes.TrailAfter(savedAt), Is.EqualTo(expected));
             Assert.That(
@@ -84,6 +129,23 @@ public class ScenarioSessionContinuationTests
     /// <summary>The shipped scenario file of this name, as it is published beside the binary.</summary>
     internal static string PathOf(string scenario) =>
         Path.Combine(AppContext.BaseDirectory, "scenarios", scenario + ".json");
+
+    // How many of the orders a save carries are for a tick the world has not run, counting from the tick it
+    // stands at: what a loaded game has to apply before it catches up, and what makes the case above more than
+    // a plain snapshot round trip.
+    private static int OrdersForTicksNotRun(SaveSession session, long standsAt)
+    {
+        var notRun = 0;
+        for (var at = 0; at < session.CommandCount; at++)
+        {
+            if (session.GetCommand(at).TargetTick >= standsAt)
+            {
+                notRun++;
+            }
+        }
+
+        return notRun;
+    }
 
     // The save read back from its bytes into a run's own world, which is the path a game loads a save file by.
     private static void LoadInto(MemoryStream bytes, ScenarioSessionRun run)

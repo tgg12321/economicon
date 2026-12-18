@@ -42,7 +42,7 @@ public partial class ContentSchemaCommandTests
 
     private static readonly string[] TheModsDefTypeAlone = ["testmod:widget testmod~widget.schema.json"];
 
-    private static readonly int[] TheFourExitCodes = [0, 1, 2, 3];
+    private static readonly int[] TheFiveExitCodes = [0, 1, 2, 3, 4];
 
     [Test]
     public void ContentSchema_WithTheSampleAndTheModsDefTypes_WritesOneFilePerDefTypeAndTheDefFilesOwn()
@@ -327,7 +327,7 @@ public partial class ContentSchemaCommandTests
             Assert.That(content.GetProperty("usage").GetString(), Does.Contain("--json"));
             Assert.That(
                 content.GetProperty("exitCodes").EnumerateArray().Select(code => code.GetProperty("code").GetInt32()),
-                Is.EqualTo(TheFourExitCodes));
+                Is.EqualTo(TheFiveExitCodes));
         });
     }
 

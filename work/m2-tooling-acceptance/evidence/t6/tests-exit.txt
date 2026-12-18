@@ -1,0 +1,5 @@
+Cli 0
+Persistence 0
+Session 0
+Quality 1
+retry exit=1

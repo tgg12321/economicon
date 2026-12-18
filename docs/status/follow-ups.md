@@ -1,6 +1,6 @@
 # Known follow-ups, ranked
 
-_Maintained by the orchestrator. Last updated 2026-12-14._
+_Maintained by the orchestrator. Last updated 2026-12-17._
 
 Collected from the engine audit of 2026-12-13, the follow-up sections of every `summary.md` on `main`, and
 the owner questions still open. Ranked by risk to the engine's correctness first, then by what unblocks the
@@ -54,8 +54,17 @@ goal owns it yet. Items already fixed on `main` are left out. Where things stand
 17. **Costs at the trading game's size**: hashing every store each tick (6.8 ms at a million entities), the
     publication copy, def lookups at 320,000 defs (`m1-entities`, `m4-publication`, `m3-defs-database`).
     Untracked; re-measure at its scale.
-18. **The trading game has no CI job** and takes package versions from the engine checkout
-    (`m0-build-guarantees`). Tracked: `m2-tooling-acceptance`, `m3-acceptance`.
+18. **The trading game's CI lives in the game repo** (owner, 2026-12-17, `m2-tooling-acceptance` Q2):
+    `tgg12321/tradegame-game` `.github/workflows/check.yml` runs the game's own full gate
+    (`pwsh scripts/check.ps1 -Full`) on every push and pull request against the engine commit pinned in the
+    game's `engine-version.txt`, with the engine checked out as the sibling folder `economicon` the game walks
+    up for; a nightly run (06:17 UTC) and a manual run do the same against engine `main`, so a coming break
+    shows up before the pin moves. No engine workflow checks out the game, and the engine needed no secret or
+    visibility change. Proved by `gh run view`: green 50120562519 (push, 1m2s) and the controlled red
+    50120863564 (a deliberately failing game test; the `Full gate` step exits 1), with green 50121157457 on
+    the game's `main` once the job's own branch merged. The game still takes package versions from that engine checkout
+    (`m0-build-guarantees`), which is what the job proves works. Tracked: `m3-acceptance` for the engine side
+    of a version bump.
 
 ## CI reliability
 19. **Known flaky tests** (`ScratchFolderTests`, a failed-tick allocation test, a publication race, fuzz

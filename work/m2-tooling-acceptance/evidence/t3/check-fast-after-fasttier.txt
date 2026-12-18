@@ -1,0 +1,4 @@
+[ok  ] build             8.5s
+[ok  ] tests (fast)     21.6s
+[ok  ] guard scan        2.4s
+GREEN in 32.5s

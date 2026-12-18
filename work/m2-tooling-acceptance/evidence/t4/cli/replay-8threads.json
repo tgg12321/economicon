@@ -1,0 +1,1 @@
+{"pass":true,"formatVersion":1,"simulationVersion":1,"modules":[{"id":"engine:desync-demo","version":"1.0.0"}],"seed":1,"startsAtTick":null,"ticks":600,"checkpoints":7,"checkpointsCompared":7,"firstDifferingTick":null,"recordedHash":null,"playedHash":null,"finalHash":"93b1cfc03da264f7","rejected":0,"rejectedLimit":64,"rejectedCommands":[],"milliseconds":44}

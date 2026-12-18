@@ -1,0 +1,240 @@
+{
+  "goal": "m2-tooling-acceptance",
+  "outcomes": [
+    "**Every proof accounted for and rerun.** progress.md has a proof matrix mapping every *Done when* item and subclause in the M2 epic and the preceding M2 child goals to a test, command or artifact, its inputs, expected result and actual result. It includes the proof families below, with no missing, skipped or reduced-size acceptance case. Each executable proof passes on the owner's PC and in CI; platform-specific proofs run on their applicable platform, and the three-platform checks run on Windows x64, Linux x64 and macOS ARM64. Historical measurements and deliberate-failure demonstrations are linked and their checks rerun against the integrated build. progress.md records the tested commit, SDK, platform, sizes, seeds, thread counts and artifact paths. The matrix fails acceptance if a required proof has no result. | Child | Proofs this acceptance reruns | |-------|------------------------------| | `m2-binary-format` | Primitive and generated round trips, canonical bytes, bounds and allocation checks, 100,000-case slow fuzz runs, golden bytes across platforms, generator diagnostics and caching, NativeAOT generated serialization, `serialize-load`, and TestMod's generated struct. | | `m2-field-images` | PNG structure and CRCs, decoded pixels and orientation, mapping edges and culture-independent descriptions, pixel fingerprints and goldens, 2,048 × 2,048 rendering, grid registration and unchanged hashes, reused-buffer allocation, and TestMod images. | | `m2-run-reports` | Catalog and scenario refusals, selectors and assertions, complete reports and logs, repeat-run equality, every exit path, bounded hitch capture including 10,000 captured hitches, 32-world `sweep-load` for 100 ticks on one 8-worker pool with solo-trail equality, regular/native equality, and TestMod runs and sweeps. | | `m2-commands-events` | Command ordering, queue limits, actions and access checks, deterministic rejection and reporting, same-tick and outbound events, tunables, generated payloads and fuzzing, entity targets and structural changes, and full `command-load`: 1,000 commands per tick, 10% rejected, 10,000 events published and read. | | `m2-play-sessions` | Transport ordering, limits and isolation; next-tick and delayed turns; waiting for a turn; 100,000-case message fuzzing; runs inside sessions; scripted-command refusals; identical logs and bounded buffering for 1,000,000 commands; the four-slot order-sensitive scenario; and full-size session overhead and allocation. | | `m2-multi-peer-checks` | Every eligible shipped scenario as 2 and 4 peers at k = 2, checkpoint and assertion equality, injected table/component mismatches, module and tier refusals, message fuzzing, TestMod peers, and full `peers-load` against four solo worlds on one 8-worker pool. | | `m2-snapshots` | Boundary-copy measurements, content-reference and ID-table bytes, every store and non-store state item, tick-boundary refusals, cross-thread continuation, bounded chunks and fuzzing, compression and background progress, continued ticking during writing, and full `autosave-load` with all ten snapshots restored and checked. | | `m2-saves` | Save bytes and metadata, ID remapping, migration chains and refusals before mutation, inconsistent-store rejection, 100,000-case fuzz runs over both the file and uncompressed payload, background progress, full-size save round trip and staged load timing. | | `m2-replays` | Hash intervals, bounded replay bytes and fuzzing, recordings of every sample, checkpoint verification at 1 and 8 threads in both directions, changed-command mismatch, version/module refusals, snapshot-start replay, regular-to-NativeAOT replay, and the 1,000-tick replay budget. | | `m2-diff-bisect` | Exact and paged table/component/entity diffs, all three desync files, tick 537 and exact field discovery through the binary entry point, no divergence, checkpoint edges and refusals, full snapshot diff, and 10,000-tick bisect counts for D = 1, 99, 100, 101, 5,037 and 9,999. | | `m2-invariants-bundles` | Registration, order, intervals, read-only checks, overflow on sim and worker threads, unchanged trails with checks on/off, ten-invariant overhead, report and sweep exit codes, bounded failure bundles, exactly one reconstruction, and one-command reproduction of every failure kind. | | `m2-queries-watches` | Query grammar and refusals, complete stable paging, a default page and total from 1,000,000 rows, exact values across cultures, equal live/snapshot JSON, snapshot retention and inspection, decoded image pixels, watch attribution and removal, and query/watch budgets. | | `m2-control-api` | The epic's complete `econ serve` sequence: authenticated startup, step, run to tick 100, paged table/entity queries, grid PNG, attributed watch change, next-tick tunable and command application, snapshot and equal inspection JSON; token refusal, listener restrictions, bounded/fuzzed requests, and serve overhead. Its approved child goal supplies the final tests and counts. | | `m2-tier-a-stores` | Floating-point table/component layouts, unchanged existing integer-store bytes, exact IEEE bit preservation including special values, snapshot/save/migration round trips, store-based multi-peer refusal, repeated and 1/8-thread same-machine replay equality, exact inspection and images, zero allocation, million-row hashing cost, and its tier A test mod. | | `m2-decimal-math` | Every specified function's allocation and source restrictions, million-input fingerprints per function in Debug/Release and NativeAOT across platforms, 100,000-input accuracy tests within 1 ULP, special values and fixed NaNs, unfused arithmetic, analyzer coverage, both full-size benchmarks, and tier A mod replay. | | `m2-faulted-world` | Fault sources and diagnostics, refused mutations without further changes, allowed reads, restore clearing the fault, unchanged hash semantics, 1/8-thread recovery equality, zero-allocation recovery, healthy-world cost, and host/TestMod failure behavior. |",
+    "**The milestone scenarios work together.** At full `core-load` size, every eligible shipped sample records and replays with every checkpoint and final trail equal at 1 and 8 worker threads in both directions. The regular build's recordings replay successfully in NativeAOT. Multi-peer discovery includes all eligible scenario files and fails if none are found; each passes as 2 and 4 peers on all three operating systems. The multi-slot and TestMod worlds, snapshotted and saved at tick 300, match uninterrupted ticks 301–600 after cross-thread-count restoration, including a case with commands already received for tick 301 or later. The non-store state checklist from the snapshot/save children passes. Desync, failure-bundle and control-API sequences in the matrix pass end to end.",
+    "**TestMod reaches every M2 path through the public API.** In-process tests use the normal CLI entry point with TestMod added to the catalog and show its accepted and rejected commands recorded and replayed identically, with rejection events in the reports; another module reads its event in the same tick; its tunable is set over the control API and replayed; its invariant failure produces a bundle replaying at the same tick; its version 1 store migrates to version 2; and a missing TestMod refuses a save naming its module and version. Its stores appear by `pack:name` in diffs, live and snapshot queries, watches and decoded field images, and its passing scenarios pass as 2 and 4 peers. The tier A test mod separately passes its storage/math proofs and is refused for multi-peer play. `git grep -in testmod -- src/` returns no matches; the result is recorded in summary.md.",
+    "**Help describes the actual binary.** A test compares `econ help --json` with every verb and subcommand the binary dispatches, including verbs added outside M2 before this goal starts. No verb, option, applicable exit code or advertised format version is missing or stale. Tests exercise every code each M2 verb can return: 0 success, 1 assertion/check failure, 2 usage error and 3 engine error where applicable. Tests also check bounded JSON listings, totals and paging, complete run artifacts, system times attributed to modules, hitch details and one-command failure reproduction. A deliberately missing help entry makes the comparison fail; progress.md records that failure and the restored pass.",
+    "**Full-size measurements and baselines.** Release runs on the owner's PC pass every budget in *Performance*, including exact allocation checks. `econ bench` exits 0 for the engine scenarios covering the M1 and M2 suites, with every required scenario present and a stored baseline for that PC in `benchmarks/baselines.jsonl`. summary.md lists each scenario's shipped name, size, measurements, budget and baseline line; progress.md retains the full JSON reports and whether the PC was busy. Existing baselines are not silently replaced. The nightly benchmark job includes every M2 benchmark, including the added tier A and decimal-math proofs.",
+    "**CI runs the full acceptance cases.** CI on the goal branch is green for the three OS gates, NativeAOT, cross-machine hash comparison, multi-peer checks and full-size M2 acceptance. Full-size acceptance explicitly uses 100,000-entity `core-load` and the million-row autosave/query stores rather than inheriting `ECONOMICON_CI_ENTITIES=10000`. It preserves required tick, seed, peer, thread and fuzz counts. CI uploads the proof results and measurement reports, fails on missing cases or artifacts, and checks deterministic equality, allocation and algorithmic counts. PC timing budgets are judged on the owner's PC; CI records runner timings without substituting them for PC measurements.",
+    "**The trading game has a working CI job.** An engine CI job checks out `tradegame-game` beside the engine and runs its existing `pwsh scripts/check.ps1 -Full` against the exact engine commit under test, on pushes and pull requests. Logs identify both repository commits and show that the game resolves its engine references and shared package versions from that checkout. The game gate passes locally against this worktree and in CI, with no tracked game file changed. A controlled failing game-gate run makes the CI job red; progress.md links it and the subsequent green run. This supplies the compatibility check missing in follow-up 18.",
+    "**Closure is reviewable.** All of M1 and every preceding M2 child listed above are on `main` before acceptance finishes; progress.md lists their merge commits. `pwsh scripts/check.ps1 -Full` passes here and in the trading game against the tested engine revision. summary.md links the proof matrix, CI runs, benchmark reports and baselines, states gate time before/after, and lists remaining follow-ups without treating an unmet acceptance criterion as complete. The owner checks green CI on `main` after this child merges; that closes the epic's fourteen-child merge criterion."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Pin the acceptance ground truth, measure the whole engine suite on the owner's PC and record the missing baselines",
+      "acceptance": [
+        "progress.md holds the decision record for the proof matrix: the format and evidence layout chosen over at least one alternative, what each row carries (item or subclause, proof, inputs, expected result, actual result, evidence path), where artifact files live, and how a row with no result fails acceptance.",
+        "progress.md holds the matrix skeleton: a row for each of the M2 epic's eleven *Done when* items and one section per child goal in the goal's table, every row marked unrun until a later task fills it; and it records the tested commit, the SDK from `dotnet --info`, the platform and CPU, the merge commits of M1 and all sixteen listed children on `main`, and the duration and result of `pwsh scripts/check.ps1 -Full` on this branch before the acceptance work.",
+        "`dotnet run --project src/Economicon.Cli -c Release -- bench engine --json` on the owner's PC exits 0 with every scenario the goal's *Performance* table names present in the report, and the full JSON report, the GC counts and autosave pause it carries, and whether the PC was busy are kept as evidence linked from progress.md; a scenario over budget is recorded, remeasured on a quieter PC and, if it still misses, fixed or parked rather than loosened.",
+        "Every engine scenario with no baseline for this PC (today `engine:id-keys`) gains a first entry in `benchmarks/baselines.jsonl`, `git diff` on that file shows added lines only, and progress.md gives the one-line reason for the added lines.",
+        "A test reads `.github/workflows/nightly.yml` and fails if the nightly job does not judge the whole engine suite, so no M2 benchmark - the tier A million-row hashing and both decimal-math scenarios included - can be left out of it; the workflow change, if any, is named in progress.md."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Measures the largest cases first (goal.md, *Approach* 1). `.github/` and `benchmarks/baselines.jsonl` are the files this task writes outside tests; `quality/protected-paths.txt` marks `.github/` open, so the reason goes in progress.md. Loosening a budget or replacing an existing baseline is the owner's (goal.md, *Owner decides*)."
+    },
+    {
+      "id": "T2",
+      "title": "Rerun and record the bytes, images, reports and commands proofs at full size (`m2-binary-format`, `m2-field-images`, `m2-run-reports`, `m2-commands-events`)",
+      "acceptance": [
+        "Every *Done when* item and subclause of the four children has a matrix row naming its shipped test, command or artifact with its inputs (sizes, seeds, thread, tick and fuzz counts) and expected result; no case is missing, skipped or run at a reduced size.",
+        "Every executable row runs here in Release at full size and carries its actual result and evidence path, including the 100,000-case serialization fuzz runs, golden bytes on this platform, NativeAOT generated serialization and `serialize-load`, the 2,048 x 2,048 field image with its pixel fingerprint and reused-buffer allocation, 32-world `sweep-load` for 100 ticks on one 8-worker pool with solo-trail equality and regular/native equality, the bounded hitch capture at 10,000 captured hitches, and `command-load` at 1,000 commands a tick with 10% rejected and 10,000 events published and read.",
+        "The four children's refusal and deliberate-failure cases rerun against this build and are recorded: generator diagnostics and caching, catalog and scenario refusals, selector and assertion failures with their exit paths, deterministic command rejection and reporting, and queue-limit refusals.",
+        "Each child's historical measurement is linked from its row and its check rerun against the integrated build, with the number this run produced beside the number the child recorded.",
+        "Where no child test proves the combined path these children share, a slow-tier integration test is added for it and named in its matrix row; where every row is already covered by a shipped test, progress.md says so."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Rerun and record the sessions, peers, snapshot and save proofs at full size (`m2-play-sessions`, `m2-multi-peer-checks`, `m2-snapshots`, `m2-saves`)",
+      "acceptance": [
+        "Every *Done when* item and subclause of the four children has a matrix row naming its shipped test, command or artifact with its inputs and expected result; no case is missing, skipped or run at a reduced size.",
+        "Every executable row runs here in Release at full size and carries its actual result and evidence path, including 100,000-case message fuzzing, identical logs and bounded buffering for 1,000,000 commands, full-size session overhead and allocation, every eligible shipped scenario as 2 and 4 peers at k = 2 with checkpoint and assertion equality, `peers-load` against four solo worlds on one 8-worker pool, boundary-copy and ID-table measurements, `autosave-load` with all ten snapshots restored and checked, the 100,000-case fuzz runs over both the save file and its uncompressed payload, and the full-size save round trip with staged load timing.",
+        "The four children's refusal and injected-failure cases rerun against this build and are recorded: transport limits and isolation, scripted-command refusals, injected table and component mismatches, module and tier refusals, tick-boundary refusals, migration refusals before any mutation, and inconsistent-store rejection.",
+        "The non-store state checklist from the snapshot and save children is listed item by item in the matrix with the proof that covers each item, so the combined run can be judged against it later.",
+        "Each child's historical measurement is linked from its row and its check rerun against the integrated build; where no child test proves a combined path of these children, a slow-tier integration test is added and named in its row."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Rerun and record the replay, diff, bisect, invariant and inspection proofs at full size (`m2-replays`, `m2-diff-bisect`, `m2-invariants-bundles`, `m2-queries-watches`)",
+      "acceptance": [
+        "Every *Done when* item and subclause of the four children has a matrix row naming its shipped test, command or artifact with its inputs and expected result; no case is missing, skipped or run at a reduced size.",
+        "Every executable row runs here in Release at full size and carries its actual result and evidence path, including checkpoint verification at 1 and 8 threads in both directions, snapshot-start and regular-to-NativeAOT replay, the 1,000-tick replay budget, all three desync files with tick 537 and the exact field found through the binary entry point, the full snapshot diff, the 10,000-tick bisect counts for D = 1, 99, 100, 101, 5,037 and 9,999, ten-invariant overhead with trails equal with checks on and off, overflow on sim and worker threads, a default page and total from 1,000,000 rows, equal live and snapshot JSON, and the query and watch budgets.",
+        "The four children's refusal and deliberate-failure cases rerun against this build and are recorded: changed-command mismatch, version and module refusals, checkpoint edges and refusals, the no-divergence case, report and sweep exit codes, bounded failure bundles with exactly one reconstruction and one-command reproduction of every failure kind, query grammar refusals and watch removal.",
+        "Each child's historical measurement is linked from its row and its check rerun against the integrated build, with the number this run produced beside the number the child recorded.",
+        "Where no child test proves the combined path these children share, a slow-tier integration test is added for it and named in its matrix row; where every row is already covered by a shipped test, progress.md says so."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Rerun and record the control API, tier A, decimal-math and faulted-world proofs at full size (`m2-control-api`, `m2-tier-a-stores`, `m2-decimal-math`, `m2-faulted-world`)",
+      "acceptance": [
+        "Every *Done when* item and subclause of the four children has a matrix row naming its shipped test, command or artifact with its inputs and expected result; no case is missing, skipped or run at a reduced size.",
+        "Every executable row runs here in Release at full size and carries its actual result and evidence path, including the epic's complete `econ serve` sequence end to end, serve overhead and the step round trip, exact IEEE bit preservation with special values, the million-row `double` column hashing against the `hash-load` per-byte tolerance, repeated and 1/8-thread same-machine tier A replay equality, every decimal-math function's million-input fingerprints in Debug and Release and its 100,000-input accuracy within 1 ULP, both full-size decimal-math benchmarks, and 1/8-thread faulted-world recovery equality with its zero-allocation and healthy-world cost checks.",
+        "The four children's refusal and deliberate-failure cases rerun against this build and are recorded: token refusal, listener restrictions, bounded and fuzzed requests, store-based multi-peer refusal, the source and allocation restrictions with their analyzer coverage, unfused arithmetic and fixed NaNs, fault sources with their diagnostics, refused mutations that change nothing further, allowed reads, and restore clearing the fault with unchanged hash semantics.",
+        "Each child's historical measurement is linked from its row and its check rerun against the integrated build, with the number this run produced beside the number the child recorded.",
+        "The NativeAOT and cross-platform parts of these rows (decimal-math fingerprints per platform, tier A bytes) are named with the job that will run them, so T9 can wire them without rereading the children."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "TestMod reaches every M2 path through the public API, and the tier A test mod proves its own",
+      "acceptance": [
+        "In-process tests go through the normal CLI entry point with TestMod added to the catalog and show its accepted and rejected commands recorded and replayed identically with the rejection events in the reports, and another module reading its event in the same tick.",
+        "Its tunable is set over the control API and replayed, its invariant failure produces a bundle that replays at the same tick, its version 1 store migrates to version 2, and a save made with it is refused when TestMod is missing, the refusal naming its module and version.",
+        "Its stores appear by `pack:name` in diffs, in live and snapshot queries, in watches and in decoded field-image pixels, each asserted on the decoded value rather than on the request being accepted.",
+        "Its passing scenarios pass as 2 and 4 peers, its failing scenarios reach their declared expected refusals instead of counting as passes, and the tier A test mod passes its storage and math proofs and is refused for multi-peer play.",
+        "`git grep -in testmod -- src/` returns no matches, the result is recorded in progress.md for summary.md to carry, and every row these proofs fill is marked in the matrix."
+      ],
+      "depends": [
+        "T2",
+        "T3",
+        "T4",
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Prove the milestone scenarios work together at full `core-load` size",
+      "acceptance": [
+        "At full `core-load` size every eligible shipped sample records and replays with every checkpoint and the final trail equal at 1 and 8 worker threads in both directions, proven by a slow-tier test, with the trail hashes in the matrix.",
+        "The regular build's recordings of those samples replay successfully under a NativeAOT build here, with the command, the binary's output and the result recorded.",
+        "Multi-peer discovery includes every eligible scenario file and fails when none is found, and each eligible file passes as 2 and 4 peers here at the required peer, thread and k counts.",
+        "The multi-slot and TestMod worlds, snapshotted and saved at tick 300, match uninterrupted ticks 301 to 600 after restoration at a different worker count, including a case with commands already received for tick 301 or later, and the non-store state checklist listed in T3 passes against this combined build.",
+        "The desync, failure-bundle and control-API sequences in the matrix pass end to end against this build, each with its commands and artifacts kept as evidence."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Make help agree with the binary it describes, and cover every exit code and listing",
+      "acceptance": [
+        "A test compares `econ help --json` with every verb and subcommand the binary dispatches, including verbs added outside M2 before this goal, and fails in both directions: a dispatched verb, subcommand, option, applicable exit code or advertised format version missing from help, and a help entry the binary does not have.",
+        "A deliberately removed help entry makes that comparison fail; progress.md records the red run and the restored pass.",
+        "Tests exercise every exit code each M2 verb can return - 0 success, 1 assertion or check failure, 2 usage error and 3 engine error where applicable - naming the verb and the input that reaches each code.",
+        "Tests check the bounded JSON listings with their totals and paging, the complete set of run artifacts, system times attributed to modules, hitch details, and one-command reproduction of a failure, each asserted on the JSON a tool would read."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Run the full-size acceptance cases in CI and collect their evidence",
+      "acceptance": [
+        "A CI job in `.github/workflows/ci.yml` runs the full-size M2 acceptance cases without inheriting `ECONOMICON_CI_ENTITIES`: 100,000-entity `core-load` and the million-row autosave and query stores, with the required tick, seed, peer, thread and fuzz counts unchanged; progress.md gives the reason for the workflow change and how the jobs are partitioned.",
+        "The job uploads the proof results and measurement reports as artifacts and fails when a required case or artifact is missing, proven by a test over the workflow as `CiWorkflowTests` does and by the run itself.",
+        "The job checks deterministic equality, allocation and algorithmic counts, and records the runner's timings as runner timings: no step judges a PC budget by them, and a test fails if one does.",
+        "CI on this branch is green for the three OS gates, NativeAOT, the cross-machine hash comparison, multi-peer and full-size acceptance, with the run linked in progress.md and the three-platform rows of the matrix filled from it.",
+        "A timeout or a missing case in that job is reported as a failed proof: the job's timeouts are sized from the measured runs rather than by shrinking an input, and progress.md records the measured durations."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Record the trading game's own CI job as the engine-side answer to follow-up 18",
+      "acceptance": [
+        "`docs/status/follow-ups.md` item 18 records that the game's CI lives in the game repo (tgg12321/tradegame-game `.github/workflows/check.yml`): pushes and pull requests run the game's full gate against the engine commit pinned in `engine-version.txt`, and a nightly run checks engine main; it names green run 50120562519 and the controlled red run 50120863564, both checked with `gh run view`.",
+        "progress.md records the owner's Q2 answer, the checkout layout the game job uses (engine checked out as sibling `economicon`), and that no engine workflow changed."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Owner 2026-12-17 (Q2): the game owns its CI. The orchestrator added the game workflow; this task records it engine-side only. No writes outside this repo."
+    },
+    {
+      "id": "T11",
+      "title": "Find and fix what slowed `engine:publish-load` and `engine:core-load-invariants` so `bench engine` exits 0",
+      "acceptance": [
+        "progress.md records what slowed each path, found by measurement (a profile, a scenario comparison against an earlier commit with `--against`, or a targeted experiment), naming the change that introduced each slowdown and the evidence for it.",
+        "`dotnet run --project src/Economicon.Cli -c Release -- bench engine --json` on the owner's PC exits 0 with every scenario inside its budget, and the report is kept as evidence under `work/m2-tooling-acceptance/evidence/`; no budget in goal.md's *Performance* table is changed and `git diff benchmarks/baselines.jsonl` is empty.",
+        "Each fix has a test that fails when the fix is reverted (an allocation test, an invariant-cost test or a budget assertion), and `pwsh scripts/check.ps1` stays green.",
+        "If either path cannot be brought inside its budget by a small integration fix with regression coverage (goal.md, *Scope*), the task parks a question for the owner with the measurements, the options and a recommendation, and leaves both the budget and the stored baseline untouched."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Opened by T1, which measured both misses three times on an idle PC (progress.md, 2026-12-17): `engine:publish-load` 65 % over its baseline and 781,000 ns over its comparison scenario, `engine:core-load-invariants` 20 % over its baseline and 502,300 ns over the 10 % the *Performance* table allows. Earns a task rather than a follow-up because the epic's first *Done when* item needs `econ bench engine` to exit 0. `bench` has no scenario filter, so each remeasurement costs the whole suite (about 95 s). Loosening a budget or re-recording a baseline stays the owner's (goal.md, *Owner decides*)."
+    },
+    {
+      "id": "T12",
+      "title": "Fix the pre-review findings in prereview.md",
+      "acceptance": [
+        "Finding 1: a peered save-continuation test compares the checkpoint at the save tick and fails if commands pending at the save are dropped on restore.",
+        "Finding 2: the ten full-size autosaves of the autosave scenario are restored and each restored hash equals its StateHashAtSave, with the evidence recorded and progress.md SN9 corrected."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Bring `engine:content-read` back inside its 300 ms budget so `bench engine` exits 0",
+      "acceptance": [
+        "progress.md names, by measurement, what slowed content reading, with the evidence: the quiet-PC solo medians, and a `--against` comparison that localises the change (both reports already in `evidence/t11/` measure head at 1.26-1.30 of the commits that recorded the baselines, the only paired failure of 45 scenarios).",
+        "`dotnet run --project src/Economicon.Cli -c Release -- bench engine --json` on a quiet owner's PC exits 0 with every scenario inside its budget, and the report is kept under `work/m2-tooling-acceptance/evidence/`.",
+        "The fix has a test that fails when it is reverted (an allocation test, a counted-work test or a budget assertion), and `pwsh scripts/check.ps1` stays green.",
+        "If content reading cannot be brought inside 300 ms by a small fix, the task parks a question for the owner with the measurements, the options and a recommendation, and leaves the budget and the stored baseline untouched."
+      ],
+      "depends": [
+        "T11"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Opened by T11 (progress.md, 2026-12-17). T11's quiet-PC acceptance pass is 44 of 45: `engine:content-read`'s median of 336,428,200 ns is over its 300,000,000 ns budget, and `engine:content-load` (465,212,800 ns of 400,000,000 when the PC is busy) sits just as close to its own. Not noise: `against-c3f24f64.json` 377,908,600 vs 299,977,600 ns and `against-f997135c.json` 366,534,900 vs 280,932,400 ns. This branch changes no engine code, so the slowdown came in on main, and the goal's *Full-size measurements and baselines* item needs `econ bench` to exit 0. `bench` still has no scenario filter (follow-up 43), so each remeasurement costs the whole suite and each paired run about 45 minutes; the scenario allocates 1.9 GB a pass, so start at what it allocates. Loosening the budget or re-recording the baseline stays the owner's decision."
+    },
+    {
+      "id": "T14",
+      "title": "Get CI green at the branch head across all nine jobs",
+      "depends": [
+        "T13"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "acceptance": [
+        "`AutosaveLoadAllocationTests.Saves_OfAWorldSixteenTimesTheSize_AllocateOnTheWritingThreadOnlyForTheirChunks` is understood on Linux: run 50123335891's `check (ubuntu-latest)` measured 10912 bytes for a save of 20497169 bytes in 313 chunks against a bound of 10272 (256 + 32 a chunk), which is 20 compressor-sized allocations more than the bound allows. progress.md records what the extra allocations are (a probe that counts the save's allocations per chunk on the writing thread, or the same test run against a Linux runner with the count broken out), and whether the cost is per chunk, per save or per platform.",
+        "Either the save path allocates no more on Linux than the bound allows and the fix has a test that fails when it is reverted, or, if the measurement shows the bound itself is wrong for a correct save on a platform whose compressor handle costs more, the question is parked for the owner as a `Q` entry with the measured numbers and the recommendation, since a loosened allocation bound is his decision and never an agent's.",
+        "`check (macos-latest)` and `compare-trails` are green on a branch run: the macOS job failed only because the hosted queue never gave it a runner, so a fresh run of the workflow is enough; the four trails must arrive and compare byte-identical.",
+        "A single run of the `check` workflow on the branch head is green in all nine jobs (three `check`, three `multi-peer`, `native-aot`, `full-size-acceptance`, `compare-trails`), and progress.md records its run id, with the proof-matrix rows that cite the older run 50039204875 for the three-OS and hash-trail families (BF6, RR8, TA2) re-cited against it.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on a quiet PC and its result is recorded with the three notes for review this goal already explains."
+      ],
+      "reads": [
+        "work/m2-tooling-acceptance/goal.md: Done when item on CI",
+        "work/m2-tooling-acceptance/progress.md: the Adversary round 1 entry",
+        "tests/Economicon.Cli.Tests/AutosaveLoadAllocationTests.cs"
+      ]
+    }
+  ]
+}

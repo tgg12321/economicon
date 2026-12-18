@@ -9,6 +9,9 @@
     <!-- The scenarios the mod ships travel with the mod, in a folder of its own: a mod's files never land
          among the engine's, so two packs' scenarios cannot collide (work/m2-run-reports/progress.md, T7). -->
     <Content Include="scenarios/*.json" Link="testmod/scenarios/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The files the mod expects refused travel in a folder of their own, which the sweep of the scenarios
+         that must pass does not read: a file meant to fail is never counted as a passing sample. -->
+    <Content Include="scenarios-refused/*.json" Link="testmod/scenarios-refused/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!-- The engine assemblies a mod sees, and only their public API: Core's numbers, IDs and instruments,

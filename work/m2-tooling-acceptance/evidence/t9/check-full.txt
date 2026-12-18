@@ -1,0 +1,7 @@
+[ok  ] build            43.6s
+[ok  ] tests (all)     826.3s
+[ok  ] guard scan        2.5s
+Notes for review (not failures): give each a one-line reason in progress.md; the adversary reads them.
+  .github/full-size-acceptance.ps1 : changed (CI)
+  .github/workflows/ci.yml : changed (CI)
+GREEN in 872.4s

@@ -1,0 +1,4 @@
+Test run for C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Persistence.Tests\bin\Release\net10.0\Economicon.Persistence.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    27, Skipped:     0, Total:    27, Duration: 211 ms - Economicon.Persistence.Tests.dll (net10.0)

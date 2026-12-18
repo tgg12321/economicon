@@ -1,3 +1,3 @@
-**Now:** Finding where two runs split is finished; broken rules caught and packaged is next
+**Now:** The full proof on every system is finished; this part of the engine is done once you merge
 **Health:** on-track
-**Updated:** 2026-12-16T15:35:00Z
+**Updated:** 2026-12-17T22:25:00Z

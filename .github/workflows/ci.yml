@@ -198,6 +198,39 @@ jobs:
           ./.github/peered-scenarios.ps1
           -Econ src/Economicon.Cli/bin/Release/net10.0/econ.dll -Folder scenarios -Peers 2,4 -Threads 2
 
+  # The only job that runs the M2 proofs at the scenario's own size: every other job runs the core-load proofs
+  # at the reduced ECONOMICON_CI_ENTITIES above (goal.md, "CI runs the full acceptance cases"). One runner
+  # running the three cases in sequence and not a case per runner: together they are about 3 s of tests on the
+  # owner's PC against a 42 s Release build, so a matrix would pay for the build three times to run seconds of
+  # tests side by side (work/m2-tooling-acceptance/progress.md, T9).
+  full-size-acceptance:
+    runs-on: ubuntu-latest
+    # Minutes, not the 3 s of tests: the Release build is most of it and the hosted runners are about ten times
+    # slower than the owner's PC on this work (work/m1-acceptance/progress.md, T3). The limit only stops a run
+    # that hangs; a case is never made smaller to fit it.
+    timeout-minutes: 45
+    env:
+      # What the job is for: the reduced count the workflow sets for every job is undone here, so core-load
+      # builds its 100,000 entities and the stores their million rows.
+      ECONOMICON_CI_ENTITIES: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Run the full-size acceptance cases
+        shell: pwsh
+        run: ./.github/full-size-acceptance.ps1 -Results "$env:RUNNER_TEMP/full-size"
+      - name: Upload the results and the runner timings
+        # The results of a failed run are the evidence that matters most, so they are uploaded either way.
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: full-size-acceptance
+          path: ${{ runner.temp }}/full-size
+          # The default only warns, which would leave a goal item answered by a run whose evidence nobody has.
+          if-no-files-found: error
+
   # The engine must stay AOT-compatible (design section 12). This job publishes econ with NativeAOT, where
   # trim and AOT warnings are errors, and requires the native binary to print exactly what the
   # regular-runtime build prints. Releases still ship on the regular runtime: this is only a check.

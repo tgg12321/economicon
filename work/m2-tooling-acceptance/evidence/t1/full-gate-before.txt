@@ -1,0 +1,5 @@
+[ok  ] build            42.0s
+[ok  ] tests (all)     730.7s
+[ok  ] guard scan        2.2s
+GREEN in 774.9s
+EXIT=0

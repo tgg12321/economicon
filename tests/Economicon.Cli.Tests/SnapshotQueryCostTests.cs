@@ -20,6 +20,9 @@ namespace Economicon.Cli.Tests;
 /// (goal.md, <c>How it is measured</c>, Snapshot query). The world the saved state is read into is built
 /// once, as a host that answers a query builds one.
 /// </summary>
+// The scenario's world is 32 MB of grid beside a hundred thousand entities: building it, filling it and
+// writing its snapshot is seconds of work, not a fast test's millisecond.
+[Category("Slow")]
 public class SnapshotQueryCostTests
 {
     // The budget this task's answer is held to (goal.md, Performance).
@@ -38,21 +41,73 @@ public class SnapshotQueryCostTests
     private const int MeasuredQueries = 9;
 
     private string _folder = null!;
+    private RunsFolder _runs = null!;
+    private JobScheduler _jobs = null!;
+    private ScenarioRun _reading = null!;
+
+    private double[] _milliseconds = null!;
+    private string _json = string.Empty;
+    private double _worldMilliseconds;
+    private long _fileBytes;
+    private long _bytesRead;
+    private int _pageSize;
 
     /// <summary>The shipped scenario file, as it is published beside the binary.</summary>
     private static string ScenarioPath =>
         Path.Combine(AppContext.BaseDirectory, "scenarios", "autosave-load.json");
 
-    [SetUp]
-    public void MakeTheSnapshotFolder()
+    /// <summary>
+    /// The whole measurement, run once: the two tests below read what a query cost and what it answered from
+    /// the same nine queries, so the one that judges a time and the one that counts what was read do not each
+    /// pay for the snapshot (seconds of filling and 32 MB written).
+    /// </summary>
+    [OneTimeSetUp]
+    public void QueryTheScenariosSnapshot()
     {
         _folder = Path.Combine(Path.GetTempPath(), $"economicon-snapshot-query-{Guid.NewGuid():N}");
         Directory.CreateDirectory(_folder);
+
+        var scenario = ScenarioFile.ReadFrom(ScenarioPath);
+        _pageSize = scenario.Settings.PageSize;
+        var page = StateLimits.Of(scenario.Settings.PageSize, LargestPage).FirstPage;
+        var query = QueryOf(AutosaveLoadModule.GridId.ToString());
+        var file = Path.Combine(_folder, "autosave-load.snapshot");
+        _runs = RunsFolder.Create();
+        _jobs = new JobScheduler(scenario.Settings.WorkerThreads ?? JobThreads.Default);
+        WriteTheSnapshotOf(scenario, _runs, _jobs, file);
+
+        var builtTheWorldAt = Stopwatch.GetTimestamp();
+        _reading = StartARunOf(scenario, _runs, _jobs);
+        _worldMilliseconds = Stopwatch.GetElapsedTime(builtTheWorldAt).TotalMilliseconds;
+
+        _milliseconds = new double[MeasuredQueries];
+        _fileBytes = new FileInfo(file).Length;
+        for (var at = 0; at < WarmUpQueries + MeasuredQueries; at++)
+        {
+            var startedAt = Stopwatch.GetTimestamp();
+            using var answer = new MemoryStream();
+            using (var from = File.OpenRead(file))
+            {
+                _bytesRead = SavedWorldStateJson.WriteFrom(
+                    from, ChunkBytes, MaxUncompressedBytes, _reading.World, query, page, answer);
+            }
+
+            var took = Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
+            if (at >= WarmUpQueries)
+            {
+                _milliseconds[at - WarmUpQueries] = took;
+            }
+
+            _json = Encoding.UTF8.GetString(answer.ToArray());
+        }
     }
 
-    [TearDown]
+    [OneTimeTearDown]
     public void RemoveTheSnapshotFolder()
     {
+        _reading.Dispose();
+        _jobs.Dispose();
+        _runs.Dispose();
         foreach (var file in Directory.GetFiles(_folder))
         {
             File.Delete(file);
@@ -61,75 +116,58 @@ public class SnapshotQueryCostTests
         Directory.Delete(_folder);
     }
 
-    // The scenario's world is 32 MB of grid beside a hundred thousand entities: building it, filling it and
-    // writing its snapshot is seconds of work, not a fast test's millisecond.
+    /// <summary>
+    /// What the query answered and what it had to read for it: the counts hold on any machine, so this is the
+    /// part of the measurement CI's full-size acceptance job runs (work/m2-tooling-acceptance/goal.md,
+    /// <c>CI runs the full acceptance cases</c>).
+    /// </summary>
     [Test]
-    [Category("Slow")]
+    public void Write_TheLargeStoresDefaultPageFromTheScenariosSnapshotOnDisk_ReadsOnlyThePagesOwnChunks()
+    {
+        // A one-time setup's output does not reach the results file, so each test prints what it judges.
+        TestContext.Out.WriteLine(FormattableString.Invariant(
+            $"Snapshot file {_fileBytes} bytes, of which the query read {_bytesRead}."));
+        TestContext.Out.WriteLine(_json);
+
+        var answered = JsonDocument.Parse(_json).RootElement;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                answered.GetProperty("total").GetInt32(),
+                Is.EqualTo(AutosaveLoadModule.ScenarioGridWidth * AutosaveLoadModule.ScenarioGridHeight));
+            Assert.That(answered.GetProperty("rows").GetArrayLength(), Is.EqualTo(_pageSize));
+            Assert.That(answered.GetProperty("next").GetInt32(), Is.EqualTo(_pageSize));
+
+            // The page's own chunks and the snapshot's chunk headers, not the file: a page read decompresses
+            // the opening and the one or two chunks the rows sit in (progress.md, T9).
+            Assert.That(_bytesRead, Is.LessThan(_fileBytes / 10));
+        });
+    }
+
+    /// <summary>
+    /// The 100 ms budget, judged on the owner's PC. A shared runner's clock says nothing about it, so this
+    /// test carries the category CI's full-size acceptance job filters out
+    /// (work/m2-tooling-acceptance/goal.md, <c>CI runs the full acceptance cases</c>).
+    /// </summary>
+    [Test]
+    [Category("PcBudget")]
     public void Write_TheLargeStoresDefaultPageFromTheScenariosSnapshotOnDisk_IsInsideTheQueryBudget()
     {
-        var scenario = ScenarioFile.ReadFrom(ScenarioPath);
-        var page = StateLimits.Of(scenario.Settings.PageSize, LargestPage).FirstPage;
-        var query = QueryOf(AutosaveLoadModule.GridId.ToString());
-        var file = Path.Combine(_folder, "autosave-load.snapshot");
-        using var runs = RunsFolder.Create();
-        using var jobs = new JobScheduler(scenario.Settings.WorkerThreads ?? JobThreads.Default);
-        WriteTheSnapshotOf(scenario, runs, jobs, file);
-
-        var builtTheWorldAt = Stopwatch.GetTimestamp();
-        using var reading = StartARunOf(scenario, runs, jobs);
-        var worldMilliseconds = Stopwatch.GetElapsedTime(builtTheWorldAt).TotalMilliseconds;
-
-        var milliseconds = new double[MeasuredQueries];
-        var json = string.Empty;
-        var fileBytes = new FileInfo(file).Length;
-        var bytesRead = 0L;
-        for (var at = 0; at < WarmUpQueries + MeasuredQueries; at++)
-        {
-            var startedAt = Stopwatch.GetTimestamp();
-            using var answer = new MemoryStream();
-            using (var from = File.OpenRead(file))
-            {
-                bytesRead = SavedWorldStateJson.WriteFrom(
-                    from, ChunkBytes, MaxUncompressedBytes, reading.World, query, page, answer);
-            }
-
-            var took = Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
-            if (at >= WarmUpQueries)
-            {
-                milliseconds[at - WarmUpQueries] = took;
-            }
-
-            json = Encoding.UTF8.GetString(answer.ToArray());
-        }
+        TestContext.Out.WriteLine(FormattableString.Invariant(
+            $"Whole query: {Listed(_milliseconds)} ms; middle {Middle():F1} ms, slowest {_milliseconds.Max():F1} ms."));
+        var collections = FormattableString.Invariant(
+            $"{GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}");
+        TestContext.Out.WriteLine(FormattableString.Invariant(
+            $"World built in {_worldMilliseconds:F1} ms. Collections while querying: {collections}."));
 
         // The budget holds the middle query, not the slowest: on a busy PC one query in nine can wait on the
         // scheduler for longer than the whole budget (211 ms once on CI's macOS runner, 3.7 ms idle), which
         // says nothing about what a query costs. The slowest is still printed for the record.
-        var middle = milliseconds.Order().ElementAt(MeasuredQueries / 2);
-        var slowest = milliseconds.Max();
-        TestContext.Out.WriteLine(FormattableString.Invariant(
-            $"Snapshot file {fileBytes} bytes, of which the query read {bytesRead}. World built in {worldMilliseconds:F1} ms."));
-        TestContext.Out.WriteLine(FormattableString.Invariant(
-            $"Whole query: {Listed(milliseconds)} ms; middle {middle:F1} ms, slowest {slowest:F1} ms."));
-        TestContext.Out.WriteLine(FormattableString.Invariant(
-            $"Collections while querying: {GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}."));
-        TestContext.Out.WriteLine(json);
-
-        var answered = JsonDocument.Parse(json).RootElement;
-        Assert.Multiple(() =>
-        {
-            Assert.That(middle, Is.LessThan(BudgetMilliseconds));
-            Assert.That(
-                answered.GetProperty("total").GetInt32(),
-                Is.EqualTo(AutosaveLoadModule.ScenarioGridWidth * AutosaveLoadModule.ScenarioGridHeight));
-            Assert.That(answered.GetProperty("rows").GetArrayLength(), Is.EqualTo(scenario.Settings.PageSize));
-            Assert.That(answered.GetProperty("next").GetInt32(), Is.EqualTo(scenario.Settings.PageSize));
-
-            // The page's own chunks and the snapshot's chunk headers, not the file: a page read decompresses
-            // the opening and the one or two chunks the rows sit in (progress.md, T9).
-            Assert.That(bytesRead, Is.LessThan(fileBytes / 10));
-        });
+        Assert.That(Middle(), Is.LessThan(BudgetMilliseconds));
     }
+
+    private double Middle() => _milliseconds.Order().ElementAt(MeasuredQueries / 2);
 
     // The scenario's world, filled as a run of it fills it, written at the chunk size its saves use.
     private static void WriteTheSnapshotOf(ScenarioFile scenario, RunsFolder runs, JobScheduler jobs, string file)

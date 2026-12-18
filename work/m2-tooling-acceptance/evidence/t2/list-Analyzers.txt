@@ -1,0 +1,343 @@
+Test run for C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Analyzers.Tests\bin\Release\net10.0\Economicon.Analyzers.Tests.dll (.NETCoreApp,Version=v10.0)
+The following Tests are available:
+    Over_AnAsyncLocalFunction_IsReportedNamingIt
+    Over_AnAsyncMethodInASimAssembly_IsReported("L")
+    Over_AnAsyncMethodInASimAssembly_IsReported("A")
+    Over_AnAsyncMethodInASimAssembly_NamesTheMethodTheTierAndWhatToDoInstead
+    Over_AnAsyncMethodInASimAssembly_PointsAtTheAsyncKeyword
+    Over_AnAsyncMethodInAnAssemblyWithNoTier_IsNotReported
+    Over_EveryPlaceAsyncCanBeWritten_IsReportedNamingIt("async System.Threading.Tasks.Task Pay() { await System.Threading.Tasks.Task.Yield(); }","'Pay'")
+    Over_EveryPlaceAsyncCanBeWritten_IsReportedNamingIt("System.Action Pay() => async () => await System.Threading.Tasks.Task.Yield();","a lambda")
+    Over_EveryPlaceAsyncCanBeWritten_IsReportedNamingIt("System.Action Pay() => async delegate { await System.Threading.Tasks.Task.Yield(); };","an anonymous method")
+    Over_TheSameWorkWrittenSynchronously_IsNotReported
+    Generate_AgainAfterACommentIsAddedAboveTheMarkedStructs_LeavesEveryFileCached
+    Generate_AgainAfterAMemberIsAddedToOneStruct_WritesThatStructAgainAndNoOther
+    Generate_AgainAfterAnEditBelowTheMarkedStructsInTheirFile_LeavesEveryOutputCached
+    Generate_AgainAfterAnotherFileIsAdded_LeavesEveryOutputCached
+    Generate_AMarkedStructInsidePartialTypesAndNoNamespace_WritesCodeThatCompiles
+    Generate_AMarkedStructOfEveryKindAndANestedStruct_WritesAFileAStructThatCompiles
+    Generate_AMarkedStructOfEveryKindAndANestedStruct_WritesNoFloatingPointMathRandomOrReflection
+    Generate_AMarkedStructOfEveryKindAndANestedStruct_WritesTheCodeOfTheGoldenFiles
+    Generate_NoMarkedStruct_WritesNothing
+    Generate_PrivateFieldsPropertiesAndAKeywordName_WritesCodeThatCompiles
+    Generate_WhatItWritesInATierLAssembly_BreaksNoneOfTheSixDeterminismRules
+    Generate_AFieldOfAReadonlyStruct_IsRefused
+    Generate_AGenericStruct_IsRefused
+    Generate_AMarkedClass_IsTheCompilersOwnError
+    Generate_AMemberNamedWrite_IsTheCompilersOwnError
+    Generate_AMemberNamedRead_IsTheCompilersOwnError
+    Generate_AMemberOfATypeWithNoFixedSize_NamesTheStructTheMemberAndItsTypeWhereItIsDeclared
+    Generate_ANamespacedIdMember_IsRefused
+    Generate_AnArrayMember_IsRefused
+    Generate_AnEnumMember_IsRefused
+    Generate_ANullableMember_IsRefused
+    Generate_ATupleMember_IsRefused
+    Generate_ACharMember_IsRefused
+    Generate_AFloatingPointMember_IsRefused
+    Generate_APointerMember_IsRefused
+    Generate_AFixedBufferMember_IsRefused
+    Generate_AStructMemberThatIsNotMarked_IsRefused
+    Generate_APropertyOfATypeWithNoFixedSize_IsRefused
+    Generate_AnInitOnlyProperty_IsWritten
+    Generate_APropertyWithAPrivateSetter_IsWritten
+    Generate_APrivateField_IsWritten
+    Generate_AStaticReadonlyField_IsLeftOutAndTheRestWritten
+    Generate_APropertyThatHoldsNothing_IsLeftOutAndTheRestWritten
+    Generate_APropertyWithNoSetter_IsRefusedNamingTheProperty
+    Generate_AReadonlyField_NamesTheStructTheMemberAndItsTypeWhereItIsDeclared
+    Generate_ARefStruct_IsRefused
+    Generate_ASecondPartThatHoldsNoMember_IsWritten
+    Generate_AStructInsideAGenericType_NamesThatType
+    Generate_AStructInsideATypeThatIsNotPartial_NamesThatType
+    Generate_AStructThatIsNotPartial_NamesTheStructAndSaysSoAtItsName
+    Generate_AStructWithAPrimaryConstructorThatIsNotARecord_IsRefused
+    Generate_EveryBadMemberOfOneStruct_IsReportedRatherThanOnlyTheFirst
+    Generate_MembersDeclaredInTwoParts_IsRefused
+    Over_AComparerThatIsNotOrdinal_IsReported
+    Over_AComparisonThatIsNotOrdinal_NamesTheValue("StringComparison.CurrentCulture")
+    Over_AComparisonThatIsNotOrdinal_NamesTheValue("StringComparison.CurrentCultureIgnoreCase")
+    Over_AComparisonThatIsNotOrdinal_NamesTheValue("StringComparison.InvariantCulture")
+    Over_ACultureThatIsNotTheInvariantOne_SaysWhichCultureItFound("CultureInfo.CurrentCulture","'CultureInfo.CurrentCulture' is named")
+    Over_ACultureThatIsNotTheInvariantOne_SaysWhichCultureItFound("new CultureInfo(\"de-DE\")","A CultureInfo is made for a named language")
+    Over_ANumberFormattedWithoutACultureInAProjectWithNoTier_IsNotReported
+    Over_ANumberFormattedWithoutACultureInASimAssembly_IsReported("L")
+    Over_ANumberFormattedWithoutACultureInASimAssembly_IsReported("A")
+    Over_ANumberFormattedWithoutACulture_NamesTheCallAndTheInvariantFormToUse
+    Over_ANumberReadWithoutACulture_IsReported("long.Parse(text)")
+    Over_ANumberReadWithoutACulture_IsReported("long.TryParse(text, out var amount) ? amount : 0")
+    Over_AStringSearchedForByALanguagesRules_IsReported("text.StartsWith(\"base\")")
+    Over_AStringSearchedForByALanguagesRules_IsReported("text.EndsWith(\"mod\")")
+    Over_AToStringNoCultureReaches_IsNotReported("phase.ToString()")
+    Over_AToStringNoCultureReaches_IsNotReported("error.ToString()")
+    Over_AnInterpolatedStringHandedTheInvariantCulture_IsNotReported("FormattableString.Invariant($\"{amount} coins\")")
+    Over_AnInterpolatedStringHandedTheInvariantCulture_IsNotReported("string.Create(CultureInfo.InvariantCulture, $\"{amount} coins\")")
+    Over_AnInterpolatedStringHoldingANumber_NamesTheHoleAndItsType("long","a long")
+    Over_AnInterpolatedStringHoldingANumber_NamesTheHoleAndItsType("int","an int")
+    Over_AnInterpolatedStringHoldingNothingACultureFormats_IsNotReported
+    Over_AnOrdinalComparison_IsNotReported("StringComparison.Ordinal")
+    Over_AnOrdinalComparison_IsNotReported("StringComparison.OrdinalIgnoreCase")
+    Over_TextComparedByALanguagesRules_NamesTheCall("text.IndexOf(\"#\", 1)","string.IndexOf(string, int)")
+    Over_TextComparedByALanguagesRules_NamesTheCall("text.LastIndexOf(\"#\")","string.LastIndexOf(string)")
+    Over_TextComparedByALanguagesRules_NamesTheCall("string.Compare(text, \"#\")","string.Compare(string, string)")
+    Over_TextComparedByALanguagesRules_NamesTheCall("text.CompareTo(\"#\")","string.CompareTo(string)")
+    Over_TextFolded_IsReportedOnlyWithoutAnInvariantForm("text.ToLower()",1)
+    Over_TextFolded_IsReportedOnlyWithoutAnInvariantForm("text.ToUpper()",1)
+    Over_TextFolded_IsReportedOnlyWithoutAnInvariantForm("text.ToLowerInvariant()",0)
+    Over_TextFolded_IsReportedOnlyWithoutAnInvariantForm("text.ToUpperInvariant()",0)
+    Over_TheFormThatSaysWhichCultureItMeans_IsNotReported("using System;\nusing System.Globalization;\n\nnamespace Scratch;\n\npublic static class Ledger\n{\n    public static string Show(long amount) =>\n        FormattableString.Invariant($\"{amount} in {Mark}\");\n\n    public static string Padded(long amount) => amount.ToString(\"D4\", CultureInfo.InvariantCulture);\n\n    public static long Read(string text) =>\n        long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var amount)\n            ? amount\n            : 0;\n\n    private static string Mark => \"coin\";\n}")
+    Over_TheFormThatSaysWhichCultureItMeans_IsNotReported("using System;\n\nnamespace Scratch;\n\npublic static class Ledger\n{\n    public static bool Same(string left, string right) =>\n        string.Equals(left, right, StringComparison.Ordinal);\n\n    public static int Order(string left, string right) => string.CompareOrdinal(left, right);\n\n    public static int Colon(string text) => text.IndexOf(':');\n\n    public static int Mark(string text) => text.IndexOf(\"#\", StringComparison.Ordinal);\n\n    public static bool Owned(string text) => text.StartsWith(\"base\", StringComparison.Ordinal);\n}")
+    Over_AConstructTheRuleDoesNotClassify_IsReportedNamingTheConstruct
+    Over_AConversionInFromADouble_IsReported
+    Over_ADoubleFieldInATierAAssembly_IsNotReported
+    Over_ADoubleFieldInATierLAssembly_IsReported
+    Over_ADoubleFieldInATierLAssembly_NamesTheFieldAndWhatToUseInstead
+    Over_ADoubleFieldInAnAssemblyWithNoTier_IsNotReported
+    Over_AFieldOfAFloatBearingStructAnAssemblyWithNoTierCompiled_IsReported
+    Over_AFieldOfAFrameworkTypeThatHoldsFloatingPoint_IsReportedNamingTheType("System.Numerics.Vector2","Vector2")
+    Over_AFieldOfAFrameworkTypeThatHoldsFloatingPoint_IsReportedNamingTheType("System.Numerics.Vector3","Vector3")
+    Over_AFieldOfAFrameworkTypeThatHoldsFloatingPoint_IsReportedNamingTheType("System.Numerics.Vector4","Vector4")
+    Over_AFieldOfAFrameworkTypeThatHoldsFloatingPoint_IsReportedNamingTheType("System.Numerics.Quaternion","Quaternion")
+    Over_AFieldOfAFrameworkTypeThatHoldsFloatingPoint_IsReportedNamingTheType("System.Numerics.Matrix3x2","Matrix3x2")
+    Over_AFieldOfAFrameworkTypeThatHoldsFloatingPoint_IsReportedNamingTheType("System.Numerics.Matrix4x4","Matrix4x4")
+    Over_AFieldOfAFrameworkTypeThatHoldsFloatingPoint_IsReportedNamingTheType("System.Numerics.Complex","Complex")
+    Over_AFieldOfAFrameworkTypeThatHoldsFloatingPoint_IsReportedNamingTheType("System.Numerics.Plane","Plane")
+    Over_AFieldOfAFrameworkTypeThatHoldsFloatingPoint_IsReportedNamingTheType("System.Runtime.InteropServices.NFloat","NFloat")
+    Over_AFieldOfATypeThatInheritsFloatState_IsReported
+    Over_AHalf_IsReported
+    Over_AStructNestedDeeperThanTheWalkGoes_IsReportedSayingSo
+    Over_AStructOfLongsAndFixedPoint_IsNotReported
+    Over_ATypeTheRuleCannotSeeInside_IsReportedSayingSo
+    Over_AnExplicitConversionOutToATypeThatHoldsFloatingPoint_IsNotReported
+    Over_AnImplicitConversionOutToADouble_IsReported
+    Over_ArithmeticOnAValueConvertedOutForDisplay_IsReported
+    Over_ArithmeticOverAValueThatHoldsFloatingPoint_IsReportedNamingTheType
+    Over_Decimal_IsNotReported
+    Over_EachConstructHoldingATypeWithAFloatField_IsReportedNamingIt("private Spot place;","The field 'place'")
+    Over_EachConstructHoldingATypeWithAFloatField_IsReportedNamingIt("public Spot Place { get; }","The property 'Place'")
+    Over_EachConstructHoldingATypeWithAFloatField_IsReportedNamingIt("public long Scale(Spot place) => 0;","The parameter 'place'")
+    Over_EachConstructHoldingATypeWithAFloatField_IsReportedNamingIt("public Spot Place() => default;","The return type of 'Place'")
+    Over_EachConstructHoldingATypeWithAFloatField_IsReportedNamingIt("public long Scale(long amount) { Spot place = default; return 0; }","The local 'place'")
+    Over_EachConstructHoldingATypeWithAFloatField_IsReportedNamingIt("public long Scale(long amount) { var place = new Spot(); return 0; }","The local 'place'")
+    Over_EachConstructTheRepoUses_IsReportedOnceNamingIt("private double rate;","The field 'rate'")
+    Over_EachConstructTheRepoUses_IsReportedOnceNamingIt("public double Rate { get; }","The property 'Rate'")
+    Over_EachConstructTheRepoUses_IsReportedOnceNamingIt("public float Rate { get; set; }","The property 'Rate'")
+    Over_EachConstructTheRepoUses_IsReportedOnceNamingIt("public long Scale(double rate) => 0;","The parameter 'rate'")
+    Over_EachConstructTheRepoUses_IsReportedOnceNamingIt("public double Scale(long amount) => 0;","The return type of 'Scale'")
+    Over_EachConstructTheRepoUses_IsReportedOnceNamingIt("public long Scale(long amount) { double rate = 1; return 0; }","The local 'rate'")
+    Over_EachConstructTheRepoUses_IsReportedOnceNamingIt("public long Scale(long amount) { var rate = 1.5; return 0; }","The local 'rate'")
+    Over_EachConstructTheRepoUses_IsReportedOnceNamingIt("public long Scale(long amount) => (long)(amount * 1.5);","Floating-point arithmetic")
+    Over_EachConstructTheRepoUses_IsReportedOnceNamingIt("public long Scale(long amount) => Take(1.5);","The literal '1.5'")
+    Over_EachConstructTheRepoUses_IsReportedOnceNamingIt("public long Scale(long amount) => Take((double)amount);","The conversion to double")
+    Over_EachConstructTheRepoUses_IsReportedOnceNamingIt("public long Scale(long amount) => Take(amount);","The conversion to double")
+    Over_EachConstructTheRepoUses_IsReportedOnceNamingIt("public long Scale(long amount) => (long)double.Epsilon;","'double.Epsilon'")
+    Over_EachConstructTheRepoUses_IsReportedOnceNamingIt("private double[] rates;","The field 'rates'")
+    Over_EachConstructTheRepoUses_IsReportedOnceNamingIt("private System.Collections.Generic.List<double> rates;","The field 'rates'")
+    Over_EachConstructTheRepoUses_IsReportedOnceNamingIt("private double? rate;","The field 'rate'")
+    Over_Fixed64sOwnConversionOutForDisplay_IsNotReported
+    Over_FloatingPointHeldInsideAnotherTypeInATierAAssembly_IsNotReported
+    Over_FloatingPointHeldInsideAnotherTypeInATierLAssembly_IsReported
+    Over_FloatingPointHeldInsideAnotherTypeInAnAssemblyWithNoTier_IsNotReported
+    Over_TheSameStateWrittenInFixedPoint_IsNotReported
+    Over_AComparerAskedForTheHashCodeOfAString_SaysItWentThroughAComparer
+    Over_AHashOfTheBitsAValueHolds_IsNotReported("namespace Scratch;\n\npublic readonly struct Price\n{\n    private readonly long _raw;\n\n    public Price(long raw) => _raw = raw;\n\n    public override int GetHashCode() => _raw.GetHashCode();\n\n    public override bool Equals(object? other) => other is Price price && price._raw == _raw;\n}")
+    Over_AHashOfTheBitsAValueHolds_IsNotReported("namespace Scratch;\n\npublic readonly struct Good\n{\n    private readonly long _key;\n\n    public Good(long key) => _key = key;\n\n    public override int GetHashCode() => unchecked((int)(_key ^ (_key >> 32)));\n\n    public override bool Equals(object? other) => other is Good good && good._key == _key;\n}")
+    Over_ARecordStructWithAStringField_IsNotReported
+    Over_GetHashCodeHandedOnAsADelegate_IsReported
+    Over_HashCodeCombine_SaysItsSeedIsNewInEveryProcess
+    Over_TheHashCodeOfAStringInAProjectWithNoTier_IsNotReported
+    Over_TheHashCodeOfAStringInASimAssembly_IsReported("L")
+    Over_TheHashCodeOfAStringInASimAssembly_IsReported("A")
+    Over_TheHashCodeOfAString_PointsAtTheCall
+    Over_TheHashCodeOfAString_SaysItIsAStringAndWhatToDoInstead
+    Over_TheHashCodeOfATypeTheRuleCannotVouchFor_NamesTheTypeAndWhyItIsReported
+    Over_TheHashCodeOfAnEnum_IsNotReported
+    Over_TheHashCodeOfAnObject_SaysWhichTypeTheObjectIs
+    Generate_AMethodInNoNamespace_WritesAnImplementationThatCompiles
+    Generate_AMethodInsideAnotherType_WritesAnImplementationThatCompiles
+    Generate_AMethodTwoPartialTypesDeep_WritesAnImplementationThatCompiles
+    Generate_AnAttributedMethodWithValues_WritesAnImplementationThatCompiles
+    Generate_AnAttributedMethodWithoutValues_WritesAnImplementationThatCompiles
+    Generate_NoAttributedMethod_WritesNothing
+    Generate_TwoOverloadsOfOneName_WritesBothIntoOneFile
+    Generate_WhatItWritesInATierLAssembly_BreaksNoneOfTheSixDeterminismRules
+    Generate_AGenericMethod_SaysSo
+    Generate_ALevelNoLineIsWrittenAt_SaysSo
+    Generate_ALevelThatIsNotOneOfTheLevels_SaysSo
+    Generate_AMethodOnAGenericType_SaysSo
+    Generate_AMethodThatDoesNotReturnVoid_SaysSo
+    Generate_AMethodThatIsNotPartial_SaysSo
+    Generate_AMethodThatIsNotStatic_SaysSo
+    Generate_AMethodWhoseFirstParameterIsNotTheLogger_SaysSo
+    Generate_AMethodWithNoLoggerAtAll_SaysSo
+    Generate_APartialMethodSomethingElseAlreadyImplements_SaysSo
+    Generate_AnEscapedBrace_IsRefused
+    Generate_AHoleWithAFormat_IsRefused
+    Generate_AHoleWithAnAlignment_IsRefused
+    Generate_AClosingBraceAlone_IsRefused
+    Generate_AHoleThatNeverCloses_IsRefused
+    Generate_MoreHolesThanValues_IsRefused
+    Generate_FewerHolesThanValues_IsRefused
+    Generate_AValueOfATypeALogLineCannotHold_NamesThatParameterAndItsType
+    Generate_AValuePassedByReference_SaysSo
+    Generate_ABoolValue_IsRefused
+    Generate_AnUnsignedLongValue_IsRefused
+    Generate_ADecimalValue_IsRefused
+    Generate_AnObjectValue_IsRefused
+    Generate_ANullableLongValue_IsRefused
+    Generate_ADateTimeValue_IsRefused
+    Generate_ALongValue_IsWritten
+    Generate_AnIntValue_IsWritten
+    Generate_AStringValue_IsWritten
+    Generate_ANullableStringValue_IsWritten
+    Generate_AnAttributeWithNoArgumentsYet_SaysSoRatherThanThrowing
+    Generate_AnAttributedLocalFunction_SaysSo
+    Generate_AnEnclosingTypeThatIsNotPartial_SaysSo
+    Generate_AnEnclosingTypeDeeperUpThatIsNotPartial_SaysSo
+    Generate_AnExtensionMethod_SaysSo
+    Generate_EveryBadValueOfOneMethod_IsReportedRatherThanOnlyTheFirst
+    Over_AComputedStaticPropertyAndOneOverAReadonlyValue_IsNotReported
+    Over_AStaticAbstractProperty_IsNotReported
+    Over_AStaticArrayInASimAssembly_IsReported("L")
+    Over_AStaticArrayInASimAssembly_IsReported("A")
+    Over_AStaticArray_SaysItsElementsCanBeChangedThroughIt
+    Over_AStaticCallback_IsNotReported
+    Over_AStaticDictionaryInASimAssembly_IsReported("L")
+    Over_AStaticDictionaryInASimAssembly_IsReported("A")
+    Over_AStaticDictionary_NamesTheTypeThatCanChange
+    Over_AStaticEventInASimAssembly_IsReported("L")
+    Over_AStaticEventInASimAssembly_IsReported("A")
+    Over_AStaticEvent_NamesTheEvent
+    Over_AStaticFieldThatCanBeReassignedInASimAssembly_IsReported("L")
+    Over_AStaticFieldThatCanBeReassignedInASimAssembly_IsReported("A")
+    Over_AStaticFieldThatCanBeReassigned_NamesTheFieldTheTierAndWhatToDoInstead
+    Over_AStaticFieldThatCanBeReassigned_PointsAtTheFieldsName
+    Over_AStaticInAnAssemblyWithNoTier_IsNotReported("namespace Scratch;\n\npublic static class Ledger\n{\n    private static long _settled;\n\n    public static long Settle(long amount) => _settled += amount;\n}")
+    Over_AStaticInAnAssemblyWithNoTier_IsNotReported("using System;\n\nnamespace Scratch;\n\npublic static class Ledger\n{\n    [ThreadStatic]\n    private static long _settled;\n\n    public static long Settle(long amount) => _settled += amount;\n}")
+    Over_AStaticInAnAssemblyWithNoTier_IsNotReported("using System.Collections.Generic;\n\nnamespace Scratch;\n\npublic static class Ledger\n{\n    private static readonly Dictionary<long, long> Settled = new();\n\n    public static long Of(long account) => Settled[account];\n}")
+    Over_AStaticInAnAssemblyWithNoTier_IsNotReported("namespace Scratch;\n\npublic static class Ledger\n{\n    private static readonly long[] Reciprocals = [1, 2, 3];\n\n    public static long Of(int index) => Reciprocals[index];\n}")
+    Over_AStaticInAnAssemblyWithNoTier_IsNotReported("namespace Scratch;\n\npublic static class Ledger\n{\n    public static long Settled { get; set; }\n}")
+    Over_AStaticInAnAssemblyWithNoTier_IsNotReported("using System;\n\nnamespace Scratch;\n\npublic static class Ledger\n{\n    public static event Action? Settling;\n\n    public static void Settle() => Settling?.Invoke();\n}")
+    Over_AStaticPropertyThatKeepsADictionary_IsReported
+    Over_AStaticPropertyWithASetterInASimAssembly_IsReported("L")
+    Over_AStaticPropertyWithASetterInASimAssembly_IsReported("A")
+    Over_AStaticPropertyWithASetter_NamesTheProperty
+    Over_AStaticSetOfValuesToSearchFor_IsNotReported
+    Over_AThreadStaticFieldInASimAssembly_IsReported("L")
+    Over_AThreadStaticFieldInASimAssembly_IsReported("A")
+    Over_AThreadStaticField_SaysTheWorkIsHandedItsOwnScratchSpaceInstead
+    Over_AnImmutableArrayOfSomethingThatChanges_IsReported
+    Over_ConstantsAndReadonlyValues_IsNotReported
+    Over_TheSameTableAsAnImmutableArray_IsNotReported
+    Over_MutableRngOrAnotherStruct_IsNotReported("public Economicon.Core.RandomSource Rng;")
+    Over_MutableRngOrAnotherStruct_IsNotReported("public void Draw(ref Economicon.Core.RandomSource rng) { }")
+    Over_MutableRngOrAnotherStruct_IsNotReported("public void Draw(Economicon.Core.RandomSource rng) { }")
+    Over_MutableRngOrAnotherStruct_IsNotReported("public readonly System.DateTime Time;")
+    Over_MutableRngOrAnotherStruct_IsNotReported("public void Draw(in System.DateTime time) { }")
+    Over_ReadonlyDeclaration_IsReported("public static readonly Economicon.Core.RandomSource Rng;","class")
+    Over_ReadonlyDeclaration_IsReported("public readonly Economicon.Core.RandomSource Rng;","readonly struct")
+    Over_ReadonlyDeclaration_IsReported("public void Draw(in Economicon.Core.RandomSource rng) { }","class")
+    Over_ReadonlyDeclaration_IsReported("public void Draw(ref readonly Economicon.Core.RandomSource rng) { }","class")
+    Over_ReadonlyDeclaration_IsReported("public delegate void Draw(in Economicon.Core.RandomSource rng);","class")
+    Over_ReadonlyFieldInAnyAssembly_IsAnError("L")
+    Over_ReadonlyFieldInAnyAssembly_IsAnError("A")
+    Over_ReadonlyFieldInAnyAssembly_IsAnError(null)
+    EveryBannedFunctionOfDouble_IsBannedOnTheGenericMathInterfaceDeclaringIt
+    EveryBannedSymbol_IsOneTheCompilerResolves
+    EveryLine_IsACommentOrABannedSymbolWithAMessage
+    EveryMemberTierAKeeps_IsOneTheFixtureCallsAtBothWidths
+    EveryMessageNamingAMathFunction_NamesOneFloatMathDeclaresAtThatWidth
+    EveryOverloadOfABannedMathFunction_IsBannedToo
+    EveryStaticMethodOfDoubleSingleAndHalf_IsBannedOrAMemberTierAKeeps
+    NoSymbol_IsBannedTwice
+    TheBansFromBeforeTheMathLibrary_AreAllStillListed
+    Of_ACompilationStampedWithATier_IsThatTiersName("L")
+    Of_ACompilationStampedWithATier_IsThatTiersName("A")
+    Of_ACompilationWithNoStamp_IsNull
+    Analyse_AStaticAnEngineGeneratorWroteIntoATypeAPersonDeclared_IsReportedAsItWouldBeIfWritten
+    Analyse_AStaticInATypeAToolOutsideTheEngineDeclared_IsNotReported
+    Analyse_AStaticInATypeAnEngineToolStamped_IsReported
+    Analyse_AStaticInATypeWithANullToolName_IsReported
+    Analyse_AnAsyncMethodInSourceAToolWrote_IsReportedAsItWouldBeIfWritten
+    Analyse_TextAnEngineGeneratorFormattedInATypeAPersonDeclared_IsReportedAsItWouldBeIfWritten
+    Analyse_TextFormattedInATypeAToolOutsideTheEngineDeclared_IsNotReported
+    Analyse_TextFormattedInATypeAnEngineToolStamped_IsReported
+    Analyse_TextFormattedInATypeWithANullToolName_IsReported
+    Over_ADictionaryHandedToLinq_NamesTheMethodThatEnumeratesIt
+    Over_ADictionarysEnumeratorTakenByHand_SaysItsEnumeratorWasAskedFor
+    Over_AHashSetHandedOnAsASequence_SaysSoByTheTypeItBecomes
+    Over_AHashSetSpreadIntoAnArray_SaysItIsSpread
+    Over_AnOrderThatHoldsOnEveryMachine_IsNotReported(a lookup by key, L)
+    Over_AnOrderThatHoldsOnEveryMachine_IsNotReported(a lookup by key, A)
+    Over_AnOrderThatHoldsOnEveryMachine_IsNotReported(foreach over stable IDs with lookups, L)
+    Over_AnOrderThatHoldsOnEveryMachine_IsNotReported(foreach over stable IDs with lookups, A)
+    Over_AnOrderThatHoldsOnEveryMachine_IsNotReported(foreach over a sorted dictionary, L)
+    Over_AnOrderThatHoldsOnEveryMachine_IsNotReported(foreach over a sorted dictionary, A)
+    Over_AnOrderThatHoldsOnEveryMachine_IsNotReported(foreach over a sorted set, L)
+    Over_AnOrderThatHoldsOnEveryMachine_IsNotReported(foreach over a sorted set, A)
+    Over_AnOrderThatHoldsOnEveryMachine_IsNotReported(foreach over a list and an array, L)
+    Over_AnOrderThatHoldsOnEveryMachine_IsNotReported(foreach over a list and an array, A)
+    Over_AnOrderThatHoldsOnEveryMachine_IsNotReported(filling and emptying a dictionary, L)
+    Over_AnOrderThatHoldsOnEveryMachine_IsNotReported(filling and emptying a dictionary, A)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over a dictionary, L)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over a dictionary, A)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over its keys, L)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over its keys, A)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over its keys held in a variable, L)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over its keys held in a variable, A)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over its values, L)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over its values, A)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(LINQ over a dictionary, L)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(LINQ over a dictionary, A)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(LINQ ordering a set, L)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(LINQ ordering a set, A)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over a set, L)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over a set, A)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over a concurrent dictionary's keys, L)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over a concurrent dictionary's keys, A)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over a dictionary held in var, L)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over a dictionary held in var, A)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over a dictionary a method returned, L)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over a dictionary a method returned, A)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over a dictionary interface, L)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over a dictionary interface, A)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(a set handed to a constructor, L)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(a set handed to a constructor, A)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(a set spread into an array, L)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(a set spread into an array, A)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(an enumerator taken by hand, L)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(an enumerator taken by hand, A)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(a concurrent dictionary copied to an array, L)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(a concurrent dictionary copied to an array, A)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over a type derived from a dictionary, L)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over a type derived from a dictionary, A)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over an immutable dictionary, L)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over an immutable dictionary, A)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over a frozen set, L)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(foreach over a frozen set, A)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(a set returned as a sequence, L)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(a set returned as a sequence, A)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(a set kept as a sequence, L)
+    Over_AnUnorderedCollectionEnumeratedInASimAssembly_IsReported(a set kept as a sequence, A)
+    Over_ForeachOverADictionary_NamesTheCollectionAndWhatToIterateInstead
+    Over_ForeachOverADictionary_PointsAtTheCollection
+    Over_ForeachOverTheKeysOfAConcurrentDictionary_NamesTheKeys
+    Over_TheSameFormInAProjectWithNoTier_IsNotReported(foreach over a dictionary, no tier)
+    Over_TheSameFormInAProjectWithNoTier_IsNotReported(foreach over its keys, no tier)
+    Over_TheSameFormInAProjectWithNoTier_IsNotReported(foreach over its keys held in a variable, no tier)
+    Over_TheSameFormInAProjectWithNoTier_IsNotReported(foreach over its values, no tier)
+    Over_TheSameFormInAProjectWithNoTier_IsNotReported(LINQ over a dictionary, no tier)
+    Over_TheSameFormInAProjectWithNoTier_IsNotReported(LINQ ordering a set, no tier)
+    Over_TheSameFormInAProjectWithNoTier_IsNotReported(foreach over a set, no tier)
+    Over_TheSameFormInAProjectWithNoTier_IsNotReported(foreach over a concurrent dictionary's keys, no tier)
+    Over_TheSameFormInAProjectWithNoTier_IsNotReported(foreach over a dictionary held in var, no tier)
+    Over_TheSameFormInAProjectWithNoTier_IsNotReported(foreach over a dictionary a method returned, no tier)
+    Over_TheSameFormInAProjectWithNoTier_IsNotReported(foreach over a dictionary interface, no tier)
+    Over_TheSameFormInAProjectWithNoTier_IsNotReported(a set handed to a constructor, no tier)
+    Over_TheSameFormInAProjectWithNoTier_IsNotReported(a set spread into an array, no tier)
+    Over_TheSameFormInAProjectWithNoTier_IsNotReported(an enumerator taken by hand, no tier)
+    Over_TheSameFormInAProjectWithNoTier_IsNotReported(a concurrent dictionary copied to an array, no tier)
+    Over_TheSameFormInAProjectWithNoTier_IsNotReported(foreach over a type derived from a dictionary, no tier)
+    Over_TheSameFormInAProjectWithNoTier_IsNotReported(foreach over an immutable dictionary, no tier)
+    Over_TheSameFormInAProjectWithNoTier_IsNotReported(foreach over a frozen set, no tier)
+    Over_TheSameFormInAProjectWithNoTier_IsNotReported(a set returned as a sequence, no tier)
+    Over_TheSameFormInAProjectWithNoTier_IsNotReported(a set kept as a sequence, no tier)

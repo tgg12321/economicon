@@ -1,0 +1,42 @@
+Test run for C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Benchmarks.Tests\bin\Release\net10.0\Economicon.Benchmarks.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+  Passed Collector_InThisTestHost_NeverCollectsInTheBackground [16 ms]
+  Passed Describe_OverBudget_SaysItIsNotMet [31 ms]
+  Passed ExitCodeFor_AGlyphOfTheSampleThatDrewNothing_Fails [31 ms]
+  Passed ExitCodeFor_AByteAllocatedOnTheTicksThread_IsNotZeroEitherWay(True) [33 ms]
+  Passed ExitCodeFor_AByteAllocatedOnTheTicksThread_IsNotZeroEitherWay(False) [< 1 ms]
+  Passed Describe_WithinBudget_GivesTheNumbersTheBudgetAndThatItIsMet [1 ms]
+  Passed ExitCodeFor_ARunInsideTheBudget_IsZeroEitherWay(True) [< 1 ms]
+  Passed ExitCodeFor_ARunInsideTheBudget_IsZeroEitherWay(False) [< 1 ms]
+  Passed ExitCodeFor_ATickOverTheTimeBudget_IsNotZeroWhenTheTimeIsJudged [< 1 ms]
+  Passed ExitCodeFor_ATickOverTheTimeBudget_IsZeroWhenTheTimeIsNotJudged [< 1 ms]
+  Passed FontFileToLoad_OnlyWithItsFlagAndAFileBesideIt [2 ms]
+  Passed IsWithinBudget_AtAndJustOverEachLimit(200,400,2000,0,6192) [7 ms]
+  Passed IsWithinBudget_AtAndJustOverEachLimit(201,400,2000,0,0) [< 1 ms]
+  Passed IsWithinBudget_AtAndJustOverEachLimit(200,401,2000,0,0) [< 1 ms]
+  Passed IsWithinBudget_AtAndJustOverEachLimit(200,400,2001,0,0) [< 1 ms]
+  Passed IsWithinBudget_AtAndJustOverEachLimit(200,400,2000,1,1) [< 1 ms]
+  Passed JudgesTheTime_WithAnArgumentItDoesNotKnow_ThrowsNamingTheOneItDoes("--allocation") [9 ms]
+  Passed JudgesTheTime_WithAnArgumentItDoesNotKnow_ThrowsNamingTheOneItDoes("--help") [< 1 ms]
+  Passed JudgesTheTime_WithAnArgumentItDoesNotKnow_ThrowsNamingTheOneItDoes("") [< 1 ms]
+  Passed JudgesTheTime_WithMoreThanOneArgument_Throws [1 ms]
+  Passed JudgesTheTime_WithNoArgument_IsTrue [< 1 ms]
+  Passed JudgesTheTime_WithTheAllocationOnlyFlag_IsFalse [< 1 ms]
+  Passed JudgesTheTime_WithTheSerializeLoadFlagBesideAnother_ThrowsNamingBothFlags [1 ms]
+  Passed RunsTheSerializeLoadCheck_OnlyWithItsFlagAlone [1 ms]
+  Passed Of_TickTimes_GivesTheMedianThe99thPercentileAndTheMaximum [44 ms]
+  Passed Run_OnBytesThatAreNoFont_SaysSoAndDoesNotCrash [56 ms]
+  Passed Run_OnTheTestFont_DrawsEveryGlyphOfItsSampleAndSucceeds [105 ms]
+  Passed Run_OnTheTestFont_PrintsCoverageForEveryGlyphOfItsSample [1 ms]
+  Passed Run_Twice_PrintsTheSameBytes [3 ms]
+  Passed Run_TimesTheMeasuredTicks_AndTheyAllocateNothingOnTheirThread [330 ms]
+  Passed RuntimeSettings_AreTheOnesEconRunsWith [8 ms]
+  Passed BytesAllocatedBy_TheMeasuredTicks_IsNone [7 ms]
+  Passed ExitCodeFor_AByteAllocatedOnTheTicksThread_IsNotZero [< 1 ms]
+  Passed Run_PrintsTheSampleBytesAndNothingElseOnStandardOutput_AndExitsZero [8 ms]
+  Passed SampleBytes_OfTheDefaultRecordAndOneCountingUp_AreTheBytesOfTheGoldenFile [23 ms]
+
+Test Run Successful.
+Total tests: 35
+     Passed: 35
+ Total time: 1.9197 Seconds

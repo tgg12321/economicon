@@ -45,11 +45,13 @@ public class EngineSuitePublishLoadTests
             Assert.That(PublishLoadModule.ScenarioChurnPerTick, Is.EqualTo(1_000));
             Assert.That(PublishLoadModule.Archetypes, Is.EqualTo(4));
 
-            // The epic's provisional half-millisecond, as what the watched pass's median may add over the
-            // unwatched one's: the budget is about the Publish copy and not about the whole tick.
+            // What the copy costs on the owner's PC, as what the watched pass's median may add over the
+            // unwatched one's: the budget is about the Publish copy and not about the whole tick. The
+            // millisecond the owner's answer to Q3 re-set it to (work/m2-tooling-acceptance/questions.md);
+            // the epic's provisional half-millisecond was never measured on this machine.
             Assert.That(
                 watched.AddedCostLimit,
-                Is.EqualTo(new AddedCostLimit(PublishLoadNoView, TimeSpan.FromMicroseconds(500))));
+                Is.EqualTo(new AddedCostLimit(PublishLoadNoView, TimeSpan.FromMilliseconds(1))));
             Assert.That(unwatched.AddedCostLimit, Is.Null);
 
             // Neither may allocate a byte, which is the bench's own rule and the goal's item 7.

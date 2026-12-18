@@ -1,0 +1,14 @@
+{
+  "formatVersion": 2,
+  "name": "testmod:cold-store-deliveries",
+  "modules": [{ "id": "testmod:cold-store", "version": "1.0.0" }],
+  "seed": 11,
+  "ticks": 4,
+  "settings": {
+    "checkpointInterval": 2,
+    "pageSize": 10
+  },
+  "assertions": [
+    { "select": "testmod:cold-store/0/0", "expected": 1 }
+  ]
+}

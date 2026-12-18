@@ -105,23 +105,32 @@ public sealed partial class EngineSuite
     private static readonly AddedCostLimit AtMostAMillisecondOverCoreLoad =
         new(CoreLoadName, CommandLoadMayAdd);
 
-    // What the goal's ten rules may add to the median of the same world checking no rule, from this child's
-    // *Performance* row: a tenth of that median, in the same run. A share and not a time, because the
-    // promise is about what checking costs a tick and not about the frame - the tick it is measured on is a
-    // debug run's and never a player's. Provisional, set by Claude under the owner's delegation of
-    // 2026-12-09; it may be tightened and never loosened (goal.md, *Performance*).
-    private const int InvariantsMayAddPercent = 10;
+    // What checking the goal's ten rules every tick may add to the median of the same world checking no
+    // rule: three tenths of that median, in the same run. A share and not a time, because the promise is
+    // about what checking costs a tick and not about the frame - the tick it is measured on is a debug run's
+    // and never a player's.
+    //
+    // The *Performance* row's tenth was provisional, set by Claude under the owner's delegation of
+    // 2026-12-09 and never measured: scanning ten columns of 100,000 rows costs more on its own than a tenth
+    // of this world's tick, so no engine change can bring the scenario inside it. The owner re-set the share
+    // from the measured cost in his answer to Q3 (work/m2-tooling-acceptance/questions.md); his goal.md row
+    // still states the tenth, which only he changes.
+    private const int CheckingInvariantsMayAddPercent = 30;
 
-    private static readonly AddedCostLimit AtMostATenthOverTheDebugRun =
-        new(CoreLoadDebugRunName, InvariantsMayAddPercent);
+    private static readonly AddedCostLimit AtMostThreeTenthsOverTheDebugRun =
+        new(CoreLoadDebugRunName, CheckingInvariantsMayAddPercent);
 
-    // What the ten rules may add to plain core-load's median while nothing checks them: the median half of
-    // the tolerance a stored baseline is read against (ScenarioJudgement), which is how the goal asks for
-    // the off path to be judged - "checks off add one flag check per tick" (goal.md, *Performance*, "Checks
-    // off"). The 99th percentile half of that tolerance is reported and judged by nothing, as every
-    // allowance over another scenario's times is (AddedCostLimit).
+    // What the ten rules may add to plain core-load's median while nothing checks them: a tenth, the median
+    // half of the tolerance a stored baseline is read against (ScenarioJudgement), which is how the goal
+    // asks for the off path to be judged - "checks off add one flag check per tick" (goal.md,
+    // *Performance*, "Checks off"). The 99th percentile half of that tolerance is reported and judged by
+    // nothing, as every allowance over another scenario's times is (AddedCostLimit). A constant of its own
+    // since Q3 re-set what checking the rules may add: the off path measures 2.6 % of core-load's median,
+    // so it keeps the tenth it has always been within.
+    private const int RegisteredInvariantsMayAddPercent = 10;
+
     private static readonly AddedCostLimit AtMostATenthOverCoreLoad =
-        new(CoreLoadName, InvariantsMayAddPercent);
+        new(CoreLoadName, RegisteredInvariantsMayAddPercent);
 
     // The scenario's own three times: core-load's budget plus the millisecond above, since the epic gives
     // command-load no budget of its own beyond what it may add. The median and the 99th percentile are then

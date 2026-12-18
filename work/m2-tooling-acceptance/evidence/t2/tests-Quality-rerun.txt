@@ -1,0 +1,69 @@
+Build started 12/16/2026 10:48:44 PM.
+Test run for C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\bin\Release\net10.0\Economicon.Quality.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+  Failed Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted(a constant added to EngineInfo) [1 m]
+  Error Message:
+     [FAIL] build            45.0s
+  tests\Economicon.Cli.Tests\RunSnapshotImageTests.cs(5,1): error IDE0005: Using directive is unnecessary.
+  tests\Economicon.Cli.Tests\RunSnapshotImageTests.cs(55,19): error CS0103: The name 'PngFile' does not exist in the current context
+RED in 45.0s
+
+Assert.That(reverted.ExitCode, Is.Zero)
+  Expected: 0
+  But was:  1
+
+  Stack Trace:
+     at Economicon.Quality.Tests.PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted(String file, String original, String changed, String error) in C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\PublicApiGateTests.cs:line 61
+
+1)    at Economicon.Quality.Tests.PublicApiGateTests.<>c__DisplayClass13_0.<Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted>b__0() in C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\PublicApiGateTests.cs:line 63
+   at NUnit.Framework.Assert.Multiple(Action action)
+   at Economicon.Quality.Tests.PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted(String file, String original, String changed, String error) in C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\PublicApiGateTests.cs:line 61
+  Failed Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted(SimTier.A removed) [23 s]
+  Error Message:
+     [FAIL] build            15.3s
+  tests\Economicon.Cli.Tests\RunSnapshotImageTests.cs(5,1): error IDE0005: Using directive is unnecessary.
+  tests\Economicon.Cli.Tests\RunSnapshotImageTests.cs(55,19): error CS0103: The name 'PngFile' does not exist in the current context
+RED in 15.3s
+
+Assert.That(reverted.ExitCode, Is.Zero)
+  Expected: 0
+  But was:  1
+
+  Stack Trace:
+     at Economicon.Quality.Tests.PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted(String file, String original, String changed, String error) in C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\PublicApiGateTests.cs:line 61
+
+1)    at Economicon.Quality.Tests.PublicApiGateTests.<>c__DisplayClass13_0.<Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted>b__0() in C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\PublicApiGateTests.cs:line 63
+   at NUnit.Framework.Assert.Multiple(Action action)
+   at Economicon.Quality.Tests.PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted(String file, String original, String changed, String error) in C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\PublicApiGateTests.cs:line 61
+  Failed Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted(SimTier.A given another value) [22 s]
+  Error Message:
+     [FAIL] build            14.1s
+  tests\Economicon.Cli.Tests\RunSnapshotImageTests.cs(5,1): error IDE0005: Using directive is unnecessary.
+  tests\Economicon.Cli.Tests\RunSnapshotImageTests.cs(55,19): error CS0103: The name 'PngFile' does not exist in the current context
+RED in 14.1s
+
+Assert.That(reverted.ExitCode, Is.Zero)
+  Expected: 0
+  But was:  1
+
+  Stack Trace:
+     at Economicon.Quality.Tests.PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted(String file, String original, String changed, String error) in C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\PublicApiGateTests.cs:line 61
+
+1)    at Economicon.Quality.Tests.PublicApiGateTests.<>c__DisplayClass13_0.<Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted>b__0() in C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\PublicApiGateTests.cs:line 63
+   at NUnit.Framework.Assert.Multiple(Action action)
+   at Economicon.Quality.Tests.PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted(String file, String original, String changed, String error) in C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\PublicApiGateTests.cs:line 61
+
+Test Run Failed.
+Total tests: 3
+     Failed: 3
+ Total time: 1.9531 Minutes
+     1>Project "C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\Economicon.Quality.Tests.csproj" on node 1 (VSTest target(s)).
+     1>_VSTestConsole:
+         MSB4181: The "VSTestTask" task returned false but did not log an error.
+     1>Done Building Project "C:\Users\Trenton\source\repos\economicon--m2-tooling-acceptance\tests\Economicon.Quality.Tests\Economicon.Quality.Tests.csproj" (VSTest target(s)) -- FAILED.
+
+Build FAILED.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:01:57.59

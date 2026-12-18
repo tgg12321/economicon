@@ -21,6 +21,16 @@ internal static class ModScenarios
     internal static string[] Files() => [.. Directory.GetFiles(Folder, "*.json").Order(StringComparer.Ordinal)];
 
     /// <summary>
+    /// Beside the folder above: the files the mod expects refused, which the sweeps of the scenarios that
+    /// must pass never read, so a file written to fail is never counted as a passing sample
+    /// (goal.md, Risks: expected refusals).
+    /// </summary>
+    internal static string RefusedFolder => Path.Combine(AppContext.BaseDirectory, "testmod", "scenarios-refused");
+
+    internal static string[] RefusedFiles() =>
+        [.. Directory.GetFiles(RefusedFolder, "*.json").Order(StringComparer.Ordinal)];
+
+    /// <summary>
     /// The mod's modules, as a host hands a mod's modules in until the mod loader exists (M6): every module
     /// the mod ships, so a scenario it adds names one the catalog already holds.
     /// </summary>

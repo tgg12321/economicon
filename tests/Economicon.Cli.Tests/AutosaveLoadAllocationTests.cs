@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text;
 using Economicon.Core.Jobs;
 using Economicon.Sim;
 using NUnit.Framework;
@@ -11,6 +12,12 @@ namespace Economicon.Cli.Tests;
 /// are a compressor for each of its chunks and nothing besides, since every chunk is compressed on its own so
 /// that a query can read one store's page (questions.md, Q26's answer, which reverses A3's flat bound;
 /// work/m2-snapshots/goal.md, <c>autosave-load</c>, "Background cost").
+///
+/// The writing thread's own byte counter is only ever too high, never too low: a garbage collection retires
+/// the thread's allocation context, and the counter then reads bytes the thread never allocated. So the bound
+/// is held against the lowest of a run's readings, which is the reading closest to what the save allocated and
+/// still an upper bound on it, and one save is deliberately collected through to show what the highest reading
+/// is worth (progress.md, T14).
 /// </summary>
 // Apart from the fixtures that run in parallel: both runs read their own threads' byte counts.
 [NonParallelizable]
@@ -37,6 +44,9 @@ public class AutosaveLoadAllocationTests
     private const int SaveEveryTicks = 10;
     private const int PooledCopies = 1;
 
+    /// <summary>The run's last measured save, which is the one a run may deliberately collect through.</summary>
+    private const int LastSaveTick = WarmUpTicks + MeasuredTicks - 1;
+
     /// <summary>Long enough that only a save that is never written runs it out.</summary>
     private static readonly TimeSpan LongEnoughForASave = TimeSpan.FromSeconds(30);
 
@@ -51,7 +61,8 @@ public class AutosaveLoadAllocationTests
 
     /// <summary>
     /// What one chunk's compressor costs the writing thread: the handle Brotli keeps its state behind, which
-    /// came to exactly this for both world sizes on the owner's PC (progress.md, T9).
+    /// came to exactly this for both world sizes on the owner's PC and on Linux at four processors and at
+    /// sixteen (progress.md, T9 and T14).
     /// </summary>
     private const long BytesAChunksCompressorAllocates = 32;
 
@@ -63,30 +74,39 @@ public class AutosaveLoadAllocationTests
 
     // The bug this catches is a save that allocates with the world rather than with its chunks: a buffer or a
     // copy of a chunk's bytes, or a second object for every chunk, each of which passes the bound at the
-    // larger world even though the smaller world's save stays under it.
+    // larger world even though the smaller world's save stays under it. The smaller world's last save is
+    // collected through on purpose, which proves the other half of the reading in the run itself: that save
+    // counts more bytes than the same save counts over a window no collection landed in, which is why the
+    // bound is held against the lowest reading.
     [Test]
     [Category("Slow")]
     public void Saves_OfAWorldSixteenTimesTheSize_AllocateOnTheWritingThreadOnlyForTheirChunks()
     {
-        var small = SavesOfAGridOf(SmallGrid);
-        var large = SavesOfAGridOf(LargeGrid);
+        var small = SavesOfAGridOf(SmallGrid, collectThroughTheLastSave: true);
+        var large = SavesOfAGridOf(LargeGrid, collectThroughTheLastSave: false);
 
         Assert.Multiple(() =>
         {
-            Assert.That(small.Saves, Is.GreaterThan(0), "the smaller world took a measured save");
-            Assert.That(large.Saves, Is.GreaterThan(0), "the larger world took a measured save");
+            Assert.That(small.Saves, Is.Not.Empty, "the smaller world took a measured save");
+            Assert.That(large.Saves, Is.Not.Empty, "the larger world took a measured save");
             Assert.That(
                 large.UncompressedBytes,
                 Is.GreaterThan(4 * small.UncompressedBytes),
                 "the larger world's snapshot is more than four times the smaller's");
             Assert.That(
-                small.MostAllocatedPerSave,
+                Lowest(small.Saves),
                 Is.LessThanOrEqualTo(BoundFor(small.UncompressedBytes)),
-                Told(small.UncompressedBytes, small.MostAllocatedPerSave));
+                Told(small.UncompressedBytes, small.Saves));
             Assert.That(
-                large.MostAllocatedPerSave,
+                Lowest(large.Saves),
                 Is.LessThanOrEqualTo(BoundFor(large.UncompressedBytes)),
-                Told(large.UncompressedBytes, large.MostAllocatedPerSave));
+                Told(large.UncompressedBytes, large.Saves));
+            Assert.That(
+                Highest(small.Saves),
+                Is.GreaterThan(Lowest(small.Saves)),
+                "the save the smaller world collected through counts more bytes than the same save counts "
+                + "over a window no collection landed in, which is why the bound is held against the lowest "
+                + "reading. " + Told(small.UncompressedBytes, small.Saves));
         });
     }
 
@@ -97,12 +117,45 @@ public class AutosaveLoadAllocationTests
     private static long ChunksOf(long uncompressedBytes) =>
         (uncompressedBytes + SaveChunkBytes - 1) / SaveChunkBytes;
 
-    private static string Told(long uncompressedBytes, long mostAllocatedPerSave) =>
-        FormattableString.Invariant(
-            $"a save of {uncompressedBytes} bytes in {ChunksOf(uncompressedBytes)} chunks allocated {mostAllocatedPerSave} bytes, against the {BoundFor(uncompressedBytes)} a compressor a chunk comes to");
+    private static long Lowest(IReadOnlyList<long> allocatedBytes)
+    {
+        var lowest = long.MaxValue;
+        foreach (var bytes in allocatedBytes)
+        {
+            lowest = Math.Min(lowest, bytes);
+        }
 
-    // One run at a grid of that width and height, and what its measured saves cost the writing thread.
-    private static (long UncompressedBytes, long MostAllocatedPerSave, int Saves) SavesOfAGridOf(int side)
+        return lowest;
+    }
+
+    private static long Highest(IReadOnlyList<long> allocatedBytes)
+    {
+        var highest = 0L;
+        foreach (var bytes in allocatedBytes)
+        {
+            highest = Math.Max(highest, bytes);
+        }
+
+        return highest;
+    }
+
+    private static string Told(long uncompressedBytes, IReadOnlyList<long> allocatedBytes)
+    {
+        var told = new StringBuilder();
+        told.Append(FormattableString.Invariant(
+            $"a save of {uncompressedBytes} bytes in {ChunksOf(uncompressedBytes)} chunks has {BoundFor(uncompressedBytes)} bytes to allocate, a compressor a chunk; its saves counted"));
+        foreach (var bytes in allocatedBytes)
+        {
+            told.Append(FormattableString.Invariant($" [{bytes} bytes]"));
+        }
+
+        return told.ToString();
+    }
+
+    // One run at a grid of that width and height, and what the writing thread counted for each measured save.
+    private static (long UncompressedBytes, List<long> Saves) SavesOfAGridOf(
+        int side,
+        bool collectThroughTheLastSave)
     {
         using var jobs = new JobScheduler(Threads);
         using var load = new AutosaveLoad(
@@ -119,20 +172,18 @@ public class AutosaveLoadAllocationTests
             static () => new SaveToNowhereStream());
         for (var tick = 0; tick < WarmUpTicks + MeasuredTicks; tick++)
         {
-            load.RunTick(tick);
-            WaitForTheSaveToBeWritten(load);
+            RunTheTickAndWaitForItsSave(load, tick, collectThroughTheLastSave && tick == LastSaveTick);
         }
 
-        var most = 0L;
+        var measured = new List<long>();
         var uncompressed = 0L;
-        var saves = load.Saves();
-        foreach (var save in saves)
+        foreach (var save in load.Saves())
         {
-            most = Math.Max(most, save.BackgroundAllocatedBytes);
+            measured.Add(save.BackgroundAllocatedBytes);
             uncompressed = save.UncompressedBytes;
         }
 
-        return (uncompressed, most, saves.Count);
+        return (uncompressed, measured);
     }
 
     // The writing thread catching up with what has been asked for, so the next save is never refused. A real
@@ -143,6 +194,36 @@ public class AutosaveLoadAllocationTests
         {
             Assert.Fail(FormattableString.Invariant(
                 $"{load.SavesWritten} of {load.SavesTaken} saves were written within {LongEnoughForASave}."));
+        }
+    }
+
+    // One tick and the wait for the save it takes. Collecting through it puts collections in the window the
+    // writing thread counts over, which is what the run needs one save measured through to show what the
+    // highest count is worth. The collecting starts before the tick because the window opens inside it, when
+    // the tick hands the writing thread its copy.
+    private static void RunTheTickAndWaitForItsSave(AutosaveLoad load, long tick, bool collectThrough)
+    {
+        if (!collectThrough)
+        {
+            load.RunTick(tick);
+            WaitForTheSaveToBeWritten(load);
+            return;
+        }
+
+        using var stop = new CancellationTokenSource();
+        var collecting = new Thread(() => CollectUntilStopped(stop.Token)) { IsBackground = true };
+        collecting.Start();
+        load.RunTick(tick);
+        WaitForTheSaveToBeWritten(load);
+        stop.Cancel();
+        collecting.Join();
+    }
+
+    private static void CollectUntilStopped(CancellationToken stop)
+    {
+        while (!stop.IsCancellationRequested)
+        {
+            GC.Collect(0, GCCollectionMode.Forced, blocking: true);
         }
     }
 }
