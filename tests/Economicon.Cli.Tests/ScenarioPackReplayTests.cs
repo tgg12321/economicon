@@ -25,6 +25,8 @@ public class ScenarioPackReplayTests
     private const int ContentFaults = 1;
     // What a replay refused over content the playback did not load leaves the shell (design section 9).
     private const int OverOtherContent = 3;
+    // What a file the reader refuses as a replay at all leaves the shell.
+    private const int CannotReadTheFile = 2;
 
     // The ID the sample base pack's manifest declares, which a refusal over it names it by.
     private const string ThePackOfTheRun = "sample";
@@ -226,6 +228,43 @@ public class ScenarioPackReplayTests
         });
     }
 
+    // A replay head naming one pack twice is a file no run wrote: the verb says so with the path and the
+    // reason, and the shell sees the code for a file it cannot read, never a stack trace.
+    [Test]
+    public void Replay_OfAFileNamingOnePackTwice_SaysSoWithThePathAndDoesNotCrash()
+    {
+        var path = TheRecordingWithItsPackNamedTwice();
+
+        var code = TheVerb(
+            ["replay", path, "--pack", BasePack.Folder, "--threads", OneThread], out _, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(CannotReadTheFile));
+            Assert.That(error, Does.Contain(path).And.Contain(ThePackOfTheRun).And.Contain("twice"));
+            Assert.That(error, Does.Not.Contain("   at Economicon."), "a stack trace is not an error message");
+        });
+    }
+
+    // The other side of the same input: the packs the playback is given here. The loader refuses two packs
+    // of one name, so the duplicate never reaches the fingerprint comparison from this side either.
+    [Test]
+    public void Replay_OverAPackHandedInTwice_SaysTheFaultAndReadsNoContent()
+    {
+        var recording = TheRecordingOfARun(overThePack: true);
+
+        var code = TheVerb(
+            ["replay", recording, "--pack", BasePack.Folder, "--pack", BasePack.Folder, "--threads", OneThread],
+            out _,
+            out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(ContentFaults));
+            Assert.That(error, Does.Contain(ThePackOfTheRun).And.Contain("duplicate-pack-id"));
+        });
+    }
+
     private static Replay TheReplayIn(string path)
     {
         using var file = File.OpenRead(path);
@@ -291,6 +330,29 @@ public class ScenarioPackReplayTests
         Assert.That((exitCode, problems.ToString()), Is.EqualTo((Ok, string.Empty)), "the recorded run");
 
         return Path.Combine(_runs.Runs()[0], ReplayFile);
+    }
+
+    // A recording of a real run, written again with its own head except that its pack list names its one
+    // pack twice: the file a hostile or broken writer would leave, built through the writer a run uses.
+    private string TheRecordingWithItsPackNamedTwice()
+    {
+        var recorded = TheReplayOfARun(overThePack: true);
+        var pack = recorded.Content.Packs[0];
+        var folder = Directory.CreateDirectory(Path.Combine(_runs.Path, "named-twice"));
+        var path = Path.Combine(folder.FullName, ReplayFile);
+        using (var file = File.Create(path))
+        using (new ReplayWriter(
+            file,
+            recorded.WorldInputs,
+            recorded.Modules,
+            [],
+            commandLogCopy: null,
+            start: null,
+            ContentFingerprint.Of([pack, pack], [], recorded.Content.ContentHash)))
+        {
+        }
+
+        return path;
     }
 
     private static int TheVerb(string[] options, out string output, out string error)
