@@ -41,6 +41,7 @@ internal sealed partial class DefRules
         ImmutableArray<BoundDef> defs,
         DefTypeRegistry defTypes,
         RuleValueCatalogue values,
+        Func<string, int> readAt,
         ICollection<ContentError> faults)
     {
         var options = defTypes.Reading();
@@ -59,11 +60,60 @@ internal sealed partial class DefRules
             }
         }
 
-        return faults.Count > 0 ? CompiledRules.None(values) : stage.Compiled();
+        return faults.Count > 0 ? CompiledRules.None(values) : stage.Compiled(readAt);
     }
 
-    private CompiledRules Compiled() =>
-        new(_rules.DrainToImmutable(), _modifiers.DrainToImmutable(), _effects.DrainToImmutable(), _values);
+    private CompiledRules Compiled(Func<string, int> readAt) =>
+        new(_rules.DrainToImmutable(), InLoadOrder(readAt), _effects.DrainToImmutable(), _values);
+
+    /// <summary>
+    /// The modifiers in the order a value's list is taken in (docs/formats/modifiers.md): by pack in load
+    /// order, then by file, then by the line in that file. The walk above meets them in another order
+    /// altogether - def by def, and within a def in the order its type declares the fields - and a later
+    /// pack that patches a def an earlier pack wrote reaches the value at that def's place in the walk. Ties
+    /// are broken by when the modifier was met, so nothing depends on what the sort does with equal keys.
+    /// </summary>
+    private ImmutableArray<DefModifier> InLoadOrder(Func<string, int> readAt)
+    {
+        var met = _modifiers.DrainToImmutable();
+        var order = new int[met.Length];
+        for (var at = 0; at < order.Length; at++)
+        {
+            order[at] = at;
+        }
+
+        Array.Sort(order, (left, right) =>
+        {
+            var place = ComparePlace(met[left].Where, met[right].Where, readAt);
+            return place != 0 ? place : left.CompareTo(right);
+        });
+
+        var sorted = ImmutableArray.CreateBuilder<DefModifier>(met.Length);
+        foreach (var at in order)
+        {
+            sorted.Add(met[at]);
+        }
+
+        return sorted.MoveToImmutable();
+    }
+
+    private static int ComparePlace(RulePosition left, RulePosition right, Func<string, int> readAt)
+    {
+        var pack = readAt(left.Pack).CompareTo(readAt(right.Pack));
+        if (pack != 0)
+        {
+            return pack;
+        }
+
+        var file = string.CompareOrdinal(left.File, right.File);
+        if (file != 0)
+        {
+            return file;
+        }
+
+        var line = left.Line.CompareTo(right.Line);
+        return line != 0 ? line : left.Column.CompareTo(right.Column);
+    }
 
     private void OfOneDef(BoundDef def, DefRulePlaces places)
     {

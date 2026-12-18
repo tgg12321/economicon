@@ -122,6 +122,13 @@ public sealed partial class DefSet
         InReadOrder(faults, _readAt);
 
     /// <summary>
+    /// Where in the load order the pack with this ID came, counted over the packs that held a file at all,
+    /// and <see cref="int.MaxValue"/> for a pack this load never read. It is what puts anything a stage
+    /// gathered pack by pack back into load order.
+    /// </summary>
+    internal int ReadAt(string pack) => _readAt.GetValueOrDefault(pack, int.MaxValue);
+
+    /// <summary>
     /// Reads and binds the defs of a pack set.
     /// </summary>
     /// <param name="files">

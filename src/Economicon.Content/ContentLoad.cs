@@ -171,5 +171,5 @@ public sealed class ContentLoad
         DefTypeRegistry defTypes,
         RuleValueCatalogue values,
         ImmutableArray<ContentError>.Builder faults) =>
-        defs.Ok ? DefRules.Of(defs.Defs, defTypes, values, faults) : CompiledRules.None(values);
+        defs.Ok ? DefRules.Of(defs.Defs, defTypes, values, defs.ReadAt, faults) : CompiledRules.None(values);
 }
