@@ -205,6 +205,8 @@ public class RuleStageTests
         "effects may not change it")]
     [TestCase(@"""effects"": [{ ""target"": ""sample.stock"", ""kind"": ""set"", ""value"": ""1.0"" }]",
         "but 'sample.stock' is a long")]
+    [TestCase(@"""effects"": [{ ""target"": ""sample.closed"", ""kind"": ""add"", ""value"": ""sample.closed"" }]",
+        "is a bool; use 'set'")]
     [TestCase(@"""active"": ""sample.stock""", "a condition must be a bool")]
     public void Of_ADefWhoseRuleCannotMeanWhatItSays_ReportsATypeFaultSayingWhy(string written, string said)
     {
