@@ -17,7 +17,7 @@ namespace Economicon.Cli.Tests;
 /// </param>
 internal sealed class SpoilageModule(int rowCount = SpoilageModule.Rows) : IModule
 {
-    /// <summary>The value the pack's effects write, bound to the store's only column.</summary>
+    /// <summary>The value the pack's effects write, bound to the store's first column.</summary>
     internal const string Stock = "spoilage.stock";
 
     /// <summary>
