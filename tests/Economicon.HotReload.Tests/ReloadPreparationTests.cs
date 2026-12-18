@@ -78,10 +78,11 @@ public class ReloadPreparationTests
     {
         using var folder = WatchFolder.Create();
         folder.CopyFrom(Pack, BasePack.Folder);
-        folder.Write($"{Pack}/defs/things.json", """{ "things": [ { "id": "sample:broken", "nope": 1 } ] }""");
         var background = new HeldBackground();
         var preparation = PreparationOver(folder, background);
 
+        // Broken after the preparation is over a pack that loaded: a host reloads content it is running on.
+        folder.Write($"{Pack}/defs/things.json", """{ "things": [ { "id": "sample:broken", "nope": 1 } ] }""");
         preparation.Begin(new PackEdit(Pack, ["defs/things.json"]), peers: 1);
         background.ReleaseOne();
 

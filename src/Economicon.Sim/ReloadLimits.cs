@@ -126,10 +126,23 @@ public static class ReloadLimits
     {
         var changed = ImmutableArray.CreateBuilder<string>();
         var tunables = ImmutableArray.CreateBuilder<string>();
-        var inAll = CountChangedDefaults(
-            inUse, candidate, candidate.AllOf<TunableDefaultWholeDef>(), def => def.Tunable, changed, tunables);
-        inAll += CountChangedDefaults(
-            inUse, candidate, candidate.AllOf<TunableDefaultFixedDef>(), def => def.Tunable, changed, tunables);
+        var inAll = 0;
+        var defaults = TunableDefaultsOf(candidate);
+        for (var at = 0; at < defaults.Length; at++)
+        {
+            var fields = ChangedFieldsOf(inUse, candidate, defaults[at].Id, changed);
+            if (fields == 0)
+            {
+                continue;
+            }
+
+            inAll += fields;
+            if (tunables.Count < MostIdsNamed)
+            {
+                tunables.Add(defaults[at].Tunable);
+            }
+        }
+
         if (inAll == 0)
         {
             return;
@@ -147,34 +160,26 @@ public static class ReloadLimits
     }
 
     /// <summary>
-    /// How many fields of <paramref name="defaults"/> changed, naming each changed def's tunable as well as
-    /// the fields themselves. Both kinds of tunable default are read the same way, by the value they hold.
+    /// Every def that sets a tunable's default, of either kind, with the tunable it sets. Read out as pairs
+    /// so the comparison above is one loop over one array and needs no delegate: a cached lambda or method
+    /// group would be static state in a simulation assembly (.claude/rules/determinism.md).
     /// </summary>
-    private static int CountChangedDefaults<TDef>(
-        DefDatabase inUse,
-        DefDatabase candidate,
-        ImmutableArray<(NamespacedId Id, TDef Def)> defaults,
-        Func<TDef, string> tunableOf,
-        ImmutableArray<string>.Builder changed,
-        ImmutableArray<string>.Builder tunables)
+    private static ImmutableArray<(NamespacedId Id, string Tunable)> TunableDefaultsOf(DefDatabase defs)
     {
-        var inAll = 0;
-        for (var at = 0; at < defaults.Length; at++)
+        var defaults = ImmutableArray.CreateBuilder<(NamespacedId, string)>();
+        var whole = defs.AllOf<TunableDefaultWholeDef>();
+        for (var at = 0; at < whole.Length; at++)
         {
-            var fields = ChangedFieldsOf(inUse, candidate, defaults[at].Id, changed);
-            if (fields == 0)
-            {
-                continue;
-            }
-
-            inAll += fields;
-            if (tunables.Count < MostIdsNamed)
-            {
-                tunables.Add(tunableOf(defaults[at].Def));
-            }
+            defaults.Add((whole[at].Id, whole[at].Def.Tunable));
         }
 
-        return inAll;
+        var fixedPoint = defs.AllOf<TunableDefaultFixedDef>();
+        for (var at = 0; at < fixedPoint.Length; at++)
+        {
+            defaults.Add((fixedPoint[at].Id, fixedPoint[at].Def.Tunable));
+        }
+
+        return defaults.DrainToImmutable();
     }
 
     /// <summary>
