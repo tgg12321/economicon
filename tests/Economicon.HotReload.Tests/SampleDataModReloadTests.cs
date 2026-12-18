@@ -33,6 +33,11 @@ public class SampleDataModReloadTests
     // The same field saved with a value of the wrong type, as a typo in an editor leaves it.
     private const string BrokenCount = "\"count\": \"nine\"";
 
+    // The formula the mod's file patches onto that same thing's output, and what the test edits it to: the
+    // other kind of field a modder changes, written as a rule rather than a value.
+    private const string PatchedOutput = "self.rate * 3.0 + sqrt(self.rate)";
+    private const string EditedOutput = "self.rate * 4.0 + sqrt(self.rate)";
+
     // The counts the world's system reads: the mod's patched value, then the value the test saved.
     private static readonly long[] PatchedThenEdited = [9, 11];
 
@@ -125,6 +130,47 @@ public class SampleDataModReloadTests
         });
     }
 
+    /// <summary>
+    /// The other field a modder edits in the same file: a rule rather than a value. A world's systems take
+    /// the compiled rules they evaluate once, while they register, so a database swap would leave the old
+    /// formula running; the reload is refused by name instead of being reported as applied (T9).
+    /// </summary>
+    [Test]
+    public void Advance_AfterAnEditorSavedARuleOfAMod_RefusesTheReloadAndKeepsTheLoadedContentInUse()
+    {
+        using var folder = WatchFolder.Create();
+        folder.CopyFrom(BasePackFolder, BasePack.Folder);
+        folder.CopyFrom(ModFolder, ModPackFolder);
+        var counts = new List<long>();
+        var loaded = TheContentOf(folder);
+        using var host = new TickingWorld(
+            loaded.Defs, loaded.Rules, new SampleModule(), new EngineDefsModule(), new WatchingModule(counts));
+        using var watch = PackWatch.Over(ModPack, folder.PathOf(ModFolder), TimeProvider.System);
+        var preparation = PreparationOver(folder);
+        WaitUntilTheWatcherIsLive(folder, watch);
+        host.World.Advance();
+
+        folder.SaveAtomically(
+            ChangesFile.Insert(0, $"{ModFolder}/"), TheChangesFileWith(PatchedOutput, EditedOutput));
+        preparation.Begin(WaitForAnEdit(watch), peers: 1);
+        var attempt = WaitForAnAttempt(preparation);
+        host.World.Advance();
+        host.World.Advance();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(attempt.Result, Is.EqualTo(ReloadAttemptResult.Refused));
+            Assert.That(attempt.Candidate, Is.Null, "a refused reload still carried a candidate to stage");
+            Assert.That(
+                attempt.Refusals.Select(refusal => refusal.Reason.ToString()),
+                Is.EqualTo(new[] { ContentReloads.RulesChanged }));
+            Assert.That(attempt.Refusals[0].Ids, Is.EqualTo(ImmutableArray.Create("sample:thing-001.output")));
+            Assert.That(counts, Is.EqualTo(PatchedThroughout), "the world read something other than its own content");
+            Assert.That(host.World.Reloads, Is.Zero);
+            Assert.That(host.World.LastReload, Is.Null);
+        });
+    }
+
     /// <summary>The pack folder of a mod that carries no code, as the build copies it beside the tests.</summary>
     private static string ModPackFolder =>
         Path.Combine(AppContext.BaseDirectory, "samplepacks", "SampleDataMod", "pack");
@@ -132,12 +178,15 @@ public class SampleDataModReloadTests
     private static int SlotOfTheFirstThing(DefDatabase defs) =>
         defs.TryGetSlot(BasePack.FirstThing, out var slot) ? slot : -1;
 
-    private static string TheChangesFileWriting(string count)
+    private static string TheChangesFileWriting(string count) => TheChangesFileWith(PatchedCount, count);
+
+    /// <summary>The mod's file as an editor leaves it after one of its patched values is rewritten.</summary>
+    private static string TheChangesFileWith(string was, string now)
     {
         var path = Path.Combine(ModPackFolder, "defs", "changes.json");
         var text = File.ReadAllText(path);
-        Assert.That(text, Does.Contain(PatchedCount), "the mod's file no longer patches the count this reads");
-        return text.Replace(PatchedCount, count, StringComparison.Ordinal);
+        Assert.That(text, Does.Contain(was), $"the mod's file no longer patches '{was}'");
+        return text.Replace(was, now, StringComparison.Ordinal);
     }
 
     // What a host loads when it starts: both pack folders, through the loader an initial load uses.
