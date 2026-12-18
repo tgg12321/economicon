@@ -92,7 +92,12 @@ internal sealed class ReloadUnderLoad : IDisposable
         _commandStepOrder = OrderOfTheCommandStep(world);
 
         IModule[] modules = [new ContentReadModule()];
-        _watch = PackWatch.Over(PatchedContentPack.PackId, content.Folder, time);
+        // The watch reads the machine's clock and not the pass's. A quiet window is real time passing with no
+        // further save, so it closes only while a real clock runs: handed a pass clock that stands still (the
+        // suite's own pass of the whole verb does exactly that, EngineSuiteTests), the watch would hold the
+        // editor's save for a window that never closes and nothing would be measured. The pass's own numbers
+        // stay on the clock the verb handed in, which on a real run is this same clock.
+        _watch = PackWatch.Over(PatchedContentPack.PackId, content.Folder, TimeProvider.System);
         _preparation = ReloadPreparation.Of(
             content.Sources, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), modules);
 
