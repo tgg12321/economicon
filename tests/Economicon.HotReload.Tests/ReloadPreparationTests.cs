@@ -19,6 +19,12 @@ public class ReloadPreparationTests
 {
     private const string Pack = "base";
 
+    // Long enough for a small pack to load on a busy PC, short enough that a wedged load still fails the run.
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
+
+    // Where SpinUntil's predicate leaves what it took: a local cannot be assigned from inside a lambda's out.
+    private ReloadAttempt? _taken;
+
     [Test]
     public void Begin_WithAnEditOverGoodContent_PreparesACandidateCarryingItsFingerprint()
     {
@@ -182,6 +188,28 @@ public class ReloadPreparationTests
     }
 
     [Test]
+    public void Begin_OnTheThreadPool_PreparesACandidateWithoutTheCallerWaiting()
+    {
+        using var folder = WatchFolder.Create();
+        folder.CopyFrom(Pack, BasePack.Folder);
+        IModule[] modules = [new SampleModule(), new EngineDefsModule()];
+        // The overload a host uses, with no test seam: the work really goes to the thread pool.
+        var preparation = ReloadPreparation.Of(
+            [folder.PathOf(Pack)],
+            ModuleDefTypes.Of(modules),
+            ModuleRuleValues.Of(modules),
+            modules,
+            WorldSettingsDef.Check);
+
+        preparation.Begin(new PackEdit(Pack, ["defs/things.json"]));
+        var finished = SpinWait.SpinUntil(() => preparation.TryTakeAttempt(out _taken), Patience);
+
+        Assert.That(finished, Is.True, "no attempt finished on the thread pool");
+        Assert.That(_taken!.Result, Is.EqualTo(ReloadAttemptResult.Prepared), Because(_taken));
+        Assert.That(_taken.Candidate!.Fingerprint.Value, Is.Not.Zero);
+    }
+
+    [Test]
     public void TryTakeAttempt_WithNothingBegun_TakesNothing()
     {
         using var folder = WatchFolder.Create();
@@ -193,7 +221,7 @@ public class ReloadPreparationTests
 
     private static string Because(ReloadAttempt attempt) => string.Join("; ", attempt.Errors);
 
-    private static ReloadPreparation PreparationOver(WatchFolder folder, HeldBackground background)
+    internal static ReloadPreparation PreparationOver(WatchFolder folder, HeldBackground background)
     {
         IModule[] modules = [new SampleModule(), new EngineDefsModule()];
         return ReloadPreparation.Of(
