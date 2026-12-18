@@ -82,7 +82,7 @@ public class ReloadSwapAllocationTests
     // holds, and the attempt the host takes back.
     private static void PrepareOneCandidate(ReloadPreparation preparation, HeldBackground background)
     {
-        preparation.Begin(new PackEdit(Pack, ["defs/things.json"]));
+        preparation.Begin(new PackEdit(Pack, ["defs/things.json"]), peers: 1);
         background.ReleaseOne();
         preparation.TryTakeAttempt(out _);
     }

@@ -28,6 +28,7 @@ public sealed class ReloadPreparation
     private readonly DefTypeRegistry _defTypes;
     private readonly RuleValueCatalogue _values;
     private readonly ImmutableArray<FingerprintedModule> _modules;
+    private readonly DefDatabase _inUse;
     private readonly ImmutableArray<ContentCheck> _checks;
 
     private bool _loading;
@@ -39,6 +40,7 @@ public sealed class ReloadPreparation
         DefTypeRegistry defTypes,
         RuleValueCatalogue values,
         ImmutableArray<FingerprintedModule> modules,
+        DefDatabase inUse,
         Action<Action> inTheBackground,
         ImmutableArray<ContentCheck> checks)
     {
@@ -46,6 +48,7 @@ public sealed class ReloadPreparation
         _defTypes = defTypes;
         _values = values;
         _modules = modules;
+        _inUse = inUse;
         _inTheBackground = inTheBackground;
         _checks = checks;
     }
@@ -58,21 +61,37 @@ public sealed class ReloadPreparation
     /// <param name="defTypes">The def types the host's modules registered.</param>
     /// <param name="values">The rule values the host's modules registered.</param>
     /// <param name="modules">The host's modules, which the fingerprint names beside the packs.</param>
+    /// <param name="inUse">
+    /// The database the host loaded, which every candidate is measured against (<see cref="ReloadLimits"/>).
+    /// </param>
     /// <param name="checks">The staged checks that run after binding, in the order they run.</param>
     public static ReloadPreparation Of(
         IReadOnlyList<string> folders,
         DefTypeRegistry defTypes,
         RuleValueCatalogue values,
         IReadOnlyList<IModule> modules,
+        DefDatabase inUse,
         params ReadOnlySpan<ContentCheck> checks) =>
-        Of(folders, defTypes, values, modules, work => _ = Task.Run(work), checks);
+        Of(folders, defTypes, values, modules, inUse, work => _ = Task.Run(work), checks);
 
-    /// <summary>Starts loading for <paramref name="edit"/>, or folds it into the load already running.</summary>
-    public void Begin(PackEdit edit)
+    /// <summary>
+    /// Starts loading for <paramref name="edit"/>, or folds it into the load already running. A session of
+    /// more than one peer is refused before anything is read: it has no use for a candidate.
+    /// </summary>
+    /// <param name="edit">The coalesced edit to load for.</param>
+    /// <param name="peers">How many peers the session has now, counting this one.</param>
+    public void Begin(PackEdit edit, int peers)
     {
         int number;
         lock (_gate)
         {
+            if (ReloadLimits.RefusalForPeers(peers) is { } refusal)
+            {
+                _finished.Enqueue(new ReloadAttempt(
+                    ++_attempts, edit, ReloadAttemptResult.Refused, null, [], [refusal]));
+                return;
+            }
+
             if (_loading)
             {
                 _waiting = _waiting is { } already ? Folded(already, edit) : edit;
@@ -110,6 +129,7 @@ public sealed class ReloadPreparation
         DefTypeRegistry defTypes,
         RuleValueCatalogue values,
         IReadOnlyList<IModule> modules,
+        DefDatabase inUse,
         Action<Action> inTheBackground,
         params ReadOnlySpan<ContentCheck> checks)
     {
@@ -117,6 +137,7 @@ public sealed class ReloadPreparation
         ArgumentNullException.ThrowIfNull(defTypes);
         ArgumentNullException.ThrowIfNull(values);
         ArgumentNullException.ThrowIfNull(modules);
+        ArgumentNullException.ThrowIfNull(inUse);
         ArgumentNullException.ThrowIfNull(inTheBackground);
 
         var named = new FingerprintedModule[modules.Count];
@@ -126,7 +147,7 @@ public sealed class ReloadPreparation
         }
 
         return new ReloadPreparation(
-            [.. folders], defTypes, values, [.. named], inTheBackground, [.. checks]);
+            [.. folders], defTypes, values, [.. named], inUse, inTheBackground, [.. checks]);
     }
 
     /// <summary>
@@ -169,6 +190,7 @@ public sealed class ReloadPreparation
                     Result = ReloadAttemptResult.Superseded,
                     Candidate = null,
                     Errors = [],
+                    Refusals = [],
                 };
             }
 
@@ -189,14 +211,23 @@ public sealed class ReloadPreparation
     {
         using var packs = PackSet.Open(_folders);
         var load = ContentLoad.Of(packs, _defTypes, _values, _checks.AsSpan());
-        return load.Database is { } database && load.Ok
+        if (load.Database is not { } database || !load.Ok)
+        {
+            return new ReloadAttempt(number, edit, ReloadAttemptResult.Failed, null, load.Errors, []);
+        }
+
+        // Checked here, on the thread that read the content, so the tick that takes the attempt has nothing
+        // left to decide and a refused candidate is never staged.
+        var refusals = ReloadLimits.RefusalsForContent(_inUse, database);
+        return refusals.IsEmpty
             ? new ReloadAttempt(
                 number,
                 edit,
                 ReloadAttemptResult.Prepared,
                 new ReloadCandidate(
                     database, load.Rules, packs.Packs, ContentFingerprint.Of(load, packs, _defTypes, _modules)),
+                [],
                 [])
-            : new ReloadAttempt(number, edit, ReloadAttemptResult.Failed, null, load.Errors);
+            : new ReloadAttempt(number, edit, ReloadAttemptResult.Refused, null, [], refusals);
     }
 }

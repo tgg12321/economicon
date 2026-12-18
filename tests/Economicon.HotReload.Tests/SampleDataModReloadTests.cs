@@ -64,7 +64,7 @@ public class SampleDataModReloadTests
         host.World.Advance();
 
         folder.SaveAtomically(ChangesFile.Insert(0, $"{ModFolder}/"), TheChangesFileWriting(EditedCount));
-        preparation.Begin(WaitForAnEdit(watch));
+        preparation.Begin(WaitForAnEdit(watch), peers: 1);
         var candidate = WaitForACandidate(preparation);
         var staged = host.World.StageReload(candidate.Defs, candidate.Fingerprint);
         host.World.Submit(
@@ -109,7 +109,7 @@ public class SampleDataModReloadTests
         host.World.Advance();
 
         folder.SaveAtomically(ChangesFile.Insert(0, $"{ModFolder}/"), TheChangesFileWriting(BrokenCount));
-        preparation.Begin(WaitForAnEdit(watch));
+        preparation.Begin(WaitForAnEdit(watch), peers: 1);
         var attempt = WaitForAnAttempt(preparation);
         host.World.Advance();
         host.World.Advance();
@@ -160,6 +160,7 @@ public class SampleDataModReloadTests
             ModuleDefTypes.Of(modules),
             ModuleRuleValues.Of(modules),
             modules,
+            TheContentOf(folder).Defs,
             WorldSettingsDef.Check);
     }
 

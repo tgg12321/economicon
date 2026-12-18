@@ -407,6 +407,18 @@ Economicon.Sim.RejectedCommand.Tick.get -> long
 Economicon.Sim.RejectedCommand.Tick.init -> void
 Economicon.Sim.RejectedCommand.Type.get -> Economicon.Core.NamespacedId
 Economicon.Sim.RejectedCommand.Type.init -> void
+Economicon.Sim.ReloadLimits
+Economicon.Sim.ReloadRefusal
+Economicon.Sim.ReloadRefusal.<Clone>$() -> Economicon.Sim.ReloadRefusal!
+Economicon.Sim.ReloadRefusal.Deconstruct(out Economicon.Core.NamespacedId Reason, out System.Collections.Immutable.ImmutableArray<string!> Ids, out string! Message) -> void
+Economicon.Sim.ReloadRefusal.Equals(Economicon.Sim.ReloadRefusal? other) -> bool
+Economicon.Sim.ReloadRefusal.Ids.get -> System.Collections.Immutable.ImmutableArray<string!>
+Economicon.Sim.ReloadRefusal.Ids.init -> void
+Economicon.Sim.ReloadRefusal.Message.get -> string!
+Economicon.Sim.ReloadRefusal.Message.init -> void
+Economicon.Sim.ReloadRefusal.Reason.get -> Economicon.Core.NamespacedId
+Economicon.Sim.ReloadRefusal.Reason.init -> void
+Economicon.Sim.ReloadRefusal.ReloadRefusal(Economicon.Core.NamespacedId Reason, System.Collections.Immutable.ImmutableArray<string!> Ids, string! Message) -> void
 Economicon.Sim.SetTunable
 Economicon.Sim.SetTunable.Deconstruct(out ulong TunableKey, out Economicon.Sim.TunableValueType Type, out long Value) -> void
 Economicon.Sim.SetTunable.Equals(Economicon.Sim.SetTunable other) -> bool
@@ -756,8 +768,13 @@ const Economicon.Sim.ContentDifference.TheModuleList = "the module list" -> stri
 const Economicon.Sim.ContentDifference.ThePackList = "the pack list" -> string!
 const Economicon.Sim.ContentReload.ByteCount = 16 -> int
 const Economicon.Sim.ContentReloads.CommandType = "engine:reload-content" -> string!
+const Economicon.Sim.ContentReloads.DefsAdded = "engine:reload-adds-defs" -> string!
+const Economicon.Sim.ContentReloads.DefsRemoved = "engine:reload-removes-defs" -> string!
 const Economicon.Sim.ContentReloads.Module = "engine:content" -> string!
 const Economicon.Sim.ContentReloads.NoCandidate = "engine:no-reload-candidate" -> string!
+const Economicon.Sim.ContentReloads.SeveralPeers = "engine:reload-in-a-session-of-several-peers" -> string!
+const Economicon.Sim.ContentReloads.TunableDefaultChanged = "engine:reload-changes-a-tunable-default" -> string!
+const Economicon.Sim.ContentReloads.WorldSettingsChanged = "engine:reload-changes-world-settings" -> string!
 const Economicon.Sim.CoreLoadModule.Archetypes = 4 -> int
 const Economicon.Sim.CoreLoadModule.ScenarioChunkSize = 1024 -> int
 const Economicon.Sim.CoreLoadModule.ScenarioChurnPerTick = 1000 -> int
@@ -783,6 +800,7 @@ const Economicon.Sim.PublishLoadModule.EastColumn = 0 -> int
 const Economicon.Sim.PublishLoadModule.NorthColumn = 1 -> int
 const Economicon.Sim.PublishLoadModule.ScenarioChurnPerTick = 1000 -> int
 const Economicon.Sim.PublishLoadModule.ScenarioEntities = 100000 -> int
+const Economicon.Sim.ReloadLimits.MostIdsNamed = 10 -> int
 const Economicon.Sim.SetTunable.ByteCount = 17 -> int
 const Economicon.Sim.Tunables.CommandType = "engine:set-tunable" -> string!
 const Economicon.Sim.Tunables.Module = "engine:tunables" -> string!
@@ -820,6 +838,9 @@ override Economicon.Sim.Publication<T>.Copy(int column, System.ReadOnlySpan<Econ
 override Economicon.Sim.Publication<T>.Copy(int column, System.ReadOnlySpan<long> values) -> void
 override Economicon.Sim.PublishedColumn.GetHashCode() -> int
 override Economicon.Sim.RejectedCommand.GetHashCode() -> int
+override Economicon.Sim.ReloadRefusal.Equals(object? obj) -> bool
+override Economicon.Sim.ReloadRefusal.GetHashCode() -> int
+override Economicon.Sim.ReloadRefusal.ToString() -> string!
 override Economicon.Sim.SetTunable.GetHashCode() -> int
 override Economicon.Sim.StateDifference.GetHashCode() -> int
 override Economicon.Sim.StateDifference.ToString() -> string!
@@ -905,6 +926,10 @@ static Economicon.Sim.PublishedColumn.operator !=(Economicon.Sim.PublishedColumn
 static Economicon.Sim.PublishedColumn.operator ==(Economicon.Sim.PublishedColumn left, Economicon.Sim.PublishedColumn right) -> bool
 static Economicon.Sim.RejectedCommand.operator !=(Economicon.Sim.RejectedCommand left, Economicon.Sim.RejectedCommand right) -> bool
 static Economicon.Sim.RejectedCommand.operator ==(Economicon.Sim.RejectedCommand left, Economicon.Sim.RejectedCommand right) -> bool
+static Economicon.Sim.ReloadLimits.RefusalForPeers(int peers) -> Economicon.Sim.ReloadRefusal?
+static Economicon.Sim.ReloadLimits.RefusalsForContent(Economicon.Content.DefDatabase! inUse, Economicon.Content.DefDatabase! candidate) -> System.Collections.Immutable.ImmutableArray<Economicon.Sim.ReloadRefusal!>
+static Economicon.Sim.ReloadRefusal.operator !=(Economicon.Sim.ReloadRefusal? left, Economicon.Sim.ReloadRefusal? right) -> bool
+static Economicon.Sim.ReloadRefusal.operator ==(Economicon.Sim.ReloadRefusal? left, Economicon.Sim.ReloadRefusal? right) -> bool
 static Economicon.Sim.SetTunable.Of(Economicon.Core.NamespacedId tunable, Economicon.Core.Fixed64 value) -> Economicon.Sim.SetTunable
 static Economicon.Sim.SetTunable.Of(Economicon.Core.NamespacedId tunable, long value) -> Economicon.Sim.SetTunable
 static Economicon.Sim.SetTunable.Read(ref Economicon.Core.ByteReader reader) -> Economicon.Sim.SetTunable

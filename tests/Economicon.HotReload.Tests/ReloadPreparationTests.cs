@@ -33,7 +33,7 @@ public class ReloadPreparationTests
         var background = new HeldBackground();
         var preparation = PreparationOver(folder, background);
 
-        preparation.Begin(new PackEdit(Pack, ["defs/things.json"]));
+        preparation.Begin(new PackEdit(Pack, ["defs/things.json"]), peers: 1);
         background.ReleaseOne();
 
         Assert.That(preparation.TryTakeAttempt(out var attempt), Is.True);
@@ -57,7 +57,7 @@ public class ReloadPreparationTests
         var preparation = PreparationOver(folder, background);
         using var host = new TickingWorld();
 
-        preparation.Begin(new PackEdit(Pack, []));
+        preparation.Begin(new PackEdit(Pack, []), peers: 1);
         var takenWhilePreparing = preparation.TryTakeAttempt(out _);
         host.World.Advance();
         host.World.Advance();
@@ -82,7 +82,7 @@ public class ReloadPreparationTests
         var background = new HeldBackground();
         var preparation = PreparationOver(folder, background);
 
-        preparation.Begin(new PackEdit(Pack, ["defs/things.json"]));
+        preparation.Begin(new PackEdit(Pack, ["defs/things.json"]), peers: 1);
         background.ReleaseOne();
 
         Assert.That(preparation.TryTakeAttempt(out var attempt), Is.True);
@@ -105,8 +105,8 @@ public class ReloadPreparationTests
         var background = new HeldBackground();
         var preparation = PreparationOver(folder, background);
 
-        preparation.Begin(new PackEdit(Pack, ["defs/things.json"]));
-        preparation.Begin(new PackEdit(Pack, ["defs/groups.json"]));
+        preparation.Begin(new PackEdit(Pack, ["defs/things.json"]), peers: 1);
+        preparation.Begin(new PackEdit(Pack, ["defs/groups.json"]), peers: 1);
         background.ReleaseOne();
         background.ReleaseOne();
 
@@ -131,9 +131,9 @@ public class ReloadPreparationTests
         var background = new HeldBackground();
         var preparation = PreparationOver(folder, background);
 
-        preparation.Begin(new PackEdit(Pack, ["defs/things.json"]));
-        preparation.Begin(new PackEdit(Pack, ["defs/groups.json"]));
-        preparation.Begin(new PackEdit(Pack, ["defs/variants.json"]));
+        preparation.Begin(new PackEdit(Pack, ["defs/things.json"]), peers: 1);
+        preparation.Begin(new PackEdit(Pack, ["defs/groups.json"]), peers: 1);
+        preparation.Begin(new PackEdit(Pack, ["defs/variants.json"]), peers: 1);
         background.ReleaseOne();
         background.ReleaseOne();
 
@@ -165,7 +165,7 @@ public class ReloadPreparationTests
             FileAccess.Write,
             FileShare.None))
         {
-            preparation.Begin(new PackEdit(Pack, ["defs/things.json"]));
+            preparation.Begin(new PackEdit(Pack, ["defs/things.json"]), peers: 1);
             background.ReleaseOne();
         }
 
@@ -180,7 +180,7 @@ public class ReloadPreparationTests
         });
 
         // The one that matters: a failed read must not leave preparation thinking a load is still running.
-        preparation.Begin(new PackEdit(Pack, ["defs/things.json"]));
+        preparation.Begin(new PackEdit(Pack, ["defs/things.json"]), peers: 1);
         background.ReleaseOne();
 
         Assert.That(preparation.TryTakeAttempt(out var after), Is.True);
@@ -199,9 +199,10 @@ public class ReloadPreparationTests
             ModuleDefTypes.Of(modules),
             ModuleRuleValues.Of(modules),
             modules,
+            LoadedContent.Of(folder.PathOf(Pack)).Defs,
             WorldSettingsDef.Check);
 
-        preparation.Begin(new PackEdit(Pack, ["defs/things.json"]));
+        preparation.Begin(new PackEdit(Pack, ["defs/things.json"]), peers: 1);
         var finished = SpinWait.SpinUntil(() => preparation.TryTakeAttempt(out _taken), Patience);
 
         Assert.That(finished, Is.True, "no attempt finished on the thread pool");
@@ -218,7 +219,7 @@ public class ReloadPreparationTests
         var preparation = PreparationOver(folder, background);
         var initial = InitialLoadOf(folder);
 
-        preparation.Begin(new PackEdit(Pack, []));
+        preparation.Begin(new PackEdit(Pack, []), peers: 1);
         background.ReleaseOne();
 
         Assert.That(preparation.TryTakeAttempt(out var attempt), Is.True);
@@ -232,7 +233,7 @@ public class ReloadPreparationTests
     public void TryTakeAttempt_WithNothingBegun_TakesNothing()
     {
         using var folder = WatchFolder.Create();
-        var preparation = PreparationOver(folder, new HeldBackground());
+        var preparation = PreparationOver(folder, new HeldBackground(), DefDatabase.None());
 
         Assert.That(preparation.TryTakeAttempt(out var attempt), Is.False);
         Assert.That(attempt, Is.Null);
@@ -256,7 +257,8 @@ public class ReloadPreparationTests
     private static FingerprintedModule[] Fingerprinted(IReadOnlyList<IModule> modules) =>
         [.. modules.Select(module => new FingerprintedModule(module.Id, module.Version))];
 
-    internal static ReloadPreparation PreparationOver(WatchFolder folder, HeldBackground background)
+    internal static ReloadPreparation PreparationOver(
+        WatchFolder folder, HeldBackground background, DefDatabase? inUse = null)
     {
         IModule[] modules = [new SampleModule(), new EngineDefsModule()];
         return ReloadPreparation.Of(
@@ -264,6 +266,7 @@ public class ReloadPreparationTests
             ModuleDefTypes.Of(modules),
             ModuleRuleValues.Of(modules),
             modules,
+            inUse ?? LoadedContent.Of(folder.PathOf(Pack)).Defs,
             background.Hold,
             WorldSettingsDef.Check);
     }

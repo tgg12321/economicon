@@ -1,0 +1,275 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Collections.Immutable;
+using System.Globalization;
+
+using Economicon.Content;
+using Economicon.Core;
+
+namespace Economicon.Sim;
+
+/// <summary>
+/// The reloads a running world will not take: a candidate whose def IDs are not the ones in use, one that
+/// changes what a world reads only while it is being built, and any reload in a session of more than one
+/// peer. A host asks here before it stages a candidate, so every host refuses the same edits for the same
+/// named reasons (work/m3-hot-reload/goal.md, "Reload limits").
+/// </summary>
+public static class ReloadLimits
+{
+    /// <summary>
+    /// The most IDs one refusal lists, the rest counted in its message: a pack dropped from a mod list
+    /// removes every def it brought, and a refusal is a line a host logs, not a listing
+    /// (.claude/rules/visibility.md, "Output is bounded").
+    /// </summary>
+    public const int MostIdsNamed = 10;
+
+    /// <summary>
+    /// Why a session of <paramref name="peers"/> peers cannot reload, or <see langword="null"/> when it
+    /// can. Asked before a candidate is read: a session that cannot reload has no use for one.
+    /// </summary>
+    public static ReloadRefusal? RefusalForPeers(int peers)
+    {
+        if (peers <= 1)
+        {
+            return null;
+        }
+
+        var count = peers.ToString(CultureInfo.InvariantCulture);
+        return new ReloadRefusal(
+            new NamespacedId(ContentReloads.SeveralPeers),
+            [],
+            $"A reload cannot run in a session of {count} peers: every peer would have to load the same "
+            + "content and apply it at the same tick.");
+    }
+
+    /// <summary>
+    /// Why <paramref name="candidate"/> cannot replace <paramref name="inUse"/>, or nothing when it can.
+    /// Both are read, not the world itself: a reload that was applied passed this same check, so it left the
+    /// def IDs, the world settings and the tunable defaults of the content the host loaded exactly as they
+    /// were, and the verdict is the same whichever of the two the candidate is compared against
+    /// (work/m3-hot-reload/progress.md, T5).
+    /// </summary>
+    /// <param name="inUse">The database the host loaded and the world runs on.</param>
+    /// <param name="candidate">The database a prepared candidate carries.</param>
+    public static ImmutableArray<ReloadRefusal> RefusalsForContent(DefDatabase inUse, DefDatabase candidate)
+    {
+        ArgumentNullException.ThrowIfNull(inUse);
+        ArgumentNullException.ThrowIfNull(candidate);
+
+        var refusals = ImmutableArray.CreateBuilder<ReloadRefusal>();
+        AddIdRefusals(refusals, inUse, candidate);
+        AddSettingsRefusal(refusals, inUse, candidate);
+        AddTunableRefusal(refusals, inUse, candidate);
+        return refusals.DrainToImmutable();
+    }
+
+    private static void AddIdRefusals(
+        ImmutableArray<ReloadRefusal>.Builder refusals, DefDatabase inUse, DefDatabase candidate)
+    {
+        var added = ImmutableArray.CreateBuilder<string>();
+        var addedInAll = CountIdsMissingFrom(inUse, candidate, added);
+        if (addedInAll > 0)
+        {
+            var named = added.DrainToImmutable();
+            refusals.Add(new ReloadRefusal(
+                new NamespacedId(ContentReloads.DefsAdded),
+                named,
+                Saying(
+                    $"A reload cannot add content: the candidate has {DefIds(addedInAll)} the content in use has not",
+                    addedInAll,
+                    named)));
+        }
+
+        var removed = ImmutableArray.CreateBuilder<string>();
+        var removedInAll = CountIdsMissingFrom(candidate, inUse, removed);
+        if (removedInAll > 0)
+        {
+            var named = removed.DrainToImmutable();
+            refusals.Add(new ReloadRefusal(
+                new NamespacedId(ContentReloads.DefsRemoved),
+                named,
+                Saying(
+                    $"A reload cannot remove content: the content in use has {DefIds(removedInAll)} the candidate has not",
+                    removedInAll,
+                    named)));
+        }
+    }
+
+    private static void AddSettingsRefusal(
+        ImmutableArray<ReloadRefusal>.Builder refusals, DefDatabase inUse, DefDatabase candidate)
+    {
+        var changed = ImmutableArray.CreateBuilder<string>();
+        var inAll = 0;
+        var settings = candidate.AllOf<WorldSettingsDef>();
+        for (var at = 0; at < settings.Length; at++)
+        {
+            inAll += ChangedFieldsOf(inUse, candidate, settings[at].Id, changed);
+        }
+
+        if (inAll == 0)
+        {
+            return;
+        }
+
+        var named = changed.DrainToImmutable();
+        refusals.Add(new ReloadRefusal(
+            new NamespacedId(ContentReloads.WorldSettingsChanged),
+            named,
+            Saying(
+                "A reload cannot change a world's settings, which a world reads once, while it is built",
+                inAll,
+                named)));
+    }
+
+    private static void AddTunableRefusal(
+        ImmutableArray<ReloadRefusal>.Builder refusals, DefDatabase inUse, DefDatabase candidate)
+    {
+        var changed = ImmutableArray.CreateBuilder<string>();
+        var tunables = ImmutableArray.CreateBuilder<string>();
+        var inAll = CountChangedDefaults(
+            inUse, candidate, candidate.AllOf<TunableDefaultWholeDef>(), def => def.Tunable, changed, tunables);
+        inAll += CountChangedDefaults(
+            inUse, candidate, candidate.AllOf<TunableDefaultFixedDef>(), def => def.Tunable, changed, tunables);
+        if (inAll == 0)
+        {
+            return;
+        }
+
+        var named = changed.DrainToImmutable();
+        refusals.Add(new ReloadRefusal(
+            new NamespacedId(ContentReloads.TunableDefaultChanged),
+            named,
+            Saying(
+                $"A reload cannot change the default of {string.Join(", ", tunables)}, which a world reads "
+                + "once, while it is built",
+                inAll,
+                named)));
+    }
+
+    /// <summary>
+    /// How many fields of <paramref name="defaults"/> changed, naming each changed def's tunable as well as
+    /// the fields themselves. Both kinds of tunable default are read the same way, by the value they hold.
+    /// </summary>
+    private static int CountChangedDefaults<TDef>(
+        DefDatabase inUse,
+        DefDatabase candidate,
+        ImmutableArray<(NamespacedId Id, TDef Def)> defaults,
+        Func<TDef, string> tunableOf,
+        ImmutableArray<string>.Builder changed,
+        ImmutableArray<string>.Builder tunables)
+    {
+        var inAll = 0;
+        for (var at = 0; at < defaults.Length; at++)
+        {
+            var fields = ChangedFieldsOf(inUse, candidate, defaults[at].Id, changed);
+            if (fields == 0)
+            {
+                continue;
+            }
+
+            inAll += fields;
+            if (tunables.Count < MostIdsNamed)
+            {
+                tunables.Add(tunableOf(defaults[at].Def));
+            }
+        }
+
+        return inAll;
+    }
+
+    /// <summary>
+    /// How many fields the def called <paramref name="id"/> holds differently in the two databases, naming
+    /// them as <c>pack:name.field</c>. A def one of them has not is no change here: that is an added or a
+    /// removed ID, which is refused on its own.
+    /// </summary>
+    private static int ChangedFieldsOf(
+        DefDatabase inUse, DefDatabase candidate, NamespacedId id, ImmutableArray<string>.Builder changed)
+    {
+        if (!inUse.TryGetSlot(id, out var before) || !candidate.TryGetSlot(id, out var after))
+        {
+            return 0;
+        }
+
+        // Read out field by field rather than compared as records, so the refusal can name what changed, and
+        // so a def whose type the candidate changed reads as changed fields rather than throwing here.
+        var was = inUse.FieldsOf(before);
+        var now = candidate.FieldsOf(after);
+        var inAll = 0;
+        var shared = was.Length < now.Length ? was.Length : now.Length;
+        for (var at = 0; at < shared; at++)
+        {
+            if (string.Equals(was[at].Path, now[at].Path, StringComparison.Ordinal)
+                && string.Equals(was[at].Value, now[at].Value, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            inAll++;
+            Name(id, now[at].Path, changed);
+        }
+
+        // A field a def file leaves out is read out by neither side, so one def can hold more fields than
+        // the other; the fields past the shorter of the two changed as surely as the ones before them.
+        for (var at = shared; at < was.Length; at++)
+        {
+            inAll++;
+            Name(id, was[at].Path, changed);
+        }
+
+        for (var at = shared; at < now.Length; at++)
+        {
+            inAll++;
+            Name(id, now[at].Path, changed);
+        }
+
+        return inAll;
+    }
+
+    /// <summary>
+    /// How many of <paramref name="defs"/>' IDs <paramref name="other"/> has not, naming the first
+    /// <see cref="MostIdsNamed"/> of them in slot order.
+    /// </summary>
+    private static int CountIdsMissingFrom(
+        DefDatabase other, DefDatabase defs, ImmutableArray<string>.Builder named)
+    {
+        var missing = 0;
+        for (var slot = 0; slot < defs.Count; slot++)
+        {
+            var id = defs.IdAt(slot);
+            if (other.TryGetSlot(id, out _))
+            {
+                continue;
+            }
+
+            missing++;
+            if (named.Count < MostIdsNamed)
+            {
+                named.Add(id.ToString());
+            }
+        }
+
+        return missing;
+    }
+
+    private static void Name(NamespacedId id, string path, ImmutableArray<string>.Builder changed)
+    {
+        if (changed.Count < MostIdsNamed)
+        {
+            changed.Add($"{id}.{path}");
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="what"/> followed by the IDs the refusal names and, where more were left out, how many
+    /// (<see cref="MostIdsNamed"/>).
+    /// </summary>
+    private static string Saying(string what, int inAll, ImmutableArray<string> named) =>
+        inAll > named.Length
+            ? string.Create(
+                CultureInfo.InvariantCulture,
+                $"{what}: {string.Join(", ", named)}, and {inAll - named.Length} more.")
+            : $"{what}: {string.Join(", ", named)}.";
+
+    private static string DefIds(int count) =>
+        count == 1 ? "1 def ID" : string.Create(CultureInfo.InvariantCulture, $"{count} def IDs");
+}

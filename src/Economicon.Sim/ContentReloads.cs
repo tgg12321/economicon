@@ -28,4 +28,37 @@ public static class ContentReloads
     /// another, newer one superseded, and a reload already applied.
     /// </summary>
     public const string NoCandidate = "engine:no-reload-candidate";
+
+    /// <summary>
+    /// Why a reload is refused: the candidate has def IDs the content in use has not. A def's dense ID is
+    /// its slot, which a running world's state already holds, so a database with other slots is not a
+    /// database this world can read.
+    /// </summary>
+    public const string DefsAdded = "engine:reload-adds-defs";
+
+    /// <summary>
+    /// Why a reload is refused: the content in use has def IDs the candidate has not, which the world's
+    /// state may name. The same reason as <see cref="DefsAdded"/>, named apart because a modder who deleted
+    /// a file has done the opposite of one who added one.
+    /// </summary>
+    public const string DefsRemoved = "engine:reload-removes-defs";
+
+    /// <summary>
+    /// Why a reload is refused: the candidate changes the world settings def, whose numbers size the
+    /// world's chunks, queues and buffers when it is built and cannot be resized under a running world.
+    /// </summary>
+    public const string WorldSettingsChanged = "engine:reload-changes-world-settings";
+
+    /// <summary>
+    /// Why a reload is refused: the candidate changes a tunable's default def. A default is read when a
+    /// world is built; the running world's tunable has been settable since, so reloading one would either
+    /// overwrite what the session set or change nothing, and neither is what the edit asked for.
+    /// </summary>
+    public const string TunableDefaultChanged = "engine:reload-changes-a-tunable-default";
+
+    /// <summary>
+    /// Why a reload is refused: the session has more than one peer. Every peer would have to load the same
+    /// content and apply it at the same tick, and nothing in the engine ships a pack edit between peers.
+    /// </summary>
+    public const string SeveralPeers = "engine:reload-in-a-session-of-several-peers";
 }

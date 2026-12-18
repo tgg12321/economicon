@@ -99,7 +99,7 @@ internal sealed class ReloadUnderLoad : IDisposable
         // stay on the clock the verb handed in, which on a real run is this same clock.
         _watch = PackWatch.Over(PatchedContentPack.PackId, content.Folder, TimeProvider.System);
         _preparation = ReloadPreparation.Of(
-            content.Sources, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), modules);
+            content.Sources, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), modules, _world.Defs);
 
         // The process's first command submit and first database swap cost one-time runtime setup: 160 bytes
         // of it on the submitting thread (work/m3-hot-reload/progress.md, T4). A game has been submitting
@@ -319,7 +319,9 @@ internal sealed class ReloadUnderLoad : IDisposable
         PackEdit edit = default;
         if (WaitUntil(() => _watch.TryTakeEdit(out edit)))
         {
-            _preparation.Begin(edit);
+            // One peer: the pass measures a game reloading on its own machine, which is where a modder
+            // saves a file. A session of several peers refuses a reload outright and measures nothing.
+            _preparation.Begin(edit, peers: 1);
         }
     }
 

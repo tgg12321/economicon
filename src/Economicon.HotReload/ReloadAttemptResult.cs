@@ -16,4 +16,10 @@ public enum ReloadAttemptResult
     /// is thrown away rather than applied. The newer edit's own attempt follows.
     /// </summary>
     Superseded = 2,
+
+    /// <summary>
+    /// The content loaded clean but this world will not move to it: the attempt carries the reasons and no
+    /// candidate (<see cref="Economicon.Sim.ReloadLimits"/>).
+    /// </summary>
+    Refused = 3,
 }
