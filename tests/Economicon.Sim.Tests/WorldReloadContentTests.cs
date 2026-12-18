@@ -12,6 +12,8 @@ namespace Economicon.Sim.Tests;
 /// world's use: a reload staged and submitted for tick T is what the systems of tick T read, the database it
 /// replaces is never changed, and a reload the engine refuses leaves the content in use alone.
 /// </summary>
+// The first-submit proof reads this thread's allocated bytes, so nothing else may run beside the fixture.
+[NonParallelizable]
 public class WorldReloadContentTests
 {
     private const string ModuleId = "test:content";
@@ -21,6 +23,11 @@ public class WorldReloadContentTests
     private const long LoadedCount = 1;
 
     private const long PatchedCount = 9;
+
+    // Both read once, as a host on the tick thread reads them: building the command type's ID per submit
+    // allocates, and so does a method group converted to a delegate where it is used.
+    private static readonly NamespacedId ReloadCommand = new(ContentReloads.CommandType);
+    private static readonly CommandPayloadWriter<ContentReload> WriteReload = ContentReload.Write;
 
     [Test]
     public void Advance_WithAReloadCommand_IsWhatTheSystemsOfTheTargetTickRead()
@@ -197,6 +204,39 @@ public class WorldReloadContentTests
 
     private static ThingDef FirstThingOf(DefDatabase defs) =>
         defs.Get<ThingDef>(SampleContent.SlotOf(defs, BasePack.FirstThing));
+
+    /// <summary>
+    /// Submitting the reload command is all a host does on the tick thread when content has changed, and a
+    /// tick thread allocates nothing. Each world owns its command payload writer, so the writer is sized when
+    /// the world is built: measuring the reload under load found a world's first typed submit growing a
+    /// 256-byte buffer into existence, 280 bytes on the tick thread (work/m3-hot-reload/progress.md, T4).
+    /// The very first submit of a whole process costs 160 bytes of one-time runtime setup whatever the world,
+    /// so this spends them on a world of its own first and then measures a world built fresh after them.
+    /// </summary>
+    [Test]
+    public void Submit_TheFirstCommandOfANewWorld_AllocatesNothing()
+    {
+        var loaded = SampleContent.Fingerprinted(BasePack.Folder);
+        using var warmingHost = new WorldHost { Defs = loaded.Defs };
+        var warming = warmingHost.Build([]);
+        warming.Submit(
+            ReloadCommand,
+            playerSlot: 0,
+            targetTick: 0,
+            sequence: 0,
+            warming.StageReload(loaded.Defs, loaded.Fingerprint),
+            WriteReload);
+
+        using var host = new WorldHost { Defs = loaded.Defs };
+        var world = host.Build([]);
+        var staged = world.StageReload(loaded.Defs, loaded.Fingerprint);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        world.Submit(ReloadCommand, playerSlot: 0, targetTick: 0, sequence: 0, staged, WriteReload);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.That(allocated, Is.Zero);
+    }
 
     private static void Reload(World world, long tick, ContentReload reload) => world.Submit(
         new NamespacedId(ContentReloads.CommandType),

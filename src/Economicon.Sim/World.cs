@@ -84,7 +84,10 @@ public sealed partial class World
         _commandQueue = commandQueue;
         _registeredCommands = registeredCommands;
         _rejectedCommands = rejectedCommands;
-        _payload = new ByteWriter(built.CommandPayloadByteLimit);
+
+        // Room for the longest payload a command of this world may carry, from the start: a host submits on
+        // the tick thread, where a buffer that grows into existence is a tick that allocates.
+        _payload = new ByteWriter(built.CommandPayloadByteLimit, built.CommandPayloadByteLimit);
         _events = events;
         _tunables = tunables;
         _time = built.Time;
