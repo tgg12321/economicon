@@ -232,3 +232,12 @@ Run **50490814085** on the final head `ac1e6aa4` (the push that carries this sum
 — `check` on Windows, Linux and macOS, `native-aot`, `multi-peer` on all three, `full-size-acceptance` and
 `compare-trails`. `full-size-acceptance` passed here, confirming the red above was runner timing. This is the
 run to read.
+
+### Fixed after the review (orchestrator, 2026-12-19)
+An outside review found three more problems, each now fixed with a test (full check green):
+- The order a save was in the middle of applying (the saved turn) was not renumbered or checked for missing
+  content; it now goes through the same remap and refusal as the other saved commands.
+- `econ run --load` dropped the save's session orders; the loaded session is now restored, and CLI saves
+  carry the session.
+- The saved-state diff skipped stores with equal bytes even when the two saves name content differently; it
+  now compares those by name.
