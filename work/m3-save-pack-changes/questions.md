@@ -91,3 +91,44 @@ with it. Nothing of this is written into a save, so no file format depends on th
 actually wrong.
 **To change it later:** one helper decides this and the tests name both cases; the list's shape does not
 change either way.
+
+## A7 (T4, 2026-12-19): A waiting order the engine cannot read is refused when the game starts
+**Question:** What happens to a command whose payload the reference walk cannot read: is it refused when the
+command type is registered, skipped at load, or remapped as best it can be?
+**Options:**
+- *Refused at registration* — the walk reads the fields of the input itself, in the order they are declared,
+  and adds up what each is in the byte format. Two shapes stop it: a field holding a struct of its own, and a
+  reference sitting behind a field whose size the format does not fix (an enum, a string, a span). Either
+  makes the registration throw, naming the field, so a game or a mod that writes such a payload fails the
+  moment it starts rather than at a load months later.
+- *Skipped at load* — the command replays with the saving run's numbering and acts on whatever content now
+  holds that number: silently wrong state, which is the one outcome the goal exists to prevent.
+- *Walked a field deeper* — following a field's own type would ask the build games ship as to keep members of
+  a type nothing in the code names, which it cannot promise, so the deeper walk would work in testing and
+  come back empty in a shipped game.
+**Chosen:** refused at registration. The walk also assumes a payload is written in the order its fields are
+declared, which is what the byte format itself guarantees; a payload written by hand in another order *and*
+carrying a content reference would have its reference mis-located, and nothing in the engine or the sample
+packs is such a payload. If one is ever wanted, it has to say where its references are, which is the
+registration call it already makes.
+**To change it later:** the offsets never reach a save, so the walk can be replaced without breaking a save
+written under it. Letting a payload be a shape the walk refuses is the expensive direction: every save
+written before that still has to load.
+
+## A8 (T4, 2026-12-19): Owner review: The waiting orders of a save are fixed up in the save's own copy
+**Question:** How does the part that reads saves hand the commands for ticks that have not come to the part
+that knows where a payload's content references are?
+**Options:**
+- *A small contract the save's session answers* — the world asks how many commands there are, reads each one,
+  and hands back a payload put on this run's numbering. It is the same shape the world already uses to read a
+  snapshot's state, which has one real answerer and one stand-in for tests, and it keeps the refusal in one
+  piece: every command is walked, and only a load that nothing is missing from is written back.
+- *Add the commands to the existing state contract* — no new name, but a save's session state is not world
+  state, and every test stand-in for world state would have to answer for commands it has none of.
+- *The reader drives it command by command* — the world would expose one call per command, which splits the
+  refusal into a rewrite call and a verdict call and lets a caller write back a payload of a load that was
+  refused.
+**Chosen:** the small contract. The copy a load hands a game is the save's own, never a running game's, so
+the commands are fixed up where they lie; nothing is written back until the load is known to be good.
+**To change it later:** it is one interface with three members, on the public surface but unshipped, and no
+part of the save format. Moving it into the state contract later costs the stand-ins a few lines.

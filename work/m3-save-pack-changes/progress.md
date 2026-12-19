@@ -302,3 +302,94 @@ seen with a very large ID table.
 run here (it expected at most one copy and saw two) and passes on its own and in the next two gate runs; it
 times a reader thread against the tick, so it is flaky on a busy PC rather than wrong about this task, and it
 predates this goal.
+
+## 2026-12-19 — T4: the commands of a save put on this run's numbering
+
+**What changed.** A command is kept as the bytes its type wrote, so a save that renumbers content has to find
+the references inside those bytes. `CommandPayloadLayout` (`src/Economicon.Sim/CommandPayloadLayout.cs:31`)
+walks a command input's declared fields once, when the command type is registered, and gives the first byte of
+each `ContentRef` in the payload; `CommandType` keeps them (`src/Economicon.Sim/CommandType.cs:22`) and
+`CommandType<TInput>` refuses a registration whose payload the walk cannot read. `ContentRemap` gained
+`RewriteCommandPayload` beside the store `Rewrite`, sharing one `RewriteOne`, and `MissingContentId` gained
+`CommandReferences` beside `StateReferences` so a missing name's command references are counted apart (A1).
+`World.RemapWhatWasChecked` now rewrites both command sources: the snapshot's queue, through
+`ISavedWorldState.QueuedCommandCount`/`GetQueuedCommand`, and the save session's commands for ticks that have
+not come, through the new `ISavedCommandsToCome` that `SaveSession` implements and `SaveLoad` hands it
+(`src/Economicon.Persistence/SaveLoad.cs:85`). Both are rewritten into copies first and written back only
+after `WhatIsMissing()` comes back empty, so a refused load leaves every byte of the save alone.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 56.7s` (build 32.2 s, fast tests 21.6 s,
+guard scan 3.0 s). `SampleDataModRestoreRemapTests` (15 tests) covers the queue, the missing count and the
+byte-for-byte case: `Restore_OfASaveWhoseQueuedCommandRefersToContentThatMoved_ActsOnTheSameContent`,
+`RemapWhatWasChecked_OfASaveWhoseQueuedCommandNeedsContentThatIsGone_CountsItApartFromTheState`,
+`Restore_OfASaveWhoseQueuedCommandCarriesNoContentReference_ReplaysItByteForByte` and the two direct
+`RewriteCommandPayload_OfAType...` tests, which are what catch a remap that rewrites a payload with no
+reference declared.
+`CommandPayloadLayoutTests` (6) pins the walk and its two refusals. `SampleDataModLoadRemapTests` (2, new)
+covers the session's commands end to end through `SaveLoad`: one replays on this run's numbering after the
+content moved, the other refuses the load and lists the gone content as `1 in commands` with no state
+reference counted. Before the fix the first failed with `Expected: content 10 / But was: content 8` — the
+command replayed on the saving run's number — and the second got no missing list at all.
+
+**Looked at.** `econ bench engine --only engine:save-load --json`: `passed:1`, nine loads of a 7,461,422-byte
+save all reaching the save's own state hash `0xF0CA63AB8486FB84` at tick 100, the remap stage 3,500 ns for
+all nine together and `bytesAllowed:0` held. That is the real read-check-remap-restore path through the
+changed signature, on a save whose commands carry no references, and it shows the added arm costs a save
+without session commands nothing. The refusal itself still has no verb (T7).
+
+### Decision: how the content references in a command payload are found (T4, 2026-12-19)
+**Options:**
+- *A byte-format layout walk at registration.* Read the input type's declared fields once when the command
+  type is registered, add up what each is in the byte format, and keep the offsets on `CommandType`. The
+  engine already does exactly this for a component's columns: `ComponentLayout.WhyNotHeld`
+  (`src/Economicon.Sim/ComponentLayout.cs:33`) walks declared fields in order, refuses what it cannot read,
+  and hands back where each field is "so what a caller reads one field by is worked out here once and never
+  by reflection again". Declaration order being the format is the `[ByteFormat]` generator's own rule
+  (`src/Economicon.Analyzers/ByteFormatSource.cs:124` and `:162`, "Declaration order is the format"), which
+  is what makes the walk's offsets the payload's offsets.
+- *Have the generator emit the offsets.* Exact by construction for every `[ByteFormat]` input, with no
+  reflection and no trimmer annotation. But a payload is not required to be a `[ByteFormat]` struct: two
+  command types are built outside `ModuleBuilder` (`src/Economicon.Sim/WorldContent.cs:49`,
+  `WorldTunables.cs:173`) and a mod may write a payload by hand with its own writer, so the generator would
+  cover some payloads and leave the rest silently unremapped — the worst outcome of the three.
+- *Let the module declare the offsets, or a delegate find them.* Nothing to infer and a hand-written writer
+  could say where its references are. It puts the one thing a module cannot get wrong without corrupting
+  saves into every module's hands, and a modder who forgets it gets a save that loads and acts on the wrong
+  content. Rejected for the same reason the engine does not ask a module where its component fields are.
+- *Read the payload back into the input, remap the typed value, write it out again.* No layout knowledge at
+  all. It needs a writer as well as the reader a command type already has, allocates or boxes per command,
+  and turns a byte-for-byte payload into one that merely round-trips; the goal item asks for the opposite.
+**Sources:** `ComponentLayout` and the `[ByteFormat]` generator above, both opened this session; the two
+out-of-builder `CommandType<T>` constructions above, which is the evidence that a generator-only answer has
+holes; `src/Economicon.Sim/CommandPayloadLayout.cs:83` for what each kind is in the format, read off
+`ByteWriter`'s sized kinds.
+**Chosen:** the walk at registration. It needs no new public surface a module must use correctly, it costs
+nothing per load (the offsets are an `int[]` on the command type, and a payload with none returns before it
+touches a byte), and the payloads it cannot read are refused loudly at registration rather than silently
+mis-remapped at load (A7).
+**To change it later:** the offsets are internal to `CommandType` and never written to a save, so swapping
+the walk for generator-emitted offsets later changes `CommandType<TInput>`'s constructor and nothing on disk.
+What would be costly is the opposite direction: if the engine ever lets a payload be something other than a
+flat struct of fixed-size fields, every save written before that still has to be readable, so the walk's
+refusal is the boundary that keeps that door shut (A7).
+
+**Other choices made.** `Chose to rewrite the save session's commands where they lie over copying the session
+first: the session this load gives a host is the save's own, and nothing a running game holds is reachable
+from it, so a copy would be one per load for no reader.` `Chose an interface for the session seam over a
+delegate: the remap needs three operations on it (how many, read one, write one back), and
+ISavedWorldState is the same shape — one real implementation plus the sim tests' fake (A8).`
+
+**Notes for review.** `src/Economicon.Sim/PublicAPI.Unshipped.txt` changed: `ISavedCommandsToCome` and the
+new parameter of `World.RemapWhatWasChecked` are this task's public surface, and the sim API is all unshipped.
+`src/Economicon.Persistence/PublicAPI.Unshipped.txt` changed for the one method `SaveSession` gained with it.
+The renamed-test note is T2's, answered in that entry.
+`tests/Economicon.Persistence.Tests/Economicon.Persistence.Tests.csproj` now links the sim tests' `Stocking`
+payload and `StockingAction` as well as `RegisteringModule`, so the persistence test saves and loads the same
+command a sim test does rather than a second payload type that could drift from it.
+
+**Follow-ups.** `RewriteCommandPayload` has no allocation test of its own: a load copies one array per command
+that carries references, which is loading work and not per-tick work, and the per-reference walk it shares
+with the stores is covered by the existing `Rewrite_OverManyReferences*` tests. A command type whose payload
+is written by a hand-rolled writer in a different order from its declared fields *and* carries a content
+reference would have its reference mis-located; nothing in the engine or the sample packs is such a type
+(`NamedPosting` is hand-written and carries none), and A7 records the boundary.

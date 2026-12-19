@@ -66,7 +66,7 @@
         "A command type whose payload declares no content references replays byte for byte unchanged."
       ],
       "depends": ["T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
