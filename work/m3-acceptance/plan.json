@@ -35,7 +35,7 @@
         "`core-load` at 8 threads while content reloads is measured on the owner's PC and recorded against the maximum the owner settled on 2026-12-18 (assumption A1), with a re-measurement on a quieter PC if the first run competes with other work."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

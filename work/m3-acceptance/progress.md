@@ -155,3 +155,148 @@ None: the guard scan reported no notes for this change.
 - `AcceptanceRecordTests` finds a class by a file of the same name. A test class in a differently named file
   would read as missing. Every class the record names follows the repository's one-class-per-file convention,
   so nothing in the record hits this.
+
+## 2026-12-19: T2 - every M3 scenario measured at full size, with its baseline
+
+`econ bench engine --json` ran in Release on the owner's PC (AMD Ryzen 9 9950X3D, x64, windows, 16 logical
+processors visible, processors 16-31 of 32, mask 0xFFFF0000 - the agent job's affinity) from
+`src/Economicon.Cli/bin/Release/net10.0/econ.dll`, with `ECONOMICON_CI_ENTITIES` unset so every scenario built
+its full size. **Exit 0, 50 scenarios passed, 0 failed.** The report is the evidence for item 9 of
+`acceptance.md`, whose row T2 confirms; nothing in `src/` or `tests/` changed.
+
+**Every *Performance* scenario, measured against its governing budget**
+
+Times in milliseconds, median / 99th percentile / maximum. The budget column is the limit the suite itself
+holds the scenario to, and where that limit was set.
+
+| Scenario | Measured | Budget (median / 99th / max) | Where the budget comes from |
+|----------|----------|------------------------------|-----------------------------|
+| `pack-order` (200 packs, 3 dependencies each; 5200 orderings over 26 ticks) | 12.88 / 14.48 / 14.48 | 50 / 150 / 150 | `EngineSuite.PackOrder.cs:45`: the pack child's goal set the 50 ms median and it stands as the tighter of the two numbers available; the tail is 2.3x the slowest tick of that child's 22 measured passes. The epic's row 1 number and the child's settled tail, both retained |
+| `content-read` (20,000 defs of 4 types, 10 fields and 2 references each, 1 thread) | 186.65 / 238.14 / 238.14 | 300 / 900 / 900 | `EngineSuite.ContentRead.cs:36`: epic row 2 |
+| `content-load` (the same read plus reference resolution and database construction) | 174.87 / 287.34 / 287.34 | 400 / 900 / 900 | `WholeContentLoad.cs:43`: epic row 3 |
+| `defs-lookup` (1,000,000 def-field reads by dense ID a tick; 106,000,000 reads over the pass) | 0.68 / 0.80 / 0.97 | 2 / 4.9 / 6.9 | `DefsLookupLoad.cs:48`: epic row 3 |
+| `patched-content-load` (2,000 patches, 1,000 replaces, 500 removes, 5,000 defs inheriting 3 deep) | 227.58 / 269.18 / 269.18 | 600 / 1350 / 1350 | `PatchedContentLoad.cs:75`: epic row 4 |
+| `content-fingerprint` (the patched set: 24,500 defs, 2 packs, 9 modules, 16 fingerprints a pass) | 40.61 / 68.35 / 68.35 | 70 / 157.5 / 157.5 | `ContentFingerprintLoad.cs:43`: the fingerprint child's owner answer of 2026-12-12, settling the epic's provisional 50 ms at 70 ms |
+| `core-load-8-worlds-from-content` (8 worlds from one database) | 15.66 / 16.12 / 16.12 | 32 / 55.2 / 111.2 | `EngineSuite.CoreLoadBudgets.cs:170`: eight times `core-load`'s M1 budget, epic row 7 |
+| `core-load` (the one world, for the "remains within its M1 budget" half of row 7) | 1.65 / 1.81 / 2.09 | 4 / 6.9 / 13.9 | `EngineSuite.CoreLoadBudgets.cs:42`: the M1 budget |
+| `rules-load` (100,000 evaluations a tick of a 16-node formula and a 4-term condition, 1 thread) | 1.41 / 1.94 / 2.10 | 2.9 / 4.1 / 6.9 | `RulesLoad.cs:59`: the compiler child's tightened limit, below epic row 8's provisional 3 ms |
+| `modifier-load` (100,000 values with 8 modifiers each combined a tick, 1 thread) | 2.40 / 3.08 / 3.43 | 3.0 / 4.3 / 6.9 | `ModifierLoad.cs:55`: epic row 9 |
+| `reload-under-load` (one edited file of the patched set while `core-load` runs on 8 threads) | 1.66 / 1.89 / 3.20 | - / - / 100 | `EngineSuite.ReloadUnderLoad.cs:30`: the owner's answer to m3-hot-reload's Q1, 2026-12-18. It supersedes this goal's table figure of 13.9 ms; see A1 below |
+| `save-remap` (a `core-load`-size save, 100,000 content references remapped after a pack change) | 91.45 / 108.99 / 108.99 | 2000 / 2000 / 2000 | `EngineSuite.SaveRemap.cs:31`: the save child's whole-load budget; the remap's own 20 ms limit (epic row 11) is read off the pass's counts below |
+
+Every scenario is inside its budget. Three scenarios also carry a limit the time column cannot show, so each
+was read off the pass's own counts:
+
+- **Eight worlds hold the defs once.** `core-load-8-worlds-from-content` reports `defsLoaded` 20,001 and
+  `defsHeldByTheWorlds` 20,001 - one database for the eight worlds, not eight copies (epic row 7).
+- **The remap stays under 20 ms.** `save-remap` reports `remapNanoseconds` 17,935,100 over `loadsMeasured` 9,
+  so **1.99 ms a load**, against the 20 ms epic row 11 allows on top of M2's load time, and 9 of 9 loads came
+  back with all 100,000 references on the run's own numbering (`referencesNotOnThisRunsNumbering` 0). The
+  loads ran in the background between ticks (`BeforeEachTick`), and no running world's tick went over budget.
+- **The reload's two other limits hold.** `reload-under-load` produced "in use 690 ms after the save, swap
+  4.4 us": new content in use **690 ms** after the save against the 2 s the epic allows, and a tick-boundary
+  swap of **4.4 us** against 100 us. `reloadsApplied` 1 and `defsInUseAfterTheSwap` 24,500 say the measured
+  pass really swapped the whole patched set in, and the scenario reported no fault.
+
+**The zero-byte rule**
+
+`defs-lookup`, `rules-load`, `modifier-load`, `core-load` and `reload-under-load` each reported
+`allocatedBytes` 0 against `bytesAllowed` 0, and none of them sets `MayAllocate`, so a byte would have failed
+the pass. The loading scenarios (`pack-order`, `content-read`, `content-load`, `patched-content-load`,
+`content-fingerprint`, `save-remap`) set `MayAllocate` and their bytes are reported alone: loading runs as a
+background job and never inside a tick (design section 4.2), which is what the goal's *Performance* note
+allows.
+
+The three small fast proofs the goal asks for, all using `Economicon.Testing`'s `Allocation.Measure`, run in
+the fast check (no `[Category("Slow")]` on any of them) and were run on their own for this task -
+`dotnet test tests/Economicon.Content.Tests --filter "TestCategory!=Slow&(...)"`, **6 passed in 135 ms**:
+
+- def lookup by dense ID: `DefDatabaseTests.Get_EveryFieldKindOfEveryDefBySlotAndByReferenceAfterWarmUp_AllocatesNothing`
+  (`tests/Economicon.Content.Tests/DefDatabaseTests.cs:413`);
+- rule evaluation: `CompiledRuleAllocationTests` - both cases, the second over rules that fail on the rows
+  they reach (`tests/Economicon.Content.Tests/CompiledRuleAllocationTests.cs:29`, `:52`);
+- modifier combining: `ValueModifiersAllocationTests` - adds and multiplies, a modifier that fails, and gated
+  modifiers (`tests/Economicon.Content.Tests/ValueModifiersAllocationTests.cs:25`, `:47`, `:66`).
+
+**Baseline coverage on the owner's PC**
+
+All 50 scenarios of the suite found a stored baseline for this machine, so **no first baseline was recorded
+and `benchmarks/baselines.jsonl` is unchanged**. The machine key is cpu `AMD Ryzen 9 9950X3D 16-Core
+Processor`, architecture `x64`, os `windows`, logicalProcessors 16 - the count an agent-job session sees,
+which is the key every engine baseline in the file was stored under. The stored line each *Performance*
+scenario was read against, median / 99th / maximum in milliseconds:
+
+| Scenario | Stored baseline | This pass against it |
+|----------|-----------------|----------------------|
+| `engine:pack-order` | 17.11 / 22.71 / 22.71 | median -24.7 %, 99th -36.2 % |
+| `engine:content-read` | 212.25 / 226.08 / 226.08 | median -12.1 %, 99th +5.3 % |
+| `engine:content-load` | 350.28 / 504.80 / 504.80 | median -50.1 %, 99th -43.1 % |
+| `engine:defs-lookup` | 1.30 / 1.68 / 1.80 | median -47.6 %, 99th -52.5 % |
+| `engine:patched-content-load` | 274.38 / 307.61 / 307.61 | median -17.1 %, 99th -12.5 % |
+| `engine:content-fingerprint` | 57.89 / 80.82 / 80.82 | median -29.8 %, 99th -15.4 % |
+| `engine:core-load-8-worlds-from-content` | 17.37 / 18.08 / 18.08 | median -9.9 %, 99th -10.9 % |
+| `engine:core-load` | 2.06 / 2.25 / 2.42 | median -19.7 %, 99th -19.7 % |
+| `engine:rules-load` | 1.54 / 1.62 / 1.66 | median -8.2 %, 99th +20.0 % |
+| `engine:modifier-load` | 2.47 / 2.62 / 2.74 | median -2.5 %, 99th +17.7 % |
+| `engine:reload-under-load` | 1.87 / 2.89 / 16.63 | median -11.5 %, 99th -34.7 % |
+| `engine:save-remap` | 80.88 / 102.20 / 102.20 | median +13.1 %, 99th +6.6 % |
+
+A difference from a stored baseline is information and never fails a pass; `--against <commit>` is how a
+slowdown is judged (`econ bench` usage text). Two differences are worth naming for the owner all the same:
+
+- `save-remap`'s median is **+13.1 %** over its baseline, past the 10 % tolerance the report prints against.
+  It is still 91.45 ms inside a 2000 ms budget, and its own 20 ms remap limit is met at 1.99 ms, so no budget
+  is missed. The scenario decompresses 7.67 MB nine times a pass and its cost is dominated by that
+  (`decompressNanoseconds` 753,676,400 over 9 loads = 83.7 ms each, 92 % of the measured time), which is the
+  part most exposed to the owner's game competing for memory bandwidth - this run was taken while the machine
+  was in use, inside the agent job. Nothing in this goal touched the save path; the baseline is not
+  re-recorded and the budget is not loosened.
+- `rules-load`'s and `modifier-load`'s 99th percentiles are +20.0 % and +17.7 % over baselines whose own
+  99th percentiles sat within 6 % of their medians - a quiet-PC tail. Both medians are at or below baseline
+  and both tails are inside their budgets (1.94 against 4.1 ms, 3.08 against 4.3 ms).
+
+**`core-load` at 8 threads while content reloads (A1)**
+
+The measured maximum was **3.20 ms**, against the **100 ms** maximum the owner set for this one scenario on
+2026-12-18 (m3-hot-reload Q1) and, as it happens, inside the 13.9 ms this goal's own table asked for. The pass
+collected once in each generation with 6.67 ms of total pause, far below the 91 ms worst tick of the ten
+Release passes the owner ruled on; the hitch that answer was about did not land in this pass's measured ticks.
+The scenario is held to the owner's figure rather than the table's, recorded as assumption A1 in
+questions.md - the later, more specific decision, taken with the measurements in front of him. No
+re-measurement on a quieter PC was needed: the scenario passed with 31x of headroom on the first run.
+
+**Evidence**
+
+- `dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine --json` - exit 0, `"passed":50`,
+  `"failed":0`, nothing on stderr.
+- `dotnet test tests/Economicon.Content.Tests --filter "TestCategory!=Slow&(FullyQualifiedName~CompiledRuleAllocationTests|FullyQualifiedName~ValueModifiersAllocationTests|FullyQualifiedName~DefDatabaseTests.Get_EveryFieldKindOfEveryDefBySlotAndByReference)"`
+  - `Passed! - Failed: 0, Passed: 6, Skipped: 0, Total: 6, Duration: 135 ms`.
+- `pwsh -NoProfile -File scripts/check.ps1` - `GREEN in 32.5s` (build 7.9 s, fast tests 22.1 s, guard scan
+  2.5 s), run before the task and again after it with no repository file changed outside `work/`.
+- Looked at the run itself and not only its exit code: read the per-scenario objects of the JSON report for
+  the twelve scenarios above - the baseline each was compared with, the counts (`defsHeldByTheWorlds`,
+  `remapNanoseconds`, `reloadsApplied`, `defsFingerprinted`), the `produced` lines ("5200 packs ordered",
+  "106000000 fields read", "in use 690 ms after the save, swap 4.4 us") and the parallel work each tick cut
+  (`reload-under-load` and `core-load` both at 8 threads, 1,108 chunks of 1,024).
+
+**Decisions**
+
+No decision with a trade-off was taken: the budgets, the baselines and the three fast allocation proofs all
+existed before this task, and the task's work was to run them at full size and account for each one. The one
+judgement call, which figure `reload-under-load` is held to, was settled while planning and is recorded as
+assumption A1; this task records the supersession beside the measurement as that assumption promised.
+
+**Notes for review**
+
+None: the guard scan reported no notes, and no file outside `work/m3-acceptance/` changed.
+
+**Follow-ups**
+
+- `benchmarks/baselines.jsonl` holds `engine:diag-load` twice, once under logicalProcessors 16 and once under
+  32: the same PC seen from inside and outside the agent job is two machines to the baseline file. Only that
+  one scenario has the 32 line, so nothing is read against the wrong key today, but a pass run outside the job
+  would find no baseline for the other 49 scenarios. Not an acceptance item; worth a line to the owner if he
+  ever runs the suite outside the job.
+- `save-remap`'s median sits 13 % over a baseline taken on a quieter machine. If a later goal touches the save
+  path it will be comparing against a baseline this run already exceeds; `--against <commit>` is the tool for
+  that and no re-record is proposed here.
