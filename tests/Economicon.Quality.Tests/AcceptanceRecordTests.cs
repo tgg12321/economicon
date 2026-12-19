@@ -14,13 +14,25 @@ namespace Economicon.Quality.Tests;
 /// </summary>
 public class AcceptanceRecordTests
 {
-    /// <summary>What a row's proof cell may name: a test class, a CI job, a repository file, or a gap.</summary>
+    /// <summary>
+    /// What a row's proof cell may name: a test class, a CI job, a repository file, a CI run of another
+    /// repository, or a gap. A run is for a gate that cannot be run from here at all - the trading game's own
+    /// check - so it is named by the repository it ran in and its run id.
+    /// </summary>
     private const string TestClass = "test:";
     private const string CiJob = "job:";
     private const string RepoFile = "file:";
+    private const string ForeignRun = "run:";
     private const string Gap = "gap:";
 
-    private static readonly string[] Kinds = [TestClass, CiJob, RepoFile, Gap];
+    private static readonly string[] Kinds = [TestClass, CiJob, RepoFile, ForeignRun, Gap];
+
+    /// <summary>The only verdict an accepted row carries: T8 answers every row before the milestone closes.</summary>
+    private const string Met = "met";
+
+    /// <summary>Where the record states its result for the owner, and the line holding the verdict itself.</summary>
+    private const string TheResultHeading = "## The result";
+    private const string TheVerdictLine = "**Verdict:**";
 
     private static readonly string[] Record =
         System.IO.File.ReadAllLines(Path.Combine(Worktree.Root, "work", "m3-acceptance", "acceptance.md"));
@@ -184,6 +196,80 @@ public class AcceptanceRecordTests
             {
                 Assert.That(tasks, Does.Contain(row.CheckedBy), $"row {row.Key} is checked by no planned task");
             }
+        });
+    }
+
+    // T8's own work: beside its proof, a row says the item is met. A row left unanswered would hand the owner
+    // a record that names evidence nobody ever looked at.
+    [Test]
+    public void Record_AnswersEveryRowWithTheVerdictOfItsTask()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(Rows, Is.Not.Empty);
+            foreach (var row in Rows)
+            {
+                Assert.That(row.Verdict, Is.EqualTo(Met), $"row {row.Key} is answered \"{row.Verdict}\"");
+            }
+        });
+    }
+
+    // A gap is what a row carries while a task still has to close it (T1). An item called met over a gap would
+    // say the milestone is accepted on nothing at all.
+    [Test]
+    public void Record_RestsNoItemItCallsMetOnAGap()
+    {
+        Assert.Multiple(() =>
+        {
+            foreach (var row in Rows)
+            {
+                Assert.That(
+                    row.Proofs.Where(proof => proof.StartsWith(Gap, StringComparison.Ordinal)),
+                    Is.Empty,
+                    $"row {row.Key} is met over a gap");
+            }
+        });
+    }
+
+    // The one gate outside this repository is the trading game's own check against engine main. Nothing here
+    // can run it, so the record names the run that did; a run named without its repository or its id could
+    // never be found again, which is the whole of what the row rests on.
+    [Test]
+    public void Record_NamesEveryRunOutsideThisRepositoryByItsRepositoryAndId()
+    {
+        var runs = Named(ForeignRun);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(runs, Is.Not.Empty);
+            foreach (var run in runs)
+            {
+                var parts = run.Split('#');
+                Assert.That(parts, Has.Length.EqualTo(2), $"{run} names no repository ahead of a run id");
+                Assert.That(parts[0].Split('/'), Has.Length.EqualTo(2), $"{run} names no owner of that repository");
+                Assert.That(
+                    parts[^1].Length > 0 && parts[^1].All(char.IsAsciiDigit),
+                    Is.True,
+                    $"{run} ends in \"{parts[^1]}\", which is no run id");
+            }
+        });
+    }
+
+    // The record closes with the result in the owner's own words. Its count is the one part that can go stale
+    // on its own: an epic that gained a requirement would leave him reading a verdict over fewer than it has.
+    [Test]
+    public void Record_TellsTheOwnerTheVerdictOverEveryRequirementTheEpicAsksFor()
+    {
+        var requirements = DoneWhen().Count(line => line.StartsWith("- [ ] ", StringComparison.Ordinal));
+        var verdict = VerdictForTheOwner();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(verdict, Is.Not.Empty, "the record states no result for the owner");
+            Assert.That(
+                verdict,
+                Does.Contain(Invariant($"{requirements} ")),
+                $"the result for the owner does not say the verdict covers all {requirements} requirements");
         });
     }
 
@@ -416,6 +502,14 @@ public class AcceptanceRecordTests
         });
     }
 
+    /// <summary>The verdict the record states for the owner, under the heading that closes the file.</summary>
+    private static string VerdictForTheOwner() => Record
+        .SkipWhile(line => !line.Equals(TheResultHeading, StringComparison.Ordinal))
+        .Skip(1)
+        .TakeWhile(line => !line.StartsWith("## ", StringComparison.Ordinal))
+        .FirstOrDefault(line => line.StartsWith(TheVerdictLine, StringComparison.Ordinal))
+        ?? string.Empty;
+
     /// <summary>Every test the Mods and Visibility tables name.</summary>
     private static IEnumerable<string> ChildProofTests() =>
         ModProofs.SelectMany(proof => proof.Tests)
@@ -517,8 +611,8 @@ public class AcceptanceRecordTests
     private static Row RowOf(string line)
     {
         var cells = line.Split('|', StringSplitOptions.TrimEntries);
-        Assert.That(cells, Has.Length.EqualTo(6), $"a row needs four cells: {line}");
-        return new Row(Backticked(cells[1]).Single(), [.. Backticked(cells[3])], cells[4]);
+        Assert.That(cells, Has.Length.EqualTo(7), $"a row needs five cells: {line}");
+        return new Row(Backticked(cells[1]).Single(), [.. Backticked(cells[3])], cells[4], cells[5]);
     }
 
     /// <summary>The rows of one table of the record, its heading row left out.</summary>
@@ -674,8 +768,11 @@ public class AcceptanceRecordTests
 
     private static string Invariant(FormattableString text) => FormattableString.Invariant(text);
 
-    /// <summary>One line of the record: the epic item it accounts for, its proofs, and the task that checks it.</summary>
-    private sealed record Row(string Key, IReadOnlyList<string> Proofs, string CheckedBy);
+    /// <summary>
+    /// One line of the record: the epic item it accounts for, its proofs, the task that checks it, and the
+    /// verdict that task reached.
+    /// </summary>
+    private sealed record Row(string Key, IReadOnlyList<string> Proofs, string CheckedBy, string Verdict);
 
     /// <summary>One stage of a content load: the test placing one fault, and the test reporting them all.</summary>
     private sealed record Stage(string Name, string OneFault, string EveryFault);

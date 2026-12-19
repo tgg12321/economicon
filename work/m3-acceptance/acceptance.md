@@ -9,6 +9,8 @@ A row's proof names what shows the item holds:
 - `test:<class>` - a test class in `tests/`, run by `check.ps1`.
 - `job:<job>` - a job of `.github/workflows/*.yml`.
 - `file:<path>` - a file of this repository the proof reads or runs.
+- `run:<repository>#<id>` - a CI run of another repository, named by its owner and name with the run id,
+  for a gate that cannot be run from here at all. The trading game's own check is the only one.
 - `gap:<what is missing>` - nothing in the repository proves this yet; the task in *Checked by* closes it.
 
 Item 3 is accounted for stage by stage as well, in *Validation stages* below: each stage of a content load
@@ -25,40 +27,51 @@ the full gate runs, when a child of item 7 or 8 is missing from the table below 
 way than as a pack or through the public module API, or is read through a command the binary does not have,
 or when a row points at a task this goal does not have. The rows are
 filled in from the inventory at planning time; each is confirmed, or its gap closed, by the task named in
-*Checked by*, and T8 records the verdict for every row.
+*Checked by*, which writes its verdict in the last cell. The record is the milestone's acceptance only once
+every row reads `met` over a proof that is not a gap, which `AcceptanceRecordTests` holds it to as well, and
+the result it comes to is stated for the owner in *The result* at the end of this file.
 
-| Item | What the epic is accepted on | Proof | Checked by |
-|------|------------------------------|-------|------------|
-| `1` | Every child merged and CI green on Windows x64, Linux x64, macOS ARM64, NativeAOT and the cross-machine comparison | `job:check` `job:native-aot` `job:compare-trails` `file:.github/compare-trails.ps1` `test:CompareTrailsTests` | T8 |
-| `2` | Round trip: the sample base pack loads, is written back as def files, and reloads equal def by def with the same fingerprint, byte-identical across four builds | `test:ContentRoundTripTests` `test:ContentFingerprintRoundTripTests` `test:CanonicalContentTests` `job:check` `job:compare-trails` `file:.github/compare-trails.ps1` `test:CompareTrailsTests` `file:.github/sample-fingerprints.ps1` `test:SampleFingerprintsTests` `test:CiWorkflowTests` `file:.github/macos-gate.slnf` `test:GateSolutionTests` | T3 |
-| `3` | Precise errors: four validation stages, each fault reported exactly once with pack, file, line and IDs, every fault of a stage in one run | `test:ContentValidateDefsTests` `test:ContentValidateReferencesTests` `test:ContentValidateResolvingTests` `test:ContentValidateRulesTests` `test:ContentValidateGoldenTests` `test:PackSetTests` `test:PackVersionRangeTests` `file:.github/sample-validation.ps1` `test:SampleValidationTests` `test:CiWorkflowTests` `job:check` `job:native-aot` | T4 |
-| `4` | Data mod: adds, replaces, patches and removes defs and patches a parent, in the database and in a world, with no engine file naming it | `test:SampleDataModDatabaseTests` `test:DefOperationTests` `test:SampleDataModWorldSettingsTests` `test:SampleDataModStocktakeTests` `test:EngineSourcesNameNoModTests` | T7 |
-| `5` | Save after a mod is added: a reference gets a new dense ID, every `pack:name` holds, the diff shows nothing, the log replays, the world ticks on | `test:SampleDataModAddedSaveTests` `test:SampleDataModSnapshotDiffTests` `test:SampleDataModLoadRemapTests` `test:SampleDataModRestoreRemapTests` | T6 |
-| `6` | Save after a needed mod is removed: nothing loads, `econ run` exits 3, and exactly the missing packs and names are listed to the CLI and to the public load call | `test:SampleDataModLoadMissingContentTests` `test:RunSaveTests` `test:SampleDataModSaveTests` | T6 |
-| `7.m3-content-packs` | A mod pack loads after the pack it depends on whatever their IDs, a player order is used, a later pack's file wins, a pack carrying code is listed as such | `test:ModPackTests` `test:PackOrderTests` `test:PackSetTests` | T7 |
-| `7.m3-defs-binding` | `TestMod` declares its own def type and registers it through the public registry, loaded and validated like an engine type | `test:TestModDefsTests` `test:DefTypeRegistryTests` `test:ModuleDefTypesTests` | T7 |
-| `7.m3-defs-database` | `TestMod`'s defs get dense IDs, appear in the ID table and are cross-referenced from base defs | `test:TestModDefsTests` `test:TestModResolvingTests` `test:ContentIdsCommandTests` | T7 |
-| `7.m3-inheritance-patching` | The database half of the data mod item | `test:SampleDataModDatabaseTests` `test:DefOperationTests` | T7 |
-| `7.m3-fingerprint` | Adding the mod changes the fingerprint, patching one world setting changes it, the round trip keeps it | `test:SampleDataModFingerprintTests` `test:ContentFingerprintRoundTripTests` `test:ContentFingerprintPartsTests` | T7 |
-| `7.m3-schema-session-checks` | Peer and replay refusals name the differing pack or module, the content scenario plays as several peers in CI, `TestMod`'s def type gets its schema | `test:SessionStartCheckTests` `test:TestModPeersTests` `test:TestModReplayTests` `test:SampleDataModSchemaTests` `test:EveryScenarioAsPeersTests` `job:multi-peer` `test:CiWorkflowTests` `file:scenarios/pack-load.json` `file:scenarios/pack-mod-load.json` | T5 |
-| `7.m3-world-content` | The world half of the data mod item: world settings and tunable defaults are defs the mod patches, and `TestMod` registers its type through the module API | `test:SampleDataModWorldSettingsTests` `test:SampleDataModTunableDefaultTests` `test:TestModWorldDefsTests` `test:ModuleDefTypesTests` | T7 |
-| `7.m3-rules-compile` | A rule in the mod compiles and evaluates through the base path; a broken one fails validation with pack, file and line | `test:ModRuleTests` `test:TestModRuleTests` `test:ContentValidateRulesTests` | T7 |
-| `7.m3-rules-world` | The mod patches a formula, adds a modifier and adds a def a base system evaluates; the hash trail changes and matches on every system | `test:SampleDataModRulesTests` `test:ModuleRuleValuesTests` `test:TestModRuleValuesTests` `test:PackRulesTrailTests` `job:compare-trails` `file:.github/compare-trails.ps1` `test:CompareTrailsTests` `test:CiWorkflowTests` | T5 |
-| `7.m3-hot-reload` | Editing a field in the mod while a headless world runs puts the new value in use at a tick boundary, in the log and the report | `test:SampleDataModReloadTests` `test:RunReportReloadTests` | T7 |
-| `7.m3-save-pack-changes` | The two save items | `test:SampleDataModAddedSaveTests` `test:SampleDataModLoadMissingContentTests` | T7 |
-| `8.m3-content-packs` | `econ content validate --json` lists the packs in load order with version, dependencies, why each sits where it does and whether it carries code | `test:ContentValidateGoldenTests` `test:SampleDataModValidateGoldenTests` | T7 |
-| `8.m3-defs-binding` | Every error carries pack, file, line, stage and the IDs involved | `test:ContentValidateDefsTests` `test:ContentValidateReferencesTests` | T7 |
-| `8.m3-defs-database` | One resolved def prints by `pack:name` with the pack, file and line each field came from, and the ID table prints | `test:ContentDefCommandTests` `test:ContentIdsCommandTests` `test:DefProvenanceTests` | T7 |
-| `8.m3-inheritance-patching` | The same printing, with each field's value traced to its own file, a parent or a patch | `test:ContentDefCommandTests` `test:SampleDataModDefPrintTests` `test:DefProvenanceTests` | T7 |
-| `8.m3-fingerprint` | `econ content validate --json` prints the fingerprint and its pack, module and content-hash parts | `test:ContentValidateFingerprintTests` `test:ContentFingerprintPartsTests` | T7 |
-| `8.m3-schema-session-checks` | `econ content schema` writes one JSON Schema per def type, `TestMod`'s included; refusals print the differing pack or module and both fingerprints | `test:ContentSchemaCommandTests` `test:SampleDataModSchemaTests` `test:SessionStartClaimTests` `test:PlaySessionRefusalTests` `test:ReplayContentTests` | T7 |
-| `8.m3-world-content` | Defs and the ID table are reachable by `pack:name` through the state queries and the control API | `test:InspectContentQueryTests` `test:SampleDataModServedQueryTests` `test:ServedDefQueryTests` `test:WorldDefQueryTests` | T7 |
-| `8.m3-rules-compile` | A compiled rule prints next to its source position | `test:ContentRulesCommandTests` | T7 |
-| `8.m3-rules-world` | A rule that fails at run time is logged with tick, system, pack, file and line, and the world keeps running | `test:RunRuleFailureTests` `test:RuleFailureTests` `test:InspectRuleBindingsTests` | T7 |
-| `8.m3-hot-reload` | Every reload is reported with its tick, result, new fingerprint and errors; a refused reload leaves the old content in use and says why | `test:ReloadsJsonTests` `test:ServedReloadTests` `test:ReloadRefusalTests` `test:ReplayReloadTests` | T7 |
-| `8.m3-save-pack-changes` | A loaded save's report lists the packs it was saved with and the packs now loaded, plus the refusal list | `test:SampleDataModSaveTests` `test:RunSaveTests` `test:SampleDataModLoadMissingContentTests` | T7 |
-| `9` | Speed: the bench suite exits 0 with a stored baseline per scenario, def lookup, rule evaluation and modifier combining allocate nothing per tick, and `core-load` holds its budget while content reloads | `file:benchmarks/baselines.jsonl` `test:DefDatabaseTests` `test:CompiledRuleAllocationTests` `test:ValueModifiersAllocationTests` `test:DefsLookupLoadTests` `test:RulesLoadTests` `test:ModifierLoadTests` `test:ReloadUnderLoadTests` | T2 |
-| `10` | `check.ps1 -Full` passes in `tradegame-game` built against engine `main`, with no file in that repository changed | `gap:the game's own gate cannot be proved from this repository; T8 records the run, its result and the engine commit it tested` | T8 |
+| Item | What the epic is accepted on | Proof | Checked by | Verdict |
+|------|------------------------------|-------|------------|---------|
+| `1` | Every child merged and CI green on Windows x64, Linux x64, macOS ARM64, NativeAOT and the cross-machine comparison | `job:check` `job:native-aot` `job:compare-trails` `file:.github/compare-trails.ps1` `test:CompareTrailsTests` | T8 | met |
+| `2` | Round trip: the sample base pack loads, is written back as def files, and reloads equal def by def with the same fingerprint, byte-identical across four builds | `test:ContentRoundTripTests` `test:ContentFingerprintRoundTripTests` `test:CanonicalContentTests` `job:check` `job:compare-trails` `file:.github/compare-trails.ps1` `test:CompareTrailsTests` `file:.github/sample-fingerprints.ps1` `test:SampleFingerprintsTests` `test:CiWorkflowTests` `file:.github/macos-gate.slnf` `test:GateSolutionTests` | T3 | met |
+| `3` | Precise errors: four validation stages, each fault reported exactly once with pack, file, line and IDs, every fault of a stage in one run | `test:ContentValidateDefsTests` `test:ContentValidateReferencesTests` `test:ContentValidateResolvingTests` `test:ContentValidateRulesTests` `test:ContentValidateGoldenTests` `test:PackSetTests` `test:PackVersionRangeTests` `file:.github/sample-validation.ps1` `test:SampleValidationTests` `test:CiWorkflowTests` `job:check` `job:native-aot` | T4 | met |
+| `4` | Data mod: adds, replaces, patches and removes defs and patches a parent, in the database and in a world, with no engine file naming it | `test:SampleDataModDatabaseTests` `test:DefOperationTests` `test:SampleDataModWorldSettingsTests` `test:SampleDataModStocktakeTests` `test:EngineSourcesNameNoModTests` | T7 | met |
+| `5` | Save after a mod is added: a reference gets a new dense ID, every `pack:name` holds, the diff shows nothing, the log replays, the world ticks on | `test:SampleDataModAddedSaveTests` `test:SampleDataModSnapshotDiffTests` `test:SampleDataModLoadRemapTests` `test:SampleDataModRestoreRemapTests` | T6 | met |
+| `6` | Save after a needed mod is removed: nothing loads, `econ run` exits 3, and exactly the missing packs and names are listed to the CLI and to the public load call | `test:SampleDataModLoadMissingContentTests` `test:RunSaveTests` `test:SampleDataModSaveTests` | T6 | met |
+| `7.m3-content-packs` | A mod pack loads after the pack it depends on whatever their IDs, a player order is used, a later pack's file wins, a pack carrying code is listed as such | `test:ModPackTests` `test:PackOrderTests` `test:PackSetTests` | T7 | met |
+| `7.m3-defs-binding` | `TestMod` declares its own def type and registers it through the public registry, loaded and validated like an engine type | `test:TestModDefsTests` `test:DefTypeRegistryTests` `test:ModuleDefTypesTests` | T7 | met |
+| `7.m3-defs-database` | `TestMod`'s defs get dense IDs, appear in the ID table and are cross-referenced from base defs | `test:TestModDefsTests` `test:TestModResolvingTests` `test:ContentIdsCommandTests` | T7 | met |
+| `7.m3-inheritance-patching` | The database half of the data mod item | `test:SampleDataModDatabaseTests` `test:DefOperationTests` | T7 | met |
+| `7.m3-fingerprint` | Adding the mod changes the fingerprint, patching one world setting changes it, the round trip keeps it | `test:SampleDataModFingerprintTests` `test:ContentFingerprintRoundTripTests` `test:ContentFingerprintPartsTests` | T7 | met |
+| `7.m3-schema-session-checks` | Peer and replay refusals name the differing pack or module, the content scenario plays as several peers in CI, `TestMod`'s def type gets its schema | `test:SessionStartCheckTests` `test:TestModPeersTests` `test:TestModReplayTests` `test:SampleDataModSchemaTests` `test:EveryScenarioAsPeersTests` `job:multi-peer` `test:CiWorkflowTests` `file:scenarios/pack-load.json` `file:scenarios/pack-mod-load.json` | T5 | met |
+| `7.m3-world-content` | The world half of the data mod item: world settings and tunable defaults are defs the mod patches, and `TestMod` registers its type through the module API | `test:SampleDataModWorldSettingsTests` `test:SampleDataModTunableDefaultTests` `test:TestModWorldDefsTests` `test:ModuleDefTypesTests` | T7 | met |
+| `7.m3-rules-compile` | A rule in the mod compiles and evaluates through the base path; a broken one fails validation with pack, file and line | `test:ModRuleTests` `test:TestModRuleTests` `test:ContentValidateRulesTests` | T7 | met |
+| `7.m3-rules-world` | The mod patches a formula, adds a modifier and adds a def a base system evaluates; the hash trail changes and matches on every system | `test:SampleDataModRulesTests` `test:ModuleRuleValuesTests` `test:TestModRuleValuesTests` `test:PackRulesTrailTests` `job:compare-trails` `file:.github/compare-trails.ps1` `test:CompareTrailsTests` `test:CiWorkflowTests` | T5 | met |
+| `7.m3-hot-reload` | Editing a field in the mod while a headless world runs puts the new value in use at a tick boundary, in the log and the report | `test:SampleDataModReloadTests` `test:RunReportReloadTests` | T7 | met |
+| `7.m3-save-pack-changes` | The two save items | `test:SampleDataModAddedSaveTests` `test:SampleDataModLoadMissingContentTests` | T7 | met |
+| `8.m3-content-packs` | `econ content validate --json` lists the packs in load order with version, dependencies, why each sits where it does and whether it carries code | `test:ContentValidateGoldenTests` `test:SampleDataModValidateGoldenTests` | T7 | met |
+| `8.m3-defs-binding` | Every error carries pack, file, line, stage and the IDs involved | `test:ContentValidateDefsTests` `test:ContentValidateReferencesTests` | T7 | met |
+| `8.m3-defs-database` | One resolved def prints by `pack:name` with the pack, file and line each field came from, and the ID table prints | `test:ContentDefCommandTests` `test:ContentIdsCommandTests` `test:DefProvenanceTests` | T7 | met |
+| `8.m3-inheritance-patching` | The same printing, with each field's value traced to its own file, a parent or a patch | `test:ContentDefCommandTests` `test:SampleDataModDefPrintTests` `test:DefProvenanceTests` | T7 | met |
+| `8.m3-fingerprint` | `econ content validate --json` prints the fingerprint and its pack, module and content-hash parts | `test:ContentValidateFingerprintTests` `test:ContentFingerprintPartsTests` | T7 | met |
+| `8.m3-schema-session-checks` | `econ content schema` writes one JSON Schema per def type, `TestMod`'s included; refusals print the differing pack or module and both fingerprints | `test:ContentSchemaCommandTests` `test:SampleDataModSchemaTests` `test:SessionStartClaimTests` `test:PlaySessionRefusalTests` `test:ReplayContentTests` | T7 | met |
+| `8.m3-world-content` | Defs and the ID table are reachable by `pack:name` through the state queries and the control API | `test:InspectContentQueryTests` `test:SampleDataModServedQueryTests` `test:ServedDefQueryTests` `test:WorldDefQueryTests` | T7 | met |
+| `8.m3-rules-compile` | A compiled rule prints next to its source position | `test:ContentRulesCommandTests` | T7 | met |
+| `8.m3-rules-world` | A rule that fails at run time is logged with tick, system, pack, file and line, and the world keeps running | `test:RunRuleFailureTests` `test:RuleFailureTests` `test:InspectRuleBindingsTests` | T7 | met |
+| `8.m3-hot-reload` | Every reload is reported with its tick, result, new fingerprint and errors; a refused reload leaves the old content in use and says why | `test:ReloadsJsonTests` `test:ServedReloadTests` `test:ReloadRefusalTests` `test:ReplayReloadTests` | T7 | met |
+| `8.m3-save-pack-changes` | A loaded save's report lists the packs it was saved with and the packs now loaded, plus the refusal list | `test:SampleDataModSaveTests` `test:RunSaveTests` `test:SampleDataModLoadMissingContentTests` | T7 | met |
+| `9` | Speed: the bench suite exits 0 with a stored baseline per scenario, def lookup, rule evaluation and modifier combining allocate nothing per tick, and `core-load` holds its budget while content reloads | `file:benchmarks/baselines.jsonl` `test:DefDatabaseTests` `test:CompiledRuleAllocationTests` `test:ValueModifiersAllocationTests` `test:DefsLookupLoadTests` `test:RulesLoadTests` `test:ModifierLoadTests` `test:ReloadUnderLoadTests` | T2 | met |
+| `10` | `check.ps1 -Full` passes in `tradegame-game` built against engine `main`, with no file in that repository changed | `run:tgg12321/tradegame-game#50484991570` | T8 | met |
+
+**The gate item 10 rests on runs outside this repository.** Nothing here can build the trading game, so the
+row names the run that did: run 50484991570 of `tgg12321/tradegame-game`, the scheduled `check` workflow on
+that repository's `main` (commit `28fb6ac5`) at 2026-12-19T12:03:18Z. It checked the engine out at `main`
+rather than at the game's pinned version, printing
+`engine: 4f2914df775b53e7ab38b1544a579813843b896c (asked for main)`, ran
+`pwsh -NoProfile -File scripts/check.ps1 -Full` and reported `GREEN in 39.2s`. That engine commit is an
+ancestor of this repository's `main`. No file of the game's repository is changed by this goal; its last
+commit predates the goal.
 
 ## Validation stages
 
@@ -155,3 +168,19 @@ record is read by `AcceptanceRecordTests`, named in the rows above. Every test n
 | `m3-rules-world` | `econ run <scenario> --json` | `RunRuleFailureTests.Run_AScenarioWhoseEffectDividesByZero_ReportsItWithTickSystemPackFileAndLine` | `RunRuleFailureTests.Run_AScenarioWithMoreFailingRulesThanTheWorldHolds_CountsWhatItHoldsAsTheTotal` |
 | `m3-hot-reload` | `econ call world:reloads --limit <n>` | `ServedReloadTests.Reloads_AnEditThatLands_CarriesItsTickItsResultAndTheNewFingerprint` `ServedReloadTests.Reloads_AnEditThatDoesNotLoad_SaysWhereTheFaultIsAndThatTheOldContentStays` | `ReloadsJsonTests.Reloads_OfAPageThatReachesTheTotal_NameNoNextPage` `ServedReloadTests.Reloads_ALimitOutsideWhatTheHostAnswers_IsRefusedWithItsRange` |
 | `m3-save-pack-changes` | `econ run <scenario> --json --load <save>` | `SampleDataModSaveTests.Run_WithASaveOfTheSameContentAsJson_ListsThePacksItWasSavedWithBesideThePacksLoadedNow` `SampleDataModSaveTests.Run_WithASaveWhoseStateNeedsAPackThatIsGone_WritesEveryMissingPackAndNameAsJson` | `SampleDataModSaveTests.Run_WithAPageOfOneOverASaveMissingTwoNames_PagesThroughThemWithoutLosingAny` |
+
+## The result
+
+**Verdict:** All 10 of the milestone's requirements are met.
+
+What that comes to: the engine now reads a game's content from packs, an add-on can change what a world does
+without a single engine file knowing it exists, and a saved game survives adding or removing one. Every one of
+those claims has a check of its own, and every check runs by itself each time the engine is built.
+
+Two of the requirements could not be settled by this engine's own checks alone. The engine was built and
+checked on Windows, Linux, macOS and the build games ship as, and the same content produced the same signature
+on all four. The trading game was built and checked against the newest engine, not against the version it
+normally pins, and came back clean.
+
+Nothing was switched off, skipped or loosened to reach this verdict, and no file of the trading game was
+touched.
