@@ -227,6 +227,26 @@ public sealed partial class TableStore : IStateStore, IWorldStore
 
     bool IWorldStore.HoldsDecimalNumbers => HoldsDecimalNumbers();
 
+    bool IWorldStore.HoldsContentReferences => HoldsContentReferences();
+
+    // The references of a table are its whole content-reference columns: every row of such a column holds
+    // one, so each column is one run of references at the column's own place in the bytes.
+    void IWorldStore.RemapContentReferences(Span<byte> bytes, ContentRemap remap)
+    {
+        ArgumentNullException.ThrowIfNull(remap);
+        var at = _header.Length;
+        for (var column = 0; column < _columns.Length; column++)
+        {
+            var width = WidthOf(_columnCodes[column]);
+            if (_columnCodes[column] == ContentRefCode)
+            {
+                remap.Rewrite(bytes, at, width, RowCount, Id);
+            }
+
+            at += RowCount * width;
+        }
+    }
+
     void IWorldStore.CheckedBy(SystemStoreAccess check) => _check = check;
 
     void IWorldStore.DeclaredAs(DeclaredAccess access) => _declared = access;

@@ -78,6 +78,20 @@ public sealed partial class TableStore
         return false;
     }
 
+    // A table holds content references when any of its columns is of the reference code.
+    private bool HoldsContentReferences()
+    {
+        foreach (var code in _columnCodes)
+        {
+            if (code == ContentRefCode)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // How many bytes one value of a column of this code takes, in memory and in the form alike.
     private static int WidthOf(byte code) => code switch
     {

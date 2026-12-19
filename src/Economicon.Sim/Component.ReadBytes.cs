@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Runtime.InteropServices;
+using Economicon.Content;
 using Economicon.Core;
 
 namespace Economicon.Sim;
@@ -40,6 +41,33 @@ public abstract partial class Component
         }
 
         MarkWritten();
+    }
+
+    /// <summary>
+    /// Rewrites every content reference in <paramref name="bytes"/> to the dense ID <paramref name="remap"/>
+    /// gives the content it names, leaving the component itself as it was: a load puts the bytes it is about
+    /// to read on this run's content numbering, so a remap it refuses restores nothing. The references of a
+    /// component are one field of its value type, so they sit one value apart in each table's run of values.
+    /// </summary>
+    /// <exception cref="ByteFormatException">
+    /// <paramref name="bytes"/> are not this component's byte form, or a reference names content this run has
+    /// not, naming the component and the content.
+    /// </exception>
+    internal void RemapContentReferences(Span<byte> bytes, ContentRemap remap)
+    {
+        ArgumentNullException.ThrowIfNull(remap);
+        CheckItCanBeRestoredFrom(bytes);
+        for (var table = 0; table < _tables.Count; table++)
+        {
+            var rows = _restored[table];
+            foreach (var field in _fields)
+            {
+                if (field.Type == typeof(ContentRef))
+                {
+                    remap.Rewrite(bytes, rows.ValuesAt + field.Offset, _valueBytes, rows.Count, Id);
+                }
+            }
+        }
     }
 
     /// <summary>

@@ -4,6 +4,7 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Hashing;
 using System.Runtime.InteropServices;
+using Economicon.Content;
 using Economicon.Core;
 
 namespace Economicon.Sim;
@@ -159,6 +160,8 @@ public abstract partial class Component : IStateStore, IWorldStore
 
     bool IWorldStore.HoldsDecimalNumbers => HoldsDecimalNumbers();
 
+    bool IWorldStore.HoldsContentReferences => HoldsContentReferences();
+
     void IWorldStore.CheckedBy(SystemStoreAccess check) => _check = check;
 
     void IWorldStore.DeclaredAs(DeclaredAccess access) => _declared = access;
@@ -166,6 +169,9 @@ public abstract partial class Component : IStateStore, IWorldStore
     void IWorldStore.MarkWritten() => MarkWritten();
 
     void IWorldStore.CheckItCanBeRestoredFrom(ReadOnlySpan<byte> bytes) => CheckItCanBeRestoredFrom(bytes);
+
+    void IWorldStore.RemapContentReferences(Span<byte> bytes, ContentRemap remap) =>
+        RemapContentReferences(bytes, remap);
 
     /// <summary>
     /// Whether <paramref name="entity"/> is alive in this world and its archetype has the component, which
@@ -187,6 +193,20 @@ public abstract partial class Component : IStateStore, IWorldStore
     /// and when an entity comes to or leaves one of its tables, because the entity IDs are in its bytes.
     /// </summary>
     internal void MarkWritten() => _writtenSinceItsLastHash = true;
+
+    // A component holds content references when any field of its value type is one.
+    private bool HoldsContentReferences()
+    {
+        foreach (var field in _fields)
+        {
+            if (field.Type == typeof(ContentRef))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // A component holds decimal numbers when any field of its value type is one.
     private bool HoldsDecimalNumbers()

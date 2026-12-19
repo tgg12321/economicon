@@ -22,12 +22,16 @@ public static class SaveZones
     public const string Decompress = "save:decompress";
 
     /// <summary>
-    /// Checking the save: its head against the limits, its chunks' hashes, and the head and the world it
-    /// carries against each other.
+    /// Checking the save: its head against the limits, its chunks' hashes, the head and the world it carries
+    /// against each other, and the saved world against the world it is going into - pairing the save's stores
+    /// with that world's own and running what has to be migrated.
     /// </summary>
     public const string Check = "save:check";
 
-    /// <summary>Pairing the save's stores with the world's own and running what has to be migrated.</summary>
+    /// <summary>
+    /// Putting the saved world's content references on this run's dense content IDs, which a save whose packs
+    /// number the content otherwise needs before any of it is restored.
+    /// </summary>
     public const string Remap = "save:remap";
 
     /// <summary>Putting the world back from what was read and checked.</summary>

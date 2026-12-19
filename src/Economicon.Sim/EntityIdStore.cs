@@ -121,6 +121,14 @@ internal sealed class EntityIdStore : IWorldStore
     /// <summary>Entity IDs are whole numbers, so the world's own store never makes it single-machine.</summary>
     public bool HoldsDecimalNumbers => false;
 
+    /// <summary>The world's own store holds entity IDs and counters alone, never a content reference.</summary>
+    public bool HoldsContentReferences => false;
+
+    /// <summary>Never called: the store holds no content reference to put on this run's numbering.</summary>
+    public void RemapContentReferences(Span<byte> bytes, ContentRemap remap)
+    {
+    }
+
     public void CheckedBy(SystemStoreAccess check) => _check = check;
 
     public void DeclaredAs(DeclaredAccess access) => _declared = access;

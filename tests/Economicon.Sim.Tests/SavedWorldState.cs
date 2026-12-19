@@ -19,6 +19,8 @@ internal sealed class SavedWorldState : ISavedWorldState
     private readonly bool[] _marks;
     private readonly List<(NamespacedId Type, int Slot, long Tick, long Sequence, byte[] Payload)> _commands = [];
 
+    private IdTableSection? _content;
+
     private SavedWorldState(NamespacedId[] ids, byte[][] bytes, bool[] marks, long tick, WorldSeed seed)
     {
         _ids = ids;
@@ -73,10 +75,10 @@ internal sealed class SavedWorldState : ISavedWorldState
     }
 
     /// <summary>
-    /// What the dense content IDs in these bytes mean, which a hand-built state says nothing about: a test
-    /// that wants a saved world over content builds a real snapshot instead.
+    /// What the dense content IDs in these bytes mean: nothing until a test says which database the state
+    /// was saved over, as a state built by hand is of no content.
     /// </summary>
-    public IdTableSection? ContentNames => null;
+    public IdTableSection? ContentNames => _content;
 
     public NamespacedId StoreIdAt(int index) => _ids[index];
 
@@ -114,6 +116,18 @@ internal sealed class SavedWorldState : ISavedWorldState
         Array.Reverse(_ids);
         Array.Reverse(_bytes);
         Array.Reverse(_marks);
+        return this;
+    }
+
+    /// <summary>
+    /// The same state saying its dense content IDs are the ones <paramref name="defs"/> gave, which is what
+    /// a snapshot of a world over that database carries.
+    /// </summary>
+    internal SavedWorldState WithContentOf(DefDatabase defs)
+    {
+        var ids = new IdTableBuilder();
+        defs.FillContentSection(ids);
+        ids.Build().TryGetSection(IdTable.ContentSection, out _content);
         return this;
     }
 

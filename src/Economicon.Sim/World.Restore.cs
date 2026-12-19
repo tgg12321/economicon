@@ -27,6 +27,12 @@ public sealed partial class World
     private ISavedWorldState? _checkedSaved;
     private ReadOnlyMemory<byte>[]? _checkedMigrated;
 
+    // The copies the remap rewrote the content references of, one per store that holds any and null for the
+    // rest, and whether the remap has run for what was checked. The restore requires the mark, so a load that
+    // skips the remap restores nothing rather than restoring another run's dense content IDs.
+    private byte[]?[]? _checkedRemapped;
+    private bool _checkedWasRemapped;
+
     /// <summary>
     /// Restores the world from <paramref name="saved"/>: every store's byte form and written mark, the tick,
     /// and the commands queued for ticks the saved world had not run. The world must be between two ticks,
@@ -70,6 +76,7 @@ public sealed partial class World
     public void Restore(ISavedWorldState saved, ReadOnlySpan<int> savedStoreVersions)
     {
         CheckARestoreFrom(saved, savedStoreVersions);
+        RemapWhatWasChecked();
         RestoreWhatWasChecked();
     }
 
@@ -94,6 +101,8 @@ public sealed partial class World
     {
         _checkedSaved = null;
         _checkedMigrated = null;
+        _checkedRemapped = null;
+        _checkedWasRemapped = false;
         ArgumentNullException.ThrowIfNull(saved);
         RefuseARestoreTheWorldCannotStart(saved, savedStoreVersions);
         var savedOrder = RefuseASavedStateThatIsNotOfThisWorld(saved);
@@ -102,12 +111,67 @@ public sealed partial class World
         // was saved beside and each store answers for its own bytes. Both are checked before any store is
         // read, so a save that goes wrong at the last store leaves every store as it was.
         var migrated = _storeVersions.BroughtUpToDate(saved, savedStoreVersions, savedOrder, _stores.All);
-        var bytes = new SavedBytes(saved, migrated, savedOrder);
+        var bytes = new SavedBytes(saved, migrated, null, savedOrder);
         RefuseStoresThatCannotBeRestoredFrom(bytes);
         RefuseEntitiesGroupedIntoOtherArchetypes(bytes);
         RefuseEntitiesTheSavedAllocatorDoesNotHoldAlive(bytes);
         _checkedSaved = saved;
         _checkedMigrated = migrated;
+    }
+
+    /// <summary>
+    /// Puts the content references of the saved state <see cref="CheckARestoreFrom"/> weighed on this run's
+    /// dense content IDs, changing nothing of the world: a saved state names the content behind each of its
+    /// numbers, and a run that loads other packs numbers that content otherwise (design section 4.3). What
+    /// this rewrites is the load's own copy of the saved bytes, which
+    /// <see cref="RestoreWhatWasChecked"/> then reads, so a remap that is refused leaves the world exactly as
+    /// it was and it carries on ticking. A host runs this on its loading worker, between the check and the
+    /// restore; it costs the thread that advances the world nothing.
+    /// </summary>
+    /// <remarks>
+    /// A save whose content is numbered as this run numbers it, one that names no content, and a world over
+    /// no content at all are rewritten nothing: the load reads the saved bytes themselves.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Nothing has been checked for this world to be restored from.
+    /// </exception>
+    /// <exception cref="ByteFormatException">
+    /// A reference in the saved state names content this run has not, naming the store and the content, or
+    /// the saved content names are not one name per dense ID from zero.
+    /// </exception>
+    public void RemapWhatWasChecked()
+    {
+        var saved = _checkedSaved
+            ?? throw new InvalidOperationException(
+                "A world was asked to remap what was checked and nothing has been checked for it: a load "
+                + "weighs the saved state against the world first, which is what the loading worker does.");
+
+        // Nothing of the check is left standing until the whole remap is through, so a refused remap is a
+        // restore that cannot be applied rather than one applied to half-rewritten bytes.
+        _checkedSaved = null;
+        var remap = ContentRemap.NeededFor(saved.ContentNames, Defs);
+        if (remap is not null)
+        {
+            var savedOrder = _savedOrder!.AsSpan();
+            var bytes = new SavedBytes(saved, _checkedMigrated, null, savedOrder);
+            var stores = _stores.All;
+            var remapped = new byte[]?[stores.Length];
+            for (var at = 0; at < stores.Length; at++)
+            {
+                if (stores[at].HoldsContentReferences)
+                {
+                    // The saved bytes are the save's own and the migrated bytes are read-only, so the rewrite
+                    // works on a copy: one per store that holds references, and nothing per reference.
+                    remapped[at] = bytes.Of(at).ToArray();
+                    stores[at].RemapContentReferences(remapped[at], remap);
+                }
+            }
+
+            _checkedRemapped = remapped;
+        }
+
+        _checkedSaved = saved;
+        _checkedWasRemapped = true;
     }
 
     /// <summary>
@@ -125,9 +189,10 @@ public sealed partial class World
                 "A world was asked to restore what was checked and nothing has been checked for it: a load "
                 + "weighs the saved state against the world first, which is what the loading worker does.");
 
+        RefuseARestoreOfWhatWasNotRemapped();
         RefuseARestoreWhileATickRuns();
         var savedOrder = _savedOrder!.AsSpan();
-        var bytes = new SavedBytes(saved, _checkedMigrated, savedOrder);
+        var bytes = new SavedBytes(saved, _checkedMigrated, _checkedRemapped, savedOrder);
         Tick = saved.Tick;
 
         // The ring of per-system times is of the ticks this world ran, and a loaded world has run none: what
@@ -160,10 +225,25 @@ public sealed partial class World
         HashTrail.ResetToWhatWasRestored();
         _checkedSaved = null;
         _checkedMigrated = null;
+        _checkedRemapped = null;
+        _checkedWasRemapped = false;
 
         // Last, and only once every refusal has passed: a restore that was refused leaves a faulted world
         // faulted, and this is the one thing that takes a failed tick's writes back, so it is also the one
         // way off a fault.
         _fault = null;
+    }
+
+    // The restore reads the bytes the remap left, so it runs only after one: a load that went from the check
+    // straight to here would otherwise restore the saved run's dense content IDs as this run's.
+    private void RefuseARestoreOfWhatWasNotRemapped()
+    {
+        if (!_checkedWasRemapped)
+        {
+            throw new InvalidOperationException(
+                "A world was asked to restore what was checked and its saved content references have not been "
+                + "put on this run's content: a load remaps them between the check and the restore, which is "
+                + "what RemapWhatWasChecked does.");
+        }
     }
 }

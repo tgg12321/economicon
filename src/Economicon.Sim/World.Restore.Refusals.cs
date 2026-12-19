@@ -285,14 +285,21 @@ public sealed partial class World
     // reads a store's bytes through all three: the saved state, the place it holds each store of this world at
     // and, for a store saved behind this build, what its migration steps made of the bytes it was saved as.
     private readonly ref struct SavedBytes(
-        ISavedWorldState saved, ReadOnlyMemory<byte>[]? migrated, ReadOnlySpan<int> savedOrder)
+        ISavedWorldState saved,
+        ReadOnlyMemory<byte>[]? migrated,
+        byte[]?[]? remapped,
+        ReadOnlySpan<int> savedOrder)
     {
         private readonly ReadOnlyMemory<byte>[]? _migrated = migrated;
+        private readonly byte[]?[]? _remapped = remapped;
         private readonly ReadOnlySpan<int> _savedOrder = savedOrder;
 
-        // The bytes the store at `at` of this world is restored from.
+        // The bytes the store at `at` of this world is restored from: the copy whose references the remap put
+        // on this run's content where it made one, and the saved or migrated bytes themselves where it did not.
         internal ReadOnlySpan<byte> Of(int at) =>
-            _migrated is null || _migrated[at].IsEmpty ? saved.StoreBytesAt(_savedOrder[at]) : _migrated[at].Span;
+            _remapped?[at] is { } remapped ? remapped
+            : _migrated is null || _migrated[at].IsEmpty ? saved.StoreBytesAt(_savedOrder[at])
+            : _migrated[at].Span;
     }
 
     // A saved state this world cannot take is bytes that are not this world's state, which is the one

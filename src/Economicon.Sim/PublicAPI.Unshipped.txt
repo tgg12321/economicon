@@ -604,6 +604,7 @@ Economicon.Sim.World.PublicationCount.get -> int
 Economicon.Sim.World.QueuedCommandCount.get -> int
 Economicon.Sim.World.RejectedCommandCount.get -> int
 Economicon.Sim.World.Reloads.get -> long
+Economicon.Sim.World.RemapWhatWasChecked() -> void
 Economicon.Sim.World.Restore(Economicon.Sim.ISavedWorldState! saved) -> void
 Economicon.Sim.World.Restore(Economicon.Sim.ISavedWorldState! saved, System.ReadOnlySpan<int> savedStoreVersions) -> void
 Economicon.Sim.World.RestoreWhatWasChecked() -> void

@@ -69,9 +69,14 @@ public sealed class SaveLoad
         using var whole = ReadTheBytes(stated);
 
         var save = Save.ReadInto(whole.GetBuffer().AsSpan(0, (int)whole.Length), _limits, _into, _progress);
-        using (_into.Profiler.OpenZone(SaveZones.Remap))
+        using (_into.Profiler.OpenZone(SaveZones.Check))
         {
             _into.CheckARestoreFrom(save.World, save.StoreVersions);
+        }
+
+        using (_into.Profiler.OpenZone(SaveZones.Remap))
+        {
+            _into.RemapWhatWasChecked();
         }
 
         _read = save;
