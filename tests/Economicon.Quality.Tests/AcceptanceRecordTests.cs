@@ -49,6 +49,30 @@ public class AcceptanceRecordTests
     private static readonly Refusal[] Refusals =
         [.. RowsUnder("## Session and replay refusals").Select(RefusalOf)];
 
+    /// <summary>The gate a case names: the fast check, which the full check runs too, or the full check alone.</summary>
+    private const string FastGate = "check.ps1";
+    private const string FullGate = "check.ps1 -Full";
+
+    /// <summary>What the fast check leaves out, written above the test or above its class.</summary>
+    private const string SlowCategory = "[Category(\"Slow\")]";
+
+    /// <summary>What a save whose packs changed must show, in the order the record lists the cases.</summary>
+    private static readonly string[] TheChangedPackCases =
+    [
+        "A reference under another dense ID, on the content it named",
+        "No difference through the diff by pack and name",
+        "The commands held for ticks to come, replayed",
+        "The world ticking on with the mod's own content",
+        "Nothing of the save loaded, the run ending in the content-missing code",
+        "Exactly the missing packs and names, each with its state references",
+        "The same list from the public load call",
+        "A save referring to none of a gone pack, loaded",
+    ];
+
+    /// <summary>Each case of a changed pack list with the tests it is accepted on and the gate running them.</summary>
+    private static readonly SaveCase[] ChangedPackCases =
+        [.. RowsUnder("## Changed-pack saves").Select(SaveCaseOf)];
+
     [Test]
     public void Record_HoldsARowForEveryItemTheEpicIsAcceptedOn()
     {
@@ -209,6 +233,58 @@ public class AcceptanceRecordTests
         });
     }
 
+    // Items 5 and 6: a save whose pack list changed is accepted clause by clause, since one class name in the
+    // row above says nothing about which of the clauses its tests reach. A case the record drops would leave
+    // that clause of the epic resting on a class that may never have covered it.
+    [Test]
+    public void Record_AccountsForEveryCaseOfASaveWhosePacksChanged()
+    {
+        Assert.That(ChangedPackCases.Select(saveCase => saveCase.Name), Is.EqualTo(TheChangedPackCases));
+    }
+
+    [Test]
+    public void Record_NamesOnlyChangedPackSaveTestsStillInTheRepository()
+    {
+        Assert.Multiple(() =>
+        {
+            foreach (var saveCase in ChangedPackCases)
+            {
+                Assert.That(saveCase.Tests, Is.Not.Empty, $"{saveCase.Name} is accepted on no test");
+                foreach (var test in saveCase.Tests)
+                {
+                    Assert.That(DeclaresTheTest(test), Is.True, $"no test file declares {test}");
+                }
+            }
+        });
+    }
+
+    // The gate a case names is half of what the record claims: the epic asks for these cases in the full
+    // gate, and a case claiming the fast one claims more than that. A test marked slow leaves the fast check
+    // (check.ps1, the TestCategory!=Slow filter), so a row naming it beside the fast gate reads as evidence
+    // of a check that never ran it.
+    [Test]
+    public void Record_RunsEveryChangedPackSaveTestInTheGateItsCaseNames()
+    {
+        Assert.Multiple(() =>
+        {
+            foreach (var saveCase in ChangedPackCases)
+            {
+                Assert.That(
+                    new[] { FastGate, FullGate },
+                    Does.Contain(saveCase.Gate),
+                    $"{saveCase.Name} names the gate {saveCase.Gate}, which is neither of this repository's");
+                foreach (var test in saveCase.Tests)
+                {
+                    Assert.That(TheFullCheckRuns(test), Is.True, $"check.ps1 -Full does not run {test}");
+                    Assert.That(
+                        OnlyTheFullCheckRuns(test) && saveCase.Gate.Equals(FastGate, StringComparison.Ordinal),
+                        Is.False,
+                        $"{test} is marked slow, so {FastGate} does not run it");
+                }
+            }
+        });
+    }
+
     /// <summary>Both seeded-fault tests of every stage.</summary>
     private static IEnumerable<string> SeededFaultTests() =>
         Stages.SelectMany(stage => new[] { stage.OneFault, stage.EveryFault });
@@ -314,6 +390,13 @@ public class AcceptanceRecordTests
         return new Refusal(cells[1], [.. Backticked(cells[3])]);
     }
 
+    private static SaveCase SaveCaseOf(string line)
+    {
+        var cells = line.Split('|', StringSplitOptions.TrimEntries);
+        Assert.That(cells, Has.Length.EqualTo(6), $"a case needs what it shows, its tests and its gate: {line}");
+        return new SaveCase(cells[1], [.. Backticked(cells[3])], Backticked(cells[4]).Single());
+    }
+
     /// <summary>Whether a file under <c>tests</c> declares the class, found by its own file name.</summary>
     private static bool DeclaresTheClass(string name) => SourceOfTheClass(name) is not null;
 
@@ -338,6 +421,47 @@ public class AcceptanceRecordTests
             .Split(['/', '\\'])[0];
         var entry = $"<Project Path=\"tests/{project}/{project}.csproj\" />";
         return Solution.Any(line => line.Trim().Equals(entry, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Whether only <c>check.ps1 -Full</c> runs a test: the fast check filters the slow category out, which a
+    /// test carries on its own declaration or on its class's.
+    /// </summary>
+    private static bool OnlyTheFullCheckRuns(string test)
+    {
+        if (SourceOfTheClass(ClassOf(test)) is not { } source)
+        {
+            return false;
+        }
+
+        var lines = System.IO.File.ReadAllLines(source);
+        return CarriesTheSlowCategory(lines, "class " + ClassOf(test))
+            || CarriesTheSlowCategory(lines, test[(ClassOf(test).Length + 1)..] + "(");
+    }
+
+    /// <summary>
+    /// Whether the attributes written above the line declaring <paramref name="declaration"/> hold the slow
+    /// category. The block ends at the first line that is neither an attribute nor a comment.
+    /// </summary>
+    private static bool CarriesTheSlowCategory(string[] lines, string declaration)
+    {
+        for (var above = Array.FindIndex(lines, line => line.Contains(declaration, StringComparison.Ordinal)) - 1;
+            above >= 0;
+            above--)
+        {
+            var line = lines[above].Trim();
+            if (line.Equals(SlowCategory, StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            if (!line.StartsWith('[') && !line.StartsWith("//", StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return false;
     }
 
     private static string ClassOf(string test) => test[..test.LastIndexOf('.')];
@@ -387,4 +511,7 @@ public class AcceptanceRecordTests
 
     /// <summary>One refusal, with the tests that hold it to naming the pack or the module that differs.</summary>
     private sealed record Refusal(string Kind, IReadOnlyList<string> Tests);
+
+    /// <summary>One case of a save whose pack list changed: the tests it holds on, and the gate running them.</summary>
+    private sealed record SaveCase(string Name, IReadOnlyList<string> Tests, string Gate);
 }

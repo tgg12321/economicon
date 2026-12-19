@@ -12,11 +12,13 @@ A row's proof names what shows the item holds:
 - `gap:<what is missing>` - nothing in the repository proves this yet; the task in *Checked by* closes it.
 
 Item 3 is accounted for stage by stage as well, in *Validation stages* below: each stage of a content load
-names the two seeded-fault tests it is accepted on, as `<class>.<test>`.
+names the two seeded-fault tests it is accepted on, as `<class>.<test>`. Items 5 and 6 are accounted for
+clause by clause in *Changed-pack saves*, which also names the gate each clause's tests run in.
 
 `AcceptanceRecordTests` reads this file: it fails when an item has no row, when a row names a test class, job
-or file that has left the repository, when a stage names a test the repository no longer has or one the full
-check does not run, or when a row points at a task this goal does not have. The rows are
+or file that has left the repository, when a stage or a changed-pack case names a test the repository no
+longer has or one the full check does not run, when a changed-pack case claims the fast gate for a test only
+the full gate runs, or when a row points at a task this goal does not have. The rows are
 filled in from the inventory at planning time; each is confirmed, or its gap closed, by the task named in
 *Checked by*, and T8 records the verdict for every row.
 
@@ -80,3 +82,23 @@ which module to change. Every test named here runs in `check.ps1 -Full`.
 | A peer whose packs differ | the pack and its version, the position in the load order, or both whole fingerprints and the part that differs | `SessionStartCheckTests.Build_APeerMissingAPackTheOrderingPeerLoaded_RefusesTheGroupNamingThePackAndItsVersion` `SessionStartCheckTests.Build_APeerLoadingTheSamePacksInAnotherOrder_RefusesTheGroupNamingThePosition` `SessionStartCheckTests.Build_APeerWhoseDefsDifferUnderTheSamePacks_RefusesTheGroupNamingTheContentHash` `SessionStartCheckTests.Build_APeerClaimingOtherContent_CarriesBothWholeFingerprintsInTheRefusal` |
 | A peer whose modules differ | the module and both versions, or the one version the group has | `SessionStartCheckTests.Build_APeerAtAnotherVersionOfAModule_RefusesTheGroupNamingTheModuleAndBothVersions` `SessionStartCheckTests.Build_APeerMissingAModuleTheOrderingPeerLoaded_RefusesTheGroupNamingTheOneVersion` `SessionStartCheckTests.Build_APeerLoadingAModuleTheOrderingPeerDidNot_RefusesTheGroupNamingTheOneVersion` `TestModPeersTests.Run_WithAPeerHoldingTheModAtAnotherVersion_RefusesTheRun_NamingTheModAndBothVersions` |
 | A replay over other content | the pack the recording had, both content hashes, or the module and both versions | `ReplayContentTests.Of_ARecordingOverAPack_PlayedBackWithoutThatPack_RefusesNamingThePack` `ReplayContentTests.Of_ARecordingOverAPack_PlayedBackWithoutThatPack_CarriesBothFingerprintsAndTheirParts` `ReplayContentTests.Of_ARecordingPlayedBackOverEditedPacks_RefusesNamingBothContentHashes` `ReplayContentTests.Of_ARecordingWhoseModuleRanAtAnotherVersion_RefusesOnlyOnTheModuleList` `TestModReplayTests.Replay_OfTheModsRecording_WithoutTheModInTheCatalog_SaysItHasNoneOfThatModule` `TestModReplayTests.Replay_OfAReplayRecordedByAnotherVersionOfTheMod_SaysBothVersionsOfIt` |
+
+## Changed-pack saves
+
+Items 5 and 6 clause by clause, plus the third save case of the goal: one row per thing a save whose pack
+list changed must show, the tests it is accepted on as `<class>.<test>`, and the gate that runs them.
+`check.ps1` is the fast gate, which `check.ps1 -Full` runs too; `check.ps1 -Full` alone means at least one of
+the tests is slow. The rows above name the test classes; these name the test inside each class that reaches
+the clause, so that moving a clause's only assertion out of a class cannot leave the row above still looking
+proved.
+
+| Case | What it must show | Accepted on | Gate |
+|------|-------------------|-------------|------|
+| A reference under another dense ID, on the content it named | adding the data mod moves at least one saved reference's dense ID, and every reference comes back on the `pack:name` it was saved under | `SampleDataModAddedSaveTests.ReadAndRestore_OfABaseWorldsSaveWithTheDataModAdded_LeavesEveryReferenceOnTheContentItNamed` `SampleDataModRestoreRemapTests.Restore_OfASaveWhoseContentMoved_PutsATableColumnsReferenceOnTheSameName` `SampleDataModRestoreRemapTests.Restore_OfASaveWhoseContentMoved_PutsAComponentsReferenceFieldOnTheSameName` | `check.ps1` |
+| No difference through the diff by pack and name | M2's snapshot diff between the save and the world it loaded into with the mod added lists nothing, because it compares by `pack:name` and not by dense ID | `SampleDataModAddedSaveTests.Between_ABaseWorldsSaveAndTheWorldItLoadedIntoWithTheModAdded_ListsNoDifference` `SampleDataModSnapshotDiffTests.Between_ASnapshotRestoredOntoTheOthersNumbering_ListsNothing` | `check.ps1` |
+| The commands held for ticks to come, replayed | the commands the save carried for ticks that had not run act on the content they named, their payloads rewritten to this run's numbering | `SampleDataModAddedSaveTests.Advance_AfterReplayingTheSessionsCommandsWithTheModAdded_StocksTheContentTheyNamed` `SampleDataModLoadRemapTests.RestoreTheWorld_OfASaveWhoseSessionHoldsACommandForATickToCome_GivesItBackOnThisRunsNumbering` `SampleDataModLoadRemapTests.RestoreTheWorld_WithContentInTheSavedTurn_RemapsItsPayload` | `check.ps1` |
+| The world ticking on with the mod's own content | after the load the world keeps ticking and holds content the mod brought, not only the base pack's | `SampleDataModAddedSaveTests.Advance_OfALoadedWorldCommandedToStockTheModsOwnContent_HoldsThatContent` | `check.ps1` |
+| Nothing of the save loaded, the run ending in the content-missing code | a save whose state needs a pack that is gone leaves the world as its own packs built it, and `econ run` exits 3 | `SampleDataModSaveTests.Run_WithASaveWhoseStateNeedsAPackThatIsGone_LoadsNothingAndNamesEveryMissingPackAndName` `SampleDataModSaveTests.Start_WithASaveWhoseStateNeedsAPackThatIsGone_LeavesTheWorldItsPacksBuilt` `SampleDataModRestoreRemapTests.RestoreWhatWasChecked_AfterARefusedRemap_RefusesToRestoreAnything` | `check.ps1` |
+| Exactly the missing packs and names, each with its state references | the listing holds every missing pack and every missing `pack:name` with how many references the state has to it, and nothing else, in text and as JSON | `SampleDataModSaveTests.Run_WithASaveWhoseStateNeedsAPackThatIsGone_WritesEveryMissingPackAndNameAsJson` `SampleDataModSaveTests.Run_WithAPageOfOneOverASaveMissingTwoNames_PagesThroughThemWithoutLosingAny` `SampleDataModRestoreRemapTests.RemapWhatWasChecked_OfASaveNeedingContentOfAPackThatIsGone_ListsEveryPackAndNameWithItsReferences` | `check.ps1` |
+| The same list from the public load call | the engine's own load call gives a game the same packs and names the CLI printed, so a game need not parse the CLI to show them | `SampleDataModLoadMissingContentTests.ReadTheSave_OfASaveNeedingContentOfAPackThatIsGone_GivesBackEveryMissingPackAndName` | `check.ps1` |
+| A save referring to none of a gone pack, loaded | a save made with a pack that is now gone still loads when no reference in its state is of that pack's content, through the public load call and through `econ run` | `SampleDataModLoadMissingContentTests.ReadTheSave_OfASaveNamingAGonePacksContentButReferringToNone_RestoresOntoThisRunsNumbering` `SampleDataModRestoreRemapTests.Restore_OfASaveNamingContentOfAPackThatIsGoneButReferringToNone_LoadsOntoThisRunsNumbering` `RunSaveTests.Run_WithASaveMadeWithAPackNothingInItsStateNeeds_LoadsItAnyway` | `check.ps1` |
