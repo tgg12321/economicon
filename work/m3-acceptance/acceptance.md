@@ -13,12 +13,17 @@ A row's proof names what shows the item holds:
 
 Item 3 is accounted for stage by stage as well, in *Validation stages* below: each stage of a content load
 names the two seeded-fault tests it is accepted on, as `<class>.<test>`. Items 5 and 6 are accounted for
-clause by clause in *Changed-pack saves*, which also names the gate each clause's tests run in.
+clause by clause in *Changed-pack saves*, which also names the gate each clause's tests run in. Items 7 and 8
+are accounted for child by child as well, in *Mods* and *Visibility* below: each child names the tests its mod
+is accepted on and how that mod reaches a run, and the command its JSON surface is read through with the tests
+of that surface and of its bound, total and paging.
 
 `AcceptanceRecordTests` reads this file: it fails when an item has no row, when a row names a test class, job
 or file that has left the repository, when a stage or a changed-pack case names a test the repository no
 longer has or one the full check does not run, when a changed-pack case claims the fast gate for a test only
-the full gate runs, or when a row points at a task this goal does not have. The rows are
+the full gate runs, when a child of item 7 or 8 is missing from the table below it, reaches its mod some other
+way than as a pack or through the public module API, or is read through a command the binary does not have,
+or when a row points at a task this goal does not have. The rows are
 filled in from the inventory at planning time; each is confirmed, or its gap closed, by the task named in
 *Checked by*, and T8 records the verdict for every row.
 
@@ -102,3 +107,51 @@ proved.
 | Exactly the missing packs and names, each with its state references | the listing holds every missing pack and every missing `pack:name` with how many references the state has to it, and nothing else, in text and as JSON | `SampleDataModSaveTests.Run_WithASaveWhoseStateNeedsAPackThatIsGone_WritesEveryMissingPackAndNameAsJson` `SampleDataModSaveTests.Run_WithAPageOfOneOverASaveMissingTwoNames_PagesThroughThemWithoutLosingAny` `SampleDataModRestoreRemapTests.RemapWhatWasChecked_OfASaveNeedingContentOfAPackThatIsGone_ListsEveryPackAndNameWithItsReferences` | `check.ps1` |
 | The same list from the public load call | the engine's own load call gives a game the same packs and names the CLI printed, so a game need not parse the CLI to show them | `SampleDataModLoadMissingContentTests.ReadTheSave_OfASaveNeedingContentOfAPackThatIsGone_GivesBackEveryMissingPackAndName` | `check.ps1` |
 | A save referring to none of a gone pack, loaded | a save made with a pack that is now gone still loads when no reference in its state is of that pack's content, through the public load call and through `econ run` | `SampleDataModLoadMissingContentTests.ReadTheSave_OfASaveNamingAGonePacksContentButReferringToNone_RestoresOntoThisRunsNumbering` `SampleDataModRestoreRemapTests.Restore_OfASaveNamingContentOfAPackThatIsGoneButReferringToNone_LoadsOntoThisRunsNumbering` `RunSaveTests.Run_WithASaveMadeWithAPackNothingInItsStateNeeds_LoadsItAnyway` | `check.ps1` |
+
+## Mods
+
+Item 7 child by child: the mod each child's bullet is about, how that mod reaches a run, and the tests it is
+accepted on as `<class>.<test>`. Two mods carry the item between them: the data-only pack
+`samples/SampleDataMod`, loaded as a pack like any other, and `testmods/TestMod`, which also registers def
+types, rules and values through the public module API. *A pack* means the run reaches the mod's content only
+by loading its folder in the pack set; *the public module API* means a module of the mod registered something
+the run then used. This goal's own row stands for its goal.md *Moddability* line rather than an epic bullet:
+the engine and the sample base pack name neither mod. Every test named here runs in `check.ps1 -Full`.
+
+| Child | How the mod reaches the run | Accepted on |
+|-------|-----------------------------|-------------|
+| `m3-content-packs` | A pack | `ModPackTests.Open_AModWhoseIdSortsBeforeTheBasePacks_LoadsItAfterTheBasePack` `ModPackTests.Open_ThePlayerChoseAnOrderTheIdsDoNotGive_LoadsThePacksInTheOrderHeChose` `ModPackTests.Open_APathTheBasePackAndAModBothHold_FindsTheModsAndSaysWhatItOverrides` `ModPackTests.Open_APackThatSaysItCarriesCode_LoadsItsFilesAndIsListedAsCarryingCode` |
+| `m3-defs-binding` | A pack and the public module API | `TestModDefsTests.Load_ThePacksDefOfTheModsOwnType_HasTheValueItsFileWroteForEveryFieldKind` `ModuleDefTypesTests.Of_AModuleThatBringsDefTypes_HoldsTheOnesItRegistered` |
+| `m3-defs-database` | A pack and the public module API | `TestModDefsTests.Load_ThePacksOfBothDefTypes_GivesTheModsDefASlotAsItGivesTheBasePacksDefOne` `TestModDefsTests.Load_TheBasePacksDefAndTheModsReferringToEachOther_ResolvesBothAndBuildsTheDatabase` |
+| `m3-inheritance-patching` | A pack | `SampleDataModDatabaseTests.Of_TheBasePackAndTheDataMod_GiveEveryDefTheModLeavesASlotUnderItsOwnName` `SampleDataModDatabaseTests.Of_TheChildThatLeavesThePatchedFieldOut_ReadsBackWithTheModsValue` |
+| `m3-fingerprint` | A pack | `SampleDataModFingerprintTests.Of_TheBasePackUnderTheDataMod_ChangesTheValueAndListsBothPacks` `SampleDataModFingerprintTests.Of_TheModPatchingAWorldSettingToAnotherValue_ChangesTheValueAndNamesTheContentHash` `SampleDataModFingerprintTests.ContentFingerprint_TheBasePackUnderTheDataModWrittenBackOutAndLoadedAgain_IsTheSame` |
+| `m3-schema-session-checks` | A pack and the public module API | `TestModPeersTests.Run_WithAScenarioTheModShips_AsPeers_AgreesAtEveryCheckpoint` `SampleDataModSchemaTests.Of_ADefTheSampleDataModChanges_IsAccepted` |
+| `m3-world-content` | A pack and the public module API | `SampleDataModWorldSettingsTests.Build_AWorldHandedTheBasePackAndThenTheMod_RunsOnTheChunkSizeTheModPatchedIn` `SampleDataModTunableDefaultTests.Build_AWorldHandedTheBasePackAndThenTheMod_StartsTheFillStepAtTheValueTheModPatchedIn` `TestModWorldDefsTests.Run_WithAScenarioNamingTheBasePackAndTheModsPack_ListsTheModsOwnDefsAndTheBaseDefsTheyName` |
+| `m3-rules-compile` | A pack and the public module API | `ModRuleTests.Of_ARuleInAModLoadedAfterTheBasePack_IsCompiledBesideTheBasePacksOwnRule` `TestModRuleTests.World_OfTheMod_ListsTheModsRuleUnderItsOwnIdAndModule` |
+| `m3-rules-world` | A pack and the public module API | `SampleDataModRulesTests.Advance_OfAWorldWithTheMod_EvaluatesTheFormulaTheModPatchedIn` `TestModRuleValuesTests.Run_WithAScenarioNamingTheModsPack_AppliesTheRuleItWroteOverTheValuesItsModuleRegistered` |
+| `m3-hot-reload` | A pack | `SampleDataModReloadTests.Advance_AfterAnEditorSavedADefFileOfAMod_ReadsTheSavedValueFromThatTickOn` |
+| `m3-save-pack-changes` | A pack | `SampleDataModAddedSaveTests.ReadAndRestore_OfABaseWorldsSaveWithTheDataModAdded_LeavesEveryReferenceOnTheContentItNamed` `SampleDataModLoadMissingContentTests.ReadTheSave_OfASaveNeedingContentOfAPackThatIsGone_GivesBackEveryMissingPackAndName` |
+| `m3-acceptance` | A pack and the public module API | `SamplePackNamesTests.NoFileTheEngineShips_NamesASampleDataPack` `SamplePackNamesTests.NoFileOfTheSamplePackThatBringsTheDefTypes_NamesASampleDataPack` `EngineSourcesNameNoModTests.EngineSources_NameTheStandInModNowhere` `EngineSourcesNameNoModTests.TheSampleBasePack_NamesTheStandInModNowhere` |
+
+## Visibility
+
+Item 8 child by child: the command an agent reads the child's surface through, the tests proving the surface
+carries what the bullet asks for, and the tests proving that output is bounded, says how many there are in
+all, and can be paged. Every command but `econ call` takes `--json`; `call` answers with the JSON the served
+world gave, so it asks for none. The twelfth child, `m3-acceptance`, prescribes no surface of its own: its
+record is read by `AcceptanceRecordTests`, named in the rows above. Every test named here runs in
+`check.ps1 -Full`.
+
+| Child | Read through | The surface | Bounded, with its total and its paging |
+|-------|--------------|-------------|----------------------------------------|
+| `m3-content-packs` | `econ content validate <packs> --json` | `ContentCommandTests.ContentValidate_AWholePackSet_ExitsZero_AndListsThePacksInLoadOrderWithTheReasonForEachPlace` `ContentValidateGoldenTests.ContentValidate_TheSampleBasePackAsJson_PrintsTheTextOfTheGoldenFile` | `ContentCommandTests.ContentValidate_MorePacksThanTheLimit_ShowsTheLimitAndSaysHowManyThereAre` `ContentCommandTests.ContentValidate_PagedPastTheLastPack_ShowsNoneAndStillSaysHowManyThereAre` |
+| `m3-defs-binding` | `econ content validate <packs> --json` | `ContentValidateReferencesTests.ContentValidate_OneReferenceNamingNoLoadedDef_ExitsOne_AndReportsItOnceAtItsLine` | `ContentValidateDefsTests.ContentValidate_MoreDefFaultsThanThePageHolds_SaysHowManyThereAreAndPagesThroughThem` |
+| `m3-defs-database` | `econ content ids <packs> --json` | `ContentIdsCommandTests.ContentIds_ThePacksOfASamplePackAndAMod_PrintsEveryDefsDenseIdWithItsName` | `ContentIdsCommandTests.ContentIds_APageOfTheTable_ShowsThatPageAndHowManyEntriesThereAreInAll` |
+| `m3-inheritance-patching` | `econ content def --id <pack:name> <packs> --json` | `ContentDefCommandTests.ContentDef_AFieldOfTheDef_PrintsItsValueAndThePackFileAndLineItCameFrom` `SampleDataModDefPrintTests.ContentDef_TheDefTheDataModPatched_PrintsEachFieldWhereItsValueCameFrom` | `SampleDataModDefPrintTests.ContentDef_ADefOfTheDataModsSet_PrintsOnePageOfFieldsAndHowManyThereAreInAll` `ContentDefCommandTests.ContentDef_ThePageAfterTheFirst_PrintsTheFieldsTheFirstPagePassedOver` |
+| `m3-fingerprint` | `econ content validate <packs> --json` | `ContentValidateFingerprintTests.ContentValidate_TheSampleBasePack_PrintsTheFingerprintAndItsThreeParts` | `ContentValidateFingerprintTests.ContentValidate_WithAPageSmallerThanThePackSet_StillPrintsEveryPackOfTheFingerprint` |
+| `m3-schema-session-checks` | `econ content schema <folder> --json` | `ContentSchemaCommandTests.ContentSchema_WithJson_ListsEveryDefTypeWithItsFileAndTheDefFilesOwn` | `ContentSchemaCommandTests.ContentSchema_WithJsonAndAPageAskedFor_ShowsThatPageWithTheTotalAndWhatWasPassedOver` |
+| `m3-world-content` | `econ inspect <run> def/<pack:name> --json` | `InspectContentQueryTests.Inspect_OfTheIdTableOfTheWorldsPacks_NamesEveryStoreAndEveryDefByPackName` | `WorldDefQueryTests.Write_OfTheIdTableFromTheEntryAnAnswerNamesNext_ReadsEveryEntryExactlyOnce` `WorldDefQueryTests.Write_OfADefFromTheFieldAnAnswerNamesNext_ReadsTheRestOfItsFields` |
+| `m3-rules-compile` | `econ content rules <packs> --json` | `ContentRulesCommandTests.ContentRules_ARuleOfTheSet_PrintsItsCompiledStepsEachWithWhereItCameFrom` | `ContentRulesCommandTests.ContentRules_ALimitSmallerThanTheSet_ShowsAPageAndHowManyThereAreInAll` `ContentRulesCommandTests.ContentRules_ASkipPastTheFirstRule_ShowsTheRestOfThem` |
+| `m3-rules-world` | `econ run <scenario> --json` | `RunRuleFailureTests.Run_AScenarioWhoseEffectDividesByZero_ReportsItWithTickSystemPackFileAndLine` | `RunRuleFailureTests.Run_AScenarioWithMoreFailingRulesThanTheWorldHolds_CountsWhatItHoldsAsTheTotal` |
+| `m3-hot-reload` | `econ call world:reloads --limit <n>` | `ServedReloadTests.Reloads_AnEditThatLands_CarriesItsTickItsResultAndTheNewFingerprint` `ServedReloadTests.Reloads_AnEditThatDoesNotLoad_SaysWhereTheFaultIsAndThatTheOldContentStays` | `ReloadsJsonTests.Reloads_OfAPageThatReachesTheTotal_NameNoNextPage` `ServedReloadTests.Reloads_ALimitOutsideWhatTheHostAnswers_IsRefusedWithItsRange` |
+| `m3-save-pack-changes` | `econ run <scenario> --json --load <save>` | `SampleDataModSaveTests.Run_WithASaveOfTheSameContentAsJson_ListsThePacksItWasSavedWithBesideThePacksLoadedNow` `SampleDataModSaveTests.Run_WithASaveWhoseStateNeedsAPackThatIsGone_WritesEveryMissingPackAndNameAsJson` | `SampleDataModSaveTests.Run_WithAPageOfOneOverASaveMissingTwoNames_PagesThroughThemWithoutLosingAny` |

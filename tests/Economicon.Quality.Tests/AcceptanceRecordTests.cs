@@ -31,8 +31,35 @@ public class AcceptanceRecordTests
     private static readonly string[] Solution =
         System.IO.File.ReadAllLines(Path.Combine(Worktree.Root, "Economicon.slnx"));
 
-    /// <summary>Every row of the record, in the order it stands in the file.</summary>
-    private static readonly Row[] Rows = [.. Record.Where(IsRow).Select(RowOf)];
+    /// <summary>
+    /// Every row of the record's main table, in the order it stands in the file. The tables under it are read
+    /// by their own headings: their first cell holds a key in backticks too, so a sweep of the whole file
+    /// would take their rows for rows of this one.
+    /// </summary>
+    private static readonly Row[] Rows =
+    [
+        .. Record
+            .TakeWhile(line => !line.StartsWith("## ", StringComparison.Ordinal))
+            .Where(IsRow)
+            .Select(RowOf),
+    ];
+
+    /// <summary>This goal's own folder: the twelfth child, which the epic gives no Mods bullet of its own.</summary>
+    private const string ThisGoal = "m3-acceptance";
+
+    /// <summary>The verb whose answer is the JSON a served world gave, so it asks for none.</summary>
+    private const string TheControlApiVerb = "call";
+
+    /// <summary>How a child's mod reaches a run: the ways the epic's Mods item accepts.</summary>
+    private static readonly string[] TheWaysAModReachesARun =
+        ["A pack", "The public module API", "A pack and the public module API"];
+
+    /// <summary>Each child with the way its mod reaches a run and the tests that mod is accepted on.</summary>
+    private static readonly ModProof[] ModProofs = [.. RowsUnder("## Mods").Select(ModProofOf)];
+
+    /// <summary>Each child with the command its JSON surface is read through and the tests of that surface.</summary>
+    private static readonly VisibilityProof[] VisibilityProofs =
+        [.. RowsUnder("## Visibility").Select(VisibilityProofOf)];
 
     /// <summary>The stages of a content load, in the order the engine runs them.</summary>
     private static readonly string[] TheStages =
@@ -285,6 +312,132 @@ public class AcceptanceRecordTests
         });
     }
 
+    // Item 7: every child of the epic has a mod of its own, and the record says which tests prove it and how
+    // that mod reaches the run. The epic gives a Mods bullet to the eleven children it planned mods in; this
+    // goal is the twelfth, and its own mod requirement is that no engine or base-pack file names either mod
+    // (work/m3-acceptance/goal.md, Moddability). A child left out would hold the item open with nothing said.
+    [Test]
+    public void Record_AccountsForEveryChildsMod()
+    {
+        Assert.That(
+            ModProofs.Select(proof => proof.Child),
+            Is.EqualTo(ChildrenOfItem("7").Append(ThisGoal)));
+    }
+
+    // The epic accepts a mod only where it loads as a pack or reaches the engine through the public module
+    // API: a child whose proof went through some other path would prove the engine moddable nowhere.
+    [Test]
+    public void Record_ReachesEveryChildsModAsAPackOrThroughTheModuleApi()
+    {
+        Assert.Multiple(() =>
+        {
+            foreach (var proof in ModProofs)
+            {
+                Assert.That(
+                    TheWaysAModReachesARun,
+                    Does.Contain(proof.Reaches),
+                    $"{proof.Child}'s mod reaches the run as \"{proof.Reaches}\", which is none of the ways the epic takes");
+            }
+        });
+    }
+
+    // Item 8: every child's state is readable as JSON. The record names the command each surface is read
+    // through, the tests of the surface itself, and the tests of the bound, the total and the paging the
+    // visibility rule asks of it, since a surface proved only whole says nothing about what it prints at size.
+    [Test]
+    public void Record_AccountsForEveryChildsJsonSurface()
+    {
+        Assert.That(VisibilityProofs.Select(proof => proof.Child), Is.EqualTo(ChildrenOfItem("8")));
+    }
+
+    [Test]
+    public void Record_ReadsEveryChildsSurfaceThroughAJsonCommandTheBinaryHas()
+    {
+        var verbs = BinaryVerbs();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(verbs, Is.Not.Empty);
+            foreach (var proof in VisibilityProofs)
+            {
+                // The parser has held the command to a binary and a verb, so both words are there.
+                var words = proof.Command.Split(' ');
+                Assert.That(words[0], Is.EqualTo("econ"), $"{proof.Child} is read through {proof.Command}");
+                Assert.That(verbs, Does.Contain(words[1]), $"econ has no {words[1]} verb");
+                Assert.That(
+                    proof.Command.Contains("--json", StringComparison.Ordinal)
+                        || words[1].Equals(TheControlApiVerb, StringComparison.Ordinal),
+                    Is.True,
+                    $"{proof.Child} is read through {proof.Command}, which asks for no JSON");
+            }
+        });
+    }
+
+    [Test]
+    public void Record_AcceptsEveryChildsModAndSurfaceOnTestsOfItsOwn()
+    {
+        Assert.Multiple(() =>
+        {
+            foreach (var proof in ModProofs)
+            {
+                Assert.That(proof.Tests, Is.Not.Empty, $"{proof.Child}'s mod is accepted on no test");
+            }
+
+            foreach (var proof in VisibilityProofs)
+            {
+                Assert.That(proof.Surface, Is.Not.Empty, $"{proof.Child}'s surface is accepted on no test");
+                Assert.That(proof.Paging, Is.Not.Empty, $"{proof.Child}'s output is bounded by no test");
+            }
+        });
+    }
+
+    [Test]
+    public void Record_NamesOnlyChildProofTestsStillInTheRepository()
+    {
+        Assert.Multiple(() =>
+        {
+            foreach (var test in ChildProofTests())
+            {
+                Assert.That(DeclaresTheTest(test), Is.True, $"no test file declares {test}");
+            }
+        });
+    }
+
+    // A child's proof is evidence only where the full check runs it, as every other table's tests are.
+    [Test]
+    public void Record_NamesOnlyChildProofTestsTheFullCheckRuns()
+    {
+        Assert.Multiple(() =>
+        {
+            foreach (var test in ChildProofTests())
+            {
+                Assert.That(TheFullCheckRuns(test), Is.True, $"check.ps1 -Full does not run {test}");
+            }
+        });
+    }
+
+    /// <summary>Every test the Mods and Visibility tables name.</summary>
+    private static IEnumerable<string> ChildProofTests() =>
+        ModProofs.SelectMany(proof => proof.Tests)
+            .Concat(VisibilityProofs.SelectMany(proof => proof.Surface.Concat(proof.Paging)));
+
+    /// <summary>The child goals one epic item lists, in the order the item lists them.</summary>
+    private static IEnumerable<string> ChildrenOfItem(string item) => EpicKeys()
+        .Where(key => key.StartsWith(item + ".", StringComparison.Ordinal))
+        .Select(key => key[(item.Length + 1)..]);
+
+    /// <summary>
+    /// Every verb the binary has, read off the table <c>Program</c> looks a verb up in: each entry opens with
+    /// the verb alone on its line, and nothing else there is one lowercase word.
+    /// </summary>
+    private static IReadOnlyList<string> BinaryVerbs() =>
+        [.. System.IO.File
+            .ReadAllLines(Path.Combine(Worktree.Root, "src", "Economicon.Cli", "Verbs.cs"))
+            .Select(line => line.Trim())
+            .Where(line => line.StartsWith('"') && line.EndsWith("\",", StringComparison.Ordinal))
+            .Select(line => line[1..^2])
+            .Where(verb => verb.Length > 0 && verb.All(char.IsAsciiLetterLower))];
+
     /// <summary>Both seeded-fault tests of every stage.</summary>
     private static IEnumerable<string> SeededFaultTests() =>
         Stages.SelectMany(stage => new[] { stage.OneFault, stage.EveryFault });
@@ -395,6 +548,24 @@ public class AcceptanceRecordTests
         var cells = line.Split('|', StringSplitOptions.TrimEntries);
         Assert.That(cells, Has.Length.EqualTo(6), $"a case needs what it shows, its tests and its gate: {line}");
         return new SaveCase(cells[1], [.. Backticked(cells[3])], Backticked(cells[4]).Single());
+    }
+
+    private static ModProof ModProofOf(string line)
+    {
+        var cells = line.Split('|', StringSplitOptions.TrimEntries);
+        Assert.That(cells, Has.Length.EqualTo(5), $"a mod needs a child, how it reaches the run and its tests: {line}");
+        return new ModProof(Backticked(cells[1]).Single(), cells[2], [.. Backticked(cells[3])]);
+    }
+
+    private static VisibilityProof VisibilityProofOf(string line)
+    {
+        var cells = line.Split('|', StringSplitOptions.TrimEntries);
+        Assert.That(cells, Has.Length.EqualTo(6), $"a surface needs a child, a command and two sets of tests: {line}");
+        var command = Backticked(cells[2]).Single();
+        Assert.That(
+            command.Split(' '), Has.Length.GreaterThan(1), $"a surface needs a command with a verb: {line}");
+        return new VisibilityProof(
+            Backticked(cells[1]).Single(), command, [.. Backticked(cells[3])], [.. Backticked(cells[4])]);
     }
 
     /// <summary>Whether a file under <c>tests</c> declares the class, found by its own file name.</summary>
@@ -511,6 +682,16 @@ public class AcceptanceRecordTests
 
     /// <summary>One refusal, with the tests that hold it to naming the pack or the module that differs.</summary>
     private sealed record Refusal(string Kind, IReadOnlyList<string> Tests);
+
+    /// <summary>One child's mod: how it reaches a run, and the tests the epic's Mods item rests on for it.</summary>
+    private sealed record ModProof(string Child, string Reaches, IReadOnlyList<string> Tests);
+
+    /// <summary>
+    /// One child's JSON surface: the command it is read through, the tests of what the command prints, and
+    /// the tests of the bound, the total and the paging it prints at size.
+    /// </summary>
+    private sealed record VisibilityProof(
+        string Child, string Command, IReadOnlyList<string> Surface, IReadOnlyList<string> Paging);
 
     /// <summary>One case of a save whose pack list changed: the tests it holds on, and the gate running them.</summary>
     private sealed record SaveCase(string Name, IReadOnlyList<string> Tests, string Gate);
