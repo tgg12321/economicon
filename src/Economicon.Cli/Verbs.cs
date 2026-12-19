@@ -282,11 +282,20 @@ internal static partial class Verbs
                 + "asked for, or plays it as the peers of one game and compares their state as it goes.",
             "<scenario>",
             [
-                new("--from", "index", "Which watch change the printed page of them starts at."),
+                new(
+                    "--from",
+                    "index",
+                    "Which watch change the printed page of them starts at, or which missing pack and name "
+                        + "the page of a refused load starts at."),
                 VerbOption.Alone(
                     "--hitches",
                     "Record every tick over the scenario's hitch budget with its zones, as a run does by default."),
                 VerbOption.Alone("--json", "Print a bounded summary of the run as JSON instead of as text."),
+                new(
+                    "--load",
+                    "save",
+                    "Restore this save into the world the scenario's packs build, before its first tick. A "
+                        + "save whose state needs content not loaded here loads nothing and says what it needs."),
                 VerbOption.Alone("--no-hitches", "Record no tick that goes over the scenario's hitch budget."),
                 new(
                     "--peers",
@@ -294,6 +303,11 @@ internal static partial class Verbs
                     "Play the scenario as this many peers of one game in this process, 2 to 8, comparing "
                         + "their state at every checkpoint instead of writing a run folder."),
                 new("--runs", "folder", "Where the run folder is made, 'runs' by default."),
+                new(
+                    "--save",
+                    "file",
+                    "Write the world the run ends with to this file as a save, with the content it was "
+                        + "built over recorded in it."),
                 VerbOption.Alone(
                     "--snapshot",
                     "Keep the world the run ends with as world.snapshot, for econ inspect to answer on."),
@@ -311,8 +325,10 @@ internal static partial class Verbs
                     "a claim did not hold, the world broke a rule, or peers did not share a store's state at a checkpoint"),
                 VerbExit.UsageError(TheCommandLineWasWrong),
                 VerbExit.EngineError(
-                    "a system or an invariant threw, or a peered run's start was refused because its peers "
-                        + "would not simulate the same game; the answer says where"),
+                    "a system or an invariant threw, a peered run's start was refused because its peers "
+                        + "would not simulate the same game, or a save given to --load was refused because "
+                        + "its state refers to content not loaded here, which lists every missing pack and "
+                        + "name with how many references the state holds to each; the answer says where"),
             ],
             (options, host) => RunCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
         new(

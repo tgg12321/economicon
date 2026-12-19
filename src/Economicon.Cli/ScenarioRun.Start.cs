@@ -30,11 +30,19 @@ internal sealed partial class ScenarioRun
     /// or an order it scripts names a command type the world has not or carries bytes that are not that
     /// type's input (<see cref="ScriptedCommands.Over"/>).
     /// </exception>
-    /// <exception cref="IOException">The run folder already holds a file of one of the run's names.</exception>
+    /// <exception cref="IOException">
+    /// The run folder already holds a file of one of the run's names, or the save named by
+    /// <paramref name="loadFrom"/> is not there to read.
+    /// </exception>
+    /// <exception cref="ByteFormatException">
+    /// The save named by <paramref name="loadFrom"/> does not hold a save's bytes, or holds the state of
+    /// another world than the one these modules build.
+    /// </exception>
     public static ScenarioRun Start(
         ScenarioFile scenario, ModuleCatalog catalog, RunFolder folder, TimeProvider time, JobScheduler jobs,
         bool writesTrace, bool capturesHitches, bool keepsSnapshot = false,
-        IReadOnlyList<StateQuery>? watches = null, long watchesFrom = 0, bool watchesPacks = false)
+        IReadOnlyList<StateQuery>? watches = null, long watchesFrom = 0, bool watchesPacks = false,
+        string? loadFrom = null)
     {
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(catalog);
@@ -48,7 +56,22 @@ internal sealed partial class ScenarioRun
         var content = ScenarioContent.LoadedFor(scenario, modules, out var packs, out var fingerprint);
         return Opened(
             scenario, catalog, modules, content, packs, fingerprint, folder, time, jobs, writesTrace, capturesHitches,
-            keepsSnapshot, watches, watchesFrom, watchesPacks);
+            keepsSnapshot, watches, watchesFrom, watchesPacks, loadFrom);
+    }
+
+    // A save read into the world its own packs just built, before anything of the run has ticked. The read
+    // answers with what the state needs and this content has not; where it answers with nothing missing the
+    // restore follows at once, so a run either loads the whole save or leaves the world exactly as built.
+    private static (LoadedSave? Loaded, MissingContent? Missing) TheSaveReadInto(World world, string? from)
+    {
+        if (from is null)
+        {
+            return (null, null);
+        }
+
+        using var file = File.OpenRead(from);
+        var save = new SaveLoad(file, world, new SaveReadLimits());
+        return save.ReadTheSave() is { } missing ? (null, missing) : (save.RestoreTheWorld(), null);
     }
 
     // The run's own files, its world and the writers over them, in the order a reader of the folder expects
@@ -57,7 +80,7 @@ internal sealed partial class ScenarioRun
         ScenarioFile scenario, ModuleCatalog catalog, IModule[] modules, ScenarioWorldContent content,
         ImmutableArray<OrderedPack> packs, ContentFingerprint fingerprint, RunFolder folder, TimeProvider time, JobScheduler jobs,
         bool writesTrace, bool capturesHitches, bool keepsSnapshot, IReadOnlyList<StateQuery>? watches,
-        long watchesFrom, bool watchesPacks)
+        long watchesFrom, bool watchesPacks, string? loadFrom)
     {
         var logFile = folder.CreateFile(RunFiles.Log);
         var log = new JsonLinesLog(logFile, world: 1, LogLevel.Information);
@@ -67,6 +90,7 @@ internal sealed partial class ScenarioRun
         {
             var builder = TheWorldBuilderOf(scenario, modules, content, time, jobs, log, metrics, profiler);
             var world = builder.Build();
+            var (loaded, missing) = TheSaveReadInto(world, loadFrom);
             var claims = ScenarioAssertions.Over(scenario, world);
             var watching = RunWatches.Over(world, log, watches ?? [], watchesFrom, scenario.Settings.PageSize);
             var reloading = watchesPacks
@@ -81,6 +105,9 @@ internal sealed partial class ScenarioRun
                     logFile, log, metrics, profiler, world, claims, watching, reloading, played, scripted)
                 {
                     Packs = packs,
+                    Fingerprint = fingerprint,
+                    Loaded = loaded,
+                    MissingFromTheSave = missing,
                 };
             }
             catch

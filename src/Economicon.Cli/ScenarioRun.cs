@@ -116,6 +116,22 @@ internal sealed partial class ScenarioRun : IDisposable
     /// </summary>
     public ImmutableArray<OrderedPack> Packs { get; private init; }
 
+    /// <summary>The fingerprint of the content the world was built over, which a save of it records.</summary>
+    public required ContentFingerprint Fingerprint { get; init; }
+
+    /// <summary>
+    /// The save the run was asked to load, once it was restored into the world, or null where the run was
+    /// asked for none or the content it needs is not loaded here.
+    /// </summary>
+    public LoadedSave? Loaded { get; private init; }
+
+    /// <summary>
+    /// What the save the run was asked to load needs and the content loaded here has not, or null where
+    /// there was no save to load or it needed nothing this content lacks. Where it is there, nothing of the
+    /// save reached the world: it is as its own packs built it.
+    /// </summary>
+    public MissingContent? MissingFromTheSave { get; private init; }
+
     /// <summary>
     /// The file the run leaves the world it ended with in, or null where it was not asked to keep one or
     /// the world it played faulted on a tick that did not finish.

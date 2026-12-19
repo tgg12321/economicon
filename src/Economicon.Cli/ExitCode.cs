@@ -38,6 +38,15 @@ internal static class ExitCode
     public const int ReplayOverOtherContent = 3;
 
     /// <summary>
+    /// A save was refused because its state refers to content the packs loaded here have not. The same
+    /// code and the same reason as a replay over other content: the command line named the packs it was
+    /// given and nothing in it was wrong; what cannot be done is the load itself (design section 9). A save
+    /// whose bytes are not a save, or which was made of another world's stores, stays a usage error: there
+    /// the file the command line named is the answer.
+    /// </summary>
+    public const int SaveContentMissing = 3;
+
+    /// <summary>
     /// Nothing of the name asked for is loaded: a sound pack set may still hold no def of that name, so
     /// this is neither a fault of a pack nor a mistake in the command line.
     /// </summary>

@@ -8,7 +8,8 @@ namespace Economicon.Cli;
 /// errors, and the watches it was asked for - each a page at most with the total beside it. The world it
 /// kept is named where it kept one and null where it did not, as the report names it. The packs its world was
 /// built from are listed as <c>econ content validate</c> lists them, so a reader of the answer alone sees
-/// which content the run read. Everything in full, in each field's own type, is in <c>report.json</c> in the
+/// which content the run read, beside the packs a save it loaded was made with, or null where it loaded
+/// none. The file it wrote the world to is named where it was asked for one and null where it was not. Everything in full, in each field's own type, is in <c>report.json</c> in the
 /// folder this names.
 /// </summary>
 internal sealed record RunSummary(
@@ -24,6 +25,8 @@ internal sealed record RunSummary(
     int Ticks,
     int Systems,
     PackListing Packs,
+    SavedPackListing? SavedWith,
+    string? Saved,
     RunClaims Assertions,
     RunErrors Errors,
     CommandCounts Commands,
@@ -33,7 +36,7 @@ internal sealed record RunSummary(
     RunRuleFailures RuleFailures)
 {
     /// <summary>The run as it stands once it has finished, with its lists cut to the scenario's page size.</summary>
-    public static RunSummary Of(ScenarioRun run, ScenarioFile scenario)
+    public static RunSummary Of(ScenarioRun run, ScenarioFile scenario, string? savedTo = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(scenario);
@@ -52,6 +55,8 @@ internal sealed record RunSummary(
             scenario.Ticks,
             run.SystemCount,
             PackListing.Of(run.Packs, skipped: 0, pageSize),
+            TheSavedPacksOf(run, pageSize),
+            savedTo,
             RunClaims.Of(run.Claims, pageSize),
             RunErrors.Of(run.Errors, pageSize),
             CommandCounts.Of(run.Commands),
@@ -60,4 +65,11 @@ internal sealed record RunSummary(
             RunBrokenRules.Of(run.BrokenRules, pageSize),
             RunRuleFailures.Of(run.World.Rules, pageSize));
     }
+
+    // Only a run that loaded a save has packs it was saved with, and only a save whose writer recorded the
+    // content fingerprint names them: anything else leaves the field out rather than listing nothing.
+    private static SavedPackListing? TheSavedPacksOf(ScenarioRun run, int pageSize) =>
+        run.Loaded?.Metadata.Content is { } content
+            ? SavedPackListing.Of(content.Packs, skipped: 0, pageSize)
+            : null;
 }
