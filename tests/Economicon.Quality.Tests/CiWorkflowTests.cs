@@ -119,6 +119,40 @@ public class CiWorkflowTests
         });
     }
 
+    // A fingerprint is one number: it says two machines read the same packs, never that either read them
+    // soundly. The content check is what reads the rest of the report (no content error, the defs checked,
+    // the packs in load order with their reasons, a whole fingerprint), so it has to run on every build whose
+    // fingerprint is compared - the three runtime machines and the build games ship as - and with that build,
+    // or a machine whose packs were never read would still send its number to the comparison
+    // (goal.md, *Done when*, "Samples validated in CI").
+    [Test]
+    public void Workflows_ReadTheSamplePacksOnEveryBuildWhoseFingerprintIsCompared()
+    {
+        var fingerprinted = BuildsAsked("sample-fingerprints.ps1");
+        var validated = BuildsAsked("sample-validation.ps1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(fingerprinted, Is.Not.Empty);
+            Assert.That(validated, Is.EqualTo(fingerprinted));
+        });
+    }
+
+    // The step is the script's exit code or it is nothing: a run ending in a pipe reports the last command's
+    // code, so a content error would leave the step green with the problems printed and nobody reading them.
+    [Test]
+    public void Workflows_PipeNothingOutOfTheContentCheck()
+    {
+        var piped = WorkflowLines()
+            .Where(line => !line.Text.TrimStart().StartsWith('#'))
+            .Where(line => line.Text.Contains("sample-validation.ps1", StringComparison.Ordinal))
+            .Where(line => line.Text.Contains('|', StringComparison.Ordinal))
+            .Select(line => $"{line.File}:{line.Number}: {line.Text.Trim()}")
+            .ToArray();
+
+        Assert.That(piped, Is.Empty);
+    }
+
     /// <summary>
     /// One workflow step as one line: the step with this name and every line under it up to the next step,
     /// so a value written on a continuation line of a folded command is read as part of the command.
@@ -148,6 +182,35 @@ public class CiWorkflowTests
             .OfType<string>()
             .Order(StringComparer.Ordinal),
     ];
+
+    /// <summary>
+    /// Every build a script is asked about, as the runtime and assembly it was given, so two scripts that
+    /// must be asked about the same builds can be held against each other.
+    /// </summary>
+    private static string[] BuildsAsked(string script) =>
+    [
+        .. WorkflowLines()
+            .Where(line => !line.Text.TrimStart().StartsWith('#'))
+            .Where(line => line.Text.Contains(script, StringComparison.Ordinal))
+            .Select(line => BuildIn(line.Text))
+            .OfType<string>()
+            .Order(StringComparer.Ordinal),
+    ];
+
+    /// <summary>The build one invocation names: its runtime, and the assembly in front of the verb if any.</summary>
+    private static string? BuildIn(string text)
+    {
+        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var econ = Array.IndexOf(words, "-Econ");
+        if (econ < 0 || econ + 1 >= words.Length)
+        {
+            return null;
+        }
+
+        var assembly = Array.IndexOf(words, "-Assembly");
+        var named = assembly >= 0 && assembly + 1 < words.Length ? words[assembly + 1] : "none";
+        return $"econ={words[econ + 1]} assembly={named}";
+    }
 
     private static string? FingerprintFileIn(string text)
     {

@@ -164,6 +164,14 @@ jobs:
           name: fingerprint-${{ matrix.trail }}
           path: ${{ runner.temp }}/fingerprint-${{ matrix.trail }}.txt
           if-no-files-found: error
+      # What the fingerprints above cannot say: a number is the same on two machines whether or not either
+      # read the packs soundly. This reads the rest of the report of both loads of the shipped packs - no
+      # content error, the defs checked and not only the manifests read, one pack per pack folder with the
+      # reason it sits where it does, a fingerprint with its pack, module and content-hash parts - and is red
+      # on any of them. The script is the step: no pipe, so its exit code is the step's.
+      - name: The shipped packs validate
+        shell: pwsh
+        run: pwsh -NoProfile -File .github/sample-validation.ps1 -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
 
   # Principle 6's multiplayer check on every push: every scenario the engine ships, played as 2 and as 4
   # peers of one game in one process, on all three systems (work/m2-multi-peer-checks/goal.md, Done when,
@@ -420,6 +428,10 @@ jobs:
           name: fingerprint-linux-x64-aot
           path: ${{ runner.temp }}/fingerprint-linux-x64-aot.txt
           if-no-files-found: error
+      # The same content check on the build games ship as, asked without a runtime in front of it: the
+      # fourth fingerprint comes from this build, so this build's loads are read too.
+      - name: The shipped packs validate
+        run: pwsh -NoProfile -File .github/sample-validation.ps1 -Econ "$RUNNER_TEMP/econ-aot/econ"
 
   # Design section 12's cross-platform hash comparison: the one job that puts four machines' bytes side by
   # side. Windows, Linux, macOS ARM64 and the native build must have written the same trail to the byte.
