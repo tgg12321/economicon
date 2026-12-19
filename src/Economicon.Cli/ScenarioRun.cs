@@ -126,6 +126,12 @@ internal sealed partial class ScenarioRun : IDisposable
     public LoadedSave? Loaded { get; private init; }
 
     /// <summary>
+    /// The tick the world stood at before the run played any of its own: zero for a world its packs built,
+    /// and the tick a restored save left it at for a run that loaded one.
+    /// </summary>
+    public long StartedAtTick { get; private init; }
+
+    /// <summary>
     /// What the save the run was asked to load needs and the content loaded here has not, or null where
     /// there was no save to load or it needed nothing this content lacks. Where it is there, nothing of the
     /// save reached the world: it is as its own packs built it.

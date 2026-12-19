@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace Economicon.Cli;
 
@@ -51,7 +51,7 @@ internal sealed record RunSummary(
             run.KeptSnapshot,
             RunFiles.Replay,
             scenario.Seed.Value,
-            run.TicksRun,
+            run.TicksPlayed,
             scenario.Ticks,
             run.SystemCount,
             PackListing.Of(run.Packs, skipped: 0, pageSize),

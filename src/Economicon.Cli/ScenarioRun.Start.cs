@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
 using Economicon.Content;
@@ -107,6 +107,7 @@ internal sealed partial class ScenarioRun
                     Packs = packs,
                     Fingerprint = fingerprint,
                     Loaded = loaded,
+                    StartedAtTick = world.Tick,
                     MissingFromTheSave = missing,
                 };
             }

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Persistence;
 using Economicon.Sim;
@@ -15,7 +15,7 @@ internal static partial class RunCommand
     private static void Say(ScenarioRun run, ScenarioFile scenario, TextWriter output)
     {
         var ticks = FormattableString.Invariant(
-            $"{run.TicksRun} of {scenario.Ticks} ticks of {run.SystemCount} systems, seed {scenario.Seed.Value}");
+            $"{run.TicksPlayed} of {scenario.Ticks} ticks of {run.SystemCount} systems, seed {scenario.Seed.Value}");
         output.WriteLine($"Ran '{scenario.Name}': {ticks}. {(run.Passed ? "Pass" : "Fail")}.");
         output.WriteLine($"Run {run.Folder.RunId} written to {run.Folder.Path}");
         SayWhichPacksBuiltIt(PackListing.Of(run.Packs, skipped: 0, scenario.Settings.PageSize), output);

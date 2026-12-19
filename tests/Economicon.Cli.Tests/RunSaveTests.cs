@@ -64,6 +64,30 @@ public class RunSaveTests
         });
     }
 
+    // A run that loads a save plays its own ticks on top of the ticks the save already held, so the world
+    // has seen more ticks than this run played. The report counts the run's own: the bug this catches is a
+    // two-tick scenario reporting "4 of 2 ticks", which reads as a run that played twice the ticks it asked
+    // for and leaves the owner's save demo looking wrong.
+    [Test]
+    public void Run_WithASaveOfAWorldThatHasAlreadyTicked_CountsTheTicksThisRunPlayed()
+    {
+        using var files = PackFolder.Create();
+        var save = files.PathOf("state.esav");
+        _saves.SaveOfTheWorldOf(save, TheBasePack);
+
+        var exitCode = _saves.RunOverThePacks(
+            out var output, out var error, [TheBasePack], "--load", save, "--json");
+
+        using var summary = JsonDocument.Parse(output);
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(Ok), error);
+            Assert.That(
+                summary.RootElement.GetProperty("ticksRun").GetInt64(),
+                Is.EqualTo(SaveRuns.TicksOfTheScenario));
+        });
+    }
+
     [Test]
     public void Run_WithASaveFileThatIsNotThere_ExitsWithTheUsageError()
     {

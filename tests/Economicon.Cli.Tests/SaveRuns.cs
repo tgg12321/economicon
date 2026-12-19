@@ -15,6 +15,9 @@ internal sealed class SaveRuns : IDisposable
 {
     internal const int Ok = 0;
 
+    /// <summary>The ticks the shared scenario asks for, which a run of it plays whether it loaded a save or not.</summary>
+    internal const int TicksOfTheScenario = 2;
+
     internal static readonly DateTimeOffset Now = new(2026, 12, 19, 9, 0, 0, TimeSpan.Zero);
 
     private const int DefaultPageSize = 20;
@@ -45,7 +48,7 @@ internal sealed class SaveRuns : IDisposable
                 { "id": "engine:defs", "version": "1.0.0" }
               ],
               "seed": 7,
-              "ticks": 2,
+              "ticks": {{TicksOfTheScenario}},
               "settings": { "pageSize": {{pageSize}} }
             }
             """;

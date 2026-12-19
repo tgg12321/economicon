@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Session;
 using Economicon.Sim;
@@ -11,8 +11,15 @@ namespace Economicon.Cli;
 /// </summary>
 internal sealed partial class ScenarioRun
 {
-    /// <summary>How many ticks the run has advanced, which is every one of them unless a tick failed.</summary>
+    /// <summary>How many ticks the world has seen, over a save it restored and this run together.</summary>
     public long TicksRun => _world.Tick;
+
+    /// <summary>
+    /// How many ticks this run played, which is every one the scenario asks for unless a tick failed. A run
+    /// that restored a save plays its ticks on top of the ticks the save held, so it is behind the world's
+    /// own count by the tick the save left it at.
+    /// </summary>
+    public long TicksPlayed => _world.Tick - StartedAtTick;
 
     /// <summary>How many systems the run's world ticks.</summary>
     public int SystemCount => _world.SystemCount;
