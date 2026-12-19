@@ -235,6 +235,50 @@ public class CompareTrailsTests
         Assert.That(compare.ExitCode, Is.EqualTo(Same), compare.Output);
     }
 
+    // The fingerprint itself is the number the comparison exists for: a line that lost its value= key still
+    // names its packs, its modules and its content hash, so it reads as a line carrying plenty while the one
+    // number that moves between machines is gone from every trail alike.
+    [Test]
+    public async Task CompareTrails_WhenARequiredLineLostItsFingerprintKey_ExitsRed_AndNamesThatLine()
+    {
+        using var folder = ScratchFolder.Create();
+        WriteTrails(
+            folder,
+            FourPlatforms,
+            TrailWithSamples.Replace("value=0a1b2c3d4e5f6071 ", string.Empty, StringComparison.Ordinal));
+
+        var compare = await CompareAsync(folder, expected: 4, required: SampleFingerprintLines.Required);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(compare.ExitCode, Is.EqualTo(Differs));
+            Assert.That(compare.Output, Does.Contain("samples:base-pack with no hash"));
+            Assert.That(compare.Output, Does.Not.Contain("samples:base-pack-and-data-mod with no hash"));
+        });
+    }
+
+    // The same gap in the other shape: a pack-rules line whose world hash is gone ends on the word every one
+    // of its lines carries, so it still has fields after its name and still says nothing about the state the
+    // world reached.
+    [Test]
+    public async Task CompareTrails_WhenARequiredLineLostTheHashItEndsOn_ExitsRed_AndNamesThatLine()
+    {
+        using var folder = ScratchFolder.Create();
+        WriteTrails(
+            folder,
+            FourPlatforms,
+            Trail + PackRulesLines.Replace(" ok 1122334455667788", " ok", StringComparison.Ordinal));
+
+        var compare = await CompareAsync(folder, expected: 4, required: PackRulesTrail.RequiredLines);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(compare.ExitCode, Is.EqualTo(Differs));
+            Assert.That(compare.Output, Does.Contain("base-pack with no hash"));
+            Assert.That(compare.Output, Does.Not.Contain("base-pack-and-mods with no hash"));
+        });
+    }
+
     private static void WriteTrails(ScratchFolder folder, IEnumerable<string> names, string content)
     {
         foreach (var name in names)
