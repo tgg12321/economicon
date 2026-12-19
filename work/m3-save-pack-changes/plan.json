@@ -107,7 +107,7 @@
         "progress.md records the reproducible steps and results of the exit 3 demo for the owner's summary. Touches any CLI .verified golden and src/Economicon.Cli/PublicAPI.Unshipped.txt."
       ],
       "depends": ["T6"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

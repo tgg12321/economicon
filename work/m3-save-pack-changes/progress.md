@@ -567,3 +567,135 @@ story in one place. Cheap to split later if it grows.
 are unchanged from T5 and already have their reasons in the T2, T4 and T5 entries; T6 added none.
 
 **Follow-ups:** none new.
+
+## 2026-12-19 — T7: the pack lists and the refusal through `econ run`
+
+`econ run` can now be handed a save: `--load <file>` restores one into the world the scenario's packs build
+before the run's first tick, and `--save <file>` writes the world the last tick left. Both lists of packs
+reach both answers, and a save whose state needs content that is gone is refused whole, with the missing
+list.
+
+**What changed**
+
+- `ScenarioRun` reads the save inside `Opened`, right after `builder.Build()` (`ScenarioRun.Start.cs:93`), and
+  exposes what came of it: `Loaded`, `MissingFromTheSave` and the content `Fingerprint` a save of the world
+  records (`ScenarioRun.cs:120-139`). No new exception type: `TheRunStarted` already catches
+  `InvalidOperationException` to turn a bad scenario into exit 2, so a refusal thrown from the same place
+  would be swallowed by it.
+- `RunCommand.TheMissingSaveContentOf` prints the refusal and exits 3 (`ExitCode.SaveContentMissing`), with
+  nothing on stdout but the JSON refusal when `--json` is given, mirroring `TheContentFaultsOf`. The refusal
+  is `SaveRefusal` (`pass`, `what`, `message`, `packs`, `ids`), each listing bounded the repo's way
+  (`Total`, `Skipped`, `Limit`, `Shown`) through `MissingPackListing` and `MissingIdListing`, and paged by
+  `--from`, so a page never hides part of the result: the total counts every missing pack and name whichever
+  page you read.
+- `RunSummary` gained `savedWith` (the packs the save was made with, `SavedPackListing`, null where the run
+  loaded none) and `saved` (the file it wrote, null where it was not asked for one); the text report gained
+  the matching `Save made with N packs: ...` line beside `World built from N packs: ...`.
+- A missing file or bytes that are not a save stay exit 2 with the path in the message: that is a wrong
+  command line, not an answer about a world. Only missing content is exit 3.
+- `--load` with `--peers` is refused: peers each play the world their own packs build.
+- `RunCommand.cs` was split, its printing moved to `RunCommand.Say.cs` (the `RunCommand.Peers.cs` precedent);
+  the file had passed the guard's 400-line limit.
+
+### Decision: how a save reaches `econ run` (T7, 2026-12-19)
+**Options:**
+- A `--load`/`--save` pair of options on the run verb (chosen). `RunOptions` and the verb table already carry
+  per-run switches of exactly this shape (`Verbs.cs`, the run verb's `--snapshot`, `--watch`, `--from`), and
+  `src/Economicon.Cli/ScenarioFile.Commands.cs:181` shows the scenario format's settings are parsed per
+  field, so nothing in the format moves. Any save can be run against any scenario, which is what the owner's
+  check 3 needs (save with the mod, load against a pack list without it).
+- A scenario-file field. `ScenarioFile.Format` would go from 3 to 4 and every scenario fixture in
+  `tests/` and `samples/` would be rewritten; it also ties a save to one scenario file, so the owner's check
+  would need two scenarios written by hand instead of one command line.
+**Sources:** the repo as it stands, opened this session: `src/Economicon.Cli/Verbs.cs` (the run verb's option
+table), `src/Economicon.Cli/RunCommand.cs` (`TheCommandLine`), `src/Economicon.Cli/ScenarioFile.cs` (the
+format number and its settings). No external source applies: this is the shape of our own CLI.
+**Chosen:** the options, recorded as assumptions A2 (`--load`) and A9 (`--save`).
+**To change it later:** a scenario field can be added on top without touching either option; the options keep
+working beside it. The cost is one more field and a format bump, no behavior.
+
+**Tests** (`tests/Economicon.Cli.Tests/RunSaveTests.cs`, `SampleDataModSaveTests.cs`, sharing `SaveRuns.cs`):
+
+- `Run_WithNoSaveToLoad_LeavesThePacksItWasSavedWithOutOfItsAnswer` — `savedWith` is null, not an empty list.
+- `Run_WithASaveMadeWithAPackNothingInItsStateNeeds_LoadsItAnyway` — goal.md's "Removing an unused pack
+  permits loading". Catches a load that compares pack lists instead of the content the state names.
+- `Run_WithASaveOfAWorldThatHasAlreadyTicked_CountsTheTicksThisRunPlayed` — see the tick fix below.
+- `Run_WithASaveFileThatIsNotThere_ExitsWithTheUsageError`, `Run_WithAFileThatIsNotASave_ExitsWithTheUsageError`,
+  `Run_AsPeersWithASaveToLoad_ExitsWithTheUsageError` — the three command lines that are not about a world.
+- The mod's six: the refusal's text and exit 3 with nothing on stdout, the refusal JSON field for field, the
+  same refusal paged at page size 1 over `--from 0` and `--from 1`, both pack lists in the text report,
+  `savedWith` in the JSON, and `Start_WithASaveWhoseStateNeedsAPackThatIsGone_LeavesTheWorldItsPacksBuilt`
+  (the world is at tick 0 and `Loaded` is null when the refusal stands: nothing of the save reached it).
+
+**A tick count the demo caught.** Running the demo by hand showed the loaded run reporting `4 of 2 ticks` and
+`"ticksRun":4` on a two-tick scenario: `TicksRun` is the world's tick, and a world restored at tick 2 that
+plays 2 more stands at 4. Wrong on an input this goal's own use reaches, so it was fixed in this task:
+`ScenarioRun.TicksPlayed` (world tick minus `StartedAtTick`, the tick a restore left the world at) is what the
+report and the summary count, the same way `EngineSuite.ReplayLoad` already counts `ticksPlayed` past its
+fill. `TicksRun` stays the world's own count, which is what the failure bundle bounds a failing tick with.
+
+**The exit 3 demo, for the owner's summary.** All from the repo root, with the two scenarios in `tmp/t7-demo/`
+(`with-mod.json` over `samples/SampleBasePack/pack` and `samples/SampleDataMod/pack`, `base-only.json` over the
+base pack alone, both 2 ticks, seed 1; `base-only-page1.json` is `base-only.json` with `settings.pageSize` 1):
+
+```
+$ dotnet run --project src/Economicon.Cli -- run tmp/t7-demo/with-mod.json --runs tmp/t7-demo/runs \
+    --save tmp/t7-demo/state.esav
+Ran 'demo:with-mod': 2 of 2 ticks of 2 systems, seed 1. Pass.
+World built from 2 packs: sample 1.0.0, sample.mod 1.0.0
+(exit 0)
+
+$ dotnet run --project src/Economicon.Cli -- run tmp/t7-demo/base-only.json --runs tmp/t7-demo/runs \
+    --load tmp/t7-demo/state.esav
+Restoring a world: its saved state refers to content the content loaded here has not. Packs that are gone: 1
+(sample.mod). Content that is gone: 2 (sample.mod:thing-added (1 in state), sample.mod:thing-gated (1 in state)).
+Nothing was loaded. 1 pack missing:
+  sample.mod
+2 names missing:
+  sample.mod:thing-added: 1 in state, 0 in commands
+  sample.mod:thing-gated: 1 in state, 0 in commands
+(exit 3, nothing on stdout)
+
+$ ... --load tmp/t7-demo/state.esav --json
+{"pass":false,"what":"save-content","message":"...","packs":{"total":1,"skipped":0,"limit":20,
+"shown":["sample.mod"]},"ids":{"total":2,"skipped":0,"limit":20,"shown":[{"name":"sample.mod:thing-added",
+"stateReferences":1,"commandReferences":0},{"name":"sample.mod:thing-gated","stateReferences":1,
+"commandReferences":0}]}}
+(exit 3)
+
+$ ... run tmp/t7-demo/base-only-page1.json ... --load tmp/t7-demo/state.esav --json --from 0   # and --from 1
+page 1: ids.total 2, ids.skipped 0, shown [thing-added]; page 2: ids.total 2, ids.skipped 1, shown
+[thing-gated] (and packs.shown empty, packs.skipped 1, packs.total 1)
+(exit 3 on both: the pages together list every name once and the total counts them all)
+
+$ dotnet run --project src/Economicon.Cli -- run tmp/t7-demo/with-mod.json --runs tmp/t7-demo/runs \
+    --load tmp/t7-demo/state.esav
+Ran 'demo:with-mod': 2 of 2 ticks of 2 systems, seed 1. Pass.
+World built from 2 packs: sample 1.0.0, sample.mod 1.0.0
+Save made with 2 packs: sample 1.0.0, sample.mod 1.0.0
+(exit 0; with --json, "savedWith":{"total":2,...,"shown":[{"id":"sample","version":"1.0.0"},
+{"id":"sample.mod","version":"1.0.0"}]} and "saved":null)
+```
+
+**Looked at, not only tested:** every command above, run by hand through the `econ` CLI, and the loaded run's
+report after the tick fix (`2 of 2 ticks`).
+
+**The sample data mod now gates content of its own.** For the refusal to have anything to refuse, a base+mod
+world's state had to hold references to mod-only content: the base pack's `sample:things` store gained a
+fifth column (the def each thing needs) and the mod's patch of `sample:thing-001` also sets
+`sample.mod:thing-gated`, with `sample:thing-002` pointed at `sample.mod:thing-added`. That is why the three
+`SampleDataMod` goldens under "Notes for review" were re-recorded again: the patch changed the pack's
+canonical form and so its fingerprint (`0xB9D566F6FBC76A12` to `0x2E3C2E0D486B35BD`) and content hash.
+`econ content validate samples/SampleBasePack/pack samples/SampleDataMod/pack` reports no faults. The same
+patch moved two lines in `changes.json`, so three `[TestCase]` line numbers in
+`SampleDataModDefPrintTests.cs` were bumped (77 to 84, 85 to 92): the test asserts where a def came from, and
+it came from a line further down.
+
+**Other notes for review this task added:** `HelpCommandTests.TheRunVerbsOptions` lists two more options
+(`--load`, `--save`), which is the declared list of what the verb takes, not a loosened test. The other
+"Notes for review" lines are unchanged from T2, T4 and T5 and have their reasons in those entries.
+
+**Check:** `GREEN in 52.2s` (build 26.3s, fast tests 22.5s, guard scan 3.4s), and
+`Economicon.Cli.Tests` 87/87 over the save, run-command and summary filters.
+
+**Follow-ups:** none new.

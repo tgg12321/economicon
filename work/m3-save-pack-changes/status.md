@@ -1,3 +1,3 @@
-**Now:** A game saved before a content pack was added now plays on with it, proved end to end
+**Now:** You can save a game and load it from the command line, and see what a load refuses and why
 **Health:** on-track
-**Updated:** 2026-12-19T08:18:00Z
+**Updated:** 2026-12-19T09:26:00Z

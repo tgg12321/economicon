@@ -132,3 +132,18 @@ that knows where a payload's content references are?
 the commands are fixed up where they lie; nothing is written back until the load is known to be good.
 **To change it later:** it is one interface with three members, on the public surface but unshipped, and no
 part of the save format. Moving it into the state contract later costs the stand-ins a few lines.
+
+## A9 (T7, 2026-12-19): You can tell the engine to save the world a run ends with
+**Question:** The owner's check needs a save of a world made with a given pack list, and nothing in the CLI
+wrote one: `econ run --snapshot` keeps a snapshot for `econ inspect`, which is not a save. How does a run
+write a save?
+**Options:**
+- A `--save <file>` option on `econ run` (chosen): the other half of `--load` (A2), written after the last
+  tick from the world, its modules, its store versions and the content fingerprint, so the pair demonstrates
+  the whole round trip from one command line.
+- Save from a scenario field or a separate verb: a field ties the save to one scenario (the same cost A2
+  weighed), and a verb would need a world of its own to save, which only a run has.
+**Chosen:** The option. A run already holds everything a save records, and the owner's check 2 and 3 are one
+command line each with it.
+**To change it later:** Nothing depends on the option's name but the help text and these tests; the writing
+itself is `SaveWriter.Write` over what the run already exposes.
