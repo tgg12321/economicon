@@ -1,7 +1,9 @@
 # Questions for the owner
 
-One question is open: **Q1**, parked by the final review. The other technical items this goal leaves open
-were decided while planning, with the evidence in progress.md, and are listed below as assumptions.
+No question is open. Q1 was parked by the final review and is answered below as **A5**, under the owner's
+standing rule that a late trade-off is decided and logged rather than left waiting; the owner may reverse it.
+The other technical items this goal leaves open were decided while planning, with the evidence in progress.md,
+and are listed below as assumptions.
 
 ## A1 (T2, 2026-12-19): The reload speed limit is the one you set on 2026-12-18, not the one in this goal
 
