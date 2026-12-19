@@ -1,0 +1,119 @@
+{
+  "goal": "m3-acceptance",
+  "outcomes": [
+    "**The milestone's proofs are accounted for.** Record where each approved epic *Done when* item is proved: round trip, precise staged errors, the data mod in the database and world, both changed-pack save cases, each child's **Mods** and **Visibility** proof, and **Speed**. Reuse existing tests and recorded evidence; close only gaps needed to meet those items.",
+    "**Samples validated in CI.** CI runs `econ content validate --json` on the sample base pack and on the base pack with the sample data mod. Both exit 0, with no content errors, the packs in load order and the fingerprint and its parts. The proof checks the content, rather than merely opening manifests. The epic's seeded-fault checks run through the full gate: one fault is reported exactly once, every fault of a failing stage is reported, and later stages do not produce follow-on errors.",
+    "**The round trip remains in the full gate.** The sample base pack loads, its loaded defs are written back out as def files, and those files load to an equal database, def by def and field by field, with the same fingerprint. The test runs in `check.ps1 -Full` and CI on Windows x64, Linux x64 and macOS ARM64.",
+    "**The content scenario runs as peers.** CI runs the sample content scenario as several in-process peers. Preserve the prerequisite's pack- and module-mismatch refusals and replay checks, with the differing pack or module named. The data-mod rules proof changes the world's hash trail from the base-only run and produces the same trail on all three operating systems.",
+    "**The fingerprint gate is complete.** The cross-machine comparison fails unless the sample pack's fingerprint is byte-identical on Windows x64, Linux x64, macOS ARM64 and the NativeAOT build. Preserve the existing comparison for the base pack with and without the data mod, including failure when a required value is missing.",
+    "**Changed-pack saves complete the proof.** The full gate includes the save child's two epic cases: adding the data mod changes at least one saved reference's dense ID while preserving every reference's `pack:name`, gives no difference through M2's diff by `pack:name`, replays the post-snapshot command log with remapped IDs, and then ticks with mod content in use. Removing a needed mod loads nothing and makes `econ run` exit 3, listing exactly every missing pack and missing `pack:name` with its state reference count; the public load call returns the same list. A save referring to nothing from a removed pack still loads.",
+    "**Every scenario runs at full size with a baseline.** `econ bench` on the M3 scenarios exits 0 on the owner's PC in Release. Every scenario in *Performance* has a stored baseline for that PC and meets its governing budget. Def lookup, rule evaluation and modifier combining allocate exactly zero bytes per tick after warm-up, with small fast tests using `Economicon.Testing`. While content reloads, `core-load` at 8 threads has no tick over 13.9 ms. Record the measurements and baseline coverage.",
+    "**The engine gates are green.** `pwsh scripts/check.ps1 -Full` passes. All preceding M3 children are merged before final acceptance; this child completes the epic's twelve-child set when merged. Final CI on `main` is green: Windows x64, Linux x64, macOS ARM64, NativeAOT and the cross-machine hash comparison. Record the full gate's time before and after this goal.",
+    "**The trading game's own gate is green against engine main.** Record the game's CI run proving `pwsh scripts/check.ps1 -Full` passes against engine `main`, identifying the tested engine commit. No file in `tradegame-game` is changed by this goal. A run against only the game's pinned engine version does not establish this acceptance item."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Open the acceptance record and make it check itself",
+      "acceptance": [
+        "progress.md records the decision on the acceptance record's form and location: the options weighed (a prose summary only, a record file read by a test, a record generated from the tests), what was opened this session, the choice and what it costs to change later (assumption A2).",
+        "`work/m3-acceptance/acceptance.md` holds a row for every approved epic *Done when* item, each row naming the test class, CI job or script that proves it, or marked as a gap this goal must close.",
+        "A test in `tests/Economicon.Quality.Tests` reads that record and fails when a proof it names (a test class, a CI step or a script file) is no longer in the repo, so a stale record cannot pass as evidence.",
+        "progress.md records the prerequisite check: the merge commit on `main` of every preceding M3 child, and the wall-clock time of `pwsh scripts/check.ps1 -Full` before this goal's work."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Measure every M3 scenario at full size and account for its baseline",
+      "acceptance": [
+        "`econ bench engine --json` in Release on the owner's PC exits 0, and progress.md records each *Performance* scenario's median, 99th percentile and maximum against its governing budget, naming where that budget comes from.",
+        "progress.md names, for each scenario in goal.md's *Performance* table, its stored baseline line in `benchmarks/baselines.jsonl` for the owner's PC; a scenario with no baseline for that PC gets its first one recorded and is named in the summary.",
+        "Fast tests using `Economicon.Testing` prove that def lookup by dense ID, rule evaluation and modifier combining each allocate exactly zero bytes per tick after warm-up; the acceptance record names them and they run in the fast check.",
+        "`core-load` at 8 threads while content reloads is measured on the owner's PC and recorded against the maximum the owner settled on 2026-12-18 (assumption A1), with a re-measurement on a quieter PC if the first run competes with other work."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Hold the round trip and the four-build fingerprint comparison to the epic",
+      "acceptance": [
+        "The sample base pack's round trip - load, write the loaded defs back out as def files, load those files again - is proved to compare the two databases def by def and field by field as well as by fingerprint; a case the existing test does not compare is closed with a test.",
+        "The acceptance record names the round-trip test and shows it runs in `check.ps1 -Full` and in the Windows x64, Linux x64 and macOS ARM64 CI jobs, including the macOS gate's solution filter.",
+        "The cross-machine comparison is red unless the sample base pack's fingerprint line, and the line for that pack with the sample data mod, are byte-identical across Windows x64, Linux x64, macOS ARM64 and the NativeAOT build.",
+        "A test proves the comparison fails rather than passes when a required fingerprint artifact is absent or a required value in it is missing."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Make CI validate the sample packs' content, not just their manifests",
+      "acceptance": [
+        "CI runs `econ content validate --json` on the sample base pack and on that pack with the sample data mod, and the step is red unless each exits 0, reports no content errors, lists the packs in load order with the reason each sits where it does, shows the defs were checked rather than only the manifests read, and prints the fingerprint with its pack, module and content-hash parts.",
+        "A test judges that CI step's script, so a step that has stopped checking one of those things is red instead of silently green.",
+        "The acceptance record names, for each validation stage (packs and load order, parsing and fields, parents, patches and references, rules), the seeded-fault test proving one fault is reported exactly once at its line with pack, file and IDs, and the test proving every fault of a failing stage is reported with no follow-on errors from a later stage.",
+        "Those seeded-fault tests are shown to run in `check.ps1 -Full`; progress.md gives the one-line reason for the `.github/workflows/ci.yml` change."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Prove the content scenario as peers and the data mod's trail on every system",
+      "acceptance": [
+        "CI plays the sample content scenario, both the base pack alone and the base pack with the sample data mod, as 2 and as 4 in-process peers on Windows, Linux and macOS; the acceptance record names the job and the scenario files it walks.",
+        "The pack-mismatch and module-mismatch session refusals and the replay refusals still name the differing pack or module; the record names their tests and shows they run in the full gate.",
+        "The world hash trail of the data-mod load differs from the base-pack-only load, and the comparing job is red unless Windows x64, Linux x64, macOS ARM64 and the NativeAOT build wrote that trail section as the same bytes."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Hold the changed-pack save cases in the full gate",
+      "acceptance": [
+        "The full gate proves that adding the sample data mod gives at least one saved content reference a different dense ID while every reference keeps its `pack:name`, that M2's diff by `pack:name` shows no difference, that the post-snapshot command log replays with remapped IDs, and that the world then ticks with the mod's content in use.",
+        "The full gate proves that removing a needed mod loads nothing, makes `econ run` exit 3, and lists exactly every missing pack and every missing `pack:name` with its state reference count, and that the public load call returns the same list.",
+        "The full gate proves that a save referring to nothing from a removed pack still loads.",
+        "The acceptance record names the test for each of those cases and the gate it runs in; a case with no executable proof is closed with a narrow test."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Account for every child's mod and visibility proof",
+      "acceptance": [
+        "The acceptance record names, for each of the twelve children, the test or command proving its **Mods** item, and shows each is loaded as a pack or reached through the public module API.",
+        "The acceptance record names, for each child, the `--json` command and the test proving its **Visibility** item, including the bounded output, total and paging the item asks for.",
+        "A test proves that no engine file, test helper or base-pack file names either sample mod, and progress.md cites the `git grep` evidence behind it.",
+        "A **Mods** or **Visibility** item the inventory finds with no executable proof is closed with a narrow test that names the pack or module the item requires."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Record the game's run against engine main and close the milestone",
+      "acceptance": [
+        "progress.md and summary.md record the `tradegame-game` CI run against engine `main`: its run id, its result, the full gate it ran and the engine commit it tested, read from the run itself and not from the game's pinned version (assumption A3), with no file in that repository changed.",
+        "The acceptance record states for every approved epic *Done when* item that it is met and by which proof, and the milestone acceptance result is written for the owner.",
+        "`pwsh scripts/check.ps1 -Full` passes and its wall-clock time is recorded beside T1's before-time.",
+        "Every preceding M3 child is confirmed merged on `main`, and the branch's CI run is green on Windows x64, Linux x64, macOS ARM64, NativeAOT and the cross-machine comparison, with its run id recorded."
+      ],
+      "depends": ["T1", "T2", "T3", "T4", "T5", "T6", "T7"],
+      "passes": false,
+      "blocked_by": null
+    }
+  ]
+}
