@@ -3,6 +3,7 @@
 using System.Globalization;
 using System.Text.Json;
 using NUnit.Framework;
+using SampleBasePack;
 
 namespace Economicon.Cli.Tests;
 
@@ -60,6 +61,34 @@ public class EveryScenarioAsPeersTests
         {
             Assert.That(TheScenariosTheEngineShips(), Is.Not.Empty);
             Assert.That(ModScenarios.Files(), Is.Not.Empty);
+        });
+    }
+
+    /// <summary>
+    /// The set the sweep plays holds both content loads the goal names: a scenario that loads the base pack
+    /// on its own, and one that loads another pack over it. A folder that lost either file would still sweep
+    /// green - every file still in it would still play - so the two loads the peers must agree on are held to
+    /// here by the packs the files name.
+    /// </summary>
+    [Test]
+    public void TheScenariosTheRepoShips_LoadTheBasePackAloneAndWithAPackOverIt()
+    {
+        var basePack = Path.GetFullPath(BasePack.Folder);
+        var loadsOverTheBasePack = TheScenariosTheEngineShips()
+            .Select(file => ScenarioFile.ReadFrom(file).Packs)
+            .Where(packs => packs.Count > 0 && string.Equals(packs[0], basePack, StringComparison.Ordinal))
+            .ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                loadsOverTheBasePack.Where(packs => packs.Count == 1),
+                Is.Not.Empty,
+                "no shipped scenario loads the base pack on its own");
+            Assert.That(
+                loadsOverTheBasePack.Where(packs => packs.Count > 1),
+                Is.Not.Empty,
+                "no shipped scenario loads another pack over the base pack");
         });
     }
 

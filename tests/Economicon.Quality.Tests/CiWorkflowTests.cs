@@ -138,6 +138,23 @@ public class CiWorkflowTests
         });
     }
 
+    // The content loads the goal names are played as peers by the job that sweeps the shipped folder, so what
+    // the job is held to is the folder it walks, both peer counts and all three systems. A sweep pointed at
+    // one file, or at one peer count, or a system dropped from the matrix, would leave a peer that drifts
+    // there unseen while the job stayed green (goal.md, *Done when*, "The content scenario runs as peers").
+    [Test]
+    public void CheckWorkflow_PlaysTheShippedScenariosAsBothPeerCountsOnEverySystem()
+    {
+        var job = JobNamed("multi-peer");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(job, Does.Contain("os: [windows-latest, ubuntu-latest, macos-latest]"));
+            Assert.That(job, Does.Contain("-Folder scenarios"));
+            Assert.That(job, Does.Contain("-Peers 2,4"));
+        });
+    }
+
     // The step is the script's exit code or it is nothing: a run ending in a pipe reports the last command's
     // code, so a content error would leave the step green with the problems printed and nobody reading them.
     [Test]
@@ -168,6 +185,27 @@ public class CiWorkflowTests
             .TakeWhile(text => !text.Contains("- name:", StringComparison.Ordinal));
         return string.Join(' ', after.Prepend(lines[start]).Select(text => text.Trim()));
     }
+
+    /// <summary>
+    /// One workflow job as one line: the line that names it and every line under it up to the next job, so
+    /// what the job runs on and what its steps are given are read together.
+    /// </summary>
+    private static string JobNamed(string name)
+    {
+        var lines = WorkflowLines().Select(line => line.Text).ToArray();
+        var start = Array.FindIndex(lines, text => string.Equals(text, $"  {name}:", StringComparison.Ordinal));
+        Assert.That(start, Is.GreaterThanOrEqualTo(0), $"a workflow job named '{name}'");
+
+        var after = lines.Skip(start + 1).TakeWhile(text => !NamesAJob(text));
+        return string.Join(' ', after.Prepend(lines[start]).Select(text => text.Trim()));
+    }
+
+    // A job's own line: two spaces of indent, a name and a colon. Anything deeper belongs to the job above.
+    private static bool NamesAJob(string text) =>
+        text.StartsWith("  ", StringComparison.Ordinal)
+        && text.Length > 2
+        && text[2] is not (' ' or '#')
+        && text.EndsWith(':');
 
     /// <summary>
     /// Every fingerprint file a command writes, by name, so two commands that must write the same files can
