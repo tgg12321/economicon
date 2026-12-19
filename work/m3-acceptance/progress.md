@@ -826,3 +826,132 @@ Details, where the goal asked for them.
 ## Orchestrator notes (2026-12-19, after the lane exited with T9 open)
 - Q1 is answered: best of several overdrawn frames, factor 8 unchanged. Implement it in T9 and record it as an Owner review assumption.
 - The mid-goal review note above on `.github/compare-trails.ps1:115-116` is still unfixed (no commit touches it). Fix it in T9: require the fingerprint key on fingerprint lines and the rules hash on pack-rules lines, with tests for each missing case.
+
+## 2026-12-19 — T9: the milestone's verdict made true on the owner's PC
+
+Four changes, each its own commit, and the two full gates the item asks for.
+
+**1. The sequence lock's retry counter is 64-bit** (`c2462a29`). `PublicationHandoverScaleTests`'s private
+`SequenceLock` counted the reads it threw away in an `int`; the reader spins without a bound, so a spin that
+ran for minutes under contention passed `int.MaxValue` and came back negative, failing
+`SequenceLock_AtPublishLoadsSize_MakesItsReaderReadAgain` at `-1212716572` over a reader that had in fact
+retried (Adversary round 1, Finding 1). `ReadsAgain` is now a `long`, and the new
+`SequenceLock_CountsTheReadsItThrowsAway_InSixtyFourBits` asserts the counter's type, so narrowing it again is
+red. The class passes in Release: 4 of 4 in 469 ms.
+
+**2. The heavy-frame check reads its quietest frame** (`9c9122df`, assumption A5, answering Q1).
+`FrameReportTests.EndFrame_OfAFrameWhoseGpuWorkIsHeavy_ReportsAFrameTimeFarAboveItsCpuTime` draws the
+overdrawn frame once as a warm-up and five more times and asserts the factor on the reading with the smallest
+`CpuTimeToSubmit`; the factor of 8 and the assertion are unchanged. Measured in Release on the owner's PC:
+quietest of five idle 0.024 ms CPU against a 1.804 ms frame (factor 75), quietest of five under 24 competing
+spinners 0.025 ms against 1.803 ms (factor 72), where single readings in those same runs reached 0.168 ms.
+Every reading goes to the test output, so a future failure shows its whole sample.
+
+**3. A required trail line must carry the hash itself** (`d4ab70c4`, `40b7b61b`) — the mid-goal review note on
+`.github/compare-trails.ps1:115-116`, which no earlier commit touched. The old check only asked for a field
+after the line's name and for no empty key, so a fingerprint line that lost `value=` still had its packs,
+modules and content hash, and a pack-rules line that lost the hash it ends on still had its counts and its
+`ok`: four trails all missing the one number that moves between machines compare equal and prove nothing. The
+check now requires sixteen hexadecimal digits under `value=` or as the line's last field.
+`CompareTrails_WhenARequiredLineLostItsFingerprintKey_ExitsRed_AndNamesThatLine` and
+`CompareTrails_WhenARequiredLineLostTheHashItEndsOn_ExitsRed_AndNamesThatLine` are red when the check is
+removed.
+
+The first form of that check was wrong and the CLI caught it before CI did: it demanded lower case and no
+prefix, which is what `TrailRow.Hex` writes for pack-rules lines, but `ContentTrail.cs:65` writes a fingerprint
+as `value=0x48E80F017FB24D62` — prefixed and upper case — so CI's fingerprint comparison would have gone red
+over perfectly good trails. `CompareTrails_WhenARequiredLineCarriesTheHashInTheShapeEconPrints_ExitsZero`
+fixes that shape in a test, and the check now accepts an optional `0x` in either case on either shape.
+
+**4. The record says what the gate really does** (`8530a5e0`). `acceptance.md`'s row 1 now reads "and the full
+gate green on the owner's PC", a paragraph after the table names CI's green branch run 50526683603 on
+`c99e30de` beside the local gate and both timing-sensitive tests (with Q1/A5 for the drawing one), and *The
+result* tells the owner in his own words that two checks measure time, that both were put right, and that
+neither was made easier to pass. The verdict line still carries the count `AcceptanceRecordTests` holds it to;
+26 of 26 pass.
+
+**The two full gates, on the owner's PC, after the counter fix** (`pwsh -NoProfile -File scripts/check.ps1
+-Full`, AMD Ryzen 9 9950X3D inside the agent job, the owner using the machine):
+
+| Run | Started (UTC) | Build | Tests (all) | Guard scan | Result |
+|-----|---------------|-------|-------------|------------|--------|
+| 1 | 2026-12-19T20:11:14Z | 47.8s | 848.7s | 3.0s | **GREEN in 899.6s** |
+| 2 | 2026-12-19T20:26:20Z | 21.5s | 813.9s | 2.7s | **GREEN in 838.1s** |
+
+**No failure in either run**, so neither Adversary round 1 test reappeared and nothing else surfaced to close.
+Both runs list the same three notes for review. The fast gate after the trail fix: GREEN in 69.2s (build
+43.5s, fast tests 22.8s, guard scan 2.9s).
+
+Goal.md item 8 asks for the full gate's time before and after the goal. Before the work (T1): 860 s, exit 1 on
+the drawing check this task has now settled. At T8: 836.8 s, green. Now: 899.6 s and 838.1 s, green both
+times. The gate grew by this goal's own tests and by nothing else; the spread between the two runs here is
+wider than that growth, because the owner was using the machine.
+
+**Looked at, not only tested.** `econ content validate samples/SampleBasePack/pack samples/SampleDataMod/pack
+--json` prints `"fingerprint":{"value":"0x48E80F017FB24D62",...,"contentHash":"0x04CD84FCFF134759"}` with the
+mod's patches visible per field (`chunkSize` from `sample.mod` `defs/changes.json:92`) — the shape that
+exposed the casing fault above. Then both comparisons end to end over output the real producers wrote, four
+copies each, in a scratch folder since removed: `.github/sample-fingerprints.ps1` →
+`compare-trails.ps1 -Required "samples:base-pack,samples:base-pack-and-data-mod"` → *All 4 trails are the same
+bytes and carry every line that was required*, exit 0; and `econ hash-trail engine` (whose lines read
+`engine:pack-rules base-pack packs=1 defs=10 ticks=16 ok 5d06b3db24715b5f`) →
+`compare-trails.ps1 -Required "engine:pack-rules base-pack,engine:pack-rules base-pack-and-mods"`, exit 0.
+
+**Notes for review, with their reasons.** The three standing CI notes are unchanged in kind:
+`.github/compare-trails.ps1` — this task's required-hash check, the mid-goal review note;
+`.github/sample-validation.ps1` — T4's new content check both machine jobs run; `.github/workflows/ci.yml` —
+T4's and T5's steps for those two scripts and the peered scenarios. No test was removed, renamed, skipped or
+loosened by this task, and no analyzer setting or package version changed.
+
+### The commands goal.md's *How the owner will check it* names (for the summary's Details)
+
+Everything below runs in this checkout after `dotnet build src/Economicon.Cli -c Release --nologo`. The
+engine's own gate is `pwsh -NoProfile -File scripts/check.ps1 -Full`.
+
+**Sample validation** (owner check 2; the same script and arguments the Windows, Linux and macOS jobs run,
+`.github/workflows/ci.yml:174`):
+
+```
+pwsh -NoProfile -File .github/sample-validation.ps1 -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+```
+
+It makes the two loads by hand as well, each one documented and runnable on its own:
+
+```
+dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll content validate samples/SampleBasePack/pack --json
+dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll content validate samples/SampleBasePack/pack samples/SampleDataMod/pack --json
+```
+
+Exit 0, `"ok":true`, every pack listed with the reason it sits where it does, defs carrying pack, file and
+line, and a fingerprint with its pack, module and content-hash parts. The fault cases keep their diagnostics
+through `ContentValidate*Tests`.
+
+**The multi-peer scenario** (owner check 2; the `multi-peer` job's own command, `.github/workflows/ci.yml:206`,
+in command mode because `-File` cannot bind two peer counts):
+
+```
+pwsh -NoProfile -Command "./.github/peered-scenarios.ps1 -Econ src/Economicon.Cli/bin/Release/net10.0/econ.dll -Folder scenarios -Peers 2,4 -Threads 2"
+```
+
+Exit 0: every scenario file in `scenarios/`, including `pack-load.json` and `pack-mod-load.json`, played as 2
+and as 4 peers of one game with every peer agreeing at each checkpoint.
+
+**The benchmark run** (owner check 3; Release, the owner's PC, `ECONOMICON_CI_ENTITIES` unset so every
+scenario builds its full size):
+
+```
+dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine --json
+```
+
+Exit 0 with 50 of 50 scenarios passed, each inside its governing budget and carrying its stored baseline from
+`benchmarks/baselines.jsonl` (T2's table above has every scenario's median, 99th percentile and maximum).
+
+### Follow-ups noticed (not this goal's)
+
+- Running the whole `Economicon.Quality.Tests` project on its own in Release makes
+  `PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted`
+  red, because its nested gates run four at a time on the same 16 cores and the nested fast suite then trips
+  the 3 s per-test limit over `Help_AdvertisesOneFormatForEveryWriterTheEngineHas` (4.4s nested; 125 ms run on
+  its own). Not a defect and not reachable from either gate: both full gates above ran that test green. A third
+  contention-sensitive spot all the same, if the owner ever wants the per-test limit measured against CPU time
+  rather than wall clock.

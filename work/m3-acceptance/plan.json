@@ -125,7 +125,7 @@
         "progress.md collects, in the form the summary will carry, the commands goal.md's *How the owner will check it* names for sample validation, the multi-peer scenario and the benchmark run, which today live only in progress entries and script headers."
       ],
       "depends": ["T8"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]
