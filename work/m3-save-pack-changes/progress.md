@@ -773,3 +773,63 @@ the three `RemapCostFaults_*` tests, and the pinned scenario lists in `EngineSui
 `EngineSuiteRegistrationTests`.
 
 **Follow-ups:** none new.
+
+## Adversary round 1 (2026-12-19, commit d235ccf9)
+
+**Verdict: FIX FIRST.** The adversary's own clean `check.ps1 -Full` was GREEN in 823.6s (build 11.3s, all
+tests 808.6s, guard scan 3.7s).
+
+**Finding 1 (goal gap and bug, accepted — now T9).** `ContentRemap.NeededFor`
+(`src/Economicon.Sim/ContentRemap.cs:67`) returns no remap when `defs.Count == 0`, so a world built over no
+content at all skips the whole remap *including the missing-content check*. `World.CheckARestoreFrom`
+(`src/Economicon.Sim/World.Restore.cs:188-195`) then treats the save as remapped and restores the saved dense
+IDs verbatim: every `ContentRef` in stores, components and queued command payloads points at a number this run
+never issued, with no missing list and exit 0. That breaks the *Done when* item "Save after a needed mod is
+removed" for the case where the removed set is every pack. Reproduced through the goal's own path:
+`econ run <scenario with "packs": []> --load <save naming sample and sample.mod> --json` exits 0 with
+`"pass": true`, `packs.total 0` and `savedWith.total 2`, where removing only the mod correctly exits 3. The
+adversary's probe `Restore_IntoAWorldOverNoContentAtAll_IsRefused` fails on this commit (restored reference =
+content 8 for saved content 8, no refusal) and passes once `|| defs.Count == 0` is dropped, with
+`tests/Economicon.Sim.Tests` still 1240/1240 green — nothing in the suite pins the current behaviour either
+way. The branch is untested in both directions here. The A4 assumption text and the two doc comments present
+the empty-world skip as intended but give no reason it is safe, so T9 corrects them with the fix.
+
+**Local full gate, this session: RED once, then clean.** `check.ps1 -Full` here failed
+`ServedOrdersTests.SubmitCommand_OfWhatTheWorldCannotApply_IsRefused_AndNothingIsQueued("testmod:no-such-order", …)`
+with "Unable to read beyond the end of the stream" and exit 3 instead of 0, while the adversary's full gate
+was running concurrently on the same PC. The four cases pass on their own re-run (184 ms), the adversary's own
+full gate was green, and CI on the branch head (run 50473939982) is green. No serving or order file is in this
+goal's diff (`git diff --name-only origin/main...HEAD | grep -iE "serv|order"` is empty), so this is a
+pre-existing served-CLI test that flakes when the PC is loaded, not this goal's work. Follow-up, not a task.
+
+**Follow-ups from the round's non-blocking notes (none of them reached by this goal's use):**
+- `ServedOrdersTests` can read past the end of its stream when the PC is heavily loaded; the workflow doc
+  asks for checks that hold on a busy machine. Pre-existing, in M2's serving code.
+- Both ordinal sorts in the refusal path (`WhatIsMissing`'s `Array.Sort`, `PacksGoneOf`'s
+  `gone.Sort(StringComparer.Ordinal)`) can be deleted with every test still green: the list's order is
+  untested. It stays deterministic today (saved dense-ID order), but a later rewrite to a dictionary walk
+  would not be caught. Worth a pinned-order test.
+- `--from` offsets the missing-pack listing and the missing-id listing with one value; separate paging of the
+  two listings is the natural next request.
+- A table store's unused rows count as state references (the walk uses `RowCount`, not a live-row count), so
+  a missing-content count can exceed the references a game actually uses.
+- `CommandPayloadLayout` walks only top-level declared fields, so the first command input with a nested
+  `[ByteFormat]` struct forces a recursive rewrite (today it is refused at registration, per A7). Content
+  references carried by sim events or published views are not remapped at all.
+- `PacksGoneOf` is O(missing ids × missing packs) through `List.Contains`; refusal path only, tiny lists.
+- Remap cost is linear at ~22 ns a reference, so the 20 ms per-load budget holds to roughly 900k references;
+  10M references in one world would cost ~222 ms per load (Debug). Fine for this goal's size.
+
+**Probes that held:** the removed-mod refusal (exit 3, exactly the two missing ids with their counts, nothing
+restored); paging with `pageSize: 1` and `--from 1` / `--from 5` never losing part of the refusal; identical
+hash trails at worker thread counts 1, 2 and 4; two killed mutations (`RewriteOne`'s count, `NameTheContent`'s
+`ReferenceEquals` guard); `core-load` median 1.4657 ms / p99 1.6844 ms / max 1.8154 ms at 0 allocated bytes and
+`save-remap` at 2.36 ms of remap per load against the 20 ms budget; 100k / 1M / 10M references at 22.4 / 22.7 /
+22.2 ns each with zero allocation per reference; `git grep -n "sample\.mod\|SampleDataMod" -- src
+samples/SampleBasePack` empty, with the mod reached only through `ContentLoad.Of(...)`; no process-file,
+`quality/`, `scripts/` or CI change in the diff and exactly one added baseline line.
+
+**Risk the adversary raised, recorded not actioned:** `CommandType<TInput>` now throws at registration for an
+input whose fields hold a struct of their own, or a `ContentRef` after a field of unknown size. That narrowing
+of the public module API is A7's decided trade-off, documented on `AddCommandType`, with flattening the
+payload as the workaround; no game repo in this goal's scope registers such a payload.

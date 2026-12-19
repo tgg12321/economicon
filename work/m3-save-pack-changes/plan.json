@@ -123,6 +123,20 @@
       "depends": ["T2"],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Check the save's content when the loading world holds no content at all",
+      "acceptance": [
+        "Loading a save that names content into a world whose content database is empty is refused with the full missing list (every missing pack, every missing `pack:name`, its state-reference count) and nothing is restored: the world is unchanged and keeps ticking. The adversary's probe `Restore_IntoAWorldOverNoContentAtAll_IsRefused` (round 1, finding 1) fails when the fix is reverted.",
+        "`econ run <scenario with an empty pack list> --load <save that names content> --json` exits 3 with that missing list, where today it exits 0 and reports `pass: true` with the saved dense IDs restored verbatim.",
+        "The remaining two cases of the A4 skip still skip the whole walk: a save that names no content, and a save every one of whose names still holds its saved dense ID. The existing per-reference allocation and no-copy tests stay green.",
+        "questions.md A4 is corrected: the empty content database is no longer one of the skip's cases, with the reason it was wrong.",
+        "progress.md records the fix and the reason the empty-database skip was unsafe."
+      ],
+      "depends": ["T3"],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
