@@ -20,9 +20,9 @@ public class InspectContentQueryTests
 {
     private const int Ok = 0;
 
-    // The snapshot holds nothing of that name: a world built from no pack holds no def, which is the asking's
-    // own answer and not an error.
-    private const int NothingInTheSnapshot = 1;
+    // The snapshot's state needs content the world reading it has not, which is what a world built from no
+    // pack is to a snapshot of a world over a pack: the same code econ run gives a save it cannot load.
+    private const int SaveContentMissing = 3;
 
     // The packs named on the command line do not load, which is the same answer econ content validate gives.
     private const int ContentFaults = 1;
@@ -134,8 +134,13 @@ public class InspectContentQueryTests
         });
     }
 
+    // A command line that names no pack reads the snapshot into a world with no content, and the snapshot's
+    // state refers to the pack's content: that is every pack it was made with gone, so the read is refused
+    // the way any load missing content is, naming the pack and the content to pass. The bug this catches is
+    // a read that goes through because the world holds no content and answers from the saved numbers, which
+    // name content of whatever pack is loaded next time instead.
     [Test]
-    public void Inspect_OfADefWithNoPackNamed_SaysTheWorldItInspectsHoldsNoDefs()
+    public void Inspect_OfADefWithNoPackNamed_SaysWhichContentTheSnapshotNeeds()
     {
         var path = TheSnapshotOfAWorldOfTheSamplePack();
 
@@ -143,8 +148,8 @@ public class InspectContentQueryTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(inspected, Is.EqualTo(NothingInTheSnapshot));
-            Assert.That(refused, Does.Contain("no content").And.Contain(TheThing));
+            Assert.That(inspected, Is.EqualTo(SaveContentMissing));
+            Assert.That(refused, Does.Contain("sample").And.Contain("sample:thing-001"));
             Assert.That(printed, Is.Empty);
         });
     }

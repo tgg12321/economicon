@@ -67,6 +67,31 @@ public class SampleDataModSaveTests
         });
     }
 
+    // The end of that removal: a run over no packs at all, which is every pack the save was made with gone
+    // at once. The base pack is not named among them because nothing of the state refers to its content, and
+    // a pack nothing needs never blocked a load. The bug this catches is a load that skips the whole content
+    // check because the world holds no content, reports a pass, and leaves the world holding numbers this
+    // run never gave out.
+    [Test]
+    public void Run_WithASaveLoadedOverNoPacksAtAll_LoadsNothingAndNamesTheContentThatIsGone()
+    {
+        using var files = PackFolder.Create();
+        var save = files.PathOf("state.esav");
+        _saves.SaveOfTheWorldOf(save, TheBasePack, TheModPack);
+
+        var exitCode = _saves.RunOverThePacks(out var output, out var error, [], "--load", save);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(SaveContentMissing));
+            Assert.That(output, Is.Empty, "nothing was loaded, so the run printed no report of one");
+            Assert.That(error, Does.Contain(TheMod), "the pack whose content the state needs is named");
+            Assert.That(error, Does.Contain("1 pack").And.Contain("2 names"));
+            Assert.That(error, Does.Contain(TheDefTheModAdds).And.Contain(TheDefTheModGates));
+            Assert.That(error, Does.Contain("1 in state"), "the state references to each name are counted");
+        });
+    }
+
     // The same refusal as the record a tool reads: every missing pack and name with its two counts, under a
     // total, so an agent sees the whole answer without reading the text.
     [Test]

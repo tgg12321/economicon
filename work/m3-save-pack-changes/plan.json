@@ -135,7 +135,7 @@
         "progress.md records the fix and the reason the empty-database skip was unsafe."
       ],
       "depends": ["T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

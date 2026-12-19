@@ -52,17 +52,21 @@ taken.
 **Question:** Should a load always walk its content references, or only when the content has moved?
 **Options:**
 - *Only when something moved* — the loader compares the names the save carries with this run's content and
-  does nothing at all when every name still has the number it was saved with, when the save names no content
-  (every save written before this work), or when the world was built over no content. Measured at 0.8 ns a
-  reference, the walk is cheap, but the copy of a store's bytes it walks is not free and can trigger a
-  collection (progress.md, T2's decision record).
+  does nothing at all when every name still has the number it was saved with, or when the save names no
+  content (every save written before this work). Measured at 0.8 ns a reference, the walk is cheap, but the
+  copy of a store's bytes it walks is not free and can trigger a collection (progress.md, T2's decision
+  record).
 - *Always walk* — one path to test and no branch to get wrong, at the cost of copying and walking every
   reference-holding store on every load, including the common one where a player opens a save of the game
   they are running.
 **Chosen:** Only when something moved. A save whose content is this run's is left exactly as it was, which
 also keeps the saves and worlds that name no content loading byte-for-byte as before.
-**To change it later:** Delete the three early returns in `ContentRemap.NeededFor`. Nothing outside it
+**To change it later:** Delete the two early returns in `ContentRemap.NeededFor`. Nothing outside it
 depends on the skip; the refusals and the rewrite are the same either way.
+**Corrected (T9, 2026-12-19):** A world built over no content at all was a third case of the skip, and it was
+wrong. It is not a load that needs no work: it is every pack of the save gone at once, and skipping the walk
+let the saved numbers be restored into a world that never issued them, with no refusal and no missing list.
+That case now takes the walk like any other move, so the load is refused with everything that is missing.
 
 ## A5 (T3, 2026-12-19): A refused load hands the game the list instead of only an error
 **Question:** Should a load that needs content that is gone return the missing list or throw it?

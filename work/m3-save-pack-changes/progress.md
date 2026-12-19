@@ -833,3 +833,69 @@ samples/SampleBasePack` empty, with the mod reached only through `ContentLoad.Of
 input whose fields hold a struct of their own, or a `ContentRef` after a field of unknown size. That narrowing
 of the public module API is A7's decided trade-off, documented on `AddCommandType`, with flattening the
 payload as the workaround; no game repo in this goal's scope registers such a payload.
+
+## 2026-12-19 — T9: a save loaded into a world over no content at all is refused
+
+**The bug (adversary round 1, finding 1).** `ContentRemap.NeededFor` returned no remap when
+`defs.Count == 0`, alongside the two genuine skips (a save that names no content, a save whose every name
+still holds its saved dense ID). `World.CheckARestoreFrom` reads "no remap" as "nothing to rewrite", so a save
+that names content loaded into a world with an empty content database was restored verbatim: the saved dense
+IDs went straight into a world that never issued them, with no missing list and no refusal. `econ run
+<scenario with no packs> --load <save> --json` exited 0 and reported `pass: true`.
+
+**Why that skip was unsafe.** The other two skips are true statements about the references: there are none to
+rewrite, or they already point where they point. An empty content database is the opposite — it is every pack
+of the save gone at once, so *every* reference the save holds is missing. The work it needs is exactly the
+walk that counts missing references and refuses the load. Treating "nothing to map to" as "nothing to map" let
+a dense ID mean something outside the run that assigned it, which is the one thing the ID table exists to
+prevent (design §4.3).
+
+**The fix.** Dropped `|| defs.Count == 0` from `ContentRemap.NeededFor` (`src/Economicon.Sim/ContentRemap.cs`).
+With an empty database every `TryGetSlot` misses, so every saved entry is `Gone`, `moved` is true, the remap is
+built, the walk counts the references and `WhatIsMissing()` returns the full list — the ordinary gone-pack
+path, with nothing special-cased. Summaries on `NeededFor` and `World.RemapWhatWasChecked` now say an empty
+world is not one of the skip's cases. Nine lines of source; the behavior change is entirely in which path the
+load takes.
+
+**Tests (red first, then green).**
+- `SampleDataModRestoreRemapTests.Restore_IntoAWorldOverNoContentAtAll_IsRefused` — the adversary's probe name,
+  kept verbatim. Saves a base-pack world holding one `ContentRef`, restores into a world over
+  `DefDatabase.None()`, and asserts the `ByteFormatException` names the def and "1 in state", the world's
+  pre-load number is intact, the reference is still `ContentRef.None`, and the world ticks on. Fails with
+  "Expected: <ByteFormatException> But was: null" when the fix is reverted.
+- `RemapWhatWasChecked_IntoAWorldOverNoContentAtAll_ListsEveryPackAndNameWithItsReferences` — the full list:
+  both packs (`sample`, `sample.mod`) and all three referenced names with their state and command counts, in
+  ordinal `pack:name` order. Fails "Expected: not null But was: null" when reverted.
+- `NeededFor_OfASaveThatNamedNoContent_IsNoRemap` and
+  `NeededFor_OfASaveWhoseEveryNameStillHasItsSavedNumber_IsNoRemap` pin the two remaining skips, which were
+  only covered indirectly before. (A save that names no content carries a null ID table, so that is what the
+  first passes; `ContentNamesOf(DefDatabase.None())` throws by design and is not what such a save looks like.)
+- `SampleDataModSaveTests.Run_WithASaveLoadedOverNoPacksAtAll_LoadsNothingAndNamesTheContentThatIsGone` — the
+  CLI criterion: exit `SaveContentMissing` (3), empty stdout, the gone pack and both names with their counts in
+  the error. It asserts one gone pack, not two: `PacksGoneOf` names only the packs of *referenced* missing ids,
+  and that scenario's saved state refers to the mod's defs alone, so the base pack is absent for the same
+  reason it always was — a pack nothing needs never blocked a load.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` green in 33.9 s (build 8.0 s, fast tests 22.1 s, guard
+scan 3.8 s). The remap fixture is 19/19 in 352 ms, `InspectContentQueryTests` 6/6 in 290 ms. Looked at it
+through the CLI, not only the tests: `econ run tmp/t9/with-packs.json --save tmp/t9/state.esav` passed over one
+pack, then `econ run tmp/t9/no-packs.json --load tmp/t9/state.esav --json` printed "Nothing was loaded. 1 pack
+missing: sample / 2 names missing: sample:thing-001: 1 in state, 0 in commands; sample:thing-002: 1 in state,
+0 in commands", gave `{"pass":false,"what":"save-content",…}` and exited 3, where the same two commands exited 0
+with `pass: true` before the fix.
+
+**The one rewritten test (reason for its "Notes for review" line).**
+`InspectContentQueryTests.Inspect_OfADefWithNoPackNamed_SaysTheWorldItInspectsHoldsNoDefs` is renamed to
+`Inspect_OfADefWithNoPackNamed_SaysWhichContentTheSnapshotNeeds`, because T9 changes exactly that behavior:
+`econ inspect <snapshot> <def>` with no `--pack` builds a world over no content and restores the snapshot into
+it, which is the bug's own path. It used to reach the def lookup and answer "this world holds no defs" (exit 1);
+it now refuses the restore and names the pack and the content the snapshot needs (exit 3, via
+`InspectCommand`'s `ByteFormatException` catch). The new expectation is the more useful one — it tells the
+caller which `--pack` to pass — and the test still fails if the refusal stops naming the content.
+
+**Checked, unchanged:** `src/Economicon.Cli/SavedWorldLoad.cs`. The `save-load` bench pass builds worlds over no
+content on *both* sides, so its saves name no content and it still takes the `savedNames is null` skip; T8's
+baseline is untouched.
+
+Chose dropping the early return over special-casing an empty database in `World.CheckARestoreFrom`: the gone-pack
+path already produces exactly the right refusal, so the fix is a deletion rather than a second code path to test.

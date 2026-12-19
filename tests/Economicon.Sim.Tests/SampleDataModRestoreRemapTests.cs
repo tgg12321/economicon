@@ -47,6 +47,10 @@ public class SampleDataModRestoreRemapTests
     // has not at all.
     private const string ModPack = "sample.mod";
 
+    // The base pack's own ID: the other pack a save of the two needs, and one a world over no content has
+    // not either.
+    private const string BasePackName = "sample";
+
     private static readonly NamespacedId StockId = new("remap:stock");
 
     private static readonly NamespacedId HeldId = new("remap:held");
@@ -196,6 +200,71 @@ public class SampleDataModRestoreRemapTests
             Assert.That(world.Stock.Read<long>(1)[1], Is.EqualTo(HeldBeforeTheLoad));
             Assert.That(world.Stock.Read<ContentRef>(0)[1], Is.EqualTo(ContentRef.None));
             Assert.That(world.World.Tick, Is.EqualTo(1));
+        });
+    }
+
+    // A world built over no content at all is every pack of the save gone at once, not a world whose
+    // numbering happens to match: nothing of the save can be put on a numbering that numbers nothing, so the
+    // load is refused like any other. The bug this catches is a remap skipped because the world holds no
+    // content, which restores every saved number verbatim and reports the load a success.
+    [Test]
+    public void Restore_IntoAWorldOverNoContentAtAll_IsRefused()
+    {
+        var saved = SampleContent.Loaded();
+        using var savedHost = new WorldHost(checksStoreAccess: false) { Defs = saved };
+        using var nowHost = new WorldHost(checksStoreAccess: false) { Defs = DefDatabase.None() };
+        var was = Built(savedHost);
+        was.Stock.Write<ContentRef>(0)[1] = SampleContent.ReferenceTo(saved, Moved);
+        var state = SavedWorldState.SnapshotOf(was.World).WithContentOf(saved);
+        var world = Built(nowHost);
+        world.Stock.Write<long>(1)[1] = HeldBeforeTheLoad;
+
+        var refusal = Assert.Throws<ByteFormatException>(() => world.World.Restore(state));
+        world.World.Advance();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal!.Message, Does.Contain(Moved.ToString()).And.Contain("1 in state"));
+            Assert.That(world.Stock.Read<long>(1)[1], Is.EqualTo(HeldBeforeTheLoad));
+            Assert.That(world.Stock.Read<ContentRef>(0)[1], Is.EqualTo(ContentRef.None));
+            Assert.That(world.World.Tick, Is.EqualTo(1));
+        });
+    }
+
+    // The same world over no content, read for the list a game shows: every pack of the save is gone, so
+    // both of them are named, each missing name with its own count. The bug this catches is a refusal that
+    // names the content but not the packs the player would have to fetch to load the save at all.
+    [Test]
+    public void RemapWhatWasChecked_IntoAWorldOverNoContentAtAll_ListsEveryPackAndNameWithItsReferences()
+    {
+        var saved = SampleContent.Of(BasePack.Folder, ModFolder);
+        using var savedHost = new WorldHost(checksStoreAccess: false) { Defs = saved };
+        using var nowHost = new WorldHost(checksStoreAccess: false) { Defs = DefDatabase.None() };
+        var was = Built(savedHost);
+        var stocked = was.Stock.Write<ContentRef>(0);
+        stocked[0] = SampleContent.ReferenceTo(saved, Added);
+        stocked[1] = SampleContent.ReferenceTo(saved, Moved);
+        var staged = was.World.EntityTables.Stage(was.Holding);
+        was.Held.Stage(staged, new Held(1, SampleContent.ReferenceTo(saved, Gated)));
+        _ = StructuralChanges.Apply(was.World, [], staged);
+        var state = SavedWorldState.SnapshotOf(was.World).WithContentOf(saved);
+        var world = Built(nowHost);
+        world.World.CheckARestoreFrom(state, []);
+
+        var missing = world.World.RemapWhatWasChecked();
+
+        Assert.That(missing, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(missing!.Packs, Is.EqualTo(new[] { BasePackName, ModPack }));
+            Assert.That(
+                missing.Ids,
+                Is.EqualTo(new[]
+                {
+                    new MissingContentId(Added, 1, 0),
+                    new MissingContentId(Gated, 1, 0),
+                    new MissingContentId(Moved, 1, 0),
+                }));
         });
     }
 
@@ -453,6 +522,25 @@ public class SampleDataModRestoreRemapTests
             Assert.That(remap.WhatIsMissing(), Is.Not.Null, "Nothing is missing, so this test proves nothing.");
             Assert.That(allocated, Is.Zero);
         });
+    }
+
+    // The first of the two loads that are still left to read the saved bytes themselves (questions.md, A4):
+    // a save written before a save named its content, which gives the loader no names to go by at all. The
+    // bug this catches is a loader that walks and copies every store of a save that names nothing.
+    [Test]
+    public void NeededFor_OfASaveThatNamedNoContent_IsNoRemap()
+    {
+        Assert.That(ContentRemap.NeededFor(null, SampleContent.Loaded()), Is.Null);
+    }
+
+    // The other one: the common load, a save opened over the content it was made with. The bug this catches
+    // is a loader that copies and walks every reference-holding store when there is nothing to rewrite.
+    [Test]
+    public void NeededFor_OfASaveWhoseEveryNameStillHasItsSavedNumber_IsNoRemap()
+    {
+        var defs = SampleContent.Loaded();
+
+        Assert.That(ContentRemap.NeededFor(SavedWorldState.ContentNamesOf(defs), defs), Is.Null);
     }
 
     /// <summary>One reference as the bytes a payload or a store holds it as.</summary>

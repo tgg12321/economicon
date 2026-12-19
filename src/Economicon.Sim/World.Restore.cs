@@ -155,8 +155,9 @@ public sealed partial class World
     /// restore; it costs the thread that advances the world nothing.
     /// </summary>
     /// <remarks>
-    /// A save whose content is numbered as this run numbers it, one that names no content, and a world over
-    /// no content at all are rewritten nothing: the load reads the saved bytes themselves.
+    /// A save whose content is numbered as this run numbers it and one that names no content are rewritten
+    /// nothing: the load reads the saved bytes themselves. A world over no content at all is not one of
+    /// those; it needs every reference the save holds listed as missing.
     /// </remarks>
     /// <returns>
     /// What the saved state refers to and the content loaded here has not, or null when every reference it

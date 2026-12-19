@@ -54,9 +54,10 @@ internal sealed class ContentRemap
 
     /// <summary>
     /// The remap a restore from <paramref name="savedNames"/> into a world over <paramref name="defs"/> needs,
-    /// or none when its references can be restored as they are: when the save names no content, when the world
-    /// holds none, or when every name the save gave a number still has that number here. A load that gets none
-    /// copies and walks nothing.
+    /// or none when its references can be restored as they are: when the save names no content, or when every
+    /// name the save gave a number still has that number here. A load that gets none copies and walks nothing.
+    /// A world over no content at all is not one of those: it is every pack of the save gone at once, and
+    /// what it needs is the walk that counts what is missing and refuses the load.
     /// </summary>
     /// <exception cref="ByteFormatException">
     /// The saved content names are not one name per dense ID from zero, which is what a saved state's content
@@ -64,7 +65,7 @@ internal sealed class ContentRemap
     /// </exception>
     internal static ContentRemap? NeededFor(IdTableSection? savedNames, DefDatabase defs)
     {
-        if (savedNames is null || savedNames.Count == 0 || defs.Count == 0)
+        if (savedNames is null || savedNames.Count == 0)
         {
             return null;
         }
