@@ -899,3 +899,61 @@ baseline is untouched.
 
 Chose dropping the early return over special-casing an empty database in `World.CheckARestoreFrom`: the gone-pack
 path already produces exactly the right refusal, so the fix is a deletion rather than a second code path to test.
+
+## Adversary round 2 (2026-12-19, commit 7b8487af)
+
+**Verdict: SHIP.** Round 2 confirmed round 1's single blocking finding (T9) and swept nothing new, as the
+workflow doc asks of a second round. No findings.
+
+**The fix is pinned.** The adversary reverted exactly the fix — re-added `|| defs.Count == 0` to
+`ContentRemap.NeededFor` (`src/Economicon.Sim/ContentRemap.cs:68`), nothing else — and four tests across two
+projects went red, green again with it restored:
+`Restore_IntoAWorldOverNoContentAtAll_IsRefused` ("Expected: <ByteFormatException> But was: null"),
+`RemapWhatWasChecked_IntoAWorldOverNoContentAtAll_ListsEveryPackAndNameWithItsReferences` ("Expected: not null
+But was: null"), `Inspect_OfADefWithNoPackNamed_SaysWhichContentTheSnapshotNeeds` (exit 1, the old
+"holds no defs" answer) and `Run_WithASaveLoadedOverNoPacksAtAll_LoadsNothingAndNamesTheContentThatIsGone`
+(exit 0, "Pass.", empty error).
+
+**Every T9 acceptance item confirmed**, the CLI criterion by hand rather than from the write-up: a save over
+both packs then `econ run <scenario with "packs": []> --load <save> --json` printed the gone pack and both gone
+names with their state and command counts and exited 3, where round 1 saw exit 0 with `pass: true`. A4 is
+corrected in questions.md with the reason; the fix and its reason are in progress.md.
+
+**Mutations and the other direction.** "Always build a remap" was killed by
+`NeededFor_OfASaveWhoseEveryNameStillHasItsSavedNumber_IsNoRemap`, so the common-load skip is pinned by the
+test T9 added. Dropping `savedNames.Count == 0` alone left the suite green, which is not a finding: with a
+count of zero the loop body never runs, `moved` stays false and `NeededFor` returns null regardless — a
+redundant fast-out, behaviour-equivalent. The adversary also probed that the fix does not *over*-refuse: a save
+that names content but holds no live reference to any of it still loads over an empty content database, the
+world ticks on. Suite 1243/1243 at HEAD.
+
+**Adjacency.** `SavedWorldLoad.cs:93` builds the saving world with `content?.Saved ?? DefDatabase.None()` and
+writes no content section, so a `save-load` bench pass still takes the `savedNames is null` skip and T8's
+baseline is untouched; the slow `save-remap` budget scenarios passed. The only other content-less worlds in
+`src/` never restore a content-naming save (`ReplayedRun` rebuilds and replays rather than restoring). The
+inspect rename's new expectation is the better behavior: with no `--pack` the command now names the pack and
+`pack:name` the snapshot needs instead of answering "this world holds no defs", which tells the caller which
+`--pack` to pass. No process file, `quality/`, `scripts/`, CI or package change in the diff since round 1; the
+guard notes are round 1's, each with its reason.
+
+**The full gate on this PC, and why it was red once.** `check.ps1 -Full` was RED in 1,353.5 s in this session
+with three full gates and a game sharing the PC, on
+`BaseBuildCacheTests.Of_ACommitWhoseKeptBuildHasNoEcon_ThrowsNamingThatAndLeavesNoWorktree`: its setup shells
+out to `dotnet build --configuration Release` under a hard 120 s timeout and got "Making a base build took
+longer than 00:02:00 and was stopped" instead of the message it asserts. The adversary's own `-Full` was red on
+the same cause in `EconsReleaseBuild_*`, which shares that setup. Re-run alone, `BaseBuildCacheTests` is 8/8 in
+6 m 54 s — the build itself took minutes under that load, so the 120 s cap, not the code, is what failed. No
+quality-test file is in this goal's diff (`git diff --name-only origin/main...HEAD | grep -iE
+"quality.tests|BaseBuildCache"` is empty) and round 1's full gate was green. Re-ran `-Full` clean afterwards for
+the summary's check line. Pre-existing; a follow-up, not a task.
+
+**Follow-ups added by round 2 (none reached by this goal's use):**
+- The adversary's over-refusal probe — a save that names content it does not reference still loads over no
+  content at all — is worth keeping in `SampleDataModRestoreRemapTests`; nothing in the suite pins that side
+  of the new branch.
+- `WorldStateJson.Content.cs:88` ("this world is running on no content, so it holds no defs") lost its only
+  coverage to the inspect rename. The branch is still reachable from a live content-less world's `def/` query
+  and deleting it would only swap in the generic "holds no def 'x'" refusal at the same exit code, so nothing
+  is hidden; worth one line of coverage.
+- `BaseBuildCacheTests` and `EconsReleaseBuild_*` share a 120 s `dotnet build` timeout that only holds on a
+  quiet PC, which the workflow doc asks against. Raising it or making it load-aware is pre-existing M2 work.
