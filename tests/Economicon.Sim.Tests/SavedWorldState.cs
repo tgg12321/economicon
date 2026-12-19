@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers;
+using Economicon.Content;
 using Economicon.Core;
 
 namespace Economicon.Sim.Tests;
@@ -70,6 +71,12 @@ internal sealed class SavedWorldState : ISavedWorldState
 
         return saved;
     }
+
+    /// <summary>
+    /// What the dense content IDs in these bytes mean, which a hand-built state says nothing about: a test
+    /// that wants a saved world over content builds a real snapshot instead.
+    /// </summary>
+    public IdTableSection? ContentNames => null;
 
     public NamespacedId StoreIdAt(int index) => _ids[index];
 

@@ -10,7 +10,7 @@ namespace Economicon.Sim.Tests;
 /// The sample base pack loaded the way a game's host loads it: its module brings the def types, its files are
 /// read from beside the binaries, and what comes out is the one database any number of worlds are handed.
 /// </summary>
-internal static class SampleContent
+internal static partial class SampleContent
 {
     /// <summary>The group whose members a stocking world stocks from, as the pack's file names it.</summary>
     internal static readonly NamespacedId Group = new("sample:group-001");
@@ -32,16 +32,6 @@ internal static class SampleContent
     /// pack reaches a test the way it reaches a game, as one source among the others.
     /// </summary>
     internal static DefDatabase Of(params string[] folders) => DatabaseOf(Load(folders));
-
-    /// <summary>
-    /// A host whose worlds are handed both halves of one load: the defs the packs write and the rules their
-    /// files carry, which a world of the same modules binds its stores to.
-    /// </summary>
-    internal static WorldHost HostOf(params string[] folders)
-    {
-        var load = Load(folders);
-        return new WorldHost { Defs = DatabaseOf(load), Rules = load.Rules };
-    }
 
     /// <summary>
     /// The whole load and not only its defs: the rules the pack's files carry are compiled against the values

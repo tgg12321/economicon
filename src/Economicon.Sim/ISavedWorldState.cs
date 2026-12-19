@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 
 namespace Economicon.Sim;
@@ -28,6 +29,14 @@ public interface ISavedWorldState
 
     /// <summary>How many stores the saved state holds: every store of the saved world.</summary>
     public int StoreCount { get; }
+
+    /// <summary>
+    /// What the dense content IDs in the saved bytes mean: every def the saved world held, by the
+    /// <c>pack:name</c> it was loaded under, or null when the saved state names no content. A dense integer
+    /// means nothing outside the run that gave it, so this is the only thing that says which def a saved
+    /// reference points at once a pack list has changed (design section 6).
+    /// </summary>
+    public IdTableSection? ContentNames { get; }
 
     /// <summary>
     /// The ID of the state's <paramref name="index"/>th store, in the saved world's own store order, which

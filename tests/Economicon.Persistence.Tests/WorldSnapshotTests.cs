@@ -4,6 +4,7 @@ using System.IO.Hashing;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
+using Economicon.Sim.Tests;
 using NUnit.Framework;
 
 namespace Economicon.Persistence.Tests;
@@ -86,10 +87,30 @@ public class WorldSnapshotTests
             Is.EqualTo(Enumerable.Range(0, world.StoreCount).Select(at => (at, world.GetStore(at).Id.ToString()))));
     }
 
-    // The content section is M3's to fill (goal.md, Out): until then a snapshot's table numbers the stores
-    // and nothing else, so nothing reads a dense content ID no table maps.
+    // A dense content ID means nothing outside the run that gave it (moddability rule, "Stable, namespaced
+    // identity"), so a save read after a pack moved can only put its references right from the names. The
+    // bug this catches is a snapshot whose table numbers the stores alone: every content reference in its
+    // bytes would then be a number no table maps.
     [Test]
-    public void Ids_OfASnapshotTakenBeforeTheContentDatabaseExists_HasTheStoreSectionAlone()
+    public void Ids_OfASnapshotOfAWorldBuiltOverAPack_NamesEveryDefTheWorldHoldsByItsPackAndName()
+    {
+        var defs = SampleContent.Loaded();
+        using var host = new SnapshotHost(defs: defs);
+        var world = Advanced(host, 1);
+
+        var snapshot = WorldSnapshot.Of(world);
+
+        Assert.That(snapshot.Ids.TryGetSection(IdTable.ContentSection, out var content), Is.True);
+        Assert.That(content!.Count, Is.EqualTo(SampleContent.Defs));
+        Assert.That(
+            Enumerable.Range(0, content.Count).Select(entry => SampleContent.SlotOf(defs, content.NameAt(entry))),
+            Is.EqualTo(Enumerable.Range(0, content.Count).Select(content.DenseIdAt)));
+    }
+
+    // A world a host hands no content has no dense content ID to map, and a section with no entry says
+    // nothing a missing section does not.
+    [Test]
+    public void Ids_OfASnapshotOfAWorldBuiltOverNoPack_HasTheStoreSectionAlone()
     {
         using var host = new SnapshotHost();
         var world = Advanced(host, 1);

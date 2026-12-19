@@ -145,6 +145,9 @@ public sealed class SavedWorld : ISavedWorldState
             _bytes.AsSpan(queued.PayloadOffset, queued.PayloadLength));
     }
 
+    IdTableSection? ISavedWorldState.ContentNames =>
+        Ids.TryGetSection(IdTable.ContentSection, out var content) ? content : null;
+
     NamespacedId ISavedWorldState.StoreIdAt(int index) => _stores[index].Id;
 
     ReadOnlySpan<byte> ISavedWorldState.StoreBytesAt(int index) => BytesOf(index);

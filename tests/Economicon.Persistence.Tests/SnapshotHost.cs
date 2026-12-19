@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Sim;
@@ -30,6 +31,7 @@ internal sealed class SnapshotHost : IDisposable
     private readonly int _eventCapacity;
     private readonly int _maximumLiveEntityIds;
     private readonly bool _checksStoreAccess;
+    private readonly DefDatabase _defs;
 
     internal SnapshotHost(
         int threads = 1,
@@ -40,8 +42,10 @@ internal sealed class SnapshotHost : IDisposable
         int hashTickCapacity = 64,
         int eventCapacity = 64,
         int maximumLiveEntityIds = MaximumLiveEntityIds,
-        bool checksStoreAccess = true)
+        bool checksStoreAccess = true,
+        DefDatabase? defs = null)
     {
+        _defs = defs ?? DefDatabase.None();
         _jobs = new JobScheduler(threads);
         Workers = new WorkerBytes(_jobs, threads);
         _checkpointInterval = checkpointInterval;
@@ -87,6 +91,7 @@ internal sealed class SnapshotHost : IDisposable
             Profiler = Profiler,
             Jobs = _jobs,
             ChunkSize = 16,
+            Defs = _defs,
             MaximumLiveEntityIds = _maximumLiveEntityIds,
             TimedTickCapacity = 8,
             CheckpointInterval = _checkpointInterval,

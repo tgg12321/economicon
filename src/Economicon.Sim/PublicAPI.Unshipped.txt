@@ -246,6 +246,7 @@ Economicon.Sim.IPublicationWriter<T>.Write(int column, System.ReadOnlySpan<Econo
 Economicon.Sim.IPublicationWriter<T>.Write(int column, System.ReadOnlySpan<long> values, System.Span<T> rows) -> void
 Economicon.Sim.ISavedWorldState
 Economicon.Sim.ISavedWorldState.GetQueuedCommand(int index) -> Economicon.Sim.Command
+Economicon.Sim.ISavedWorldState.ContentNames.get -> Economicon.Content.IdTableSection?
 Economicon.Sim.ISavedWorldState.QueuedCommandCount.get -> int
 Economicon.Sim.ISavedWorldState.Seed.get -> Economicon.Core.WorldSeed
 Economicon.Sim.ISavedWorldState.StoreBytesAt(int index) -> System.ReadOnlySpan<byte>

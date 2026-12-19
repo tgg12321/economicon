@@ -43,33 +43,34 @@ public sealed partial class WorldSnapshot : ISavedWorldState
     private SnapshotCommand[] _commands = [];
     private byte[] _payloads = [];
 
+    // The database whose defs Ids names, so the table is built again only when a reload replaced it.
+    private DefDatabase _named;
+
     private WorldSnapshot(World world)
     {
         _world = world;
         _storeBytes = new StoreByteBuffer[world.StoreCount];
         _storeIds = new NamespacedId[world.StoreCount];
         _written = new bool[world.StoreCount];
-        var ids = new IdTableBuilder();
         for (var at = 0; at < _storeBytes.Length; at++)
         {
             // The IDs are the snapshot's own: which stores a world has is fixed at its build, and a
             // snapshot answers for the stores it holds and not for the world it was taken from.
             _storeBytes[at] = new StoreByteBuffer();
             _storeIds[at] = world.GetStore(at).Id;
-            ids.Add(IdTable.StoreSection, at, _storeIds[at]);
         }
 
-        // The content section stays out until the content database gives defs their dense IDs: a section
-        // with no entry says nothing a missing section does not (work/m2-snapshots/goal.md, Out).
-        Ids = ids.Build();
+        _named = world.Defs;
+        Ids = TableOf(_named);
     }
 
     /// <summary>
     /// The table that maps the dense integers this snapshot's bytes use back to <c>pack:name</c> (design
-    /// sections 4.3 and 6). Its store section numbers the world's stores, in the world's own store order;
-    /// nothing changes it once the snapshot exists, because the world's stores are fixed at its build.
+    /// sections 4.3 and 6). Its store section numbers the world's stores, in the world's own store order,
+    /// which is fixed at the world's build; its content section names the defs of the database the world
+    /// held when the snapshot was last taken, and a world handed no content has no content section.
     /// </summary>
-    public IdTable Ids { get; }
+    public IdTable Ids { get; private set; }
 
     /// <summary>The number of the tick the saved world would have run next.</summary>
     public long Tick { get; private set; }
@@ -120,6 +121,9 @@ public sealed partial class WorldSnapshot : ISavedWorldState
         ArgumentNullException.ThrowIfNull(world);
         world.Restore(this);
     }
+
+    IdTableSection? ISavedWorldState.ContentNames =>
+        Ids.TryGetSection(IdTable.ContentSection, out var content) ? content : null;
 
     NamespacedId ISavedWorldState.StoreIdAt(int index) => GetStore(index).Id;
 
@@ -177,6 +181,7 @@ public sealed partial class WorldSnapshot : ISavedWorldState
     {
         _world.ThrowIfFaulted(refusedCall);
         RefuseAWorldThatIsNotAtATickBoundary(_world);
+        NameTheContent();
         Tick = _world.Tick;
         Seed = _world.Seed;
         for (var at = 0; at < _storeBytes.Length; at++)
@@ -191,6 +196,35 @@ public sealed partial class WorldSnapshot : ISavedWorldState
         }
 
         TakeTheQueuedCommands();
+    }
+
+    // A reload replaces the world's database rather than changing it (WorldContent.Apply), so the table is
+    // built again only when the world holds another one: a save of a healthy world allocates nothing
+    // (BackgroundSaveAllocationTests).
+    private void NameTheContent()
+    {
+        if (ReferenceEquals(_world.Defs, _named))
+        {
+            return;
+        }
+
+        _named = _world.Defs;
+        Ids = TableOf(_named);
+    }
+
+    // The stores of the snapshot and the defs of a database, in one table: a dense integer in the bytes
+    // means nothing without it (moddability rule, "Stable, namespaced identity"). A world handed no content
+    // gets no content section, because a builder makes no section nothing was added to.
+    private IdTable TableOf(DefDatabase defs)
+    {
+        var ids = new IdTableBuilder();
+        for (var at = 0; at < _storeIds.Length; at++)
+        {
+            ids.Add(IdTable.StoreSection, at, _storeIds[at]);
+        }
+
+        defs.FillContentSection(ids);
+        return ids.Build();
     }
 
     // The world's queue copied in apply order, payloads and all: the queue's own bytes are good only until
