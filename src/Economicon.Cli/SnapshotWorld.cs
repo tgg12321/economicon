@@ -126,7 +126,7 @@ internal sealed class SnapshotWorld : IDisposable
         }
 
         whyNot = null;
-        return Build(wanted, saved.Seed, mostEntities, saved.QueuedCommandCount);
+        return Build(wanted, saved.Seed, mostEntities, saved.QueuedCommandCount, Rules);
     }
 
     public void Dispose()
@@ -148,7 +148,9 @@ internal sealed class SnapshotWorld : IDisposable
         World probe;
         try
         {
-            probe = Build([module], new WorldSeed(0), OneEntity, queuedCommands: 0);
+            // A probe discovers stores without the other modules that bind the loaded rules' values.
+            // Keep their catalogue so this module can bind its values, but validate no rules here.
+            probe = Build([module], new WorldSeed(0), OneEntity, queuedCommands: 0, CompiledRules.None(Rules.Values));
         }
         catch (WorldLoadException)
         {
@@ -199,14 +201,15 @@ internal sealed class SnapshotWorld : IDisposable
     }
 
     private World Build(
-        IReadOnlyList<NamespacedId> modules, WorldSeed seed, int mostEntities, int queuedCommands)
+        IReadOnlyList<NamespacedId> modules, WorldSeed seed, int mostEntities, int queuedCommands,
+        CompiledRules rules)
     {
         var sampler = new MetricSampler(OneTick);
         _samplers.Add(sampler);
         return new WorldBuilder(_catalog.MadeWithWhatTheyDependOn(modules))
         {
             Defs = Defs,
-            Rules = Rules,
+            Rules = rules,
             Seed = seed,
             Time = _time,
             Log = _log,
