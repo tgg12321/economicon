@@ -53,7 +53,11 @@ disputed:
   suggested is to make the reload command host-only, refused in `ServedWorld.SubmitACommand` and in the
   scenario loader's command list, with a test that records a run holding a rejected reload command.
 
-Goal status: **needs owner** on that one point. Nothing else in either round is disputed.
+Fixed by the orchestrator after the review (2026-12-18, commit 415e99b6): the reload command is now host-only,
+refused through the control API and a scenario file's command list; a reload that moves an existing def ID
+to another slot, or changes its def type, is refused too. Each has a test; full check and CI green.
+
+Goal status: done.
 
 ### Assumptions made (questions.md), any of which the owner may reverse
 
@@ -131,7 +135,6 @@ None. Q1 (how long a reload's loading may stop the game) was answered by the own
 
 ### Follow-ups (in progress.md, none a task)
 
-- The replay problem above, if the owner wants it fixed after the merge rather than before.
 - `ReloadLimits` compares only that the same def IDs are present, not that each keeps its dense slot or its
   def type. Reachable by a content edit, but nothing under `src/` or `samples/` caches a def slot across a
   tick, and no shipped def type can change type and still load. Two small comparisons would close both.
