@@ -28,6 +28,8 @@ public class ContentValidateFingerprintTests
 
     private static readonly string[] TheModsModuleAlone = ["testmod:mod 2.1.0"];
 
+    private static readonly string[] TheSampleBasePackThenAModOfItsOwn = ["sample 1.0.0", "mod 1.0.0"];
+
     [Test]
     public void ContentValidate_TheSampleBasePack_PrintsTheFingerprintAndItsThreeParts()
     {
@@ -94,6 +96,22 @@ public class ContentValidateFingerprintTests
 
     // A pack set the loader refused never reached the def stage, so the line has to name the faults as the
     // reason it took no fingerprint: the def types did reach this run.
+    // A fingerprint is only worth printing if it can be compared whole: a pack or module list cut to the
+    // page the reader asked for would read as agreement between two machines that loaded different content.
+    [Test]
+    public void ContentValidate_WithAPageSmallerThanThePackSet_StillPrintsEveryPackOfTheFingerprint()
+    {
+        using var folder = PackFolder.Create();
+        var mod = folder.Pack("mod", PackFolder.Manifest("mod", dependencies: "sample"));
+
+        var run = Validate([BasePack.Folder, mod], options: ["--limit", "1"]);
+
+        using var report = JsonDocument.Parse(run.Output);
+        Assert.That(
+            PacksOf(report.RootElement.GetProperty("fingerprint")),
+            Is.EqualTo(TheSampleBasePackThenAModOfItsOwn));
+    }
+
     [Test]
     public void ContentValidate_APackSetTheLoaderRefused_SaysTheFaultsAreWhyNoFingerprintWasTaken()
     {
@@ -146,9 +164,9 @@ public class ContentValidateFingerprintTests
     }
 
     private static (int ExitCode, string Output, string Error) Validate(
-        string[] sources, ModuleCatalog? catalog = null)
+        string[] sources, ModuleCatalog? catalog = null, string[]? options = null)
     {
-        string[] arguments = ["content", "validate", .. sources, "--json"];
+        string[] arguments = ["content", "validate", .. sources, "--json", .. options ?? []];
         using var output = new StringWriter();
         using var error = new StringWriter();
         var exitCode = Program.Run(arguments, output, error, Registered(), catalog);
