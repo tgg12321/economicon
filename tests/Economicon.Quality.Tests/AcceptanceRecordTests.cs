@@ -39,7 +39,15 @@ public class AcceptanceRecordTests
         ["Packs and load order", "Parsing and fields", "Parents, patches and references", "Rules"];
 
     /// <summary>Each stage of a content load with the two seeded-fault tests it is accepted on.</summary>
-    private static readonly Stage[] Stages = [.. StageRows().Select(StageOf)];
+    private static readonly Stage[] Stages = [.. RowsUnder("## Validation stages").Select(StageOf)];
+
+    /// <summary>What a session or a replay refuses over, in the order the record lists them.</summary>
+    private static readonly string[] TheRefusals =
+        ["A peer whose packs differ", "A peer whose modules differ", "A replay over other content"];
+
+    /// <summary>Each refusal with the tests it is accepted on.</summary>
+    private static readonly Refusal[] Refusals =
+        [.. RowsUnder("## Session and replay refusals").Select(RefusalOf)];
 
     [Test]
     public void Record_HoldsARowForEveryItemTheEpicIsAcceptedOn()
@@ -163,6 +171,44 @@ public class AcceptanceRecordTests
         });
     }
 
+    // The refusals the epic's session-check item turns on: a peer or a replay that would run over other
+    // content is stopped, and the refusal says which pack or which module differs. A refusal listed with no
+    // test, or with a test that has left the repository, would read as evidence while proving nothing.
+    [Test]
+    public void Record_AccountsForEveryRefusalThatKeepsARunOffOtherContent()
+    {
+        Assert.That(Refusals.Select(refusal => refusal.Kind), Is.EqualTo(TheRefusals));
+    }
+
+    [Test]
+    public void Record_NamesOnlyRefusalTestsStillInTheRepository()
+    {
+        Assert.Multiple(() =>
+        {
+            foreach (var refusal in Refusals)
+            {
+                Assert.That(refusal.Tests, Is.Not.Empty, $"{refusal.Kind} is accepted on no test");
+                foreach (var test in refusal.Tests)
+                {
+                    Assert.That(DeclaresTheTest(test), Is.True, $"no test file declares {test}");
+                }
+            }
+        });
+    }
+
+    // A refusal test is evidence only where the full check runs it, as the seeded-fault tests are.
+    [Test]
+    public void Record_NamesOnlyRefusalTestsTheFullCheckRuns()
+    {
+        Assert.Multiple(() =>
+        {
+            foreach (var test in Refusals.SelectMany(refusal => refusal.Tests))
+            {
+                Assert.That(TheFullCheckRuns(test), Is.True, $"check.ps1 -Full does not run {test}");
+            }
+        });
+    }
+
     /// <summary>Both seeded-fault tests of every stage.</summary>
     private static IEnumerable<string> SeededFaultTests() =>
         Stages.SelectMany(stage => new[] { stage.OneFault, stage.EveryFault });
@@ -246,9 +292,11 @@ public class AcceptanceRecordTests
         return new Row(Backticked(cells[1]).Single(), [.. Backticked(cells[3])], cells[4]);
     }
 
-    /// <summary>The rows of the record's stage table, its heading row left out.</summary>
-    private static IEnumerable<string> StageRows() => Record
-        .SkipWhile(line => !line.Equals("## Validation stages", StringComparison.Ordinal))
+    /// <summary>The rows of one table of the record, its heading row left out.</summary>
+    private static IEnumerable<string> RowsUnder(string heading) => Record
+        .SkipWhile(line => !line.Equals(heading, StringComparison.Ordinal))
+        .Skip(1)
+        .TakeWhile(line => !line.StartsWith("## ", StringComparison.Ordinal))
         .Where(line => line.StartsWith("| ", StringComparison.Ordinal))
         .Skip(1);
 
@@ -257,6 +305,13 @@ public class AcceptanceRecordTests
         var cells = line.Split('|', StringSplitOptions.TrimEntries);
         Assert.That(cells, Has.Length.EqualTo(5), $"a stage needs a name and two tests: {line}");
         return new Stage(cells[1], Backticked(cells[2]).Single(), Backticked(cells[3]).Single());
+    }
+
+    private static Refusal RefusalOf(string line)
+    {
+        var cells = line.Split('|', StringSplitOptions.TrimEntries);
+        Assert.That(cells, Has.Length.EqualTo(5), $"a refusal needs a kind, what it names and its tests: {line}");
+        return new Refusal(cells[1], [.. Backticked(cells[3])]);
     }
 
     /// <summary>Whether a file under <c>tests</c> declares the class, found by its own file name.</summary>
@@ -329,4 +384,7 @@ public class AcceptanceRecordTests
 
     /// <summary>One stage of a content load: the test placing one fault, and the test reporting them all.</summary>
     private sealed record Stage(string Name, string OneFault, string EveryFault);
+
+    /// <summary>One refusal, with the tests that hold it to naming the pack or the module that differs.</summary>
+    private sealed record Refusal(string Kind, IReadOnlyList<string> Tests);
 }

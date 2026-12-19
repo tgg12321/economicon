@@ -67,3 +67,16 @@ the engine's own stages of a load (`src/Economicon.Content/ContentStage.cs`): `R
 | Parsing and fields | `ContentValidateDefsTests.ContentValidate_ADefSeededWithOneFault_ExitsOne_AndReportsItOnceAtItsLineWithWhatItIsAbout` | `ContentValidateDefsTests.ContentValidate_EveryKindOfDefFaultOnePerFile_ReportsThemAllInOneRun` |
 | Parents, patches and references | `ContentValidateResolvingTests.ContentValidate_AnOperationOnADefNoPackDeclares_ExitsOne_AndReportsItOnceNamingTheOperation` | `ContentValidateResolvingTests.ContentValidate_EveryKindOfResolvingFaultOnePerFile_ReportsThemAllInOneRun` |
 | Rules | `ContentValidateRulesTests.ContentValidate_ADefSeededWithOneRuleFault_ExitsOneAndReportsItOnceAtItsPlace` | `ContentValidateRulesTests.ContentValidate_BothKindsOfRuleFaultOnePerFile_ReportsThemBothInOneRun` |
+
+## Session and replay refusals
+
+Item 2's refusals, each with the tests it is accepted on. A peer whose content or modules differ from the
+peer that orders the turns never joins the session, and a replay never runs over content other than the
+content it recorded; every refusal names what differs, so the one who ran into it can tell which pack or
+which module to change. Every test named here runs in `check.ps1 -Full`.
+
+| What differs | What the refusal names | Accepted on |
+|--------------|------------------------|-------------|
+| A peer whose packs differ | the pack and its version, the position in the load order, or both whole fingerprints and the part that differs | `SessionStartCheckTests.Build_APeerMissingAPackTheOrderingPeerLoaded_RefusesTheGroupNamingThePackAndItsVersion` `SessionStartCheckTests.Build_APeerLoadingTheSamePacksInAnotherOrder_RefusesTheGroupNamingThePosition` `SessionStartCheckTests.Build_APeerWhoseDefsDifferUnderTheSamePacks_RefusesTheGroupNamingTheContentHash` `SessionStartCheckTests.Build_APeerClaimingOtherContent_CarriesBothWholeFingerprintsInTheRefusal` |
+| A peer whose modules differ | the module and both versions, or the one version the group has | `SessionStartCheckTests.Build_APeerAtAnotherVersionOfAModule_RefusesTheGroupNamingTheModuleAndBothVersions` `SessionStartCheckTests.Build_APeerMissingAModuleTheOrderingPeerLoaded_RefusesTheGroupNamingTheOneVersion` `SessionStartCheckTests.Build_APeerLoadingAModuleTheOrderingPeerDidNot_RefusesTheGroupNamingTheOneVersion` `TestModPeersTests.Run_WithAPeerHoldingTheModAtAnotherVersion_RefusesTheRun_NamingTheModAndBothVersions` |
+| A replay over other content | the pack the recording had, both content hashes, or the module and both versions | `ReplayContentTests.Of_ARecordingOverAPack_PlayedBackWithoutThatPack_RefusesNamingThePack` `ReplayContentTests.Of_ARecordingOverAPack_PlayedBackWithoutThatPack_CarriesBothFingerprintsAndTheirParts` `ReplayContentTests.Of_ARecordingPlayedBackOverEditedPacks_RefusesNamingBothContentHashes` `ReplayContentTests.Of_ARecordingWhoseModuleRanAtAnotherVersion_RefusesOnlyOnTheModuleList` `TestModReplayTests.Replay_OfTheModsRecording_WithoutTheModInTheCatalog_SaysItHasNoneOfThatModule` `TestModReplayTests.Replay_OfAReplayRecordedByAnotherVersionOfTheMod_SaysBothVersionsOfIt` |
