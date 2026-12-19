@@ -37,9 +37,7 @@
         "Nothing is restored until the whole remap has succeeded: a world whose load is abandoned mid-remap is left exactly as it was and keeps ticking.",
         "The remap's cost is reported separately from read, decompress, check and restore in the save-load stage numbers, and the remap itself allocates nothing per reference."
       ],
-      "depends": [
-        "T1"
-      ],
+      "depends": ["T1"],
       "passes": true,
       "blocked_by": null
     },
@@ -53,9 +51,7 @@
         "The public load call returns that same missing list, so a game can read it and decide what to do.",
         "A save that refers to nothing from a removed pack loads: neither the recorded pack list nor a changed fingerprint makes that pack mandatory. Touches src/Economicon.Persistence/PublicAPI.Unshipped.txt."
       ],
-      "depends": [
-        "T2"
-      ],
+      "depends": ["T2"],
       "passes": true,
       "blocked_by": null
     },
@@ -69,9 +65,7 @@
         "Content a command refers to that is no longer loaded refuses the load and appears in the missing list, counted apart from state references so the state counts stay exactly the state references (assumption A1).",
         "A command type whose payload declares no content references replays byte for byte unchanged."
       ],
-      "depends": [
-        "T3"
-      ],
+      "depends": ["T3"],
       "passes": true,
       "blocked_by": null
     },
@@ -84,9 +78,7 @@
         "Two snapshots whose content fields name different content show a difference that reports both sides by `pack:name`.",
         "A content reference whose dense ID no side's ID table names is reported as a difference rather than treated as equal. Touches any diff .verified golden."
       ],
-      "depends": [
-        "T2"
-      ],
+      "depends": ["T2"],
       "passes": true,
       "blocked_by": null
     },
@@ -100,10 +92,7 @@
         "No engine file, test helper or base-pack file names the mod: `git grep` output recorded in progress.md.",
         "progress.md records the reproducible steps and results of this demo for the owner's summary."
       ],
-      "depends": [
-        "T4",
-        "T5"
-      ],
+      "depends": ["T4", "T5"],
       "passes": true,
       "blocked_by": null
     },
@@ -117,9 +106,7 @@
         "The JSON listings are bounded with a total and paging, and paging never loses part of the refusal result: the pages together list every missing pack and name once, and the total counts them all.",
         "progress.md records the reproducible steps and results of the exit 3 demo for the owner's summary. Touches any CLI .verified golden and src/Economicon.Cli/PublicAPI.Unshipped.txt."
       ],
-      "depends": [
-        "T6"
-      ],
+      "depends": ["T6"],
       "passes": false,
       "blocked_by": null
     },
@@ -133,9 +120,7 @@
         "The new scenario's first baseline for the owner's PC is appended to benchmarks/baselines.jsonl and no existing baseline line changes.",
         "progress.md records the measured median, 99th percentile and maximum, and the `core-load` tick numbers beside them."
       ],
-      "depends": [
-        "T2"
-      ],
+      "depends": ["T2"],
       "passes": false,
       "blocked_by": null
     }
