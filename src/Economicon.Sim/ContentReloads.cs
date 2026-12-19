@@ -43,6 +43,12 @@ public static class ContentReloads
     /// </summary>
     public const string DefsRemoved = "engine:reload-removes-defs";
 
+    /// <summary>Why a reload is refused: an existing def ID moves to another dense slot.</summary>
+    public const string DefSlotsChanged = "engine:reload-changes-def-slots";
+
+    /// <summary>Why a reload is refused: an existing def ID changes its runtime def type.</summary>
+    public const string DefTypesChanged = "engine:reload-changes-def-types";
+
     /// <summary>
     /// Why a reload is refused: the candidate changes the world settings def, whose numbers size the
     /// world's chunks, queues and buffers when it is built and cannot be resized under a running world.

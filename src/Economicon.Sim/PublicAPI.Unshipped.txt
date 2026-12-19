@@ -1,4 +1,6 @@
 #nullable enable
+const Economicon.Sim.ContentReloads.DefSlotsChanged = "engine:reload-changes-def-slots" -> string!
+const Economicon.Sim.ContentReloads.DefTypesChanged = "engine:reload-changes-def-types" -> string!
 Economicon.Sim.ActionDeclaration<TInput>
 Economicon.Sim.ActionDeclaration<TInput>.Action.get -> Economicon.Sim.IAction<TInput>!
 Economicon.Sim.ActionDeclaration<TInput>.ActionDeclaration(Economicon.Core.NamespacedId id, Economicon.Sim.IAction<TInput>! action) -> void

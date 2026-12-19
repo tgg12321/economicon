@@ -58,6 +58,22 @@ public class ScriptedCommandTests
     private RunsFolder _runs = null!;
     private ScenarioFolder _scenarios = null!;
 
+    [Test]
+    public void Run_WithAScriptedReloadCommand_RefusesItBeforeCreatingARecording()
+    {
+        var scenario = TheDeskWith(
+            """{ "slot": 0, "afterTick": 0, "type": "engine:reload-content", "payload": "0100000000000000EFBEADDEEFBEADDE" }""");
+
+        var exitCode = Run(scenario, out _, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(error, Does.Contain("commands[0].type").And.Contain("only the host may submit"));
+            Assert.That(_runs.Runs(), Is.Empty);
+        });
+    }
+
     [SetUp]
     public void MakeTheFolders()
     {

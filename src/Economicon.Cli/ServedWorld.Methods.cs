@@ -130,6 +130,12 @@ internal sealed partial class ServedWorld
     private void SubmitACommand(in ControlRequest request, Utf8JsonWriter result)
     {
         var type = new NamespacedId(ControlArguments.Text(request, ServedMethods.CommandToSubmit));
+        if (type == new NamespacedId(ContentReloads.CommandType))
+        {
+            throw new InvalidOperationException(
+                $"'{type}' is a command only the host may submit after preparing a reload candidate.");
+        }
+
         var payload = ThePayloadBytes(ControlArguments.Text(request, ServedMethods.PayloadToSubmit));
         if (!WhatTheWorldRegistered.TheCommandType(_run.World, type))
         {

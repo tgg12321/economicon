@@ -61,6 +61,13 @@ public static class ReloadLimits
 
         var refusals = ImmutableArray.CreateBuilder<ReloadRefusal>();
         AddIdRefusals(refusals, inUse, candidate);
+        // Added or removed IDs already explain why their resulting slot shifts cannot be applied.
+        if (refusals.Count == 0)
+        {
+            AddChangedIdRefusal(refusals, inUse, candidate, compareTypes: false);
+        }
+
+        AddChangedIdRefusal(refusals, inUse, candidate, compareTypes: true);
         AddSettingsRefusal(refusals, inUse, candidate);
         AddTunableRefusal(refusals, inUse, candidate);
         AddRuleRefusal(refusals, inUseRules, candidateRules);
@@ -95,6 +102,49 @@ public static class ReloadLimits
                 Saying(
                     $"A reload cannot remove content: the content in use has {DefIds(removedInAll)} the candidate has not",
                     removedInAll,
+                    named)));
+        }
+    }
+
+    private static void AddChangedIdRefusal(
+        ImmutableArray<ReloadRefusal>.Builder refusals, DefDatabase inUse, DefDatabase candidate, bool compareTypes)
+    {
+        var changed = ImmutableArray.CreateBuilder<string>();
+        var inAll = 0;
+        for (var slot = 0; slot < inUse.Count; slot++)
+        {
+            var id = inUse.IdAt(slot);
+            if (!candidate.TryGetSlot(id, out var other))
+            {
+                continue;
+            }
+
+            var differs = compareTypes
+                ? inUse.Get<object>(slot).GetType() != candidate.Get<object>(other).GetType()
+                : slot != other;
+            if (!differs)
+            {
+                continue;
+            }
+
+            inAll++;
+            if (changed.Count < MostIdsNamed)
+            {
+                changed.Add(id.ToString());
+            }
+        }
+
+        if (inAll > 0)
+        {
+            var named = changed.DrainToImmutable();
+            refusals.Add(new ReloadRefusal(
+                new NamespacedId(compareTypes ? ContentReloads.DefTypesChanged : ContentReloads.DefSlotsChanged),
+                named,
+                Saying(
+                    compareTypes
+                        ? "A reload cannot change an existing def ID's runtime type"
+                        : "A reload cannot move an existing def ID to another slot",
+                    inAll,
                     named)));
         }
     }

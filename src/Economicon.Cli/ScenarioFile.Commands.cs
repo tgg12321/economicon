@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Runtime.InteropServices;
+using Economicon.Core;
+using Economicon.Sim;
 
 namespace Economicon.Cli;
 
@@ -76,10 +78,16 @@ internal sealed partial record ScenarioFile
                     $"'{field}.slot' is {slot}, and the scenario's player slots are 0 to {slots - 1}."));
         }
 
+        var type = AnId(path, $"{field}.type", read.Type);
+        if (type == new NamespacedId(ContentReloads.CommandType))
+        {
+            throw CannotRead(path, $"'{field}.type' is '{type}', which only the host may submit after preparing a reload candidate.");
+        }
+
         return new ScenarioCommand(
             slot,
             ASubmitTick(path, $"{field}.afterTick", read.AfterTick, ticks),
-            AnId(path, $"{field}.type", read.Type),
+            type,
             PayloadBytes(path, $"{field}.payload", read.Payload));
     }
 

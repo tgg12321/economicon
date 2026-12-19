@@ -131,6 +131,7 @@ public class ServedOrdersTests
     [TestCase("testmod:no-such-order", "010000000400000000000000", TheModsCommand)]
     [TestCase(TheModsCommand, "0100", "does not read as the input")]
     [TestCase(TheModsCommand, "nonsense", "hexadecimal")]
+    [TestCase("engine:reload-content", "0100000000000000EFBEADDEEFBEADDE", "only the host may submit")]
     public void SubmitCommand_OfWhatTheWorldCannotApply_IsRefused_AndNothingIsQueued(
         string type, string payload, string says)
     {
