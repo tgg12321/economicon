@@ -298,3 +298,7 @@ alone; both are test fixtures the goal's own case needs.
 once T7 prints it. `PacksGoneOf` walks the saved names once per load to find which packs still resolve; the
 remap already knows that while it builds `_currentOfSaved`, so it could be recorded there if a save is ever
 seen with a very large ID table.
+`SubscribeAndUnsubscribe_FromTheReadersThreadWhileTheWorldAdvances_StartAndStopTheCopy` failed once in a gate
+run here (it expected at most one copy and saw two) and passes on its own and in the next two gate runs; it
+times a reader thread against the tick, so it is flaky on a busy PC rather than wrong about this task, and it
+predates this goal.
