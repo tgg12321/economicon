@@ -99,7 +99,7 @@
         "A **Mods** or **Visibility** item the inventory finds with no executable proof is closed with a narrow test that names the pack or module the item requires."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

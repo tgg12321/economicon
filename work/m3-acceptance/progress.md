@@ -608,3 +608,67 @@ are T4's and T5's, already explained in their entries; T6 changed no CI file.
   adds is referenced by the sample world's store. `RunSaveTests.Run_WithASaveMadeWithAPackNothingInItsStateNeeds_LoadsItAnyway`
   covers the CLI with a pack of its own; a sample pack whose content nothing references would let the sample
   mod prove it too.
+
+## 2026-12-19 - T7: Account for every child's mod and visibility proof
+
+The acceptance record now accounts for items 7 and 8 child by child, in two tables `AcceptanceRecordTests`
+reads: *Mods* (twelve rows: the child, how its mod reaches a run, and the `<class>.<test>` pairs it is
+accepted on) and *Visibility* (eleven rows: the child, the command its surface is read through, the tests of
+that surface, and the tests of its bound, total and paging). Both tables were filled from a sweep of the
+repository rather than from the row summaries above them: every `<class>.<test>` pair in them was confirmed
+present before it was written down.
+
+Seven tests hold the tables to the epic: the Mods table has a row per child of item 7 and one for this goal;
+every row reaches its mod as a pack, through the public module API, or both; the Visibility table has a row
+per child of item 8; every surface is read through a verb `src/Economicon.Cli/Verbs.cs` declares, with
+`--json` on all but `econ call`, which answers with the served world's own JSON; every row is accepted on at
+least one test, and a Visibility row on at least one bounding test as well; and every test either table names
+is still declared and still run by `check.ps1 -Full`.
+
+Each new test was proved by a planted fault in the record, reverted after: a dropped Mods row, a reach the
+item does not accept, an empty reach cell, a verb the binary lacks, a command without `--json`, a renamed
+test, a dropped Visibility row, a Mods row accepted on nothing, and a surface bounded by nothing - one
+failure each. `Record_NamesOnlyChildProofTestsTheFullCheckRuns` could not be made red by an edit to the
+record, because every test project is in the solution; it shares `TheFullCheckRuns` with the stage and
+changed-pack rows, whose red steps T1 and T6 recorded.
+
+Criterion 3, the two mods named nowhere they should not be, was already proved for the engine and the data
+mod. `EngineSourcesNameNoModTests` now scans any folder, which added the base-pack half: the sample base pack
+names the stand-in mod nowhere either, with a control test (its own `record MeasureDef` line) so a search
+that found no file could not pass. Planting `// TestMod` in `samples/SampleBasePack/SampleDefs.cs` failed it;
+reverting passed all four. The `git grep` evidence behind the record's claim, all four searches empty:
+
+```
+git grep -in "testmod" -- src
+git grep -inE "sample\.mod|sampledatamod|SampleDataMod" -- src
+git grep -inE "testmod|sample\.mod|sampledatamod" -- src/Economicon.Testing tests/Economicon.Testing*
+git grep -inE "testmod|sample\.mod|sampledatamod" -- samples/SampleBasePack
+```
+
+Criterion 4 found one gap in the inventory: `8.m3-fingerprint`'s bounded-output clause had no test, because
+the fingerprint's pack and module lists are deliberately unbounded - a list cut to the reader's page would
+read as agreement between two machines that loaded different content
+(`src/Economicon.Cli/ContentFingerprinted.cs`). `ContentValidateFingerprintTests.ContentValidate_WithAPageSmallerThanThePackSet_StillPrintsEveryPackOfTheFingerprint`
+closes it: under `--limit 1` the fingerprint still names both packs. Planting `.Take(asked.Limit)` on that
+list in `src/Economicon.Cli/ContentCommand.Fingerprint.cs` failed it. It builds its second pack with
+`PackFolder` rather than using the sample data mod, so it can live beside the other fingerprint tests instead
+of in a file named after that pack. `8.m3-world-content` looked like a second gap and is not:
+`WorldDefQueryTests` proves both the total and the paging.
+
+One change to an existing test file beyond the new tests: `Rows` now reads only the main table
+(`TakeWhile` up to the first `## ` heading). The tables below it hold a backticked key in their first cell
+too, so a sweep of the whole file took their rows for rows of the main table once *Mods* and *Visibility*
+were added.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 54.2s (build 28.8s, tests (fast) 22.6s,
+guard scan 2.7s). `AcceptanceRecordTests` 22 of 22. The three "Notes for review" lines are T4's and T5's CI
+changes, already explained in their entries; T7 adds none.
+
+**Looked at it.** `econ content validate samples/SampleBasePack/pack samples/SampleDataMod/pack --json
+--limit 1` shows both claims of the fingerprint row at once: `packs` reports total 2, limit 1, one shown,
+while `fingerprint.packs` still lists `sample 1.0.0` and `sample.mod 1.0.0`. `econ content ids ... --json
+--limit 2 --skip 1` shows the ids row's own claim: total 11, skipped 1, limit 2, two entries shown.
+
+**Follow-ups.** The record's main rows name test classes while these three tables name tests inside them;
+nothing checks that a class named above still has a row below it accounting for the same child. T8 reads
+every row anyway, so this is a note, not a task.

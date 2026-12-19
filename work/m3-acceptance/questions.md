@@ -48,3 +48,15 @@ the pin would prove the opposite of what the item asks. The scheduled `check` ru
 **To change it later:** Nothing in either repository changes; it is which number the record copies. If the
 game's workflow stops printing the engine commit, the record would fall back to the engine commit that was
 `main` at the run's timestamp, which is weaker evidence.
+
+## A4 (T7, 2026-12-19): This part itself is counted among the twelve, on the rule that no file may name the stand-in add-on
+**Question:** The milestone's add-on item lists eleven parts, but this task is to account for twelve. What is
+the twelfth row, and what is it accepted on?
+**Options:** (a) Eleven rows only, and say in the prose that the twelfth part has no add-on bullet of its own.
+(b) Twelve rows, the twelfth standing for this goal's own *Moddability* requirement - that no engine file, no
+test helper and no base-pack file names either sample add-on - accepted on the tests that prove it.
+**Chosen:** (b). The requirement is real, it is this goal's, and it is the one add-on requirement no other row
+covers; leaving it out would be the only *Moddability* line of the goal with no row. The look-inside table
+keeps eleven rows: this part prescribes no command of its own, which the prose says.
+**To change it later:** Delete the last row of the add-on table and drop `m3-acceptance` from the children the
+test expects; nothing else reads it.
