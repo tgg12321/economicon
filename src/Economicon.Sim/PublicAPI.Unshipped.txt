@@ -297,12 +297,14 @@ Economicon.Sim.MissingContent.Ids.get -> System.Collections.Generic.IReadOnlyLis
 Economicon.Sim.MissingContent.Packs.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Economicon.Sim.MissingContent.Reason.get -> string!
 Economicon.Sim.MissingContentId
-Economicon.Sim.MissingContentId.Deconstruct(out Economicon.Core.NamespacedId Name, out long StateReferences) -> void
+Economicon.Sim.MissingContentId.Deconstruct(out Economicon.Core.NamespacedId Name, out long StateReferences, out long CommandReferences) -> void
 Economicon.Sim.MissingContentId.Equals(Economicon.Sim.MissingContentId other) -> bool
 Economicon.Sim.MissingContentId.MissingContentId() -> void
-Economicon.Sim.MissingContentId.MissingContentId(Economicon.Core.NamespacedId Name, long StateReferences) -> void
+Economicon.Sim.MissingContentId.MissingContentId(Economicon.Core.NamespacedId Name, long StateReferences, long CommandReferences) -> void
 Economicon.Sim.MissingContentId.Name.get -> Economicon.Core.NamespacedId
 Economicon.Sim.MissingContentId.Name.init -> void
+Economicon.Sim.MissingContentId.CommandReferences.get -> long
+Economicon.Sim.MissingContentId.CommandReferences.init -> void
 Economicon.Sim.MissingContentId.StateReferences.get -> long
 Economicon.Sim.MissingContentId.StateReferences.init -> void
 Economicon.Sim.ModuleBuilder

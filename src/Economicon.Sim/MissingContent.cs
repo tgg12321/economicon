@@ -33,8 +33,8 @@ public sealed class MissingContent
     public IReadOnlyList<string> Packs { get; }
 
     /// <summary>
-    /// Every piece of content the saved state's own state still refers to and the content loaded here has
-    /// not, with the number of references to each, in <c>pack:name</c> order.
+    /// Every piece of content the saved state still refers to and the content loaded here has not, with the
+    /// references to each counted apart for its stores and for its commands, in <c>pack:name</c> order.
     /// </summary>
     public IReadOnlyList<MissingContentId> Ids { get; }
 
@@ -51,10 +51,20 @@ public sealed class MissingContent
         reason.Append(CultureInfo.InvariantCulture, $"Packs that are gone: {packs.Count}");
         Spell(reason, packs.Count, at => packs[at]);
         reason.Append(CultureInfo.InvariantCulture, $". Content that is gone: {ids.Count}");
-        Spell(reason, ids.Count, at => FormattableString.Invariant(
-            $"{ids[at].Name} ({ids[at].StateReferences} in state)"));
+        Spell(reason, ids.Count, at => FormattableString.Invariant($"{ids[at].Name} ({Counted(ids[at])})"));
         return reason.Append('.').ToString();
     }
+
+    // How many references name one piece of missing content, the state's own and its waiting commands'
+    // counted apart and a count of none left out: what a save holds reads differently from what its player
+    // has just ordered, and one of the two is usually all there is.
+    private static string Counted(MissingContentId id) =>
+        (id.StateReferences, id.CommandReferences) switch
+        {
+            (0, var commands) => FormattableString.Invariant($"{commands} in commands"),
+            (var state, 0) => FormattableString.Invariant($"{state} in state"),
+            var (state, commands) => FormattableString.Invariant($"{state} in state, {commands} in commands"),
+        };
 
     // At most the first Spelled of count things, each as one, and how many more there are after them.
     private static void Spell(StringBuilder reason, int count, Func<int, string> one)

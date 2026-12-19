@@ -370,7 +370,12 @@ public sealed partial class ModuleBuilder
     /// (<see cref="CommandRejections.NoSuchEntity"/>) before the action sees it, so no pack writes that
     /// check itself. None for a type that acts on no entity.
     /// </param>
-    public void AddCommandType<TInput>(
+    /// <exception cref="ArgumentException">
+    /// The content references of <typeparamref name="TInput"/> cannot be found in a payload of it, so a save
+    /// could not put them on this run's numbering: its fields hold a struct of their own, or a field with no
+    /// fixed size in the byte format comes before a <see cref="ContentRef"/>.
+    /// </exception>
+    public void AddCommandType<[DynamicallyAccessedMembers(CommandPayloadLayout.Fields)] TInput>(
         NamespacedId id,
         WorldAction<TInput> action,
         CommandPayloadReader<TInput> read,

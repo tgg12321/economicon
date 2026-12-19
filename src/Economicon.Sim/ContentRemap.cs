@@ -23,6 +23,10 @@ internal sealed class ContentRemap
     // table that leaves a hole in 0..Count-1 would otherwise map that number to this run's first def.
     private const int Unnamed = -2;
 
+    // What one reference is in bytes, the same in a store's bytes and in a command's payload: a reference is
+    // its number, and its byte format is its memory layout (ContentRef).
+    private const int ContentRefBytes = sizeof(long);
+
     // This run's dense ID for each saved one, indexed by the saved dense ID: Gone where this run has not the
     // name the save gave that number.
     private readonly int[] _currentOfSaved;
@@ -35,11 +39,17 @@ internal sealed class ContentRemap
     // count; it is made once per load, and nothing is allocated per reference.
     private readonly long[]? _stateReferences;
 
+    // The same count for the saved commands that have not been applied yet, kept apart from the state's own
+    // so a game can tell state that already holds the content from an order still waiting to act on it
+    // (questions.md, A1). Allocated exactly when the state's count is.
+    private readonly long[]? _commandReferences;
+
     private ContentRemap(int[] currentOfSaved, IdTableSection savedNames, bool anythingIsGone)
     {
         _currentOfSaved = currentOfSaved;
         _savedNames = savedNames;
         _stateReferences = anythingIsGone ? new long[currentOfSaved.Length] : null;
+        _commandReferences = anythingIsGone ? new long[currentOfSaved.Length] : null;
     }
 
     /// <summary>
@@ -100,42 +110,72 @@ internal sealed class ContentRemap
     {
         for (var n = 0; n < count; n++)
         {
-            var at = bytes[(firstByte + (n * stride))..];
-            var reference = MemoryMarshal.Read<ContentRef>(at);
-            if (!reference.HasContent)
-            {
-                continue;
-            }
-
-            var saved = reference.DenseId;
-            if (saved >= _currentOfSaved.Length)
-            {
-                throw Refused(FormattableString.Invariant(
-                    $"store '{store}' holds a reference to the content numbered {saved}, and the saved state names {_currentOfSaved.Length} pieces of content"));
-            }
-
-            var current = _currentOfSaved[saved];
-            if (current == Gone)
-            {
-                // Counted, not refused here: the whole list of what is missing is worth more to a game than
-                // the first name the walk came across, and the restore is refused for either (goal.md,
-                // "Save after a needed mod is removed").
-                _stateReferences![saved]++;
-                continue;
-            }
-
-            if (current != saved)
-            {
-                MemoryMarshal.Write(at, ContentRef.Of(current));
-            }
+            RewriteOne(bytes[(firstByte + (n * stride))..], _stateReferences, "store", store);
         }
     }
 
     /// <summary>
-    /// What the walked stores refer to and the content loaded here has not, or none when every reference
-    /// they hold names content loaded here. A save that names content this run has not but refers to none of
-    /// it gives none: a pack nothing needs does not have to be loaded (goal.md, "Removing an unused pack
-    /// still permits loading").
+    /// Rewrites the content references a saved command's <paramref name="payload"/> carries, which lie at
+    /// <paramref name="referencesAt"/> (<see cref="CommandPayloadLayout"/>), the same way
+    /// <see cref="Rewrite"/> does a store's. <paramref name="type"/> is the command's type, for what a
+    /// refusal says and what a missing name is counted under.
+    /// </summary>
+    /// <exception cref="ByteFormatException">A reference names content the saved state does not number.</exception>
+    internal void RewriteCommandPayload(Span<byte> payload, int[] referencesAt, NamespacedId type)
+    {
+        // Bytes too few to hold the input's own fields are not that input's bytes: they cannot read as it,
+        // so the tick that applies the command rejects it (CommandRejections.UnreadablePayload) and it never
+        // acts on content at all. The offsets rise, so the last one standing for all of them.
+        if (referencesAt.Length == 0 || referencesAt[^1] + ContentRefBytes > payload.Length)
+        {
+            return;
+        }
+
+        foreach (var at in referencesAt)
+        {
+            RewriteOne(payload[at..], _commandReferences, "a command of type", type);
+        }
+    }
+
+    // One reference where it lies: this run's number in its place, a reference to no content left exactly as
+    // its bytes are, and a reference to content that is gone left as it is and counted into counts. What
+    // holds the reference is named only by what a refusal and a missing count say of it.
+    private void RewriteOne(Span<byte> at, long[]? counts, string what, NamespacedId named)
+    {
+        var reference = MemoryMarshal.Read<ContentRef>(at);
+        if (!reference.HasContent)
+        {
+            return;
+        }
+
+        var saved = reference.DenseId;
+        if (saved >= _currentOfSaved.Length)
+        {
+            throw Refused(FormattableString.Invariant(
+                $"{what} '{named}' holds a reference to the content numbered {saved}, and the saved state names {_currentOfSaved.Length} pieces of content"));
+        }
+
+        var current = _currentOfSaved[saved];
+        if (current == Gone)
+        {
+            // Counted, not refused here: the whole list of what is missing is worth more to a game than the
+            // first name the walk came across, and the restore is refused for either (goal.md, "Save after a
+            // needed mod is removed").
+            counts![saved]++;
+            return;
+        }
+
+        if (current != saved)
+        {
+            MemoryMarshal.Write(at, ContentRef.Of(current));
+        }
+    }
+
+    /// <summary>
+    /// What the walked stores and commands refer to and the content loaded here has not, or none when every
+    /// reference they hold names content loaded here. A save that names content this run has not but refers
+    /// to none of it gives none: a pack nothing needs does not have to be loaded (goal.md, "Removing an
+    /// unused pack still permits loading").
     /// </summary>
     internal MissingContent? WhatIsMissing()
     {
@@ -145,14 +185,15 @@ internal sealed class ContentRemap
         }
 
         var names = new NamespacedId[_stateReferences.Length];
-        var references = new long[_stateReferences.Length];
+        var savedOf = new int[_stateReferences.Length];
         var missing = 0;
         for (var saved = 0; saved < _stateReferences.Length; saved++)
         {
-            if (_stateReferences[saved] > 0 && _savedNames.TryGetName(saved, out var name))
+            var referred = _stateReferences[saved] + _commandReferences![saved];
+            if (referred > 0 && _savedNames.TryGetName(saved, out var name))
             {
                 names[missing] = name;
-                references[missing] = _stateReferences[saved];
+                savedOf[missing] = saved;
                 missing++;
             }
         }
@@ -165,11 +206,12 @@ internal sealed class ContentRemap
         // Ordinal by pack:name, so the same save missing the same content gives the same list wherever it is
         // read (.claude/rules/determinism.md). Sorted as two arrays rather than with a comparison delegate,
         // which the compiler would cache in a static field of this assembly (SimStaticStateTests).
-        Array.Sort(names, references, 0, missing);
+        Array.Sort(names, savedOf, 0, missing);
         var ids = new List<MissingContentId>(missing);
         for (var at = 0; at < missing; at++)
         {
-            ids.Add(new MissingContentId(names[at], references[at]));
+            var saved = savedOf[at];
+            ids.Add(new MissingContentId(names[at], _stateReferences[saved], _commandReferences![saved]));
         }
 
         return new MissingContent(PacksGoneOf(ids), ids);

@@ -51,7 +51,7 @@ public class SampleDataModLoadMissingContentTests
         Assert.Multiple(() =>
         {
             Assert.That(missing!.Packs, Is.EqualTo(new[] { ModPack }));
-            Assert.That(missing.Ids, Is.EqualTo(new[] { new MissingContentId(Added, 1) }));
+            Assert.That(missing.Ids, Is.EqualTo(new[] { new MissingContentId(Added, 1, 0) }));
             Assert.That(missing.Reason, Does.Contain(ModPack).And.Contain("1 in state"));
         });
     }

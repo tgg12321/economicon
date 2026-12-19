@@ -8,12 +8,18 @@ namespace Economicon.Sim;
 /// A command type as the world holds it, whatever its action's input is: the one thing the command step
 /// needs of it is to apply a payload.
 /// </summary>
-internal abstract class CommandType(NamespacedId id, NamespacedId module)
+internal abstract class CommandType(NamespacedId id, NamespacedId module, int[] contentReferencesAt)
 {
     internal NamespacedId Id { get; } = id;
 
     /// <summary>The module that registered the type, which is what a load error about a shared ID names.</summary>
     internal NamespacedId Module { get; } = module;
+
+    /// <summary>
+    /// The first byte of each content reference a payload of this type carries, in payload order and empty
+    /// when its input holds none: what a restore puts on this run's numbering (<see cref="ContentRemap"/>).
+    /// </summary>
+    internal int[] ContentReferencesAt { get; } = contentReferencesAt;
 
     /// <summary>
     /// Runs the command type's action on what <paramref name="payload"/> holds, and says whether the

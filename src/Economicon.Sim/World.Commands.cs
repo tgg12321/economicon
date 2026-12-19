@@ -44,18 +44,26 @@ public sealed partial class World
     /// No module of this world registered a command type under <paramref name="type"/>, so there is no
     /// input to read the bytes as (<see cref="CommandTypeCount"/> lists the ones there are).
     /// </exception>
-    public bool CommandPayloadReads(NamespacedId type, ReadOnlySpan<byte> payload)
+    public bool CommandPayloadReads(NamespacedId type, ReadOnlySpan<byte> payload) =>
+        RegisteredCommandType(type) is { } registered
+            ? registered.PayloadReads(payload)
+            : throw new ArgumentException(
+                $"No module of this world registered a command type '{type}'.", nameof(type));
+
+    // The command type a world's modules registered under an ID, or none when no module did. Walked rather
+    // than looked up: this is asked once per command of a load or a host's own bytes, never in a tick, which
+    // searches the sorted list the command step built.
+    internal CommandType? RegisteredCommandType(NamespacedId type)
     {
         foreach (var registered in _registeredCommands.Types)
         {
             if (registered.Id == type)
             {
-                return registered.PayloadReads(payload);
+                return registered;
             }
         }
 
-        throw new ArgumentException(
-            $"No module of this world registered a command type '{type}'.", nameof(type));
+        return null;
     }
 
     /// <summary>

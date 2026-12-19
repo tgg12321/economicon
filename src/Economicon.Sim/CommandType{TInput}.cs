@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics.CodeAnalysis;
 using Economicon.Core;
 
 namespace Economicon.Sim;
@@ -10,7 +11,7 @@ namespace Economicon.Sim;
 /// rejection rather than a failed tick, because a payload comes from a player, a peer or a save. So is an
 /// entity the payload names that is not alive, for a type that names one.
 /// </summary>
-internal sealed class CommandType<TInput> : CommandType
+internal sealed class CommandType<[DynamicallyAccessedMembers(CommandPayloadLayout.Fields)] TInput> : CommandType
     where TInput : unmanaged
 {
     private readonly WorldAction<TInput> _action;
@@ -31,7 +32,7 @@ internal sealed class CommandType<TInput> : CommandType
         CommandPayloadReader<TInput> read,
         CommandEntityTarget<TInput>? target,
         RegisteredCommands registered)
-        : base(id, module)
+        : base(id, module, ContentReferencesOf(id))
     {
         _action = action;
         _read = read;
@@ -79,4 +80,14 @@ internal sealed class CommandType<TInput> : CommandType
             return false;
         }
     }
+
+    // Worked out here rather than where a module registers a type, because the engine's own content reload
+    // and tunable commands build their type directly (WorldContent, WorldTunables) and a registration the
+    // walk never saw would restore its references as the numbers a save held.
+    private static int[] ContentReferencesOf(NamespacedId id) =>
+        CommandPayloadLayout.WhyItsContentReferencesCannotBeFound(typeof(TInput), out var referencesAt) is
+        { } refused
+            ? throw new ArgumentException(
+                $"Command type '{id}' cannot carry {typeof(TInput)}: {refused}.", nameof(id))
+            : referencesAt;
 }

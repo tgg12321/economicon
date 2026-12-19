@@ -31,6 +31,10 @@ public sealed partial class World
     // rest, and whether the remap has run for what was checked. The restore requires the mark, so a load that
     // skips the remap restores nothing rather than restoring another run's dense content IDs.
     private byte[]?[]? _checkedRemapped;
+
+    // The same for the payloads of the commands the saved world had queued, one per queued command that
+    // carries a content reference and null for the rest.
+    private byte[]?[]? _checkedRemappedCommands;
     private bool _checkedWasRemapped;
 
     /// <summary>
@@ -109,6 +113,7 @@ public sealed partial class World
         _checkedSaved = null;
         _checkedMigrated = null;
         _checkedRemapped = null;
+        _checkedRemappedCommands = null;
         _checkedWasRemapped = false;
         ArgumentNullException.ThrowIfNull(saved);
         RefuseARestoreTheWorldCannotStart(saved, savedStoreVersions);
@@ -124,6 +129,20 @@ public sealed partial class World
         RefuseEntitiesTheSavedAllocatorDoesNotHoldAlive(bytes);
         _checkedSaved = saved;
         _checkedMigrated = migrated;
+    }
+
+    // The commands the saved world had queued, each as the payload the remap rewrote where it rewrote one.
+    private void RestoreTheQueue(ISavedWorldState saved)
+    {
+        _commandQueue.Clear();
+        for (var at = 0; at < saved.QueuedCommandCount; at++)
+        {
+            var command = saved.GetQueuedCommand(at);
+            _commandQueue.Submit(_checkedRemappedCommands?[at] is { } remapped
+                ? new Command(
+                    command.Type, command.PlayerSlot, command.TargetTick, command.Sequence, remapped)
+                : command);
+        }
     }
 
     /// <summary>
@@ -170,16 +189,19 @@ public sealed partial class World
         }
 
         var remapped = WhatTheRemapRewrote(remap, saved);
+        var remappedCommands = WhatTheRemapRewroteInTheQueue(remap, saved);
         var missing = remap.WhatIsMissing();
         if (missing is not null)
         {
-            // Every store was walked, so the list is the whole of what is missing; the rewritten copies go,
-            // since a save whose references cannot all be put right restores none of them.
+            // Every store and every queued command was walked, so the list is the whole of what is missing;
+            // the rewritten copies go, since a save whose references cannot all be put right restores none
+            // of them.
             _checkedMigrated = null;
             return missing;
         }
 
         _checkedRemapped = remapped;
+        _checkedRemappedCommands = remappedCommands;
         _checkedSaved = saved;
         _checkedWasRemapped = true;
         return null;
@@ -201,6 +223,34 @@ public sealed partial class World
                 remapped[at] = bytes.Of(at).ToArray();
                 stores[at].RemapContentReferences(remapped[at], remap);
             }
+        }
+
+        return remapped;
+    }
+
+    // A copy of the payload of each queued command that carries a content reference, with its references put
+    // on this run's numbering: a command queued for a tick the saved world had not run is its payload as the
+    // saving run numbered its content, and replaying it as it lies would act on whatever this run gives that
+    // number (goal.md, "Command log remapped"). Nothing is copied per reference, and nothing at all for a
+    // command whose input holds none.
+    private byte[]?[] WhatTheRemapRewroteInTheQueue(ContentRemap remap, ISavedWorldState saved)
+    {
+        var remapped = new byte[]?[saved.QueuedCommandCount];
+        for (var at = 0; at < remapped.Length; at++)
+        {
+            var command = saved.GetQueuedCommand(at);
+
+            // A type no module of this world registered is left as it is: the tick that would apply it
+            // rejects it instead (CommandRejections.NoSuchCommandType), so it never acts on content, and
+            // this world has no input to say where references in its bytes would be.
+            if (RegisteredCommandType(command.Type) is not { ContentReferencesAt.Length: > 0 } type)
+            {
+                continue;
+            }
+
+            var payload = command.Payload.ToArray();
+            remap.RewriteCommandPayload(payload, type.ContentReferencesAt, command.Type);
+            remapped[at] = payload;
         }
 
         return remapped;
@@ -232,11 +282,7 @@ public sealed partial class World
         _nextTimedTick = 0;
         _timedTicksHeld = 0;
 
-        _commandQueue.Clear();
-        for (var at = 0; at < saved.QueuedCommandCount; at++)
-        {
-            _commandQueue.Submit(saved.GetQueuedCommand(at));
-        }
+        RestoreTheQueue(saved);
 
         var stores = _stores.All;
         for (var at = 0; at < stores.Length; at++)
@@ -258,6 +304,7 @@ public sealed partial class World
         _checkedSaved = null;
         _checkedMigrated = null;
         _checkedRemapped = null;
+        _checkedRemappedCommands = null;
         _checkedWasRemapped = false;
 
         // Last, and only once every refusal has passed: a restore that was refused leaves a faulted world

@@ -28,6 +28,9 @@ public class SampleDataModRestoreRemapTests
 
     private const int ContentRefBytes = 8;
 
+    /// <summary>The row of the stock store a queued command puts its thing in.</summary>
+    private const int StockedRow = 1;
+
     // Enough references that a per-reference allocation of a single byte would show up many times over.
     private const int ManyReferences = 100_000;
 
@@ -41,6 +44,10 @@ public class SampleDataModRestoreRemapTests
     private static readonly NamespacedId StockId = new("remap:stock");
 
     private static readonly NamespacedId HeldId = new("remap:held");
+
+    // The action a command of the test's own type runs, and the type: a payload that carries a content
+    // reference, which a saved queue holds the saving run's numbering of.
+    private static readonly NamespacedId StockingId = new("remap:stocking");
 
     // The def a test points at: the mod below replaces it whole and drops another def whose name sorts
     // before it, so this one's dense ID is not the same in the two loads.
@@ -102,6 +109,40 @@ public class SampleDataModRestoreRemapTests
         Assert.That(
             world.Held.Read(entities[0]),
             Is.EqualTo(new Held(40, SampleContent.ReferenceTo(now, Moved))));
+    }
+
+    // A command queued for a tick the saved world had not run carries its payload as the saving run numbered
+    // its content (goal.md, "Command log remapped"). The bug this catches is a queue restored byte for byte,
+    // whose command would act on whatever this run gives the saved number.
+    [Test]
+    public void Restore_OfASaveWhoseQueuedCommandRefersToContentThatMoved_ActsOnTheSameContent()
+    {
+        var saved = SampleContent.Loaded();
+        var now = SampleContent.Of(BasePack.Folder, ModFolder);
+        using var savedHost = new WorldHost(checksStoreAccess: false) { Defs = saved };
+        using var nowHost = new WorldHost(checksStoreAccess: false) { Defs = now };
+        var was = Built(savedHost);
+        was.World.Submit(
+            StockingId,
+            playerSlot: 0,
+            was.World.Tick,
+            sequence: 0,
+            new Stocking(StockedRow, SampleContent.ReferenceTo(saved, Moved)),
+            Stocking.Write);
+
+        var state = SavedWorldState.SnapshotOf(was.World).WithContentOf(saved);
+        var world = Built(nowHost);
+
+        world.World.Restore(state);
+        world.World.Advance();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(world.World.RejectedCommandCount, Is.Zero);
+            Assert.That(
+                world.Stock.Read<ContentRef>(0)[StockedRow],
+                Is.EqualTo(SampleContent.ReferenceTo(now, Moved)));
+        });
     }
 
     [Test]
@@ -183,7 +224,7 @@ public class SampleDataModRestoreRemapTests
             Assert.That(missing!.Packs, Is.EqualTo(new[] { ModPack }));
             Assert.That(
                 missing.Ids,
-                Is.EqualTo(new[] { new MissingContentId(Added, 3), new MissingContentId(Gated, 1) }));
+                Is.EqualTo(new[] { new MissingContentId(Added, 3, 0), new MissingContentId(Gated, 1, 0) }));
         });
     }
 
@@ -209,7 +250,7 @@ public class SampleDataModRestoreRemapTests
         Assert.Multiple(() =>
         {
             Assert.That(missing!.Packs, Is.Empty);
-            Assert.That(missing.Ids, Is.EqualTo(new[] { new MissingContentId(SampleContent.Spare, 1) }));
+            Assert.That(missing.Ids, Is.EqualTo(new[] { new MissingContentId(SampleContent.Spare, 1, 0) }));
         });
     }
 
@@ -316,6 +357,13 @@ public class SampleDataModRestoreRemapTests
             stock = builder.AddTableStore(StockId, Rows, typeof(ContentRef), typeof(long));
             held = builder.AddComponent<Held>(HeldId);
             holding = builder.AddArchetype(held);
+            var stocking = builder.AddAction(
+                new ActionDeclaration<Stocking>(StockingId, new StockingAction(stock, Rows))
+                {
+                    Writes = [StockId],
+                });
+
+            builder.AddCommandType(StockingId, stocking, Stocking.Read);
         })]);
         return (world, stock, held, holding);
     }
