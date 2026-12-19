@@ -96,6 +96,10 @@ public sealed class SaveSession : ISavedCommandsToCome
             CollectionsMarshal.AsSpan(_payloads).Slice(command.PayloadOffset, command.PayloadLength));
     }
 
+    // A load rewrites turn payloads only after all references have passed the missing-content check.
+    internal void ReplaceTurnPayload(int offset, ReadOnlySpan<byte> payload) =>
+        payload.CopyTo(_turn.AsSpan(offset, payload.Length));
+
     /// <inheritdoc/>
     /// <remarks>
     /// What a load puts the content references of these commands on this run's numbering with: the session

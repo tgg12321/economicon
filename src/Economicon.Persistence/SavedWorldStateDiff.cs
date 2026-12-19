@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
 
@@ -15,8 +16,9 @@ namespace Economicon.Persistence;
 /// registration data in no byte of it, so a difference can only be named by reading both states off worlds
 /// built from the same modules, the way a query of a snapshot is answered
 /// (<see cref="SavedWorldStateJson"/>). The bytes are still what says whether a store differs at all: two
-/// stores whose byte forms are equal hold the same state in every field, so the walk skips them, which is
-/// why a diff of two runs that parted at one store costs little more than reading both snapshots.
+/// stores whose byte forms and content name tables are equal hold the same state in every field, so the
+/// walk skips them, which is why a diff of two runs that parted at one store costs little more than reading
+/// both snapshots.
 /// </remarks>
 public static class SavedWorldStateDiff
 {
@@ -119,6 +121,7 @@ public static class SavedWorldStateDiff
     private static void Walk(
         ISavedWorldState first, ISavedWorldState second, Restored restored, StateDifferences into)
     {
+        var sameNames = SameContentNames(first.ContentNames, second.ContentNames);
         int at = 0, other = 0;
         while (at < first.StoreCount || other < second.StoreCount)
         {
@@ -133,7 +136,7 @@ public static class SavedWorldStateDiff
             }
             else
             {
-                Compare(first, at++, second, other++, restored, into);
+                Compare(first, at++, second, other++, restored, into, sameNames);
             }
         }
     }
@@ -159,9 +162,11 @@ public static class SavedWorldStateDiff
         ISavedWorldState second,
         int other,
         Restored restored,
-        StateDifferences into)
+        StateDifferences into,
+        bool sameNames)
     {
-        if (first.StoreBytesAt(at).SequenceEqual(second.StoreBytesAt(other)))
+        var sameBytes = first.StoreBytesAt(at).SequenceEqual(second.StoreBytesAt(other));
+        if (sameBytes && sameNames)
         {
             return;
         }
@@ -174,10 +179,33 @@ public static class SavedWorldStateDiff
         // Bytes that differ where no field does are a store's own difference, except where the two states
         // number the same content differently: then the numbers in the bytes differ and the state they stand
         // for does not, which is the whole point of comparing references by name.
-        if (into.Total == named && !renumbered)
+        if (!sameBytes && into.Total == named && !renumbered)
         {
             into.Add(StateDifference.OfAStoreWhoseFormDiffers(id));
         }
+    }
+
+    private static bool SameContentNames(IdTableSection? first, IdTableSection? second)
+    {
+        if (ReferenceEquals(first, second))
+        {
+            return true;
+        }
+
+        if (first is null || second is null || first.Count != second.Count)
+        {
+            return false;
+        }
+
+        for (var at = 0; at < first.Count; at++)
+        {
+            if (first.DenseIdAt(at) != second.DenseIdAt(at) || first.NameAt(at) != second.NameAt(at))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // The two worlds the two states were restored into and what each state named its content by, carried

@@ -96,11 +96,47 @@ public class SampleDataModLoadRemapTests
         });
     }
 
+    [Test]
+    public void RestoreTheWorld_WithContentInTheSavedTurn_RemapsItsPayload()
+    {
+        var saved = SampleContent.Loaded();
+        var now = SampleContent.Of(BasePack.Folder, ModFolder);
+        using var from = new LoadStream(ASaveWhoseSessionStocks(saved, SampleContent.ReferenceTo(saved, Moved), inTurn: true));
+        using var host = new SnapshotHost(defs: now, checksStoreAccess: false);
+        var load = new SaveLoad(from, Built(host, out _), Saves.Limits);
+        Assert.That(load.ReadTheSave(), Is.Null);
+        var turn = new ByteReader(load.RestoreTheWorld().Session!.Turn);
+        turn.ReadByte("kind");
+        turn.ReadInt64("tick");
+        turn.ReadCount("count", 1, 24);
+        turn.ReadUInt64("type");
+        turn.ReadInt32("slot");
+        turn.ReadInt64("sequence");
+        var payload = turn.ReadBlock("payload", SnapshotHost.CommandPayloadByteLimit);
+        var expected = new ByteWriter(limit: SnapshotHost.CommandPayloadByteLimit);
+        Stocking.Write(expected, new Stocking(StockedRow, SampleContent.ReferenceTo(now, Moved)));
+        Assert.That(SampleContent.SlotOf(now, Moved), Is.Not.EqualTo(SampleContent.SlotOf(saved, Moved)));
+        Assert.That(payload.ToArray(), Is.EqualTo(expected.Written.ToArray()));
+    }
+
+    [Test]
+    public void ReadTheSave_WithMissingContentInTheSavedTurn_RefusesAndCountsItsReference()
+    {
+        var saved = SampleContent.Of(BasePack.Folder, ModFolder);
+        using var from = new LoadStream(ASaveWhoseSessionStocks(saved, SampleContent.ReferenceTo(saved, Added), inTurn: true));
+        using var host = new SnapshotHost(defs: SampleContent.Loaded(), checksStoreAccess: false);
+        var load = new SaveLoad(from, Built(host, out _), Saves.Limits);
+        var missing = load.ReadTheSave();
+        Assert.That(missing, Is.Not.Null);
+        Assert.That(missing!.Ids, Is.EqualTo(new[] { new MissingContentId(Added, 0, 1) }));
+        Assert.Throws<InvalidOperationException>(() => load.RestoreTheWorld());
+    }
+
     /// <summary>
     /// A save of a world over <paramref name="defs"/> whose session holds one command for a tick that has not
     /// come, stocking <paramref name="good"/>: the payload as that run numbered its content.
     /// </summary>
-    private static byte[] ASaveWhoseSessionStocks(DefDatabase defs, ContentRef good)
+    private static byte[] ASaveWhoseSessionStocks(DefDatabase defs, ContentRef good, bool inTurn = false)
     {
         using var host = new SnapshotHost(defs: defs, checksStoreAccess: false);
         var world = Built(host, out _);
@@ -111,8 +147,23 @@ public class SampleDataModLoadRemapTests
 
         var payload = new ByteWriter(limit: SnapshotHost.CommandPayloadByteLimit);
         Stocking.Write(payload, new Stocking(StockedRow, good));
-        var session = new SaveSession(Saves.NextSequencePerSlot, Saves.Turn);
-        session.Add(new Command(StockingId, playerSlot: 0, world.Tick, sequence: 0, payload.Written));
+        var turn = new ByteWriter(limit: SnapshotHost.CommandPayloadByteLimit);
+        if (inTurn)
+        {
+            turn.WriteByte(2);
+            turn.WriteInt64(world.Tick);
+            turn.WriteCount(1);
+            turn.WriteUInt64(StockingId.Key);
+            turn.WriteInt32(0);
+            turn.WriteInt64(0);
+            turn.WriteBlock(payload.Written);
+        }
+
+        var session = new SaveSession(Saves.NextSequencePerSlot, turn.Written);
+        if (!inTurn)
+        {
+            session.Add(new Command(StockingId, playerSlot: 0, world.Tick, sequence: 0, payload.Written));
+        }
         return Saves.BytesOf(
             WorldSnapshot.Of(world), Saves.ModulesOf(world), SavedStoreVersion.AllOf(world), session);
     }

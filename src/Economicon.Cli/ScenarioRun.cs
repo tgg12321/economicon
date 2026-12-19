@@ -107,6 +107,9 @@ internal sealed partial class ScenarioRun : IDisposable
             : null;
     }
 
+    /// <summary>The session state beside the world's snapshot when this run is saved.</summary>
+    internal SaveSession SessionToSave() => _played.Session.StateToSave();
+
     /// <summary>The folder the run writes into.</summary>
     public RunFolder Folder { get; }
 

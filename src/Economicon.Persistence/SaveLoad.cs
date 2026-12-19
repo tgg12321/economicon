@@ -82,7 +82,8 @@ public sealed class SaveLoad
         MissingContent? missing;
         using (_into.Profiler.OpenZone(SaveZones.Remap))
         {
-            missing = _into.RemapWhatWasChecked(save.Session);
+            missing = _into.RemapWhatWasChecked(
+                save.Session is { } session ? new SavedSessionCommands(session, _into) : null);
         }
 
         if (missing is not null)

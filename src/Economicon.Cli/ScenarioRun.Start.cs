@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
 using Economicon.Content;
@@ -100,6 +100,11 @@ internal sealed partial class ScenarioRun
             var played = ThePlayedWorldOf(builder, world, modules, fingerprint, folder, scenario.Slots);
             try
             {
+                if (loaded?.Session is { } session)
+                {
+                    played.Session.RestoreFrom(session);
+                }
+
                 return new ScenarioRun(
                     scenario, catalog, folder, time, writesTrace, capturesHitches, keepsSnapshot, jobs,
                     logFile, log, metrics, profiler, world, claims, watching, reloading, played, scripted)

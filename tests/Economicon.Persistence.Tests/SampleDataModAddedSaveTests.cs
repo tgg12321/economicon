@@ -197,6 +197,26 @@ public class SampleDataModAddedSaveTests
         });
     }
 
+    [Test]
+    public void Between_IdenticalStoreBytesWithDifferentContentNames_ReportsTheNamedDifference()
+    {
+        var firstDefs = SampleContent.Loaded();
+        var secondDefs = SampleContent.Of(BasePack.Folder, ModFolder);
+        using var firstHost = new SnapshotHost(defs: firstDefs, checksStoreAccess: false);
+        using var secondHost = new SnapshotHost(defs: secondDefs, checksStoreAccess: false);
+        var first = Built(firstHost, out var firstStock);
+        var second = Built(secondHost, out var secondStock);
+        var reference = SampleContent.ReferenceTo(firstDefs, Moved);
+        firstStock.Write<ContentRef>(StockedColumn)[MovedRow] = reference;
+        secondStock.Write<ContentRef>(StockedColumn)[MovedRow] = reference;
+        var differences = SavedWorldStateDiff.Between(
+            new MemoryStream(WrittenSnapshot.BytesOf(first, ChunkBytes)),
+            new MemoryStream(WrittenSnapshot.BytesOf(second, ChunkBytes)),
+            MaxChunkBytes, MaxUncompressedBytes, first, second, Limits.FirstPage);
+        Assert.That(differences.Total, Is.EqualTo(1));
+        Assert.That(Lines(differences)[0], Does.Contain(Moved.ToString()));
+    }
+
     /// <summary>The save of a stocking world, and the bare snapshot of the same world for a diff.</summary>
     private sealed record SaveOfAWorld(byte[] Bytes, byte[] Snapshot);
 
@@ -221,7 +241,7 @@ public class SampleDataModAddedSaveTests
             world.Advance();
         }
 
-        var session = new SaveSession(Saves.NextSequencePerSlot, Saves.Turn);
+        var session = new SaveSession(Saves.NextSequencePerSlot, []);
         session.Add(ACommandStocking(
             world.Tick, sequence: 0, FirstCommandRow, ReferenceTo(defs, StockedByTheCommands[0])));
         session.Add(ACommandStocking(

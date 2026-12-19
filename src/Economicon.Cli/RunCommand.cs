@@ -174,6 +174,7 @@ internal static partial class RunCommand
                 Modules = SavedModule.AllOf(run.World),
                 Stores = SavedStoreVersion.AllOf(run.World),
                 Content = run.Fingerprint,
+                Session = run.SessionToSave(),
             });
             return true;
         }
