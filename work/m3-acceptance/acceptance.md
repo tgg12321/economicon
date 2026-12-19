@@ -11,8 +11,12 @@ A row's proof names what shows the item holds:
 - `file:<path>` - a file of this repository the proof reads or runs.
 - `gap:<what is missing>` - nothing in the repository proves this yet; the task in *Checked by* closes it.
 
+Item 3 is accounted for stage by stage as well, in *Validation stages* below: each stage of a content load
+names the two seeded-fault tests it is accepted on, as `<class>.<test>`.
+
 `AcceptanceRecordTests` reads this file: it fails when an item has no row, when a row names a test class, job
-or file that has left the repository, or when a row points at a task this goal does not have. The rows are
+or file that has left the repository, when a stage names a test the repository no longer has or one the full
+check does not run, or when a row points at a task this goal does not have. The rows are
 filled in from the inventory at planning time; each is confirmed, or its gap closed, by the task named in
 *Checked by*, and T8 records the verdict for every row.
 
@@ -20,7 +24,7 @@ filled in from the inventory at planning time; each is confirmed, or its gap clo
 |------|------------------------------|-------|------------|
 | `1` | Every child merged and CI green on Windows x64, Linux x64, macOS ARM64, NativeAOT and the cross-machine comparison | `job:check` `job:native-aot` `job:compare-trails` `file:.github/compare-trails.ps1` `test:CompareTrailsTests` | T8 |
 | `2` | Round trip: the sample base pack loads, is written back as def files, and reloads equal def by def with the same fingerprint, byte-identical across four builds | `test:ContentRoundTripTests` `test:ContentFingerprintRoundTripTests` `test:CanonicalContentTests` `job:check` `job:compare-trails` `file:.github/compare-trails.ps1` `test:CompareTrailsTests` `file:.github/sample-fingerprints.ps1` `test:SampleFingerprintsTests` `test:CiWorkflowTests` `file:.github/macos-gate.slnf` `test:GateSolutionTests` | T3 |
-| `3` | Precise errors: four validation stages, each fault reported exactly once with pack, file, line and IDs, every fault of a stage in one run | `test:ContentValidateDefsTests` `test:ContentValidateReferencesTests` `test:ContentValidateResolvingTests` `test:ContentValidateRulesTests` `test:ContentValidateGoldenTests` `test:PackSetTests` `test:PackVersionRangeTests` `gap:CI reads only the exit code and the fingerprint of the sample packs, not the errors, the load order or whether defs were checked` | T4 |
+| `3` | Precise errors: four validation stages, each fault reported exactly once with pack, file, line and IDs, every fault of a stage in one run | `test:ContentValidateDefsTests` `test:ContentValidateReferencesTests` `test:ContentValidateResolvingTests` `test:ContentValidateRulesTests` `test:ContentValidateGoldenTests` `test:PackSetTests` `test:PackVersionRangeTests` `file:.github/sample-validation.ps1` `test:SampleValidationTests` `test:CiWorkflowTests` `job:check` `job:native-aot` | T4 |
 | `4` | Data mod: adds, replaces, patches and removes defs and patches a parent, in the database and in a world, with no engine file naming it | `test:SampleDataModDatabaseTests` `test:DefOperationTests` `test:SampleDataModWorldSettingsTests` `test:SampleDataModStocktakeTests` `test:EngineSourcesNameNoModTests` | T7 |
 | `5` | Save after a mod is added: a reference gets a new dense ID, every `pack:name` holds, the diff shows nothing, the log replays, the world ticks on | `test:SampleDataModAddedSaveTests` `test:SampleDataModSnapshotDiffTests` `test:SampleDataModLoadRemapTests` `test:SampleDataModRestoreRemapTests` | T6 |
 | `6` | Save after a needed mod is removed: nothing loads, `econ run` exits 3, and exactly the missing packs and names are listed to the CLI and to the public load call | `test:SampleDataModLoadMissingContentTests` `test:RunSaveTests` `test:SampleDataModSaveTests` | T6 |
@@ -48,3 +52,18 @@ filled in from the inventory at planning time; each is confirmed, or its gap clo
 | `8.m3-save-pack-changes` | A loaded save's report lists the packs it was saved with and the packs now loaded, plus the refusal list | `test:SampleDataModSaveTests` `test:RunSaveTests` `test:SampleDataModLoadMissingContentTests` | T7 |
 | `9` | Speed: the bench suite exits 0 with a stored baseline per scenario, def lookup, rule evaluation and modifier combining allocate nothing per tick, and `core-load` holds its budget while content reloads | `file:benchmarks/baselines.jsonl` `test:DefDatabaseTests` `test:CompiledRuleAllocationTests` `test:ValueModifiersAllocationTests` `test:DefsLookupLoadTests` `test:RulesLoadTests` `test:ModifierLoadTests` `test:ReloadUnderLoadTests` | T2 |
 | `10` | `check.ps1 -Full` passes in `tradegame-game` built against engine `main`, with no file in that repository changed | `gap:the game's own gate cannot be proved from this repository; T8 records the run, its result and the engine commit it tested` | T8 |
+
+## Validation stages
+
+Item 3's four stages, each with the two seeded-fault tests it is accepted on: one fault is reported exactly
+once, at its place, carrying the pack, the file and the IDs it is about; and a stage that fails reports every
+fault it found in that one run and nothing from a later stage, which never ran. Each stage below stands for
+the engine's own stages of a load (`src/Economicon.Content/ContentStage.cs`): `Reading` and `Ordering`,
+`Binding`, `Resolving` with `References`, and `Rules`. Every test named here runs in `check.ps1 -Full`.
+
+| Stage | One fault, once, at its place, with the pack, the file and the IDs | Every fault of the stage in one run, and none from a later stage |
+|-------|-------------------------------------------------------------------|-----------------------------------------------------------------|
+| Packs and load order | `PackSetTests.Open_TwoPacksClaimingOneId_ReportsTheDuplicateNamingBothManifests` | `PackSetTests.Open_EveryKindOfReadingFaultOnePerPack_ReportsThemAllInOneRun` |
+| Parsing and fields | `ContentValidateDefsTests.ContentValidate_ADefSeededWithOneFault_ExitsOne_AndReportsItOnceAtItsLineWithWhatItIsAbout` | `ContentValidateDefsTests.ContentValidate_EveryKindOfDefFaultOnePerFile_ReportsThemAllInOneRun` |
+| Parents, patches and references | `ContentValidateResolvingTests.ContentValidate_AnOperationOnADefNoPackDeclares_ExitsOne_AndReportsItOnceNamingTheOperation` | `ContentValidateResolvingTests.ContentValidate_EveryKindOfResolvingFaultOnePerFile_ReportsThemAllInOneRun` |
+| Rules | `ContentValidateRulesTests.ContentValidate_ADefSeededWithOneRuleFault_ExitsOneAndReportsItOnceAtItsPlace` | `ContentValidateRulesTests.ContentValidate_BothKindsOfRuleFaultOnePerFile_ReportsThemBothInOneRun` |

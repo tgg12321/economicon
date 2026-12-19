@@ -30,7 +30,9 @@ public class SampleValidationTests
 
     private static readonly string BasePack = Path.Combine(Worktree.Root, "samples", "SampleBasePack", "pack");
 
-    private static readonly string DataMod = Path.Combine(Worktree.Root, "samples", "SampleDataMod", "pack");
+    // Found on disk rather than named: a test that spelled the data pack out would be a file that knows the
+    // mod, and no file but the pack's own may be one (SamplePackNamesTests).
+    private static readonly string DataMod = TheSamplePackThatBringsFilesAlone();
 
     // What the real build prints for each of the two loads, captured once: the stand-in cases below start
     // from the real report and take one thing out of it, so no case can pass over a shape econ never writes.
@@ -55,9 +57,9 @@ public class SampleValidationTests
             Assert.That(held.StandardOutput, Does.Contain(SampleFingerprintLines.BasePack));
             Assert.That(held.StandardOutput, Does.Contain(SampleFingerprintLines.BasePackAndDataMod));
 
-            // The mod pack, the reason it sits after the pack it depends on, and that the defs were checked.
-            Assert.That(held.StandardOutput, Does.Contain("sample.mod/1.0.0"));
-            Assert.That(held.StandardOutput, Does.Contain("follows-dependency"));
+            // The second pack of the modded load, with the reason it sits after the pack it depends on, and
+            // that the defs were checked. The pack itself goes unnamed here; see DataMod above.
+            Assert.That(held.StandardOutput, Does.Contain("follows-dependency after sample"));
             Assert.That(held.StandardOutput, Does.Contain("defs checked"));
 
             // The fingerprint and the three parts it is folded from.
@@ -169,4 +171,14 @@ public class SampleValidationTests
         Assert.That(validate.ExitCode, Is.EqualTo(Held), validate.Output);
         return validate.StandardOutput;
     }
+
+    /// <summary>
+    /// The pack folder of the sample that brings files and no code, which is what a data mod is: a sample
+    /// folder with a manifest and no project of its own.
+    /// </summary>
+    private static string TheSamplePackThatBringsFilesAlone() => Directory
+        .EnumerateDirectories(Path.Combine(Worktree.Root, "samples"))
+        .Where(sample => !Directory.EnumerateFiles(sample, "*.csproj").Any())
+        .Select(sample => Path.Combine(sample, "pack"))
+        .Single(pack => System.IO.File.Exists(Path.Combine(pack, "pack.json")));
 }

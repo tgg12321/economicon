@@ -28,8 +28,18 @@ public class AcceptanceRecordTests
     private static readonly string[] Epic = System.IO.File.ReadAllLines(
         Path.Combine(Worktree.Root, "work", "m3-content-data-mods", "goal.md"));
 
+    private static readonly string[] Solution =
+        System.IO.File.ReadAllLines(Path.Combine(Worktree.Root, "Economicon.slnx"));
+
     /// <summary>Every row of the record, in the order it stands in the file.</summary>
     private static readonly Row[] Rows = [.. Record.Where(IsRow).Select(RowOf)];
+
+    /// <summary>The stages of a content load, in the order the engine runs them.</summary>
+    private static readonly string[] TheStages =
+        ["Packs and load order", "Parsing and fields", "Parents, patches and references", "Rules"];
+
+    /// <summary>Each stage of a content load with the two seeded-fault tests it is accepted on.</summary>
+    private static readonly Stage[] Stages = [.. StageRows().Select(StageOf)];
 
     [Test]
     public void Record_HoldsARowForEveryItemTheEpicIsAcceptedOn()
@@ -118,6 +128,45 @@ public class AcceptanceRecordTests
         });
     }
 
+    // A stage whose faults are only reported after an earlier stage is clean is proved by two tests together:
+    // one fault is placed and named exactly once, and a stage that fails reports all of its own faults and
+    // nothing from a stage that never ran. A missing stage would leave that half of item 3 unaccounted for.
+    [Test]
+    public void Record_AccountsForEveryStageOfAContentLoad()
+    {
+        Assert.That(Stages.Select(stage => stage.Name), Is.EqualTo(TheStages));
+    }
+
+    [Test]
+    public void Record_NamesOnlySeededFaultTestsStillInTheRepository()
+    {
+        Assert.Multiple(() =>
+        {
+            foreach (var test in SeededFaultTests())
+            {
+                Assert.That(DeclaresTheTest(test), Is.True, $"no test file declares {test}");
+            }
+        });
+    }
+
+    // Item 4: a seeded-fault test is evidence only where the full check runs it, which it does for the tests
+    // of every project the solution lists.
+    [Test]
+    public void Record_NamesOnlySeededFaultTestsTheFullCheckRuns()
+    {
+        Assert.Multiple(() =>
+        {
+            foreach (var test in SeededFaultTests())
+            {
+                Assert.That(TheFullCheckRuns(test), Is.True, $"check.ps1 -Full does not run {test}");
+            }
+        });
+    }
+
+    /// <summary>Both seeded-fault tests of every stage.</summary>
+    private static IEnumerable<string> SeededFaultTests() =>
+        Stages.SelectMany(stage => new[] { stage.OneFault, stage.EveryFault });
+
     /// <summary>The proofs of every row that are of one kind, with the kind's prefix taken off.</summary>
     private static IReadOnlyList<string> Named(string kind) =>
         [.. Rows
@@ -197,14 +246,56 @@ public class AcceptanceRecordTests
         return new Row(Backticked(cells[1]).Single(), [.. Backticked(cells[3])], cells[4]);
     }
 
+    /// <summary>The rows of the record's stage table, its heading row left out.</summary>
+    private static IEnumerable<string> StageRows() => Record
+        .SkipWhile(line => !line.Equals("## Validation stages", StringComparison.Ordinal))
+        .Where(line => line.StartsWith("| ", StringComparison.Ordinal))
+        .Skip(1);
+
+    private static Stage StageOf(string line)
+    {
+        var cells = line.Split('|', StringSplitOptions.TrimEntries);
+        Assert.That(cells, Has.Length.EqualTo(5), $"a stage needs a name and two tests: {line}");
+        return new Stage(cells[1], Backticked(cells[2]).Single(), Backticked(cells[3]).Single());
+    }
+
     /// <summary>Whether a file under <c>tests</c> declares the class, found by its own file name.</summary>
-    private static bool DeclaresTheClass(string name)
+    private static bool DeclaresTheClass(string name) => SourceOfTheClass(name) is not null;
+
+    /// <summary>Whether the class a test is named with declares a test method of that name.</summary>
+    private static bool DeclaresTheTest(string test) =>
+        SourceOfTheClass(ClassOf(test)) is { } source
+        && System.IO.File.ReadAllText(source).Contains(test[(ClassOf(test).Length + 1)..] + "(", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether <c>check.ps1 -Full</c> runs a test: it tests the solution, so the project holding the test has
+    /// to be one of the solution's projects.
+    /// </summary>
+    private static bool TheFullCheckRuns(string test)
+    {
+        if (SourceOfTheClass(ClassOf(test)) is not { } source)
+        {
+            return false;
+        }
+
+        var project = Path
+            .GetRelativePath(Path.Combine(Worktree.Root, "tests"), source)
+            .Split(['/', '\\'])[0];
+        var entry = $"<Project Path=\"tests/{project}/{project}.csproj\" />";
+        return Solution.Any(line => line.Trim().Equals(entry, StringComparison.Ordinal));
+    }
+
+    private static string ClassOf(string test) => test[..test.LastIndexOf('.')];
+
+    /// <summary>The source file under <c>tests</c> declaring the class, found by its own file name.</summary>
+    private static string? SourceOfTheClass(string name)
     {
         var tests = Path.Combine(Worktree.Root, "tests");
         return Directory
             .EnumerateFiles(tests, name + ".cs", SearchOption.AllDirectories)
             .Where(found => IsSourceOfItsProject(Path.GetRelativePath(tests, found)))
-            .Any(found => System.IO.File.ReadAllText(found).Contains("class " + name, StringComparison.Ordinal));
+            .FirstOrDefault(found =>
+                System.IO.File.ReadAllText(found).Contains("class " + name, StringComparison.Ordinal));
     }
 
     /// <summary>Whether a path under <c>tests</c> is a project's source rather than its build output.</summary>
@@ -235,4 +326,7 @@ public class AcceptanceRecordTests
 
     /// <summary>One line of the record: the epic item it accounts for, its proofs, and the task that checks it.</summary>
     private sealed record Row(string Key, IReadOnlyList<string> Proofs, string CheckedBy);
+
+    /// <summary>One stage of a content load: the test placing one fault, and the test reporting them all.</summary>
+    private sealed record Stage(string Name, string OneFault, string EveryFault);
 }
