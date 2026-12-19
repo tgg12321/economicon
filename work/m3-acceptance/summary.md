@@ -68,7 +68,7 @@ game's repository was changed by this goal: its newest commit predates the goal.
   (the last commit that changes code, tests or CI): `check` on Windows x64, Linux x64 and macOS ARM64,
   `native-aot`, `full-size-acceptance`, `multi-peer` on all three operating systems, and `compare-trails`, the
   cross-machine fingerprint and trail comparison. Run **50526683603** was green on `c99e30de` before the
-  timing fixes. Every commit after `fd12773f` changes only this goal's notes.
+  timing fixes, and run **50544677405** was green over every job on `9dd2c38b`, after them with `main` merged in. Every commit after `fd12773f` changes only this goal's notes.
 - **Every preceding child merged.** On `origin/main` at `47ccf7ba`, each of the eleven earlier M3 children has
   every task passing and a summary: content-packs 13/13, defs-binding 12/12, defs-database 9/9,
   fingerprint 13/13, hot-reload 11/11, inheritance-patching 11/11, rules-compile 10/10, rules-world 10/10,

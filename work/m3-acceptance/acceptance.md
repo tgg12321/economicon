@@ -74,7 +74,8 @@ ancestor of this repository's `main`. No file of the game's repository is change
 commit predates the goal.
 
 **The gate item 1 is two gates, and the second one is timed.** CI's gate is the branch's own run 50526683603
-of this repository, green over every job on commit `c99e30de`, the last commit of the goal before T9. Beside
+of this repository, green over every job on commit `c99e30de`, the last commit of the goal before T9, and run
+50544677405, green over every job on `9dd2c38b`, the goal's final code with `main` merged in. Beside
 it the full gate `pwsh -NoProfile -File scripts/check.ps1 -Full` is run on the owner's PC, where the goal
 began and ends; both of its T9 runs and their times are in `work/m3-acceptance/progress.md`. The local gate is
 the one that can redden over a working engine, because the owner games on that PC while agents work and two
