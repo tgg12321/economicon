@@ -1423,3 +1423,75 @@ proposal named is written up for the owner's review as **A7**.
   streaming fix lands and the scenario's own cost drops.
 - The streaming pack read (peak live set ~30 MB instead of 120-190 MB) is the real fix for the hitch and is
   out of scope here by the owner's answer; the orchestrator is drafting it as its own goal.
+
+## Orchestrator review notes, round 2 (2026-12-18, outside final review; the three notes above are still open on HEAD 3582f888; verify each, fix what holds, each with a test, before finishing)
+- Still open: ReloadLimits.cs:274 `TryGetSlot(id, out _)` drops the slot, so a pack reorder that moves slots passes; ReloadLimits.cs:107/134 only walk candidate settings/defaults, so an existing settings/default def turned ordinary (or removed) skips comparison; ReplayedRun.cs:258/262 builds `AppliedReload` for every logged reload without checking its outcome.
+- New: ReloadLimits.cs:63 — no check that an existing ID keeps its def type. Swapping an unreferenced ThingDef for another def type under the same ID passes; a system's later `Defs.Get<ThingDef>(slot)` throws after the swap.
+- New: RunReloads.cs:179 sets `_inFlight` before submit; if `Submit` throws (e.g. scenario `commandPayloadByteLimit: 8` and a 16-byte reload payload, ScenarioRun.Orders.cs:65), `_inFlight` never clears, later edits never stage, and the failed reload gets no result report.
+
+## Adversary round 2 (2026-12-19)
+
+**Verdict: FIX FIRST**, on one finding that is not a round-1 fix. Round 2 reviewed `3582f888` and, as the
+second round, only confirmed the four fixes round 1 asked for plus the three outside-review notes recorded
+above that no task had ever verified. **All four round-1 fixes hold**, each proved by reverting it:
+
+- **T8** (the tick budget): `MaximumMilliseconds = 100` applies to `engine:reload-under-load` alone, median
+  and p99 left as `TimeSpan.MaxValue`; no other scenario's budget or baseline moved and
+  `benchmarks/baselines.jsonl` is one line longer than `main`. Five fresh Release passes each exited 0 with
+  maximum tick 4.31-5.70 ms, median 1.45-1.49 ms, zero allocated bytes, save-to-use 699-782 ms (limit 2000)
+  and boundary swap 3.5-15.6 us (limit 100), all under the re-recorded baseline. Setting the maximum to
+  200 ms fails `ReloadUnderLoadTests`, so the budget is guarded. A3's wrong eight-run claim is corrected.
+- **T9** (a rule edit reported as applied): reverting `RuleChanges.Between(inUse, candidate)` to
+  `Between(inUse, inUse)` fails 2 of 41 HotReload tests, the sample-data-mod rule-value edit among them. Live,
+  editing the shipped sample rule's `* 3.0` to `* 4.0` is refused as `engine:reload-changes-a-rule` naming
+  `sample:thing-001.output`, in the shape of the other refusals, and no new fingerprint is reported.
+- **T10** (seeing the content in use): confirmed through the live CLI, not only the tests - fields with
+  `total`/`from`/`next`, `--limit 0|-1|100000` each refused with the 1 to 1000 range, an unknown def listing
+  what the world runs on, and the owner's check 2 end to end (9 to 11, step, 11 read back, reload 1 applied,
+  no restart).
+- **T11** (a read error wedging reload): making the new catch filter never match fails both
+  `ReloadReadErrorTests` by the exception escaping into the host. Live, a pack held open reported reloads as
+  `failed` with `file-unreadable`/`reading` and a later good edit still prepared and applied, all five in
+  `log.jsonl` under `"category":"reload"`.
+
+**The finding (orchestrator review note 3): a rejected reload command makes a replayable recording refuse.**
+`ReplayedRun.TheFirstReloadIn` (`src/Economicon.Persistence/ReplayedRun.cs:253`) takes the first logged reload
+*command*, not the first reload that *applied*. `PlaySession.RecordTheCommandsOf` records the commands a tick
+rejected by design, and `engine:reload-content` is registered in every world and submittable through two
+public paths with no C# at all: the control API's `world:submit-command` and a scenario file's `commands`
+list. The adversary reproduced it with the Release `econ.exe` from this head: a scenario submitting one bogus
+reload command runs clean (`"commands":{"submitted":1,"applied":0,"rejected":1}`, rejected with
+`engine:no-reload-candidate`), and `econ replay` of that recording then exits 3 claiming the run reloaded at
+tick 2 and put `0xDEADBEEFDEADBEEF` in use, which it never did. The recording becomes unreplayable on a false
+claim, and the poisoned record is permanent in the run folder. Its suggested fixes: make the reload command
+host-only (refuse it in `ServedWorld.SubmitACommand` and in the scenario loader's command list), so the only
+reload commands a log can hold are the host's, which `RunReloads` keeps accepted; or carry which reloads
+applied into the replay. Either way with a test that records a run holding a rejected reload command.
+
+This is a real problem and it is agreed with, not disputed. Round 2 is the second round, so no task is added
+for it (`.claude/skills/finish-goal`, step 4): it goes to the owner in the summary and the goal's status is
+**needs owner**.
+
+**The other two outside-review notes, adjudicated: follow-ups, no victim today.**
+- *Note 1, the ID-to-slot mapping.* True and reachable by a content edit: turning the sample mod's `replace`
+  of `sample:thing-swap` into a `patch` with identical values keeps all 11 IDs while moving slots
+  (`sample:thing-swap` 10 to 7, `sample:world` 7 to 8), and `ReloadLimits` compares presence only. Nothing
+  under `src/` or `samples/` caches a def slot across a tick - `SampleModule.SlotOf` looks up fresh from the
+  current database each tick and `CompiledRules` is keyed by def ID and field, not slot - so there is no
+  victim. The first module that caches a slot across ticks makes it a bug; closing it later costs one
+  pairwise `IdAt(slot)` comparison. Follow-up, as round 1 already recorded it.
+- *Note 2, a protected def replaced by an ordinary def under the same ID.* The loops really do enumerate only
+  the candidate, but with the def types the engine ships no such candidate can load: changing
+  `engine:tunable-default-whole` to `sample:thing` gives 10 binding faults (7 `missing-field`, 3
+  `unknown-field`), so the attempt is reported as a failed reload rather than slipping through. Latent only.
+  A game whose module ships two def types with the same field set would reach it. Follow-up.
+
+**A further follow-up from round 2, pre-existing and not this goal's.**
+`Economicon.Quality.Tests.CommittedPackTests` scans the whole worktree for `pack.json`, so any scratch copy of
+a sample pack anywhere under the checkout turns the fast check red with `duplicate-pack-id`. It cost the
+adversary time while probing reload by hand.
+
+**One limit of round 2's evidence.** The non-content read failure path (`ReloadPreparation.Attempted`) is
+proved by its two unit tests and by code shape; the adversary could not provoke a genuinely throwing read from
+the live CLI (the permissions route was sandbox-blocked), so its live evidence for that path is the
+content-fault variant, which travels the same `RunReloads` reporting code.
