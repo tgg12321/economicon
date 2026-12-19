@@ -457,3 +457,77 @@ files and no code on disk, because no test file but the pack's own may name it (
   Worth making that script build its splat the same way before anything calls it with a script.
 - The script names a pack's problems one per pack per missing thing; a load of many packs would print a long
   list. Nothing in the repo loads more than two.
+
+## 2026-12-19 — T5: the content scenario as peers, and the data mod's trail on every system
+
+**What changed**
+
+Every piece of item 1 and item 3 already ran in CI; what was missing was anything holding them there. Three
+cycles closed that, one per criterion.
+
+- The peered sweep walks a folder, so it would stay green if the folder lost a scenario, lost a peer count or
+  lost a system. `EveryScenarioAsPeersTests.TheScenariosTheRepoShips_LoadTheBasePackAloneAndWithAPackOverIt`
+  reads every shipped scenario's resolved pack list and asserts one loads the base pack alone and one loads
+  another pack over it, found by the base pack's own folder rather than by naming the data pack (which
+  `SamplePackNamesTests` forbids outside the pack itself).
+  `CiWorkflowTests.CheckWorkflow_PlaysTheShippedScenariosAsBothPeerCountsOnEverySystem` holds the
+  `multi-peer` job to `-Folder scenarios`, `-Peers 2,4` and the three-system matrix. New helper `JobNamed`
+  folds a job and all its steps into one line, beside the existing `StepNamed`.
+- The engine-trail comparison passed no `-Required`, so four trails that all stopped writing the pack-rules
+  section would compare equal and say nothing about the half of the trail that moves when a machine reads a
+  pack's rules differently. `ci.yml`'s comparison step now requires both lines by name, taken from the new
+  `PackRulesTrail.RequiredLines` so the workflow and the writer cannot drift;
+  `CiWorkflowTests.CheckWorkflow_HoldsTheTrailComparisonToBothPackRulesLinesOnFourMachines` holds it there.
+- `acceptance.md` gained a `## Session and replay refusals` table: the three things a refusal is about (a
+  peer whose packs differ, a peer whose modules differ, a replay over other content), what each refusal must
+  name, and the fourteen tests they are accepted on. Three new `AcceptanceRecordTests` hold the kinds to
+  those three, every named test to still being declared, and every one of them to running in the full check.
+  `StageRows` became `RowsUnder(heading)` so each table is read from its own section.
+
+**Evidence**
+
+- `check.ps1`: GREEN in 53.9s (build 29.0s, fast tests 22.0s, guard scan 2.8s) after the last cycle; green
+  after each of the three.
+- Each new test proved red by mutation and the mutation reverted: pointing `pack-mod-load.json` at the base
+  pack alone; `-Peers 2` instead of `2,4`; dropping `macos-latest` from the `multi-peer` matrix only;
+  `-Required` absent from the comparison step; renaming one refusal test in the record; commenting out
+  `Economicon.Persistence.Tests` in `Economicon.slnx`.
+- Looked at it through the CLI, not only the tests. `econ hash-trail engine` wrote
+  `engine:pack-rules base-pack … ok 5d06b3db24715b5f` and
+  `engine:pack-rules base-pack-and-mods … ok 72cee29595aeb644`: the data-mod load's hash differs from the
+  base-only load's, which is what item 3's first half asks for. Copied to all four platform names,
+  `compare-trails.ps1 … -Required "engine:pack-rules base-pack,engine:pack-rules base-pack-and-mods"` exited
+  0 ("All 4 trails are the same bytes and carry every line that was required"); with the section stripped
+  from all four it exited 1, naming each trail and each missing line. `econ run` played
+  `scenarios/pack-load.json` and `scenarios/pack-mod-load.json` as 2 and as 4 peers: all four exited 0,
+  "Compared 5 checkpoints of every peer's state: they agree."
+- Item 2 needed no engine change: every refusal test it names already existed and already passes. The record
+  now names them and proves the full check runs them.
+
+### Decision: how the comparison recognises a required line's value (T5, 2026-12-19)
+**Options:** (a) make `PackRulesTrail` write its hash as `value=<hex>` like the sample fingerprint lines, so
+`compare-trails.ps1` keeps its one `' value=\S'` check — but that changes the trail's bytes, so the stored
+reference trail and the shape every other trail section uses would both move, for the convenience of the
+comparing script. (b) Generalise the check to both shapes a trail line has: a value under a key, or the
+line's last field, with an empty `key=` counting as no value.
+**Sources:** the two writers in this repo, `SampleFingerprintLines` (`value=` under a key) and
+`PackRulesTrail.Section` (the hash as the last field); the pre-existing
+`CompareTrailsTests.CompareTrails_WhenARequiredLineCarriesNoValue_ExitsRed_AndNamesThatLine`, which pins the
+behaviour that must survive. The experiment: the new
+`CompareTrails_WhenARequiredLineCarriesItsValueAsItsLastField_ExitsZero` failed against the old check and
+passes against the new one, with all 11 `CompareTrails` tests green together.
+**Chosen:** (b). The trail is the artefact the whole epic compares; a script that reads it must take the
+shapes it has rather than ask it to change. The problem message is unchanged, so the empty-value case is
+still reported the same way.
+
+**Notes for review**
+
+- `.github/compare-trails.ps1 : changed (CI)` — the required-line value check now accepts both shapes a
+  trail line has (see the decision above); the empty-value case and its message are unchanged.
+- `.github/workflows/ci.yml : changed (CI)` — the engine-trail comparison step gains `-Required` naming both
+  pack-rules lines, so four trails that all lost that section are red instead of equal.
+
+**Follow-ups**
+
+- `JobNamed` and `StepNamed` both fold a region of the workflow into one line and differ only in how the
+  region starts. If a third such reader appears they should share one helper.

@@ -34,7 +34,9 @@
         "Fast tests using `Economicon.Testing` prove that def lookup by dense ID, rule evaluation and modifier combining each allocate exactly zero bytes per tick after warm-up; the acceptance record names them and they run in the fast check.",
         "`core-load` at 8 threads while content reloads is measured on the owner's PC and recorded against the maximum the owner settled on 2026-12-18 (assumption A1), with a re-measurement on a quieter PC if the first run competes with other work."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -47,7 +49,9 @@
         "The cross-machine comparison is red unless the sample base pack's fingerprint line, and the line for that pack with the sample data mod, are byte-identical across Windows x64, Linux x64, macOS ARM64 and the NativeAOT build.",
         "A test proves the comparison fails rather than passes when a required fingerprint artifact is absent or a required value in it is missing."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -60,7 +64,9 @@
         "The acceptance record names, for each validation stage (packs and load order, parsing and fields, parents, patches and references, rules), the seeded-fault test proving one fault is reported exactly once at its line with pack, file and IDs, and the test proving every fault of a failing stage is reported with no follow-on errors from a later stage.",
         "Those seeded-fault tests are shown to run in `check.ps1 -Full`; progress.md gives the one-line reason for the `.github/workflows/ci.yml` change."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -72,8 +78,10 @@
         "The pack-mismatch and module-mismatch session refusals and the replay refusals still name the differing pack or module; the record names their tests and shows they run in the full gate.",
         "The world hash trail of the data-mod load differs from the base-pack-only load, and the comparing job is red unless Windows x64, Linux x64, macOS ARM64 and the NativeAOT build wrote that trail section as the same bytes."
       ],
-      "depends": ["T1"],
-      "passes": false,
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
       "blocked_by": null
     },
     {
@@ -85,7 +93,9 @@
         "The full gate proves that a save referring to nothing from a removed pack still loads.",
         "The acceptance record names the test for each of those cases and the gate it runs in; a case with no executable proof is closed with a narrow test."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -98,7 +108,9 @@
         "A test proves that no engine file, test helper or base-pack file names either sample mod, and progress.md cites the `git grep` evidence behind it.",
         "A **Mods** or **Visibility** item the inventory finds with no executable proof is closed with a narrow test that names the pack or module the item requires."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -111,7 +123,15 @@
         "`pwsh scripts/check.ps1 -Full` passes and its wall-clock time is recorded beside T1's before-time.",
         "Every preceding M3 child is confirmed merged on `main`, and the branch's CI run is green on Windows x64, Linux x64, macOS ARM64, NativeAOT and the cross-machine comparison, with its run id recorded."
       ],
-      "depends": ["T1", "T2", "T3", "T4", "T5", "T6", "T7"],
+      "depends": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7"
+      ],
       "passes": false,
       "blocked_by": null
     }
