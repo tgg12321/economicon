@@ -31,6 +31,12 @@ public class SampleDataModRestoreRemapTests
     /// <summary>The row of the stock store a queued command puts its thing in.</summary>
     private const int StockedRow = 1;
 
+    /// <summary>The row of the ledger a queued posting posts to.</summary>
+    private const int PostedRow = 2;
+
+    /// <summary>The amount that posting carries, which the row then reads as.</summary>
+    private const long Posted = 7;
+
     // Enough references that a per-reference allocation of a single byte would show up many times over.
     private const int ManyReferences = 100_000;
 
@@ -300,6 +306,116 @@ public class SampleDataModRestoreRemapTests
         });
     }
 
+    // What a queued command refers to counts towards the load's refusal as the state's own references do,
+    // and is counted apart so a game can tell a player that content is only wanted by an order still waiting
+    // (questions.md, A1). The bug this catches is a queue walked for its numbers but not for what is gone,
+    // which would let a load accept a command whose content no pack holds and act on nothing.
+    [Test]
+    public void RemapWhatWasChecked_OfASaveWhoseQueuedCommandNeedsContentThatIsGone_CountsItApartFromTheState()
+    {
+        var saved = SampleContent.Of(BasePack.Folder, ModFolder);
+        var now = SampleContent.Loaded();
+        using var savedHost = new WorldHost(checksStoreAccess: false) { Defs = saved };
+        using var nowHost = new WorldHost(checksStoreAccess: false) { Defs = now };
+        var was = Built(savedHost);
+        was.Stock.Write<ContentRef>(0)[0] = SampleContent.ReferenceTo(saved, Added);
+        was.World.Submit(
+            StockingId,
+            playerSlot: 0,
+            was.World.Tick,
+            sequence: 0,
+            new Stocking(StockedRow, SampleContent.ReferenceTo(saved, Added)),
+            Stocking.Write);
+        was.World.Submit(
+            StockingId,
+            playerSlot: 0,
+            was.World.Tick,
+            sequence: 1,
+            new Stocking(StockedRow, SampleContent.ReferenceTo(saved, Gated)),
+            Stocking.Write);
+        var state = SavedWorldState.SnapshotOf(was.World).WithContentOf(saved);
+        var world = Built(nowHost);
+        world.World.CheckARestoreFrom(state, []);
+
+        var missing = world.World.RemapWhatWasChecked();
+
+        Assert.That(missing, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                missing!.Ids,
+                Is.EqualTo(new[] { new MissingContentId(Added, 1, 1), new MissingContentId(Gated, 0, 1) }));
+            Assert.That(missing.Reason, Does.Contain("1 in state, 1 in commands").And.Contain("1 in commands"));
+        });
+    }
+
+    // A payload that declares no content reference is nobody's numbering: the remap leaves its bytes alone.
+    // The bug this catches is a remap that rewrites the first eight bytes of every queued payload, which
+    // would turn a posting's row and amount into whatever this run numbers that pair.
+    [Test]
+    public void Restore_OfASaveWhoseQueuedCommandCarriesNoContentReference_ReplaysItByteForByte()
+    {
+        var saved = SampleContent.Loaded();
+        var now = SampleContent.Of(BasePack.Folder, ModFolder);
+        using var savedHost = new WorldHost(checksStoreAccess: false) { Defs = saved };
+        using var nowHost = new WorldHost(checksStoreAccess: false) { Defs = now };
+        var was = savedHost.Build([new PostingsModule()]);
+        was.Submit(
+            new NamespacedId(PostingsModule.Post),
+            playerSlot: 0,
+            was.Tick,
+            sequence: 0,
+            new Posting(PostedRow, Posted),
+            Posting.Write);
+        var state = SavedWorldState.SnapshotOf(was).WithContentOf(saved);
+        var postings = new PostingsModule();
+        var world = nowHost.Build([postings]);
+
+        world.Restore(state);
+        world.Advance();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                SampleContent.ReferenceTo(saved, Moved),
+                Is.Not.EqualTo(SampleContent.ReferenceTo(now, Moved)),
+                "The two loads number this content alike, so this test proves nothing.");
+            Assert.That(world.RejectedCommandCount, Is.Zero);
+            Assert.That(postings.Values[PostedRow], Is.EqualTo(Posted));
+        });
+    }
+
+    // The remap writes where the command's input says a reference lies and nowhere else, so a payload whose
+    // other bytes happen to read as a reference keeps them. The bug this catches is a remap that takes the
+    // start of every payload for a reference, which would rewrite a posting's row and amount.
+    [Test]
+    public void RewriteCommandPayload_OfATypeDeclaringNoReference_LeavesBytesThatReadAsContentPut()
+    {
+        var saved = SampleContent.Loaded();
+        var now = SampleContent.Of(BasePack.Folder, ModFolder);
+        var remap = ContentRemap.NeededFor(SavedWorldState.ContentNamesOf(saved), now)!;
+        var payload = BytesOf(SampleContent.ReferenceTo(saved, Moved));
+
+        remap.RewriteCommandPayload(payload, [], StockingId);
+
+        Assert.That(payload, Is.EqualTo(BytesOf(SampleContent.ReferenceTo(saved, Moved))));
+    }
+
+    // The same bytes with the same remap, declared as a reference this time: what the test above proves is
+    // left alone is what this one proves is rewritten, so neither of them is proving nothing.
+    [Test]
+    public void RewriteCommandPayload_OfATypeDeclaringAReference_PutsItOnThisRunsNumbering()
+    {
+        var saved = SampleContent.Loaded();
+        var now = SampleContent.Of(BasePack.Folder, ModFolder);
+        var remap = ContentRemap.NeededFor(SavedWorldState.ContentNamesOf(saved), now)!;
+        var payload = BytesOf(SampleContent.ReferenceTo(saved, Moved));
+
+        remap.RewriteCommandPayload(payload, [0], StockingId);
+
+        Assert.That(payload, Is.EqualTo(BytesOf(SampleContent.ReferenceTo(now, Moved))));
+    }
+
     [Test]
     public void Rewrite_OverManyReferences_AllocatesNothingPerReference()
     {
@@ -337,6 +453,14 @@ public class SampleDataModRestoreRemapTests
             Assert.That(remap.WhatIsMissing(), Is.Not.Null, "Nothing is missing, so this test proves nothing.");
             Assert.That(allocated, Is.Zero);
         });
+    }
+
+    /// <summary>One reference as the bytes a payload or a store holds it as.</summary>
+    private static byte[] BytesOf(ContentRef reference)
+    {
+        var bytes = new byte[ContentRefBytes];
+        MemoryMarshal.Write(bytes, in reference);
+        return bytes;
     }
 
     // The walk a load runs over one store's references, with the saved references written back first: the
