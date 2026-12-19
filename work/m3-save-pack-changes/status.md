@@ -1,3 +1,3 @@
-**Now:** The pack-change remap is measured and its first speed record is stored
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-19T09:58:56Z
+**Updated:** 2026-12-19T10:04:00Z
