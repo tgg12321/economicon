@@ -28,6 +28,10 @@ public class FrameReportTests
     // GPU and small enough that a few frames of it stay brief on a shared GPU.
     private const int OverdrawnSide = 1024;
 
+    // Five readings past the warm-up frame: enough that one busy moment on the owner's PC does not decide
+    // the measurement, and five more overdrawn frames cost this slow test a few milliseconds.
+    private const int OverdrawnReadings = 5;
+
     private const int SpritesPerFrame = Overdraws;
 
     // How long the delay test holds the frame thread between two frames. It has to be far above how long a
@@ -283,16 +287,40 @@ public class FrameReportTests
         const int AtLeastTimesTheCpuTime = 8;
         using var overdrawn = _renderer.CreateOffscreenTarget(OverdrawnSide, OverdrawnSide);
 
-        OverdrawnFrame(overdrawn);
-        var heavy = OverdrawnFrame(overdrawn);
-
-        // Written out whether it passes or not: the numbers are the evidence for the factor above.
-        TestContext.Out.WriteLine(
-            $"{Overdraws} sprites over {OverdrawnSide}x{OverdrawnSide}: frame {heavy.FrameTime.TotalMilliseconds:F3} ms, CPU to submit {heavy.CpuTimeToSubmit.TotalMilliseconds:F3} ms");
+        var heavy = TheQuietestOverdrawnFrame(overdrawn);
 
         Assert.That(
-            heavy.FrameTime.TotalMilliseconds,
-            Is.GreaterThan(AtLeastTimesTheCpuTime * heavy.CpuTimeToSubmit.TotalMilliseconds));
+            heavy.FrameMilliseconds,
+            Is.GreaterThan(AtLeastTimesTheCpuTime * heavy.CpuMilliseconds));
+    }
+
+    // The quietest of several overdrawn frames, as the two times the factor above is read from. The GPU's
+    // part of this frame does not move on a busy machine, but the CPU's own part does: it was measured at
+    // 0.14 ms when the factor was chosen and read 0.30 and 0.33 ms in two full gates on the owner's PC while
+    // he was using it, which made the frame look only 7 times its CPU part and reddened the gate over a
+    // renderer that was working (work/m3-acceptance/questions.md, A5). The smallest of several readings is
+    // the estimator for a time inflated by other work, so the measurement moves and the factor does not.
+    private (double FrameMilliseconds, double CpuMilliseconds) TheQuietestOverdrawnFrame(OffscreenTarget target)
+    {
+        // The first frame has no frame before it to measure against, so it is drawn and thrown away.
+        OverdrawnFrame(target);
+        var quietest = (FrameMilliseconds: 0.0, CpuMilliseconds: double.MaxValue);
+        for (var reading = 0; reading < OverdrawnReadings; reading++)
+        {
+            // Read out as each frame ends: the renderer hands back the same report object every frame.
+            var frame = OverdrawnFrame(target);
+            var cpu = frame.CpuTimeToSubmit.TotalMilliseconds;
+
+            // Written out whether the test passes or not: these are the evidence for the factor above.
+            TestContext.Out.WriteLine(
+                $"{Overdraws} sprites over {target.Width}x{target.Height}: frame {frame.FrameTime.TotalMilliseconds:F3} ms, CPU to submit {cpu:F3} ms");
+            if (cpu < quietest.CpuMilliseconds)
+            {
+                quietest = (frame.FrameTime.TotalMilliseconds, cpu);
+            }
+        }
+
+        return quietest;
     }
 
     // A frame whose three drawing passes each draw a different number of sprites in a different number of
