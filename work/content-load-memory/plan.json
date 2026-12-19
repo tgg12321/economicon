@@ -1,0 +1,111 @@
+{
+  "goal": "content-load-memory",
+  "outcomes": [
+    "**Profile first.** Measure `ContentLoad.Of` on the reload-under-load fixture before implementation. Record peak live memory, retained objects and roots by stage, total allocated bytes, promoted bytes and collection pauses separately. State the measurement boundaries and distinguish loader memory from the running world's existing memory.",
+    "**Cut peak live memory.** The planner sets and records a numeric target from the profile, aiming for about 30 MB. Implementation meets that target on the same fixture and measurement method. Record the actual before-and-after peak, rather than presenting the aim or estimated savings as a result.",
+    "**Restore the normal tick limit.** Across ten consecutive Release passes on the owner's PC, `engine:reload-under-load` has a maximum below 13.9 ms in every pass. Remove its separate approximately 100 ms allowance and re-record that scenario's baseline. Preserve its existing save-to-use and boundary-swap limits.",
+    "**If the tick limit still cannot be reached.** After the memory cut, record all ten passes and the remaining pause evidence. Keep the existing allowance and log the remaining miss as an **Owner review** assumption, with the measurements and proposed next step. Continue independent work and bring the result to review rather than parking the goal. Do not claim the 13.9 ms criterion was met.",
+    "**Loading stays at least as fast.** `content-read` and `patched-content-load` are not slower in comparable before-and-after Release measurements on the owner's PC, and remain within their existing budgets.",
+    "**Results stay identical.** Load determinism, error places including pack/file/line/column, and def slot order remain byte-identical. Existing provenance, position, operation, parent, reference, resolving-fuzz and canonical round-trip tests pass unchanged; expected outputs are not rewritten to accept changed behavior.",
+    "**Gates and evidence.** Required repository checks and CI are green. The summary records the profiling method, target, actual memory reduction, loading comparisons, ten reload passes, baseline change or retained allowance, and full-check time before and after."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Measure the load's memory by stage and record the before-side numbers",
+      "acceptance": [
+        "progress.md holds a decision record for the memory-measurement method: at least two real options with sources or experiments, what is read at each stage boundary, the units, and why the choice fits native Windows without containers and without a new repository package.",
+        "A measurement runs `ContentLoad.Of` over the 24,500-def patched fixture (7.93 MiB base plus 1.99 MiB mod) in Release and reports, separately and in named units, peak live bytes, total allocated bytes, promoted bytes and collection pause time, broken down by load stage, as JSON an agent reads without a window.",
+        "The report states its measurement boundaries and separates loader memory from the memory the finished load's result and the running world keep.",
+        "A `[Category(\"Slow\")]` test asserts the measured peak live memory is at or below a ceiling recorded from this first profile, so a later increase in loader memory fails rather than passing unnoticed.",
+        "progress.md records the before-side Release results of `engine:content-read` and `engine:patched-content-load` (median, 99th percentile, maximum) with the exact commands and machine conditions that produced them."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Attribute the retained memory to roots and set the peak live-memory target",
+      "acceptance": [
+        "progress.md records peak live bytes attributed per retaining root, covering at least file sources and parse tables, entries and stage structures, provenance and reference arrays, binder hand-offs and merge intermediates, and the final records and indexes, with how each figure was obtained.",
+        "The record says with numbers which of the read-only investigation's four estimates hold and which do not, naming any ranking it refutes.",
+        "The goal's numeric peak live-memory target is recorded in progress.md and as an assumption in questions.md, together with the measurement boundary it is read against and what it replaces of the planning-time target.",
+        "Every figure is reproducible from commands recorded in progress.md, and any measurement disturbed by competing load on the PC was repeated under comparable conditions and said to have been."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Stop the load holding every def file's parse table to the end",
+      "acceptance": [
+        "Peak live memory attributable to parse tables and retained file sources falls by at least the share T2's record attributes to them, measured with T1's method and recorded before and after in progress.md.",
+        "A test shows a load takes each def file's bytes once and never reads that file again while the load runs, so an editor saving during a load cannot mix old and new input into one result.",
+        "`econ content validate --json` over the fixture gives the same fingerprint, def slot order and content hash as before the change, and a load of faulted content reports the same error places (pack, file, line and column) in the same order.",
+        "The existing provenance, position, operation, parent, reference, resolving-fuzz and canonical round-trip tests pass unchanged, with no expected output rewritten.",
+        "T1's peak live-memory ceiling test is tightened to the newly measured peak."
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Compact the entry and stage structures and release consumed intermediates",
+      "acceptance": [
+        "progress.md records the peak live memory measured before this task's change against the target, with the commands that produced it.",
+        "Either peak live memory attributable to entries, copied stage structures and merge intermediates falls by at least the share T2 attributes to them, recorded before and after, or progress.md records with the measured numbers that the target is already met without this change and the change is left out.",
+        "Where the change lands, the order of operations across packs, replacement order, inheritance results and the faults of unresolvable defs are identical, proved by the existing operation, parent and fuzz tests passing unchanged.",
+        "`econ content validate --json` over the fixture gives the same fingerprint, def slot order and content hash as before the change.",
+        "T1's peak live-memory ceiling test is tightened to the newly measured peak where the change landed."
+      ],
+      "depends": ["T3"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Compact provenance while keeping every exact place",
+      "acceptance": [
+        "progress.md records the peak live memory measured before this task's change against the target, with the commands that produced it.",
+        "Either peak live memory attributable to provenance and reference arrays falls by at least the share T2 attributes to them, recorded before and after, or progress.md records with the measured numbers that the target is already met without this change and the change is left out.",
+        "Where the change lands, every existing view of a position keeps its values: the pack, file, 1-based line and UTF-16 column of every bound field and every fault are byte-identical to before, proved by the existing provenance, position and printer tests passing unchanged.",
+        "Any change to a declared public API file is listed in progress.md with its reason, and observable behavior through that API is unchanged.",
+        "T1's peak live-memory ceiling test is tightened to the newly measured peak where the change landed."
+      ],
+      "depends": ["T4"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Confirm the memory target and that loading is no slower",
+      "acceptance": [
+        "progress.md records the before-and-after peak live memory for `ContentLoad.Of` on the same fixture and the same method, as measured figures with units, and states whether the recorded target is met.",
+        "Release measurements of `engine:content-read` and `engine:patched-content-load` after the change are recorded beside T1's before-side numbers, are no slower than them in comparable conditions, and are within their existing budgets.",
+        "Two loads of the fixture in one run and two in separate runs give identical fingerprints, identical def slot order and identical error ordering, proved by a test.",
+        "The full check passes, and its wall-clock time before and after the goal's changes is recorded in progress.md.",
+        "If a loading measurement is slower than before, progress.md records the measured difference and what was done about it rather than presenting the slower figure as within budget."
+      ],
+      "depends": ["T5"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Prove the reload tick limit over ten Release passes and settle the allowance",
+      "acceptance": [
+        "progress.md lists the maximum tick of each of ten consecutive Release passes of `engine:reload-under-load` run without profiling instrumentation, with the command and machine conditions.",
+        "If every one of the ten maxima is below 13.9 ms, the scenario's separate approximately 100 ms allowance is removed, it is held to the 13.9 ms maximum like every other scenario, and only its baseline line is re-recorded in `benchmarks/baselines.jsonl`.",
+        "If any pass reaches 13.9 ms or more, the allowance stays, the remaining pause evidence is recorded, and questions.md holds an assumption headed `Owner review:` with the ten maxima and the proposed next step, with no claim that the 13.9 ms item was met.",
+        "The scenario's existing save-to-use limit of 2 s and boundary-swap limit of 100 µs pass in every one of the ten passes, and its fault lines report none.",
+        "A test covers whichever maximum the scenario is now held to, so the limit cannot be loosened again without a failing test."
+      ],
+      "depends": ["T6"],
+      "passes": false,
+      "blocked_by": null
+    }
+  ]
+}
