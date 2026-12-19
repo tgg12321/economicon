@@ -64,7 +64,7 @@ public class EngineSuiteRegistrationTests
             "engine:snapshot-query",
             "engine:watch-load-no-watch",
             "engine:watch-load",
-            "engine:save-load",
+            "engine:save-load", "engine:save-remap",
             "engine-render:sprites-load",
             "engine-render:art-load",
             "engine:core-load-debug-run",

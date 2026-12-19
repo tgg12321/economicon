@@ -387,7 +387,8 @@ public class EngineSuiteTests
                 WithCaptureOn, FromContent, FourWorldsAlone, FourPeers, SweepLoadSolo, SweepLoad,
                 EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName, AutosaveLoad,
                 LiveQuery, SnapshotQuery,
-                EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName, SaveLoad, SpritesLoad, ArtLoad,
+                EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName, SaveLoad,
+                EngineSuite.SaveRemapName, SpritesLoad, ArtLoad,
                 CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff,
                 EngineSuite.SnapshotDiffName,
             }));
@@ -1134,7 +1135,8 @@ public class EngineSuiteTests
                 CoreLoadServed, CoreLoadReplay, WithNoDiagnostics, WithCaptureOff, WithCaptureOn, FromContent, FourWorldsAlone,
                 FourPeers, SweepLoadSolo, SweepLoad, EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName,
                 AutosaveLoad, ArtLoad, EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName,
-                CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff, SaveLoad, ContentFingerprintName];
+                CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff, SaveLoad,
+                EngineSuite.SaveRemapName, ContentFingerprintName];
 
         var thatCountNothing = scenarios.Where(
             scenario => !thatCount.Contains(scenario.Name, StringComparer.Ordinal));
@@ -1547,6 +1549,91 @@ public class EngineSuiteTests
         Assert.That(exitCode, Is.Zero, output.ToString());
     }
 
+    // save-remap's definition: save-load's load again, over a changed pack list and with 100,000 content
+    // references in the saved world, so the remap stage has every one of them to rewrite
+    // (work/m3-save-pack-changes/goal.md, *Performance*).
+    private const long SaveRemapReferences = 100_000;
+
+    [Test]
+    public void Scenarios_TheEnginesSuite_HoldSaveRemapAtSaveLoadsTicksAndTheSameLoadBudget()
+    {
+        using var engine = new EngineSuite();
+
+        var scenario = Named(engine.Scenarios(), EngineSuite.SaveRemapName);
+
+        // The same pass as save-load, so the two scenarios' medians are a load with a remap in it against a
+        // load without one. The remap's own 20 ms is judged by the scenario's faults and not by this budget,
+        // which covers the whole load as save-load's does.
+        Assert.That(scenario.WarmUpTicks, Is.EqualTo(SaveLoadWarmUpTicks));
+        Assert.That(scenario.MeasuredTicks, Is.EqualTo(SaveLoadMeasuredTicks));
+        Assert.That(scenario.MayAllocate, Is.True);
+        Assert.That(scenario.Budget, Is.EqualTo(new TickBudget(
+            Median: TimeSpan.FromSeconds(SaveLoadBudgetSeconds),
+            Percentile99: TimeSpan.FromSeconds(SaveLoadBudgetSeconds),
+            Maximum: TimeSpan.FromSeconds(SaveLoadBudgetSeconds))));
+    }
+
+    // The scenario handed to the verb alone, so the counts below are its own loads'. Slow: it loads the
+    // bench pack's 20,000 defs twice, writes a save of a world of 100,000 entities and the million-row grid,
+    // and loads it eleven times, building a world of its size for each.
+    [Test]
+    [Category("Slow")]
+    public void BenchJson_TheSaveRemapScenario_ReportsTheRemapStageAndEveryReferenceBackOnThisRun()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+
+        BaselineFile.ReadFrom(path).Record(
+            TestBench.Machine, EngineSuite.SaveRemapName, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--json", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [Named(engine.Scenarios(), EngineSuite.SaveRemapName)]);
+
+        using var report = JsonDocument.Parse(output.ToString());
+        var scenario = report.RootElement.GetProperty("scenarios")[0];
+        var counts = scenario.GetProperty("counts");
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(scenario.GetProperty("scenario").GetString(), Is.EqualTo(EngineSuite.SaveRemapName));
+
+        // The remap stage has a time of its own, beside the four other stages and the write and the build the
+        // load was not charged for: the cost of the pack change is read off this one number and never out of
+        // the load's total (goal.md, *Performance*). Under this test's standing clock every one of them is
+        // zero; the numbers come from a Release pass (progress.md, T8).
+        Assert.That(counts.EnumerateObject().Select(static count => count.Name), Is.SupersetOf(SaveLoadTimes));
+
+        // Every measured tick loaded the save and came back with all 100,000 references on this run's
+        // numbering, none on the saving run's. That is what keeps a remap that skipped references - the one
+        // way this measurement could flatter itself - from passing as a fast one.
+        Assert.That(counts.GetProperty("loadsMeasured").GetInt64(), Is.EqualTo(SaveLoadMeasuredTicks));
+        Assert.That(
+            counts.GetProperty("loadsWhoseReferencesCameBackOnThisRun").GetInt64(),
+            Is.EqualTo(SaveLoadMeasuredTicks));
+        Assert.That(counts.GetProperty("referencesNotOnThisRunsNumbering").GetInt64(), Is.Zero);
+        Assert.That(
+            counts.GetProperty("referencesRemapped").GetInt64(),
+            Is.EqualTo(SaveLoadMeasuredTicks * SaveRemapReferences));
+
+        // No state hash to match: the two runs number the same content differently by design, which is the
+        // whole fixture, so the pass judges its loads by their references instead (SavedWorldLoad).
+        Assert.That(counts.EnumerateObject().Select(static count => count.Name),
+            Has.No.Member("loadsWhoseStateHashMatched"));
+        Assert.That(
+            scenario.GetProperty("produced").GetString(),
+            Does.Contain("references on this run's numbering").And.Contain("over another pack list"));
+
+        // The whole report as the message, as the pass of the whole suite gives it.
+        Assert.That(exitCode, Is.Zero, output.ToString());
+    }
+
     [Test]
     public void Scenarios_SerializeLoadBeforeAPass_HasEntityIdsTickCountsAndNoRecordReadBack()
     {
@@ -1672,7 +1759,7 @@ public class EngineSuiteTests
             Is.EqualTo(new[]
             {
                 PackOrder, ContentRead, ContentLoadName, PatchedContentLoadName, ContentFingerprintName, SweepLoadSolo,
-                SweepLoad, SnapshotQuery, SaveLoad, EngineSuite.SnapshotDiffName,
+                SweepLoad, SnapshotQuery, SaveLoad, EngineSuite.SaveRemapName, EngineSuite.SnapshotDiffName,
             }));
     }
 
