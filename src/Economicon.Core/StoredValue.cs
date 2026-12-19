@@ -63,6 +63,15 @@ public readonly record struct StoredValue
     /// </summary>
     public static StoredValue OfAContentReference(int denseId) => new(StoredValueKind.ContentReference, denseId);
 
+    /// <summary>
+    /// A reference to the content named <paramref name="name"/>, which prints and compares as that
+    /// <c>pack:name</c> rather than as a number: what a reader holding the table that maps a run's dense IDs
+    /// back to names reads one out as, since the number alone means nothing outside that run (moddability
+    /// rule, "Stable, namespaced identity").
+    /// </summary>
+    public static StoredValue OfTheContentNamed(NamespacedId name) =>
+        new(StoredValueKind.ContentReference, raw: 0, name.ToString());
+
     /// <summary>A value held as the ID of an entity, which prints as the <c>slot#reuse</c> that names it.</summary>
     public static StoredValue OfAnEntity(EntityId value) =>
         new(StoredValueKind.EntityReference, (long)value.Bits);
@@ -121,6 +130,11 @@ public readonly record struct StoredValue
                 // Two numbers in one, and the reuse counter is what tells the ID from the dead one before it:
                 // the slot#reuse text is what a reader can compare and look an entity up by.
                 writer.WriteStringValue(ToString());
+                break;
+            case StoredValueKind.ContentReference when _text is not null:
+                // The pack:name the reader knew the number under: a dense ID is no use to anything reading
+                // the JSON, and a name is what a mod, a save or another run can be matched against.
+                writer.WriteStringValue(_text);
                 break;
             default:
                 writer.WriteNumberValue(_raw);

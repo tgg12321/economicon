@@ -89,8 +89,15 @@ internal static class StoredFields
         int row,
         DecimalNumberText? asText = null) =>
         kinds[column] == StoredValueKind.ContentReference
-            ? StoredValue.OfAContentReference(table.Read<ContentRef>(column)[row].DenseId)
+            ? StoredValue.OfAContentReference(ContentAt(table, column, row))
             : OfTheBits(kinds[column], table.BitsAt(column, row), asText);
+
+    /// <summary>
+    /// The dense content ID the column <paramref name="column"/> of <paramref name="row"/> holds, for a
+    /// reader that names it itself instead of reading it out as the number it is.
+    /// </summary>
+    internal static int ContentAt(TableStore table, int column, int row) =>
+        table.Read<ContentRef>(column)[row].DenseId;
 
     internal static StoredValue ValueOf(
         Component component,
@@ -105,6 +112,14 @@ internal static class StoredFields
         return kinds[field] == StoredValueKind.ContentReference
             ? StoredValue.OfAContentReference(TheContentIn(raw))
             : OfTheBits(kinds[field], raw, asText);
+    }
+
+    /// <summary>The same as <see cref="ContentAt"/>, for a component's field.</summary>
+    internal static int ContentOf(Component component, int field, EntityId entity)
+    {
+        _ = component.TryReadField(entity, field, out var raw);
+
+        return TheContentIn(raw);
     }
 
     // Read where the value is, in the machine's own byte order: these are live bytes of a column or of an

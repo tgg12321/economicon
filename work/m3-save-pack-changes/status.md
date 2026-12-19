@@ -1,3 +1,3 @@
-**Now:** Waiting orders in a save now land on this run's content; 4 of 8 steps done
+**Now:** A save and a new save compare by content name, so added packs no longer look like changes
 **Health:** on-track
-**Updated:** 2026-12-19T07:27:23Z
+**Updated:** 2026-12-19T08:05:00Z

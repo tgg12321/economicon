@@ -303,13 +303,13 @@ Economicon.Core.ParallelWork.ParallelWork() -> void
 Economicon.Core.ParallelWork.ParallelWork(int ThreadCount, int ChunkSize, int ChunkCount) -> void
 Economicon.Core.ParallelWork.ThreadCount.get -> int
 Economicon.Core.ParallelWork.ThreadCount.init -> void
-Economicon.Core.PngEncoder
-Economicon.Core.PngEncoder.PngEncoder() -> void
-Economicon.Core.PngEncoder.Write(System.IO.Stream! destination, int width, int height, System.ReadOnlySpan<byte> pixels) -> void
 Economicon.Core.PngDecoder
 Economicon.Core.PngDecoder.PngDecoder(Economicon.Core.PngLimits? limits = null) -> void
 Economicon.Core.PngDecoder.Read(System.IO.Stream! source, string! name) -> Economicon.Core.PngImage
 Economicon.Core.PngDecoder.Read(System.ReadOnlyMemory<byte> file, string! name) -> Economicon.Core.PngImage
+Economicon.Core.PngEncoder
+Economicon.Core.PngEncoder.PngEncoder() -> void
+Economicon.Core.PngEncoder.Write(System.IO.Stream! destination, int width, int height, System.ReadOnlySpan<byte> pixels) -> void
 Economicon.Core.PngEncoder.WriteRgba(System.IO.Stream! destination, int width, int height, System.ReadOnlySpan<byte> pixels) -> void
 Economicon.Core.PngFormatException
 Economicon.Core.PngFormatException.PngFormatException(string! message, System.Exception? inner = null) -> void
@@ -519,14 +519,6 @@ override Economicon.Core.NamespacedId.Equals(object? obj) -> bool
 override Economicon.Core.NamespacedId.GetHashCode() -> int
 override Economicon.Core.NamespacedId.ToString() -> string!
 override Economicon.Core.ParallelWork.GetHashCode() -> int
-override Economicon.Core.ScenarioSave.GetHashCode() -> int
-override Economicon.Core.ScenarioStoreHash.GetHashCode() -> int
-override Economicon.Core.StateLimits.GetHashCode() -> int
-override Economicon.Core.StatePage.GetHashCode() -> int
-override Economicon.Core.StateQuery.GetHashCode() -> int
-override Economicon.Core.StateQuery.ToString() -> string!
-override Economicon.Core.StoredValue.GetHashCode() -> int
-override Economicon.Core.StoredValue.ToString() -> string!
 override Economicon.Core.PngImage.GetHashCode() -> int
 override Economicon.Core.PngLimits.Equals(object? obj) -> bool
 override Economicon.Core.PngLimits.GetHashCode() -> int
@@ -543,6 +535,14 @@ override Economicon.Core.ReadOnlyMemoryStream.Read(byte[]! buffer, int offset, i
 override Economicon.Core.ReadOnlyMemoryStream.Seek(long offset, System.IO.SeekOrigin origin) -> long
 override Economicon.Core.ReadOnlyMemoryStream.SetLength(long value) -> void
 override Economicon.Core.ReadOnlyMemoryStream.Write(byte[]! buffer, int offset, int count) -> void
+override Economicon.Core.ScenarioSave.GetHashCode() -> int
+override Economicon.Core.ScenarioStoreHash.GetHashCode() -> int
+override Economicon.Core.StateLimits.GetHashCode() -> int
+override Economicon.Core.StatePage.GetHashCode() -> int
+override Economicon.Core.StateQuery.GetHashCode() -> int
+override Economicon.Core.StateQuery.ToString() -> string!
+override Economicon.Core.StoredValue.GetHashCode() -> int
+override Economicon.Core.StoredValue.ToString() -> string!
 override Economicon.Core.TickBudget.GetHashCode() -> int
 override Economicon.Core.ZoneRecord.GetHashCode() -> int
 static Economicon.Core.AddedCostLimit.operator !=(Economicon.Core.AddedCostLimit? left, Economicon.Core.AddedCostLimit? right) -> bool
@@ -665,13 +665,14 @@ static Economicon.Core.StateQuery.OfAField(Economicon.Core.NamespacedId store, i
 static Economicon.Core.StateQuery.ReasonItIsNotAQuery(string? text, out Economicon.Core.StateQuery query) -> string?
 static Economicon.Core.StateQuery.operator !=(Economicon.Core.StateQuery left, Economicon.Core.StateQuery right) -> bool
 static Economicon.Core.StateQuery.operator ==(Economicon.Core.StateQuery left, Economicon.Core.StateQuery right) -> bool
-static Economicon.Core.StoredValue.OfANarrowerDecimalNumber(int bits, string! text) -> Economicon.Core.StoredValue
 static Economicon.Core.StoredValue.OfAContentReference(int denseId) -> Economicon.Core.StoredValue
+static Economicon.Core.StoredValue.OfANarrowerDecimalNumber(int bits, string! text) -> Economicon.Core.StoredValue
 static Economicon.Core.StoredValue.OfAWholeNumber(long value) -> Economicon.Core.StoredValue
 static Economicon.Core.StoredValue.OfAWiderDecimalNumber(long bits, string! text) -> Economicon.Core.StoredValue
 static Economicon.Core.StoredValue.OfAnEntity(Economicon.Core.EntityId value) -> Economicon.Core.StoredValue
 static Economicon.Core.StoredValue.OfAnExactFraction(Economicon.Core.Fixed64 value) -> Economicon.Core.StoredValue
 static Economicon.Core.StoredValue.OfAnUnsignedWholeNumber(ulong value) -> Economicon.Core.StoredValue
+static Economicon.Core.StoredValue.OfTheContentNamed(Economicon.Core.NamespacedId name) -> Economicon.Core.StoredValue
 static Economicon.Core.StoredValue.TextOf(Economicon.Core.StoredValueKind kind) -> string!
 static Economicon.Core.StoredValue.operator !=(Economicon.Core.StoredValue left, Economicon.Core.StoredValue right) -> bool
 static Economicon.Core.StoredValue.operator ==(Economicon.Core.StoredValue left, Economicon.Core.StoredValue right) -> bool
@@ -679,6 +680,7 @@ static Economicon.Core.TickBudget.operator !=(Economicon.Core.TickBudget left, E
 static Economicon.Core.TickBudget.operator ==(Economicon.Core.TickBudget left, Economicon.Core.TickBudget right) -> bool
 static Economicon.Core.ZoneRecord.operator !=(Economicon.Core.ZoneRecord left, Economicon.Core.ZoneRecord right) -> bool
 static Economicon.Core.ZoneRecord.operator ==(Economicon.Core.ZoneRecord left, Economicon.Core.ZoneRecord right) -> bool
+virtual Economicon.Core.DecimalNumberText.Invoke(Economicon.Core.StoredValueKind kind, long bits) -> string!
 ~override Economicon.Core.FieldColour.Equals(object obj) -> bool
 ~override Economicon.Core.FieldColour.ToString() -> string
 ~override Economicon.Core.FieldImageDescription.Equals(object obj) -> bool
@@ -701,4 +703,3 @@ static Economicon.Core.ZoneRecord.operator ==(Economicon.Core.ZoneRecord left, E
 ~override Economicon.Core.TickBudget.ToString() -> string
 ~override Economicon.Core.ZoneRecord.Equals(object obj) -> bool
 ~override Economicon.Core.ZoneRecord.ToString() -> string
-virtual Economicon.Core.DecimalNumberText.Invoke(Economicon.Core.StoredValueKind kind, long bits) -> string!

@@ -102,18 +102,22 @@ public static class SavedWorldStateDiff
         second.RestoreInto(secondWorld);
 
         var differences = StateDifferences.On(page);
-        Walk(first, second, firstWorld, secondWorld, differences);
+        Walk(
+            first,
+            second,
+            new Restored(
+                firstWorld,
+                secondWorld,
+                RestoredContentNames.Of(((ISavedWorldState)first).ContentNames, firstWorld),
+                RestoredContentNames.Of(((ISavedWorldState)second).ContentNames, secondWorld)),
+            differences);
         return differences;
     }
 
     // Both store lists are in ordinal ID order, so one walk over the two of them pairs the stores they share
     // and names the ones only one snapshot has, without sorting or a lookup table.
     private static void Walk(
-        ISavedWorldState first,
-        ISavedWorldState second,
-        World firstWorld,
-        World secondWorld,
-        StateDifferences into)
+        ISavedWorldState first, ISavedWorldState second, Restored restored, StateDifferences into)
     {
         int at = 0, other = 0;
         while (at < first.StoreCount || other < second.StoreCount)
@@ -129,7 +133,7 @@ public static class SavedWorldStateDiff
             }
             else
             {
-                Compare(first, at++, second, other++, firstWorld, secondWorld, into);
+                Compare(first, at++, second, other++, restored, into);
             }
         }
     }
@@ -154,8 +158,7 @@ public static class SavedWorldStateDiff
         int at,
         ISavedWorldState second,
         int other,
-        World firstWorld,
-        World secondWorld,
+        Restored restored,
         StateDifferences into)
     {
         if (first.StoreBytesAt(at).SequenceEqual(second.StoreBytesAt(other)))
@@ -165,10 +168,20 @@ public static class SavedWorldStateDiff
 
         var id = first.StoreIdAt(at);
         var named = into.Total;
-        WorldStateDiff.Between(firstWorld, secondWorld, id, into);
-        if (into.Total == named)
+        var renumbered = WorldStateDiff.Between(
+            restored.First, restored.Second, id, into, restored.FirstNames, restored.SecondNames);
+
+        // Bytes that differ where no field does are a store's own difference, except where the two states
+        // number the same content differently: then the numbers in the bytes differ and the state they stand
+        // for does not, which is the whole point of comparing references by name.
+        if (into.Total == named && !renumbered)
         {
             into.Add(StateDifference.OfAStoreWhoseFormDiffers(id));
         }
     }
+
+    // The two worlds the two states were restored into and what each state named its content by, carried
+    // together because every store of the walk is compared against all four.
+    private sealed record Restored(
+        World First, World Second, RestoredContentNames FirstNames, RestoredContentNames SecondNames);
 }

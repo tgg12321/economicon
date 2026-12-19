@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 
 namespace Economicon.Sim;
@@ -21,7 +22,36 @@ public static class WorldStateDiff
     /// </summary>
     /// <exception cref="ArgumentNullException">A world or the listing is null.</exception>
     /// <exception cref="KeyNotFoundException">Either world has no store of that ID.</exception>
-    public static void Between(World first, World second, NamespacedId id, StateDifferences into)
+    public static void Between(World first, World second, NamespacedId id, StateDifferences into) =>
+        Walk(first, second, id, into, naming: null);
+
+    /// <summary>
+    /// The same, for two worlds each restored from a state of its own: a content reference stands for the
+    /// <c>pack:name</c> its own state named the number by (<paramref name="firstNames"/> and
+    /// <paramref name="secondNames"/>), so the same content numbered differently in the two worlds is no
+    /// difference, and a difference reports both sides by name. Returns whether a content reference held one
+    /// name under two numbers, which is what makes the two states' bytes differ where their state does not.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">A world, the listing or either state's names is null.</exception>
+    /// <exception cref="KeyNotFoundException">Either world has no store of that ID.</exception>
+    public static bool Between(
+        World first,
+        World second,
+        NamespacedId id,
+        StateDifferences into,
+        RestoredContentNames firstNames,
+        RestoredContentNames secondNames)
+    {
+        ArgumentNullException.ThrowIfNull(firstNames);
+        ArgumentNullException.ThrowIfNull(secondNames);
+
+        var naming = new Naming(firstNames, secondNames);
+        Walk(first, second, id, into, naming);
+
+        return naming.Renumbered;
+    }
+
+    private static void Walk(World first, World second, NamespacedId id, StateDifferences into, Naming? naming)
     {
         ArgumentNullException.ThrowIfNull(first);
         ArgumentNullException.ThrowIfNull(second);
@@ -31,11 +61,11 @@ public static class WorldStateDiff
         var there = second.GetStore(id);
         if (held is TableStore table && there is TableStore otherTable)
         {
-            BetweenTables(table, otherTable, id, into);
+            BetweenTables(table, otherTable, id, into, naming);
         }
         else if (held is Component component && there is Component otherComponent)
         {
-            BetweenComponents(first, second, component, otherComponent, id, into);
+            BetweenComponents(first, second, component, otherComponent, id, into, naming);
         }
         else if (held is EntityIdStore && there is EntityIdStore)
         {
@@ -43,7 +73,8 @@ public static class WorldStateDiff
         }
     }
 
-    private static void BetweenTables(TableStore first, TableStore second, NamespacedId id, StateDifferences into)
+    private static void BetweenTables(
+        TableStore first, TableStore second, NamespacedId id, StateDifferences into, Naming? naming)
     {
         if (!TheSameForm(first, second))
         {
@@ -54,14 +85,40 @@ public static class WorldStateDiff
         var kinds = StoredFields.TheKindsIn(first);
         for (var row = 0; row < first.RowCount; row++)
         {
-            for (var column = 0; column < kinds.Length; column++)
+            BetweenTheColumnsOf(first, second, kinds, row, id, into, naming);
+        }
+    }
+
+    private static void BetweenTheColumnsOf(
+        TableStore first,
+        TableStore second,
+        StoredValueKind[] kinds,
+        int row,
+        NamespacedId id,
+        StateDifferences into,
+        Naming? naming)
+    {
+        for (var column = 0; column < kinds.Length; column++)
+        {
+            if (kinds[column] == StoredValueKind.ContentReference && naming is not null)
             {
-                var held = StoredFields.ValueAt(first, kinds, column, row);
-                var there = StoredFields.ValueAt(second, kinds, column, row);
-                if (held != there)
+                if (naming.Parted(
+                    StoredFields.ContentAt(first, column, row),
+                    StoredFields.ContentAt(second, column, row),
+                    out var named,
+                    out var namedThere))
                 {
-                    into.Add(StateDifference.OfARow(id, row, column, held, there));
+                    into.Add(StateDifference.OfARow(id, row, column, named, namedThere));
                 }
+
+                continue;
+            }
+
+            var held = StoredFields.ValueAt(first, kinds, column, row);
+            var there = StoredFields.ValueAt(second, kinds, column, row);
+            if (held != there)
+            {
+                into.Add(StateDifference.OfARow(id, row, column, held, there));
             }
         }
     }
@@ -118,7 +175,13 @@ public static class WorldStateDiff
     // same entity in different rows of their tables, while a slot and its reuse counter name the same entity
     // in both.
     private static void BetweenComponents(
-        World first, World second, Component held, Component there, NamespacedId id, StateDifferences into)
+        World first,
+        World second,
+        Component held,
+        Component there,
+        NamespacedId id,
+        StateDifferences into,
+        Naming? naming)
     {
         if (!TheSameForm(held, there))
         {
@@ -132,7 +195,14 @@ public static class WorldStateDiff
         for (var slot = 0; slot < int.Max(counters.Length, others.Length); slot++)
         {
             BetweenTheEntitiesAt(
-                held, there, kinds, TheLiveEntityAt(counters, slot), TheLiveEntityAt(others, slot), id, into);
+                held,
+                there,
+                kinds,
+                TheLiveEntityAt(counters, slot),
+                TheLiveEntityAt(others, slot),
+                id,
+                into,
+                naming);
         }
     }
 
@@ -156,11 +226,12 @@ public static class WorldStateDiff
         EntityId? first,
         EntityId? second,
         NamespacedId id,
-        StateDifferences into)
+        StateDifferences into,
+        Naming? naming)
     {
         if (first == second && first is { } shared && held.Holds(shared) && there.Holds(shared))
         {
-            BetweenTheFieldsOf(held, there, kinds, shared, id, into);
+            BetweenTheFieldsOf(held, there, kinds, shared, id, into, naming);
             return;
         }
 
@@ -183,10 +254,25 @@ public static class WorldStateDiff
         StoredValueKind[] kinds,
         EntityId entity,
         NamespacedId id,
-        StateDifferences into)
+        StateDifferences into,
+        Naming? naming)
     {
         for (var field = 0; field < kinds.Length; field++)
         {
+            if (kinds[field] == StoredValueKind.ContentReference && naming is not null)
+            {
+                if (naming.Parted(
+                    StoredFields.ContentOf(held, field, entity),
+                    StoredFields.ContentOf(there, field, entity),
+                    out var named,
+                    out var namedThere))
+                {
+                    into.Add(StateDifference.OfAField(id, entity, field, named, namedThere));
+                }
+
+                continue;
+            }
+
             var value = StoredFields.ValueOf(held, kinds, field, entity);
             var another = StoredFields.ValueOf(there, kinds, field, entity);
             if (value != another)
@@ -212,5 +298,43 @@ public static class WorldStateDiff
         }
 
         return true;
+    }
+
+    // What the two states named their content, and whether the walk came across a reference the two worlds
+    // number differently and both states name the same. That is the one way two states whose stores hold the
+    // same thing have bytes that differ, so the caller reading the bytes needs to be told of it.
+    private sealed class Naming(RestoredContentNames first, RestoredContentNames second)
+    {
+        internal bool Renumbered { get; private set; }
+
+        // Whether two references stand for different content, and what each side holds: the pack:name its own
+        // state named the number by, or the number itself where the state named no content of it.
+        internal bool Parted(int held, int there, out StoredValue named, out StoredValue namedThere)
+        {
+            var isNamed = first.TryGetName(held, out var name);
+            var isNamedThere = second.TryGetName(there, out var another);
+            named = isNamed ? StoredValue.OfTheContentNamed(name) : StoredValue.OfAContentReference(held);
+            namedThere = isNamedThere
+                ? StoredValue.OfTheContentNamed(another)
+                : StoredValue.OfAContentReference(there);
+            // The bytes a reference sits in can differ where the content it names does not: a restore puts a
+            // number of this run's in the saved one's place, and two states that both number their content
+            // for themselves need not agree on which number a name gets. Either way the caller that compared
+            // the bytes is told, so it does not call the store's form different over the numbering alone.
+            Renumbered |= held != ContentRef.NoContent
+                && (first.Renumbered || second.Renumbered || held != there);
+
+            if (isNamed && isNamedThere)
+            {
+                return name != another;
+            }
+
+            // A reference to no content is a reference to no content on both sides, whatever either state
+            // named. Past that, a number neither state names stands for content nothing can match, so holding
+            // the same number is not holding the same content: states that name no content at all are the
+            // exception, because then their numbers are all a reader has to go by.
+            return held != there
+                || (held != ContentRef.NoContent && !first.NamesNothing && !second.NamesNothing);
+        }
     }
 }

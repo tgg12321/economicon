@@ -79,7 +79,7 @@
         "A content reference whose dense ID no side's ID table names is reported as a difference rather than treated as equal. Touches any diff .verified golden."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

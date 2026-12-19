@@ -393,3 +393,95 @@ with the stores is covered by the existing `Rewrite_OverManyReferences*` tests. 
 is written by a hand-rolled writer in a different order from its declared fields *and* carries a content
 reference would have its reference mis-located; nothing in the engine or the sample packs is such a type
 (`NamedPosting` is hand-written and carries none), and A7 records the boundary.
+
+## 2026-12-19 — T5: a snapshot diff that compares content by pack and name
+
+**What changed.** The diff no longer reads a content reference as the number it holds. `RestoredContentNames`
+(`src/Economicon.Sim/RestoredContentNames.cs`) turns one state's saved ID table into the names the world it was
+restored into knows that content by, and says whether the restore put a number of this run's in a saved one's
+place. `WorldStateDiff.Between` gained an overload taking both states' names
+(`src/Economicon.Sim/WorldStateDiff.cs:38`); where a column or field is a `ContentRef` it compares the two
+`pack:name`s instead of the two integers and reports both sides as names (`StoredValue.OfTheContentNamed`,
+`src/Economicon.Core/StoredValue.cs:72`, which prints as a JSON string). It returns whether the walk met a
+reference the two sides number differently, and `SavedWorldStateDiff.Between`
+(`src/Economicon.Persistence/SavedWorldStateDiff.cs:74`) uses that to hold back the "held in another form"
+fallback it would otherwise add for a store whose bytes differ only in those numbers. The two name sources are
+built once per diff and carried with the two worlds in a private `Restored` record. `StoredFields` gained
+`ContentAt`/`ContentOf` so the `ContentRef` decoding stays in one place.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 31.9s` (build 8.1 s, fast tests 20.6 s,
+guard scan 3.1 s). `SampleDataModSnapshotDiffTests` (5 tests, new) is one per acceptance item:
+`Between_TwoSnapshotsNamingOneThingUnderTwoNumbers_ListsNothing` (the mod's load gives `sample:thing-swap` a
+different dense ID, asserted in the test so it cannot silently stop proving anything),
+`Between_ASnapshotRestoredOntoTheOthersNumbering_ListsNothing` (both restored onto the same live numbering, so
+the saved bytes differ and the worlds do not),
+`Between_TwoSnapshotsNamingDifferentThings_ListsBothByPackAndName` (`remap:stock row 1 field 0:
+sample:thing-swap and sample:thing-spare`),
+`Between_TwoSnapshotsHoldingAReferenceNeitherIdTableNames_ListsItAsADifference` (a dense ID past every def
+either pack loads is listed, not treated as equal) and
+`Between_TwoSnapshotsNamingDifferentThings_WritesBothNamesAsJsonStrings` (the visibility rule: the report
+writes `{"first":"sample:thing-swap","second":"sample:thing-spare"}`). Before the fix the first read
+`row 1 field 0: 8 and 10`, the third `8 and 7`, the fourth listed only row 1, the second said `held in another
+form`, and the fifth wrote `{"first":0,"second":0}`. No diff golden changed: the one that exists
+(`tests/Economicon.Cli.Tests/DiffJson.verified.txt`) compares a `long` crate count, and `ModStoreDiffTests`,
+`DiffCommandTests` and `SnapshotDiffTests` all still pass untouched.
+
+**Looked at.** `econ run scenarios/pack-load.json --snapshot` and `econ run scenarios/pack-mod-load.json
+--snapshot` (one pack, then that pack plus the data mod), then `econ diff <base> <mod> --json`: `total`
+4,000,002 differences, the first page twenty rows of `engine:autosave-grid` numbers, `next:20`, exit 0 — the
+verb still reads two snapshots written under different pack lists end to end through the changed
+`SavedWorldStateDiff.Between`, and no store is reported as `held in another form`. `econ inspect <base> ids
+--json` shows why that is the regression half of the check and not the feature half: both snapshots carry
+`engine:stores` alone and no content section, so `ContentNames` is null, `NamesNothing` holds and every
+reference compares exactly as before. No shipped scenario's stores hold a content reference
+(`src/Economicon.Cli/ContentReadModule.cs` registers def types and no store), so the named-reference JSON
+itself is shown by the fifth test through the same `StoredValue.WriteTo` the CLI's diff report calls, not by a
+verb; a scenario whose world stocks content is T7's or a game's, not this task's.
+
+**Notes for review.** `src/Economicon.Core/PublicAPI.Unshipped.txt` changed for the one factory
+`StoredValue.OfTheContentNamed`, which is how a difference carries a name rather than a number.
+`src/Economicon.Sim/PublicAPI.Unshipped.txt` changed for `RestoredContentNames` and the six-argument
+`WorldStateDiff.Between`, this task's public surface. The `src/Economicon.Persistence` note and the
+renamed-test note are T2's and T4's, answered in those entries. The new test file is named
+`SampleDataModSnapshotDiffTests.cs` because `SamplePackNamesTests` only lets a test file name a sample data
+pack when the file name itself carries the pack name.
+
+**Other choices made.** `Chose to leave a reference no ID table names printing as its bare dense ID (99 and 99)
+over inventing an "unnamed content 99" form: every other reader in the engine prints a nameless reference that
+way, and the signal the task asks for is that the row is listed at all.` `Chose to let two states that name no
+content at all compare their references as numbers, rather than calling every reference a difference: a world
+with no defs has no ID table, and its numbers are all a reader has to go by.`
+
+**Follow-ups.** The "held in another form" fallback is held back per diff, not per reference: `Renumbered` is
+true for the whole walk as soon as either restore renumbered anything, so a component that both holds a
+renumbered reference and differs in row order or dead-slot bookkeeping would have that form difference hidden
+for that diff. Per-reference precision needs the saved numbers threaded through the walk, which the restored
+worlds no longer carry. Nothing in the repo reaches it: the stores that can differ in form alone
+(`Component`, `EntityIdStore`) hold no content references in any shipped content.
+
+### Decision: how the diff reads each side's pack:name when the dense IDs differ (T5, 2026-12-19)
+**Options:** (a) read each state's own saved ID table into a dense-ID-to-name lookup and compare names, which
+needs no new remap machinery and leaves the snapshot bytes untouched, but has to be told when a restore
+renumbered so the bytes-differ fallback does not fire on the numbering alone; (b) remap one snapshot's bytes
+onto the other's numbering before comparing, which would make the existing byte comparison the whole answer,
+but needs a `ContentRemap` keyed on an ID table rather than a `DefDatabase`, has to turn "content gone" into a
+difference instead of T3's refusal, mutates the bytes being compared, and lives on the wrong side of the
+assembly line (`ContentRemap` is internal to Sim, `SavedWorldStateDiff` is in Persistence); (c) compare against
+the live content database of each world, which needs nothing new at all but is wrong (below).
+**Sources:** the repo's own staged restore, read this session — `World.CheckARestoreFrom` →
+`RemapWhatWasChecked` → `RestoreWhatWasChecked` (`src/Economicon.Sim/World.Restore.cs`) — which since T2 puts
+every restored reference on the restoring world's live numbering, so the integers the diff reads back from the
+two worlds are each world's own and not either save's; `ContentRemap.RewriteOne`
+(`src/Economicon.Sim/ContentRemap.cs`), which throws `ByteFormatException` on a dense ID past the saved table,
+so option (b) would have to grow a second failure mode; the moddability rule, "a dense integer means nothing
+outside the run that assigned it: whatever is written out carries the string ID, or the table that maps the
+integers back"; and the experiment that settled the renumbering clause — with the fallback rule keyed on
+`held != there` alone, `Between_ASnapshotRestoredOntoTheOthersNumbering_ListsNothing` reported
+`remap:stock: held in another form`, because both states restore onto the same live numbering (10 and 10) while
+their saved bytes hold 8 and 10.
+**Chosen:** (a), with each side's own saved ID table as the source. The table is what the state was written
+under, so it is the only thing that can say what a number in those bytes meant; the live database names content
+this run loaded that the state never held, so under (c) a number outside the state's own table would pick up a
+live name and two states could be called equal over content neither of them held. A number the state's own
+table does not name is reported as a difference for the same reason: it stands for content no reader can match.
+(a) also keeps the diff read-only, which is what lets `econ diff` compare two saves without a world of its own.
