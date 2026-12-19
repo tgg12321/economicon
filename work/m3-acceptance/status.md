@@ -1,3 +1,3 @@
-**Now:** Planned in 8 steps; starting with the proof record and the full-size speed run
+**Now:** The proof record for the milestone is written and checked by a test
 **Health:** on-track
-**Updated:** 2026-12-19T15:08:47Z
+**Updated:** 2026-12-19T15:32:44Z

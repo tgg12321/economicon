@@ -22,7 +22,7 @@
         "progress.md records the prerequisite check: the merge commit on `main` of every preceding M3 child, and the wall-clock time of `pwsh scripts/check.ps1 -Full` before this goal's work."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
