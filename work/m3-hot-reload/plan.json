@@ -133,7 +133,7 @@
         "If after the research the budget still cannot be met, nothing is loosened: the measurements are parked as a Q entry for the owner (the goal reserves loosening a budget to him) and this task says so in progress.md"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

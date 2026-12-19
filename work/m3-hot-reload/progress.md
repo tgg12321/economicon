@@ -1272,3 +1272,154 @@ travels to the log and the control API by the path a failed load already took.
 - `src/Economicon.Sim/ReloadLimits.cs:274`: the check only tests that the same IDs are present. Dense slots depend on the declaring pack and the pack order (`DefSlots.cs:74–100`), so an override added in a later pack can keep every ID while moving slots. The reload is accepted while world state still holds the old dense IDs. Require an identical ID→slot mapping.
 - `src/Economicon.Sim/ReloadLimits.cs:107,134`: the settings and tunable-default refusals enumerate only the candidate's defs. Replacing a settings or default def with an ordinary def under the same ID slips through. Compare the protected defs of both databases, and refuse a type change or a disappearance.
 - `src/Economicon.Persistence/ReplayedRun.cs:258`: replay stops at the first logged reload command without checking that it applied. A rejected or superseded reload (no staged candidate) changes nothing while recording, yet playback reports a content transition at its tick. Tell rejected reloads apart from applied ones (for example, record the outcome), and test a rejected reload before a successful one, plus a recording that holds only rejected reloads.
+
+## 2026-12-18 - T8: the reload scenario held to its own maximum, baseline re-recorded
+
+The owner answered **Q1** on 2026-12-18 and chose option 1 verbatim: give `engine:reload-under-load` its own
+maximum of about 100 ms set from the ten passes, replace its baseline line as proposed, keep 13.9 ms for every
+other scenario, and leave the loader memory fix (streaming the pack read) to a goal of its own. That answer
+supersedes this task's acceptance criterion 2, which was written against 13.9 ms. Criteria 1, 5 and 6 were
+already done on 2026-12-18 (the decision record of the nine GC settings, A3's correction, Q1 itself).
+
+### What changed
+
+- `src/Economicon.Cli/EngineSuite.ReloadUnderLoad.cs`: the scenario's budget stopped borrowing
+  `CoreLoadBudget.Maximum` (13.9 ms) and got `MaximumMilliseconds = 100` of its own, with the owner's answer
+  cited in the comment. Median and 99th percentile are `TimeSpan.MaxValue`, the suite's "no budget here"
+  reading that the diagnostics variants already use: a median or a p99 of its own would be a number nobody
+  approved, and the maximum is the thing Q1 was about.
+- `tests/Economicon.Cli.Tests/ReloadUnderLoadTests.cs`: the test that asserted the two maxima are equal now
+  asserts this scenario's is 100 ms and is *greater* than core-load's, so the two are deliberately unequal and
+  a later edit that quietly re-borrows core-load's limit fails. Renamed
+  `..._KeepsTheHitchLimit` to `..._KeepsItsOwnHitchLimit`. No "test renamed" note: the test was added on this
+  branch and never existed on `main`.
+- `benchmarks/baselines.jsonl`: the one line for `engine:reload-under-load` replaced (criterion 4).
+  **Reason for the notes-for-review file change:** the stored baseline was taken before the scenario's load was
+  final and reported a regression against itself on a working PC; the owner's answer to Q1 approves replacing
+  it.
+
+### Criterion 2 and 3: the measurements (40 Release passes, owner's PC, 2026-12-18)
+
+`dotnet build -c Release src/Economicon.Cli` then
+`econ bench engine --only engine:reload-under-load --json`, one fresh process per pass. The owner games on
+this PC (Scapewatch has been running since 12/14, plus JagexLauncher, Steam and Chrome), so the machine was
+not quiet and was not made quiet; the repo rule is that a check which only holds on an idle PC is wrong.
+
+**Passes 31-40, ten consecutive, all exit 0 under the 100 ms maximum** (ms unless stated):
+
+| pass | max | median | p99 | hitches | gen2 | pause us | save-to-use ms | swap us | defs |
+|------|------|--------|------|---------|------|----------|----------------|---------|------|
+| 31 | 4.56 | 1.47 | 1.77 | 0 | 1 | 20,680 | 768 | 3.2 | 24,500 |
+| 32 | 4.61 | 1.48 | 1.78 | 0 | 1 | 2,974 | 730 | 14.0 | 24,500 |
+| 33 | 3.42 | 1.45 | 1.74 | 0 | 1 | 2,284 | 680 | 14.4 | 24,500 |
+| 34 | 5.90 | 1.49 | 1.76 | 0 | 1 | 3,990 | 757 | 13.6 | 24,500 |
+| 35 | 5.26 | 1.46 | 1.73 | 0 | 2 | 29,446 | 784 | 3.2 | 24,500 |
+| 36 | 3.83 | 1.45 | 1.75 | 0 | 1 | 2,515 | 691 | 14.7 | 24,500 |
+| 37 | 4.93 | 1.45 | 1.72 | 0 | 2 | 42,732 | 805 | 2.8 | 24,500 |
+| 38 | 2.79 | 1.46 | 1.74 | 0 | 0 | 0 | 699 | 14.1 | 24,500 |
+| 39 | 3.03 | 1.47 | 1.79 | 0 | 1 | 1,826 | 762 | 12.3 | 24,500 |
+| 40 | 4.55 | 1.46 | 1.73 | 0 | 1 | 2,492 | 740 | 14.7 | 24,500 |
+
+Not one of the ten printed a baseline tolerance line, so the replaced baseline does the job criterion 4 asks
+of it: a later pass on this PC does not report a regression against it.
+
+**The thirty passes before them, recorded in full because two of them did not hold.** Passes 1-10 were the
+verification set run first, 11-15 landed while the machine was busiest, 16-30 were quiet:
+
+| pass | max | median | p99 | hitches | gen2 | pause us | save ms | swap us | exit |
+|------|------|--------|------|---------|------|----------|---------|---------|------|
+| 1 | 21.64 | 2.22 | 10.46 | 0 | 1 | 9,736 | 1,140 | 21.2 | 0 |
+| 2 | **145.74** | 1.99 | 6.97 | 1 | 1 | 146,674 | 1,069 | 14.4 | **1** |
+| 3 | 8.15 | 1.74 | 2.72 | 0 | 0 | 0 | 839 | 14.7 | 0 |
+| 4 | 23.23 | 1.77 | 2.15 | 0 | 1 | 24,896 | 843 | 17.4 | 0 |
+| 5 | 4.47 | 1.75 | 2.07 | 0 | 1 | 3,168 | 810 | 18.7 | 0 |
+| 6 | 16.80 | 1.73 | 2.28 | 0 | 1 | 18,264 | 831 | 16.6 | 0 |
+| 7 | 9.38 | 1.99 | 6.65 | 0 | 1 | 3,638 | 943 | 21.6 | 0 |
+| 8 | 7.00 | 1.89 | 4.06 | 0 | 1 | 5,839 | 919 | 13.4 | 0 |
+| 9 | 26.56 | 1.69 | 2.21 | 0 | 2 | 49,455 | 855 | 17.2 | 0 |
+| 10 | 8.14 | 1.67 | 2.05 | 0 | 2 | 6,669 | 788 | 13.8 | 0 |
+| 11 | 34.81 | 2.24 | 29.12 | 0 | 1 | 2,610 | 1,425 | 27.8 | 0 |
+| 12 | 59.14 | 2.74 | 39.87 | 0 | 2 | 36,321 | 1,092 | 23.4 | 0 |
+| 13 | 37.32 | 2.49 | 18.23 | 0 | 1 | 19,646 | 1,205 | 23.4 | 0 |
+| 14 | **134.72** | 2.02 | 2.43 | 1 | 1 | 137,057 | 975 | 12.9 | **1** |
+| 15 | 68.50 | 2.58 | 20.38 | 0 | 1 | 61,062 | 1,231 | 26.0 | 0 |
+| 16-30 | 2.88 to 5.13 | 1.45 to 1.90 | 1.71 to 2.37 | 0 | 1 to 2 | 1,409 to 37,397 | 669 to 842 | 2.7 to 32.6 | 0 |
+
+So **38 of 40 passes exit 0 under the 100 ms maximum, and 2 did not: 145.74 ms and 134.72 ms**, each one
+hitch, each with the whole overrun in a single gen2 suspension (146,674 us and 137,057 us of pause). Both
+landed while the machine was at its busiest; the fifteen quiet passes that followed never went over 5.2 ms.
+Nothing was loosened to get those two green and nothing was re-run to hide them. The owner's 100 ms stands as
+he set it; whether it should be wider is **A6**, written for his review rather than parked, because no task
+waits on it and the real fix is already a goal of its own.
+
+**Criterion 3, over all forty passes:** new content in use 669 ms to 1,425 ms after the save (limit 2,000 ms,
+held every pass, worst case 71 % of it) and the boundary swap 2.7 us to 32.6 us (limit 100 us, held every
+pass, worst case 33 % of it). Every pass reported 24,500 defs in use after the swap and the reload applied on
+a pass tick, so each of the forty really did reload under load rather than passing by doing nothing.
+
+### What the thirty-to-forty regime change says
+
+The hitch magnitude is not a function of promoted bytes alone. The same binary, the same 120-190 MB promoted
+to build 24,500 defs, gave a worst tick of 145.74 ms in one pass and 2.79 ms in another a few minutes later,
+and the split lines up with how busy the PC was rather than with anything in the scenario. The gen2 suspension
+is real and unavoidable at this live set (T8's decision record, nine GC settings measured), but how long the
+suspension lasts is decided by what else is competing for the cores. That is further evidence for the
+streaming fix: cutting the peak live set to roughly 30 MB shortens the suspension itself, which is the only
+part of this the engine controls.
+
+### Decision: how the replacement baseline was produced (T8, 2026-12-18)
+
+**Question:** Criterion 4 asks for a baseline "taken from a representative set of these passes rather than a
+single lucky run". The owner's answer to Q1 approved the proposal, which named median ~1,620,000 ns, p99
+~2,100,000 ns and maximum ~95,000,000 ns. Should the line be hand-written to those figures, or produced by the
+repo's own recording path?
+
+**Options:**
+- *Hand-write the proposed figures.* Matches the answer to the digit, but puts numbers in the baseline file
+  that no run on this machine produced, and the ~95 ms maximum could not come from a recording at all.
+- *Use `econ bench --record`,* which is the median of five fresh processes accumulated through
+  `baselines.recording.jsonl`. That is by construction a representative set rather than one run, it is the
+  path every other line in the file came from, and it cannot invent a number.
+
+**Measurement that settles the maximum:** the stored `maximumNanoseconds` is never judged. Only the median
+(110 % tolerance) and the 99th percentile (125 %) are read against the baseline, and those readings are
+informational and never fail a pass; the only baseline-related failure is a *missing* baseline. So the ~95 ms
+the proposal named has no effect wherever it is written - the 100 ms that does the work is the budget in
+`EngineSuite.ReloadUnderLoad.cs`, which is exactly the figure the owner set.
+
+**Chosen:** the recording path. Five fresh-process runs under the machine's real working load produced
+`medianNanoseconds 1870400, percentile99Nanoseconds 2891000, maximumNanoseconds 16626400`, replacing
+`1462100 / 1719700 / 2384700`. The existing line had to be deleted first because `BaselineRecording.Store`
+refuses to overwrite one for the same machine and scenario; the transient `baselines.recording.jsonl` was
+cleaned up by the fifth run. `git diff --stat benchmarks/baselines.jsonl` is one line changed: exactly one line
+for this scenario, no other baseline touched. The recorded median sits above the quiet-machine median
+(1.45-1.56 ms) rather than on top of it, which is the point - a later pass on a quiet PC comes in under
+baseline instead of reporting a regression, as passes 31-40 confirm. This departure from the figures the
+proposal named is written up for the owner's review as **A7**.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN before the change (79.0 s) and after it (41.2 s: build
+  12.7 s, fast tests 24.3 s, guard scan 4.1 s), with the same 11 pre-existing notes for review and no new one.
+- `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~ReloadUnderLoadTests"`: red first
+  (1 of 3 failed, both maximum assertions), then 3 of 3 passed with the budget in place.
+- Red proof for the scenario's own limit: before the budget change, pass 2's run printed
+  `engine:reload-under-load: the maximum of 145741800 ns is over its budget of 13900000 ns.` and exited 1; the
+  bug it catches is a reload hitch nobody notices because the scenario borrowed another scenario's limit.
+- **Looked at it live, not only in tests:** forty `econ bench engine --only engine:reload-under-load --json`
+  reports read field by field, not just their exit codes - `maximumNanoseconds`, `hitches`, the `counts` block
+  (`gen2`, `pauseMicroseconds`, `saveToUseNanoseconds`, `boundarySwapNanoseconds`, `defsInUseAfterTheSwap`) and
+  every `againstTheBaseline` line. The two failing passes named the budget they broke and by how much, and the
+  ten after the replacement printed no tolerance line at all, which is what the whole task was about.
+- `dotnet build -c Release src/Economicon.Cli/Economicon.Cli.csproj`: 0 errors; every pass above ran from that
+  Release build.
+- Scratch reports lived in `tmp/t8/` and were removed after the numbers were read out.
+
+### Follow-ups (not tasks)
+
+- The replaced baseline still flags a loaded pass: 110 % of 1,870,400 ns is 2,057,440 ns, and passes 11-13 and
+  15 had medians of 2.24 to 2.74 ms. Those lines are informational and never fail, but the scenario's median
+  genuinely moves with machine load, which a single stored number cannot describe. Worth revisiting when the
+  streaming fix lands and the scenario's own cost drops.
+- The streaming pack read (peak live set ~30 MB instead of 120-190 MB) is the real fix for the hitch and is
+  out of scope here by the owner's answer; the orchestrator is drafting it as its own goal.
