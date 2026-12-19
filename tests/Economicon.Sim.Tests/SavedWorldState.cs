@@ -125,10 +125,18 @@ internal sealed class SavedWorldState : ISavedWorldState
     /// </summary>
     internal SavedWorldState WithContentOf(DefDatabase defs)
     {
+        _content = ContentNamesOf(defs);
+        return this;
+    }
+
+    /// <summary>The section a save writes for <paramref name="defs"/>: every def's dense ID and its name.</summary>
+    internal static IdTableSection ContentNamesOf(DefDatabase defs)
+    {
         var ids = new IdTableBuilder();
         defs.FillContentSection(ids);
-        ids.Build().TryGetSection(IdTable.ContentSection, out _content);
-        return this;
+        ids.Build().TryGetSection(IdTable.ContentSection, out var content);
+        return content
+            ?? throw new InvalidOperationException("The content loaded for the test names nothing.");
     }
 
     /// <summary>The same state with the store at <paramref name="index"/> named <paramref name="id"/>.</summary>

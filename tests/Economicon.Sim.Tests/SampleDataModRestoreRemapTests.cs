@@ -3,6 +3,7 @@
 using System.Runtime.InteropServices;
 using Economicon.Content;
 using Economicon.Core;
+using Economicon.Testing;
 using NUnit.Framework;
 using SampleBasePack;
 
@@ -14,9 +15,23 @@ namespace Economicon.Sim.Tests;
 /// pairs the saved numbers with the names the save carries beside them and writes this run's numbers in
 /// their place, before any store is restored.
 /// </summary>
+// Apart from the fixtures that run in parallel: this one measures allocation (Allocation.Measure).
+[NonParallelizable]
 public class SampleDataModRestoreRemapTests
 {
     private const int Rows = 3;
+
+    private const int WarmUpRuns = 2;
+
+    private const int MeasuredRuns = 5;
+
+    private const int ContentRefBytes = 8;
+
+    // Enough references that a per-reference allocation of a single byte would show up many times over.
+    private const int ManyReferences = 100_000;
+
+    // A number put in the world a refused load was meant to go into, to see that it is still there after.
+    private const long HeldBeforeTheLoad = 404;
 
     private static readonly NamespacedId StockId = new("remap:stock");
 
@@ -99,6 +114,80 @@ public class SampleDataModRestoreRemapTests
             Assert.That(world.Stock.Read<ContentRef>(0)[0], Is.EqualTo(ContentRef.None));
             Assert.That(world.Held.Read(entities[0]), Is.EqualTo(new Held(7, ContentRef.None)));
         });
+    }
+
+    [Test]
+    public void Restore_OfASaveHoldingAReferenceToContentThisRunHasNot_IsRefusedAndTheWorldKeepsTicking()
+    {
+        var saved = SampleContent.Loaded();
+        var now = SampleContent.Of(BasePack.Folder, ModFolder);
+        using var savedHost = new WorldHost(checksStoreAccess: false) { Defs = saved };
+        using var nowHost = new WorldHost(checksStoreAccess: false) { Defs = now };
+        var was = Built(savedHost);
+        was.Stock.Write<ContentRef>(0)[1] = SampleContent.ReferenceTo(saved, SampleContent.Spare);
+        var state = SavedWorldState.SnapshotOf(was.World).WithContentOf(saved);
+        var world = Built(nowHost);
+        world.Stock.Write<long>(1)[1] = HeldBeforeTheLoad;
+
+        var refusal = Assert.Throws<ByteFormatException>(() => world.World.Restore(state));
+        world.World.Advance();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal!.Message, Does.Contain("sample:thing-spare").And.Contain("remap:stock"));
+            Assert.That(world.Stock.Read<long>(1)[1], Is.EqualTo(HeldBeforeTheLoad));
+            Assert.That(world.Stock.Read<ContentRef>(0)[1], Is.EqualTo(ContentRef.None));
+            Assert.That(world.World.Tick, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void RestoreWhatWasChecked_AfterARefusedRemap_RefusesToRestoreAnything()
+    {
+        var saved = SampleContent.Loaded();
+        var now = SampleContent.Of(BasePack.Folder, ModFolder);
+        using var savedHost = new WorldHost(checksStoreAccess: false) { Defs = saved };
+        using var nowHost = new WorldHost(checksStoreAccess: false) { Defs = now };
+        var was = Built(savedHost);
+        was.Stock.Write<ContentRef>(0)[1] = SampleContent.ReferenceTo(saved, SampleContent.Spare);
+        var state = SavedWorldState.SnapshotOf(was.World).WithContentOf(saved);
+        var world = Built(nowHost);
+        world.Stock.Write<long>(1)[1] = HeldBeforeTheLoad;
+        world.World.CheckARestoreFrom(state, []);
+
+        Assert.Throws<ByteFormatException>(() => world.World.RemapWhatWasChecked());
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<InvalidOperationException>(() => world.World.RestoreWhatWasChecked());
+            Assert.That(world.Stock.Read<long>(1)[1], Is.EqualTo(HeldBeforeTheLoad));
+        });
+    }
+
+    [Test]
+    public void Rewrite_OverManyReferences_AllocatesNothingPerReference()
+    {
+        var saved = SampleContent.Loaded();
+        var now = SampleContent.Of(BasePack.Folder, ModFolder);
+        var remap = ContentRemap.NeededFor(SavedWorldState.ContentNamesOf(saved), now)!;
+        var references = SampleContent.ReferenceTo(saved, Moved);
+        var bytes = new byte[ManyReferences * ContentRefBytes];
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ => Rewritten(remap, bytes, references));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(remap, Is.Not.Null, "Nothing moved between the two loads, so this test proves nothing.");
+            Assert.That(allocated, Is.Zero);
+        });
+    }
+
+    // The walk a load runs over one store's references, with the saved references written back first: the
+    // walk leaves this run's numbers behind, which a saved state does not name.
+    private static void Rewritten(ContentRemap remap, byte[] bytes, ContentRef reference)
+    {
+        MemoryMarshal.Cast<byte, ContentRef>(bytes.AsSpan()).Fill(reference);
+        remap.Rewrite(bytes, 0, ContentRefBytes, ManyReferences, StockId);
     }
 
     private static (World World, TableStore Stock, Component<Held> Held, Archetype Holding) Built(WorldHost host)
