@@ -687,7 +687,7 @@ the owner layer, what the goal built child by child, the game's run, the gates a
 
 **The trading game's gate against engine `main`** (goal.md, *Done when* 9; questions.md, A3). Run
 **50484991570** of `tgg12321/tradegame-game`: the scheduled `check` workflow on that repository's `main`
-(commit `28fb6ac5947595b6550f32bd231881ac121b6eb5`), started 2026-12-19T12:03:18Z, **success** in 1m6s. Read
+(commit `ea0ed96478c8bc4966e527e95ff1d03827cc3dd7`), started 2026-12-19T12:03:18Z, **success** in 1m6s. Read
 from the run's own log, not from the game's pinned version:
 
 - the workflow's engine checkout on a schedule is `ref=main` (its other branch reads `engine-version.txt`);
@@ -764,3 +764,61 @@ changed, and `.github/workflows/ci.yml` carries the jobs that run them.
 - The allocation bound above: whether a save's fixed part needs room for a partial final chunk per store.
 - `main`'s nightly `bench` run 50502255865 is red at `47ccf7ba`, from before this branch, in its "Judge the
   engine suite against 019708a7" step. Outside this goal (its gate is `check`), but it wants diagnosing.
+
+## Adversary round 1 (2026-12-19)
+
+**Verdict: FIX FIRST**, on commit `c99e30de`. One blocking finding, eight notes, and the probe list below.
+The reviewer's own full gate came back red twice on that commit, each time on a different timing-sensitive
+test outside this branch's diff.
+
+**Finding 1 (goal gap, accepted; T9 and Q1).** *Done when* 8 asks that `pwsh scripts/check.ps1 -Full` passes,
+and this goal's product is the verdict that says it does. The record (acceptance.md, item 8) and the owner
+layer of summary.md state it without qualification, yet the gate came back red in both of the reviewer's runs
+on the owner's PC:
+
+- `Economicon.Sim.Tests.PublicationHandoverScaleTests.SequenceLock_AtPublishLoadsSize_MakesItsReaderReadAgain`
+  asserted `ReadsAgain` is greater than 0 and saw `-1212716572`. Confirmed in the source this session:
+  `tests/Economicon.Sim.Tests/PublicationHandoverScaleTests.cs:150` declares the counter `internal int`, and
+  line 178 increments it once per reader spin inside an unbounded `while (true)` retry loop, so a long spin
+  under load passes `int.MaxValue` and wraps negative. The same symptom is already on record twice
+  (`work/m3-save-pack-changes/summary.md`, red on `check (macos-latest)`; `work/m4-text/progress.md`,
+  `-1242257067`), left as a follow-up both times. A `long` counter fixes the overflow without touching the
+  assertion, so it is this goal's to fix: T9.
+- `Economicon.Render.Tests.FrameReportTests.EndFrame_OfAFrameWhoseGpuWorkIsHeavy_ReportsAFrameTimeFarAboveItsCpuTime`
+  (`Expected: greater than 2.3888d But was: 2.1694d`). This is the same flake T1 recorded above, and T1 said
+  that if it recurred in the final gate it was a flake to raise with the owner. T8's own run happened to be
+  green, so it was never raised. Changing the ratio it asserts would loosen a check, which is the owner's
+  call: parked as Q1. T9 does not wait on the answer; it qualifies the record and the summary honestly
+  meanwhile, citing the green CI run.
+
+Branch CI is green on the head this round reviewed: run **50526683603** of `check` on `c99e30de`, success.
+The red gate is therefore a local-machine, timing-sensitive red, not a broken milestone -- but the record must
+say so instead of claiming an unqualified pass.
+
+**Notes fixed in this session** (no second review earned): the trading game's `main` commit was cited as
+`28fb6ac5` in acceptance.md, progress.md and summary.md; `gh run view 50484991570 --repo tgg12321/tradegame-game`
+gives `headSha ea0ed96478c8bc4966e527e95ff1d03827cc3dd7`, so all three now cite `ea0ed964` (the engine commit
+the row actually depends on, `4f2914df`, was right). summary.md said `.github/sample-validation.ps1` runs the
+seeded-fault cases, which it does not -- the gate's tests do, as the record already says. summary.md listed
+the `full-size-acceptance` CI job among what this goal added; the job pre-dates the branch at `47ccf7ba`, and
+what T2 added is the verdict test over it.
+
+**Agreed, not disputed, and not this goal's to fix** (follow-ups, listed in the summary):
+
+- `AcceptanceRecordTests.DeclaresTheTest` matches `<MethodName>(` anywhere in the class's source and does not
+  require a `[Test]` attribute, so a commented-out method would satisfy it. The guard scan catches `[Ignore]`
+  and `[Explicit]` separately, and nothing in the repo reaches this case.
+- `econ bench engine --only engine:content-fingerprint` misses its 99th-percentile budget 3 runs out of 3
+  (218.5 / 224.0 / 239.1 ms against 157.5 ms) because the cold first tick dominates that scenario's 11 samples
+  when it is the only scenario run; the full suite the goal measures with passes 50 of 50. Pre-existing
+  scenario shape, not this branch's code, and no gate runs `--only`.
+- Nothing cross-checks the record's main rows against its **Mods** and **Visibility** sub-tables (already this
+  goal's own follow-up from T7).
+- Item 10 rests on a scheduled run in a repository no check here can reach; if that workflow stops running,
+  nothing here goes red.
+
+**Disagreements: none.** Two reviewer notes needed no change: A1 carries no `Owner review:` heading prefix
+because it applies the owner's own later decision (`work/m3-hot-reload/questions.md`) rather than making a new
+one, which the reviewer itself allowed; and goal.md's "How the owner will check it" commands live in
+progress.md and the script headers, which the reviewer raised as a note -- T9 puts them in the summary's
+Details, where the goal asked for them.

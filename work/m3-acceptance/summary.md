@@ -23,15 +23,15 @@ cover the approved epic together, and closes the gaps the epic required. What it
   and fails when a row names a test or job that does not exist, when a proof is a gap, or when the record's
   verdict does not account for every item the epic asks for. The record cannot rot quietly (T1, T7, T8).
 - **Full-size speed coverage** (T2): every M3 scenario measured at full size on the owner's PC with its stored
-  baseline, and the `full-size-acceptance` CI job, which runs the heavy cases on a hosted runner and proves
-  each of them ran rather than merely reporting a green test run.
+  baseline, and a verdict test over the existing `full-size-acceptance` CI job, which proves each heavy case
+  really ran rather than merely reporting a green test run.
 - **The round trip read as content** (T3): the sample base pack's defs are written back out and loaded to an
   equal database, def by def and field by field, in the full gate on all three operating systems; and the
   fingerprint comparison can no longer pass on a missing or empty value.
 - **Sample validation in CI** (T4): `.github/sample-validation.ps1` runs `econ content validate --json` over
   the base pack and over the base pack with the sample data mod, checks the load order, the fingerprint and
-  its parts, and runs the seeded-fault cases (one fault reported once, every fault of a failing stage, no
-  follow-on errors from a later stage).
+  its parts. The seeded-fault cases (one fault reported once, every fault of a failing stage, no follow-on
+  errors from a later stage) are proved by the gate's own tests, which the record names.
 - **The content scenario as peers** (T5): the scenario runs as several in-process peers in CI on all three
   operating systems, the data mod's rules change the world's hash trail from the base-only run, and
   `.github/compare-trails.ps1` compares those trails across machines by value rather than by presence.
@@ -44,7 +44,7 @@ cover the approved epic together, and closes the gaps the epic required. What it
 ### The trading game's gate against engine main
 
 Run **50484991570** of `tgg12321/tradegame-game`: the scheduled `check` workflow on that repository's `main`
-(commit `28fb6ac5`) at 2026-12-19T12:03:18Z, **success** in 1m6s. On a schedule that workflow checks the
+(commit `ea0ed964`) at 2026-12-19T12:03:18Z, **success** in 1m6s. On a schedule that workflow checks the
 engine out at `main` rather than at the game's pinned version, and the run printed
 `engine: 4f2914df775b53e7ab38b1544a579813843b896c (asked for main)` — read from the run itself, not from the
 game's `engine-version.txt` (questions.md, A3). It ran `pwsh -NoProfile -File scripts/check.ps1 -Full` and

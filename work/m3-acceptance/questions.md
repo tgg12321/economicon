@@ -1,7 +1,7 @@
 # Questions for the owner
 
-No question is open. The technical items this goal leaves open were decided while planning, with the evidence
-in progress.md, and are listed below as assumptions. Later sessions add their own as they decide them.
+One question is open: **Q1**, parked by the final review. The other technical items this goal leaves open
+were decided while planning, with the evidence in progress.md, and are listed below as assumptions.
 
 ## A1 (T2, 2026-12-19): The reload speed limit is the one you set on 2026-12-18, not the one in this goal
 
@@ -60,3 +60,45 @@ covers; leaving it out would be the only *Moddability* line of the goal with no 
 keeps eleven rows: this part prescribes no command of its own, which the prose says.
 **To change it later:** Delete the last row of the add-on table and drop `m3-acceptance` from the children the
 test expects; nothing else reads it.
+
+## Q1 (T9, 2026-12-19): A drawing check goes red on your PC when the machine is busy
+
+**Decision:** Should the drawing check read its quietest frame, or should it ask for a smaller gap?
+**Why it matters:** It is the check proving a frame's time is really measured on the graphics card and not
+guessed from the processor. When other work crowds your PC it reads the processor's share too high, and the
+whole run goes red with nothing wrong.
+**Choices:**
+- **Read the quietest of several frames** (recommended): the check still demands the same gap, and other work
+  running on your PC stops turning the run red.
+- **Ask for a smaller gap**: a one-line change, but the check would then accept a frame barely slower than the
+  processor's own share, which is close to what it exists to rule out.
+- **Leave it and rerun when it goes red**: nothing changes, and every red run needs someone to tell noise from
+  a real fault before it can be trusted.
+**Recommendation:** You game on this PC while the work runs, so a check that only holds on an idle machine is
+the wrong check. Reading the quietest frame keeps exactly what it proves and drops the noise.
+
+**Question:** `EndFrame_OfAFrameWhoseGpuWorkIsHeavy_ReportsAFrameTimeFarAboveItsCpuTime`
+(`tests/Economicon.Render.Tests/FrameReportTests.cs:275`) asserts `FrameTime > 8 * CpuTimeToSubmit` for one
+overdrawn frame. May that measurement be taken as the best of several frames, or should the factor of 8 move,
+or should neither change?
+**Context:** The frame time is not what drifts. Three failures are on record, all on the owner's 9950X3D with
+the session inside the agent job: `2.1543` against `2.612` (this goal, T1), `2.1694` against `2.3888` (the
+adversary's first full gate) and the earlier note the orchestrator carries. Dividing the expected value back
+out gives `CpuTimeToSubmit` of 0.327 ms and 0.299 ms against the 0.14 ms that `work/m4-render-core`, T5
+measured when the factor was chosen; the frame itself stayed at 2.15-2.17 ms against 2.56 ms. So the graphics
+card's part is intact and the processor's part doubled under contention, which is exactly what the workflow
+doc's "never assume a quiet machine" warns about. Re-running the test alone passes every time (nine in 301 ms
+in T1; three of three in Release for the adversary).
+**Options:**
+- *Take the best of several overdrawn frames* (recommended): draw the overdrawn frame, say, five times and
+  assert the factor on the sample with the smallest `CpuTimeToSubmit`. The assertion and its constant are
+  untouched, and the minimum is the standard estimator for a time inflated by contention. Costs four more
+  overdrawn frames in a `[Category("Slow")]` test. Reversible: delete the loop.
+- *Lower the factor from 8*: the measured frame clears 2.1694 / 0.2986 = 7.3 even on the worst recorded run, so
+  5 would be green on all three failures. But the constant carries the reasoning that a frame time taken from
+  the submit or the CPU clock alone could not be 8 times the CPU's own part, and the owner's rule is that a
+  loosened check is his decision, not an agent's.
+- *Change nothing*: the test is correct about an idle machine and this goal's acceptance verdict carries the
+  flake as a stated exception. A red gate then always needs a human to read which test failed.
+**Blocks:** nothing. T9 fixes the separate overflow and qualifies the record either way; the answer only
+decides whether the gate stops flaking on this PC.

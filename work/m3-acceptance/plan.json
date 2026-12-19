@@ -114,6 +114,19 @@
       "depends": ["T1", "T2", "T3", "T4", "T5", "T6", "T7"],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Make the milestone's verdict true on the owner's PC",
+      "acceptance": [
+        "The reader-retry counter of the sequence lock in `tests/Economicon.Sim.Tests/PublicationHandoverScaleTests.cs` (line 150, `internal int ReadsAgain`, incremented at line 178 inside an unbounded retry loop) can no longer wrap negative and fail `SequenceLock_AtPublishLoadsSize_MakesItsReaderReadAgain`; a narrow test fails when the counter is a 32-bit one again, and the class passes in Release.",
+        "`work/m3-acceptance/acceptance.md`'s row and verdict for epic *Done when* 8 state the gate's result honestly: the green branch CI run (50526683603 on `c99e30de`, or a later one) beside the local full gate, and the timing-sensitive tests that can redden a local full gate on a busy PC, naming Q1 for the drawing one. The record's closing claim no longer reads as an unqualified pass while Q1 is open, and `AcceptanceRecordTests` stays green.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is run twice on the owner's PC after the counter fix, and progress.md records both wall-clock times and every failure; a failure that is not one of the two tests named in the Adversary round 1 entry is a finding to close, not a note.",
+        "progress.md collects, in the form the summary will carry, the commands goal.md's *How the owner will check it* names for sample validation, the multi-peer scenario and the benchmark run, which today live only in progress entries and script headers."
+      ],
+      "depends": ["T8"],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

@@ -66,7 +66,7 @@ the result it comes to is stated for the owner in *The result* at the end of thi
 
 **The gate item 10 rests on runs outside this repository.** Nothing here can build the trading game, so the
 row names the run that did: run 50484991570 of `tgg12321/tradegame-game`, the scheduled `check` workflow on
-that repository's `main` (commit `28fb6ac5`) at 2026-12-19T12:03:18Z. It checked the engine out at `main`
+that repository's `main` (commit `ea0ed964`) at 2026-12-19T12:03:18Z. It checked the engine out at `main`
 rather than at the game's pinned version, printing
 `engine: 4f2914df775b53e7ab38b1544a579813843b896c (asked for main)`, ran
 `pwsh -NoProfile -File scripts/check.ps1 -Full` and reported `GREEN in 39.2s`. That engine commit is an
