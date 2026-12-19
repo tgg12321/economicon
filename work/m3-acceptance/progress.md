@@ -672,3 +672,95 @@ while `fingerprint.packs` still lists `sample 1.0.0` and `sample.mod 1.0.0`. `ec
 **Follow-ups.** The record's main rows name test classes while these three tables name tests inside them;
 nothing checks that a class named above still has a row below it accounting for the same child. T8 reads
 every row anyway, so this is a note, not a task.
+
+## Orchestrator review notes (2026-12-19, Codex mid-goal review)
+- **Should fix before finishing:** `.github/compare-trails.ps1:115-116` accepts any non-empty suffix as a value, so `samples:base-pack pack=sample/1.0.0 hash=abc` (no fingerprint key) and `engine:pack-rules base-pack . ok` (no rules hash) both pass. Check for the specific required key (`fingerprint=`/the rules hash token) per line kind, and add tests for a missing key and a missing trailing hash.
+- The engine-gate row in acceptance.md must cite the final full-gate result and the engine CI run ID before it says `met`.
+
+## 2026-12-19 - T8: the milestone's verdict, with the game's run and the gates behind it
+
+**What changed.** The acceptance record now answers every row. The main table gained a *Verdict* cell, all 30
+rows read `met`, and item 10's proof is no longer a gap but the trading game's own CI run. A new `## The
+result` section states the verdict for the owner in his own layer. `work/m3-acceptance/summary.md` was written:
+the owner layer, what the goal built child by child, the game's run, the gates and the follow-ups.
+`AcceptanceRecordTests` grew four tests that hold the record to its answers, and a `run:` proof kind.
+
+**The trading game's gate against engine `main`** (goal.md, *Done when* 9; questions.md, A3). Run
+**50484991570** of `tgg12321/tradegame-game`: the scheduled `check` workflow on that repository's `main`
+(commit `28fb6ac5947595b6550f32bd231881ac121b6eb5`), started 2026-12-19T12:03:18Z, **success** in 1m6s. Read
+from the run's own log, not from the game's pinned version:
+
+- the workflow's engine checkout on a schedule is `ref=main` (its other branch reads `engine-version.txt`);
+- the run printed `engine: 4f2914df775b53e7ab38b1544a579813843b896c (asked for main)`;
+- it ran `pwsh -NoProfile -File scripts/check.ps1 -Full` and reported `GREEN in 39.2s`.
+
+`git merge-base --is-ancestor 4f2914df 47ccf7ba` succeeds, so the engine commit the game checked is an
+ancestor of this repository's `main` (`docs: goal content-load-memory`, 2026-12-18). No file of the game's
+repository is changed by this goal: its newest commit is the 2026-12-17 merge of its PR #1, which predates the
+goal.
+
+**The full gate** (goal.md, *Done when* 8). `pwsh -NoProfile -File scripts/check.ps1 -Full` on the owner's
+9950X3D inside the agent job, 18:08:26Z to 18:22:23Z: **GREEN in 836.8s**, exit 0 (build 25.4 s, all tests
+808.8 s, guard scan 2.6 s). Beside T1's before-time of **860 s, exit 1**: the goal costs the gate nothing
+measurable, and T1's GPU frame-timing flake
+(`FrameReportTests.EndFrame_OfAFrameWhoseGpuWorkIsHeavy_ReportsAFrameTimeFarAboveItsCpuTime`) did not recur,
+so there is nothing to raise with the owner on that count.
+
+**The branch's CI** (goal.md, *Done when* 8). Run **50520993970** of `check` on `goal/m3-acceptance` at commit
+`a3ca327b` - the last commit touching code or tests - is green in every job: `check (windows-latest)` 47m37s
+(Windows x64), `check (ubuntu-latest)` 44m53s (Linux x64), `check (macos-latest)` 44m8s (macOS ARM64),
+`native-aot` 4m16s, `full-size-acceptance` 2m26s, `multi-peer` on all three operating systems, and
+`compare-trails` 10s, which is the cross-machine fingerprint and trail comparison. The commits after
+`a3ca327b` change only this goal's notes.
+
+**Every preceding child merged** (goal.md, *Approach* 0). On `origin/main` at `47ccf7ba`, each of the eleven
+earlier children has every task passing in its plan.json and a summary.md: m3-content-packs 13/13,
+m3-defs-binding 12/12, m3-defs-database 9/9, m3-fingerprint 13/13, m3-hot-reload 11/11,
+m3-inheritance-patching 11/11, m3-rules-compile 10/10, m3-rules-world 10/10, m3-save-pack-changes 9/9,
+m3-schema-session-checks 12/12, m3-world-content 14/14. This child completes the twelve when it merges.
+
+**An earlier red job, diagnosed and not a regression.** Run 50519788430 (commit `2f7ed71f`) had
+`full-size-acceptance` fail on
+`AutosaveLoadAllocationTests.Saves_OfAWorldSixteenTimesTheSize_AllocateOnTheWritingThreadOnlyForTheirChunks`:
+`a save of 20497169 bytes in 313 chunks has 10272 bytes to allocate ... But was: 10464`, all three readings
+identical. Its three `check` jobs in that run were cancelled by the next push, not failed (the run's own
+annotation says so), so only the one job counts. The test file is untouched by this branch; the branch's only
+engine change is eight lines in `src/Economicon.Cli/PackRulesTrail.cs`; the same job was green on `main` at
+`47ccf7ba`, this branch's base, three hours earlier (run 50502128905); it is green on run 50520993970 over the
+same tree plus the record; and locally in Release it passes
+(`dotnet test tests/Economicon.Cli.Tests -c Release --filter "FullyQualifiedName~AutosaveLoadAllocationTests"`,
+1 passed in 4 s). So the failure is the hosted Linux runner's reading, not this goal's work. The excess is
+exactly 14 chunk compressors' worth (10464 = 32 x 327, against 327 - 313 = 14 chunks more than the test counts),
+which looks like a partial final chunk for every store rather than noise - listed as a follow-up, not fixed
+here, because nothing in this goal reaches it and the fix would be to the test's bound, which is the owner's.
+
+**Evidence.** `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~AcceptanceRecordTests"`:
+red first (5 failed, 21 passed - the verdict cell plus the four new tests), then **26 passed, 0 failed**. Each
+new test proved with a planted fault, one failure each over the committed green: a row's verdict changed to
+`not yet` fails only `Record_AnswersEveryRowWithTheVerdictOfItsTask`; item 10's run put back as a gap fails
+`Record_RestsNoItemItCallsMetOnAGap` (and the run test, whose subject then vanishes); the run named without its
+id fails only `Record_NamesEveryRunOutsideThisRepositoryByItsRepositoryAndId`; `All 9` for `All 10` in the
+verdict fails only `Record_TellsTheOwnerTheVerdictOverEveryRequirementTheEpicAsksFor`. Fast check **GREEN in
+32.7s**; full gate **GREEN in 836.8s**.
+
+**Decisions**
+
+Chose a `run:` proof kind naming `<owner>` and `<name>` with the run id over a bare URL or a free-text note:
+the record's other kinds are all checkable from this repository, and a run outside it cannot be, so the kind
+itself says why item 10 is different while still giving a test something to hold (the id must be digits and the
+repository must name an owner). Cheap to change: one constant and one regexp-free split.
+
+Chose to keep the verdict as a cell in the main table over a second table of verdicts: a row and its verdict
+are read together, and the table's reader already splits cells.
+
+**Notes for review.** T8 adds none. The three standing notes are T4's and T5's, with their reasons in those
+entries: `.github/sample-validation.ps1` and `.github/compare-trails.ps1` are CI scripts the goal wrote or
+changed, and `.github/workflows/ci.yml` carries the jobs that run them.
+
+**Follow-ups.**
+
+- Nothing checks that a class named in the record's main rows still has a row in the **Mods** or **Visibility**
+  tables; each direction is checked against the repository, not against the other (T7).
+- The allocation bound above: whether a save's fixed part needs room for a partial final chunk per store.
+- `main`'s nightly `bench` run 50502255865 is red at `47ccf7ba`, from before this branch, in its "Judge the
+  engine suite against 019708a7" step. Outside this goal (its gate is `check`), but it wants diagnosing.

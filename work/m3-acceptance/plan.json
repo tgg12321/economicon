@@ -112,7 +112,7 @@
         "Every preceding M3 child is confirmed merged on `main`, and the branch's CI run is green on Windows x64, Linux x64, macOS ARM64, NativeAOT and the cross-machine comparison, with its run id recorded."
       ],
       "depends": ["T1", "T2", "T3", "T4", "T5", "T6", "T7"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]
