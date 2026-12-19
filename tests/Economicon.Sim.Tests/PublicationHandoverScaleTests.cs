@@ -131,6 +131,17 @@ public class PublicationHandoverScaleTests
             + FormattableString.Invariant($"{Microseconds(sorted[^1])} us max, {trail.Takes} takes"));
     }
 
+    // The retry counter is read after a spin that can run for minutes on a busy PC. A 32-bit counter passed
+    // int.MaxValue and came back negative in two recorded full gates, failing the assertion above over a
+    // reader that had in fact retried (work/m3-acceptance/progress.md, Adversary round 1).
+    [Test]
+    public void SequenceLock_CountsTheReadsItThrowsAway_InSixtyFourBits()
+    {
+        var sequenceLock = new SequenceLock(rows: 1);
+
+        Assert.That(sequenceLock.ReadsAgain, Is.TypeOf<long>());
+    }
+
     private static string Median(long[] publishTicks)
     {
         var sorted = publishTicks.Order().ToArray();
@@ -147,7 +158,9 @@ public class PublicationHandoverScaleTests
         private readonly TickedRow[] _rows = new TickedRow[rows];
         private int _sequence;
 
-        internal int ReadsAgain { get; private set; }
+        // Sixty-four bits: the reader spins without a bound, so a long spin on a busy machine passes what a
+        // 32-bit counter holds and comes back negative.
+        internal long ReadsAgain { get; private set; }
 
         internal void Write(long tick)
         {
