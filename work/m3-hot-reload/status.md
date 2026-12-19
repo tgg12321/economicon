@@ -1,3 +1,3 @@
-**Now:** You can now read a value a running game is using, and watch an edit change it
-**Health:** on-track
-**Updated:** 2026-12-18T23:52:00Z
+**Now:** A file it cannot read no longer stops later edits; one speed question waits on your answer
+**Health:** stuck
+**Updated:** 2026-12-19T00:12:00Z

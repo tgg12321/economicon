@@ -174,7 +174,7 @@
         "progress.md records which errors are treated as a failed attempt and which, if any, are still allowed to escape, and why that boundary is where the repo's use needs it"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

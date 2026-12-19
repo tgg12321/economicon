@@ -1198,3 +1198,72 @@ named after a sample data pack to name it, and three of the five tests are about
 
 Both goldens were produced by the tests, read by hand against the pack's own JSON, and committed under the
 golden names; `.verified.*` files are listed in goal.md under what this goal may change.
+
+## 2026-12-19, T11: keep a non-content read error from wedging reload for the rest of the run
+
+A read that threw anything other than a content fault ended reload for the run. `ReloadPreparation.Load` called
+`Read` with no catch, and `_loading` is set before the background work starts and cleared only after `Read`
+returns: one throw left it set for ever, and because a load is started only while none is running, every later
+edit folded into a waiting edit that was never begun. The throw itself was lost unobserved on the thread pool's
+task, and a host that runs the work on its own thread was thrown into.
+
+`Load` now reads through `Attempted`, which catches and turns the throw into the same `Failed` attempt broken
+content produces: one `ContentError` of kind `FileUnreadable` at stage `Reading`, located at the edited pack,
+its message carrying what the read failed with. The rest of `Load` is untouched, so the catch runs the ordinary
+path that clears `_loading` and starts the waiting edit. No new error kind and no CLI change: `RunReloads`
+already records every non-`Prepared` attempt (`RunReloads.cs:164-202`, `RunReload.Settled`), so the fault
+travels to the log and the control API by the path a failed load already took.
+
+### Which errors become a failed attempt, and which still escape (criterion 4)
+
+- **Everything `Read` throws** becomes a failed attempt. Not just `IOException` and
+  `UnauthorizedAccessException`, because the content layer's own faults already come back as values: a pack
+  that will not open, a file that will not parse, a def that will not bind, a staged check that reports a
+  fault. Whatever still throws from `Read` is therefore the engine or the host's own staged check
+  (`ContentCheck`, a public seam) failing on content the host asked to reload - something it must see as
+  surely as it sees content that will not load, and never a reason to go deaf to later edits.
+- **Still allowed to escape:** a throw from the host's `_inTheBackground` delegate itself, and anything the
+  enqueue throws, which surface on `Begin` on the caller's own thread, where a host can see them and the
+  preparation is not yet loading. `ObjectDisposedException` from `Begin` after disposal is unchanged.
+- **Why here:** `ReloadAttempt`'s invariant is that every edit that starts a load ends in exactly one result,
+  and this is the only place in the repo's use where a read runs with no caller to return to. The content
+  assembly keeps its narrow, typed catches; two paths there still throw (follow-ups below) and this boundary
+  is the net under them, so a new throw from a future loader stage cannot wedge reload either.
+- Chose catching at the reload boundary over widening `ZipPack.Open`'s catch: the task is reload not wedging,
+  and the open path is shared with initial load, where a throw is a different decision.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 35.1 s (build 8.6 s, fast tests 22.2 s, guard scan 4.2 s).
+  No notes for review added by this change.
+- `ReloadReadErrorTests`: 2 passed, 273 ms for both, fast tier.
+  - `Begin_WithAPackAnotherProcessHolds_FailsTheAttemptAndStillPreparesTheNextEdit` holds a zip pack open with
+    `FileShare.None`, so `ZipPack.Open`'s `FileStream` throws `IOException`; it asserts the failed attempt and
+    then that a good edit after it prepares. An archive, not a folder, because a folder pack's files are read
+    one at a time and a refused file is already a content fault (`ContentPack.Read`).
+  - `Begin_WithAStagedCheckThatThrows_FailsTheAttemptWithoutThrowingIntoTheHost` passes a `ContentCheck` that
+    throws and asserts the world still ticks twice afterwards.
+- Red proof: before the change, both failed by the exception escaping the test's own `ReleaseOne()` - test one
+  with `IOException` from `ZipPack.cs:58` through `PackSet.Open` and `ReloadPreparation.Read:222`, test two
+  with `InvalidOperationException` from `ContentLoad.AcrossTheDefs` by the same path. Each names the bug it
+  catches: a read that throws is swallowed and reload never runs again.
+- **Looked at it live, not only in tests**: `econ serve` over a copy of the sample base pack with an extra
+  subfolder, then `icacls ... /deny` on that subfolder so the pack walk's `EnumerateFileSystemInfos` throws
+  `UnauthorizedAccessException`, and a def file saved. `econ call world:reloads --json` answered reload 1 at
+  tick 2 as `"result":"failed"` with reason "The edited content did not load. The world is still running on the
+  content it had." and one error `{"stage":"reading","kind":"file-unreadable","pack":"base",...,"message":"the
+  content of this pack could not be read: Access to the path '...\base\extra' is denied."}`. Access was then
+  restored and `count` edited from 1 to 77: reload 2 came back `"applied"` at tick 8 with fingerprint
+  `aa05cfbb11649ebb`, and `econ call world:query --query def/sample:thing-001` answered `"count": "77"` from the
+  live world - the preparation was not wedged. The run's `log.jsonl` holds both as `category":"reload"` lines
+  ("Reload 1 failed: content none, 1 fault(s), 0 refusal(s). ..." and "Reload 2 applied: ..."). Scratch folder
+  removed afterwards, after checking the deny entry was gone.
+
+### Follow-ups (not tasks)
+
+- `ZipPack.Open` (`src/Economicon.Content/ZipPack.cs:57`) lets `IOException` and `UnauthorizedAccessException`
+  escape, so an *initial* load of an archive another process holds throws instead of reporting a content fault
+  the way `ContentPack.Read` does for a file. Reload is covered by this task's catch; initial load is not.
+- `FolderPack`'s walk (`Gather`, `FolderPack.cs:108`) can throw the same two for a folder that cannot be
+  listed - the live look above provoked exactly this. Not caught there because it cannot be provoked the same
+  way on Windows, Linux and macOS, so a catch there would be untested behaviour; the reload boundary covers it.
