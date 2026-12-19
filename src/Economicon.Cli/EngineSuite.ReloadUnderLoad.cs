@@ -19,13 +19,23 @@ public sealed partial class EngineSuite
     /// <summary>The scenario's name in the suite and in the baselines.</summary>
     public const string ReloadUnderLoadName = $"{Name}:reload-under-load";
 
-    // The goal sets this scenario one tick limit: no tick over the hitch limit core-load is held to
-    // (work/m3-hot-reload/goal.md, *Performance*). A median or a 99th percentile of its own would be a budget
-    // nobody approved, so both are the suite's "no budget here" reading, as the diagnostics variants use.
-    // Read as a property, not a static field: core-load's budget is initialized in a file of its own, and the
-    // order static fields of a partial class are initialized across its files is not fixed.
+    // The one tick this scenario's reload costs: the owner's answer to Q1
+    // (work/m3-hot-reload/questions.md, 2026-12-18). The goal first held it to core-load's 13.9 ms hitch
+    // limit, but the background load's own live object graph - 120 to 190 MB promoted to build 24500 defs -
+    // makes a gen2 collection suspend the tick thread for up to 91 ms, which no GC setting inside this goal's
+    // reach removes (progress.md, T8's decision record, nine settings measured). The owner's answer gives
+    // this one scenario a maximum of 100 ms, set from ten passes whose worst tick was 91.30 ms, while every
+    // other scenario keeps 13.9 ms; the real fix, streaming the pack read so the peak live set falls to
+    // roughly 30 MB, is a content-system goal of its own. The limit stays a limit: a reload that hitches
+    // worse than this still fails the bench.
+    private const double MaximumMilliseconds = 100;
+
+    // A median or a 99th percentile of its own would be a budget nobody approved, so both are the suite's
+    // "no budget here" reading, as the diagnostics variants use.
     private static TickBudget ReloadUnderLoadBudget =>
-        new(Median: TimeSpan.MaxValue, Percentile99: TimeSpan.MaxValue, Maximum: CoreLoadBudget.Maximum);
+        new(Median: TimeSpan.MaxValue,
+            Percentile99: TimeSpan.MaxValue,
+            Maximum: TimeSpan.FromMilliseconds(MaximumMilliseconds));
 
     private ContentReadLoad? _reloadUnderLoadContent;
     private MetricSampler? _reloadUnderLoadMetrics;

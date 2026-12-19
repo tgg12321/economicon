@@ -1267,3 +1267,8 @@ travels to the log and the control API by the path a failed load already took.
 - `FolderPack`'s walk (`Gather`, `FolderPack.cs:108`) can throw the same two for a folder that cannot be
   listed - the live look above provoked exactly this. Not caught there because it cannot be provoked the same
   way on Windows, Linux and macOS, so a catch there would be untested behaviour; the reload boundary covers it.
+
+## Orchestrator review notes (2026-12-18, outside review of the diff so far; verify each before acting, fix what holds, each with a test)
+- `src/Economicon.Sim/ReloadLimits.cs:274`: the check only tests that the same IDs are present. Dense slots depend on the declaring pack and the pack order (`DefSlots.cs:74–100`), so an override added in a later pack can keep every ID while moving slots. The reload is accepted while world state still holds the old dense IDs. Require an identical ID→slot mapping.
+- `src/Economicon.Sim/ReloadLimits.cs:107,134`: the settings and tunable-default refusals enumerate only the candidate's defs. Replacing a settings or default def with an ordinary def under the same ID slips through. Compare the protected defs of both databases, and refuse a type change or a disappearance.
+- `src/Economicon.Persistence/ReplayedRun.cs:258`: replay stops at the first logged reload command without checking that it applied. A rejected or superseded reload (no staged candidate) changes nothing while recording, yet playback reports a content transition at its tick. Tell rejected reloads apart from applied ones (for example, record the outcome), and test a rejected reload before a successful one, plus a recording that holds only rejected reloads.

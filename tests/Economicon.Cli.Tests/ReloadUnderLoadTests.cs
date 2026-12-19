@@ -13,7 +13,7 @@ namespace Economicon.Cli.Tests;
 public class ReloadUnderLoadTests
 {
     [Test]
-    public void Scenarios_TheReloadUnderLoad_RunsTheSameTicksAsCoreLoadAndKeepsTheHitchLimit()
+    public void Scenarios_TheReloadUnderLoad_RunsTheSameTicksAsCoreLoadAndKeepsItsOwnHitchLimit()
     {
         using var engine = new EngineSuite();
         var scenarios = engine.Scenarios();
@@ -26,9 +26,15 @@ public class ReloadUnderLoadTests
             // against core-load's baseline: both only hold while the two run the same ticks.
             Assert.That(reload.WarmUpTicks, Is.EqualTo(coreLoad.WarmUpTicks));
             Assert.That(reload.MeasuredTicks, Is.EqualTo(coreLoad.MeasuredTicks));
-            Assert.That(reload.Budget.Maximum, Is.EqualTo(coreLoad.Budget.Maximum));
 
-            // The goal sets this scenario one tick limit only: no tick over the hitch limit. A median or a
+            // The owner's answer to Q1 (work/m3-hot-reload/questions.md) gives this scenario a maximum of its
+            // own, 100 ms, because the background load's gen2 collection suspends the tick thread for up to
+            // 91 ms and no setting inside this goal's reach removes it. Every other scenario, core-load
+            // included, keeps the 13.9 ms hitch limit, so the two are deliberately not equal.
+            Assert.That(reload.Budget.Maximum, Is.EqualTo(TimeSpan.FromMilliseconds(100)));
+            Assert.That(reload.Budget.Maximum, Is.GreaterThan(coreLoad.Budget.Maximum));
+
+            // The goal sets this scenario one tick limit only: no tick over its maximum. A median or a
             // 99th percentile of its own would be a budget nobody approved (PassTimeLimit's idiom).
             Assert.That(reload.Budget.Median, Is.EqualTo(TimeSpan.MaxValue));
             Assert.That(reload.Budget.Percentile99, Is.EqualTo(TimeSpan.MaxValue));
