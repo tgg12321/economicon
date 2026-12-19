@@ -8,15 +8,24 @@
 # It holds no list of sections and no list of files: it compares whatever arrived in -Folder, so a trail
 # that grows a section, or a platform that starts uploading one, needs no change here.
 #
-#   pwsh -NoProfile -File .github/compare-trails.ps1 -Folder <downloads> -Expected 4 -Reference <file name>
+# -Required names the lines the comparison would otherwise be able to pass without. Identical files are
+# identical whether or not a line was ever appended to them, so a producing step that stopped running would
+# leave four trails that agree about nothing: every arrived file must carry each required line with a value.
 #
-# Exit code 0 = every file is the same bytes, 1 = they are not, or the wrong files arrived.
+#   pwsh -NoProfile -File .github/compare-trails.ps1 -Folder <downloads> -Expected 4 -Reference <file name>
+#     [-Required <line name>,<line name>]
+#
+# Exit code 0 = every file is the same bytes and carries every required line, 1 = it is not, the wrong files
+# arrived, or a required line is missing or has no value.
 
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Folder,
     [Parameter(Mandatory)][int]$Expected,
-    [Parameter(Mandatory)][string]$Reference
+    [Parameter(Mandatory)][string]$Reference,
+    # One comma-separated string and not an array: pwsh -File hands a script every argument as one string,
+    # so an array parameter would arrive as a single element whatever the caller wrote.
+    [string]$Required = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -61,6 +70,8 @@ function Find-FirstDifference {
     return $(if ($Left.Length -eq $Right.Length) { -1 } else { $shared })
 }
 
+$requiredLines = @($Required -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+
 $arrived = @(Get-ChildItem -LiteralPath $Folder -File -Filter *.txt | Sort-Object -Property Name -CaseSensitive)
 
 "Trails in $Folder :"
@@ -77,6 +88,30 @@ if ($arrived.Count -ne $Expected) {
 
 foreach ($file in @($arrived | Where-Object Length -EQ 0)) {
     $problems.Add("$($file.Name) is empty. An empty trail would make the comparison say nothing.")
+}
+
+if ($requiredLines.Count -gt 0) {
+    "Every trail must carry: $($requiredLines -join ', ')."
+    foreach ($file in @($arrived | Where-Object Length -GT 0)) {
+        $lines = [System.IO.File]::ReadAllLines($file.FullName)
+        foreach ($name in $requiredLines) {
+            # StartsWith and not -clike: a name is matched as text, so a wildcard character in one would
+            # not quietly match a line it does not name.
+            $line = $lines |
+                Where-Object { $_.StartsWith("$name ", [System.StringComparison]::Ordinal) } |
+                Select-Object -First 1
+            if (-not $line) {
+                $problems.Add(
+                    "$($file.Name) does not carry $name. A trail missing it compares equal to another " +
+                    'trail missing it, so the comparison would say nothing about that line.')
+                continue
+            }
+
+            if ($line -cnotmatch ' value=\S') {
+                $problems.Add("$($file.Name) carries $name with no value: $line")
+            }
+        }
+    }
 }
 
 $referenceFile = $arrived | Where-Object Name -CEQ $Reference | Select-Object -First 1
@@ -105,11 +140,11 @@ else {
 }
 
 if ($problems.Count -eq 0) {
-    "All $($arrived.Count) trails are the same bytes."
+    "All $($arrived.Count) trails are the same bytes and carry every line that was required."
     exit 0
 }
 
 ''
-'The hash trails do not agree:'
+'The hash trails do not hold up:'
 $problems | ForEach-Object { "  $_" }
 exit 1

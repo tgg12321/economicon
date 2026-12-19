@@ -103,6 +103,38 @@ public class CiWorkflowTests
         });
     }
 
+    // Four fingerprint files are the same bytes whether or not the sample lines were ever appended to them,
+    // so the comparison has to be told to require them by name. Without that, a producing step that stopped
+    // running would leave the job green having compared nothing about the pack the engine ships or about
+    // that pack under the sample data mod (goal.md, "The fingerprint gate is complete").
+    [Test]
+    public void CheckWorkflow_HoldsTheFingerprintComparisonToBothSampleLinesOnFourMachines()
+    {
+        var step = StepNamed("The four content fingerprints are the same bytes");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(step, Does.Contain("-Expected 4"));
+            Assert.That(step, Does.Contain($"-Required \"{SampleFingerprintLines.Required}\""));
+        });
+    }
+
+    /// <summary>
+    /// One workflow step as one line: the step with this name and every line under it up to the next step,
+    /// so a value written on a continuation line of a folded command is read as part of the command.
+    /// </summary>
+    private static string StepNamed(string name)
+    {
+        var lines = WorkflowLines().Select(line => line.Text).ToArray();
+        var start = Array.FindIndex(lines, text => text.Contains($"- name: {name}", StringComparison.Ordinal));
+        Assert.That(start, Is.GreaterThanOrEqualTo(0), $"a workflow step named '{name}'");
+
+        var after = lines
+            .Skip(start + 1)
+            .TakeWhile(text => !text.Contains("- name:", StringComparison.Ordinal));
+        return string.Join(' ', after.Prepend(lines[start]).Select(text => text.Trim()));
+    }
+
     /// <summary>
     /// Every fingerprint file a command writes, by name, so two commands that must write the same files can
     /// be held against each other.

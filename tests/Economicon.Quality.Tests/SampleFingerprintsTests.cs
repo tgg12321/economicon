@@ -26,8 +26,8 @@ public class SampleFingerprintsTests
     // solution build produced in this configuration, with the module catalog the shipped binary has.
     private static readonly string Econ = Path.Combine(AppContext.BaseDirectory, "econ.dll");
 
-    private const string BasePackLine = "samples:base-pack";
-    private const string ModdedLine = "samples:base-pack-and-data-mod";
+    private const string BasePackLine = SampleFingerprintLines.BasePack;
+    private const string ModdedLine = SampleFingerprintLines.BasePackAndDataMod;
 
     // What a fingerprint reads as in the file: the 16 upper-case hex digits the trail writes it with.
     // The one pack a load of the base pack alone carries.

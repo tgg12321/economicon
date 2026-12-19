@@ -33,6 +33,16 @@ public class CompareTrailsTests
         + "engine:fixed64 add 8000000000000001 fffffffe591f450e overflow -\n"
         + FoldLine + "\n";
 
+    // The two lines .github/sample-fingerprints.ps1 appends, in the shape it appends them.
+    private const string BasePackLine = SampleFingerprintLines.BasePack
+        + " value=0a1b2c3d4e5f6071 pack=sample/1.0.0 module=sample/1.0.0 hash=1122334455667788";
+
+    private const string ModdedLine = SampleFingerprintLines.BasePackAndDataMod
+        + " value=7160f5e4d3c2b1a0 pack=sample/1.0.0 pack=sample-data-mod/1.0.0"
+        + " module=sample/1.0.0 hash=8877665544332211";
+
+    private const string TrailWithSamples = Trail + BasePackLine + "\n" + ModdedLine + "\n";
+
     [Test]
     public async Task CompareTrails_WhenTheFourFilesAreTheSameBytes_ExitsZero_AndNamesTheReference()
     {
@@ -153,6 +163,57 @@ public class CompareTrailsTests
         });
     }
 
+    [Test]
+    public async Task CompareTrails_WhenEveryRequiredLineCarriesAValue_ExitsZero()
+    {
+        using var folder = ScratchFolder.Create();
+        WriteTrails(folder, FourPlatforms, TrailWithSamples);
+
+        var compare = await CompareAsync(folder, expected: 4, required: SampleFingerprintLines.Required);
+
+        Assert.That(compare.ExitCode, Is.EqualTo(Same), compare.Output);
+    }
+
+    // The way the comparison could pass while proving nothing about the shipped sample packs: four trails
+    // that never had the sample lines appended are the same bytes as each other, so the byte comparison is
+    // happy and the packs the comparison exists for were never fingerprinted at all.
+    [Test]
+    public async Task CompareTrails_WhenARequiredLineIsInNoneOfTheFiles_ExitsRed_AndNamesTheLineAndTheFile()
+    {
+        using var folder = ScratchFolder.Create();
+        WriteTrails(folder, FourPlatforms, Trail);
+
+        var compare = await CompareAsync(folder, expected: 4, required: SampleFingerprintLines.Required);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(compare.ExitCode, Is.EqualTo(Differs));
+            Assert.That(compare.Output, Does.Contain("does not carry samples:base-pack"));
+            Assert.That(compare.Output, Does.Contain("does not carry samples:base-pack-and-data-mod"));
+            Assert.That(compare.Output, Does.Contain(Reference));
+        });
+    }
+
+    // A line whose fingerprint went missing is a line that compares equal to the same empty line everywhere.
+    [Test]
+    public async Task CompareTrails_WhenARequiredLineCarriesNoValue_ExitsRed_AndNamesThatLine()
+    {
+        using var folder = ScratchFolder.Create();
+        WriteTrails(
+            folder,
+            FourPlatforms,
+            TrailWithSamples.Replace("value=0a1b2c3d4e5f6071", "value=", StringComparison.Ordinal));
+
+        var compare = await CompareAsync(folder, expected: 4, required: SampleFingerprintLines.Required);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(compare.ExitCode, Is.EqualTo(Differs));
+            Assert.That(compare.Output, Does.Contain("samples:base-pack with no value"));
+            Assert.That(compare.Output, Does.Not.Contain("samples:base-pack-and-data-mod with no value"));
+        });
+    }
+
     private static void WriteTrails(ScratchFolder folder, IEnumerable<string> names, string content)
     {
         foreach (var name in names)
@@ -161,7 +222,7 @@ public class CompareTrailsTests
         }
     }
 
-    private static Task<CommandResult> CompareAsync(ScratchFolder folder, int expected) =>
+    private static Task<CommandResult> CompareAsync(ScratchFolder folder, int expected, string? required = null) =>
         Command.RunAsync(
             Worktree.Root,
             RunTimeout,
@@ -174,5 +235,7 @@ public class CompareTrailsTests
             "-Expected",
             expected.ToString(CultureInfo.InvariantCulture),
             "-Reference",
-            Reference);
+            Reference,
+            "-Required",
+            required ?? string.Empty);
 }
