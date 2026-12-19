@@ -1495,3 +1495,24 @@ adversary time while probing reload by hand.
 proved by its two unit tests and by code shape; the adversary could not provoke a genuinely throwing read from
 the live CLI (the permissions route was sandbox-blocked), so its live evidence for that path is the
 content-fault variant, which travels the same `RunReloads` reporting code.
+
+## The two newer outside-review notes, adjudicated (2026-12-19)
+
+The "Orchestrator review notes, round 2" block above landed in this file while round 2 was running, so the
+adversary was not briefed on its two *new* claims. Adjudicated here instead; neither is taken as a task, both
+go to the owner with the round-2 finding.
+
+- **`ReloadLimits.cs:63` - an existing ID that keeps its ID but changes its def type is not refused.** True of
+  the comparison, and the same family as outside-review note 2, which round 2 probed: with the def types the
+  engine ships, no candidate that changes a def's type can load at all (changing
+  `engine:tunable-default-whole` to `sample:thing` gives 10 binding faults), so the attempt is reported as a
+  failed reload rather than slipped through. Latent until a game ships two def types with the same field set,
+  at which point the swap would be accepted and a system's later `Defs.Get<ThingDef>(slot)` would throw.
+  Follow-up, not a task: the repo's own use does not reach it, and closing it is one def-type comparison
+  beside the ID comparison.
+- **`RunReloads.cs:179` - `_inFlight` is set before the caller submits.** True: `TickClosed` stages the
+  candidate, writes the payload and sets `_inFlight`, and `ScenarioRun.TheReloadOf` submits afterwards. The
+  only way `Submit` throws is a command payload byte limit under the reload payload's 16 bytes, which a
+  scenario would have to set deliberately (`commandPayloadByteLimit: 8`). The exception then leaves the tick
+  loop, so the run fails loudly with that message rather than ticking on wedged - unlike T11's case, where the
+  throw was swallowed on a background task. No scenario in the repo sets such a limit. Follow-up, not a task.
