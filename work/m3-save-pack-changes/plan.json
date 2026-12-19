@@ -52,7 +52,7 @@
         "A save that refers to nothing from a removed pack loads: neither the recorded pack list nor a changed fingerprint makes that pack mandatory. Touches src/Economicon.Persistence/PublicAPI.Unshipped.txt."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

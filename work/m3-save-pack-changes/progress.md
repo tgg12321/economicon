@@ -222,3 +222,79 @@ path visible from the CLI, but it changes that scenario's state hashes, so it is
 remap copies a reference-holding store's bytes even when the store's references all stay put; a cheaper pass
 would scan first and copy only what it must rewrite, which is worth measuring if a save is ever seen with
 many large reference-holding stores.
+
+## 2026-12-19 — T3: a load refused for content that is gone, with the whole missing list
+
+**What changed.** A load now finds everything its saved state needs and the content loaded here has not, and
+says so instead of restoring. `ContentRemap` counts the references that name content that is gone rather than
+refusing at the first one, and `ContentRemap.WhatIsMissing()` turns those counts into a `MissingContent`: the
+packs that are gone, every `pack:name` with how many references of the saved state name it, and a `Reason`
+sentence that holds both totals. `World.RemapWhatWasChecked()` and `SaveLoad.ReadTheSave()` return
+`MissingContent?` — null when there is nothing missing — and on a list nothing of the world has changed:
+`RestoreWhatWasChecked()` and `SaveLoad.RestoreTheWorld()` refuse until another save is checked. The void
+convenience `World.Restore(saved, versions)` still throws, with `Reason` as its message.
+
+A pack counts as gone only when not one name the save held under it is content loaded here. A pack that is
+still loaded and only dropped a def gives the name in `Ids` and no pack in `Packs`: telling a player to go and
+find a pack he already has would be worse than telling him nothing.
+
+**Evidence.** `GREEN in 61.1s` (build 34.4s, tests (fast) 23.2s, guard scan 3.6s). The behavior tests:
+`SampleDataModRestoreRemapTests` (10) covers every missing pack and name with its counts, a def whose own pack
+is still loaded, a save that names a gone pack but refers to none of its content and so still loads, the
+refusal leaving the world untouched, and 100,000 references allocating nothing per reference;
+`SampleDataModLoadMissingContentTests` (2) covers the same through the public `SaveLoad` call and a restore
+refused after it.
+
+**Looked at.** `econ content ids --json` over the base pack alone and over the base pack with the data mod:
+with the mod, `sample.mod:thing-added` is numbered and `sample:thing-spare` is not; without it, neither
+`sample.mod` name is there. That is exactly the difference the missing list reports, and it is the content
+side of the refusal. The refusal itself is not reachable from a verb yet — `econ run` has no save to load into
+a world — which is T7's work; T3's visible surface is the returned list and the ID tables above.
+
+### Decision: the shape and ordering of the public missing list (T3, 2026-12-19)
+**Options:**
+- *A list returned from the load call.* `MissingContent` with `Packs`, `Ids` (`pack:name` and a reference
+  count each) and a `Reason` sentence, returned as `MissingContent?`. The repo already reports expected bad
+  input this way rather than by throwing: `ContentReadResult` and `PackManifestResult`
+  (`src/Economicon.Content/ContentReadResult.cs:11`, `PackManifestResult.cs:11`) each carry a
+  `ContentError?` beside their value, and the code-quality rule forbids exceptions for control flow. A
+  removed mod is an expected outcome a game acts on, not malformed bytes.
+- *An exception carrying the list.* Fewer call sites change and `World.Restore`'s existing refusal test stays
+  as it was, but every host that wants to offer "install the missing packs" must catch to get the data, and a
+  save with no missing content would be the only non-throwing path through the same code.
+- *Only a count, or only the first missing name.* Cheapest, and what the walk had after T2. A game cannot
+  name the packs a player must fetch from it, which is the whole point of the goal item.
+**Sources:** the repo's own result-type precedent above, opened this session; `FaultListing`
+(`src/Economicon.Cli/FaultListing.cs:18`), which is how every verb bounds a fault list for output
+(.claude/rules/visibility.md); the goal item itself, which says the load *returns* the list.
+**Chosen:** the returned list. `Ids` is ordered by `pack:name` (ordinal) and `Packs` is ordinal and
+de-duplicated, so the same save missing the same content gives the same list on every machine
+(.claude/rules/determinism.md). `Reason` spells at most eight entries of each list and then says how many more
+there are, with both totals, so a message never grows with the save. The counting array is allocated once per
+load and only when something is gone, so the per-reference walk still allocates nothing.
+**To change it later:** adding a field to `MissingContent` or `MissingContentId` is additive and costs a line
+in the public API file; turning the refusal back into an exception would change two public signatures and the
+tests that read them. Neither reaches the save format: nothing of this is written to bytes.
+
+**Other choices made.** `Chose to count every reference that names content that is gone over refusing at the
+first one: the whole list is what a game needs, and both end the load.` The store name was dropped from the
+refusal message, because one `pack:name` can be referenced from several stores and a message that names one of
+them says less than the count of all of them; that is why two T2 tests now assert the name and its count
+instead of the store. `MissingContent` lives in `Economicon.Sim` so that `Economicon.Persistence` can return
+the same type from `ReadTheSave()`. The command log's references are counted by T4, not here, so
+`MissingContentId` ships with one count and no field without a producer.
+
+**Notes for review.** `src/Economicon.Sim/PublicAPI.Unshipped.txt` changed: `MissingContent`,
+`MissingContentId` and the new return type of `World.RemapWhatWasChecked()` are this task's public surface,
+and the sim API is all unshipped. `src/Economicon.Persistence/PublicAPI.Unshipped.txt` changed for the one
+return type `SaveLoad.ReadTheSave()` now has. The renamed test note is T2's, answered in the entry above.
+`tests/Economicon.Persistence.Tests/Economicon.Persistence.Tests.csproj` now links
+`tests/Economicon.Sim.Tests/RegisteringModule.cs` and copies the sample packs that are not the base pack, so a
+persistence test can save a world over the base pack and the data mod and read it back over the base pack
+alone; both are test fixtures the goal's own case needs.
+
+**Follow-ups.** `MissingContent.Reason` names no world or tick, where other engine errors do
+(.claude/rules/visibility.md, "errors say where"); the load call knows both, so the sentence could carry them
+once T7 prints it. `PacksGoneOf` walks the saved names once per load to find which packs still resolve; the
+remap already knows that while it builds `_currentOfSaved`, so it could be recorded there if a save is ever
+seen with a very large ID table.

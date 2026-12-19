@@ -63,3 +63,31 @@ taken.
 also keeps the saves and worlds that name no content loading byte-for-byte as before.
 **To change it later:** Delete the three early returns in `ContentRemap.NeededFor`. Nothing outside it
 depends on the skip; the refusals and the rewrite are the same either way.
+
+## A5 (T3, 2026-12-19): A refused load hands the game the list instead of only an error
+**Question:** Should a load that needs content that is gone return the missing list or throw it?
+**Options:**
+- *Return it* — the read call gives back the packs and the names that are missing, with how many places in
+  the save need each, or nothing at all when the save is fine. A game can show the player the list and offer
+  to fetch the packs. The engine already reports expected bad input this way when it reads content files
+  (progress.md, T3's decision record), and the goal asks for a list the game can read.
+- *Throw it* — fewer places change, and a game that does nothing special still stops safely, but any game
+  that wants to name the missing packs has to catch the failure to get at them, and the normal path and the
+  refused path stop looking alike.
+**Chosen:** Return it. The world is untouched either way, and a later restore of the same save is refused, so
+nothing can half-load. The short convenience call that loads in one step still fails with the same sentence.
+**To change it later:** two public calls change their result type back and the tests that read them change
+with it. Nothing of this is written into a save, so no file format depends on the choice.
+
+## A6 (T3, 2026-12-19): A mod counts as missing only when none of its content is there
+**Question:** When the save names a pack this run has not, is the pack missing or only its content?
+**Options:**
+- *Missing only when nothing of it is there* — a pack is named as missing when not one thing the save kept
+  under it exists here. A pack that is still installed and merely dropped or renamed one thing has that one
+  thing listed, and the pack is not named.
+- *Missing whenever anything under it is* — simpler to work out, but it would tell a player to go and install
+  a mod he already has, when the real fix is a newer version of it or a save from before it changed.
+**Chosen:** Missing only when nothing of it is there. What the player is told to do then matches what is
+actually wrong.
+**To change it later:** one helper decides this and the tests name both cases; the list's shape does not
+change either way.
