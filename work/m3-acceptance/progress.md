@@ -955,3 +955,44 @@ Exit 0 with 50 of 50 scenarios passed, each inside its governing budget and carr
   its own). Not a defect and not reachable from either gate: both full gates above ran that test green. A third
   contention-sensitive spot all the same, if the owner ever wants the per-test limit measured against CPU time
   rather than wall clock.
+
+## Adversary round 2 (2026-12-19)
+
+**Verdict: SHIP**, on commit `fd12773f`. No findings. Round 2 confirmed round 1's four fixes only, as the
+workflow asks, each by reverting it in the reviewer's own worktree and watching the guarding test go red.
+
+- **The 64-bit retry counter** (`c2462a29`): confirmed. Narrowed back to `int`,
+  `SequenceLock_CountsTheReadsItThrowsAway_InSixtyFourBits` fails with
+  `Expected: <System.Int64> But was: <System.Int32>`; restored, the class is 4 of 4 green including the
+  assertion that failed in round 1.
+- **The heavy frame's quietest reading** (`9c9122df`, A5): confirmed, and nothing loosened —
+  `git show c99e30de:` against the head shows `AtLeastTimesTheCpuTime = 8` and the comparison byte-identical;
+  only the sampling changed. The reviewer mutated the engine instead (`Renderer.SubmitAndWaitFor` returning
+  CPU-to-submit as the frame time) and the test went red, so it still catches an engine that stops reporting a
+  heavy frame above its CPU time. Unmutated in Release on the owner's PC: factor 81.
+- **The required hash on every trail line** (`d4ab70c4`, `40b7b61b`): confirmed. With the check deleted, both
+  "lost its hash" tests pass wrongly (`All 4 trails are the same bytes...`, exit 0); with the regex narrowed to
+  bare lower case, only `CompareTrails_WhenARequiredLineCarriesTheHashInTheShapeEconPrints_ExitsZero` reddens.
+  The reviewer also ran CI's two exact comparisons over real `econ hash-trail` and `sample-fingerprints.ps1`
+  output copied to the four artifact names: exit 0 both times, so CI cannot redden over good trails.
+- **The honest record** (`8530a5e0`): confirmed. `gh run view 50526683603` verifies the cited run
+  (`success`, `headSha c99e30de...`); `AcceptanceRecordTests` 26 of 26. summary.md's owner layer is unchanged
+  from `c99e30de` because the claim became true rather than being softened: both timed tests are fixed, the
+  local gate is green on `fd12773f`, and Q1 is answered as A5, so nothing is left open.
+
+**The full gate on the branch head**, `pwsh -NoProfile -File scripts/check.ps1 -Full` on the owner's PC at
+`fd12773f` (the first gate to cover the trail fix `40b7b61b`): **GREEN in 851.7s** (build 42.7s, tests 806.4s,
+guard scan 2.6s), with only the three standing CI notes.
+
+**Disagreements: none.** The reviewer's two notes needed no change: the new counter test asserts the counter's
+type rather than overflow behaviour, which is exactly what round 2 required of it (a behavioural proof would
+have to spin past `int.MaxValue`); and Q1 keeps its `## Q` heading with an `**Answer:**` line beside the `## A5`
+entry, which is how this repository has recorded every answered question.
+
+**Follow-ups the round added** (not this goal's):
+
+- The heavy-frame factor now rests on the quietest of five readings, so a GPU-side regression while the CPU
+  side stays quiet would still pass; only the printed sample would show the drift.
+- The reviewer's first fast check on a cold worktree reddened on
+  `Help_AdvertisesOneFormatForEveryWriterTheEngineHas` at 4.8s against the 3s per-test limit and was green on
+  re-run - the third contention-sensitive spot, already recorded as a follow-up under T9.
