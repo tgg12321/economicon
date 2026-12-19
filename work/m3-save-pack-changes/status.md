@@ -1,3 +1,3 @@
-**Now:** You can save a game and load it from the command line, and see what a load refuses and why
+**Now:** The pack-change remap is measured and its first speed record is stored
 **Health:** on-track
-**Updated:** 2026-12-19T09:26:00Z
+**Updated:** 2026-12-19T09:58:56Z

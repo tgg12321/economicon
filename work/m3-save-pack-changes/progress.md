@@ -699,3 +699,77 @@ it came from a line further down.
 `Economicon.Cli.Tests` 87/87 over the save, run-command and summary filters.
 
 **Follow-ups:** none new.
+
+## 2026-12-19 — T8: the remap measured in `econ bench`, with its first baseline
+
+**What changed.** `econ bench engine` has a new scenario, `engine:save-remap`. It writes one save of
+`autosave-load`'s world under one pack list and loads it back, once per measured tick, into a world built
+under another pack list, so every content reference in the save has to be renumbered before restore writes
+it. The world it loads into holds a 100,000-row content-reference store, so each load remaps 100,000
+references. New: `SaveRemapContent` (the two databases and the reference rows), `SaveRemapModule` (the
+store), `EngineSuite.SaveRemap.cs` (the scenario), `SavedWorldLoad.Faults.cs` (the fault lines, split off so
+`SavedWorldLoad.cs` stays under the file-length limit). `SavedWorldLoad` took an optional content fixture
+rather than being copied: with none it builds exactly the world `engine:save-load` built, so that scenario's
+baseline is untouched.
+
+### Decision: how the remap is measured and told apart from the load it sits inside (T8, 2026-12-19)
+**Options:**
+- *A pair of scenarios with an added-cost limit against `engine:save-load`.* The suite already has pair
+  helpers, and the median difference reads as "what the pack change costs". But the two passes do not build
+  the same world (the remap one carries a 20,000-def database and a 100,000-row store the other has not), so
+  the difference is the world as much as the remap, and it needs two baselines where the goal asks for one.
+- *One scenario, the remap stage judged on its own.* Save and load already run as five profiler stages (read,
+  decompress, check, remap, restore) and the pass already reports each stage's nanoseconds, so the remap's
+  cost comes out separated by construction, with no second pass and no second baseline. Judged per measured
+  load (total remap nanoseconds / loads) against the 20 ms a load is allowed, so one slow remap cannot hide
+  behind eight fast ones.
+**Sources:** the repo's own stage timing (`SaveZones.Remap`, opened by `SaveLoad.ReadTheSave`, reported as
+`remapNanoseconds`), and the five recorded runs below; no external source needed, the trade-off is between
+two shapes this repo already has.
+**Chosen:** one scenario. The stage timing is the measurement the goal asks for, exactly, and it cannot be
+confused with the cost of the bigger world. The scenario's median is recorded beside `engine:save-load`'s for
+context, but nothing is judged on the difference.
+
+**The fixture.** The save is written by a run built on the `contentread` pack alone (20,000 defs) and read
+back by a run built on that pack plus a one-def pack `benchremap`, whose id sorts before `contentread` and
+which depends on nothing, so it loads first and shifts every one of the 20,000 defs' dense ids up by one.
+Its def is a `contentread:thing`, so the extra pack adds no def type. The fixture refuses to start if the two
+loads give the first def the same dense id, so the scenario can never quietly measure a no-op remap.
+
+**How a load is checked.** The two runs number content differently by design, so the state hash cannot be the
+test here. Instead the world a tick loads into starts with every reference row unwritten, and after the load
+all 100,000 rows must equal this run's reference for the def that row names. That proves the restore wrote
+and the remap renumbered; a remap that skipped references is exactly how this measurement could flatter
+itself. The pass fails the scenario if one row comes back on the saving run's numbering.
+
+**Numbers (owner's PC, Release, AMD Ryzen 9 9950X3D, 16 logical processors).** Baseline recorded from five
+runs, each a new process: median **80,877,100 ns**, 99th percentile **102,204,200 ns**, maximum
+**102,204,200 ns** — that is 9 loads of a 7,670,496-byte save per pass. Beside it, in the same sitting:
+`engine:core-load` median **1,435,500 ns**, 99th **1,754,000 ns**, maximum **2,057,900 ns** (goal.md asks for
+4 ms / 6.9 ms / 13.9 ms, so it is well inside), and `engine:save-load` median **73,084,800 ns**. The remap
+stage itself cost 18.7 to 29.5 ms per pass across the six runs, i.e. **2.1 to 3.3 ms of each load**, against
+the 20 ms a load is allowed. The judged run after recording passed at median 88,905,100 ns (+9.9 % against
+the baseline, inside the 2 s budget) and exited 0.
+
+**Looked at, not only tested.**
+
+```
+$ dotnet run -c Release --project src/Economicon.Cli -- bench engine --only engine:save-remap --json
+"scenario":"engine:save-remap", "passes":true, median 81381800 ns, +0.6 % against its baseline
+"produced":"loaded 7670496 bytes 9 times, 9 of them with all 100000 references on this run's numbering,
+            0 of them not, from a save written at tick 100 over another pack list"
+counts: loadsMeasured 9, loadsWhoseReferencesCameBackOnThisRun 9, referencesNotOnThisRunsNumbering 0,
+        referencesRemapped 900000, remapNanoseconds 18678300, saveBytes 7670496
+```
+
+**Notes for review this task added:** none. `benchmarks/baselines.jsonl` gained exactly one line, the new
+scenario's, and no existing line changed (`git diff --stat`: 1 insertion, 0 deletions) — the first baseline
+for a new scenario, as goal.md allows.
+
+**Check:** `GREEN in 44.2s` (build 19.7s, fast tests 21.0s, guard scan 3.5s). Tests proving the acceptance:
+`BenchJson_TheSaveRemapScenario_ReportsTheRemapStageAndEveryReferenceBackOnThisRun` (slow),
+`Scenarios_TheEnginesSuite_HoldSaveRemapAtSaveLoadsTicksAndTheSameLoadBudget`, the three `RemapFaults_*` and
+the three `RemapCostFaults_*` tests, and the pinned scenario lists in `EngineSuiteTests` and
+`EngineSuiteRegistrationTests`.
+
+**Follow-ups:** none new.

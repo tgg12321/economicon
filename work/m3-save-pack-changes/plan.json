@@ -121,7 +121,7 @@
         "progress.md records the measured median, 99th percentile and maximum, and the `core-load` tick numbers beside them."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]
