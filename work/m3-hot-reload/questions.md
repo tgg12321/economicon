@@ -45,7 +45,7 @@ Median 1.59-1.64 ms and p99 1.96-2.50 ms are steady but 9-12 % and 14-45 % above
 - *Set the process gen0 budget to 1 MB.* Two of three passes came in at 5.26 and 7.82 ms, but the third still
   hitched 40.01 ms, so the budget is still not met; it also changes a process-wide GC setting for every
   scenario. Not recommended.
-**Answer:** _(owner)_
+**Answer:** (owner, 2026-12-18) Option 1: give `engine:reload-under-load` its own maximum of about 100 ms set from the ten passes, replace its baseline line as proposed, and keep 13.9 ms for every other scenario. The loader memory fix (streaming the pack read) becomes its own later goal; the orchestrator is drafting it, so it is out of scope here.
 
 ## A1 (T3, 2026-12-18): A changed file takes effect in the one game world you point it at
 
