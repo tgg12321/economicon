@@ -485,3 +485,85 @@ this run loaded that the state never held, so under (c) a number outside the sta
 live name and two states could be called equal over content neither of them held. A number the state's own
 table does not name is reported as a difference for the same reason: it stands for content no reader can match.
 (a) also keeps the diff read-only, which is what lets `econ diff` compare two saves without a world of its own.
+
+## 2026-12-19 — T6: a save of the base pack played on with the data mod added
+
+The goal's "Save after a mod is added" item, proved end to end as one demo instead of a unit at a time:
+`tests/Economicon.Persistence.Tests/SampleDataModAddedSaveTests.cs` (4 tests, 253 ms). A world over
+`samples/SampleBasePack` alone is saved — state references in a stock store, plus two commands its save session
+holds for a tick that had not come — and loaded into a world whose content came from `SampleBasePack` **and**
+`samples/SampleDataMod`, both opened through the public pack path (`SampleContent.Of` → `PackSet.Open` →
+`ContentLoad.Of`), the mod reaching the load as one pack source among the others. No engine change was needed:
+the demo is tests only, over T1 to T5.
+
+**The fixture's renumbering, confirmed from the CLI** (`econ content ids`, this session):
+
+```
+samples/SampleBasePack/pack              samples/SampleBasePack/pack samples/SampleDataMod/pack
+  6 sample:thing-parent                    6 sample:thing-parent
+  7 sample:thing-spare                     7 sample:world
+  8 sample:thing-swap                      8 sample.mod:thing-added
+  9 sample:world                           9 sample.mod:thing-gated
+                                          10 sample:thing-swap
+10 content ids                            11 content ids
+```
+
+This is the sharp case, not a nudged number: `sample:thing-swap` moves 8 → 10, and the mod's own
+`sample.mod:thing-added` takes 8 — the very number the save wrote for `sample:thing-swap`. A load that restores
+the saved bytes as they lie therefore does not fail loudly; it silently renames the save's content to the mod's.
+The fixture stocks `sample:thing-swap` and `sample:thing-parent` in state and has the session's two commands
+stock `sample:thing-swap` and `sample:thing-001`. It deliberately does not stock `sample:thing-spare`, which the
+mod removes: that is T3's refusal, not this demo.
+
+**What each test pins, and the bug it catches** (acceptance items 1 to 3):
+- `ReadAndRestore_OfABaseWorldsSaveWithTheDataModAdded_LeavesEveryReferenceOnTheContentItNamed` — state comes
+  back naming the same content, not the same numbers; it asserts in the same test that the two runs do number
+  `sample:thing-swap` differently, so it cannot pass by the mod happening to leave the numbering alone. Catches
+  a restore that writes the saved bytes through.
+- `Between_ABaseWorldsSaveAndTheWorldItLoadedIntoWithTheModAdded_ListsNoDifference` — the same state read as
+  content: the diff by `pack:name` between the save's snapshot and a snapshot of the loaded world lists nothing
+  (acceptance item 2). Catches a remap that leaves a reference naming something else.
+- `Advance_AfterReplayingTheSessionsCommandsWithTheModAdded_StocksTheContentTheyNamed` — the session's two
+  commands replay, nothing is rejected, and the two rows hold the content the commands named under this run's
+  numbering. Catches a load that remaps the stores and hands the commands back as written.
+- `Advance_OfALoadedWorldCommandedToStockTheModsOwnContent_HoldsThatContent` — the loaded world then ticks with
+  the mod's own content in use (acceptance item 3), holding `sample.mod:thing-added` and `sample:thing-swap` at
+  once as two different things. Catches a load that leaves the world on the saved run's content.
+
+**Red proof.** Every one of the four was run against a break: line 189 of `src/Economicon.Sim/World.Restore.cs`
+replaced with `ContentRemap? remap = null;`, which disables every remap the load does. First pass: 2 failed, 2
+passed, so two of the four were not pulling their weight. The diff test passed because both snapshots then hold
+the same number (8) in the stocked row, the stores' bytes are equal, and the diff short-circuits on equal bytes
+without ever walking a field by name — a vacuous test, not a working remap. The mod's-own-content test passed
+because the command it submits names dense 8 and the broken restore also puts 8 in the stocked row, so the row
+it asserted on was right for the wrong reason. Both were strengthened: the diff test now asserts the loaded
+world no longer holds the saving run's number for `sample:thing-swap` before it reads the diff, and the
+mod's-content test now asserts the save's content and the mod's are two distinct references in the one world.
+Second pass: all 4 failed. The experiment was reverted with `git checkout --`; `sed -n 189p` confirms the line
+is back.
+
+**No engine file, test helper or base-pack file names the mod** (acceptance item 4):
+
+```
+$ git grep -niE "sampledatamod|sample\.mod|thing-added|thing-gated" -- src samples/SampleBasePack
+(no output, exit 1)
+$ git grep -lniE "sampledatamod|sample\.mod|thing-added|thing-gated" -- tests | grep -viE "SampleDataMod"
+(no output, exit 1)
+```
+
+The only files naming the mod are the four `SampleDataMod*Tests.cs` files, whose own names carry the mod's
+folder name — which is exactly the rule `SamplePackNamesTests` enforces, and why the new file is named
+`SampleDataModAddedSaveTests.cs`.
+
+**Looked at, not only tested:** `econ content ids` over each pack list (output above), which is the same public
+pack path the tests load through and shows the renumbering the whole demo rests on. The save path's own CLI
+view — the pack lists and the refusal through `econ run` — is T7.
+
+**Chose** one test file of four scenario tests over spreading the demo across the T2 to T5 files: the goal asks
+for one reproducible demo of a save surviving a changed pack list, and a reader following it wants the whole
+story in one place. Cheap to split later if it grows.
+
+**Check:** `GREEN in 32.8s` (build 8.2s, fast tests 21.5s, guard scan 3.1s). The three "Notes for review" lines
+are unchanged from T5 and already have their reasons in the T2, T4 and T5 entries; T6 added none.
+
+**Follow-ups:** none new.
