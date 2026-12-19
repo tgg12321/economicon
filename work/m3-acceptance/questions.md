@@ -104,3 +104,20 @@ in T1; three of three in Release for the adversary).
 decides whether the gate stops flaking on this PC.
 
 **Answer:** Take the best of several overdrawn frames (the recommendation); keep the factor of 8. Decided by the orchestrator under the owner's standing rule (2026-12-19) and logged as an Owner review assumption; the owner may revisit it.
+
+## A5 (T9, 2026-12-19): Owner review: the drawing check now reads its quietest frame, and the factor stays at 8
+**Question:** Q1 above, answered under the owner's standing rule that a trade-off decided late is taken, not
+parked: may the heavy-frame measurement be taken as the best of several overdrawn frames instead of one?
+**Options:** The three in Q1: best of several frames, a lower factor, or no change. The evidence is Q1's
+*Context*: across three recorded failures the frame itself held at 2.15-2.17 ms while `CpuTimeToSubmit` read
+0.299 and 0.327 ms against the 0.14 ms the factor was chosen on, so contention moved the processor's part and
+not the graphics card's, and the test passed every time it was re-run alone.
+**Chosen:** Best of several frames. `FrameReportTests` now draws the overdrawn frame once as a warm-up and
+five more times, and asserts the factor on the reading with the smallest `CpuTimeToSubmit`; the minimum is the
+standard estimator for a time inflated by other work. The factor of 8 and the assertion are untouched, so
+nothing about the check was loosened. Measured in Release on the owner's PC: 0.024 ms quietest of five idle
+(frame 1.804 ms, factor 75) and 0.025 ms quietest of five under 24 competing spinners (frame 1.803 ms, factor
+72), where single readings in the same runs reached 0.168 ms. Every reading is written to the test output, so
+a future failure shows the whole sample.
+**To change it later:** Delete `TheQuietestOverdrawnFrame` and read `EndFrame` once again, or change
+`OverdrawnReadings`; the constant the test asserts does not move either way.

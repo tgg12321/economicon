@@ -33,7 +33,7 @@ the result it comes to is stated for the owner in *The result* at the end of thi
 
 | Item | What the epic is accepted on | Proof | Checked by | Verdict |
 |------|------------------------------|-------|------------|---------|
-| `1` | Every child merged and CI green on Windows x64, Linux x64, macOS ARM64, NativeAOT and the cross-machine comparison | `job:check` `job:native-aot` `job:compare-trails` `file:.github/compare-trails.ps1` `test:CompareTrailsTests` | T8 | met |
+| `1` | Every child merged and CI green on Windows x64, Linux x64, macOS ARM64, NativeAOT and the cross-machine comparison, and the full gate green on the owner's PC | `job:check` `job:native-aot` `job:compare-trails` `file:.github/compare-trails.ps1` `test:CompareTrailsTests` | T8 | met |
 | `2` | Round trip: the sample base pack loads, is written back as def files, and reloads equal def by def with the same fingerprint, byte-identical across four builds | `test:ContentRoundTripTests` `test:ContentFingerprintRoundTripTests` `test:CanonicalContentTests` `job:check` `job:compare-trails` `file:.github/compare-trails.ps1` `test:CompareTrailsTests` `file:.github/sample-fingerprints.ps1` `test:SampleFingerprintsTests` `test:CiWorkflowTests` `file:.github/macos-gate.slnf` `test:GateSolutionTests` | T3 | met |
 | `3` | Precise errors: four validation stages, each fault reported exactly once with pack, file, line and IDs, every fault of a stage in one run | `test:ContentValidateDefsTests` `test:ContentValidateReferencesTests` `test:ContentValidateResolvingTests` `test:ContentValidateRulesTests` `test:ContentValidateGoldenTests` `test:PackSetTests` `test:PackVersionRangeTests` `file:.github/sample-validation.ps1` `test:SampleValidationTests` `test:CiWorkflowTests` `job:check` `job:native-aot` | T4 | met |
 | `4` | Data mod: adds, replaces, patches and removes defs and patches a parent, in the database and in a world, with no engine file naming it | `test:SampleDataModDatabaseTests` `test:DefOperationTests` `test:SampleDataModWorldSettingsTests` `test:SampleDataModStocktakeTests` `test:EngineSourcesNameNoModTests` | T7 | met |
@@ -72,6 +72,20 @@ rather than at the game's pinned version, printing
 `pwsh -NoProfile -File scripts/check.ps1 -Full` and reported `GREEN in 39.2s`. That engine commit is an
 ancestor of this repository's `main`. No file of the game's repository is changed by this goal; its last
 commit predates the goal.
+
+**The gate item 1 is two gates, and the second one is timed.** CI's gate is the branch's own run 50526683603
+of this repository, green over every job on commit `c99e30de`, the last commit of the goal before T9. Beside
+it the full gate `pwsh -NoProfile -File scripts/check.ps1 -Full` is run on the owner's PC, where the goal
+began and ends; both of its T9 runs and their times are in `work/m3-acceptance/progress.md`. The local gate is
+the one that can redden over a working engine, because the owner games on that PC while agents work and two
+slow tests measure elapsed time:
+`PublicationHandoverScaleTests.SequenceLock_AtPublishLoadsSize_MakesItsReaderReadAgain`, whose reader-retry
+counter overflowed 32 bits during a spin that ran for minutes under contention (fixed in T9: the counter is
+64-bit, and `SequenceLock_CountsTheReadsItThrowsAway_InSixtyFourBits` fails if it is narrowed again), and
+`FrameReportTests.EndFrame_OfAFrameWhoseGpuWorkIsHeavy_ReportsAFrameTimeFarAboveItsCpuTime`, whose frame held
+steady while the CPU's own part of it doubled under load (Q1, answered as A5 in
+`work/m3-acceptance/questions.md`: the factor is unchanged and the measurement is now read from the quietest
+of five overdrawn frames). Neither test was skipped, loosened or weakened.
 
 ## Validation stages
 
@@ -181,6 +195,11 @@ Two of the requirements could not be settled by this engine's own checks alone. 
 checked on Windows, Linux, macOS and the build games ship as, and the same content produced the same signature
 on all four. The trading game was built and checked against the newest engine, not against the version it
 normally pins, and came back clean.
+
+Two of the engine's own checks measure how long something takes, so they can go red on this PC when the
+machine is busy with something else rather than because the engine is wrong. Both were put right while this
+record was finished: one was counting too high a number to fit, and the other now takes the quietest of
+several readings. Neither one was made easier to pass.
 
 Nothing was switched off, skipped or loosened to reach this verdict, and no file of the trading game was
 touched.
