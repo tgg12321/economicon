@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers.Binary;
 using Economicon.Core;
 using Economicon.Sim;
 
@@ -17,6 +18,12 @@ internal static class Saves
     /// change to the layout fails a test rather than hiding behind it.
     /// </summary>
     internal const int HeadBytesOfSuchASave = 151;
+
+    /// <summary>
+    /// Which byte of a save its content fingerprint starts at: the opening bytes, the layout version, the
+    /// simulation version and the tick, written out by hand so a change to the layout fails a test.
+    /// </summary>
+    internal const int FingerprintAt = 4 + sizeof(byte) + sizeof(uint) + sizeof(long);
 
     /// <summary>How many ticks the world a save is written of has run.</summary>
     internal const int FewTicks = 4;
@@ -39,8 +46,9 @@ internal static class Saves
     internal static byte[] BytesOf(
         WorldSnapshot snapshot,
         IReadOnlyList<SavedStoreVersion> stores,
-        SaveSession? session) =>
-        BytesOf(snapshot, Modules, stores, session);
+        SaveSession? session,
+        ContentFingerprint? content = null) =>
+        BytesOf(snapshot, Modules, stores, session, content);
 
     /// <summary>
     /// The same save, written as a save of a world of <paramref name="modules"/>: what a refusal test needs,
@@ -51,13 +59,46 @@ internal static class Saves
         WorldSnapshot snapshot,
         IReadOnlyList<SavedModule> modules,
         IReadOnlyList<SavedStoreVersion> stores,
-        SaveSession? session)
+        SaveSession? session,
+        ContentFingerprint? content = null)
     {
         using var written = new MemoryStream();
         SaveWriter.Write(
             written,
-            new SaveContents { Snapshot = snapshot, Modules = modules, Stores = stores, Session = session });
+            new SaveContents
+            {
+                Snapshot = snapshot,
+                Modules = modules,
+                Stores = stores,
+                Session = session,
+                Content = content,
+            });
         return written.ToArray();
+    }
+
+    /// <summary>The modules a save's head names, as the fingerprint of the same world holds them.</summary>
+    internal static FingerprintedModule[] Fingerprinted(IReadOnlyList<SavedModule> modules)
+    {
+        var listed = new FingerprintedModule[modules.Count];
+        for (var at = 0; at < modules.Count; at++)
+        {
+            listed[at] = new FingerprintedModule(modules[at].Id, modules[at].Version);
+        }
+
+        return listed;
+    }
+
+    /// <summary>
+    /// The same save with a content fingerprint block of <paramref name="bytes"/> bytes spliced in where the
+    /// block of a save that names no content sits: what a test of a fingerprint no writer would write needs.
+    /// </summary>
+    internal static byte[] WithAFingerprintOf(byte[] save, int bytes)
+    {
+        var spliced = new byte[save.Length + bytes];
+        save.AsSpan(0, FingerprintAt).CopyTo(spliced);
+        BinaryPrimitives.WriteUInt32LittleEndian(spliced.AsSpan(FingerprintAt), (uint)bytes);
+        save.AsSpan(FingerprintAt + sizeof(uint)).CopyTo(spliced.AsSpan(FingerprintAt + sizeof(uint) + bytes));
+        return spliced;
     }
 
     /// <summary>The modules a world was built from, as the head of a save of it names them.</summary>

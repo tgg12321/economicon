@@ -31,8 +31,12 @@ head, once, identity first so a refusal needs only the opening bytes
   u8     format version, 1
   u32    simulation version, the engine behaviour the world ran on
   i64    the tick the world was at, so listing a folder of saves costs only their heads
-  u32 + bytes  content fingerprint, no bytes until content packs are loaded
-  u32    how many content packs, 0 until content packs are loaded
+  u32 + bytes  the hash over the defs of the content; no bytes names no content at all
+  u32    how many content packs, then that many in the order they were loaded in
+    u32 + bytes  the pack's ID
+    i32          version major
+    i32          version minor
+    i32          version patch
   u32    how many modules the world loaded, then that many in registration order
     u32 + bytes  the module as pack:name
     i32          version major
@@ -86,9 +90,10 @@ file and gets every part it does know. Only a change that breaks a reader of thi
 version, and then this build refuses the file, naming its version and the one the build reads.
 
 The head has no such room: it is positional and read in one pass, so a build reads the head of its own
-format version and nothing else. That is why the fingerprint and the pack count are written now, as a block
-of no bytes and a count of zero, and filling them in is not a change a reader of this version has to be told
-about.
+format version and nothing else. The fingerprint and the pack count were written as a block of no bytes and
+a count of zero before any content was loaded, and filling them in kept the format version where it was: a
+save that names no content is still that block and that count, so the saves written before carry what a
+reader of this version expects.
 
 ## Writing one
 
@@ -122,7 +127,8 @@ before a tick of it runs. From a verb that is **exit code 3**, an engine error: 
 cannot work with, not a command line the caller got wrong.
 
 Reading a save's metadata reads the head and stops there: the format version, the simulation version, the
-tick, the content fingerprint, the pack count, the modules with their versions and the stores with theirs,
+tick, the content fingerprint with every pack it names in load order, the modules with their versions and
+the stores with theirs,
 with no world built and no snapshot decompressed. A save browser lists a folder for the cost of each file's
 first bytes. Loading one restores it into a world the caller built of the same modules; the world is left
 exactly as it was when the save cannot be restored, because the stores are checked before any of them is

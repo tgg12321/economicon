@@ -62,6 +62,13 @@ public sealed record SaveReadLimits
     public int MaxFingerprintBytes { get; init; } = 256;
 
     /// <summary>
+    /// The most packs a save's head may name. A replay's head carries the same limit,
+    /// <see cref="ReplayReadLimits.MaxPacks"/>, so one number says how many packs a run may have had
+    /// wherever a file records which it had.
+    /// </summary>
+    public int MaxPacks { get; init; } = 256;
+
+    /// <summary>
     /// The most player slots the session a save carries may have named. A lockstep session orders a handful
     /// of peers, so 256 is far past any game this engine plays and within the 64 KiB a session is written
     /// in, which holds 8,191 slots at the eight bytes a slot's sequence number takes.

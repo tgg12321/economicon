@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers.Binary;
 using Economicon.Core;
+using Economicon.Sim;
 
 namespace Economicon.Persistence;
 
@@ -52,10 +54,7 @@ public static class SaveWriter
         // first bytes rather than the decompression of every world in it (SaveFormat).
         head.WriteInt64(contents.Snapshot.Tick);
 
-        // No bytes and no packs until M3 loads content packs and hashes them into a fingerprint; the slots
-        // are written now so that filling them is not a change a reader of this version has to be told about.
-        head.WriteBlock([]);
-        head.WriteCount(0);
+        WriteTheContent(head, contents.Content);
 
         head.WriteCount(contents.Modules.Count);
         foreach (var module in contents.Modules)
@@ -74,6 +73,32 @@ public static class SaveWriter
         }
 
         output.Write(head.Written);
+    }
+
+    // The packs of the load and the hash over their defs. The fingerprint's third part is the module list
+    // written below, so a save holds the one list of modules the world is built from. A host that
+    // fingerprints no content writes no bytes and no packs, which is what a save browser reads as a save
+    // naming no content and what every save written before a build computed a fingerprint holds.
+    private static void WriteTheContent(ByteWriter head, ContentFingerprint? content)
+    {
+        if (content is null)
+        {
+            head.WriteBlock([]);
+            head.WriteCount(0);
+            return;
+        }
+
+        Span<byte> hash = stackalloc byte[sizeof(ulong)];
+        BinaryPrimitives.WriteUInt64LittleEndian(hash, content.ContentHash);
+        head.WriteBlock(hash);
+        head.WriteCount(content.Packs.Length);
+        foreach (var pack in content.Packs)
+        {
+            head.WriteText(pack.Id);
+            head.WriteInt32(pack.Version.Major);
+            head.WriteInt32(pack.Version.Minor);
+            head.WriteInt32(pack.Version.Patch);
+        }
     }
 
     // The snapshot writes itself into chunks of this file, as it does into a replay: a reader joins the

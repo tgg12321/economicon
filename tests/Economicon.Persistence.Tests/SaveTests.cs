@@ -38,8 +38,7 @@ public class SaveTests
             Assert.That(save.Metadata.FormatVersion, Is.EqualTo(SaveWriter.Format));
             Assert.That(save.Metadata.SimulationVersion, Is.EqualTo(EngineInfo.SimulationVersion));
             Assert.That(save.Metadata.Tick, Is.EqualTo(world.Tick));
-            Assert.That(save.Metadata.ContentFingerprint.Length, Is.Zero, "no content packs until M3");
-            Assert.That(save.Metadata.PackCount, Is.Zero, "no content packs until M3");
+            Assert.That(save.Metadata.Content, Is.Null, "this save names no content");
             Assert.That(save.Metadata.Modules, Is.EqualTo(Saves.Modules));
             Assert.That(save.Metadata.Stores, Is.EqualTo(stores));
             Assert.That(save.World.Tick, Is.EqualTo(world.Tick));

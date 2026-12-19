@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Buffers.Binary;
 using Economicon.Core;
 using NUnit.Framework;
 
@@ -14,12 +13,6 @@ namespace Economicon.Persistence.Tests;
 /// </summary>
 public class SaveLimitTests
 {
-    /// <summary>
-    /// Which byte of a save its content fingerprint starts at: the opening bytes, the layout version, the
-    /// simulation version and the tick, written out by hand so a change to the layout fails a test.
-    /// </summary>
-    private const int FingerprintAt = 4 + sizeof(byte) + sizeof(uint) + sizeof(long);
-
     /// <summary>A fingerprint longer than the limit a test passes, in the bytes a save writes it as.</summary>
     private const int FingerprintBytes = 16;
 
@@ -32,7 +25,7 @@ public class SaveLimitTests
     {
         using var host = new SnapshotHost();
         var world = Saves.Advanced(host, Saves.FewTicks);
-        var save = WithAFingerprintOf(
+        var save = Saves.WithAFingerprintOf(
             Saves.BytesOf(WorldSnapshot.Of(world), SavedStoreVersion.AllOf(world), session: null),
             FingerprintBytes);
         using var loading = new SnapshotHost();
@@ -47,7 +40,34 @@ public class SaveLimitTests
         {
             Assert.That(refusal.What, Is.EqualTo("content fingerprint (Block)"));
             Assert.That(refusal.Message, Does.Contain("length 16 is over the limit of 15"));
-            Assert.That(refusal.Offset, Is.EqualTo(FingerprintAt));
+            Assert.That(refusal.Offset, Is.EqualTo(Saves.FingerprintAt));
+        });
+    }
+
+    // The pack list is the head's other count the bytes themselves choose: the bug this test catches is a
+    // head read that takes as many packs as a file names rather than as many as the caller allows.
+    [Test]
+    public void Load_MorePacksThanTheLimit_IsRefusedNamingTheLimitAndTheSection()
+    {
+        using var host = new SnapshotHost();
+        var world = Saves.Advanced(host, Saves.FewTicks);
+        var save = Saves.BytesOf(
+            WorldSnapshot.Of(world),
+            SavedStoreVersion.AllOf(world),
+            session: null,
+            SaveContentTests.OfThosePacks());
+        using var loading = new SnapshotHost();
+        var loaded = loading.Build(new TradeModule());
+
+        var refusal = Assert.Throws<ByteFormatException>(() => SaveReader.Load(
+            new MemoryStream(save, writable: false),
+            loaded,
+            Saves.Limits with { MaxPacks = SaveContentTests.Packs.Length - 1 }))!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal.What, Is.EqualTo("packs (Count)"));
+            Assert.That(refusal.Message, Does.Contain("count 2 is over the limit of 1"));
         });
     }
 
@@ -111,16 +131,5 @@ public class SaveLimitTests
             Assert.That(metadata.Tick, Is.EqualTo(world.Tick));
             Assert.That(saved.Position, Is.EqualTo(Saves.HeadBytesOfSuchASave));
         });
-    }
-
-    // The same save with a content fingerprint of its own: the writer leaves the block empty until M3 hashes
-    // the content packs, so a test of the limit on it splices one in where the empty block was.
-    private static byte[] WithAFingerprintOf(byte[] save, int bytes)
-    {
-        var spliced = new byte[save.Length + bytes];
-        save.AsSpan(0, FingerprintAt).CopyTo(spliced);
-        BinaryPrimitives.WriteUInt32LittleEndian(spliced.AsSpan(FingerprintAt), (uint)bytes);
-        save.AsSpan(FingerprintAt + sizeof(uint)).CopyTo(spliced.AsSpan(FingerprintAt + sizeof(uint) + bytes));
-        return spliced;
     }
 }

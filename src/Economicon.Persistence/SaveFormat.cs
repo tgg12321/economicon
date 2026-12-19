@@ -14,8 +14,10 @@ namespace Economicon.Persistence;
 ///   u8    format version           this layout's own version
 ///   u32   simulation version       the engine behaviour the world was saved on
 ///   i64   tick                     the tick the world was at, so a browser needs only the head
-///   u32 + bytes                    the content fingerprint, no bytes until M3 computes one
-///   u32   pack count               0 until M3 loads packs; a count above 0 is refused by this version
+///   u32 + bytes                    the hash over the defs of the content; no bytes names no content
+///   u32   pack count               then, for each pack in the order it was loaded in:
+///     u32 + bytes                    its pack ID
+///     i32, i32, i32                  its version: major, minor, patch
 ///   u32   module count             then, for each module in registration order:
 ///     u32 + bytes                    its 'pack:name' ID
 ///     i32, i32, i32                  its version: major, minor, patch
@@ -47,6 +49,13 @@ namespace Economicon.Persistence;
 /// the snapshot has not, and the tick is what a save browser lists, which must not cost the decompression of
 /// a world. A reader refuses a save whose head and world disagree on the tick
 /// (<c>Save.RefuseAHeadTheWorldDisagreesWith</c>).
+/// <para>
+/// The content fingerprint is the packs, the hash over their defs and the module list: the head writes the
+/// first two and the fingerprint's modules are the module list below, so a save holds one list of modules
+/// and never two that could disagree. A head of no fingerprint bytes and no packs names no content at all,
+/// which is what a host that fingerprints nothing writes and what every save written before a build computed
+/// one holds; packs with no hash, or a hash of any length but this build's eight bytes, is refused.
+/// </para>
 /// <para>
 /// A chunk says how long it is before it says anything else, so a reader can step over a kind it does not
 /// know: a later build may add a kind without raising the format version, and only a change that breaks a

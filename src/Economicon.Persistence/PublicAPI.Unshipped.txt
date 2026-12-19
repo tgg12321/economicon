@@ -247,6 +247,8 @@ Economicon.Persistence.RunsCannotBeComparedException.RunsCannotBeComparedExcepti
 Economicon.Persistence.SaveContents
 Economicon.Persistence.SaveContents.<Clone>$() -> Economicon.Persistence.SaveContents!
 Economicon.Persistence.SaveContents.Equals(Economicon.Persistence.SaveContents? other) -> bool
+Economicon.Persistence.SaveContents.Content.get -> Economicon.Sim.ContentFingerprint?
+Economicon.Persistence.SaveContents.Content.init -> void
 Economicon.Persistence.SaveContents.Modules.get -> System.Collections.Generic.IReadOnlyList<Economicon.Persistence.SavedModule>!
 Economicon.Persistence.SaveContents.Modules.init -> void
 Economicon.Persistence.SaveContents.SaveContents() -> void
@@ -262,10 +264,9 @@ Economicon.Persistence.SaveLoad.ReadTheSave() -> void
 Economicon.Persistence.SaveLoad.RestoreTheWorld() -> Economicon.Persistence.LoadedSave!
 Economicon.Persistence.SaveLoad.SaveLoad(System.IO.Stream! from, Economicon.Sim.World! into, Economicon.Persistence.SaveReadLimits! limits) -> void
 Economicon.Persistence.SaveMetadata
-Economicon.Persistence.SaveMetadata.ContentFingerprint.get -> System.ReadOnlyMemory<byte>
+Economicon.Persistence.SaveMetadata.Content.get -> Economicon.Sim.ContentFingerprint?
 Economicon.Persistence.SaveMetadata.FormatVersion.get -> int
 Economicon.Persistence.SaveMetadata.Modules.get -> System.Collections.Generic.IReadOnlyList<Economicon.Persistence.SavedModule>!
-Economicon.Persistence.SaveMetadata.PackCount.get -> int
 Economicon.Persistence.SaveMetadata.SimulationVersion.get -> uint
 Economicon.Persistence.SaveMetadata.Stores.get -> System.Collections.Generic.IReadOnlyList<Economicon.Persistence.SavedStoreVersion>!
 Economicon.Persistence.SaveMetadata.Tick.get -> long
@@ -291,6 +292,8 @@ Economicon.Persistence.SaveReadLimits.MaxFingerprintBytes.get -> int
 Economicon.Persistence.SaveReadLimits.MaxFingerprintBytes.init -> void
 Economicon.Persistence.SaveReadLimits.MaxModules.get -> int
 Economicon.Persistence.SaveReadLimits.MaxModules.init -> void
+Economicon.Persistence.SaveReadLimits.MaxPacks.get -> int
+Economicon.Persistence.SaveReadLimits.MaxPacks.init -> void
 Economicon.Persistence.SaveReadLimits.MaxPlayerSlots.get -> int
 Economicon.Persistence.SaveReadLimits.MaxPlayerSlots.init -> void
 Economicon.Persistence.SaveReadLimits.MaxSaveBytes.get -> int

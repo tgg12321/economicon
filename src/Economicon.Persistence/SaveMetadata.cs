@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers.Binary;
 using System.Globalization;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
 
@@ -17,8 +19,7 @@ public sealed class SaveMetadata
         int formatVersion,
         uint simulationVersion,
         long tick,
-        byte[] contentFingerprint,
-        int packCount,
+        ContentFingerprint? content,
         SavedModule[] modules,
         SavedStoreVersion[] stores,
         int modulesAt,
@@ -27,8 +28,7 @@ public sealed class SaveMetadata
         FormatVersion = formatVersion;
         SimulationVersion = simulationVersion;
         Tick = tick;
-        ContentFingerprint = contentFingerprint;
-        PackCount = packCount;
+        Content = content;
         Modules = modules;
         Stores = stores;
         ModulesAt = modulesAt;
@@ -44,11 +44,12 @@ public sealed class SaveMetadata
     /// <summary>The tick the world was at when it was saved.</summary>
     public long Tick { get; }
 
-    /// <summary>The fingerprint of the content the world was built from; empty until M3 computes one.</summary>
-    public ReadOnlyMemory<byte> ContentFingerprint { get; }
-
-    /// <summary>How many content packs the save names; 0 until M3 loads packs.</summary>
-    public int PackCount { get; }
+    /// <summary>
+    /// The fingerprint of the content the world was built from: every pack it loaded with its version, in
+    /// load order, the hash over their defs, and the modules below. Null for a save written by a host that
+    /// fingerprints no content, which is what every save written before a build computed one holds.
+    /// </summary>
+    public ContentFingerprint? Content { get; }
 
     /// <summary>The world's modules with their versions, in registration order.</summary>
     public IReadOnlyList<SavedModule> Modules { get; }
@@ -77,8 +78,10 @@ public sealed class SaveMetadata
         var simulationVersion = reader.ReadUInt32("simulation version");
         RefuseAnotherSimulationVersion(simulationVersion);
         var tick = reader.ReadInt64("tick");
-        var fingerprint = reader.ReadBlock("content fingerprint", limits.MaxFingerprintBytes).ToArray();
-        var packCount = reader.ReadCount("pack count", limit: 0, smallestElementSize: 1);
+        var fingerprintAt = bytesBeforeTheHead - reader.Remaining;
+        var contentHash = ContentHashIn(ref reader, limits.MaxFingerprintBytes, fingerprintAt);
+        var packs = PacksIn(ref reader, limits.MaxPacks, bytesBeforeTheHead);
+        RefusePacksWithNoFingerprint(contentHash, packs, fingerprintAt);
         var modulesAt = bytesBeforeTheHead - reader.Remaining;
         var modules = ModulesIn(ref reader, limits.MaxModules);
         var storesAt = bytesBeforeTheHead - reader.Remaining;
@@ -87,8 +90,7 @@ public sealed class SaveMetadata
             formatVersion,
             simulationVersion,
             tick,
-            fingerprint,
-            packCount,
+            FingerprintOf(contentHash, packs, modules),
             modules,
             stores,
             modulesAt,
@@ -134,6 +136,114 @@ public sealed class SaveMetadata
                 SaveFormat.Magic.Length + sizeof(byte),
                 "simulation version");
         }
+    }
+
+    // The hash over the defs of the content the world was built from, in the one block of a head whose
+    // length its own bytes choose. No bytes means a save that names no content: that is what a host which
+    // fingerprints nothing writes, and what every save written before a build computed one holds.
+    private static ulong? ContentHashIn(ref ByteReader reader, int maxBytes, int fingerprintAt)
+    {
+        var fingerprint = reader.ReadBlock("content fingerprint", maxBytes);
+        if (fingerprint.IsEmpty)
+        {
+            return null;
+        }
+
+        if (fingerprint.Length != sizeof(ulong))
+        {
+            throw new ByteFormatException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The save's content fingerprint is {fingerprint.Length} bytes, and this build "
+                    + $"fingerprints content as a hash of {sizeof(ulong)} bytes."),
+                fingerprintAt,
+                "content fingerprint");
+        }
+
+        return BinaryPrimitives.ReadUInt64LittleEndian(fingerprint);
+    }
+
+    // Every pack the world was built from, with its version, in load order. A save browser says which packs
+    // a save needs before any of its world is read, so the list is bytes of the head and not something only
+    // a content load recovers.
+    private static FingerprintedPack[] PacksIn(ref ByteReader reader, int maxPacks, int bytesBeforeTheHead)
+    {
+        // A pack takes at least its length, one character of its ID and its three version numbers, and the
+        // count is read under the bytes left, so a save cannot ask for an array larger than itself.
+        var count = reader.ReadCount("packs", maxPacks, sizeof(uint) + 1 + (3 * sizeof(int)));
+        var packs = new FingerprintedPack[count];
+        for (var at = 0; at < count; at++)
+        {
+            var idAt = bytesBeforeTheHead - reader.Remaining;
+            var id = reader.ReadPackId("pack");
+            var version = new PackVersion(
+                reader.ReadVersionPart("pack version major", PackVersion.MaxPart),
+                reader.ReadVersionPart("pack version minor", PackVersion.MaxPart),
+                reader.ReadVersionPart("pack version patch", PackVersion.MaxPart));
+            RefuseAPackNamedTwice(packs, at, id, idAt);
+            packs[at] = new FingerprintedPack(id, version);
+        }
+
+        return packs;
+    }
+
+    /// <summary>
+    /// A load refuses two packs of one name, so a head naming one twice was not written by a load: the save
+    /// is refused here rather than listed, which keeps every pack list a fingerprint comparison sees one
+    /// pack per name.
+    /// </summary>
+    private static void RefuseAPackNamedTwice(FingerprintedPack[] packs, int read, string id, int idAt)
+    {
+        for (var earlier = 0; earlier < read; earlier++)
+        {
+            if (string.Equals(packs[earlier].Id, id, StringComparison.Ordinal))
+            {
+                throw new ByteFormatException(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The save names pack '{id}' twice, at positions {earlier + 1} and {read + 1}, and "
+                        + $"a load holds one pack of a name."),
+                    idAt,
+                    "pack");
+            }
+        }
+    }
+
+    // The pack list and the hash over their defs are written together, so a head with packs and no hash is
+    // not a fingerprint any save writes: it is refused rather than read as a save of no content that
+    // happens to name packs.
+    private static void RefusePacksWithNoFingerprint(
+        ulong? contentHash, FingerprintedPack[] packs, int fingerprintAt)
+    {
+        if (contentHash is null && packs.Length > 0)
+        {
+            throw new ByteFormatException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The save names {packs.Length} content packs and no content fingerprint, and a save "
+                    + $"written over packs holds the hash over their defs."),
+                fingerprintAt,
+                "content fingerprint");
+        }
+    }
+
+    // The fingerprint's third part is the module list the head already holds, so a save carries one list of
+    // modules and never two that could disagree, and the value is recomputed from the parts on the way out.
+    private static ContentFingerprint? FingerprintOf(
+        ulong? contentHash, FingerprintedPack[] packs, SavedModule[] modules)
+    {
+        if (contentHash is not { } hash)
+        {
+            return null;
+        }
+
+        var fingerprinted = new FingerprintedModule[modules.Length];
+        for (var at = 0; at < modules.Length; at++)
+        {
+            fingerprinted[at] = new FingerprintedModule(modules[at].Id, modules[at].Version);
+        }
+
+        return ContentFingerprint.Of(packs, fingerprinted, hash);
     }
 
     private static SavedModule[] ModulesIn(ref ByteReader reader, int limit)

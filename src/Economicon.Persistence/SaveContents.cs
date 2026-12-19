@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Sim;
+
 namespace Economicon.Persistence;
 
 /// <summary>
@@ -28,4 +30,13 @@ public sealed record SaveContents
     /// The state of the session that was playing the world; null for a world nobody was playing.
     /// </summary>
     public SaveSession? Session { get; init; }
+
+    /// <summary>
+    /// The fingerprint of the content the world was built from, so a load knows which packs the save asks
+    /// for; null for a host that fingerprints no content, which is what every save written before a build
+    /// computed one holds. Only its packs and its hash go into the head: its module list is
+    /// <see cref="Modules"/>, which the head already names, so a save holds one module list and never two
+    /// that could disagree.
+    /// </summary>
+    public ContentFingerprint? Content { get; init; }
 }
