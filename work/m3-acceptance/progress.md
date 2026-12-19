@@ -822,3 +822,7 @@ because it applies the owner's own later decision (`work/m3-hot-reload/questions
 one, which the reviewer itself allowed; and goal.md's "How the owner will check it" commands live in
 progress.md and the script headers, which the reviewer raised as a note -- T9 puts them in the summary's
 Details, where the goal asked for them.
+
+## Orchestrator notes (2026-12-19, after the lane exited with T9 open)
+- Q1 is answered: best of several overdrawn frames, factor 8 unchanged. Implement it in T9 and record it as an Owner review assumption.
+- The mid-goal review note above on `.github/compare-trails.ps1:115-116` is still unfixed (no commit touches it). Fix it in T9: require the fingerprint key on fingerprint lines and the rules hash on pack-rules lines, with tests for each missing case.

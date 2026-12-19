@@ -102,3 +102,5 @@ in T1; three of three in Release for the adversary).
   flake as a stated exception. A red gate then always needs a human to read which test failed.
 **Blocks:** nothing. T9 fixes the separate overflow and qualifies the record either way; the answer only
 decides whether the gate stops flaking on this PC.
+
+**Answer:** Take the best of several overdrawn frames (the recommendation); keep the factor of 8. Decided by the orchestrator under the owner's standing rule (2026-12-19) and logged as an Owner review assumption; the owner may revisit it.
