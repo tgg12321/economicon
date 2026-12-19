@@ -396,3 +396,64 @@ order is the order worth comparing.
 - `.github/compare-trails.ps1` names eight problems when four trails each lack both lines, one per file per
   line. That reads clearly in a CI log but is longer than it needs to be; a later goal could fold the ones
   that name every file into a single line.
+
+## 2026-12-19 — T4: CI reads the shipped packs' content, not only their fingerprints
+
+`.github/sample-validation.ps1` runs `econ content validate --json` twice on every CI machine, over the
+sample base pack and over that pack with the sample data mod, and is red unless each load exits 0, reports no
+content errors, says the defs were checked (not only the manifests read), lists every pack folder given with
+the reason it sits where it does and after which pack, names at least one def with its pack, file and line,
+and prints a fingerprint with its pack, module and content-hash parts. It prints what it read for both loads
+whether it holds or refuses, so a CI log shows the load order and the fingerprint parts without a rerun. The
+two by-hand commands are in the script's header.
+
+It runs in both machine jobs: in `check` (all three OS runners) against the Release build's `econ.dll`, and in
+`native-aot` against the published binary, so a stage that behaves differently once AOT-compiled is caught.
+`CiWorkflowTests.Workflows_ReadTheSamplePacksOnEveryBuildWhoseFingerprintIsCompared` ties the two together:
+every build whose fingerprint is compared must also have its content validated, with the same econ and the
+same assembly, so a later job added for one and not the other is red.
+`Workflows_PipeNothingOutOfTheContentCheck` keeps the step's exit code from being swallowed by a pipeline.
+
+**Evidence**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 32.2s` (build 8.5s, fast tests 21.0s, guard scan 2.8s).
+- `SampleValidationTests` (slow, 13 tests, 4 s): the real build over both loads exits 0 and accounts for both;
+  ten `[TestCase]`s take one checked thing out of the real report and each is red with the thing named
+  (`SampleValidation_WhenABuildStopsReportingOneOfTheThingsChecked_ExitsRed_AndNamesIt`); a load that exits
+  non-zero over a sound report is red with its exit code; a build that cannot run at all is red.
+- `CiWorkflowTests`: 8 passed. Red before the workflow steps existed, naming both missing builds.
+- `AcceptanceRecordTests`: 9 passed, with the three new ones each proved red on its own fault — a stage
+  renamed in the record, a stage naming a test method no longer in the repository, and a stage naming a test
+  in a project the solution does not list (a probe class under a folder with no project, removed afterwards).
+
+**Looked at it**
+
+Ran the script by hand against the Debug build: exit 0, both loads printed. The base pack load lists
+`pack sample/1.0.0 id-tie-break`, 1 pack, defs checked, fingerprint `0x1C6B718E74CE60AF` with content hash
+`0xBCC6A2DF4E02EC47`. The modded load adds the second pack with reason `follows-dependency after sample`,
+and its fingerprint `0x48E80F017FB24D62` (hash `0x04CD84FCFF134759`) differs, over 9 modules. An earlier run
+printed "no reason" for every pack: the script's local `$packs` collided case-insensitively with its own
+`[string[]]$Packs` parameter and coerced the pack objects to strings. Renamed to `$listed`.
+
+Record: item 3's gap is closed (the CI jobs, the script and its two tests are now its proofs), and a
+*Validation stages* table names, per stage, the test that places one fault exactly once with its pack, file
+and IDs and the test that reports every fault of that stage in one run. All four "every fault" tests assert an
+exact set of fault kinds, which is also what proves no follow-on error from a later stage arrives.
+`SampleValidationTests` no longer spells the data pack's folder or ID: it finds the sample pack that brings
+files and no code on disk, because no test file but the pack's own may name it (`SamplePackNamesTests`).
+
+**Notes for review**
+
+- `.github/sample-validation.ps1 : changed (CI)` — new script: the content check both machine jobs run.
+- `.github/workflows/ci.yml : changed (CI)` — adds the `The shipped packs validate` step to `check` and to
+  `native-aot`, after each job's fingerprint upload.
+
+**Follow-ups**
+
+- `.github/sample-fingerprints.ps1:45` builds its `-Assembly` splat as `[string[]]$beforeTheVerb = if (...)
+  { ... } else { @() }`, which is `$null` when no assembly is given. Splatting `$null` passes nothing to a
+  native command, so the `native-aot` call is unharmed, but passes one empty argument to a `.ps1`: the same
+  idiom in the new script made every stand-in load read one pack too many until it was built in two steps.
+  Worth making that script build its splat the same way before anything calls it with a script.
+- The script names a pack's problems one per pack per missing thing; a load of many packs would print a long
+  list. Nothing in the repo loads more than two.

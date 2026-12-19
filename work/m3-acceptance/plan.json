@@ -61,7 +61,7 @@
         "Those seeded-fault tests are shown to run in `check.ps1 -Full`; progress.md gives the one-line reason for the `.github/workflows/ci.yml` change."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
