@@ -311,6 +311,7 @@ Economicon.Persistence.SaveSession.Add(in Economicon.Sim.Command command) -> voi
 Economicon.Persistence.SaveSession.CommandCount.get -> int
 Economicon.Persistence.SaveSession.GetCommand(int at) -> Economicon.Sim.Command
 Economicon.Persistence.SaveSession.NextSequenceFor(int playerSlot) -> long
+Economicon.Persistence.SaveSession.ReplacePayload(int at, System.ReadOnlySpan<byte> payload) -> void
 Economicon.Persistence.SaveSession.SaveSession(System.ReadOnlySpan<long> nextSequencePerSlot, System.ReadOnlySpan<byte> turn) -> void
 Economicon.Persistence.SaveSession.SlotCount.get -> int
 Economicon.Persistence.SaveSession.Turn.get -> System.ReadOnlySpan<byte>

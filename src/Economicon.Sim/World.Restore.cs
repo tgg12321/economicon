@@ -170,7 +170,13 @@ public sealed partial class World
     /// The saved content names are not one name per dense ID from zero, or a reference names content the
     /// saved state does not number.
     /// </exception>
-    public MissingContent? RemapWhatWasChecked()
+    /// <param name="forTicksToCome">
+    /// The commands the save was holding for ticks that have not come, whose payloads are put on this run's
+    /// numbering too and are counted in what is missing; none where the save was of a world nobody was
+    /// playing. They are rewritten where they lie, once the whole save is known to be restorable: a save's
+    /// own copy of them is what a load holds, and a refused load lets it go unread.
+    /// </param>
+    public MissingContent? RemapWhatWasChecked(ISavedCommandsToCome? forTicksToCome = null)
     {
         var saved = _checkedSaved
             ?? throw new InvalidOperationException(
@@ -190,14 +196,23 @@ public sealed partial class World
 
         var remapped = WhatTheRemapRewrote(remap, saved);
         var remappedCommands = WhatTheRemapRewroteInTheQueue(remap, saved);
+        var remappedToCome = forTicksToCome is null
+            ? []
+            : WhatTheRemapRewroteInTheCommandsToCome(remap, forTicksToCome);
+
         var missing = remap.WhatIsMissing();
         if (missing is not null)
         {
-            // Every store and every queued command was walked, so the list is the whole of what is missing;
-            // the rewritten copies go, since a save whose references cannot all be put right restores none
-            // of them.
+            // Every store and every command, queued or still to come, was walked, so the list is the whole of
+            // what is missing; the rewritten copies go, since a save whose references cannot all be put right
+            // restores none of them.
             _checkedMigrated = null;
             return missing;
+        }
+
+        if (forTicksToCome is not null)
+        {
+            PutTheCommandsToComeOnThisRun(forTicksToCome, remappedToCome);
         }
 
         _checkedRemapped = remapped;
@@ -238,22 +253,53 @@ public sealed partial class World
         var remapped = new byte[]?[saved.QueuedCommandCount];
         for (var at = 0; at < remapped.Length; at++)
         {
-            var command = saved.GetQueuedCommand(at);
-
-            // A type no module of this world registered is left as it is: the tick that would apply it
-            // rejects it instead (CommandRejections.NoSuchCommandType), so it never acts on content, and
-            // this world has no input to say where references in its bytes would be.
-            if (RegisteredCommandType(command.Type) is not { ContentReferencesAt.Length: > 0 } type)
-            {
-                continue;
-            }
-
-            var payload = command.Payload.ToArray();
-            remap.RewriteCommandPayload(payload, type.ContentReferencesAt, command.Type);
-            remapped[at] = payload;
+            remapped[at] = WhatTheRemapRewroteIn(remap, saved.GetQueuedCommand(at));
         }
 
         return remapped;
+    }
+
+    // The same for the commands the save was holding for ticks that have not come, which the host submits
+    // after the load: they were written as the saving run numbered its content just as a queued command was,
+    // and the first of them to replay would otherwise act on whatever this run gives that number.
+    private byte[]?[] WhatTheRemapRewroteInTheCommandsToCome(ContentRemap remap, ISavedCommandsToCome toCome)
+    {
+        var remapped = new byte[]?[toCome.CommandCount];
+        for (var at = 0; at < remapped.Length; at++)
+        {
+            remapped[at] = WhatTheRemapRewroteIn(remap, toCome.GetCommand(at));
+        }
+
+        return remapped;
+    }
+
+    // One saved command's payload with its content references put on this run's numbering, or none where this
+    // world finds no reference in it. A type no module of this world registered is left as it is: the tick
+    // that would apply it rejects it instead (CommandRejections.NoSuchCommandType), so it never acts on
+    // content, and this world has no input to say where references in its bytes would be.
+    private byte[]? WhatTheRemapRewroteIn(ContentRemap remap, in Command command)
+    {
+        if (RegisteredCommandType(command.Type) is not { ContentReferencesAt.Length: > 0 } type)
+        {
+            return null;
+        }
+
+        var payload = command.Payload.ToArray();
+        remap.RewriteCommandPayload(payload, type.ContentReferencesAt, command.Type);
+        return payload;
+    }
+
+    // The commands for ticks that have not come are rewritten where they lie, once the whole save is known to
+    // be restorable, since they are handed back to the host rather than restored into the world.
+    private static void PutTheCommandsToComeOnThisRun(ISavedCommandsToCome toCome, byte[]?[] rewritten)
+    {
+        for (var at = 0; at < rewritten.Length; at++)
+        {
+            if (rewritten[at] is { } payload)
+            {
+                toCome.ReplacePayload(at, payload);
+            }
+        }
     }
 
     /// <summary>

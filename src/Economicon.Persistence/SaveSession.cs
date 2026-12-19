@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Economicon.Sim;
 
@@ -21,7 +22,7 @@ namespace Economicon.Persistence;
 /// and no save holds it; a host saves between ticks, where it has none in flight.
 /// </para>
 /// </remarks>
-public sealed class SaveSession
+public sealed class SaveSession : ISavedCommandsToCome
 {
     private readonly long[] _nextSequence;
     private readonly byte[] _turn;
@@ -95,4 +96,27 @@ public sealed class SaveSession
             CollectionsMarshal.AsSpan(_payloads).Slice(command.PayloadOffset, command.PayloadLength));
     }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// What a load puts the content references of these commands on this run's numbering with: the session
+    /// this gives back to a host is the save's own, so what is rewritten here is never a running game's.
+    /// </remarks>
+    public void ReplacePayload(int at, ReadOnlySpan<byte> payload)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(at);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(at, _commands.Count);
+        var command = _commands[at];
+        if (payload.Length != command.PayloadLength)
+        {
+            throw new ArgumentException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"A command's payload of {command.PayloadLength} bytes was given {payload.Length} bytes "
+                    + $"to hold instead: a payload is replaced by the same bytes read another way, not by "
+                    + $"other bytes."),
+                nameof(payload));
+        }
+
+        payload.CopyTo(CollectionsMarshal.AsSpan(_payloads).Slice(command.PayloadOffset, payload.Length));
+    }
 }
