@@ -48,7 +48,7 @@
         "A test proves the comparison fails rather than passes when a required fingerprint artifact is absent or a required value in it is missing."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

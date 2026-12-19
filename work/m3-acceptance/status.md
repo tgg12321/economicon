@@ -1,3 +1,3 @@
-**Now:** Every speed test ran at full size on your PC; all of them are inside their limits
+**Now:** The round trip and the four-machine comparison are proved; 3 of 8 steps done
 **Health:** on-track
-**Updated:** 2026-12-19T15:46:28Z
+**Updated:** 2026-12-19T16:08:00Z

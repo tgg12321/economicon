@@ -300,3 +300,99 @@ None: the guard scan reported no notes, and no file outside `work/m3-acceptance/
 - `save-remap`'s median sits 13 % over a baseline taken on a quieter machine. If a later goal touches the save
   path it will be comparing against a baseline this run already exceeds; `--against <commit>` is the tool for
   that and no re-record is proposed here.
+
+## 2026-12-19 — T3: the round trip read as content, and a comparison that cannot pass empty
+
+**What changed**
+
+Two gaps in what the epic is accepted on for the round trip and the four-build fingerprint comparison, each
+closed with the test that catches it.
+
+1. `tests/Economicon.Cli.Tests/ContentRoundTripTests.cs` (new) reads the round trip as content and not as a
+   hash: the sample base pack loads, `CanonicalContent` writes the loaded defs back out as def files, those
+   files load again, and the two databases are compared def by def (every def's `pack:name` and the slot the
+   database gave it) and field by field (every printed field's path, kind, value and, for a reference, the
+   slot it points at, through the public `DefPrinter.FieldsOf`). The existing
+   `ContentFingerprintRoundTripTests` compares only fingerprints, and a fingerprint is a hash of the canonical
+   text: a def or a field the writer drops is absent from the written files, absent from the reload and
+   absent from both canonical texts, so the hashes agree and the test passes.
+2. `.github/compare-trails.ps1` takes `-Required`, a comma-separated list of line names every arrived trail
+   must carry with a non-empty `value=`. `.github/workflows/ci.yml` passes the two shipped-sample names to
+   the fingerprint comparison. Four files are the same bytes whether or not `sample-fingerprints.ps1` ever
+   appended its lines to them, so before this the job could be green having compared nothing about the sample
+   base pack or that pack under the sample data mod.
+
+`tests/Economicon.Quality.Tests/SampleFingerprintLines.cs` (new, internal) names the two lines once; the
+script's tests, the comparison's tests and the workflow test now read the same two names.
+`work/m3-acceptance/acceptance.md` row `2` names the new test, the comparison script and its tests, the
+workflow test and the macOS gate's solution filter with the test that holds the filter to the solution.
+
+**Evidence**
+
+- `pwsh -NoProfile -File scripts/check.ps1` → `GREEN in 53.5s` (build 29.7s, tests (fast) 21.2s, guard scan
+  2.5s).
+- `ContentRoundTripTests` (2 tests, 54 ms, fast tier): `RoundTrip_OfTheSampleBasePack_LoadsEveryDefAgainUnder
+  TheSameNameAndSlot` and `..._LoadsEveryFieldOfEveryDefWithTheSameValue`. The bug they catch, proved by
+  mutation: with `CanonicalContent.WriteFields` made to skip the field named `note`, the field test fails and
+  all three fingerprint tests still pass (`Failed: 1, Passed: 3`). Without the mutation all four pass. The
+  mutation was reverted with `git checkout --`.
+- `CompareTrailsTests` (10 tests, 2 s, `[Category("Slow")]`): three added —
+  `CompareTrails_WhenEveryRequiredLineCarriesAValue_ExitsZero`,
+  `..._WhenARequiredLineIsInNoneOfTheFiles_ExitsRed_AndNamesTheLineAndTheFile` (four trails that are the same
+  bytes and carry neither sample line: red, and it names each file and each line) and
+  `..._WhenARequiredLineCarriesNoValue_ExitsRed_AndNamesThatLine`. The absent-artifact half of the acceptance
+  item is the existing `..._WhenOneFileNeverArrived_...` and `..._WhenAFileArrivedEmpty_...`.
+- `CiWorkflowTests.CheckWorkflow_HoldsTheFingerprintComparisonToBothSampleLinesOnFourMachines` reads the
+  workflow step whole (its folded command spans lines) and holds it to `-Expected 4` and to both names.
+  Proved by mutation: deleting the `-Required` line from `ci.yml` fails it; restored.
+- Acceptance item 2's "runs in the three OS jobs": `Economicon.Cli.Tests` has no `[Category("Slow")]` test
+  here, so the round trip runs in `check.ps1`, in `check.ps1 -Full` and in all three `check` matrix jobs; the
+  macOS job runs `.github/macos-gate.slnf`, and `GateSolutionTests.MacGateFilter_HoldsEveryProjectOfThe
+  Solution_ButTheTestsThatNeedAGpuDevice` holds that filter to every project but the six that need a GPU
+  device, which is what puts `Economicon.Cli.Tests` in it.
+- `AcceptanceRecordTests` green on the edited row (6 tests).
+
+**Looked at, not only tested**
+
+Ran the real thing by hand in a scratch folder, with the Debug CLI:
+`econ hash-trail content --out fingerprint-linux-x64.txt`, then
+`.github/sample-fingerprints.ps1 -Econ dotnet -Assembly <econ.dll> -Out <that file>`. The file came out 1,503
+bytes over 6 lines, the last two being
+`samples:base-pack value=0x1C6B718E74CE60AF pack=sample/1.0.0 module=... hash=0xBCC6A2DF4E02EC47` and
+`samples:base-pack-and-data-mod value=0x48E80F017FB24D62 pack=sample/1.0.0 pack=sample.mod/1.0.0 module=...
+hash=0x04CD84FCFF134759` — the mod's pack in the second and a different fingerprint, as it should be. Copied
+to the four platform names and compared: `All 4 trails are the same bytes and carry every line that was
+required`, exit 0. Cut every file back to its first two lines (the generated fixtures only) and compared
+again: red, with `does not carry samples:base-pack` and `does not carry samples:base-pack-and-data-mod` named
+for each of the four files — the case that used to pass. The scratch folder was deleted afterwards.
+
+**Decisions**
+
+Chose one comma-separated `-Required` string over a `[string[]]` parameter: `pwsh -NoProfile -File` hands a
+script each argument as one string, so `-Required a,b` binds as the single element `a,b` and `-Required a b`
+binds as `a` and drops `b`. Measured in this session with a two-line scratch script, both forms printing
+`count=1`. The alternative is `-Command` in CI, which would change how every other step invokes the script.
+
+Chose to compare the reloaded content through `DefPrinter.FieldsOf` over reading `BoundDef.Value` by
+reflection: it is the engine's own visibility surface (the same one `econ content def` prints), so a field the
+printer cannot reach is a visibility gap the test should also show, and no test-only reflection is introduced.
+Routine: the repo already prints defs this way.
+
+Defs are walked in slot order and not in `ContentLoad.Defs` order, because that order is the order the pack's
+files were read in: the committed pack is four def files and the written canonical form is one file per pack,
+so the orders differ while every def keeps its slot. Slots are what a reference and a save carry, so slot
+order is the order worth comparing.
+
+**Notes for review**
+
+- `.github/compare-trails.ps1 : changed (CI)` — adds the `-Required` check above; the comparison could
+  otherwise pass over four trails that never had the sample fingerprint lines appended.
+- `.github/workflows/ci.yml : changed (CI)` — passes the two sample line names to that check in the
+  fingerprint comparison step.
+
+**Follow-ups**
+
+- The required-line check reads a name as text and does not accept a wildcard; nothing in the repo passes one.
+- `.github/compare-trails.ps1` names eight problems when four trails each lack both lines, one per file per
+  line. That reads clearly in a CI log but is longer than it needs to be; a later goal could fold the ones
+  that name every file into a single line.
