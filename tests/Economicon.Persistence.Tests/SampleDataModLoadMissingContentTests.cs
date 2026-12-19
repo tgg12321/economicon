@@ -12,7 +12,8 @@ namespace Economicon.Persistence.Tests;
 /// <summary>
 /// What a game's own load call does with a save whose state refers to content no pack loaded here holds
 /// (work/m3-save-pack-changes/goal.md, "Save after a needed mod is removed"): the read ends with the list of
-/// what is missing instead of a restore, so the game can tell the player which packs the save wants.
+/// what is missing instead of a restore, so the game can tell the player which packs the save wants. The
+/// other side of that boundary is here too: a save that only names a gone pack's content still reads.
 /// </summary>
 public class SampleDataModLoadMissingContentTests
 {
@@ -31,6 +32,9 @@ public class SampleDataModLoadMissingContentTests
 
     /// <summary>A def the data mod brings in under its own pack, which a load of the base pack alone has not.</summary>
     private static readonly NamespacedId Added = new("sample.mod:thing-added");
+
+    /// <summary>A def of the base pack whose dense ID the mod moves, by bringing in names that sort before it.</summary>
+    private static readonly NamespacedId Moved = new("sample:thing-swap");
 
     private static string ModFolder =>
         Path.Combine(AppContext.BaseDirectory, "samplepacks", "SampleDataMod", "pack");
@@ -77,16 +81,50 @@ public class SampleDataModLoadMissingContentTests
         });
     }
 
+    // The other end of a removed pack, through the same public call (goal.md, "Removing an unused pack still
+    // permits loading"): the save was made with the mod, so its own pack list and its ID table both name the
+    // mod, but no reference in the state is of the mod's content. The bug this catches is a read refused by
+    // the save's saved pack list or by the names in its ID table rather than by the references in its state,
+    // which the world-level restore cannot catch: that one is handed a state and never the save's own header.
+    [Test]
+    public void ReadTheSave_OfASaveNamingAGonePacksContentButReferringToNone_RestoresOntoThisRunsNumbering()
+    {
+        var saved = SampleContent.Of(BasePack.Folder, ModFolder);
+        var now = SampleContent.Loaded();
+        using var from = new LoadStream(ASaveOfAWorldHoldingAReferenceTo(saved, Moved));
+        using var intoHost = new SnapshotHost(defs: now, checksStoreAccess: false);
+        var into = Built(intoHost, out var stock);
+        var load = new SaveLoad(from, into, Saves.Limits);
+
+        Assert.That(load.ReadTheSave(), Is.Null, "nothing of the state is of the pack that is gone");
+        load.RestoreTheWorld();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                SampleContent.SlotOf(now, Moved),
+                Is.Not.EqualTo(SampleContent.SlotOf(saved, Moved)),
+                "Dropping the mod gives the thing the same dense ID, so this test proves no remap.");
+            Assert.That(
+                stock.Read<ContentRef>(ReferenceColumn)[0],
+                Is.EqualTo(SampleContent.ReferenceTo(now, Moved)));
+            Assert.That(into.Tick, Is.EqualTo(FewTicks), "the whole save was restored, not half of it");
+        });
+    }
+
     /// <summary>
     /// A save of a world over the base pack and the data mod, one row of its store referring to a def the mod
     /// alone brings: what a world over the base pack alone cannot be given at all.
     /// </summary>
-    private static byte[] ASaveOfAWorldHoldingAReferenceToTheMod()
+    private static byte[] ASaveOfAWorldHoldingAReferenceToTheMod() =>
+        ASaveOfAWorldHoldingAReferenceTo(SampleContent.Of(BasePack.Folder, ModFolder), Added);
+
+    /// <summary>A save of a world over <paramref name="defs"/>, one row of its store referring to a def.</summary>
+    private static byte[] ASaveOfAWorldHoldingAReferenceTo(DefDatabase defs, NamespacedId referred)
     {
-        var defs = SampleContent.Of(BasePack.Folder, ModFolder);
         using var host = new SnapshotHost(defs: defs, checksStoreAccess: false);
         var world = Built(host, out var stock);
-        stock.Write<ContentRef>(ReferenceColumn)[0] = SampleContent.ReferenceTo(defs, Added);
+        stock.Write<ContentRef>(ReferenceColumn)[0] = SampleContent.ReferenceTo(defs, referred);
         for (var tick = 0; tick < FewTicks; tick++)
         {
             world.Advance();
