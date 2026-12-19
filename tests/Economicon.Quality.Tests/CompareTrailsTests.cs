@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.Cli;
 using NUnit.Framework;
 
 namespace Economicon.Quality.Tests;
@@ -42,6 +43,12 @@ public class CompareTrailsTests
         + " module=sample/1.0.0 hash=8877665544332211";
 
     private const string TrailWithSamples = Trail + BasePackLine + "\n" + ModdedLine + "\n";
+
+    // The two lines PackRulesTrail writes, in the shape it writes them: the load's name, what it loaded, and
+    // the state it ended on as the line's last field.
+    private static readonly string PackRulesLines =
+        PackRulesTrail.SectionName + " base-pack packs=1 defs=10 ticks=16 ok 1122334455667788\n"
+        + PackRulesTrail.SectionName + " base-pack-and-mods packs=2 defs=11 ticks=16 ok 8877665544332211\n";
 
     [Test]
     public async Task CompareTrails_WhenTheFourFilesAreTheSameBytes_ExitsZero_AndNamesTheReference()
@@ -212,6 +219,20 @@ public class CompareTrailsTests
             Assert.That(compare.Output, Does.Contain("samples:base-pack with no value"));
             Assert.That(compare.Output, Does.Not.Contain("samples:base-pack-and-data-mod with no value"));
         });
+    }
+
+    // The other shape a trail line has: the pack-rules lines end on their hash under no key at all, where
+    // the sample fingerprints carry theirs as value=. A required line is a line that carries something, so
+    // the check must take both shapes or the one section CI has to require would be reported as empty.
+    [Test]
+    public async Task CompareTrails_WhenARequiredLineCarriesItsValueAsItsLastField_ExitsZero()
+    {
+        using var folder = ScratchFolder.Create();
+        WriteTrails(folder, FourPlatforms, Trail + PackRulesLines);
+
+        var compare = await CompareAsync(folder, expected: 4, required: PackRulesTrail.RequiredLines);
+
+        Assert.That(compare.ExitCode, Is.EqualTo(Same), compare.Output);
     }
 
     private static void WriteTrails(ScratchFolder folder, IEnumerable<string> names, string content)

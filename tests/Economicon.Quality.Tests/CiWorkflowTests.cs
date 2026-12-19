@@ -119,6 +119,23 @@ public class CiWorkflowTests
         });
     }
 
+    // The same hole on the engine's own trail: four trails that all lost the pack-rules section are the same
+    // bytes as each other, so the comparison would be green having said nothing about the rules a pack of
+    // files alone brings - the half of the trail that moves when a machine reads those rules differently.
+    // Both loads are required by name, so a section that stopped being written, or only wrote the base pack's
+    // line, is red (goal.md, *Done when*, "The content scenario runs as peers").
+    [Test]
+    public void CheckWorkflow_HoldsTheTrailComparisonToBothPackRulesLinesOnFourMachines()
+    {
+        var step = StepNamed("The four trails are the same bytes");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(step, Does.Contain("-Expected 4"));
+            Assert.That(step, Does.Contain($"-Required \"{PackRulesTrail.RequiredLines}\""));
+        });
+    }
+
     // A fingerprint is one number: it says two machines read the same packs, never that either read them
     // soundly. The content check is what reads the rest of the report (no content error, the defs checked,
     // the packs in load order with their reasons, a whole fingerprint), so it has to run on every build whose

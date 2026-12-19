@@ -453,11 +453,15 @@ jobs:
           pattern: trail-*
           merge-multiple: true
       # The reference is the Linux x64 regular build's (goal.md). Four, because four jobs produce one each.
+      # -Required names both pack-rules lines: four trails that all lost that section compare equal, so
+      # without it the job would be green having said nothing about the rules a pack of files brings -
+      # the base pack alone, and that pack with another over it.
       - name: The four trails are the same bytes
         shell: pwsh
         run: >
           ./.github/compare-trails.ps1
           -Folder "$env:RUNNER_TEMP/trails" -Expected 4 -Reference "trail-linux-x64.txt"
+          -Required "engine:pack-rules base-pack,engine:pack-rules base-pack-and-mods"
       # The content fingerprints, the same way and by the same script: four files of two lines, and the
       # content a run is made of differs between two machines unless all four agree to the byte. These two
       # steps run even when a step before them failed, so neither comparison can hide the other.

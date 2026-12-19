@@ -69,6 +69,14 @@ internal static class PackRulesTrail
     private const string TheBasePackAndTheModsOverIt = "base-pack-and-mods";
 
     /// <summary>
+    /// Both lines' names, as the comparing job is given them: four trails that all lost this section are the
+    /// same bytes as each other, so the job requires each line by name rather than trusting the comparison
+    /// (<c>.github/compare-trails.ps1</c>, <c>-Required</c>).
+    /// </summary>
+    public const string RequiredLines =
+        SectionName + " " + TheBasePackAlone + "," + SectionName + " " + TheBasePackAndTheModsOverIt;
+
+    /// <summary>
     /// The section, which loads its packs and plays its worlds when the trail is written and not before.
     /// </summary>
     public static HashTrailSection Section() => new(SectionName, WriteTo);

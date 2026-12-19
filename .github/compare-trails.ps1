@@ -11,6 +11,8 @@
 # -Required names the lines the comparison would otherwise be able to pass without. Identical files are
 # identical whether or not a line was ever appended to them, so a producing step that stopped running would
 # leave four trails that agree about nothing: every arrived file must carry each required line with a value.
+# A line's value is whatever follows its name - under a key, as the fingerprint lines write it, or as the
+# line's last field, as the pack-rules lines write it - and an empty key counts as no value.
 #
 #   pwsh -NoProfile -File .github/compare-trails.ps1 -Folder <downloads> -Expected 4 -Reference <file name>
 #     [-Required <line name>,<line name>]
@@ -107,7 +109,11 @@ if ($requiredLines.Count -gt 0) {
                 continue
             }
 
-            if ($line -cnotmatch ' value=\S') {
+            # What counts as a value, over both shapes a trail line has: the fingerprint lines carry theirs
+            # under keys, the pack-rules lines end on theirs under no key. So the line must carry at least
+            # one field after its name, and no key on it may be left empty.
+            $fields = $line.Substring($name.Length).Trim()
+            if (-not $fields -or $line -cmatch '(^|\s)[^\s=]+=(\s|$)') {
                 $problems.Add("$($file.Name) carries $name with no value: $line")
             }
         }
