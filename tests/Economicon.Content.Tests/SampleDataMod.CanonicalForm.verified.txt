@@ -49,7 +49,7 @@
     "rate": 0.5,
     "enabled": true,
     "label": "thing one",
-    "needs": "sample:thing-002",
+    "needs": "sample.mod:thing-gated",
     "steps": [
       1,
       2,

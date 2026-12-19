@@ -23,6 +23,8 @@ public class SampleDataModRulesTests
     /// <summary>The def this mod brings under its own name, which it then points a base thing at.</summary>
     private static readonly NamespacedId TheDefTheModBrings = new("sample.mod:thing-added");
 
+    private static readonly NamespacedId TheDefTheModBringsForItsEffect = new("sample.mod:thing-gated");
+
     private static readonly Fixed64 Half = Fixed64.FromRaw(1L << 31);
 
     private static readonly Fixed64 OneAndAHalf = Fixed64.FromRaw(3L << 31);
@@ -102,9 +104,9 @@ public class SampleDataModRulesTests
             _things.Read<ContentRef>(SampleModule.NeedsColumn).ToArray(),
             Is.EqualTo(new[]
             {
-                SampleContent.ReferenceTo(_host.Defs, BasePack.SecondThing),
+                SampleContent.ReferenceTo(_host.Defs, TheDefTheModBringsForItsEffect),
                 SampleContent.ReferenceTo(_host.Defs, TheDefTheModBrings),
             }),
-            "the second thing needs the def only this mod holds, which the mod patched onto it");
+            "both things need a def only this mod holds, which the mod patched onto each of them");
     }
 }
