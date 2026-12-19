@@ -180,7 +180,7 @@ public sealed class ReloadPreparation
 
     private void Load(int number, PackEdit edit)
     {
-        var attempt = Read(number, edit);
+        var attempt = Attempted(number, edit);
 
         PackEdit? next;
         var nextNumber = 0;
@@ -212,6 +212,44 @@ public sealed class ReloadPreparation
             Start(nextNumber, overtaking);
         }
     }
+
+    /// <summary>
+    /// One edit read, with anything the read throws reported as a failed attempt rather than left to
+    /// escape. The read runs with no caller to return to: an escaping exception would be lost unobserved on
+    /// the thread pool's task, would leave this preparation loading for the rest of the run - deaf to every
+    /// later edit, because a load is only ever started while none is running - and, where a host runs the
+    /// work itself, would be thrown into the host.
+    /// </summary>
+    /// <remarks>
+    /// Every exception is reported, not only the file system's: the content's own faults already come back
+    /// as values (<see cref="ContentError"/>), so whatever still throws here is the engine or a host's own
+    /// staged check failing on content the host asked to reload, which it must see as surely as it sees
+    /// content that will not load.
+    /// </remarks>
+    private ReloadAttempt Attempted(int number, PackEdit edit)
+    {
+        try
+        {
+            return Read(number, edit);
+        }
+        catch (Exception thrown)
+        {
+            return new ReloadAttempt(
+                number, edit, ReloadAttemptResult.Failed, null, [Unreadable(edit, thrown)], []);
+        }
+    }
+
+    /// <summary>
+    /// A read that threw, as the fault a failed load reports: the pack the edit was in, and no file, since
+    /// the read takes in the whole pack set at once (<see cref="Read"/>) and what it could not read is named
+    /// by the message it failed with.
+    /// </summary>
+    private static ContentError Unreadable(PackEdit edit, Exception thrown) =>
+        new(
+            ContentErrorKind.FileUnreadable,
+            ContentStage.Reading,
+            new ContentLocation(edit.Pack, string.Empty, 0, 0),
+            $"the content of this pack could not be read: {thrown.Message}");
 
     /// <summary>
     /// Reads the whole pack set, not only the edited files: the loader binds, resolves and checks defs
