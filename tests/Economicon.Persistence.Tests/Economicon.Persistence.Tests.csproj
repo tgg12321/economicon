@@ -24,6 +24,12 @@
     <!-- The sample base pack loaded the way a host loads it, shared with the store tests that build worlds
          over it: a snapshot's content section is the dense IDs of a real load (see Economicon.Sim.Tests). -->
     <Compile Include="../Economicon.Sim.Tests/SampleContent.cs" Link="SampleContent.cs" />
+    <!-- A module whose registration a test writes in its own body, for the store with a content reference a
+         missing-content load needs (see Economicon.Sim.Tests). -->
+    <Compile Include="../Economicon.Sim.Tests/RegisteringModule.cs" Link="RegisteringModule.cs" />
+    <!-- The sample packs that are not the base pack, so a load can be read over the base pack alone after a
+         save was written over the base pack and the data mod (work/m3-save-pack-changes/goal.md). -->
+    <Content Include="../../samples/*/pack/**/*.json" Exclude="../../samples/SampleBasePack/pack/**/*.json" LinkBase="samplepacks" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Persistence/Economicon.Persistence.csproj" />

@@ -13,7 +13,8 @@ namespace Economicon.Sim.Tests;
 /// What a world does with the content references of a saved state whose dense IDs are not this run's
 /// (work/m3-save-pack-changes/goal.md): a dense ID means nothing outside the run that gave it, so a load
 /// pairs the saved numbers with the names the save carries beside them and writes this run's numbers in
-/// their place, before any store is restored.
+/// their place, before any store is restored. A reference to content no pack loaded here holds cannot be
+/// put right at all: the load is refused with the list of what is missing, and the world is untouched.
 /// </summary>
 // Apart from the fixtures that run in parallel: this one measures allocation (Allocation.Measure).
 [NonParallelizable]
@@ -33,6 +34,10 @@ public class SampleDataModRestoreRemapTests
     // A number put in the world a refused load was meant to go into, to see that it is still there after.
     private const long HeldBeforeTheLoad = 404;
 
+    // The pack the mod's own defs are under: the pack a save of the two needs and a load of the base alone
+    // has not at all.
+    private const string ModPack = "sample.mod";
+
     private static readonly NamespacedId StockId = new("remap:stock");
 
     private static readonly NamespacedId HeldId = new("remap:held");
@@ -40,6 +45,12 @@ public class SampleDataModRestoreRemapTests
     // The def a test points at: the mod below replaces it whole and drops another def whose name sorts
     // before it, so this one's dense ID is not the same in the two loads.
     private static readonly NamespacedId Moved = new("sample:thing-swap");
+
+    // Two defs the mod brings in under its own name: content a save of the two packs holds and a world over
+    // the base pack alone cannot be given at all.
+    private static readonly NamespacedId Added = new("sample.mod:thing-added");
+
+    private static readonly NamespacedId Gated = new("sample.mod:thing-gated");
 
     // A pack that drops a def the base pack holds and adds one of its own, which moves the dense IDs of the
     // defs loaded after them: a save of the base pack alone names content this run numbers otherwise.
@@ -134,11 +145,95 @@ public class SampleDataModRestoreRemapTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(refusal!.Message, Does.Contain("sample:thing-spare").And.Contain("remap:stock"));
+            Assert.That(refusal!.Message, Does.Contain("sample:thing-spare").And.Contain("1 in state"));
             Assert.That(world.Stock.Read<long>(1)[1], Is.EqualTo(HeldBeforeTheLoad));
             Assert.That(world.Stock.Read<ContentRef>(0)[1], Is.EqualTo(ContentRef.None));
             Assert.That(world.World.Tick, Is.EqualTo(1));
         });
+    }
+
+    // A pack the save needed and this run has not is the case a game has to tell a player about, so the
+    // refusal has to name the pack as well as the content: what is missing is one pack's whole content here,
+    // not a def its own pack dropped. The bug this catches is a list that stops at the first missing
+    // reference, or one that counts a reference twice because two stores hold it.
+    [Test]
+    public void RemapWhatWasChecked_OfASaveNeedingContentOfAPackThatIsGone_ListsEveryPackAndNameWithItsReferences()
+    {
+        var saved = SampleContent.Of(BasePack.Folder, ModFolder);
+        var now = SampleContent.Loaded();
+        using var savedHost = new WorldHost(checksStoreAccess: false) { Defs = saved };
+        using var nowHost = new WorldHost(checksStoreAccess: false) { Defs = now };
+        var was = Built(savedHost);
+        var stocked = was.Stock.Write<ContentRef>(0);
+        stocked[0] = SampleContent.ReferenceTo(saved, Added);
+        stocked[1] = SampleContent.ReferenceTo(saved, Added);
+        stocked[2] = SampleContent.ReferenceTo(saved, Added);
+        var staged = was.World.EntityTables.Stage(was.Holding);
+        was.Held.Stage(staged, new Held(1, SampleContent.ReferenceTo(saved, Gated)));
+        _ = StructuralChanges.Apply(was.World, [], staged);
+        var state = SavedWorldState.SnapshotOf(was.World).WithContentOf(saved);
+        var world = Built(nowHost);
+        world.World.CheckARestoreFrom(state, []);
+
+        var missing = world.World.RemapWhatWasChecked();
+
+        Assert.That(missing, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(missing!.Packs, Is.EqualTo(new[] { ModPack }));
+            Assert.That(
+                missing.Ids,
+                Is.EqualTo(new[] { new MissingContentId(Added, 3), new MissingContentId(Gated, 1) }));
+        });
+    }
+
+    // The other way a reference goes missing: the pack that named it is loaded and no longer holds that def.
+    // Nothing is to be done about the pack, so listing it would send a game after a pack the player has. The
+    // bug this catches is a list that names the pack of every missing name.
+    [Test]
+    public void RemapWhatWasChecked_OfASaveNeedingADefItsOwnPackNoLongerHolds_ListsTheContentAndNoPack()
+    {
+        var saved = SampleContent.Loaded();
+        var now = SampleContent.Of(BasePack.Folder, ModFolder);
+        using var savedHost = new WorldHost(checksStoreAccess: false) { Defs = saved };
+        using var nowHost = new WorldHost(checksStoreAccess: false) { Defs = now };
+        var was = Built(savedHost);
+        was.Stock.Write<ContentRef>(0)[1] = SampleContent.ReferenceTo(saved, SampleContent.Spare);
+        var state = SavedWorldState.SnapshotOf(was.World).WithContentOf(saved);
+        var world = Built(nowHost);
+        world.World.CheckARestoreFrom(state, []);
+
+        var missing = world.World.RemapWhatWasChecked();
+
+        Assert.That(missing, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(missing!.Packs, Is.Empty);
+            Assert.That(missing.Ids, Is.EqualTo(new[] { new MissingContentId(SampleContent.Spare, 1) }));
+        });
+    }
+
+    // A save names every def the saving run held, whether its state refers to it or not, so a pack that is
+    // gone must not make the save unloadable on its own (goal.md, "Removing an unused pack still permits
+    // loading"). The bug this catches is a load refused by the saved pack list or by the names in the ID
+    // table rather than by the references in the state.
+    [Test]
+    public void Restore_OfASaveNamingContentOfAPackThatIsGoneButReferringToNone_LoadsOntoThisRunsNumbering()
+    {
+        var saved = SampleContent.Of(BasePack.Folder, ModFolder);
+        var now = SampleContent.Loaded();
+        using var savedHost = new WorldHost(checksStoreAccess: false) { Defs = saved };
+        using var nowHost = new WorldHost(checksStoreAccess: false) { Defs = now };
+        var was = Built(savedHost);
+        was.Stock.Write<ContentRef>(0)[1] = SampleContent.ReferenceTo(saved, Moved);
+        var state = SavedWorldState.SnapshotOf(was.World).WithContentOf(saved);
+        var world = Built(nowHost);
+
+        world.World.Restore(state);
+
+        Assert.That(
+            world.Stock.Read<ContentRef>(0)[1],
+            Is.EqualTo(SampleContent.ReferenceTo(now, Moved)));
     }
 
     [Test]
@@ -155,7 +250,7 @@ public class SampleDataModRestoreRemapTests
         world.Stock.Write<long>(1)[1] = HeldBeforeTheLoad;
         world.World.CheckARestoreFrom(state, []);
 
-        Assert.Throws<ByteFormatException>(() => world.World.RemapWhatWasChecked());
+        Assert.That(world.World.RemapWhatWasChecked(), Is.Not.Null);
 
         Assert.Multiple(() =>
         {
@@ -178,6 +273,27 @@ public class SampleDataModRestoreRemapTests
         Assert.Multiple(() =>
         {
             Assert.That(remap, Is.Not.Null, "Nothing moved between the two loads, so this test proves nothing.");
+            Assert.That(allocated, Is.Zero);
+        });
+    }
+
+    // The same walk over references to content that is gone, which a load counts rather than stopping at:
+    // counting a reference must not allocate either, since a save of a world over a pack that was removed
+    // holds as many of them as it holds references.
+    [Test]
+    public void Rewrite_OverManyReferencesToContentThisRunHasNot_AllocatesNothingPerReference()
+    {
+        var saved = SampleContent.Of(BasePack.Folder, ModFolder);
+        var now = SampleContent.Loaded();
+        var remap = ContentRemap.NeededFor(SavedWorldState.ContentNamesOf(saved), now)!;
+        var references = SampleContent.ReferenceTo(saved, Added);
+        var bytes = new byte[ManyReferences * ContentRefBytes];
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ => Rewritten(remap, bytes, references));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(remap.WhatIsMissing(), Is.Not.Null, "Nothing is missing, so this test proves nothing.");
             Assert.That(allocated, Is.Zero);
         });
     }

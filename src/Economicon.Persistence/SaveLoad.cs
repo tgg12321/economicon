@@ -55,11 +55,16 @@ public sealed class SaveLoad
     /// and the world is not changed by it: all that is left for the sim thread is
     /// <see cref="RestoreTheWorld"/>.
     /// </summary>
+    /// <returns>
+    /// What the save's state refers to and the content loaded here has not, or null when the save can be
+    /// restored. A list means the load is over: nothing of the world has changed and
+    /// <see cref="RestoreTheWorld"/> refuses, so a game shows the player which packs the save wants.
+    /// </returns>
     /// <exception cref="ByteFormatException">
     /// The bytes are not a save this build reads, or they are not a save of this world.
     /// </exception>
     /// <exception cref="InvalidOperationException">A tick of the world is running.</exception>
-    public void ReadTheSave()
+    public MissingContent? ReadTheSave()
     {
         // What the file says it holds, so a host has a total to draw a bar against from the first reading. A
         // stream that cannot say gives none, and the bytes that really arrive are added when the read ends.
@@ -74,12 +79,21 @@ public sealed class SaveLoad
             _into.CheckARestoreFrom(save.World, save.StoreVersions);
         }
 
+        MissingContent? missing;
         using (_into.Profiler.OpenZone(SaveZones.Remap))
         {
-            _into.RemapWhatWasChecked();
+            missing = _into.RemapWhatWasChecked();
+        }
+
+        if (missing is not null)
+        {
+            // The save stays unread, so a host that goes on to restore anyway is told the save was not read
+            // rather than restoring a world whose references name nothing.
+            return missing;
         }
 
         _read = save;
+        return null;
     }
 
     /// <summary>

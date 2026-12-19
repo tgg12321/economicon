@@ -260,7 +260,7 @@ Economicon.Persistence.SaveContents.Stores.get -> System.Collections.Generic.IRe
 Economicon.Persistence.SaveContents.Stores.init -> void
 Economicon.Persistence.SaveLoad
 Economicon.Persistence.SaveLoad.Progress.get -> Economicon.Persistence.SaveProgress
-Economicon.Persistence.SaveLoad.ReadTheSave() -> void
+Economicon.Persistence.SaveLoad.ReadTheSave() -> Economicon.Sim.MissingContent?
 Economicon.Persistence.SaveLoad.RestoreTheWorld() -> Economicon.Persistence.LoadedSave!
 Economicon.Persistence.SaveLoad.SaveLoad(System.IO.Stream! from, Economicon.Sim.World! into, Economicon.Persistence.SaveReadLimits! limits) -> void
 Economicon.Persistence.SaveMetadata

@@ -52,7 +52,9 @@ public sealed partial class World
     /// <exception cref="ByteFormatException">
     /// The saved state is not of a world of these stores, naming the store and what differs: a store this
     /// world has not, a store the saved state has not, a store whose byte form or size differs, another
-    /// random root, or commands this world's queue cannot take.
+    /// random root, or commands this world's queue cannot take. Also when the saved state refers to content
+    /// the content loaded here has not, with <see cref="MissingContent.Reason"/> as its message: a game that
+    /// wants the list itself loads through <see cref="RemapWhatWasChecked"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">A tick of the world is running: a world is restored between two ticks.</exception>
     public void Restore(ISavedWorldState saved) => Restore(saved, []);
@@ -76,7 +78,12 @@ public sealed partial class World
     public void Restore(ISavedWorldState saved, ReadOnlySpan<int> savedStoreVersions)
     {
         CheckARestoreFrom(saved, savedStoreVersions);
-        RemapWhatWasChecked();
+        var missing = RemapWhatWasChecked();
+        if (missing is not null)
+        {
+            throw new ByteFormatException(missing.Reason, 0, nameof(ContentRemap));
+        }
+
         RestoreWhatWasChecked();
     }
 
@@ -132,14 +139,19 @@ public sealed partial class World
     /// A save whose content is numbered as this run numbers it, one that names no content, and a world over
     /// no content at all are rewritten nothing: the load reads the saved bytes themselves.
     /// </remarks>
+    /// <returns>
+    /// What the saved state refers to and the content loaded here has not, or null when every reference it
+    /// holds was put on this run's numbering. A list means nothing of the world has changed and nothing can
+    /// be restored from this save: <see cref="RestoreWhatWasChecked"/> refuses until another is checked.
+    /// </returns>
     /// <exception cref="InvalidOperationException">
     /// Nothing has been checked for this world to be restored from.
     /// </exception>
     /// <exception cref="ByteFormatException">
-    /// A reference in the saved state names content this run has not, naming the store and the content, or
-    /// the saved content names are not one name per dense ID from zero.
+    /// The saved content names are not one name per dense ID from zero, or a reference names content the
+    /// saved state does not number.
     /// </exception>
-    public void RemapWhatWasChecked()
+    public MissingContent? RemapWhatWasChecked()
     {
         var saved = _checkedSaved
             ?? throw new InvalidOperationException(
@@ -150,28 +162,48 @@ public sealed partial class World
         // restore that cannot be applied rather than one applied to half-rewritten bytes.
         _checkedSaved = null;
         var remap = ContentRemap.NeededFor(saved.ContentNames, Defs);
-        if (remap is not null)
+        if (remap is null)
         {
-            var savedOrder = _savedOrder!.AsSpan();
-            var bytes = new SavedBytes(saved, _checkedMigrated, null, savedOrder);
-            var stores = _stores.All;
-            var remapped = new byte[]?[stores.Length];
-            for (var at = 0; at < stores.Length; at++)
-            {
-                if (stores[at].HoldsContentReferences)
-                {
-                    // The saved bytes are the save's own and the migrated bytes are read-only, so the rewrite
-                    // works on a copy: one per store that holds references, and nothing per reference.
-                    remapped[at] = bytes.Of(at).ToArray();
-                    stores[at].RemapContentReferences(remapped[at], remap);
-                }
-            }
-
-            _checkedRemapped = remapped;
+            _checkedSaved = saved;
+            _checkedWasRemapped = true;
+            return null;
         }
 
+        var remapped = WhatTheRemapRewrote(remap, saved);
+        var missing = remap.WhatIsMissing();
+        if (missing is not null)
+        {
+            // Every store was walked, so the list is the whole of what is missing; the rewritten copies go,
+            // since a save whose references cannot all be put right restores none of them.
+            _checkedMigrated = null;
+            return missing;
+        }
+
+        _checkedRemapped = remapped;
         _checkedSaved = saved;
         _checkedWasRemapped = true;
+        return null;
+    }
+
+    // A copy of the saved bytes of each store that holds content references, with its references put on this
+    // run's numbering: the saved bytes are the save's own and the migrated bytes are read-only, so the
+    // rewrite works on a copy, one per such store and nothing per reference.
+    private byte[]?[] WhatTheRemapRewrote(ContentRemap remap, ISavedWorldState saved)
+    {
+        var savedOrder = _savedOrder!.AsSpan();
+        var bytes = new SavedBytes(saved, _checkedMigrated, null, savedOrder);
+        var stores = _stores.All;
+        var remapped = new byte[]?[stores.Length];
+        for (var at = 0; at < stores.Length; at++)
+        {
+            if (stores[at].HoldsContentReferences)
+            {
+                remapped[at] = bytes.Of(at).ToArray();
+                stores[at].RemapContentReferences(remapped[at], remap);
+            }
+        }
+
+        return remapped;
     }
 
     /// <summary>
