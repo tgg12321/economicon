@@ -24,7 +24,7 @@
         "A pack list larger than the head's byte limit is refused with a message naming the limit, with the world unchanged. Touches src/Economicon.Persistence/PublicAPI.Unshipped.txt and any save-head .verified golden."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
