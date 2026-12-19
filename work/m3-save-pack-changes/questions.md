@@ -47,3 +47,19 @@ unchanged. T1's first acceptance criterion is the full decision record with the 
 **To change it later:** If T1's research finds the slots cannot carry the list and version 2 is needed, old
 saves would need conversion; that is a departure from this goal's scope and goes to the owner before it is
 taken.
+
+## A4 (T2, 2026-12-19): A load with the same content as the save does no extra work
+**Question:** Should a load always walk its content references, or only when the content has moved?
+**Options:**
+- *Only when something moved* — the loader compares the names the save carries with this run's content and
+  does nothing at all when every name still has the number it was saved with, when the save names no content
+  (every save written before this work), or when the world was built over no content. Measured at 0.8 ns a
+  reference, the walk is cheap, but the copy of a store's bytes it walks is not free and can trigger a
+  collection (progress.md, T2's decision record).
+- *Always walk* — one path to test and no branch to get wrong, at the cost of copying and walking every
+  reference-holding store on every load, including the common one where a player opens a save of the game
+  they are running.
+**Chosen:** Only when something moved. A save whose content is this run's is left exactly as it was, which
+also keeps the saves and worlds that name no content loading byte-for-byte as before.
+**To change it later:** Delete the three early returns in `ContentRemap.NeededFor`. Nothing outside it
+depends on the skip; the refusals and the rewrite are the same either way.

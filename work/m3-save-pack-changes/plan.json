@@ -38,7 +38,7 @@
         "The remap's cost is reported separately from read, decompress, check and restore in the save-load stage numbers, and the remap itself allocates nothing per reference."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

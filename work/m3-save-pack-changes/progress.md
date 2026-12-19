@@ -125,3 +125,100 @@ before, so nothing needs converting.
 and the save API is all unshipped, so nothing shipped changed.
 
 **Follow-ups.** None blocking. The save head is not in the `econ` CLI until T7.
+
+## 2026-12-19 — T2: saved content references put on this run's numbering
+
+A snapshot now names its content and a load rewrites the references that name it. `WorldSnapshot` fills the
+ID table's `engine:content` section from the world's `DefDatabase` (every def's dense ID and its `pack:name`),
+and `ISavedWorldState.ContentNames` hands that section to the loader. `ContentRemap.NeededFor` pairs the saved
+numbers with this run's by name and returns null when nothing moved; `ContentRemap.Rewrite` walks one store's
+references at a stride and writes this run's number in place of the saved one. `IWorldStore` gained
+`HoldsContentReferences` and `RemapContentReferences`, which `TableStore` answers over its `ContentRef`
+columns, `Component<T>` over its `ContentRef` fields, and `EntityIdStore` holds none. A load is now three
+phases: `CheckARestoreFrom`, then the new `World.RemapWhatWasChecked` (both on the loading worker), then
+`RestoreWhatWasChecked` between two ticks. `SaveLoad.ReadTheSave` opens `save:check` over the check (it was
+wrongly inside `save:remap`) and `save:remap` over the remap, so each stage is timed on its own.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 58.4s — build 33.6s, fast tests 22.0s, guard
+scan 2.9s. New tests in `SampleDataModRestoreRemapTests` (base pack saved, base pack + `SampleDataMod`
+loaded, which moves `sample:thing-swap` from 8 to 10 and drops `sample:thing-spare`):
+`Restore_OfASaveWhoseContentMoved_PutsATableColumnsReferenceOnTheSameName`,
+`Restore_OfASaveWhoseContentMoved_PutsAComponentsReferenceFieldOnTheSameName`,
+`Restore_OfASaveHoldingAReferenceToNoContent_LeavesItAtNoContent`,
+`Restore_OfASaveHoldingAReferenceToContentThisRunHasNot_IsRefusedAndTheWorldKeepsTicking`,
+`RestoreWhatWasChecked_AfterARefusedRemap_RefusesToRestoreAnything` and
+`Rewrite_OverManyReferences_AllocatesNothingPerReference`; plus
+`Ids_OfASnapshotOfAWorldBuiltOverAPack_NamesEveryDefTheWorldHoldsByItsPackAndName` in
+`WorldSnapshotTests`. The two moved-content tests were red before the remap existed, reading `content 8`
+where `content 10` was expected. The two atomicity tests were proved to pull their weight by mutation: marking the
+remap done before it runs (`_checkedWasRemapped = true` moved above the work) makes
+`RestoreWhatWasChecked_AfterARefusedRemap` fail with the world's own number overwritten, and letting a
+reference to removed content through makes both refusal tests fail.
+
+**What I looked at besides the tests.** `econ run scenarios/pack-load.json --snapshot` wrote a snapshot of a
+world built over the sample base pack alone, and `econ inspect <snapshot> ids --pack
+samples/SampleBasePack/pack --pack samples/SampleDataMod/pack --json` restored it into a world built over
+base + mod: the load succeeds and the ID table it answers with is this run's — `sample:thing-swap` at 10,
+`sample:thing-spare` gone, `sample.mod:thing-added` and `sample.mod:thing-gated` at 8 and 9. `econ bench
+engine --only engine:save-load --json` reports the stages apart: `readNanoseconds 14747200`,
+`decompressNanoseconds 608074200`, `checkNanoseconds 17037000`, `remapNanoseconds 3700`,
+`restoreNanoseconds 37456800` over 9 loads (median load 72.5 ms, -34.2 % against its baseline). The 3,700 ns
+is the skipped path: that scenario's world has no content, so `NeededFor` returns null and no store is
+copied or walked. No engine or sample store holds a `ContentRef` column, so the CLI cannot yet print a
+rewritten reference — a follow-up below.
+
+### Decision: how a load puts saved content references on this run's numbering (T2, 2026-12-19)
+**Options:**
+- *Rewrite the saved bytes on the world's own copies, between the check and the restore* — chosen. The
+  loading worker already holds the saved bytes store by store (`World.CheckARestoreFrom` pairs them and keeps
+  `_checkedMigrated`), so the rewrite is one more pass over bytes that are about to be read anyway, and
+  nothing the world holds is touched until `RestoreWhatWasChecked` runs. Measured below: 0.8 ns a reference
+  and no allocation per reference.
+- *Restore first, then walk the live stores* — the world would hold saved numbers for the length of the walk,
+  and a reference to content this run lacks would be found after the state was already replaced, which breaks
+  the task's "nothing is restored until the whole remap has succeeded". Rejected.
+- *Leave the bytes alone and translate at every read* — every `ContentRef` read in the sim would pay an
+  indirection for the life of the world, which the per-tick rules forbid, and `econ inspect` would print
+  numbers no table maps. Rejected.
+**Sources:** `src/Economicon.Sim/World.Restore.cs` for the two-phase load M2 built and for `_checkedMigrated`
+holding migrated bytes the same way; `src/Economicon.Sim/StoreVersions.cs:85-111,184-197`, whose `Migrated`
+hands back `ArrayBufferWriter.WrittenMemory` and so is read-only, which is why the remapped bytes are a third
+array rather than a widened `BroughtUpToDate`; `src/Economicon.Sim/TableStore.ReadBack.cs:40-125` and
+`src/Economicon.Sim/Component.ReadBytes.cs` for the column and field walks the remap mirrors;
+`src/Economicon.Cli/SavedWorldLoad.cs:24-32`, which already maps all five save zones to its stage numbers.
+**Measurements** (AMD Ryzen 9 9950X3D, Windows, Release, agent cores 16-31, the owner's PC not idle; a
+throwaway `TimingProbe` test, 7 runs over 100,000 references in one store):
+walk 821 us on the first run (JIT) then 79-83 us, so **about 0.8 ns a reference**; the `ToArray` of the same
+800 KB cost 69-95 us in five runs and 1.2 ms and 4.6 ms in the two that collected. The walk allocates nothing
+(`Rewrite_OverManyReferences_AllocatesNothingPerReference`, exactly 0 bytes over 5 measured runs of 100,000
+references). So the per-reference work is far below the cost of the copy it walks, and the copy is one per
+reference-holding store, never per reference.
+**Chosen:** Rewrite copies of the saved bytes on the worker, store by store, before anything is restored.
+The copy is what makes the load atomic and keeps the saved state re-readable (a `SavedWorld` can be loaded
+twice, and `econ inspect` reads one twice), and the measurement says it costs about what the walk does.
+
+**Other choices made.** `Chose to skip the whole remap when the save names no content, when the world holds
+no content, or when every saved name still has its saved number, over always walking: a load with the same
+packs then copies and walks nothing, which is the common case (A4).` Refusals name what a modder has to fix:
+a live reference to content this run lacks names the store and the `pack:name` it wanted; a reference numbered
+past the saved table, or a saved table with a hole in its numbering, names the number and the count. Content
+that is gone is refused only when a live reference points at it, so a save over a pack whose content nothing
+uses still loads.
+
+**Notes for review.** `src/Economicon.Sim/PublicAPI.Unshipped.txt` changed: `ISavedWorldState.ContentNames`
+and `World.RemapWhatWasChecked` are the saved content names and the new load phase this task adds — the sim
+API is all unshipped. `src/Economicon.Persistence/PublicAPI.Unshipped.txt` changed in T1's entry above, for
+the same reason. `Ids_OfASnapshotTakenBeforeTheContentDatabaseExists_HasTheStoreSectionAlone` was renamed to
+`Ids_OfASnapshotOfAWorldBuiltOverNoPack_HasTheStoreSectionAlone`: the old name said a snapshot is taken
+before a content database exists, which this task makes false, so it now says what it tests, and a second
+test was added for a world built over a pack.
+`tests/Economicon.Persistence.Tests/Economicon.Persistence.Tests.csproj` now links
+`tests/Economicon.Sim.Tests/SampleContent.cs` and references `SampleBasePack`, so a snapshot test can take a
+world built over real content instead of a second copy of the loader.
+
+**Follow-ups.** No engine or sample store holds a `ContentRef` column, so `econ inspect` cannot show a
+remapped reference; giving the sample pack's `sample:things` store a reference column would make the whole
+path visible from the CLI, but it changes that scenario's state hashes, so it is not this task's work. The
+remap copies a reference-holding store's bytes even when the store's references all stay put; a cheaper pass
+would scan first and copy only what it must rewrite, which is worth measuring if a save is ever seen with
+many large reference-holding stores.
