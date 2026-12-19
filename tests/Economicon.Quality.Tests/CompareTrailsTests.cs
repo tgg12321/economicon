@@ -181,6 +181,24 @@ public class CompareTrailsTests
         Assert.That(compare.ExitCode, Is.EqualTo(Same), compare.Output);
     }
 
+    // The shape econ really prints, which no fixture above carries: the fingerprint lines write their value
+    // as 0x and sixteen upper-case digits (src/Economicon.Cli/ContentTrail.cs:65) while the pack-rules lines
+    // write sixteen lower-case digits under no key (src/Economicon.Cli/TrailRow.cs:62). A hash check that
+    // knew only one of the two would redden CI's comparison over trails that are perfectly good.
+    [Test]
+    public async Task CompareTrails_WhenARequiredLineCarriesTheHashInTheShapeEconPrints_ExitsZero()
+    {
+        using var folder = ScratchFolder.Create();
+        WriteTrails(
+            folder,
+            FourPlatforms,
+            TrailWithSamples.Replace("value=0a1b2c3d4e5f6071", "value=0x0A1B2C3D4E5F6071", StringComparison.Ordinal));
+
+        var compare = await CompareAsync(folder, expected: 4, required: SampleFingerprintLines.Required);
+
+        Assert.That(compare.ExitCode, Is.EqualTo(Same), compare.Output);
+    }
+
     // The way the comparison could pass while proving nothing about the shipped sample packs: four trails
     // that never had the sample lines appended are the same bytes as each other, so the byte comparison is
     // happy and the packs the comparison exists for were never fingerprinted at all.

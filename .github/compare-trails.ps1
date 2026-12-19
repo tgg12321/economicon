@@ -13,8 +13,8 @@
 # leave four trails that agree about nothing: every arrived file must carry each required line with a value.
 # A line's value is whatever follows its name - under a key, as the fingerprint lines write it, or as the
 # line's last field, as the pack-rules lines write it - and an empty key counts as no value. The hash itself
-# must be there too, as the sixteen hexadecimal digits the engine writes a 64-bit value in: under value= on a
-# fingerprint line, as the last field on a pack-rules line. A line that kept its other fields but lost its
+# must be there too, as the sixteen hexadecimal digits the engine writes a 64-bit value in, with or without
+# the 0x prefix and in either case: under value= on a fingerprint line, as the last field on a pack-rules line. A line that kept its other fields but lost its
 # hash agrees with the same line in every other trail and proves nothing.
 #
 #   pwsh -NoProfile -File .github/compare-trails.ps1 -Folder <downloads> -Expected 4 -Reference <file name>
@@ -123,10 +123,12 @@ if ($requiredLines.Count -gt 0) {
             # And the hash itself, not merely some field: a fingerprint line that lost its value= key still
             # names its packs and its content hash, and a pack-rules line that lost the world hash it ends on
             # still names its counts and its outcome. Either way the number that moves between machines is
-            # gone from every trail alike, so they compare equal and prove nothing. Both shapes write it as
-            # the sixteen hexadecimal digits every file of the engine writes a 64-bit value in - under value=
-            # on a fingerprint line, as the last field on a pack-rules line.
-            if (-not (($line -cmatch '(^|\s)value=[0-9a-f]{16}(\s|$)') -or ($line -cmatch '\s[0-9a-f]{16}$'))) {
+            # gone from every trail alike, so they compare equal and prove nothing. Sixteen hexadecimal
+            # digits is how both producers write a 64-bit value, in the two shapes they write it in: under
+            # value= with the 0x and upper case the fingerprint lines print (ContentTrail.cs), or as the last
+            # field in the lower case and no prefix the pack-rules lines print (TrailRow.cs). Either is
+            # accepted on either shape, so a producer that changes its casing is not a red comparison.
+            if (-not (($line -match '(^|\s)value=(0x)?[0-9a-fA-F]{16}(\s|$)') -or ($line -match '\s(0x)?[0-9a-fA-F]{16}$'))) {
                 $problems.Add("$($file.Name) carries $name with no hash: $line")
             }
         }
