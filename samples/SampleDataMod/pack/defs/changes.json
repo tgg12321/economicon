@@ -91,5 +91,15 @@
     "type": "engine:tunable-default-whole",
     "id": "sample:autosave-fill-step-default",
     "patch": { "value": 23 }
+  },
+  {
+    // The reference field of a def the pack below wrote, pointed at a def this mod brings under its own
+    // name. The pack's module stocks that field in the state of every world it builds, so a world loaded
+    // with this mod holds state that refers to content no other pack has: a save of it cannot be loaded
+    // once this mod is gone, and the load says so instead of reading the save (goal.md, "Save after a
+    // needed mod is removed").
+    "type": "sample:thing",
+    "id": "sample:thing-002",
+    "patch": { "needs": "sample.mod:thing-added" }
   }
 ]

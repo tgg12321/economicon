@@ -1,5 +1,6 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 using NUnit.Framework;
 using SampleBasePack;
@@ -18,6 +19,9 @@ public class SampleDataModRulesTests
     // The stock each thing ends the tick with: the first thing's count as this pack patched it, and the
     // second thing's count with the one effect this pack brings added to it.
     private static readonly long[] TheStockWithTheModsEffect = [9, 7];
+
+    /// <summary>The def this mod brings under its own name, which it then points a base thing at.</summary>
+    private static readonly NamespacedId TheDefTheModBrings = new("sample.mod:thing-added");
 
     private static readonly Fixed64 Half = Fixed64.FromRaw(1L << 31);
 
@@ -87,5 +91,20 @@ public class SampleDataModRulesTests
     {
         Assert.That(
             _things.Read<Fixed64>(SampleModule.RateColumn).ToArray(), Is.EqualTo(new[] { Half, OneAndAHalf }));
+    }
+
+    // The bug this catches: a reference field a later pack patched being stocked from the file the pack below
+    // wrote, so state that a modder pointed at a def of the mod's own would still name the base pack's.
+    [Test]
+    public void Advance_OfAWorldWithTheMod_StocksTheReferenceTheModPatchedOntoItsOwnDef()
+    {
+        Assert.That(
+            _things.Read<ContentRef>(SampleModule.NeedsColumn).ToArray(),
+            Is.EqualTo(new[]
+            {
+                SampleContent.ReferenceTo(_host.Defs, BasePack.SecondThing),
+                SampleContent.ReferenceTo(_host.Defs, TheDefTheModBrings),
+            }),
+            "the second thing needs the def only this mod holds, which the mod patched onto it");
     }
 }

@@ -31,7 +31,14 @@ public sealed class SampleModule : IModule
     /// <summary>The column holding the rate with every modifier the load carries combined into it.</summary>
     public const int AdjustedColumn = 3;
 
-    /// <summary>The store those four columns are in, one row a thing the pack brings.</summary>
+    /// <summary>
+    /// The column holding the def each thing needs, as this run numbers that def. A reference is the one
+    /// kind of state whose meaning is a run's own, so a save of this store is what a load has to put on the
+    /// numbering of the content it was handed (design section 6).
+    /// </summary>
+    public const int NeedsColumn = 4;
+
+    /// <summary>The store those five columns are in, one row a thing the pack brings.</summary>
     public static readonly NamespacedId Things = new("sample:things");
 
     /// <summary>The system that runs the load's rules over that store, once a tick.</summary>
@@ -64,7 +71,8 @@ public sealed class SampleModule : IModule
     {
         ArgumentNullException.ThrowIfNull(builder);
         var things = builder.AddTableStore(
-            Things, Rows.Count, typeof(Fixed64), typeof(long), typeof(Fixed64), typeof(Fixed64));
+            Things, Rows.Count, typeof(Fixed64), typeof(long), typeof(Fixed64), typeof(Fixed64),
+            typeof(ContentRef));
         FillTheRows(builder.Defs, things);
         builder.BindRuleValue(Rate, things, RateColumn);
         builder.BindRuleValue(Stock, things, StockColumn);
@@ -98,6 +106,7 @@ public sealed class SampleModule : IModule
     {
         var rates = things.Write<Fixed64>(RateColumn);
         var stocks = things.Write<long>(StockColumn);
+        var needs = things.Write<ContentRef>(NeedsColumn);
         for (var row = 0; row < Rows.Count; row++)
         {
             if (SlotOf(defs, Rows[row]) is var slot and not NoSlot)
@@ -105,6 +114,7 @@ public sealed class SampleModule : IModule
                 var thing = defs.Get<ThingDef>(slot);
                 rates[row] = thing.Rate;
                 stocks[row] = thing.Count;
+                needs[row] = thing.Needs;
             }
         }
     }

@@ -3,7 +3,7 @@
   2 sample.mod 1.0.0 follows-dependency sample code:no needs:sample
 game versions: not checked, no game version was given
 defs: read and checked against the def types this run knows
-fingerprint: 0x905327ADA7ACDE99
+fingerprint: 0xB9D566F6FBC76A12
 2 engine defs
 sample:world engine:world-settings slot 7 at sample defs/world.json:6
 6 fields

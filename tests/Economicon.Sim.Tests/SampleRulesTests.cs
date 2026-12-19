@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 using NUnit.Framework;
 using SampleBasePack;
@@ -74,5 +75,20 @@ public class SampleRulesTests
     public void Advance_OfAWorldOfThePackAlone_LeavesTheStockTheDefsWroteWhereNoEffectIsLoaded()
     {
         Assert.That(_things.Read<long>(SampleModule.StockColumn).ToArray(), Is.EqualTo(TheCountsTheDefsWrite));
+    }
+
+    // The bug this catches: the pack's module leaving the reference field of its defs out of state, so that
+    // nothing a save of this world holds would have to be put on another run's numbering at all.
+    [Test]
+    public void Advance_OfAWorldOfThePackAlone_StocksTheReferenceEachThingsFileWrites()
+    {
+        Assert.That(
+            _things.Read<ContentRef>(SampleModule.NeedsColumn).ToArray(),
+            Is.EqualTo(new[]
+            {
+                SampleContent.ReferenceTo(_host.Defs, BasePack.SecondThing),
+                SampleContent.ReferenceTo(_host.Defs, BasePack.FirstThing),
+            }),
+            "each thing's row holds the def its own file says it needs");
     }
 }
