@@ -531,3 +531,80 @@ still reported the same way.
 
 - `JobNamed` and `StepNamed` both fold a region of the workflow into one line and differ only in how the
   region starts. If a third such reader appears they should share one helper.
+
+## 2026-12-19 - T6: hold the changed-pack save cases in the full gate
+
+The epic's two save items and the goal's third save case are now accounted for clause by clause, and the one
+clause that had no executable proof at the save boundary is closed with a narrow test.
+
+**What changed**
+
+- `tests/Economicon.Persistence.Tests/SampleDataModLoadMissingContentTests.cs`:
+  `ReadTheSave_OfASaveNamingAGonePacksContentButReferringToNone_RestoresOntoThisRunsNumbering`. Criterion 3
+  ("a save referring to nothing from a removed pack still loads") was proved only at the sim layer
+  (`SampleDataModRestoreRemapTests.Restore_OfASaveNamingContentOfAPackThatIsGoneButReferringToNone_LoadsOntoThisRunsNumbering`),
+  which is handed a `SavedWorldState` and never the save's own header. The new test goes through
+  `SaveLoad.ReadTheSave()` and `RestoreTheWorld()` over real save bytes, so the save's own pack list and the
+  names in its ID table are in the path. It saves with the mod, refers only to `sample:thing-swap` (a base def
+  whose dense ID the mod moves), loads over the base pack alone, and asserts the read is not refused, the
+  reference comes back on this run's number for the same name, and the tick count is the saved one.
+- `work/m3-acceptance/acceptance.md`: a new `## Changed-pack saves` table, one row per clause of items 5 and 6
+  plus the third save case, each naming the tests as `<class>.<test>` and the gate that runs them. The rows in
+  the main table name classes only, which says nothing about which clause a class's tests reach.
+- `tests/Economicon.Quality.Tests/AcceptanceRecordTests.cs`: three tests over that table -
+  `Record_AccountsForEveryCaseOfASaveWhosePacksChanged` (the eight cases, in order),
+  `Record_NamesOnlyChangedPackSaveTestsStillInTheRepository` (every named test is still declared, and no case
+  is accepted on none), and `Record_RunsEveryChangedPackSaveTestInTheGateItsCaseNames` (the gate cell is one
+  of this repository's two, `check.ps1 -Full` runs every named test, and a case claiming the fast gate names
+  no test the fast gate filters out). `OnlyTheFullCheckRuns` reads the attribute block above a test's or its
+  class's declaration for `[Category("Slow")]`, which is what `check.ps1`'s `TestCategory!=Slow` filter drops.
+
+**Evidence**
+
+- `scripts/check.ps1`: `GREEN in 54.4s` (build 29.1s, fast tests 22.6s, guard scan 2.6s).
+- Each new test was proved red by mutation and green after the revert:
+  - `ContentRemap.WhatIsMissing` was changed to list a saved name whose pack is gone even with no reference to
+    it (`referred > 0 || _currentOfSaved[saved] == Gone`), modelling a read refused by the names in the ID
+    table rather than by the state's references:
+    `ReadTheSave_OfASaveNamingAGonePacksContentButReferringToNone_...` failed on
+    "nothing of the state is of the pack that is gone".
+  - A case renamed a test it names to one no file declares: `Record_NamesOnlyChangedPackSaveTestsStillInTheRepository`
+    failed with "no test file declares ...".
+  - A case named a slow test beside the fast gate (`SpritesLoadScenarioTests.SpritesLoadScenario_StartedAndTicked_...`):
+    `Record_RunsEveryChangedPackSaveTestInTheGateItsCaseNames` failed with "is marked slow, so check.ps1 does
+    not run it".
+  - A gate cell set to `dotnet test`: the same test failed with "which is neither of this repository's".
+- Every test the table names is in the fast tier, so each case names `check.ps1`; the full gate runs them too.
+
+**Looked at it through the CLI**
+
+Two scenarios over the sample packs in a scratch folder (since removed), driven with the built `econ`:
+
+- Saved with both packs, loaded over the base pack alone: exit `3`, and the listing was exactly
+  `1 pack missing: sample.mod` with `sample.mod:thing-added: 1 in state, 0 in commands` and
+  `sample.mod:thing-gated: 1 in state, 0 in commands`. `--json` carried the same under
+  `"what":"save-content"` with `packs.total 1` and `ids.total 2`, each id with its `stateReferences` and
+  `commandReferences`.
+- Saved over the base pack alone, loaded with the mod added: exit `0`, three ticks ran, and the report said
+  `World built from 2 packs: sample 1.0.0, sample.mod 1.0.0` beside `Save made with 1 pack: sample 1.0.0`.
+
+**Decisions**
+
+- Chose a per-clause table in the record over naming the tests inside the main table's rows: the main rows
+  are one per epic item and already carry four class names each, and `AcceptanceRecordTests` can hold a
+  separate table to its own shape (as it already does for the validation stages and the refusals). Cheap to
+  fold back if the record is ever restructured.
+- The gate cell is `check.ps1` for every case because every named test is fast. The test accepts
+  `check.ps1 -Full` too, so a case can move a test to the slow tier without rewriting the check.
+
+**Notes for review**
+
+The three CI notes (`.github/compare-trails.ps1`, `.github/sample-validation.ps1`, `.github/workflows/ci.yml`)
+are T4's and T5's, already explained in their entries; T6 changed no CI file.
+
+**Follow-ups**
+
+- The third save case has no `econ run` proof over the sample packs, because every def the sample data mod
+  adds is referenced by the sample world's store. `RunSaveTests.Run_WithASaveMadeWithAPackNothingInItsStateNeeds_LoadsItAnyway`
+  covers the CLI with a pack of its own; a sample pack whose content nothing references would let the sample
+  mod prove it too.

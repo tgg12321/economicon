@@ -86,7 +86,7 @@
         "The acceptance record names the test for each of those cases and the gate it runs in; a case with no executable proof is closed with a narrow test."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -1,3 +1,3 @@
-**Now:** Peered content runs and the four-machine trail check are held in place; 5 of 8 steps done
+**Now:** Checked the saves that outlive a content change; every case now has proof that runs
 **Health:** on-track
-**Updated:** 2026-12-19T16:58:00Z
+**Updated:** 2026-12-19T17:16:00Z
