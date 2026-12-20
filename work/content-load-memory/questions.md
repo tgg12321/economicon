@@ -100,3 +100,15 @@ Check speed and tick pauses in T6 and T7.
 
 **To change it later:** Rework how entries point to checked records and names,
 then repeat the memory, ordering and performance checks.
+
+## A7 (T5, 2026-12-20): Store short field positions when every value fits
+
+**Question:** How can a load keep exact source positions without keeping a full location per field?
+**Options:** The old arrays put binding at 44.77 MB. Sharing consecutive field names
+in order and using offsets within a file brings it to 33.30 MB. The first request for
+all fields of a record has to expand and retain its full array.
+**Chosen:** Use offsets only when every field fits. Keep full positions for other
+records. Looking up a single field requires no expansion. Keep references unchanged
+because the position savings alone exceed the 11 MB share.
+**To change it later:** Replace the storage behind BoundDef and rerun the profile
+and source-position tests. No public signature or saved data would change.

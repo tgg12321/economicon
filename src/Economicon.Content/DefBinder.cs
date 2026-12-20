@@ -200,7 +200,7 @@ internal sealed class DefBinder : IDisposable
         // A copy per def, because the one buffer cannot be rewound over a def that faulted after writing
         // part of itself. It is about 300 bytes a def, held for the length of a load and not of a tick.
         return new CheckedDef(
-            typeId, id, def.Where, _handOff.WrittenSpan.ToArray(), _binding.Positions, _binding.References);
+            typeId, id, def.Where, _handOff.WrittenSpan.ToArray(), _binding.Positions(def.Where), _binding.References);
     }
 
     // Whether the walk found nothing wrong, with what every fault it found added to faults. The hand-off

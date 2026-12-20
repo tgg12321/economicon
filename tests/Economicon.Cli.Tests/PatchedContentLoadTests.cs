@@ -37,7 +37,7 @@ public class PatchedContentLoadTests
 
         Assert.That(profile.StageCount, Is.EqualTo(7));
         Assert.That(profile.PeakLiveBytes, Is.Positive);
-        Assert.That(profile.PeakLiveBytes, Is.LessThanOrEqualTo(44_900_000L));
+        Assert.That(profile.PeakLiveBytes, Is.LessThanOrEqualTo(33_400_000L));
     }
 
     [OneTimeSetUp]

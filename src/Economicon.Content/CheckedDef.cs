@@ -25,5 +25,5 @@ internal sealed record CheckedDef(
     NamespacedId Id,
     ContentLocation Where,
     byte[] Written,
-    ImmutableArray<BoundField> Fields,
+    FieldPositions Fields,
     ImmutableArray<BoundReference> References) : DefIdentity(TypeId, Id, Where);

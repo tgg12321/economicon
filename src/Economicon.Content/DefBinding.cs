@@ -76,7 +76,9 @@ internal sealed partial class DefBinding(JsonSerializerOptions options, Utf8Json
         IsClean = true;
     }
 
-    public ImmutableArray<BoundField> Positions => [.. _positions];
+    private string[] _lastPaths = [];
+
+    public FieldPositions Positions(ContentLocation origin) => new(origin, _positions, ref _lastPaths);
 
     public ImmutableArray<BoundReference> References => [.. _references];
 

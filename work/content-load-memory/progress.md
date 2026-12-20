@@ -383,3 +383,42 @@ tests passed 133/133 in 40s using the T3 filters, including the unchanged
 operation, parent and resolving fuzz suites. DefBinderScaleTests passed
 separately. Removed nullable-struct .Value access from that test and OneDefBound
 because CheckedDef is now a class. Assertions and expected outputs unchanged.
+
+### Decision: How to keep exact field locations (T5, 2026-12-20)
+
+**Options:** Eager BoundField arrays keep the public view ready but binding
+retained 44,774,208 bytes versus the 36,000,000 target. Shared ordered paths
+plus four bytes per field for line offset and UTF-16 column brought binding
+to 33,299,168. That trades a first-read expansion for callers of Fields.
+**Sources:** Ran before and after at the normal processor count.
+
+```powershell
+. ./scripts/agent-job.ps1
+Enter-AgentJob
+dotnet test tests/Economicon.Cli.Tests -c Release --filter 'FullyQualifiedName~Profile_PatchedLoad' --logger 'console;verbosity=detailed' -p:RunAnalyzers=false
+```
+
+**Chosen:** Reuse the previous path array only when all paths match by
+identity in order. Keep full fields for any other pack or file, earlier
+line or oversized coordinate. WhereOf reads directly, Fields publishes
+one immutable array on demand. Inspecting every def can therefore retain
+both forms after load. No declared public API file changed.
+
+The red ceiling of 33,775,352 reported 44,774,208. The only binding storage
+change was positions, so the 11,475,040 drop at that same peak exceeds
+T2's combined 11 MB share without changing reference arrays. Finished live
+bytes fell from 40,638,016 to 31,208,968. Unforced allocations 199,594,064
+to 188,350,088, promotions 68,630,544 to 66,135,912 and pauses 36.959 to
+42.691 ms. These single runs cannot settle tick behaviour. Tightened the
+test to 33,400,000 to allow for sampling variation.
+
+Repeated Release peak 33,300,312. Fast gate GREEN in 41.0s using
+pwsh -NoProfile -File scripts/check.ps1 with DOTNET_PROCESSOR_COUNT=4
+only for that gate. Release content tests 144 passed, 0 skipped including
+DefPrinter, DefProvenance, Position, DefResolvingFuzz, CanonicalRoundTrip,
+DefOperation, DefParent, DefReference and DefBinderScale. Added
+WhereOf_AroundTheOffsetLimits_AgreesWithTheOriginalFields for the last
+compact values, first oversized values, an earlier line and repeated views.
+The 8 PatchedContentLoadTests.ContentDef_ cases passed through Program.Run
+in Release. CLI JSON names the original pack and file for unchanged fields
+and the supplying mod file for patches, replacements and inherited fields.

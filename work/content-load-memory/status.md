@@ -1,3 +1,3 @@
-**Now:** Reducing memory used to track where fields were written. 4 of 7 steps done.
+**Now:** Checking loading speed and repeatability. 5 of 7 steps done.
 **Health:** on-track
-**Updated:** 2026-12-20T02:13:58Z
+**Updated:** 2026-12-20T02:21:16Z

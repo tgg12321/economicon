@@ -12,19 +12,21 @@ namespace Economicon.Content;
 /// </summary>
 public sealed class BoundDef
 {
+    private readonly FieldPositions _positions;
+
     internal BoundDef(
         NamespacedId typeId,
         NamespacedId id,
         ContentLocation where,
         object value,
-        ImmutableArray<BoundField> fields,
+        FieldPositions fields,
         ImmutableArray<BoundReference> references)
     {
         TypeId = typeId;
         Id = id;
         Where = where;
         Value = value;
-        Fields = fields;
+        _positions = fields;
         References = references;
     }
 
@@ -41,7 +43,7 @@ public sealed class BoundDef
     public object Value { get; }
 
     /// <summary>Every bound field, in the order the fields were written.</summary>
-    public ImmutableArray<BoundField> Fields { get; }
+    public ImmutableArray<BoundField> Fields => _positions.All(Where);
 
     /// <summary>
     /// Every reference the def wrote, with the <c>pack:name</c> it named: the record holds the target's dense
@@ -54,16 +56,5 @@ public sealed class BoundDef
     /// path. A linear scan, which is right for the dozen or so fields of one def; something that wants every
     /// position of a whole pack reads <see cref="Fields"/> in order instead.
     /// </summary>
-    public ContentLocation? WhereOf(string fieldPath)
-    {
-        foreach (var field in Fields)
-        {
-            if (string.Equals(field.Path, fieldPath, StringComparison.Ordinal))
-            {
-                return field.Where;
-            }
-        }
-
-        return null;
-    }
+    public ContentLocation? WhereOf(string fieldPath) => _positions.WhereOf(Where, fieldPath);
 }
