@@ -24,3 +24,9 @@ or let SDL choose fresh storage when needed (exact pixels and zero managed bytes
 **Options:** Waiting for every result loses overlap. Showing the last observed result can repeat or skip a sample between reports.
 **Chosen:** Show both frame numbers and use zero until the first result. Offer an explicit wait for callers needing the final time. The benchmark will collect each sample separately in T6.
 **To change it later:** Update FrameReport, the completion handoff and timing consumers.
+
+## A5 (T5, 2026-12-20): Allow cleanup once the last uploader has stopped
+**Question:** Which renderer should finish a pending texture write before disposal?
+**Options:** The creator can miss another renderer's write. The active writer can wait for its own work and knows when its upload thread stops.
+**Chosen:** Track the active writer. After shutdown, allow disposal even if some pixels never reached the graphics card.
+**To change it later:** Revise texture ownership and repeat the shutdown and two-renderer tests.

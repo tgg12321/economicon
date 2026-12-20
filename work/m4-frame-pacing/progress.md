@@ -220,3 +220,47 @@ Fast check GREEN in 35.2s. An earlier run flagged the unrelated persistence
 test ReadTheSave_WithNothingDrivingTheLoad_ReadsNothingOfItsOwnAccord at
 3.1 s against 3 s. Passed on rerun without changes. Full check left to CI.
 T5 should exercise cancellation and disposal with prior work outstanding.
+
+### Decision: Who can release resources and retry rows after failure (T5, 2026-12-20)
+**Options:** Draining every disposal would stall unrelated draws and still leave
+unsubmitted rows owned by the uploader. SDL defers native resource destruction.
+A ready texture or target can release its handle immediately after submission.
+For pending rows the active writer can retire submitted batches. The original
+creator cannot do that for another renderer, as the two-renderer test showed.
+
+**Sources:** [Texture release](https://wiki.libsdl.org/SDL3/SDL_ReleaseGPUTexture),
+[submission](https://wiki.libsdl.org/SDL3/SDL_SubmitGPUCommandBufferAndAcquireFence),
+[cancellation](https://wiki.libsdl.org/SDL3/SDL_CancelGPUCommandBuffer),
+[image acquisition](https://wiki.libsdl.org/SDL3/SDL_WaitAndAcquireGPUSwapchainTexture)
+and the backend reference checks in T1 above. Both new disposal tests failed
+with "Pixels of this 1 by 1 texture are still being carried to the GPU" before
+the fix. Removing either failed batch return produced 0 uploaded bytes on retry
+instead of 4 in its corresponding fault case.
+
+**Chosen:** Track the current uploader. Keep the guard for rows needing future
+frames until that uploader has joined and submitted work has drained. Then
+caller-owned textures can be released without claiming the missing rows landed.
+Cancel before image acquisition on a recording failure. After submission SDL
+invalidates the buffer even on failure, so return just the batch to staging and
+publish no fence. A successful acquisition with no image still submits the
+picture and counts the frame. The renderer joins its watcher and uploader before
+releasing their resources. No timeout frees memory under a valid unsignalled fence.
+
+## T5 · 2026-12-20 · Recovery and resource lifetime
+Recovery_ShutdownReleasesUnsubmittedRowsOnlyAfterTheUploaderStops and
+Recovery_DisposalRetiresTheWriterEvenWhenAnotherRendererCreatedTheTexture
+cover shutdown and cross-renderer writes. Recovery_RetriesOnlyTheFailedFrameAndCountsAnUnavailableImage
+injects acquisition failure, null image and a consumed buffer returning no fence.
+All other commands use SDL. Checked unchanged frame counts on failure, the next
+submission, exact last pixel (200, 100, 50, 255) after back-to-back target reuse
+and texture release, target release after submit and shutdown with pending work.
+TextureSubmissions_CancelAndRetry_KeepEachBlockUntilItsFence holds two prior
+batches deterministically. The integrated fault tests do not assume GPU speed.
+All acquired test buffers are consumed or cancelled and normal shutdown returned.
+No native leak profiler or real device loss was involved. The T4 risk from a
+permanently unsignalled valid fence remains.
+
+49 focused renderer tests and 10 unchanged presentation mod tests passed.
+RenderSmoke on D3D12 at 2560 x 1440 showed all five pixel checks with zero
+wrong pixels and both loops at zero allocated bytes per frame.
+Fast check GREEN in 61.8s. The API note is unchanged from T4.
