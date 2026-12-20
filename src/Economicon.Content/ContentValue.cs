@@ -42,7 +42,7 @@ public readonly record struct ContentValue
     /// quotes with escapes left as written, or the word <c>true</c>, <c>false</c> or <c>null</c>. Empty for
     /// an object and an array. No number is ever parsed here, so a stage that binds one sees every digit.
     /// </summary>
-    public string Text => Encoding.UTF8.GetString(File.Source.Span.Slice(Node.TextStart, Node.TextLength));
+    public string Text => Encoding.UTF8.GetString(RawText);
 
     /// <summary>
     /// How many values are inside this one: an object's members, an array's items, or 1 for a member, whose
@@ -78,7 +78,10 @@ public readonly record struct ContentValue
     /// one file reads the file's memory rather than making a string of each (work/m3-defs-binding/progress.md,
     /// T9).
     /// </summary>
-    internal ReadOnlySpan<byte> RawText => File.Source.Span.Slice(Node.TextStart, Node.TextLength);
+    internal ReadOnlySpan<byte> RawText =>
+        Kind == ContentValueKind.Record ? [] : File.Source.Span.Slice(Node.TextStart, Node.TextLength);
+
+    internal ReadOnlyMemory<byte> RecordSource => File.Source.Slice(Node.TextStart, Node.TextLength);
 
     internal ReadOnlySpan<byte> QuotedText =>
         File.Source.Span.Slice(Node.TextStart - 1, Node.TextLength + 2);

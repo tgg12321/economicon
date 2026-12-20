@@ -15,20 +15,21 @@ internal ref partial struct JsonParser
     private readonly string _pack;
     private readonly string _path;
     private readonly ValueTable _table;
-    private readonly MemberNameSet _names;
+    private readonly MemberNameSet? _names;
     private int _at;
     private int _line;
     private int _column;
 
-    internal JsonParser(ReadOnlyMemory<byte> source, string pack, string path, ValueTable table)
+    internal JsonParser(ReadOnlyMemory<byte> source, string pack, string path, ValueTable table,
+        int line = 1, int column = 1, bool checkedNames = false)
     {
         _source = source.Span;
         _pack = pack;
         _path = path;
         _table = table;
-        _names = new MemberNameSet(source);
-        _line = 1;
-        _column = 1;
+        _names = checkedNames ? null : new MemberNameSet(source);
+        _line = line;
+        _column = column;
     }
 
     /// <summary>
@@ -130,7 +131,7 @@ internal ref partial struct JsonParser
             return fault;
         }
 
-        var names = _names.Enter(depth);
+        var names = _names?.Enter(depth);
         var afterAMember = false;
         while (true)
         {
@@ -148,7 +149,7 @@ internal ref partial struct JsonParser
             if (_source[_at] == (byte)'}')
             {
                 Step();
-                _table.Close(index, mark);
+                _table.CloseRecord(index, mark, _at);
                 return null;
             }
 
@@ -262,7 +263,7 @@ internal ref partial struct JsonParser
         return null;
     }
 
-    private ContentError? ParseMember(int depth, Dictionary<MemberNameSet.NameSlice, ContentLocation> names)
+    private ContentError? ParseMember(int depth, Dictionary<MemberNameSet.NameSlice, ContentLocation>? names)
     {
         if (_source[_at] != (byte)'"')
         {
@@ -281,10 +282,13 @@ internal ref partial struct JsonParser
             return fault;
         }
 
-        fault = TakeNewName(names, start, length, new ContentLocation(_pack, _path, line, column));
-        if (fault is not null)
+        if (names is not null)
         {
-            return fault;
+            fault = TakeNewName(names, start, length, new ContentLocation(_pack, _path, line, column));
+            if (fault is not null)
+            {
+                return fault;
+            }
         }
 
         var member = _table.Add(ContentValueKind.Member, line, column, start, length);

@@ -25,7 +25,7 @@ internal readonly record struct DefEntry(
     NamespacedId TypeId,
     NamespacedId Id,
     DefOperation Operation,
-    ContentValue Body,
+    DefBody Body,
     ContentLocation Where,
     DefParent? Parent,
     int Slot,

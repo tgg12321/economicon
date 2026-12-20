@@ -42,7 +42,7 @@ internal sealed class DefParents
     private readonly Dictionary<NamespacedId, int> _at;
 
     private readonly Standing[] _standing;
-    private readonly WrittenFields[] _resolved;
+    private readonly WrittenFields?[] _resolved;
 
     // How many defs are above each one, counted as it resolves, so the limit is judged from the root of the
     // chain down and the def that is one too deep is the def that is told so.
@@ -60,7 +60,7 @@ internal sealed class DefParents
         _faults = faults;
         _at = new Dictionary<NamespacedId, int>(declared.Count);
         _standing = new Standing[declared.Count];
-        _resolved = new WrittenFields[declared.Count];
+        _resolved = new WrittenFields?[declared.Count];
         _above = new int[declared.Count];
         for (var def = 0; def < declared.Count; def++)
         {
@@ -95,7 +95,6 @@ internal sealed class DefParents
         {
             if (_declared[def].Parent is null)
             {
-                _resolved[def] = _declared[def].Fields;
                 _standing[def] = Standing.Resolved;
             }
         }
@@ -211,7 +210,8 @@ internal sealed class DefParents
     // def is written over its parent's resolved form and not over its parent's own fields.
     private void MergeDown(int root)
     {
-        var under = _resolved[root];
+        // Cache a shared parent once, leaving untouched leaves in their original bytes.
+        var under = _resolved[root] ??= _declared[root].Open();
         var above = _above[root];
         for (var step = _path.Count - 1; step >= 0; step--)
         {
@@ -227,7 +227,7 @@ internal sealed class DefParents
 
             // At the def's own line, so a field its resolved form still lacks is reported where the def is
             // written and not in the file of an ancestor it never read.
-            if (MergedFields.Of(def.Fields.Where, under, def.Fields, _faults) is not { } merged)
+            if (MergedFields.Of(def.Fields.Where, under, def.Open(), _faults) is not { } merged)
             {
                 GiveUpOn(step);
                 return;
@@ -266,7 +266,7 @@ internal sealed class DefParents
             // A def that inherits nothing and that no operation touched already bound to the record its own
             // file holds whole, so it is not walked a second time for the same answer.
             found[declared.Slot] = declared.Whole
-                ?? binder.CheckResolved(declared.TypeId, declared.Id, _resolved[def], _faults);
+                ?? binder.CheckResolved(declared.TypeId, declared.Id, _resolved[def] ?? declared.Open(), _faults);
         }
     }
 

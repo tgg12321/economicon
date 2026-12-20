@@ -48,7 +48,7 @@
         "T1's peak live-memory ceiling test is tightened to the newly measured peak."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

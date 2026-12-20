@@ -71,3 +71,19 @@ shows what each group retains. This target changes no timing limit.
 
 **To change it later:** Revisit the storage budget for exact positions and references,
 then repeat the comparison and set the regression ceiling against the agreed target.
+
+## A5 (T3, 2026-12-20): Keep original file bytes and reopen only records needed for merging
+
+**Question:** How can a load avoid holding all parsed files while keeping edits
+made during the load out of its result?
+
+**Options:** Keeping the trees cost 46.8 MB beyond the bytes of each file.
+Rebuilding selected records from those bytes saves 45.84 MB at stage ends
+but allocated 14 MB more in total in the T3 comparison.
+
+**Chosen:** Keep original bytes and exact record positions, and reuse the
+result of opening a shared parent. A test checks that neither file in a
+two-file inheritance example can be read again. T6 checks loading speed.
+
+**To change it later:** Replace how records are stored and opened for merging,
+then repeat the profile, content tests and speed comparisons.

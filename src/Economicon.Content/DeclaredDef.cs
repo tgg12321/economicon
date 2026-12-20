@@ -13,7 +13,11 @@ namespace Economicon.Content;
 internal readonly record struct DeclaredDef(
     NamespacedId TypeId,
     NamespacedId Id,
-    WrittenFields Fields,
+    DefBody Fields,
     DefParent? Parent,
     int Slot,
-    CheckedDef? Whole);
+    CheckedDef? Whole,
+    MergedFields? Patched = null)
+{
+    public WrittenFields Open() => Patched is null ? Fields.Open() : new WrittenFields(Patched);
+}

@@ -141,7 +141,7 @@ public sealed partial class DefSet
         }
 
         entries.Add(new DefEntry(
-            typeId, id, operation.Kind, operation.Body, written.Where, parent, slot, whole));
+            typeId, id, operation.Kind, new DefBody(operation.Body), written.Where, parent, slot, whole));
     }
 
     /// <summary>

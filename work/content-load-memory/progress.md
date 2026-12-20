@@ -291,3 +291,47 @@ vectors from Profile_PatchedLoad_StaysWithinTheMeasuredLiveMemoryCeiling. No pro
 or test changes. Fast gate GREEN in 96.1s initially. Help_AdvertisesOneFormatForEveryWriterTheEngineHas
 took 6.4s on one verification run, exceeding 3s. Unchanged rerun GREEN in 39.3s
 with DOTNET_PROCESSOR_COUNT=4 for the gate only. No limits changed.
+
+## 2026-12-20 UTC - T3 - Keep source slices through binding
+
+### Decision: Which records to keep parsed (T3, 2026-12-20)
+
+**Options:** Holding every file tree through binding avoids a second parse but kept
+46,795,352 bytes of tables plus 10,399,008 bytes of source live in T2. Keeping the
+same bytes with each body's extent and original location lets us parse a second
+time only for patches and inheritance. The larger entries cost 960,000 bytes at
+40,000 capacity (24 extra bytes each). The savings predicted from those roots alone
+are 45,835,352 bytes.
+
+**Sources:** T2 release experiment and T1's Windows Release profile repeated here.
+The test first failed at 108,730,544 live bytes against 64,000,000 (initial red run
+overlapped the gate and failed job assignment, so use T1 for comparison). After
+the change Binding remained highest at 62,894,616 bytes vs T1's 108,731,112,
+saving 45,836,496. Resolving was 44,668,096 and finished result 43,367,176.
+Unforced load allocated 241,881,472 bytes, promoted 50,054,648 and paused 41.494 ms.
+A second run peaked at 62,895,760. Tightened the regression limit to 63,000,000.
+
+**Chosen:** Store slices. The first pass still validates the full document and
+duplicate names. Reparse from the opening brace's exact line and column, skipping
+only the already completed name check. Cache shared parents when first needed.
+The original disk contents cannot change these bytes. This saves the planned
+45 MB at the measured boundaries, but adds about 14 MB of cumulative allocations.
+T4 should reduce the cost of carrying entries. Check speed in T6, especially patches.
+The profile still excludes spikes inside a stage.
+
+Checked the CLI with a temporary test invoking Program.Run for content validate
+--json with ContentReadModule and both PatchedContentLoad sources. Before and after
+exit 0, fingerprint 0x15E407676A83E2BE, content hash 0x1F888461475935BF.
+SHA-256 of UTF-8 def IDs joined by LF in ContentLoad.Of order on both runs was
+4DABBB5CD372D9A201FCFFAE031011A4486E60CDAAAC3A8AA2DB7EE3BE1D5D25.
+Changing the first and third patch targets in a separate fixture to missing00
+and missing02 gave operation-on-missing-def in contentreadmod/defs/patches.json
+at 2:3 then 18:3 both times. Removed the probe. Permanent regression test
+Of_InheritingAcrossFiles_UsesEachOriginalSnapshotExactlyOnce consumes each
+snapshot once, with unusable on-disk files, then checks inherited and own values.
+
+Fast gate GREEN in 82.5s with DOTNET_PROCESSOR_COUNT=4. Release profile
+Profile_PatchedLoad_StaysWithinTheMeasuredLiveMemoryCeiling passed again at
+62,895,760, with the normal processor count. Release content tests 133 passed,
+0 skipped in 49 s (DefResolvingFuzzTests, CanonicalRoundTripTests, Provenance,
+Position, DefOperation, DefParent, DefReference filters). No expected output changed.
