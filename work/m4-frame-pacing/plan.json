@@ -19,7 +19,7 @@
         "A repeatable GPU probe exercises ordered cross-thread completion, fence lifetime, shutdown and delayed resource release on the CI backends. Record the evidence or an explicit blocker. Keep the shipping renderer synchronous in this spike."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

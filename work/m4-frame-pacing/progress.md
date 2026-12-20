@@ -13,3 +13,89 @@ each completion, then T7 uses it to choose the default and confirm the budgets.
 Record public API additions when their consumers land. No settings, baseline,
 package or guardrail change is planned. Use the agent job and keep the full
 local check for when the owner is not gaming, per goal.md.
+
+## T1 · 2026-12-20 · Serial measurements and fence probe
+
+On Windows, Ryzen 9 9950X3D, agent job CPUs 16–31, BelowNormal, RTX 3090 direct3d12.
+Games running, GPU utilisation sampled at 41% before benchmarking. Release offscreen
+2560×1440, 100,000 moving sprites, 60 warm-up + 1,001 measured. Each JSON result
+confirmed 106,100,000 sprites. All three medians exceed 4 ms under load. Treat misses
+as provisional until a quieter run. No baseline or shipping behaviour changed.
+
+| Slots | CPU submit median / p99 / max ms | Frame median / p99 / max ms | Allocated bytes |
+|---|---|---|---|
+| 1 | 2.6182 / 4.0859 / 5.1481 | 4.4707 / 6.4626 / 7.0392 | 0 |
+| 2 | 2.5785 / 3.4563 / 4.1389 | 4.3734 / 5.7202 / 7.2984 | 0 |
+| 3 | 2.5028 / 3.2643 / 6.5152 | 4.2749 / 5.5157 / 6.8233 | 0 |
+
+To reproduce on a clean disposable checkout of 711fe5ca, use PowerShell from the root.
+Temporary instrumentation isolates sprites-load because art-load also uses SpritesLoad
+with a different frame count. Discarded an initial attempt that included art-load.
+Read CPU ticks (100 ns) on stderr and frame stats from each JSON, even on budget failure.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+. ./scripts/agent-job.ps1
+Enter-AgentJob
+$s = [IO.Path]::GetTempPath()
+$f=(Resolve-Path src/Economicon.Cli/SpritesLoad.cs).Path
+$original=[IO.File]::ReadAllText($f)
+$g=(Resolve-Path src/Economicon.Cli/EngineSuite.cs).Path
+$o=[IO.File]::ReadAllText($g)
+try {
+[IO.File]::WriteAllText($g,$o.Replace('SpritesLoadScenario(), ArtLoadScenario(),','SpritesLoadScenario(), .. new[] { ArtLoadScenario() }.Take(0),'))
+[IO.File]::WriteAllText($f,$original.Replace('RendererSettings.DefaultFramesInFlight, sprites','int.Parse(Environment.GetEnvironmentVariable("DEPTH")!, System.Globalization.CultureInfo.InvariantCulture), sprites').Replace('private FrameReport? _lastFrame;', 'private FrameReport? _lastFrame;
+    private readonly long[] _samples = new long[1061];').Replace('_lastFrame = report;', '_samples[FramesRun] = report.CpuTimeToSubmit.Ticks;
+        _lastFrame = report;').Replace('_pictures?.Dispose();','if (FramesRun == 1061) { Array.Sort(_samples, 60, 1001); Console.Error.WriteLine($"CPU ticks {_samples[560]} {_samples[1050]} {_samples[1060]}"); }
+        _pictures?.Dispose();'))
+dotnet build src/Economicon.Cli -c Release --no-restore -v:q
+if ($LASTEXITCODE -eq 0) {
+foreach($n in 1..3){$env:DEPTH="$n"; dotnet run --no-build -c Release --project src/Economicon.Cli -- bench engine-render --json > "$s/$n.json"; Start-Sleep -Seconds 2}
+}
+} finally {[IO.File]::WriteAllText($g,$o); [IO.File]::WriteAllText($f,$original)}
+```
+
+### Decision: How to observe completions without blocking submits (T1, 2026-12-20)
+
+**Options:** Blocking SDL waits look attractive for CPU use. D3D12 holds submitLock
+across WaitForMultipleObjects, preventing overlap. Vulkan waits before locking for
+cleanup. Metal waits on the command buffer then takes disposeLock for cleanup.
+Polling on the frame thread delays observation by up to its next visit. A separate
+observer can query without taking the submission lock, at a cost of CPU while busy.
+
+**Sources:** Bundled Windows SDL revision string SDL-3.5.0-ea7a2da, ppy.SDL3-CS
+2026.1002.1. [SDL threading and download guidance](https://wiki.libsdl.org/SDL3/CategoryGPU),
+[buffer release](https://wiki.libsdl.org/SDL3/SDL_ReleaseGPUBuffer).
+In [D3D12](https://github.com/libsdl-org/SDL/blob/ea7a2da/src/gpu/d3d12/SDL_gpu_d3d12.c)
+see 1565–1584, 7695, 8115, 8203. In
+[Vulkan](https://github.com/libsdl-org/SDL/blob/ea7a2da/src/gpu/vulkan/SDL_gpu_vulkan.c)
+see 9801, 9840, 10526, 10727, 10807. In
+[Metal](https://github.com/libsdl-org/SDL/blob/ea7a2da/src/gpu/metal/SDL_gpu_metal.m)
+see 3401, 3547–3636, 4090. Queries read completed value, vkGetFenceStatus
+or command buffer status respectively. Each backend retains a caller fence reference
+and pending destruction checks resource references. Release handles after submit
+and never access those released handles again. Keep upload bytes unchanged through signal.
+
+**Chosen:** One watcher sleeps when empty, queries the oldest live fence with short
+spin pauses, timestamps immediately and publishes in order. Device thread owns
+submission and fence release, keeps each handle through observation and any diagnostic
+queries, and joins before device teardown. T4 should use fixed slots, handle faults
+and avoid allocating the probe's collection. Keep blocking waits for explicit readback.
+Recheck CPU cost and observation gaps on the real workload.
+
+Watcher_DrainsInOrder_AfterSourceRelease initially failed with zero completions
+(“Missing: < 0, ... >”). Passed with the observer on D3D12 and Vulkan. All 96
+uploaded integers survived immediate source and GPU buffer release and matched after
+draining and joining. On 32 samples during concurrent game load the signed watcher
+timestamp minus a frame-thread poll of the same signal (upper middle / max µs)
+was 3.3 / 509 D3D12 and 0.6 / 3.6 Vulkan. This includes handoff and scheduling,
+a relative estimate without hardware timestamps. Metal requires macOS CI, unavailable
+on this Windows machine. Repeat under Enter-AgentJob with the platform's default
+driver or set SDL_GPU_DRIVER to direct3d12 or vulkan on Windows.
+
+```powershell
+dotnet test tests/Economicon.Render.Tests --no-restore --filter FullyQualifiedName~FenceHandoffTests --logger 'console;verbosity=detailed'
+```
+
+Fast check GREEN in 39.5s. Initial unchanged checkout had one CLI help test take
+6.2 s, green on unchanged repeat in 34.7 s. Full check left to CI while gaming.

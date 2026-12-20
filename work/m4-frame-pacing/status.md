@@ -1,3 +1,3 @@
-**Now:** Measuring drawing speed and checking when the graphics card finishes each frame.
+**Now:** Checking sprite uploads for overlapping frames. 1 of 7 steps done.
 **Health:** on-track
-**Updated:** 2026-12-20T06:25:23Z
+**Updated:** 2026-12-20T06:32:26Z
