@@ -335,3 +335,51 @@ Profile_PatchedLoad_StaysWithinTheMeasuredLiveMemoryCeiling passed again at
 62,895,760, with the normal processor count. Release content tests 133 passed,
 0 skipped in 49 s (DefResolvingFuzzTests, CanonicalRoundTripTests, Provenance,
 Position, DefOperation, DefParent, DefReference filters). No expected output changed.
+
+### Decision: How should stages share checked defs and names? (T4, 2026-12-20)
+
+**Options:** Copying checked structs through the lists keeps each lookup local,
+but retains a wide slot even for a missing parent or absent record. T2 measured
+16.64 MB of list storage, with another 0.96 MB added by T3. Sharing checked
+records adds one indirection. With declarations sharing reference IDs this
+peaked at 45,465,352 bytes. Sharing parent names too and looking up names
+before constructing IDs brought that down to 44,774,208.
+
+**Sources:** Release experiments over PatchedContentLoad on this PC, same
+T1 boundaries. Run before and after with the normal processor count, after
+dot-sourcing scripts/agent-job.ps1 and calling Enter-AgentJob.
+
+~~~powershell
+dotnet test tests/Economicon.Cli.Tests -c Release --filter 'FullyQualifiedName~Profile_PatchedLoad' --logger 'console;verbosity=detailed' -p:RunAnalyzers=false
+dotnet test tests/Economicon.Cli.Tests -c Release --no-build --filter 'FullyQualifiedName~Profile_PatchedLoad' --logger 'console;verbosity=detailed'
+~~~
+
+**Chosen:** Share the checked record through its identity and keep a separate
+parent object only where one exists. Keep operation coordinates distinct from
+the body. Drop the name index after binding and release the entry list and
+operation index once the declarations are in slot order. Patches invalidate
+the checked result. The serialized bytes, field positions and reference arrays
+are unchanged. The initial red ceiling of 45,890,000 reported 62,895,760.
+Binding was the peak on both sides. This isolates 18,121,552 bytes of savings
+from the entry, name and stage storage changes against T2's 17 MB share.
+The 36 MB target still needs 8.78 MB. Tightened the test to 44,900,000.
+Merges happen inside Resolving and no extra savings are claimed for them.
+
+Temporary probe in the profile test, removed after comparison, ran Program.Run
+with content validate, both fixture paths and --json using ContentReadModule.
+Both returned 0, fingerprint 0x15E407676A83E2BE and hash 0x1F888461475935BF.
+ContentLoad.Of over the same sources gave the same SHA-256 of UTF-8 def IDs
+in slot order joined by LF on both sides,
+4DABBB5CD372D9A201FCFFAE031011A4486E60CDAAAC3A8AA2DB7EE3BE1D5D25.
+Unforced allocations fell from 241,887,784 to 199,595,352. Promotions went
+from 50,056,936 to 89,982,488 and pauses from 30.408 to 71.017 ms, including
+43.422 ms in Resolving where the first run recorded none. These are individual
+runs with different collection timing. Recheck actual tick behaviour in T7.
+
+Fast gate GREEN in 45.5s (pwsh -NoProfile -File scripts/check.ps1 with
+DOTNET_PROCESSOR_COUNT=4 for this gate only). Release profile repeated at
+44,775,352 with the probe removed, finished result 40,638,016. Release content
+tests passed 133/133 in 40s using the T3 filters, including the unchanged
+operation, parent and resolving fuzz suites. DefBinderScaleTests passed
+separately. Removed nullable-struct .Value access from that test and OneDefBound
+because CheckedDef is now a class. Assertions and expected outputs unchanged.

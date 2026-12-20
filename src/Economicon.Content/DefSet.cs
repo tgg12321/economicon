@@ -188,6 +188,8 @@ public sealed partial class DefSet
             }
         }
 
+        binder.ReleaseNames();
+
         // A def whose own fields are wrong has nothing sound for another def to inherit or for a patch to
         // change, so what every pack did and what every def inherits are resolved only once every def's and
         // every patch body's own fields have been checked.
@@ -274,6 +276,8 @@ public sealed partial class DefSet
         }
 
         var operations = DefOperations.Of(entries, faults);
+        entries.Clear();
+        entries.TrimExcess();
         DefParents.Resolve(operations, binder, found, faults);
 
         // A def that did not resolve has nothing in its place, so it is bound nowhere and the load holds no

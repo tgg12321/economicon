@@ -26,7 +26,7 @@ internal static class OneDefBound
             return null;
         }
 
-        CheckedDef[] one = [sound.Value];
+        CheckedDef[] one = [sound];
         return binder.Bind(one, DefSlots.Of(one))[0];
     }
 }

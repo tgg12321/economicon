@@ -87,3 +87,16 @@ two-file inheritance example can be read again. T6 checks loading speed.
 
 **To change it later:** Replace how records are stored and opened for merging,
 then repeat the profile, content tests and speed comparisons.
+
+## A6 (T4, 2026-12-20): Share checked records and names between stages
+
+**Question:** Should each step keep a separate copy of a checked definition?
+
+**Options:** Copies keep the data together in each list. Sharing it cuts the
+measured peak by 18.12 MB, though the separate pause sample got longer.
+
+**Chosen:** Share records and names, releasing the lookup tables after use.
+Check speed and tick pauses in T6 and T7.
+
+**To change it later:** Rework how entries point to checked records and names,
+then repeat the memory, ordering and performance checks.

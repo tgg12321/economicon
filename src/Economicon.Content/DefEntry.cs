@@ -22,11 +22,19 @@ namespace Economicon.Content;
 /// </para>
 /// </remarks>
 internal readonly record struct DefEntry(
-    NamespacedId TypeId,
-    NamespacedId Id,
+    DefIdentity Identity,
     DefOperation Operation,
-    DefBody Body,
-    ContentLocation Where,
+    ReadOnlyMemory<byte> Source,
+    int Line,
+    int Column,
     DefParent? Parent,
-    int Slot,
-    CheckedDef? Whole);
+    int Slot)
+{
+    public NamespacedId TypeId => Identity.TypeId;
+    public NamespacedId Id => Identity.Id;
+    public CheckedDef? Whole => Identity as CheckedDef;
+    public DefBody Body => new(Source, Identity.Where);
+
+    // An explicit operation starts before its body, always in the same file.
+    public ContentLocation Where => new(Identity.Where.Pack, Identity.Where.Path, Line, Column);
+}

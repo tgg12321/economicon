@@ -34,10 +34,9 @@ internal sealed partial class DefBinding(JsonSerializerOptions options, Utf8Json
     // in memory the processor has to write (progress.md, T10).
     private readonly char[] _text = new char[LongestNumberText];
 
-    // One ID per distinct target over the whole load, found by the characters of the file's own bytes. A
-    // pack holds tens of thousands of references and they name a few hundred defs between them, so an ID
-    // per reference is tens of thousands of strings a load pays a collection for (progress.md, T7).
-    private readonly Dictionary<string, NamespacedId> _targets = new(StringComparer.Ordinal);
+    // Share each ID across declarations and references within a stage. Only the latter need the
+    // lookup during resolution, so the much larger binding index can go when the files are read.
+    private Dictionary<string, NamespacedId> _targets = new(StringComparer.Ordinal);
 
     // The fields of one record type, read off the generated metadata, which never changes, so they are
     // worked out once for a load rather than once per def (progress.md, T9).

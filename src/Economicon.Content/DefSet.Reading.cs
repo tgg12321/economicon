@@ -100,7 +100,7 @@ public sealed partial class DefSet
             return;
         }
 
-        if (NamedBy(written, ReservedFieldNames.IdInBytes, ReservedFieldNames.Id, [typeId.ToString()], faults)
+        if (NamedBy(binder, written, ReservedFieldNames.IdInBytes, ReservedFieldNames.Id, [typeId.ToString()], faults)
             is not { } id)
         {
             return;
@@ -124,7 +124,7 @@ public sealed partial class DefSet
 
         var parentField = Named(written, ReservedFieldNames.ParentInBytes);
         var inherits = parentField.Kind == ContentValueKind.Member;
-        var parent = inherits ? ParentNamedBy(parentField, operation, typeId, id, faults) : null;
+        var parent = inherits ? ParentNamedBy(binder, parentField, operation, typeId, id, faults) : null;
 
         var whole = Checked(binder, typeId, id, operation, inherits, faults);
         if (taken || (inherits && parent is null))
@@ -140,8 +140,8 @@ public sealed partial class DefSet
             found.Add(whole);
         }
 
-        entries.Add(new DefEntry(
-            typeId, id, operation.Kind, new DefBody(operation.Body), written.Where, parent, slot, whole));
+        entries.Add(new DefEntry(whole ?? new DefIdentity(typeId, id, operation.Body.Where),
+            operation.Kind, operation.Body.RecordSource, written.Where.Line, written.Where.Column, parent, slot));
     }
 
     /// <summary>

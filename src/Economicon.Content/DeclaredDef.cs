@@ -11,13 +11,15 @@ namespace Economicon.Content;
 /// binding stage if nothing has been merged over it since.
 /// </summary>
 internal readonly record struct DeclaredDef(
-    NamespacedId TypeId,
-    NamespacedId Id,
-    DefBody Fields,
-    DefParent? Parent,
-    int Slot,
-    CheckedDef? Whole,
+    DefEntry Entry,
     MergedFields? Patched = null)
 {
+    public NamespacedId TypeId => Entry.TypeId;
+    public NamespacedId Id => Entry.Id;
+    public DefBody Fields => Entry.Body;
+    public DefParent? Parent => Entry.Parent;
+    public int Slot => Entry.Slot;
+    public CheckedDef? Whole => Patched is null ? Entry.Whole : null;
+
     public WrittenFields Open() => Patched is null ? Fields.Open() : new WrittenFields(Patched);
 }

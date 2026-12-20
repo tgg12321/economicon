@@ -5,4 +5,4 @@ using Economicon.Core;
 namespace Economicon.Content;
 
 /// <summary>The def a def names in its parent field, and the place in the file it named it at.</summary>
-internal readonly record struct DefParent(NamespacedId Id, ContentLocation Where);
+internal sealed record DefParent(NamespacedId Id, ContentLocation Where);

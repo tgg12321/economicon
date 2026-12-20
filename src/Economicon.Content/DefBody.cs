@@ -8,11 +8,6 @@ namespace Economicon.Content;
 /// </summary>
 internal readonly record struct DefBody(ReadOnlyMemory<byte> Source, ContentLocation Where)
 {
-    public DefBody(ContentValue body)
-        : this(body.RecordSource, body.Where)
-    {
-    }
-
     public WrittenFields Open()
     {
         var table = new ValueTable(Source.Length);

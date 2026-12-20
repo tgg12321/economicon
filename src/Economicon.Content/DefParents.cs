@@ -157,7 +157,7 @@ internal sealed class DefParents
     private int? TheParentOf(int now)
     {
         var def = _declared[now];
-        var parent = def.Parent!.Value;
+        var parent = def.Parent!;
         if (!_at.TryGetValue(parent.Id, out var found))
         {
             _faults.Add(NoSuchParent(def, parent));
