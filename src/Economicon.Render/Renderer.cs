@@ -236,7 +236,11 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     }
 
     /// <inheritdoc/>
-    public FrameReport EndFrame()
+    public FrameReport EndFrame() => EndFrame(SDL_SubmitGPUCommandBufferAndAcquireFence);
+
+    internal delegate SDL_GPUFence* SubmitFrame(SDL_GPUCommandBuffer* commands);
+
+    internal FrameReport EndFrame(SubmitFrame submit)
     {
         var target = ThrowIfNoFrameIsRunning();
         var commands = _commands;
@@ -263,7 +267,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
 
         _sprites.Reset();
 
-        var cpuTimeToSubmit = Submit(commands);
+        var cpuTimeToSubmit = Submit(commands, submit);
         _report.Fill(
             cpuTimeToSubmit,
             target.Width,

@@ -2,7 +2,6 @@
 
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using Economicon.Platform;
 using SDL;
 using static SDL.SDL3;
 
@@ -104,18 +103,16 @@ public sealed unsafe partial class Renderer
         _report.Completion(_retired, _latestTime);
     }
 
-    private TimeSpan Submit(SDL_GPUCommandBuffer* commands)
+    private TimeSpan Submit(SDL_GPUCommandBuffer* commands, SubmitFrame submit)
     {
         var index = Index(_submitted);
-        SDL_GPUFence* fence;
-        try
+        var fence = submit(commands);
+        if (fence is null)
         {
-            fence = GpuCommands.SubmitWithFence(commands, "a frame");
-        }
-        catch (PlatformException)
-        {
+            // SDL consumes the command buffer even on failure. Only the staged rows can be retried.
+            var failure = GpuCommands.Failure("submit a frame");
             _uploads.FrameCancelled(index);
-            throw;
+            throw failure;
         }
 
         var submitted = Stopwatch.GetTimestamp();
