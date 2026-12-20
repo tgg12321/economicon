@@ -130,3 +130,36 @@ The App overloads of GpuCommands let the test submit through the same device
 without exposing it to the tests. Public API unchanged. Inspected GPU readback
 directly while EndFrame remains serial. All 65 focused sprite cases passed.
 Fast check GREEN in 49.8s. Full gate left to CI while gaming.
+
+### Decision: How to hold texture rows until their own fence (T3, 2026-12-20)
+
+**Options:** The old two-block pool uses 4 MiB by default but stops staging
+after two full submissions. N blocks cover N full submissions with no space
+left to stage ahead. N + 1 keeps a spare for that workload at a fixed cost
+of another 2 MiB. Several small uploads can still occupy the whole pool in
+one frame. That limits throughput until retirement and keeps memory bounded.
+
+**Sources:** TextureSubmissions_CancelAndRetry_KeepEachBlockUntilItsFence
+failed before the change at slot 2 (WaitUntilAChunkIsStaged expected true,
+got false after 3 s). With four blocks it passed on Windows default and
+SDL_GPU_DRIVER=vulkan. Six submissions of 16,384 bytes each included two
+whole textures and a four-part texture. Cancelled the third recording before
+retrying it. Inspected offscreen GPU readback against all 64 × 256 numbered
+texels, with zero differences. The serial CLI cannot hold three submissions
+yet, so this probe drives the GPU commands directly.
+
+**Chosen:** N + 1 shared blocks, with preallocated chunk lists indexed by
+frame slot. The worker reserves a free block, maps and fills it outside the
+lock, unmaps and queues it. Recording takes staged chunks within the byte
+limit. Submission keeps the slot and destination references intact. Only
+after waiting for that fence does the frame thread credit rows, publish
+readiness or write completion and return the blocks. Cancellation requeues
+only its own chunks with row offsets intact. Partial updates keep the same
+destination so earlier rows survive. The worker joins before block release.
+RendererSettings documentation now states the reservation. No API change.
+
+43 texture and art tests and 15 text and font tests passed. Fast check
+GREEN in 51.8s. Full check left to CI. T4 must replace serial slot 0 in
+Renderer with the actual slot, drain before uploader disposal, and ensure
+test helpers waiting for staged rows can retire earlier work when all
+blocks are occupied. T5 covers renderer-level cancellation and disposal.

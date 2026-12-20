@@ -12,3 +12,9 @@
 or let SDL choose fresh storage when needed (exact pixels and zero managed bytes).
 **Chosen:** Let SDL handle both writes so the renderer needs no separate slot bookkeeping.
 **To change it later:** Allocate both buffers per slot and pass the slot to upload and draw.
+
+## A3 (T3, 2026-12-20): Reserve one extra block so the upload thread can work ahead
+**Question:** How much memory should wait for texture transfers?
+**Options:** Two blocks stall the third full upload. One per frame plus a spare takes 4, 6 or 8 MiB with the default upload limit.
+**Chosen:** Per-frame capacity plus a spare. The three-frame test can keep loading without recycling a block early.
+**To change it later:** Adjust the pool size in TextureUploads, update RendererSettings documentation and repeat the upload tests.
