@@ -144,7 +144,7 @@ failed before the change at slot 2 (WaitUntilAChunkIsStaged expected true,
 got false after 3 s). With four blocks it passed on Windows default and
 SDL_GPU_DRIVER=vulkan. Six submissions of 16,384 bytes each included two
 whole textures and a four-part texture. Cancelled the third recording before
-retrying it. Inspected offscreen GPU readback against all 64 × 256 numbered
+retrying it. Inspected offscreen GPU readback against all 64 Ã— 256 numbered
 texels, with zero differences. The serial CLI cannot hold three submissions
 yet, so this probe drives the GPU commands directly.
 
@@ -215,3 +215,8 @@ Repeated successfully under the job after it finished.
 
 Review note: src/Economicon.Render/PublicAPI.Unshipped.txt declares the two
 frame IDs, unfinished count and explicit drain needed for timing consumers.
+
+Fast check GREEN in 35.2s. An earlier run flagged the unrelated persistence
+test ReadTheSave_WithNothingDrivingTheLoad_ReadsNothingOfItsOwnAccord at
+3.1 s against 3 s. Passed on rerun without changes. Full check left to CI.
+T5 should exercise cancellation and disposal with prior work outstanding.
