@@ -15,22 +15,21 @@ namespace Economicon.Render;
 /// </summary>
 internal sealed unsafe partial class TextureUploads : IDisposable
 {
-    // Two blocks of staging memory: a frame draws from one while the upload thread fills the other, so
-    // neither thread waits for the other and the staging memory stays at twice the per-frame limit. A third
-    // would buy nothing, because a frame carries at most one block's worth.
-    private const int Blocks = 2;
+    // One full block per outstanding submission and one for the upload thread to fill ahead.
+    // Small textures can share a frame but each chunk still owns a whole block.
+    private int Blocks => _blocks.Length;
 
     private readonly App _app;
     private readonly int _bytesPerFrame;
 
     // The staging blocks as SDL transfer buffers, which C# cannot hold as an array of pointers.
-    private readonly nint[] _blocks = new nint[Blocks];
-    private readonly bool[] _free = new bool[Blocks];
+    private readonly nint[] _blocks;
+    private readonly bool[] _free;
 
     // Chunks staged and waiting for a frame, as a ring; and the chunks this frame took, which become the
     // textures' rows once the GPU has run the frame. Both are made once, so a frame allocates nothing.
-    private readonly Chunk[] _staged = new Chunk[Blocks];
-    private readonly Chunk[] _taken = new Chunk[Blocks];
+    private readonly Chunk[] _staged;
+    private readonly Batch[] _batches;
 
     // What the two threads share: the ring, the free blocks and the queue of textures waiting to be staged.
     // Held for index work alone, never while pixels are copied or SDL is called, so a frame never waits on
@@ -42,7 +41,6 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     private Texture? _waitingTail;
     private int _stagedFirst;
     private int _stagedCount;
-    private int _takenCount;
     private bool _stopping;
 
     // The upload thread's own numbers: whether it has counted what starting it cost, the bytes it has
@@ -60,10 +58,19 @@ internal sealed unsafe partial class TextureUploads : IDisposable
 
     /// <summary>Creates the staging blocks and starts the thread that fills them.</summary>
     /// <exception cref="PlatformException">SDL could not create a staging block.</exception>
-    internal TextureUploads(App app, int bytesPerFrame)
+    internal TextureUploads(App app, int bytesPerFrame, int depth)
     {
         _app = app;
         _bytesPerFrame = bytesPerFrame;
+        _blocks = new nint[depth + 1];
+        _free = new bool[Blocks];
+        _staged = new Chunk[Blocks];
+        _batches = new Batch[depth];
+        for (var slot = 0; slot < depth; slot++)
+        {
+            _batches[slot] = new Batch(Blocks);
+        }
+
         for (var block = 0; block < Blocks; block++)
         {
             var staging = new SDL_GPUTransferBufferCreateInfo
@@ -118,6 +125,16 @@ internal sealed unsafe partial class TextureUploads : IDisposable
 
     /// <summary>The times a frame found the handoff gate held and waited for the index work under it.</summary>
     internal long TimesAFrameBlockedOnTheHandoff => Volatile.Read(ref _framesBlocked);
+
+    /// <summary>Whether a test sees a recorded chunk still held away from the upload thread.</summary>
+    internal bool HoldsBlock(int slot)
+    {
+        lock (_gate)
+        {
+            var batch = _batches[slot];
+            return batch.Count > 0 && !_free[batch.Chunks[0].Block];
+        }
+    }
 
     /// <summary>Takes a texture whose pixels are to be carried to the GPU.</summary>
     internal void Add(Texture texture)
@@ -175,8 +192,9 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     /// <exception cref="PlatformException">
     /// SDL could not stage a texture's pixels, or could not begin the frame's copy pass.
     /// </exception>
-    internal int UploadedBytesOf(SDL_GPUCommandBuffer* commands)
+    internal int UploadedBytesOf(SDL_GPUCommandBuffer* commands, int slot)
     {
+        var batch = _batches[slot];
         if (Volatile.Read(ref _failure) is { } failed)
         {
             throw new PlatformException(failed);
@@ -190,12 +208,13 @@ internal sealed unsafe partial class TextureUploads : IDisposable
             {
                 var chunk = _staged[_stagedFirst];
                 var chunkBytes = chunk.Rows * chunk.Texture.BytesPerRow;
-                if (bytes + chunkBytes > _bytesPerFrame)
+                if (chunkBytes > _bytesPerFrame - bytes)
                 {
                     break;
                 }
 
-                _taken[_takenCount++] = chunk;
+                batch.Chunks[batch.Count++] = chunk;
+                _staged[_stagedFirst] = default;
                 bytes += chunkBytes;
                 _stagedFirst = (_stagedFirst + 1) % Blocks;
                 _stagedCount--;
@@ -206,9 +225,9 @@ internal sealed unsafe partial class TextureUploads : IDisposable
             Monitor.Exit(_gate);
         }
 
-        if (_takenCount > 0)
+        if (batch.Count > 0)
         {
-            Record(commands);
+            Record(commands, batch);
         }
 
         return bytes;
@@ -218,9 +237,10 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     /// Hands the rows the GPU has now copied to their textures and frees the blocks they came in, which is
     /// what lets the upload thread fill them again.
     /// </summary>
-    internal void FrameFinished()
+    internal void FrameFinished(int slot)
     {
-        if (_takenCount == 0)
+        var batch = _batches[slot];
+        if (batch.Count == 0)
         {
             return;
         }
@@ -228,14 +248,15 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         TakeTheGateForAFrame();
         try
         {
-            for (var taken = 0; taken < _takenCount; taken++)
+            for (var taken = 0; taken < batch.Count; taken++)
             {
-                var chunk = _taken[taken];
+                var chunk = batch.Chunks[taken];
                 chunk.Texture.RowsUploaded(chunk.Rows);
                 _free[chunk.Block] = true;
             }
 
-            _takenCount = 0;
+            Array.Clear(batch.Chunks, 0, batch.Count);
+            batch.Count = 0;
             Monitor.Pulse(_gate);
         }
         finally
@@ -248,9 +269,10 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     /// Gives the chunks of a frame that was thrown away back to the ring, so their rows are carried by the
     /// next frame instead and no texture is left with a gap in it.
     /// </summary>
-    internal void FrameCancelled()
+    internal void FrameCancelled(int slot)
     {
-        if (_takenCount == 0)
+        var batch = _batches[slot];
+        if (batch.Count == 0)
         {
             return;
         }
@@ -261,13 +283,14 @@ internal sealed unsafe partial class TextureUploads : IDisposable
             // Back at the end of the ring, not where they came from: the upload thread may have staged into
             // the slots they left. A chunk carries the rows it holds, so the order they are recorded in does
             // not matter, and the ring always has room because each chunk still holds its own block.
-            for (var taken = 0; taken < _takenCount; taken++)
+            for (var taken = 0; taken < batch.Count; taken++)
             {
-                _staged[(_stagedFirst + _stagedCount) % Blocks] = _taken[taken];
+                _staged[(_stagedFirst + _stagedCount) % Blocks] = batch.Chunks[taken];
                 _stagedCount++;
             }
 
-            _takenCount = 0;
+            Array.Clear(batch.Chunks, 0, batch.Count);
+            batch.Count = 0;
         }
         finally
         {
@@ -313,7 +336,7 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         Monitor.Enter(_gate);
     }
 
-    private void Record(SDL_GPUCommandBuffer* commands)
+    private void Record(SDL_GPUCommandBuffer* commands, Batch batch)
     {
         var copy = SDL_BeginGPUCopyPass(commands);
         if (copy is null)
@@ -321,9 +344,9 @@ internal sealed unsafe partial class TextureUploads : IDisposable
             throw GpuCommands.Failure("begin the copy pass for the frame's texture uploads");
         }
 
-        for (var taken = 0; taken < _takenCount; taken++)
+        for (var taken = 0; taken < batch.Count; taken++)
         {
-            var chunk = _taken[taken];
+            var chunk = batch.Chunks[taken];
             var source = new SDL_GPUTextureTransferInfo
             {
                 transfer_buffer = (SDL_GPUTransferBuffer*)_blocks[chunk.Block],
@@ -343,6 +366,15 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         }
 
         SDL_EndGPUCopyPass(copy);
+    }
+
+    // Only the frame thread touches a batch. Its slot stays reserved from recording through
+    // cancellation or fence retirement, even if other submissions finish in the meantime.
+    private sealed class Batch(int capacity)
+    {
+        internal Chunk[] Chunks { get; } = new Chunk[capacity];
+
+        internal int Count { get; set; }
     }
 
     /// <summary>Rows of one texture staged in one block, waiting for a frame to record their copy.</summary>

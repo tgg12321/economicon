@@ -8,6 +8,7 @@ using Economicon.Platform;
 using Economicon.Testing;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
+using SDL;
 
 namespace Economicon.Render.Tests;
 
@@ -132,6 +133,101 @@ public class TextureUploadTests
     // How many frames the texture of hundreds of frames takes: its rows at the rows one frame carries.
     private static int FramesForManyFrames =>
         ManyFramesSide / (SmallestUploadBytesPerFrame / (ManyFramesSide * OffscreenTarget.BytesPerPixel));
+
+    [Test]
+    public unsafe void TextureSubmissions_CancelAndRetry_KeepEachBlockUntilItsFence()
+    {
+        const int Depth = 3;
+        var expected = RowAndColumnNumbered();
+        var first = new Texture(_app, SplitWidth, RowsPerChunkOfTheSplitTexture, expected);
+        var second = new Texture(_app, SplitWidth, RowsPerChunkOfTheSplitTexture, expected);
+        var split = new Texture(_app, SplitWidth, SplitHeight, expected);
+        var fences = new nint[Depth];
+        try
+        {
+            using var uploads = new TextureUploads(_app, SmallestUploadBytesPerFrame, Depth);
+            uploads.Add(first);
+            uploads.Add(second);
+            uploads.Add(split);
+            for (var slot = 0; slot < Depth; slot++)
+            {
+                if (slot == 2)
+                {
+                    Assert.That(uploads.WaitUntilAChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True);
+                    var commands = GpuCommands.Acquire(_app);
+                    var bytes = uploads.UploadedBytesOf(commands, slot);
+                    Assert.That((bool)SDL3.SDL_CancelGPUCommandBuffer(commands), Is.True);
+                    uploads.FrameCancelled(slot);
+                    Assert.That(uploads.HoldsBlock(slot), Is.False);
+                    Assert.That(uploads.HoldsBlock(0) && uploads.HoldsBlock(1), Is.True);
+                    Assert.That(bytes, Is.EqualTo(SmallestUploadBytesPerFrame));
+                    Assert.That(first.IsReady || second.IsReady || split.IsReady, Is.False);
+                }
+
+                Submit(slot);
+            }
+
+            Assert.That(first.IsReady || second.IsReady || split.IsReady, Is.False);
+            Assert.That(uploads.HoldsBlock(0) && uploads.HoldsBlock(1) && uploads.HoldsBlock(2), Is.True);
+            Retire(0);
+            Assert.That(uploads.HoldsBlock(1) && uploads.HoldsBlock(2), Is.True);
+            Assert.That(first.IsReady, Is.True);
+            Assert.That(second.IsReady || split.IsReady, Is.False);
+            Retire(1);
+            Assert.That(uploads.HoldsBlock(2), Is.True);
+            Assert.That(second.IsReady, Is.True);
+            Retire(2);
+            for (var slot = 0; slot < Depth; slot++)
+            {
+                Assert.That(split.IsReady, Is.False);
+                Submit(slot);
+                Retire(slot);
+            }
+
+            Assert.That(split.IsReady, Is.True);
+            using var target = _renderer.CreateOffscreenTarget(SplitWidth, SplitHeight);
+            var drawn = new byte[expected.Length];
+            DrawTheWholeTextureOverAClearedTarget(_renderer, target, split, drawn);
+            Assert.That(drawn, Is.EqualTo(expected));
+
+            void Submit(int slot)
+            {
+                Assert.That(uploads.WaitUntilAChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True, $"slot {slot}");
+                var commands = GpuCommands.Acquire(_app);
+                var bytes = uploads.UploadedBytesOf(commands, slot);
+                fences[slot] = (nint)GpuCommands.SubmitWithFence(commands, "texture rows");
+                Assert.That(bytes, Is.EqualTo(SmallestUploadBytesPerFrame));
+            }
+
+            void Retire(int slot)
+            {
+                Wait(slot);
+                uploads.FrameFinished(slot);
+                Assert.That(uploads.HoldsBlock(slot), Is.False);
+            }
+        }
+        finally
+        {
+            for (var slot = 0; slot < Depth; slot++)
+            {
+                Wait(slot);
+            }
+
+            first.Release();
+            second.Release();
+            split.Release();
+        }
+
+        void Wait(int slot)
+        {
+            if (fences[slot] != 0)
+            {
+                var fence = (SDL_GPUFence*)fences[slot];
+                fences[slot] = 0;
+                GpuCommands.WaitForAndRelease(_app, fence, "texture rows");
+            }
+        }
+    }
 
     [Test]
     public void CreateTexture_BeforeAFrameHasCarriedItsPixels_GivesATextureThatIsNotReady()

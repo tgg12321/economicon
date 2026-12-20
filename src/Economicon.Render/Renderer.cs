@@ -75,7 +75,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         }
 
         _sprites = new SpriteQueue(app, settings.SpritesPerFrame);
-        _uploads = new TextureUploads(app, settings.UploadBytesPerFrame);
+        _uploads = new TextureUploads(app, settings.UploadBytesPerFrame, settings.FramesInFlight);
         if (art is not null)
         {
             _loads = new TextureLoads(app, art, _uploads, MaxTargetSize, _logger);
@@ -254,7 +254,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         {
             SDL_CancelGPUCommandBuffer(commands);
             _sprites.Reset();
-            _uploads.FrameCancelled();
+            _uploads.FrameCancelled(slot: 0);
             throw;
         }
 
@@ -266,7 +266,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         var (frameTime, cpuTimeToSubmit) = SubmitAndWaitFor(commands);
 
         // The GPU has run the frame, so the rows it copied in are the textures' own from here on.
-        _uploads.FrameFinished();
+        _uploads.FrameFinished(slot: 0);
 
         _report.Fill(
             frameTime,
@@ -302,7 +302,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     // 10). The shadow pass runs with nothing drawn in it until there are shadow casters.
     private int Fill(SDL_GPUCommandBuffer* commands, OffscreenTarget target, Span<PassReport> passes)
     {
-        var uploadedBytes = _uploads.UploadedBytesOf(commands);
+        var uploadedBytes = _uploads.UploadedBytesOf(commands, slot: 0);
         _sprites.Upload(commands);
         for (var pass = 0; pass < SpriteQueue.PassCount; pass++)
         {
