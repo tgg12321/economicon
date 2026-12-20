@@ -34,7 +34,7 @@
         "Every figure is reproducible from commands recorded in progress.md, and any measurement disturbed by competing load on the PC was repeated under comparable conditions and said to have been."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

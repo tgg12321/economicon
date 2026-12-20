@@ -132,3 +132,162 @@ dotnet build src/Economicon.Cli -c Release
 ```
 
 Verify processors 16–31. The initial unrestricted 32-processor run (before.json) exited 1 for missing matching baselines. Exclude it from comparisons. The stored medians are 212.25 and 274.38 ms. Today's runs were slower even though the CLI passed. Use paired runs against the clean commit for speed decisions. No baseline was rewritten.
+
+## 2026-12-20 UTC - T2 - Retaining roots
+
+### Decision: What to cut and how far (T2, 2026-12-20)
+
+**Sources:** T1 above and the release experiment below on 0915e147. Same Windows PC,
+fixture, job and GC settings. The first exploratory job assignment failed, so I discarded
+that run. An initial instrumented peak of 108,067,336 differed from T1. Background activity
+was uncontrolled. I repeated twice in separate Release test processes without building.
+Both gave 108,731,112 at Binding, 43,367,176 after return and identical release deltas.
+This is a memory experiment only. All sizes are bytes, MB decimal.
+
+The diagnostic repeats the load, escaping with just the binder and two lists at Binding.
+After unwinding, drop roots in table order and subtract successive compacted live sizes.
+Shared objects count once, at their last release. The printed array gives the initial
+sample at index 15, then indices 0 through 8 after each drop.
+
+| Binding root or edge released | Live bytes released |
+|---|---:|
+| Binder including target cache and scratch space | 1,952,152 |
+| found list (Whole still shares the checked data) | 4,800,056 |
+| Body.File.Source | 10,399,008 |
+| Body, releasing files with node and child tables | 46,795,352 |
+| Whole.Written serialized hand-offs | 7,013,112 |
+| Whole.Fields | 14,696,848 |
+| Whole.References including remaining target strings | 5,674,264 |
+| Clear entries, releasing IDs and other referents | 5,558,560 |
+| Drop empty entries list and backing storage | 11,840,056 |
+| Difference to T1 including other frames, packs and noise | 1,704 |
+
+A separate completed load gives indices 9 through 14. Release the database first
+(2,463,792 for indexes and database-only storage). Replace each BoundDef with an
+equal-sized wrapper dropping fields (15,822,904), references (5,824,096), then value
+records (11,728,000). Drop the remaining load including wrappers and IDs (7,528,888).
+Total 43,367,680, within 504 of T1. These bytes overlap the earlier stage. Reading
+and Ordering retain the opened packs and lookup. Resolving has built the records
+and slots (44,669,240). Rules drops to 42,633,400 after the binding frame returns.
+References builds the database, reaching 43,614,224, and Checks retains 43,614,040.
+No world is present. Operations dictionaries and merged fields are created after
+Binding and gone by the Resolving return sample, hence zero in the peak accounting.
+Their intra-stage high water remains unknown.
+
+The investigation got the largest contributor right (57.19 MB versus about 52).
+Stage backing stores are 16.64 MB versus 30–45, even adding 5.56 MB of ID referents
+leaves them below the estimate. Provenance and references reach 20.37 MB versus
+12–20 and outrank the backing stores, reversing second and third on that basis.
+Serialized hand-offs and merges retain 7.01 MB versus 10–20. Final records, IDs,
+wrappers and indexes together reach 21.72 MB versus 5–12, though absent at Binding.
+
+**Options:** 30 MB leaves only 1.15 MB at Resolving if we remove the entire 15.82 MB
+of field positions but keep the references. At 36 MB the same calculation allows
+7.15 MB for compressed positions. A 45 MB ceiling would allow the whole unchanged
+Resolving result.
+
+**Chosen:** Replace A1 with **36,000,000 bytes** for T1's maximum of seven compacted
+stage-end deltas from pre-open, including the result under construction. This aims
+for a 67% reduction while allowing exact places. For scale, a third of today's
+field storage plus 2 MB of overhead fits that allowance. A4 flags the higher target.
+Use these recoverable shares for T3–T5, distinct from gross retained bytes because
+each replacement still needs storage. Budget 45 MB from files and tables (allows
+12.19 MB for immutable bytes and offsets), 17 MB from the 23.65 MB of lists and
+serialized hand-offs combined, and 11 MB from positions and references. Together
+these would leave 35.73 MB at Binding. Check every boundary again as the peak can
+move. These are design budgets, not achieved savings.
+
+### Reproduce the root experiment
+
+Run in fresh pwsh from the repo root. This creates a disposable archive copy in TEMP.
+Only the probe copy uses mutable access and bypasses analyzers. Rerun the final test
+command twice before Pop-Location for the comparable pair.
+
+```powershell
+$dir = Join-Path $env:TEMP ([guid]::NewGuid())
+New-Item $dir -ItemType Directory | Out-Null
+git archive 0915e147 -o "$dir/src.tar"
+tar -xf "$dir/src.tar" -C $dir
+Push-Location $dir
+. ./scripts/agent-job.ps1
+$ErrorActionPreference='Stop'
+Enter-AgentJob
+function Edit-Probe($file,$from,$to) {
+    $s = Get-Content $file -Raw
+    if (!$s.Contains($from)) {throw $from}
+    Set-Content $file $s.Replace($from,$to)
+}
+$c = 'src/Economicon.Content'
+Edit-Probe "$c/ContentFile.cs" 'Source { get; }' 'Source { get; set; }'
+Edit-Probe "$c/ContentValue.cs" 'private ContentFile File =>' 'internal ContentFile File =>'
+Edit-Probe "$c/ContentLoad.cs" 'Database { get; }' 'Database { get; internal set; }'
+Edit-Probe "$c/DefSet.cs" 'private const string FileSuffix' @'
+internal static Action<List<DefEntry>, List<CheckedDef?>, object>? Probe;
+private const string FileSuffix
+'@
+Edit-Probe "$c/DefSet.cs" 'watch?.Invoke(ContentStage.Binding);' 'Probe?.Invoke(entries, found, binder); watch?.Invoke(ContentStage.Binding);'
+$p = 'tests/Economicon.Cli.Tests/ContentMemoryProfile.cs'
+Edit-Probe $p 'MeasureLive();' @'
+MeasureLive();
+ProbeRoots();
+}
+private static List<DefEntry>? a;
+private static List<CheckedDef?>? b;
+private static object? cache;
+private static ContentLoad? output;
+[MethodImpl(MethodImplOptions.NoInlining)]
+private void Capture()
+{
+    DefSet.Probe = (x,y,z) => { cache=z; a=x; b=y; throw new OperationCanceledException(); };
+    try { Load(_=>{}); }
+    catch (OperationCanceledException) when (a!=null) {}
+    finally { DefSet.Probe=null; }
+}
+[MethodImpl(MethodImplOptions.NoInlining)]
+private static void Drop(int k)
+{
+    if(k==0) { b=null; return; }
+    if(k==7) { a=null; return; }
+    if(k==8) { output!.Database=null; return; }
+    if(k==12) { output=null; return; }
+    if(k>=9) {
+        var defs=System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsArray(output!.Defs)!;
+        for(int i=0;i<defs.Length;i++){
+            var d=defs[i];
+            defs[i]=new BoundDef(d.TypeId,d.Id,d.Where,k==11?null!:d.Value,
+                k==9?default:d.Fields,k==10?default:d.References);
+        }
+        return;
+    }
+    if(k==6) { a!.Clear(); return; }
+    for(int i=0;i<a!.Count;i++){
+        var e=a[i];
+        if(k==1) e.Body.File.Source=default;
+        if(k==2) a[i]=e with {Body=default};
+        if(e.Whole is {} w && k>=3)
+            a[i]=e with {Whole=k switch {
+                3=>w with {Written=null!},4=>w with {Fields=default},
+                _=>w with {References=default}}};
+    }
+}
+private void ProbeRoots()
+{
+    long[] sizes=new long[16];
+    Capture();
+    sizes[15]=LiveBytes(); cache=null; sizes[0]=LiveBytes();
+    for(int k=0;k<=7;k++){Drop(k); sizes[k+1]=LiveBytes();}
+    output=Load(_=>{});
+    sizes[9]=LiveBytes();
+    for(int k=8;k<=12;k++){Drop(k); sizes[k+2]=LiveBytes();}
+    TestContext.Out.WriteLine(string.Join(",",sizes));
+'@
+dotnet test tests/Economicon.Cli.Tests -c Release --filter 'FullyQualifiedName~Profile_PatchedLoad' --logger 'console;verbosity=detailed' -p:RunAnalyzers=false
+dotnet test tests/Economicon.Cli.Tests -c Release --no-build --filter 'FullyQualifiedName~Profile_PatchedLoad' --logger 'console;verbosity=detailed'
+Pop-Location
+```
+
+Verification was measurement-only. Inspected the CLI fixture profile JSON and release
+vectors from Profile_PatchedLoad_StaysWithinTheMeasuredLiveMemoryCeiling. No product
+or test changes. Fast gate GREEN in 96.1s initially. Help_AdvertisesOneFormatForEveryWriterTheEngineHas
+took 6.4s on one verification run, exceeding 3s. Unchanged rerun GREEN in 39.3s
+with DOTNET_PROCESSOR_COUNT=4 for the gate only. No limits changed.

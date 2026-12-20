@@ -54,3 +54,20 @@ the reduction target.
 
 **To change it later:** Add samples where temporary data overlaps and repeat the same
 measurement on the original and optimized versions.
+
+## A4 (T2, 2026-12-20): Owner review: Aim for 36 MB including the records being built
+
+**Question:** How much live memory should the load be allowed to hold at a stage end?
+
+**Options:** The measured peak is 108.73 MB. Even the completed result holds 43.37 MB.
+Keeping references as they are, the planning aim of 30 MB leaves just 1.15 MB for
+field positions at the end of resolution. At 36 MB they have 7.15 MB.
+
+**Chosen:** Replace A1 with 36,000,000 bytes, roughly two thirds below today's peak.
+Use T1's largest of seven stage-end live increases after full collection against the
+pre-open baseline on the patched fixture. Include output under construction, exclude
+the running world and spikes between samples. The T2 experiment in progress.md
+shows what each group retains. This target changes no timing limit.
+
+**To change it later:** Revisit the storage budget for exact positions and references,
+then repeat the comparison and set the regression ceiling against the agreed target.
