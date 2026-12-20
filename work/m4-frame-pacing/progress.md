@@ -284,7 +284,7 @@ Read through completedFrame after each tick and again after one final drain.
 Convert TimeSpan ticks before sorting. Art tracks pending status by submission
 slot so both maxima include their own delayed samples.
 
-## T6 � 2026-12-20 � Benchmark completion reporting
+## T6 · 2026-12-20 · Benchmark completion reporting
 
 Renderer and sprites-load JSON use submittedFrame for CPU, draws, batches,
 sprites and unfinishedFrames (fences unsignalled immediately after submission,
@@ -351,3 +351,5 @@ D3D12 fence probe signed watcher minus poll median / maximum 4.7 / 370.8 µs
 here, alongside T1's 3.3 / 509 µs during gaming. This measures relative
 observation delay including scheduling. Hardware timestamps remain unavailable.
 Fast check GREEN in 34.5s. Public API review note unchanged from T4 and T6.
+
+Local full check in the agent job at 9865d6c4 passed in 879.8s (build 44.9s, tests 830.7s, guard 4.2s). The only review note was the Render public API for frame identifiers, queue depth, draining and completed times described in T4 and T6.
