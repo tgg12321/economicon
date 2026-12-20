@@ -1,3 +1,3 @@
-**Now:** Checking loading speed and repeatability. 5 of 7 steps done.
+**Now:** Running the full check after cutting peak load memory by 69%. 5 of 7 steps done.
 **Health:** on-track
-**Updated:** 2026-12-20T02:21:16Z
+**Updated:** 2026-12-20T02:29:16Z

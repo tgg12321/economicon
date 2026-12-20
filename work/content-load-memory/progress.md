@@ -422,3 +422,50 @@ compact values, first oversized values, an earlier line and repeated views.
 The 8 PatchedContentLoadTests.ContentDef_ cases passed through Program.Run
 in Release. CLI JSON names the original pack and file for unchanged fields
 and the supplying mod file for patches, replacements and inherited fields.
+
+### Decision: Recover the time spent rereading patched records (T6, 2026-12-20 UTC)
+
+**Options:** Leave byte advancement in a single method. With T3–T5 the median
+patched load fell relative to T1 but rose 9.58 ms against a fresh comparison.
+Alternatively keep the common printable byte path small enough to inline,
+calling a helper for control bytes. This kept the same grammar, UTF-16
+count and CRLF handling and lowered the median by 33.94 ms from T5.
+
+**Sources:** Release on the owner's Windows x64 Ryzen 9 9950X3D. Used T1's
+econ.exe bench engine --only engine:content-read --only engine:patched-content-load --json
+in separate processes. For this comparison both sides ran inside Enter-AgentJob
+(processors 16–31, BelowNormal) without instrumentation, normal processor count.
+The archived 13b9cf13 source and T5 alternated old/new, new/old, old/new.
+The final three ran after the parser change. Each cell shows median and
+p99 (= max) in ms, from the same two-scenario command.
+
+| Version | Read 1 | Read 2 | Read 3 | Patched 1 | Patched 2 | Patched 3 |
+|---|---|---|---|---|---|---|
+| T1 recorded | 276.85 / 365.90 | 291.78 / 400.48 | 285.19 / 341.35 | 384.11 / 425.08 | 420.14 / 445.33 | 405.91 / 449.70 |
+| 13b9cf13 here | 247.83 / 272.48 | 231.75 / 270.38 | 219.67 / 276.78 | 329.48 / 376.22 | 320.13 / 366.45 | 328.56 / 392.02 |
+| T5 | 214.16 / 247.56 | 208.04 / 261.94 | 208.08 / 259.56 | 338.14 / 368.29 | 340.19 / 375.98 | 335.41 / 386.42 |
+| T6 | 189.52 / 230.09 | 190.95 / 226.67 | 192.08 / 247.43 | 304.20 / 335.61 | 299.97 / 311.22 | 307.64 / 328.97 |
+
+**Chosen:** Inline Step and move the control branch out. Medians of medians
+fell from 231.75 to 190.95 and 328.56 to 304.20 ms. All final runs pass the
+300 / 900 / 900 and 600 / 1350 / 1350 ms budgets. CLI totals were 320,000 and
+392,000 defs bound, 784,000 references resolved on patched. The separate
+historical patched median of 274.38 ms still gave 10% advisory warnings in
+runs 1 and 3 (+10.9% and +12.1%). All fresh pre-change runs also exceeded
+that tolerance. No baseline or budget changed.
+
+Profile_PatchedLoad_StaysWithinTheMeasuredLiveMemoryCeiling on the same
+24,500 defs, max of seven compacted live deltas from before opening packs,
+no world, peaked at Binding again. T1 108,731,112 bytes to T6 33,300,312,
+down 75,430,800 (69.4%), meeting the 36,000,000-byte target. Intra-stage
+spikes are outside this measure. The finished result held 31,216,992 bytes.
+Separate unforced totals were 188,355,248 bytes allocated on the loader
+thread, 40,101,712 promoted and 32.409 ms of process GC pauses.
+
+RepeatedLoads_KeepTheFingerprintSlotsAndOrderedFaults compared two loads
+per process with fixed results from 13b9cf13. Initial missing expectations
+failed with 0xB525A1725F1C0EBF, slot-order digest 6F070F85… and, on adding
+two invalid scalar documents in reverse filename order, serialized error
+digest 37FC9B3E…. Each slot is looked up in the database. Both independent
+Release test hosts passed on the final code. Fast gate GREEN in 56.5s
+(DOTNET_PROCESSOR_COUNT=4 for that gate only).

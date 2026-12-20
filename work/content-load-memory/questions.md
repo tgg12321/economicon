@@ -112,3 +112,13 @@ records. Looking up a single field requires no expansion. Keep references unchan
 because the position savings alone exceed the 11 MB share.
 **To change it later:** Replace the storage behind BoundDef and rerun the profile
 and source-position tests. No public signature or saved data would change.
+
+## A8 (T6, 2026-12-20): Keep routine character counting quick when reading patches twice
+
+**Question:** How should we recover the time added by reading patches a second time?
+**Options:** Keeping all character handling together took 338.14 ms per patched
+load versus 328.56 before the memory cuts. Moving line breaks and other control
+characters to a helper took 304.20 ms.
+**Chosen:** Use the helper so the runtime can inline the common path. Keep all
+the same checks and source positions.
+**To change it later:** Fold the helper into Step and repeat the paired measurements.
