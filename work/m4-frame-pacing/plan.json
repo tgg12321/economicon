@@ -107,6 +107,19 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Prove retained frame intervals and depth-three overlap on the real renderer",
+      "acceptance": [
+        "At depth three record the actual distinct drained times of four frames. Compare each retained ID 2 to 4 with the saved report and reject expired ID 1 and future ID 5. Prove the test fails if the latest time is returned for every ID.",
+        "Prove depth three can keep three submissions outstanding across slot reuse. Use heavy GPU work or controlled handoff for portability. Verify the test fails if BeginFrame drains all earlier frames at depth three. Keep existing overlap and budget checks."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

@@ -353,3 +353,12 @@ observation delay including scheduling. Hardware timestamps remain unavailable.
 Fast check GREEN in 34.5s. Public API review note unchanged from T4 and T6.
 
 Local full check in the agent job at 9865d6c4 passed in 879.8s (build 44.9s, tests 830.7s, guard 4.2s). The only review note was the Render public API for frame identifiers, queue depth, draining and completed times described in T4 and T6.
+
+## Adversary round 1 · 2026-12-20
+
+FIX FIRST on 36e4d8c2. Independent full gate GREEN in 892.8s. Two mutations
+survived 195 renderer, 32 rendering CLI and 18 measurement tests. Returning
+_latestTime for every valid lookup and retiring through _submitted at depth
+three each escaped detection. Direct probes failed with the mutations and
+passed on original D3D12 and Vulkan. T8 covers both gaps. No production
+failure reproduced. The only review note remains the API additions.
