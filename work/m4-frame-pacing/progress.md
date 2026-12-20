@@ -421,3 +421,21 @@ writes, cancellation and pixel readback, frame reports, allocation tests
 and window targets. Fast check GREEN in 47.8s after an initial unrelated
 CLI help test took 5.3s. No new public API declarations or review notes.
 Release econ bench engine-render --json passed both scenarios with zero allocated bytes. Art-load completed frame 1368 with zero blocked handoffs.
+
+## Adversary round 2 · 2026-12-20
+
+SHIP on both round-one findings at 0c73279c. Independent confirmation of
+T8 failed as intended when the latest interval replaced historical timing
+(frame 2 expected 13.0628 ms, got 32.0048 ms) and when depth three drained
+every prior frame (three expected, one observed). Both restored tests passed
+on D3D12 and Vulkan. Fast check green in 35.6s after two CLI help timeouts
+and one reproduction of the handoff issue. T9 separately addresses that CI
+failure and was outside the two-finding review.
+
+Final verification at 3ad19e0e after T9, under Enter-AgentJob:
+pwsh -NoProfile -File scripts/check.ps1 -Full GREEN in 872.6s. Build 45.8s,
+all tests 822.8s, guard scan 4.0s. The review note covers the frame report
+identifiers, unfinished count, explicit wait and completion lookup, needed
+to attribute timings and consume every result. CI passed on all three
+systems including the trail comparison, native AOT and multiplayer.
+https://github.com/tgg12321/economicon/actions/runs/50674291807

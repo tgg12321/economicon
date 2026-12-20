@@ -1,3 +1,3 @@
-**Now:** Checking frame pacing after the Windows texture upload fix. All nine steps pass locally.
+**Now:** Ready for review. The next picture can start while the graphics card finishes the last.
 **Health:** on-track
-**Updated:** 2026-12-20T20:12:39Z
+**Updated:** 2026-12-20T21:04:15Z

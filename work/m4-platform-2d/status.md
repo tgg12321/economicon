@@ -1,3 +1,3 @@
-**Now:** Pictures that mods can replace is with you; shapes in bulk and text on screen are next
+**Now:** Overlapping frames are ready for review. Shapes and the game host follow after merge.
 **Health:** on-track
-**Updated:** 2026-12-15T00:10:00Z
+**Updated:** 2026-12-20T21:04:15Z
