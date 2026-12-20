@@ -14,6 +14,7 @@ public sealed unsafe partial class Renderer
     {
         internal SDL_GPUFence* Fence;
         internal long Finished;
+        internal TimeSpan Elapsed;
     }
 
     // The owner publishes the fence, the watcher publishes its timestamp, then the owner alone
@@ -89,11 +90,25 @@ public sealed unsafe partial class Renderer
             var index = Index(_retired);
             ref var slot = ref _slots[index];
             _latestTime = Stopwatch.GetElapsedTime(_previousFinish, slot.Finished);
+            slot.Elapsed = _latestTime;
             _previousFinish = slot.Finished;
             SDL_ReleaseGPUFence(_app.Device, slot.Fence);
             _uploads.FrameFinished(index);
             _retired++;
         }
+    }
+
+    /// <summary>
+    /// Reads one of the last FramesInFlight completed intervals, by the one-based frame number
+    /// in <see cref="FrameReport.CompletedFrame"/>. Read newly completed frames after each submission
+    /// and again after the final drain to collect every interval without waiting per frame.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The frame has not completed or has expired.</exception>
+    public TimeSpan CompletedFrameTime(long frame)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(frame, Math.Max(0, _retired - _slots.Length));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(frame, _retired);
+        return _slots[Index(frame - 1)].Elapsed;
     }
 
     /// <summary>Waits for all submitted frames and updates the renderer's shared report with the last completion.</summary>

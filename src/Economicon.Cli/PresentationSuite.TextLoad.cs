@@ -122,7 +122,7 @@ public sealed partial class PresentationSuite
         var load = TextLoad.Cached(TextLoad.SceneWidth, TextLoad.SceneHeight);
         _textLoad = load;
 
-        return _ => load.RunTick();
+        return load.FrameTick();
     }
 
     private Action<long> StartTextLoadRefill(TimeProvider time)
@@ -132,7 +132,7 @@ public sealed partial class PresentationSuite
             TextLoad.SceneWidth, TextLoad.SceneHeight, TextLoadRefillSecondFontFrame);
         _textLoad = load;
 
-        return _ => load.RunTick();
+        return load.FrameTick();
     }
 
     // The last pass holds an App, a GPU device, the atlas's textures and the thread glyphs are rasterized on,

@@ -51,6 +51,12 @@ public sealed partial class EngineSuite
             // pixel size, the frame time and the CPU time to submit (goal.md, *Visibility*).
             LastTickJson = () => _spritesLoad?.LastFrameJson ?? "null",
 
+            // A single last submission can miss overlap seen earlier in the pass.
+            Counts = () => new Dictionary<string, long>(StringComparer.Ordinal)
+            {
+                ["peak-unfinished-frames"] = _spritesLoad?.PeakUnfinishedFrames ?? 0,
+            },
+
             // The renderer's upload thread, which carries textures' pixels to the GPU. The scene's textures
             // are all on the GPU before the first frame, so a measured frame should leave this at nothing;
             // counted all the same, because no thread can read another's byte count and a frame that started
@@ -72,7 +78,7 @@ public sealed partial class EngineSuite
         var load = new SpritesLoad();
         _spritesLoad = load;
 
-        return _ => load.RunTick();
+        return load.FrameTick();
     }
 
     // The last pass holds an App, a GPU device and the scene's textures, which end with the suite.

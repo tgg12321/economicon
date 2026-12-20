@@ -33,6 +33,12 @@ public class SpritesLoadScenarioTests
         var frame = report.RootElement;
         Assert.Multiple(() =>
         {
+            var unfinished = frame.GetProperty("unfinishedFrames").GetInt32();
+            Assert.That(scenario.Counts?.Invoke()["peak-unfinished-frames"], Is.GreaterThanOrEqualTo(unfinished));
+            Assert.That(frame.GetProperty("completedFrame").GetInt64(),
+                Is.LessThan(frame.GetProperty("submittedFrame").GetInt64()));
+            Assert.That(frame.GetProperty("cpuTimeToSubmitMilliseconds").GetDouble(), Is.GreaterThan(0));
+            Assert.That(frame.GetProperty("batches").GetInt32(), Is.EqualTo(SpritesLoad.Textures));
             Assert.That(engine.SpritesLoadFramesRun, Is.EqualTo(2));
             Assert.That(engine.SpritesLoadSpritesDrawn, Is.EqualTo(2L * SpritesLoad.SceneSprites));
             Assert.That(frame.GetProperty("spritesDrawn").GetInt32(), Is.EqualTo(SpritesLoad.SceneSprites));

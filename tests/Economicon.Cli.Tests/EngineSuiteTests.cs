@@ -1134,7 +1134,7 @@ public class EngineSuiteTests
                 CoreLoadInSession, CoreLoadRunReport,
                 CoreLoadServed, CoreLoadReplay, WithNoDiagnostics, WithCaptureOff, WithCaptureOn, FromContent, FourWorldsAlone,
                 FourPeers, SweepLoadSolo, SweepLoad, EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName,
-                AutosaveLoad, ArtLoad, EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName,
+                AutosaveLoad, SpritesLoad, ArtLoad, EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName,
                 CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff, SaveLoad,
                 EngineSuite.SaveRemapName, ContentFingerprintName];
 
@@ -3281,6 +3281,7 @@ public class EngineSuiteTests
 
         var spritesLoad = Named(engine.Scenarios(), SpritesLoad);
 
+        Assert.That(spritesLoad.Counts?.Invoke()["peak-unfinished-frames"], Is.Zero);
         Assert.That(spritesLoad.Name, Is.EqualTo("engine-render:sprites-load"));
         Assert.That(spritesLoad.WarmUpTicks, Is.EqualTo(60));
 

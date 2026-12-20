@@ -75,8 +75,6 @@ public sealed partial class SpritesLoad : IDisposable
     private readonly int _width;
     private readonly int _height;
 
-    private FrameReport? _lastFrame;
-
     // Made when the first picture is asked for and not before: a pass that was not asked for pictures starts
     // no thread for them. A scene is drawn on one thread, so nothing races to make it.
     private PictureWrites? _pictures;
@@ -191,21 +189,6 @@ public sealed partial class SpritesLoad : IDisposable
     /// measured frame leaves this where it was.
     /// </summary>
     public long BytesTheUploadThreadAllocated => _renderer.BytesTheUploadThreadAllocated;
-
-    /// <summary>Moves every sprite and submits one frame of them.</summary>
-    /// <exception cref="PlatformException">SDL would not draw the frame.</exception>
-    public void RunTick()
-    {
-        Move();
-        _renderer.BeginFrame(_target, ClearColour, clears: 1);
-        _renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(_width, _height));
-        Draw();
-        var report = _renderer.EndFrame();
-        _lastFrame = report;
-        NoteWhereTheFrameSatAroundTheLoad(report);
-        FramesRun++;
-        SpritesDrawn += report.SpritesDrawn;
-    }
 
     /// <summary>
     /// Writes the frame the scene last drew to <paramref name="path"/> as a PNG and answers with the path it
