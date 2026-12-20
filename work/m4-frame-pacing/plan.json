@@ -120,6 +120,20 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Keep texture handoff from blocking the frame on Windows",
+      "acceptance": [
+        "Record the contention mechanism and decision with evidence from Windows CI run 50598265476. Reproduce in a controlled test without changing the existing zero-wait assertion or hiding real contention.",
+        "Keep the frame moving during upload-thread contention including retirement and cancellation. Guarantee progress and correct pixels, ownership and cleanup without introducing frame allocations.",
+        "Verify original TextureLoadTests, related upload, cancellation and render allocation paths, and the fast gate. Record remaining risks."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

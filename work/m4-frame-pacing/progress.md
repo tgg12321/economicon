@@ -377,3 +377,11 @@ No production changes or new review notes. The API note remains from T4 and T6.
 Fast checks GREEN in 33.6s and 65.6s. Release econ bench engine-render --json
 passed both scenarios. Sprites-load completed frame 1068, one unfinished at
 submission, median 2.7852 ms and zero allocated bytes.
+
+## 2026-12-20 UTC - Windows CI follow-up
+
+Local full check on 0c73279c GREEN in 864.9s. Hosted 50598265476
+passed Linux and macOS but Windows reported one blocked frame instead
+of zero in TimesAFrameBlockedOnTheTextureHandoff twice, once within
+the nested public API check. No Windows trail was produced. T9 addresses
+the real contention before the branch is handed over.
