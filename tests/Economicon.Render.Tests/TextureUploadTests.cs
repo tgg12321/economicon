@@ -381,13 +381,16 @@ public class TextureUploadTests
         Assert.That(_renderer.BytesTheUploadThreadAllocated, Is.Positive);
     }
 
-    [Test]
-    public void Frames_WhileTheLargestTextureIsStillUploading_AllocateNothingOnEitherThread()
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void Frames_WhileTheLargestTextureIsStillUploading_AllocateNothingOnEitherThread(int depth)
     {
-        var texture = _renderer.CreateTexture(LargestSide, LargestSide, _largestPixels);
+        using var renderer = new Renderer(_app, Settings with { FramesInFlight = depth }, _log);
+        var texture = renderer.CreateTexture(LargestSide, LargestSide, _largestPixels);
 
         var bytes = Allocation.MeasureEveryThread(
-            WarmUpFrames, MeasuredFrames, _ => ClearedFrame(), () => _renderer.BytesTheUploadThreadAllocated);
+            WarmUpFrames, MeasuredFrames, _ => ClearedFrame(renderer), () => renderer.BytesTheUploadThreadAllocated);
 
         Assert.Multiple(() =>
         {
@@ -486,10 +489,10 @@ public class TextureUploadTests
         return report;
     }
 
-    private void ClearedFrame()
+    private void ClearedFrame(Renderer renderer)
     {
-        _renderer.BeginFrame(_target, ClearColour, clears: 1);
-        _renderer.EndFrame();
+        renderer.BeginFrame(_target, ClearColour, clears: 1);
+        renderer.EndFrame();
     }
 
     // A pixel source that records which thread read it, so a test can tell whether the copy into the GPU's

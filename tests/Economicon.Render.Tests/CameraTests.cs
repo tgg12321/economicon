@@ -212,9 +212,12 @@ public class CameraTests
         AssertOnlyThisBlockIsTheSprite(_pixels, TargetWidth, new PixelBlock(5, 3, 4, 4));
     }
 
-    [Test]
-    public void UseCamera_FrameAfterFrameWithACameraThatMoves_AllocatesNothing()
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void UseCamera_FrameAfterFrameWithACameraThatMoves_AllocatesNothing(int depth)
     {
+        using var renderer = new Renderer(_app, new RendererSettings(depth, 4, RendererSettings.DefaultUploadBytesPerFrame), _log);
         // As few frames as the other frame loops in this project, for the same reason: a frame is slow where
         // the GPU is software, and only the very first frame was ever seen to allocate.
         const int WarmUpFrames = 4;
@@ -224,7 +227,7 @@ public class CameraTests
 
         // The camera pans one world unit a frame, so no frame's pixels are the frame before's.
         var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, frame =>
-            DrawOn(_target, _pixels, new OrthographicCamera(new Vector2(-frame, 0), 1f), sprite));
+            DrawOn(renderer, _target, _pixels, new OrthographicCamera(new Vector2(-frame, 0), 1f), sprite));
 
         Assert.That(allocated, Is.Zero);
 
@@ -370,12 +373,15 @@ public class CameraTests
 
     // One frame: the target cleared, one sprite drawn in the scene pass through the given camera, then the
     // pixels read back.
-    private void DrawOn(OffscreenTarget target, byte[] pixels, in OrthographicCamera camera, in Sprite sprite)
+    private void DrawOn(OffscreenTarget target, byte[] pixels, in OrthographicCamera camera, in Sprite sprite) =>
+        DrawOn(_renderer, target, pixels, camera, sprite);
+
+    private void DrawOn(Renderer renderer, OffscreenTarget target, byte[] pixels, in OrthographicCamera camera, in Sprite sprite)
     {
-        _renderer.BeginFrame(target, ClearColour, clears: 1);
-        _renderer.UseCamera(RenderPass.Scene, camera);
-        _renderer.DrawSprite(RenderPass.Scene, _white, PointSampled, sprite);
-        _renderer.EndFrame();
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, camera);
+        renderer.DrawSprite(RenderPass.Scene, _white, PointSampled, sprite);
+        renderer.EndFrame();
         target.ReadPixels(pixels);
     }
 

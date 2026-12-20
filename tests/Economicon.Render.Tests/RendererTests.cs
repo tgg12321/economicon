@@ -256,15 +256,18 @@ public class RendererTests
             Throws.InstanceOf<ArgumentOutOfRangeException>());
     }
 
-    [Test]
-    public void Frame_AfterFrameOnTheSameTarget_AllocatesNothing()
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void Frame_AfterFrameOnTheSameTarget_AllocatesNothing(int depth)
     {
+        using var renderer = new Renderer(_app, new RendererSettings(depth, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
         // Few, because a frame is slow where the GPU is software: on the Windows build server 72 frames took
         // 1.1 to 1.4 s inside a loaded gate, over a fast test's 1 s. Nothing is lost: over 10,000 frames only
         // the very first allocated, on Direct3D 12 and on Vulkan (work/m4-gpu-spike/progress.md, T4).
         const int WarmUpFrames = 4;
         const int MeasuredFrames = 16;
-        using var target = _renderer.CreateOffscreenTarget(160, 90);
+        using var target = renderer.CreateOffscreenTarget(160, 90);
         var pixels = new byte[160 * 90 * OffscreenTarget.BytesPerPixel];
 
         // The frame's blue is its number, so every frame's pixels differ from the frame before.
@@ -273,8 +276,8 @@ public class RendererTests
             MeasuredFrames,
             frame =>
             {
-                _renderer.BeginFrame(target, new Rgba(32, 64, (byte)frame, 255), clears: 2);
-                _renderer.EndFrame();
+                renderer.BeginFrame(target, new Rgba(32, 64, (byte)frame, 255), clears: 2);
+                renderer.EndFrame();
                 target.ReadPixels(pixels);
             });
 

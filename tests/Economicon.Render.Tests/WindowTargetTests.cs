@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Numerics;
 using Economicon.Core;
 using Economicon.Platform;
+using Economicon.Testing;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
@@ -127,6 +128,20 @@ public class WindowTargetTests
     private static Rgba SpriteColour => new(200, 100, 50, 255);
 
     private static Material PointSampled => new(TextureFilter.Nearest);
+
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void PresentSprites_AfterWarmup_AllocatesNothing(int depth)
+    {
+        using var renderer = new Renderer(_app, Settings with { FramesInFlight = depth }, _log);
+        using var window = new Window(_app, Title, WindowWidth, WindowHeight);
+        using var target = renderer.CreateWindowTarget(window);
+
+        var bytes = Allocation.Measure(4, 16, _ => PresentSprites(renderer, target, 1));
+
+        Assert.That(bytes, Is.Zero);
+    }
 
     [TestCase(true)]
     [TestCase(false)]
@@ -329,15 +344,17 @@ public class WindowTargetTests
     private static PixelBlock SpriteBlock(WindowTarget target) =>
         new(target.Width / 4, target.Height / 4, target.Width / 2, target.Height / 2);
 
-    private FrameReport PresentSprites(WindowTarget target, int frames)
+    private FrameReport PresentSprites(WindowTarget target, int frames) => PresentSprites(_renderer, target, frames);
+
+    private FrameReport PresentSprites(Renderer renderer, WindowTarget target, int frames)
     {
         FrameReport report = null!;
         for (var frame = 0; frame < frames; frame++)
         {
-            _renderer.BeginFrame(target, ClearColour, clears: 1);
-            _renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(target.Width, target.Height));
+            renderer.BeginFrame(target, ClearColour, clears: 1);
+            renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(target.Width, target.Height));
             var block = SpriteBlock(target);
-            _renderer.DrawSprite(
+            renderer.DrawSprite(
                 RenderPass.Scene,
                 _white,
                 PointSampled,
@@ -346,7 +363,7 @@ public class WindowTargetTests
                     new Vector2(block.Width, block.Height),
                     new TexelRect(0, 0, 1, 1),
                     SpriteColour));
-            report = _renderer.EndFrame();
+            report = renderer.EndFrame();
         }
 
         return report;

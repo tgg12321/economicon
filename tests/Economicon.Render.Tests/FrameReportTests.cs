@@ -415,9 +415,12 @@ public class FrameReportTests
         });
     }
 
-    [Test]
-    public void EndFrame_FrameAfterFrameWithTheReportReadAndNoJsonAsked_AllocatesNothing()
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void EndFrame_FrameAfterFrameWithTheReportReadAndNoJsonAsked_AllocatesNothing(int depth)
     {
+        using var renderer = new Renderer(_app, new RendererSettings(depth, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
         // The report is read every frame, so a frame that built its JSON, or a report object of its own,
         // would be caught here: the JSON is written only where ToJson is called.
         var drawn = 0;
@@ -426,7 +429,11 @@ public class FrameReportTests
             measuredRuns: 16,
             _ =>
             {
-                var report = FrameOfSpritesInEveryDrawingPass();
+                var report = FrameOfSpritesInEveryDrawingPass(renderer);
+                if (report.CompletedFrame > 0)
+                {
+                    renderer.CompletedFrameTime(report.CompletedFrame);
+                }
                 drawn += report.SpritesDrawn + report.Passes[(int)RenderPass.Ui].DrawCalls + report.TargetWidth;
             });
 
@@ -494,22 +501,24 @@ public class FrameReportTests
     // A frame whose three drawing passes each draw a different number of sprites in a different number of
     // batches: the scene one sprite, the overlays two of one texture (one batch), the interface three that
     // change texture every time (three batches). Each covers a quarter of the target.
-    private FrameReport FrameOfSpritesInEveryDrawingPass()
+    private FrameReport FrameOfSpritesInEveryDrawingPass() => FrameOfSpritesInEveryDrawingPass(_renderer);
+
+    private FrameReport FrameOfSpritesInEveryDrawingPass(Renderer renderer)
     {
         var pointSampled = new Material(TextureFilter.Nearest);
-        _renderer.BeginFrame(_target, new Rgba(32, 64, 128, 255), clears: 1);
+        renderer.BeginFrame(_target, new Rgba(32, 64, 128, 255), clears: 1);
         foreach (var pass in DrawingPasses)
         {
-            _renderer.UseCamera(pass, OrthographicCamera.OverPixels(TargetWidth, TargetHeight));
+            renderer.UseCamera(pass, OrthographicCamera.OverPixels(TargetWidth, TargetHeight));
         }
 
-        _renderer.DrawSprite(RenderPass.Scene, _white, pointSampled, FillingAQuarter());
-        _renderer.DrawSprite(RenderPass.Overlays, _white, pointSampled, FillingAQuarter());
-        _renderer.DrawSprite(RenderPass.Overlays, _white, pointSampled, FillingAQuarter());
-        _renderer.DrawSprite(RenderPass.Ui, _white, pointSampled, FillingAQuarter());
-        _renderer.DrawSprite(RenderPass.Ui, _grey, pointSampled, FillingAQuarter());
-        _renderer.DrawSprite(RenderPass.Ui, _white, pointSampled, FillingAQuarter());
-        return _renderer.EndFrame();
+        renderer.DrawSprite(RenderPass.Scene, _white, pointSampled, FillingAQuarter());
+        renderer.DrawSprite(RenderPass.Overlays, _white, pointSampled, FillingAQuarter());
+        renderer.DrawSprite(RenderPass.Overlays, _white, pointSampled, FillingAQuarter());
+        renderer.DrawSprite(RenderPass.Ui, _white, pointSampled, FillingAQuarter());
+        renderer.DrawSprite(RenderPass.Ui, _grey, pointSampled, FillingAQuarter());
+        renderer.DrawSprite(RenderPass.Ui, _white, pointSampled, FillingAQuarter());
+        return renderer.EndFrame();
     }
 
     // Every sprite covers the whole target, so the GPU blends every pixel once per sprite while the CPU does

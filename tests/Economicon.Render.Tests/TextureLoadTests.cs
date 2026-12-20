@@ -265,13 +265,15 @@ public class TextureLoadTests
 
     // A frame is on the path that has to hold 144 fps, so nothing it does for a texture that is loading, has
     // loaded or was skipped may allocate: a collection is a hitch (.claude/rules/performance.md).
-    [Test]
-    public void Frames_DrawingSpritesWhileATextureLoads_AllocateNothingOnTheFrameThread()
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void Frames_DrawingSpritesWhileATextureLoads_AllocateNothingOnTheFrameThread(int depth)
     {
         var pixels = Numbered();
         var file = PictureOf(FileWidth, FileHeight, pixels);
         using var opened = new ManualResetEventSlim(initialState: false);
-        using var renderer = Reading(id =>
+        using var renderer = new Renderer(_app, Settings with { FramesInFlight = depth }, _log, id =>
         {
             if (id == Timber)
             {

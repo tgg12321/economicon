@@ -390,9 +390,12 @@ public class SpriteTests
         }
     }
 
-    [Test]
-    public void DrawSprite_FrameAfterFrame_AllocatesNothing()
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void DrawSprite_FrameAfterFrame_AllocatesNothing(int depth)
     {
+        using var renderer = new Renderer(_app, Settings with { FramesInFlight = depth }, _log);
         // As few frames as the other frame loops in this project, for the same reason: a frame is slow where
         // the GPU is software, and only the very first frame was ever seen to allocate.
         const int WarmUpFrames = 4;
@@ -403,11 +406,11 @@ public class SpriteTests
         // the frame before's.
         var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, frame =>
         {
-            _renderer.BeginFrame(_target, new Rgba(32, 64, (byte)frame, 255), clears: 1);
-            _renderer.UseCamera(RenderPass.Scene, InPixels);
-            _renderer.DrawSprite(RenderPass.Scene, _tiles, PointSampled, new Sprite(
+            renderer.BeginFrame(_target, new Rgba(32, 64, (byte)frame, 255), clears: 1);
+            renderer.UseCamera(RenderPass.Scene, InPixels);
+            renderer.DrawSprite(RenderPass.Scene, _tiles, PointSampled, new Sprite(
                 new Vector2(frame, 8), new Vector2(TexelSize, TexelSize), new TexelRect(0, 0, 1, 1), White));
-            _renderer.EndFrame();
+            renderer.EndFrame();
             _target.ReadPixels(_pixels);
         });
 
