@@ -136,6 +136,51 @@ public class FrameReportTests
         Assert.That(overlaps, Is.Positive);
     }
 
+    [Test]
+    public void Recovery_ShutdownReleasesUnsubmittedRowsOnlyAfterTheUploaderStops()
+    {
+        var renderer = new Renderer(_app, new RendererSettings(3, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        Texture pending;
+        using var target = renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
+        try
+        {
+            renderer.BeginFrame(target, White, clears: 1);
+            renderer.EndFrame();
+            pending = renderer.CreateTexture(1, 1, new byte[4]);
+            Assert.That(renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(3), drain: false), Is.True);
+            Assert.That(pending.Dispose, Throws.InvalidOperationException);
+        }
+        finally
+        {
+            renderer.Dispose();
+        }
+
+        Assert.That(pending.IsReady, Is.False);
+        Assert.That(pending.Dispose, Throws.Nothing);
+    }
+
+    [Test]
+    public void Recovery_DisposalRetiresTheWriterEvenWhenAnotherRendererCreatedTheTexture()
+    {
+        using var writer = new Renderer(_app, new RendererSettings(3, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        var texture = _renderer.CreateTexture(1, 1, new byte[4]);
+        Uploads.Finish(_renderer, _target, texture);
+        writer.WriteTexture(texture, 0, 1, new byte[4]);
+        Assert.That(writer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True);
+        writer.BeginFrame(_target, White, clears: 1);
+        var report = writer.EndFrame();
+        try
+        {
+            Assert.That(texture.Dispose, Throws.Nothing);
+            Assert.That(report.CompletedFrame, Is.EqualTo(report.SubmittedFrame));
+        }
+        finally
+        {
+            writer.WaitForSubmittedFrames();
+            texture.Dispose();
+        }
+    }
+
     [TestCase(2)]
     [TestCase(3)]
     [Category("Slow")]

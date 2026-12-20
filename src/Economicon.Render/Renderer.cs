@@ -34,6 +34,8 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     private readonly SpriteQueue _sprites;
     private readonly TextureUploads _uploads;
 
+    internal bool UploadsStopped { get; private set; }
+
     // Null when the renderer was given no art source: then it has no textures by ID to load.
     private readonly TextureLoads? _loads;
 
@@ -317,6 +319,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
 
         _watcher.Join();
         _uploads.Dispose();
+        UploadsStopped = true;
         _loads?.ReleaseEveryTexture();
         _sprites.Dispose();
     }
