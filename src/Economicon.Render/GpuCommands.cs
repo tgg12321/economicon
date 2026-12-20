@@ -12,6 +12,11 @@ namespace Economicon.Render;
 /// </summary>
 internal static unsafe class GpuCommands
 {
+    internal static SDL_GPUCommandBuffer* Acquire(App app) => Acquire(app.Device);
+
+    internal static void WaitForAndRelease(App app, SDL_GPUFence* fence, string what) =>
+        WaitForAndRelease(app.Device, fence, what);
+
     /// <summary>A command buffer of the device, to be filled and submitted on this thread (SDL_gpu's rule).</summary>
     internal static SDL_GPUCommandBuffer* Acquire(SDL_GPUDevice* device)
     {

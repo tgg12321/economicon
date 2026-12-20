@@ -161,7 +161,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         }
 
         var started = Stopwatch.GetTimestamp();
-        var commands = GpuCommands.Acquire(_app.Device);
+        var commands = GpuCommands.Acquire(_app);
         try
         {
             // A render pass with nothing drawn in it: the clear is what the pass does when it begins. Each
@@ -289,7 +289,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     {
         var fence = GpuCommands.SubmitWithFence(commands, "a frame");
         var submitted = Stopwatch.GetTimestamp();
-        GpuCommands.WaitForAndRelease(_app.Device, fence, "a frame");
+        GpuCommands.WaitForAndRelease(_app, fence, "a frame");
         var finished = Stopwatch.GetTimestamp();
         var frameTime = Stopwatch.GetElapsedTime(_hasFinishedAFrame ? _previousFinished : _started, finished);
         _previousFinished = finished;
