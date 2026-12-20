@@ -122,3 +122,20 @@ characters to a helper took 304.20 ms.
 **Chosen:** Use the helper so the runtime can inline the common path. Keep all
 the same checks and source positions.
 **To change it later:** Fold the helper into Step and repeat the paired measurements.
+
+## A9 (T7, 2026-12-20): Owner review: Keep the temporary reload limit while investigating pauses
+
+**Question:** Can we restore the normal 13.9 ms maximum after reducing memory?
+**Options:** The normal limit would fail four of ten runs, then two of ten
+on repeat. The temporary 100 ms limit passed all runs. Maximum ticks in ms,
+in order for each series:
+- A: 4.1483, 12.7797, 3.3745, 40.1597, 19.4925, 8.4273, 51.6156, 16.4372, 3.6105, 3.4409.
+- B: 3.5527, 20.5768, 4.1005, 5.9294, 11.9289, 3.4167, 3.5323, 15.9488, 4.6631, 3.856.
+
+**Chosen:** Keep the existing allowance and baseline. The longest tick
+exceeded all measured collection pauses in that run combined. Next, trace
+when the tick thread waits, when it gets CPU time and when collection
+stops it, so we can target the remaining delay.
+**To change it later:** After the follow-up, repeat ten uninstrumented
+Release passes. If all stay below 13.9 ms, restore the normal maximum,
+update its test and re-record only this scenario's baseline.

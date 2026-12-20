@@ -104,7 +104,7 @@
         "A test covers whichever maximum the scenario is now held to, so the limit cannot be loosened again without a failing test."
       ],
       "depends": ["T6"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

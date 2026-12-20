@@ -480,3 +480,52 @@ exit 0, build 50.8 s, all tests 920.1 s, guard scan 9.6 s. The whole
 gate took 128.9 s longer. These separate runs include unrelated workloads
 and do not isolate loader time. The paired CLI measurements above do.
 No review notes. T7 still needs the ten uninstrumented tick passes.
+
+## 2026-12-20 UTC - T7 - Reload still needs the temporary limit
+
+At 8b654526 on the owner's Windows x64 Ryzen 9 9950X3D, normal processor
+count (32), Enter-AgentJob, CLI reporting CPUs 16-31, eight worker threads.
+No profiler or concurrent checks. Scapewatch and javaw were active, so
+I repeated the series under comparable conditions without closing apps.
+Series A ran 02:47:06–02:47:58 UTC and B 02:48:11–02:48:58 UTC.
+Each series used ten consecutive fresh Release processes:
+
+    1..10 | ForEach-Object { ./src/Economicon.Cli/bin/Release/net10.0/econ.exe bench engine --only engine:reload-under-load --json }
+
+| Pass | Max tick ms | Total GC pause µs | Gen 2 count | Save to use ms | Swap µs |
+|---|---:|---:|---:|---:|---:|
+| A1 | 4.1483 | 3230 | 1 | 816.507 | 19.9 |
+| A2 | 12.7797 | 11451 | 1 | 835.2969 | 16.1 |
+| A3 | 3.3745 | 301282 | 2 | 1061.3146 | 4 |
+| A4 | 40.1597 | 71200 | 2 | 932.5655 | 18.9 |
+| A5 | 19.4925 | 24628 | 1 | 776.1568 | 4.3 |
+| A6 | 8.4273 | 201345 | 2 | 966.6547 | 3.4 |
+| A7 | 51.6156 | 15328 | 1 | 764.7545 | 3.5 |
+| A8 | 16.4372 | 30067 | 2 | 853.7303 | 20.8 |
+| A9 | 3.6105 | 1628 | 1 | 832.6957 | 19.7 |
+| A10 | 3.4409 | 1639 | 1 | 808.8593 | 14.5 |
+| B1 | 3.5527 | 2565 | 2 | 819.6657 | 15.9 |
+| B2 | 20.5768 | 18997 | 1 | 830.8984 | 21.4 |
+| B3 | 4.1005 | 1698 | 1 | 805.4646 | 16.5 |
+| B4 | 5.9294 | 202625 | 1 | 955.5976 | 3.8 |
+| B5 | 11.9289 | 88916 | 1 | 842.6119 | 3 |
+| B6 | 3.4167 | 2069 | 1 | 844.2433 | 17.3 |
+| B7 | 3.5323 | 1258 | 1 | 799.7021 | 19.1 |
+| B8 | 15.9488 | 18272 | 2 | 856.9654 | 18.2 |
+| B9 | 4.6631 | 140787 | 1 | 902.9375 | 3.8 |
+| B10 | 3.856 | 2381 | 1 | 800.9092 | 39.7 |
+
+All 20 exited 0 with empty failures (including scenario faults), one
+reload, 24,500 defs in use and zero tick allocations. Worst save to use
+1061.3146 ms < 2000 ms and swap 39.7 µs < 100 µs. A had four passes
+over 13.9 ms by maximum tick duration and B had two affected passes. The normal
+limit was missed in both series. Keep the 100 ms allowance and baseline
+unchanged per goal.md. See A9. Total process pause time cannot identify
+the cause of a specific slow tick. A7's 51.6156 ms tick exceeded even the
+15.328 ms aggregate pause while A3 had 301.282 ms total and a 3.3745 ms
+maximum. Follow up with time-aligned tick, GC and scheduling traces.
+
+The existing Scenarios_TheReloadUnderLoad_RunsTheSameTicksAsCoreLoadAndKeepsItsOwnHitchLimit
+test pins exactly 100 ms and passed in isolation in Release. No behavior
+or test change needed. Fast check GREEN in 43.2s (DOTNET_PROCESSOR_COUNT=4
+for check.ps1 only), no review notes.
