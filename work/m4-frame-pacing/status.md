@@ -1,3 +1,3 @@
-**Now:** Counting each completed frame once in benchmark reports. 5 of 7 steps done.
+**Now:** Checking frame speed and memory use at each depth. 6 of 7 steps done.
 **Health:** on-track
-**Updated:** 2026-12-20T06:56:19Z
+**Updated:** 2026-12-20T07:05:27Z

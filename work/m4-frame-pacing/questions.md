@@ -30,3 +30,9 @@ or let SDL choose fresh storage when needed (exact pixels and zero managed bytes
 **Options:** The creator can miss another renderer's write. The active writer can wait for its own work and knows when its upload thread stops.
 **Chosen:** Track the active writer. After shutdown, allow disposal even if some pixels never reached the graphics card.
 **To change it later:** Revise texture ownership and repeat the shutdown and two-renderer tests.
+
+## A6 (T6, 2026-12-20): Keep recent frame times for the benchmark
+**Question:** How can a benchmark read every result when several frames finish together?
+**Options:** Sampling the latest value missed intermediate IDs in a five-frame experiment. Waiting after every submission removed overlap in the art scene.
+**Chosen:** Keep one interval per frame slot, read all new IDs after each submission and wait once at the end.
+**To change it later:** Replace the time lookup and the collectors in the benchmark and art scene.

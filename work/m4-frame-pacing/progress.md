@@ -264,3 +264,42 @@ permanently unsignalled valid fence remains.
 RenderSmoke on D3D12 at 2560 x 1440 showed all five pixel checks with zero
 wrong pixels and both loops at zero allocated bytes per frame.
 Fast check GREEN in 61.8s. The API note is unchanged from T4.
+
+### Decision: Collecting measured completions (T6, 2026-12-20)
+
+**Options:** Timing the CPU call read no GPU samples. The simulated latest
+IDs after measured submissions were 11, 13, 13, 15, 15 and finally 17.
+Sampling those alone loses 14 and 16. Waiting after each submit forced
+completedFrame to 8 on submission 8 in the art test. Retaining one interval
+per slot costs 8 bytes per slot. At most N previous frames can retire between
+two successive EndFrame reports, and at most N remain for the final drain.
+**Sources:** Of_DelayedFrames_ConsumesEveryMeasuredCompletionOnceAndDrainsOnlyAtTheEnd
+(red list had 0 elements, green read 13 through 17 once each), ArtLoadScenario_TickedWhileItsTexturesAreStillLoading_DrawsTheSceneWithoutWaitingForThem
+(red expected less than 8, got 8) and the two runs below.
+**Chosen:** Retain the last N intervals. FramePass binds the scene's tick
+directly so ScenarioMeasurement can recognize it via the delegate target.
+Keep this binding when adding frame benchmarks. The first measured submission
+sets the lower ID bound, excluding setup and warm-up even when still pending.
+Read through completedFrame after each tick and again after one final drain.
+Convert TimeSpan ticks before sorting. Art tracks pending status by submission
+slot so both maxima include their own delayed samples.
+
+## T6 · 2026-12-20 · Benchmark completion reporting
+
+Renderer and sprites-load JSON use submittedFrame for CPU, draws, batches,
+sprites and unfinishedFrames (fences unsignalled immediately after submission,
+including the new frame). completedFrame identifies frameTimeMilliseconds,
+zero before any completion. Draining updates only the timing pair. Creation
+already logs FramesInFlight. peak-unfinished-frames includes scene warm-up.
+Render/PublicAPI.Unshipped.txt adds CompletedFrameTime so CLI can recover
+intermediate durations. CLI uses internal bindings and existing Counts.
+
+Release econ bench engine-render --json, RTX 3090, default depth 2, both
+scenarios passed on each backend. D3D12 sprites-load median/p99/max
+2.778/3.8495/4.5653 ms, 0 bytes. Last tick submitted and completed 1068,
+unfinished 1, CPU 2.901 ms, frame 3.39 ms, 8 calls and batches, 100000 sprites.
+Vulkan 2.8027/3.7604/4.4218 ms, 0 bytes. Peak unfinished was 1 on both,
+meeting the owner's positive count check. For two simultaneous unfinished
+submissions see T4's heavy scene. 21 focused CLI rendering tests passed,
+including SpritesLoadScenario_StartedAndTicked and both art tests.
+Fast check GREEN in 46.5s after moving sprite timing to its own partial file.
