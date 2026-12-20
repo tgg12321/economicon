@@ -75,7 +75,15 @@ public sealed class PackSet : IDisposable
         ImmutableArray<string> sources,
         PackVersion? game = null,
         ImmutableArray<string> playerOrder = default,
-        ContentLimits? limits = null)
+        ContentLimits? limits = null) =>
+        OpenWatched(sources, game, playerOrder, limits);
+
+    internal static PackSet OpenWatched(
+        ImmutableArray<string> sources,
+        PackVersion? game = null,
+        ImmutableArray<string> playerOrder = default,
+        ContentLimits? limits = null,
+        ContentStageWatch? watch = null)
     {
         var (read, faults) = Read(sources.IsDefault ? [] : sources, limits);
         if (faults.Count > 0)
@@ -84,26 +92,26 @@ public sealed class PackSet : IDisposable
             return Faulted(ContentError.ByPlace(faults));
         }
 
-        PackOrder order;
         try
         {
-            order = PackOrder.Of(Named(Manifests(read)), game, playerOrder);
-        }
-        catch (ArgumentException)
-        {
-            // A refused player order hands back no pack set to dispose, so the packs reading opened are
-            // closed here before the caller's mistake goes back to it.
-            Close(read);
-            throw;
-        }
+            watch?.Invoke(ContentStage.Reading);
+            var order = PackOrder.Of(Named(Manifests(read)), game, playerOrder);
+            if (order.Ok)
+            {
+                var loaded = Loaded(order, read);
+                watch?.Invoke(ContentStage.Ordering);
+                return loaded;
+            }
 
-        if (!order.Ok)
-        {
             Close(read);
             return Faulted(order.Errors);
         }
-
-        return Loaded(order, read);
+        catch
+        {
+            // Neither a refused player order nor a failed measurement hands back a set to dispose.
+            Close(read);
+            throw;
+        }
     }
 
     /// <summary>Closes every pack it holds open. An archive holds its file until then.</summary>

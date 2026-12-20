@@ -13,6 +13,8 @@
     <!-- The binding spike (work/m3-defs-binding T3) is internal: its stand-in tree is replaced by the tree
          m3-content-packs ships, so none of it is declared public API yet. T4 publishes the registry. -->
     <InternalsVisibleTo Include="Economicon.Content.Tests" />
+    <!-- The patched-load fixture measures internal stage boundaries in the CLI tests. -->
+    <InternalsVisibleTo Include="Economicon.Cli.Tests" />
     <!-- A registry is made where the modules register their def types, which is Economicon.Sim's module pass
          (ModuleDefTypes): nothing else may make one, so its constructor is internal (work/m3-world-content,
          T1). -->

@@ -25,6 +25,31 @@ public class DefParentTests
     private static readonly string[] TheChildThenItsParent = ["sample:child", "sample:parent"];
 
     [Test]
+    public void Of_InheritingAcrossFiles_UsesEachOriginalSnapshotExactlyOnce()
+    {
+        using var folder = TestFolder.Create();
+        const string children = "defs/children.json";
+        using var packs = TestPacks.Opened(folder, "base", (Defs, "changed"), (children, "changed"));
+        var snapshots = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [Defs] = File(Whole("sample:parent")),
+            [children] = File(Child("\"count\": 9")),
+        };
+
+        var defs = DefSet.Of(packs.Lookup, BothSampleTypes(), file =>
+        {
+            Assert.That(snapshots.Remove(file.Path, out var original), Is.True, file.Path);
+            return new PackFileResult(System.Text.Encoding.UTF8.GetBytes(original!), null);
+        });
+
+        Assert.That(snapshots, Is.Empty);
+        Assert.That(defs.Errors, Is.Empty, Faults(defs));
+        var child = (SampleThing)Named(defs, "sample:child").Value;
+        Assert.That(child.Label, Is.EqualTo("sample:parent"));
+        Assert.That(child.Count, Is.EqualTo(9));
+    }
+
+    [Test]
     public void Of_ADefWithAParent_TakesTheParentsValueForAFieldItLeavesOut()
     {
         using var folder = TestFolder.Create();

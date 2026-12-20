@@ -85,6 +85,13 @@ internal sealed class ValueTable
         _openCount = mark;
     }
 
+    // Records have no scalar text. Use that length for the extent of the record including both braces.
+    internal void CloseRecord(int index, int mark, int end)
+    {
+        _nodes[index].TextLength = end - _nodes[index].TextStart;
+        Close(index, mark);
+    }
+
     internal ContentFile Finish(string pack, string path, ReadOnlyMemory<byte> source) =>
         new(pack, path, source, _nodes, _nodeCount, _children);
 }

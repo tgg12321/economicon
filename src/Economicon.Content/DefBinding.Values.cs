@@ -243,17 +243,22 @@ internal sealed partial class DefBinding
         }
     }
 
-    // The ID this text names, read out of the walk's table or put there the first time the load sees it,
-    // so a reference that names a def another reference already named costs nothing at all.
-    private NamespacedId TargetNamed(ReadOnlySpan<char> text)
-    {
-        if (_targets.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(text, out var target))
-        {
-            return target;
-        }
+    /// <summary>Reuse the ID of any previous declaration, operation or reference with this name.</summary>
+    public NamespacedId Share(string text) =>
+        _targets.TryGetValue(text, out var target) ? target : Remember(text);
 
-        var found = new NamespacedId(text.ToString());
-        _targets.Add(found.ToString(), found);
+    /// <summary>The bound references and entries keep their IDs when the lookup is discarded.</summary>
+    public void ReleaseNames() => _targets = new(StringComparer.Ordinal);
+
+    private NamespacedId TargetNamed(ReadOnlySpan<char> text) =>
+        _targets.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(text, out var target)
+            ? target
+            : Remember(text.ToString());
+
+    private NamespacedId Remember(string text)
+    {
+        var found = new NamespacedId(text);
+        _targets.Add(text, found);
         return found;
     }
 

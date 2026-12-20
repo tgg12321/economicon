@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Runtime.CompilerServices;
+
 namespace Economicon.Content;
 
 /// <summary>
@@ -324,6 +326,7 @@ internal ref partial struct JsonParser
     /// nothing else, in two comparisons. Only a byte below a space can end a line, and only one above ASCII
     /// can be worth a column other than one (work/m3-defs-binding/progress.md, T10).
     /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void Step()
     {
         var b = _source[_at];
@@ -334,6 +337,11 @@ internal ref partial struct JsonParser
             return;
         }
 
+        StepControl(b);
+    }
+
+    private void StepControl(byte b)
+    {
         if (b == (byte)'\n')
         {
             _line++;

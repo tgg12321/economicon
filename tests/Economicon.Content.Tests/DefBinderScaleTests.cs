@@ -43,7 +43,7 @@ public class DefBinderScaleTests
         var sound = new List<CheckedDef>(Defs);
         for (var at = 0; at < defs.ChildCount; at++)
         {
-            sound.Add(binder.Check(Things.Type, Things.Id, new WrittenFields(defs.Child(at)), faults)!.Value);
+            sound.Add(binder.Check(Things.Type, Things.Id, new WrittenFields(defs.Child(at)), faults)!);
         }
 
         check.Stop();

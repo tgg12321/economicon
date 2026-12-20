@@ -372,6 +372,25 @@ public class PackSetTests
         });
     }
 
+    [TestCase(ContentStage.Reading)]
+    [TestCase(ContentStage.Ordering)]
+    public void Open_WatchThrows_ClosesTheArchive(ContentStage stop)
+    {
+        using var folder = TestFolder.Create();
+        var archive = ZipPackAt(folder, "mod", Manifest("mod"));
+
+        void Watch(ContentStage stage)
+        {
+            if (stage == stop)
+            {
+                throw new InvalidOperationException();
+            }
+        }
+
+        Assert.That(() => PackSet.OpenWatched([archive], watch: Watch), Throws.InvalidOperationException);
+        Assert.That(() => File.Delete(archive), Throws.Nothing);
+    }
+
     // The same for the other mistake a caller can make: a source that is null is refused before a pack is
     // opened, so the refusal cannot leave a pack of the set open with nothing holding it.
     [Test]

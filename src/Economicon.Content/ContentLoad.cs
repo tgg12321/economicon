@@ -86,6 +86,29 @@ public sealed class ContentLoad
         PackSet packs,
         DefTypeRegistry defTypes,
         RuleValueCatalogue values,
+        params ReadOnlySpan<ContentCheck> later) =>
+        Watched(packs, defTypes, values, watch: null, later);
+
+    /// <summary>
+    /// The same load watched stage by stage, which is what the loader's memory profile reads: each stage
+    /// tells <paramref name="watch"/> as it finishes, and only a stage that found nothing does.
+    /// </summary>
+    /// <param name="packs">The packs of this load, read and ordered.</param>
+    /// <param name="defTypes">The def types this load knows, as the engine, a sample pack and a mod registered them.</param>
+    /// <param name="values">The values the rules of this content may name.</param>
+    /// <param name="watch">
+    /// Told as each stage from binding on finishes, or <see langword="null"/> to watch none of them. The two
+    /// stages before binding belong to <see cref="PackSet.Open"/>, through its watched implementation.
+    /// </param>
+    /// <param name="later">
+    /// The stages after binding, in the order they run. Each runs only when every stage before it found
+    /// nothing.
+    /// </param>
+    internal static ContentLoad Watched(
+        PackSet packs,
+        DefTypeRegistry defTypes,
+        RuleValueCatalogue values,
+        ContentStageWatch? watch,
         params ReadOnlySpan<ContentCheck> later)
     {
         ArgumentNullException.ThrowIfNull(packs);
@@ -97,7 +120,7 @@ public sealed class ContentLoad
             return new ContentLoad([], CompiledRules.None(values), null, 0, packs.Errors, defsChecked: false);
         }
 
-        var defs = DefSet.Of(packs.Lookup, defTypes);
+        var defs = DefSet.Of(packs.Lookup, defTypes, watch);
 
         // Reading and binding still gate the whole of the stage that follows: a def whose own fields could
         // not be read is in no state to be inherited from or referred to. Past that gate the stage's other
@@ -107,6 +130,16 @@ public sealed class ContentLoad
             return Refused(defs.Errors, values);
         }
 
+        return Complete(defs, defTypes, values, watch, later);
+    }
+
+    private static ContentLoad Complete(
+        DefSet defs,
+        DefTypeRegistry defTypes,
+        RuleValueCatalogue values,
+        ContentStageWatch? watch,
+        ReadOnlySpan<ContentCheck> later)
+    {
         var faults = ImmutableArray.CreateBuilder<ContentError>();
         var rules = Compiled(defs, defTypes, values, faults);
         if (faults.Count > 0)
@@ -114,6 +147,13 @@ public sealed class ContentLoad
             // In the order the rules were met: the defs in load order, and one def's own faults by their
             // line, as the binding stage reports a def's fields.
             return Refused(faults.DrainToImmutable(), values);
+        }
+
+        if (defs.Ok)
+        {
+            // Only when the resolving lane found nothing either: the reference lane still runs over the defs
+            // that did resolve, but the load is already refused, so no boundary after this one is a clean one.
+            watch?.Invoke(ContentStage.Rules);
         }
 
         // What the resolving lane found joins what the reference lane is about to: one stage, two halves.
@@ -131,7 +171,13 @@ public sealed class ContentLoad
             return Refused(defs.InReadOrder(faults), values);
         }
 
+        watch?.Invoke(ContentStage.References);
+
         var across = AcrossTheDefs(defs.Defs, later, faults);
+        if (across.IsEmpty)
+        {
+            watch?.Invoke(ContentStage.Checks);
+        }
 
         // The defs are content a world can be built from only when every stage found nothing.
         return across.IsEmpty

@@ -48,6 +48,9 @@ public sealed partial class DefSet
     /// <summary>What a set no stage got as far as resolving holds no unresolved def of.</summary>
     private static readonly FrozenSet<NamespacedId> NothingUnresolved = FrozenSet<NamespacedId>.Empty;
 
+    /// <summary>A def file read from the pack it is in, which is where every load but the fuzz run reads it.</summary>
+    private static readonly Func<PackFile, PackFileResult> ReadFromItsPack = static file => file.Read();
+
     // Which pack was read first, second and so on, so the faults of the stages after the binding one are
     // reported in the order the packs were read as every other stage's are. By lookup only.
     private readonly IReadOnlyDictionary<string, int> _readAt;
@@ -137,7 +140,11 @@ public sealed partial class DefSet
     /// </param>
     /// <param name="defTypes">The def types this load knows, as the engine, a sample pack and a mod registered them.</param>
     public static DefSet Of(ContentLookup files, DefTypeRegistry defTypes) =>
-        Of(files, defTypes, static file => file.Read());
+        Of(files, defTypes, ReadFromItsPack, watch: null);
+
+    /// <summary>The same load watched stage by stage, which is what the loader's memory profile reads.</summary>
+    internal static DefSet Of(ContentLookup files, DefTypeRegistry defTypes, ContentStageWatch? watch) =>
+        Of(files, defTypes, ReadFromItsPack, watch);
 
     /// <summary>
     /// The same load with each def file's bytes handed in instead of read from its pack. Opening and reading
@@ -147,7 +154,8 @@ public sealed partial class DefSet
     internal static DefSet Of(
         ContentLookup files,
         DefTypeRegistry defTypes,
-        Func<PackFile, PackFileResult> readTheFile)
+        Func<PackFile, PackFileResult> readTheFile,
+        ContentStageWatch? watch = null)
     {
         ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(defTypes);
@@ -180,6 +188,8 @@ public sealed partial class DefSet
             }
         }
 
+        binder.ReleaseNames();
+
         // A def whose own fields are wrong has nothing sound for another def to inherit or for a patch to
         // change, so what every pack did and what every def inherits are resolved only once every def's and
         // every patch body's own fields have been checked.
@@ -190,11 +200,33 @@ public sealed partial class DefSet
                 resolved: false);
         }
 
+        // Sample between checking the files and resolving the operations they declared.
+        watch?.Invoke(ContentStage.Binding);
+
+        return ResolvedSet(entries, binder, found, faults, readAt, watch);
+    }
+
+    private static DefSet ResolvedSet(
+        List<DefEntry> entries,
+        DefBinder binder,
+        List<CheckedDef?> found,
+        ImmutableArray<ContentError>.Builder faults,
+        IReadOnlyDictionary<string, int> readAt,
+        ContentStageWatch? watch)
+    {
         var removed = Resolve(entries, binder, found, faults, out var unresolved);
 
         // The stage finds its faults in two passes, so they are put back into the order every stage reports
         // in: pack by pack in load order, file by file, and down each file.
-        return Bound(binder, found, InReadOrder(faults, readAt), removed, unresolved, readAt, resolved: true);
+        var bound = Bound(binder, found, InReadOrder(faults, readAt), removed, unresolved, readAt, resolved: true);
+        if (bound.Ok)
+        {
+            // Building the records against their slots is the last of the stage's work, so the boundary is
+            // after it and not before: a watcher sees the defs the stage hands on.
+            watch?.Invoke(ContentStage.Resolving);
+        }
+
+        return bound;
     }
 
     private static ImmutableArray<ContentError> InReadOrder(
@@ -244,6 +276,8 @@ public sealed partial class DefSet
         }
 
         var operations = DefOperations.Of(entries, faults);
+        entries.Clear();
+        entries.TrimExcess();
         DefParents.Resolve(operations, binder, found, faults);
 
         // A def that did not resolve has nothing in its place, so it is bound nowhere and the load holds no

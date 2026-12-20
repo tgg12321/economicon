@@ -32,7 +32,7 @@ public sealed partial class DefSet
 
         // Not a type this load can bind a def to. NamedBy says what is wrong with the field itself, and
         // what it accepts is a well-formed ID, so what is left here is an ID nobody registered.
-        if (NamedBy(written, ReservedFieldNames.TypeInBytes, ReservedFieldNames.Type, [], faults)
+        if (NamedBy(binder, written, ReservedFieldNames.TypeInBytes, ReservedFieldNames.Type, [], faults)
             is not { } typeId)
         {
             return null;
@@ -164,6 +164,7 @@ public sealed partial class DefSet
     /// there or is not an ID.
     /// </summary>
     private static NamespacedId? NamedBy(
+        DefBinder binder,
         ContentValue written,
         ReadOnlySpan<byte> fieldInBytes,
         string field,
@@ -194,7 +195,7 @@ public sealed partial class DefSet
             return null;
         }
 
-        return new NamespacedId(text);
+        return binder.Share(text);
     }
 
     /// <summary>
@@ -203,6 +204,7 @@ public sealed partial class DefSet
     /// nor judged as a def that has no parent.
     /// </summary>
     private static DefParent? ParentNamedBy(
+        DefBinder binder,
         ContentValue member,
         WrittenOperation operation,
         NamespacedId typeId,
@@ -231,7 +233,7 @@ public sealed partial class DefSet
             return null;
         }
 
-        return new DefParent(new NamespacedId(value.Text), value.Where);
+        return new DefParent(binder.Share(value.Text), value.Where);
     }
 
     // By the file's own bytes: every def is scanned for both of the loader's fields, so a string per

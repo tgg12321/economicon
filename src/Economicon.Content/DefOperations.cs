@@ -54,6 +54,8 @@ internal sealed class DefOperations
         }
 
         operations.Defs = operations.InSlotOrder(entries);
+        operations._now.Clear();
+        operations._now.TrimExcess();
         return operations;
     }
 
@@ -141,19 +143,18 @@ internal sealed class DefOperations
         }
     }
 
-    private void Declare(DefEntry entry) => _now[entry.Id] = new DeclaredDef(
-        entry.TypeId, entry.Id, new WrittenFields(entry.Body), entry.Parent, entry.Slot, entry.Whole);
+    private void Declare(DefEntry entry) => _now[entry.Id] = new DeclaredDef(entry);
 
     // At the line of the def being patched, so a field its patched form lacks is reported where the def is
     // written and not in the file of a mod that only touched one of its fields.
     private void Patch(DefEntry entry, DeclaredDef standing)
     {
         if (MergedFields.Of(
-                standing.Fields.Where, standing.Fields, new WrittenFields(entry.Body), _faults) is { } merged)
+                standing.Fields.Where, standing.Open(), entry.Body.Open(), _faults) is { } merged)
         {
             // Whatever the def bound to in the binding stage is no longer what it says, so its patched form
             // is what binds.
-            _now[entry.Id] = standing with { Fields = new WrittenFields(merged), Whole = null };
+            _now[entry.Id] = standing with { Patched = merged };
         }
     }
 

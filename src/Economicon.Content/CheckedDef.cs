@@ -20,10 +20,10 @@ namespace Economicon.Content;
 /// </param>
 /// <param name="Fields">Where every value of the def was written.</param>
 /// <param name="References">Every reference the def wrote, with the <c>pack:name</c> it named.</param>
-internal readonly record struct CheckedDef(
+internal sealed record CheckedDef(
     NamespacedId TypeId,
     NamespacedId Id,
     ContentLocation Where,
     byte[] Written,
-    ImmutableArray<BoundField> Fields,
-    ImmutableArray<BoundReference> References);
+    FieldPositions Fields,
+    ImmutableArray<BoundReference> References) : DefIdentity(TypeId, Id, Where);
