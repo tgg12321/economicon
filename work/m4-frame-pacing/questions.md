@@ -36,3 +36,9 @@ or let SDL choose fresh storage when needed (exact pixels and zero managed bytes
 **Options:** Sampling the latest value missed intermediate IDs in a five-frame experiment. Waiting after every submission removed overlap in the art scene.
 **Chosen:** Keep one interval per frame slot, read all new IDs after each submission and wait once at the end.
 **To change it later:** Replace the time lookup and the collectors in the benchmark and art scene.
+
+## A7 (T9, 2026-12-20): Let a frame take ready pixels while the uploader handles new work
+**Question:** How should the two threads pass finished work to each other?
+**Options:** Sharing a lock stalled a frame twice on Windows. Skipping a busy lock can postpone ready work. A queue with a single writer and reader needs one extra list to retry cancelled work.
+**Chosen:** Give each thread its own end of the queue. Keep cancelled rows with the frame thread and signal the worker when blocks are free.
+**To change it later:** Revise the texture queue and retry path together and rerun the contention, allocation and pixel tests.

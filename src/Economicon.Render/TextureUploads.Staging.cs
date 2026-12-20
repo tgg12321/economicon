@@ -21,25 +21,26 @@ internal sealed unsafe partial class TextureUploads
 
         while (true)
         {
-            Texture texture;
+            Texture? texture;
             int block;
             lock (_gate)
             {
-                while (!_stopping && (_waitingHead is null || FirstFreeBlock() < 0))
-                {
-                    Monitor.Wait(_gate);
-                }
-
                 if (_stopping)
                 {
                     return;
                 }
 
-                texture = _waitingHead!;
+                texture = _waitingHead;
                 block = FirstFreeBlock();
-                _free[block] = false;
             }
 
+            if (texture is null || block < 0)
+            {
+                _wake.WaitOne();
+                continue;
+            }
+
+            Volatile.Write(ref _free[block], false);
             if (!TryStage(texture, block))
             {
                 return;
@@ -74,8 +75,6 @@ internal sealed unsafe partial class TextureUploads
 
         lock (_gate)
         {
-            _staged[(_stagedFirst + _stagedCount) % Blocks] = new Chunk(texture, block, firstRow, rows);
-            _stagedCount++;
             if (texture.RowsLeftToStage == 0)
             {
                 _waitingHead = texture.TakeTheNextWaitingToUpload();
@@ -84,6 +83,12 @@ internal sealed unsafe partial class TextureUploads
                     _waitingTail = null;
                 }
             }
+
+            // Publish only after unlinking. The frame may finish the texture and start another
+            // write as soon as the last chunk is visible.
+            _staged[_stagedNext] = new Chunk(texture, block, firstRow, rows);
+            _stagedNext = (_stagedNext + 1) % Blocks;
+            Interlocked.Increment(ref _stagedCount);
 
             // Wakes a test waiting for this chunk (WaitUntilAChunkIsStaged); no frame ever waits here.
             Monitor.PulseAll(_gate);
@@ -100,6 +105,7 @@ internal sealed unsafe partial class TextureUploads
         lock (_gate)
         {
             _stopping = true;
+            Monitor.PulseAll(_gate);
         }
     }
 
@@ -108,7 +114,7 @@ internal sealed unsafe partial class TextureUploads
     {
         for (var block = 0; block < Blocks; block++)
         {
-            if (_free[block])
+            if (Volatile.Read(ref _free[block]))
             {
                 return block;
             }

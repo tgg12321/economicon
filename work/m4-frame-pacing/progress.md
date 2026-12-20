@@ -385,3 +385,39 @@ passed Linux and macOS but Windows reported one blocked frame instead
 of zero in TimesAFrameBlockedOnTheTextureHandoff twice, once within
 the nested public API check. No Windows trail was produced. T9 addresses
 the real contention before the branch is handed over.
+
+### Decision: How to hand off staged rows without waiting (T9, 2026-12-20)
+
+**Options:** The shared monitor serialized recording, cancellation and retirement
+with worker queue updates. A failed TryEnter counted one wait then called Enter.
+Skipping a busy monitor could indefinitely delay ready rows or the return of
+the last block. A single producer and consumer can instead share a bounded
+ring with one extra preallocated batch for cancelled rows and one wake event.
+
+**Sources:** Windows CI 50598265476 reported 1 instead of 0 twice in
+TimesAFrameBlockedOnTheTextureHandoff, including the nested check. It cannot
+locate the particular acquisition. Holding the worker gate for 3 seconds in
+TextureSubmissions_WhileWorkerGateIsHeld reproduced 1 instead of 0 on recording.
+With the ring it recorded, cancelled, retried and retired while still held.
+
+**Chosen:** Publish the count after unmapping and removing finished input.
+Retry a cancelled batch first since it already fits one frame. Each chunk
+owns one block until its fence retires, so the worker always has space for
+the block it holds. Returning blocks publishes free flags before signalling.
+One wake suffices for multiple returns because the worker rechecks every
+block and drains available work before sleeping. Shutdown signals and joins
+before releasing the event and buffers.
+
+## T9 - 2026-12-20 - Windows texture handoff
+
+The original zero-wait assertion is unchanged. Explicit CreateTexture and
+WriteTexture calls inside an open frame can still contend on the input
+queue, and now count failed TryEnter calls. Loader requests do not count.
+TextureRequest_DuringAFrame_CountsAnActualQueueWait failed with counting
+disabled. The protocol assumes one recording at a time and one worker.
+More producers or concurrent recordings would need new ownership rules.
+118 focused renderer tests passed including TextureLoadTests, texture
+writes, cancellation and pixel readback, frame reports, allocation tests
+and window targets. Fast check GREEN in 47.8s after an initial unrelated
+CLI help test took 5.3s. No new public API declarations or review notes.
+Release econ bench engine-render --json passed both scenarios with zero allocated bytes. Art-load completed frame 1368 with zero blocked handoffs.

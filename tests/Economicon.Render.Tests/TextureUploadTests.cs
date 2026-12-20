@@ -135,6 +135,91 @@ public class TextureUploadTests
         ManyFramesSide / (SmallestUploadBytesPerFrame / (ManyFramesSide * OffscreenTarget.BytesPerPixel));
 
     [Test]
+    public void TextureRequest_DuringAFrame_CountsAnActualQueueWait()
+    {
+        var texture = new Texture(_app, TextureWidth, TextureHeight, _pixels);
+        try
+        {
+            using var uploads = new TextureUploads(_app, SmallestUploadBytesPerFrame, 1);
+            using var held = new ManualResetEventSlim();
+            var worker = new Thread(() =>
+            {
+                lock (uploads.WorkerGate)
+                {
+                    held.Set();
+                    SpinWait.SpinUntil(() => uploads.TimesAFrameBlockedOnTheHandoff != 0, TimeSpan.FromSeconds(3));
+                }
+            });
+            worker.Start();
+            try
+            {
+                Assert.That(held.Wait(TimeSpan.FromSeconds(3)), Is.True);
+                uploads.Add(texture, duringFrame: true);
+                Assert.That(uploads.TimesAFrameBlockedOnTheHandoff, Is.EqualTo(1));
+            }
+            finally
+            {
+                worker.Join();
+            }
+        }
+        finally
+        {
+            texture.Release();
+        }
+    }
+
+    [Test]
+    public unsafe void TextureSubmissions_WhileWorkerGateIsHeld_RecordCancelRetryAndRetireWithoutWaiting()
+    {
+        var texture = new Texture(_app, TextureWidth, TextureHeight, _pixels);
+        try
+        {
+            using var uploads = new TextureUploads(_app, SmallestUploadBytesPerFrame, 1);
+            uploads.Add(texture);
+            Assert.That(uploads.WaitUntilAChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True);
+            using var held = new ManualResetEventSlim();
+            using var release = new ManualResetEventSlim();
+            var worker = new Thread(() =>
+            {
+                lock (uploads.WorkerGate)
+                {
+                    held.Set();
+                    release.Wait(TimeSpan.FromSeconds(3));
+                }
+            });
+            worker.Start();
+            try
+            {
+                Assert.That(held.Wait(TimeSpan.FromSeconds(3)), Is.True);
+                var commands = GpuCommands.Acquire(_app);
+                var cancelled = uploads.UploadedBytesOf(commands, 0);
+                Assert.That((bool)SDL3.SDL_CancelGPUCommandBuffer(commands), Is.True);
+                uploads.FrameCancelled(0);
+                commands = GpuCommands.Acquire(_app);
+                var retried = uploads.UploadedBytesOf(commands, 0);
+                var fence = GpuCommands.SubmitWithFence(commands, "retry");
+                GpuCommands.WaitForAndRelease(_app, fence, "retry");
+                uploads.FrameFinished(0);
+
+                Assert.That(uploads.TimesAFrameBlockedOnTheHandoff, Is.Zero);
+                Assert.That(worker.IsAlive, Is.True);
+                Assert.That(cancelled, Is.EqualTo(_pixels.Length));
+                Assert.That(retried, Is.EqualTo(cancelled));
+                Assert.That(texture.IsReady, Is.True);
+            }
+            finally
+            {
+                release.Set();
+                worker.Join();
+            }
+        }
+        finally
+        {
+            texture.Release();
+        }
+    }
+
+    [Test]
     public unsafe void TextureSubmissions_CancelAndRetry_KeepEachBlockUntilItsFence()
     {
         const int Depth = 3;
