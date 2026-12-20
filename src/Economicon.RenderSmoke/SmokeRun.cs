@@ -209,6 +209,7 @@ public static class SmokeRun
 
         var report = renderer.EndFrame();
         target.ReadPixels(pixels);
+        renderer.WaitForSubmittedFrames();
         return report;
     }
 

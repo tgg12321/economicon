@@ -17,6 +17,7 @@ namespace Economicon.Render;
 public sealed unsafe class Texture : IDisposable
 {
     private readonly App _app;
+    private readonly Renderer? _owner;
 
     // The pixels the upload thread copies, which the caller leaves unchanged until they have reached the GPU.
     private ReadOnlyMemory<byte> _pixels;
@@ -48,8 +49,9 @@ public sealed unsafe class Texture : IDisposable
     /// already judged the size against its limit and the pixels against the size.
     /// </summary>
     /// <exception cref="PlatformException">SDL could not create the texture.</exception>
-    internal Texture(App app, int width, int height, ReadOnlyMemory<byte> pixels)
+    internal Texture(App app, int width, int height, ReadOnlyMemory<byte> pixels, Renderer? owner = null)
     {
+        _owner = owner;
         _app = app;
         Width = width;
         Height = height;
@@ -117,6 +119,12 @@ public sealed unsafe class Texture : IDisposable
         if (_texture is null)
         {
             return;
+        }
+
+        // Submitted rows can be retired here. Rows not yet submitted still need future frames.
+        if (!IsReady || IsCarryingAWrite)
+        {
+            _owner?.WaitForSubmittedFrames();
         }
 
         // The upload thread may be reading these pixels into staging memory right now, and a frame may hold

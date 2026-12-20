@@ -16,8 +16,30 @@ public sealed class FrameReport
 {
     private readonly PassReport[] _passes = new PassReport[SpriteQueue.PassCount];
 
+    /// <summary>One-based number of the frame just handed to the GPU.</summary>
+    public long SubmittedFrame { get; private set; }
+
+    /// <summary>Frame measured by FrameTime, or zero before any observed completion.</summary>
+    public long CompletedFrame { get; private set; }
+
+    /// <summary>Fences still unsignalled when queried just after submission, including this frame.</summary>
+    public int UnfinishedFrames { get; private set; }
+
+    internal void Submission(long frame, int unfinished)
+    {
+        SubmittedFrame = frame;
+        UnfinishedFrames = unfinished;
+    }
+
+    internal void Completion(long frame, TimeSpan elapsed)
+    {
+        CompletedFrame = frame;
+        FrameTime = elapsed;
+    }
+
     /// <summary>
-    /// The interval between the GPU finishing the frame before this one and the GPU finishing this one, which
+    /// Zero until a completion is observed. For the latest completed frame,
+    /// the interval between the GPU finishing the frame before this one and the GPU finishing this one, which
     /// is the engine's frame time: work the GPU did after the CPU was done is in it, and so is anything the
     /// caller did between the two frames. The first frame a renderer runs has no frame before it, so its own
     /// start stands in (work/m4-render-core/progress.md, T5).
@@ -26,7 +48,7 @@ public sealed class FrameReport
 
     /// <summary>
     /// The CPU's part of this frame: from the start of <see cref="IRenderer.BeginFrame(OffscreenTarget, Rgba, int)"/> until its commands
-    /// had been handed to the GPU. Always a part of <see cref="FrameTime"/>.
+    /// had been handed to the GPU.
     /// </summary>
     public TimeSpan CpuTimeToSubmit { get; private set; }
 
@@ -85,6 +107,9 @@ public sealed class FrameReport
         using (var json = new Utf8JsonWriter(bytes))
         {
             json.WriteStartObject();
+            json.WriteNumber("submittedFrame", SubmittedFrame);
+            json.WriteNumber("completedFrame", CompletedFrame);
+            json.WriteNumber("unfinishedFrames", UnfinishedFrames);
             json.WriteNumber("frameTimeMilliseconds", FrameTime.TotalMilliseconds);
             json.WriteNumber("cpuTimeToSubmitMilliseconds", CpuTimeToSubmit.TotalMilliseconds);
             json.WriteNumber("targetWidth", TargetWidth);
@@ -117,7 +142,6 @@ public sealed class FrameReport
 
     /// <summary>Takes the frame that has just ended, over the frame the report held before.</summary>
     internal void Fill(
-        TimeSpan frameTime,
         TimeSpan cpuTimeToSubmit,
         int targetWidth,
         int targetHeight,
@@ -128,7 +152,6 @@ public sealed class FrameReport
         int texturesFailed,
         ReadOnlySpan<PassReport> passes)
     {
-        FrameTime = frameTime;
         CpuTimeToSubmit = cpuTimeToSubmit;
         TargetWidth = targetWidth;
         TargetHeight = targetHeight;

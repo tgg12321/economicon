@@ -117,6 +117,8 @@ public sealed partial class SpritesLoad
             return;
         }
 
+        // This load probe compares each submission with its own completion.
+        _renderer.WaitForSubmittedFrames();
         if (frame.TexturesPending > 0)
         {
             if (frame.FrameTime > _slowestWhileTheArtArrived)

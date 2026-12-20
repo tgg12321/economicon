@@ -192,7 +192,7 @@ public sealed partial class SpritesLoad : IDisposable
     /// </summary>
     public long BytesTheUploadThreadAllocated => _renderer.BytesTheUploadThreadAllocated;
 
-    /// <summary>Moves every sprite and draws one frame of them, waiting for the GPU to finish it.</summary>
+    /// <summary>Moves every sprite and submits one frame of them.</summary>
     /// <exception cref="PlatformException">SDL would not draw the frame.</exception>
     public void RunTick()
     {

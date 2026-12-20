@@ -326,6 +326,7 @@ public class TextureWriteTests
 
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
         _renderer.EndFrame();
+        _renderer.WaitForSubmittedFrames();
     }
 
     private FrameReport DrawTheWholeTextureOverAClearedTarget(Texture texture) =>
