@@ -137,6 +137,28 @@ public class FrameReportTests
     }
 
     [Test]
+    [Category("Slow")]
+    public void HeavySubmissions_AtThree_OverlapThreeUnfinishedFencesAfterSlotReuse()
+    {
+        const int Depth = 3;
+        using var renderer = new Renderer(_app, new RendererSettings(Depth, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        using var target = renderer.CreateOffscreenTarget(OverdrawnSide, OverdrawnSide);
+        const int Frames = 20;
+        var peak = 0;
+        for (var frame = 1; frame <= Frames && peak < Depth; frame++)
+        {
+            var report = OverdrawnFrame(target, renderer);
+            // Only count submissions that had to reuse a slot from a previous frame.
+            if (frame > Depth)
+            {
+                peak = Math.Max(peak, report.UnfinishedFrames);
+            }
+        }
+
+        Assert.That(peak, Is.EqualTo(Depth));
+    }
+
+    [Test]
     public void CompletedFrameTime_AfterSlotReuse_ReturnsEachRetainedInterval()
     {
         using var renderer = new Renderer(_app, new RendererSettings(3, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);

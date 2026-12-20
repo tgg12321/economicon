@@ -362,3 +362,18 @@ _latestTime for every valid lookup and retiring through _submitted at depth
 three each escaped detection. Direct probes failed with the mutations and
 passed on original D3D12 and Vulkan. T8 covers both gaps. No production
 failure reproduced. The only review note remains the API additions.
+
+## T8 · 2026-12-20
+
+CompletedFrameTime_AfterSlotReuse saves four distinct drained intervals at
+depth three, checks IDs 2 through 4 exactly and rejects 1 and 5. Returning
+_latestTime instead failed on frame 2 (expected 13.0495 ms, got 31.9621 ms).
+HeavySubmissions_AtThree requires three unsignalled fences after slot reuse.
+Draining through _submitted at depth three failed (expected 3, got 1).
+Chose the existing heavy draw over a new handoff hook to exercise real fences.
+The slow test stops at its first success to limit software rendering cost.
+Both new tests and HeavySubmissions_AtTwo passed on original D3D12 and Vulkan.
+No production changes or new review notes. The API note remains from T4 and T6.
+Fast checks GREEN in 33.6s and 65.6s. Release econ bench engine-render --json
+passed both scenarios. Sprites-load completed frame 1068, one unfinished at
+submission, median 2.7852 ms and zero allocated bytes.
