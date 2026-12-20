@@ -1,3 +1,3 @@
-**Now:** In final review. Memory use is down, but some reloads still cause a pause.
+**Now:** Ready for review. Loading uses less memory, but some reloads still pause the game.
 **Health:** slowed
-**Updated:** 2026-12-20T02:50:40Z
+**Updated:** 2026-12-20T04:59:06Z

@@ -529,3 +529,41 @@ The existing Scenarios_TheReloadUnderLoad_RunsTheSameTicksAsCoreLoadAndKeepsItsO
 test pins exactly 100 ms and passed in isolation in Release. No behavior
 or test change needed. Fast check GREEN in 43.2s (DOTNET_PROCESSOR_COUNT=4
 for check.ps1 only), no review notes.
+
+## 2026-12-20 UTC - Adversary round 1
+
+SHIP on 3ae9c1b4. No blocking findings. A mod patched a parent after an emoji,
+removed another def and added a child. The child inherited 99 at
+mod/defs/things.json:2:75 and 5,000 concurrent field reads agreed. A mutation
+reusing the old record failed Of_APatch_WritesOnlyTheFieldsItNames (7 vs 42).
+A duplicate fixture in the disposable review checkout caused two failures
+in its full check. Removing that copy restored all four CommittedPackTests.
+The goal worktree passed the full check in T6.
+
+The largest of seven stage-end samples understates memory during resolution.
+In disposable copies of 0915e147 and 3ae9c1b4 the same extra full collection
+gave **121,435,088 to 55,141,080 bytes** (54.6% less) immediately before the
+last resolved declaration. The seven regular samples in those runs peaked at
+108,731,176 and 33,300,376 bytes (69.4% less). Neither captures every spike.
+A4's 36 MB target applies only to the latter measurement.
+
+To repeat in each disposable copy, add internal static Action? Probe to
+DefParents and insert the following before var declared = _declared[def]
+in CheckTheResolved.
+
+    if (def == _declared.Count - 1) Probe?.Invoke();
+
+In ContentMemoryProfile.MeasureLive wrap the existing load as follows.
+
+    DefParents.Probe = () => TestContext.Out.WriteLine("ResolvingInside " + (LiveBytes() - baseline));
+    var result = Load(watch);
+    DefParents.Probe = null;
+
+Run the T1 detailed Release profile with -p:RunAnalyzers=false in those
+copies only. No forced root lifetimes. No probe left in the branch.
+
+Hosted run 50572452492 attempt 1 failed a nested macOS damaged-save check
+(5,608 bytes vs <5,228), leaving the comparison short one trail. The other
+three fingerprints matched. All four BadSaveTests passed locally in Release.
+Retried failed jobs at the same SHA without changing limits.
+Attempt 2 passed on 3ae9c1b4, including macOS and compare-trails. https://github.com/tgg12321/economicon/actions/runs/50572452492
