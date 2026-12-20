@@ -21,7 +21,7 @@
         "progress.md records the before-side Release results of `engine:content-read` and `engine:patched-content-load` (median, 99th percentile, maximum) with the exact commands and machine conditions that produced them."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

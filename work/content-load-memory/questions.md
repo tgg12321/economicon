@@ -39,3 +39,18 @@ cut; a measurement the repository owns gives all of that plus the regression tes
 diagnostic-only tool installed on the machine that nothing in the repository references gets recorded as an
 `Owner review:` assumption with the reason, and the repository's own measurement still carries the ceiling
 test.
+
+## A3 (T1, 2026-12-20): Compare memory at the end of each stage
+
+**Question:** Which figure should detect a regression between builds?
+
+**Options:** A load allocated 227.7 MB over its lifetime, while the largest live sample
+was 108.73 MB. Allocations include memory already freed. Sampling after collection gives
+a repeatable measurement, though a temporary spike between samples can be higher.
+
+**Chosen:** Guard the largest of seven live samples at 110 MB decimal for now. Both Release
+runs agreed to the byte. The next task examines what each stage retains before setting
+the reduction target.
+
+**To change it later:** Add samples where temporary data overlaps and repeat the same
+measurement on the original and optimized versions.

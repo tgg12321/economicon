@@ -107,10 +107,54 @@ public class ContentLoadTests
         });
     }
 
+    [Test]
+    public void Of_AWatch_ReportsEveryStageInTheOrderTheStagesRun()
+    {
+        using var folder = TestFolder.Create();
+        var seen = new List<ContentStage>();
+        using var packs = Opened(folder, ADefWith("\"count\": 7"), seen.Add);
+        var later = new StandInStage();
+
+        var load = ContentLoad.Watched(packs, Things.Registered(), NoValues, seen.Add, later.Run);
+
+        Assert.That(load.Errors, Is.Empty, Faults(load));
+        Assert.Multiple(() =>
+        {
+            Assert.That(seen, Is.EqualTo(new[]
+            {
+                ContentStage.Reading,
+                ContentStage.Ordering,
+                ContentStage.Binding,
+                ContentStage.Resolving,
+                ContentStage.Rules,
+                ContentStage.References,
+                ContentStage.Checks,
+            }));
+            Assert.That(load.Defs, Has.Length.EqualTo(1), "a watched load loads what an unwatched one does");
+            Assert.That(later.Ran, Is.True);
+        });
+    }
+
+    [Test]
+    public void Of_AWatchAndADefFault_StopsReportingAtTheStageThatFaulted()
+    {
+        using var folder = TestFolder.Create();
+        var seen = new List<ContentStage>();
+        using var packs = Opened(folder, ADefWith("\"count\": 1.5"), seen.Add);
+
+        var load = ContentLoad.Watched(packs, Things.Registered(), NoValues, seen.Add);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Ok, Is.False);
+            Assert.That(seen, Is.EqualTo(new[] { ContentStage.Reading, ContentStage.Ordering }));
+        });
+    }
+
     /// <summary>The def type these tests load carries no rule, so the values a rule may name play no part.</summary>
     private static RuleValueCatalogue NoValues => new([]);
 
-    private static PackSet Opened(TestFolder folder, string def)
+    private static PackSet Opened(TestFolder folder, string def, ContentStageWatch? watch = null)
     {
         folder.Write("base/pack.json", """
             {
@@ -120,7 +164,7 @@ public class ContentLoadTests
             }
             """);
         folder.Write($"base/{Defs}", $"[{def}]");
-        return PackSet.Open([folder.PathOf("base")]);
+        return PackSet.OpenWatched([folder.PathOf("base")], watch: watch);
     }
 
     private static string ADefWith(string count) => $$"""

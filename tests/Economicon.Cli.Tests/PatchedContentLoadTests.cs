@@ -27,6 +27,19 @@ public class PatchedContentLoadTests
     private string _modFolder = string.Empty;
     private PatchedContentLoad _written = null!;
 
+    [Test]
+    [NonParallelizable]
+    public void Profile_PatchedLoad_StaysWithinTheMeasuredLiveMemoryCeiling()
+    {
+        var profile = new ContentMemoryProfile(_written);
+        profile.Measure();
+        TestContext.Out.WriteLine(profile.Json());
+
+        Assert.That(profile.StageCount, Is.EqualTo(7));
+        Assert.That(profile.PeakLiveBytes, Is.Positive);
+        Assert.That(profile.PeakLiveBytes, Is.LessThanOrEqualTo(110_000_000L));
+    }
+
     [OneTimeSetUp]
     public void WriteTheFixture()
     {

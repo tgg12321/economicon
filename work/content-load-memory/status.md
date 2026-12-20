@@ -1,3 +1,3 @@
-**Now:** Planned in 7 steps; starting by measuring how much memory loading content really uses
+**Now:** Measuring what keeps memory in use during loading. 1 of 7 steps done.
 **Health:** on-track
-**Updated:** 2026-12-19T23:38:23Z
+**Updated:** 2026-12-20T01:52:32Z
