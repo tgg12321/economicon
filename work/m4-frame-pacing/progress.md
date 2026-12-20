@@ -303,3 +303,51 @@ meeting the owner's positive count check. For two simultaneous unfinished
 submissions see T4's heavy scene. 21 focused CLI rendering tests passed,
 including SpritesLoadScenario_StartedAndTicked and both art tests.
 Fast check GREEN in 46.5s after moving sprite timing to its own partial file.
+
+### Decision: Keep two frames in flight (T7, 2026-12-20)
+
+**Sources:** T1 experiment repeated with games closed (GPU 8% before the run),
+same agent job, machine and D3D12. Local disposable clones at 711fe5ca and
+2d024a29, with T1's temporary instrumentation. On the latter apply the sample
+field and report assignment edits to SpritesLoad.Timing.cs. Release econ bench
+engine-render --json, sprites-load only, 2560 x 1440. All reported 106,100,000
+sprites (100,000 moving sprites, 60 warmups + 1,001 measured). Dropped a trial
+outside the job. Verified CPUs 16–31 in all recorded JSON.
+
+| Renderer | Slots | CPU submit median / p99 / max ms | Completion median / p99 / max ms | Bytes |
+|---|---:|---|---|---:|
+| Serial | 1 | 2.3918 / 3.4002 / 3.7183 | 4.0398 / 5.5617 / 6.1247 | 0 |
+| Serial | 2 | 2.4008 / 3.3791 / 3.7202 | 4.1146 / 5.6092 / 6.2008 | 0 |
+| Serial | 3 | 2.5044 / 3.4052 / 4.4623 | 4.1871 / 5.8017 / 6.5922 | 0 |
+| Pipelined | 1 | 5.7778 / 9.7072 / 19.4207 | 7.6165 / 12.4024 / 21.5164 | 0 |
+| Pipelined repeat | 1 | 5.6766 / 9.8847 / 22.7344 | 7.5630 / 13.2973 / 24.0007 | 0 |
+| Pipelined | 2 | 2.3816 / 2.7967 / 4.8237 | 2.6860 / 3.3613 / 4.8812 | 0 |
+| Pipelined | 3 | 2.3731 / 3.0106 / 4.1966 | 2.6758 / 3.4955 / 4.2162 | 0 |
+
+**Options:** One slot prevents overlap and missed all three default limits
+twice. Its CPU regression merits profiling if used for gameplay. Three allows
+one more frame of queueing for a 0.0102 ms median gain over two in this run,
+with a lower maximum but higher p99.
+**Chosen:** Two. It cuts median completion interval about 35% from serial
+at the same setting and meets all three limits with zero managed bytes.
+No baseline, budget, API or production changes.
+
+## T7 · 2026-12-20 · Allocation and performance proof
+
+Extended nine warmed loops and added PresentSprites_AfterWarmup_AllocatesNothing
+at 1, 2 and 3. Covers clear, readback, camera, sprites, sorting, passes,
+report and completion lookup, concurrent picture writing, texture loading,
+staging and writes, and window presentation. A temporary object allocation
+in EndFrame failed all 30 cases (384 bytes over 16 window frames). Removed
+the mutation. 50 focused renderer tests passed, including the watcher byte
+and 50-frame bounds checks in Submissions_KeepTheConfiguredBound, plus 10
+unchanged TestMod.Presentation tests.
+
+Default JSON ended on submitted and completed 1067, one unfinished at submit,
+eight draws and batches, 100,000 sprites. Peak unfinished was one in this
+workload. HeavySubmissions_AtTwo_OverlapAnUnfinishedFence proved overlap.
+Heavy frame 4.090 ms versus 0.095 ms CPU at the lowest CPU reading, above 8x.
+D3D12 fence probe signed watcher minus poll median / maximum 4.7 / 370.8 µs
+here, alongside T1's 3.3 / 509 µs during gaming. This measures relative
+observation delay including scheduling. Hardware timestamps remain unavailable.
+Fast check GREEN in 34.5s. Public API review note unchanged from T4 and T6.
