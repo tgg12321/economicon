@@ -137,6 +137,35 @@ public class FrameReportTests
     }
 
     [Test]
+    public void CompletedFrameTime_AfterSlotReuse_ReturnsEachRetainedInterval()
+    {
+        using var renderer = new Renderer(_app, new RendererSettings(3, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        using var target = renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
+        var times = new TimeSpan[4];
+        for (var frame = 1; frame <= times.Length; frame++)
+        {
+            // Space the completions apart without assuming any particular GPU speed.
+            var delay = TimeSpan.FromMilliseconds((frame - 1) * 10);
+            var start = Stopwatch.GetTimestamp();
+            SpinWait.SpinUntil(() => Stopwatch.GetElapsedTime(start) >= delay);
+            renderer.BeginFrame(target, White, clears: 1);
+            var report = renderer.EndFrame();
+            renderer.WaitForSubmittedFrames();
+            Assert.That(report.CompletedFrame, Is.EqualTo(frame));
+            times[frame - 1] = report.FrameTime;
+        }
+
+        Assert.That(times, Is.Unique);
+        Assert.That(() => renderer.CompletedFrameTime(1), Throws.TypeOf<ArgumentOutOfRangeException>());
+        for (var frame = 2; frame <= times.Length; frame++)
+        {
+            Assert.That(renderer.CompletedFrameTime(frame), Is.EqualTo(times[frame - 1]), $"Frame {frame}");
+        }
+
+        Assert.That(() => renderer.CompletedFrameTime(5), Throws.TypeOf<ArgumentOutOfRangeException>());
+    }
+
+    [Test]
     public void Recovery_ShutdownReleasesUnsubmittedRowsOnlyAfterTheUploaderStops()
     {
         var renderer = new Renderer(_app, new RendererSettings(3, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
