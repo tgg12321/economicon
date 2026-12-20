@@ -99,3 +99,34 @@ dotnet test tests/Economicon.Render.Tests --no-restore --filter FullyQualifiedNa
 
 Fast check GREEN in 39.5s. Initial unchanged checkout had one CLI help test take
 6.2 s, green on unchanged repeat in 34.7 s. Full check left to CI while gaming.
+
+## T2 · 2026-12-20 · Sprite uploads
+
+### Decision: Who keeps sprite buffers alive between submissions (T2, 2026-12-20)
+
+**Options:** Explicit pairs cost 2 × 100,000 × 40 bytes per slot at default
+capacity (24 MB total at depth 3, excluding padding). They give a predictable
+reservation but require slot selection and retirement on cancellation. SDL
+cycling lets the backend choose storage when earlier commands still reference
+it. Native backing memory may grow with overlap. Managed allocation was zero.
+
+**Sources:** SpriteInstance.Bytes and RendererSettings.DefaultSpritesPerFrame.
+SpriteUploads_BeforeRetiringEarlierSubmissions_KeepEachTintAndAllocateNothing
+sent 1, 2 or 3 draws to separate 64 × 32 targets before retiring any fence.
+Before cycling, depth 1 passed and depths 2 and 3 failed (slot 0 expected
+0 mismatches, got 2,048 at depth 2). With cycling, every final target had
+the exact RGBA for its slot and round on both Windows default and Vulkan.
+Four warm-up rounds followed by 16 measured rounds allocated 0 managed bytes
+at each depth. Run with Enter-AgentJob and dotnet test tests/Economicon.Render.Tests
+--filter FullyQualifiedName~SpriteUploads, optionally setting SDL_GPU_DRIVER=vulkan.
+
+**Chosen:** Cycle the CPU mapping of _staging and the GPU upload to _instances.
+Each upload replaces every instance the frame reads. CPU ordering and gather
+arrays are reusable after recording. ArtTexture resolves to the Texture overload,
+and TextDrawer uses DrawSprite, so both share this queue. Offscreen readback
+waits before mapping its download. TextureUploads staging belongs to T3.
+
+The App overloads of GpuCommands let the test submit through the same device
+without exposing it to the tests. Public API unchanged. Inspected GPU readback
+directly while EndFrame remains serial. All 65 focused sprite cases passed.
+Fast check GREEN in 49.8s. Full gate left to CI while gaming.
