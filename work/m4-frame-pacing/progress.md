@@ -163,3 +163,55 @@ GREEN in 51.8s. Full check left to CI. T4 must replace serial slot 0 in
 Renderer with the actual slot, drain before uploader disposal, and ensure
 test helpers waiting for staged rows can retire earlier work when all
 blocks are occupied. T5 covers renderer-level cancellation and disposal.
+
+### Decision: Frame slots and completion reporting (T4, 2026-12-20)
+
+**Options:** T1 found blocking SDL waits can serialize submission. Polling only
+at frame boundaries delays observation through CPU idle periods. T1's ordered
+watcher keeps a CPU thread busy while fences are live but can timestamp them
+independently. A shared latest sample suffices for display and can skip or
+repeat a result. T6 needs separate ordered collection for benchmark statistics.
+
+**Sources:** T1 backend inspection and probe above. On Windows RTX 3090, both
+D3D12 and Vulkan showed two unsignalled fences after 19 of 20 submissions in
+HeavySubmissions_AtTwo_OverlapAnUnfinishedFence. The unchanged 8x test with
+300 sprites at 1536 square gave 4.090 / 0.092 ms and 4.307 / 0.098 ms
+respectively for the least CPU time pair. Submissions_KeepTheConfiguredBound
+first failed all three depths with KeyNotFoundException on submittedFrame.
+It now checks 50 submissions per depth, monotone completion IDs, exact
+previous completion at depth one and zero watcher bytes after eight warmups.
+
+**Chosen:** Begin waits for observation of submission s-N+1 only if necessary
+after s successes, then retires observed slots. CPU measurement starts after
+that capacity wait. Recording uses s modulo N. A cancelled recording requeues
+its own rows and leaves s unchanged. After submission the frame thread queries
+each live fence once oldest first, including the new one. UnfinishedFrames
+counts false results, a sequence of actual observations rather than an atomic
+snapshot. The watcher sleeps when empty, polls outside the lock, timestamps in
+order and publishes under the same lock used for fence handoff. Only then can
+the frame thread release a fence and return its upload blocks. Disposal drains
+and joins before uploader teardown. As before, a GPU that never signals a
+valid fence can stall shutdown.
+
+Frame numbers start at one. EndFrame snapshots prior observations at publication
+and keeps the current counts and CPU span. Before the first observation both
+completion ID and time are zero. The first interval starts at its own Begin,
+then consecutive completion timestamps define each interval. Explicit drains
+refresh only the shared report's completion fields. RenderSmoke drains after
+readback and the separate art-load classifier pairs each time with its own
+load state via an explicit drain. The ordinary sprite path stays pipelined.
+
+ConsecutiveSubmissions_KeepEachSpritesPixelsAndTextureWrite initially threw on
+texture disposal after readback. Disposing now retires submitted writes while
+preserving the guard for rows needing future frames. Exact red/green half
+images with independent fresh uploads and writes passed at depths 2 and 3.
+80 focused render tests including window resize/readback, 10 unchanged mod
+tests and 15 UI tests passed. WindowTarget.Present still returns on null
+image and EndFrame still submits and counts the work. Null image was checked
+by code inspection, not forced on this driver. RenderSmoke on D3D12 showed
+five checks with zero wrong pixels and both loops at zero bytes per frame.
+The first smoke invocation reported agent-job access denied while the gate ran.
+Repeated successfully under the job after it finished.
+
+Review note: src/Economicon.Render/PublicAPI.Unshipped.txt declares the two
+frame IDs, unfinished count and explicit drain needed for timing consumers.

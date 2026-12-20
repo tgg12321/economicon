@@ -18,3 +18,9 @@ or let SDL choose fresh storage when needed (exact pixels and zero managed bytes
 **Options:** Two blocks stall the third full upload. One per frame plus a spare takes 4, 6 or 8 MiB with the default upload limit.
 **Chosen:** Per-frame capacity plus a spare. The three-frame test can keep loading without recycling a block early.
 **To change it later:** Adjust the pool size in TextureUploads, update RendererSettings documentation and repeat the upload tests.
+
+## A4 (T4, 2026-12-20): Show the latest finished frame beside the one just submitted
+**Question:** What should a report show while the graphics card is still busy?
+**Options:** Waiting for every result loses overlap. Showing the last observed result can repeat or skip a sample between reports.
+**Chosen:** Show both frame numbers and use zero until the first result. Offer an explicit wait for callers needing the final time. The benchmark will collect each sample separately in T6.
+**To change it later:** Update FrameReport, the completion handoff and timing consumers.
