@@ -469,3 +469,14 @@ two invalid scalar documents in reverse filename order, serialized error
 digest 37FC9B3E…. Each slot is looked up in the database. Both independent
 Release test hosts passed on the final code. Fast gate GREEN in 56.5s
 (DOTNET_PROCESSOR_COUNT=4 for that gate only).
+
+## 2026-12-20 UTC - T6 - Full verification
+
+pwsh -NoProfile -File scripts/check.ps1 -Full in Enter-AgentJob with the
+normal processor count on the same PC. Before 851.7 s on fd12773f per
+work/m3-acceptance/summary.md lines 61–64 (only work notes differ through
+13b9cf13, other green runs 899.6 and 838.1 s). After GREEN in 980.6s,
+exit 0, build 50.8 s, all tests 920.1 s, guard scan 9.6 s. The whole
+gate took 128.9 s longer. These separate runs include unrelated workloads
+and do not isolate loader time. The paired CLI measurements above do.
+No review notes. T7 still needs the ten uninstrumented tick passes.

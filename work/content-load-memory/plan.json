@@ -90,7 +90,7 @@
         "If a loading measurement is slower than before, progress.md records the measured difference and what was done about it rather than presenting the slower figure as within budget."
       ],
       "depends": ["T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
