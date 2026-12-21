@@ -519,3 +519,18 @@ Run 50742199984 caught early disposal in PackTexture_NeverBlocksFrames(false)
 in the nested public API check. The failure branch assumed three frames were
 enough to finish an unrelated mesh upload. T11 makes cleanup wait for observed
 readiness while retaining all of the failed-texture assertions.
+
+## 2026-12-21 UTC - T11
+
+Reproduced the Linux failure locally on Windows by temporarily delaying the
+staging worker for 1.5 seconds after the first mesh chunk. Only the invalid
+case threw "Run frames until the mesh replacement completes before disposing it."
+Chose the existing ten-second frame loop over a fixed frame count because
+staging runs independently. The test keeps both blocked frames and all error
+checks, then asserts zero mesh draws on every frame through mesh readiness.
+With the same delay both cases passed. Removed the temporary hook.
+
+PackMaterialTests 3/3, including the mod pixel checks. MeshUploadTests and
+MeshSceneTests 15/15. Fast check GREEN in 38.7s. The first baseline run flagged
+Help_AdvertisesOneFormatForEveryWriterTheEngineHas at 6.7s. No changes to
+that test, production code, budgets or existing review notes.

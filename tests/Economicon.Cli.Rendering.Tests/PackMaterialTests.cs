@@ -136,7 +136,11 @@ public class PackMaterialTests : PackMaterialFixture
             var error = ((ContentException)failure!).Error;
             Assert.That(error.Where.Pack, Is.EqualTo("paint"));
             Assert.That(error.Where.Path, Is.EqualTo("art/paint/red.png"));
-            Assert.That(Draw().MeshDrawCalls, Is.Zero);
+            Assert.That(SpinWait.SpinUntil(() =>
+            {
+                Assert.That(Draw().MeshDrawCalls, Is.Zero);
+                return mesh.IsReady;
+            }, TimeSpan.FromSeconds(10)), Is.True);
             return;
         }
 

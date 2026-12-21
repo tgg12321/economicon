@@ -81,9 +81,14 @@ and reports. TestMod.Presentation/PublicAPI.Unshipped.txt exposes mod drawing
 and update proofs. No existing performance budgets or baselines changed.
 
 Engine full **GREEN in 872.7s** vs 872.6s before. Unchanged TradeGame full
-**GREEN in 9.6s** against the corrected branch. [Hosted checks on the final
+**GREEN in 9.6s** against the corrected branch. [Hosted checks on the earlier
 code](https://github.com/tgg12321/economicon/actions/runs/50721071527) passed
 on all three platforms, NativeAOT and cross-platform comparisons. Windows
 twice missed an unrelated control round-trip budget during the full suite.
 Both isolated measurements and the unchanged third run passed. Monitor
-recurrence. The final commit only updates the handoff.
+recurrence.
+
+A later Linux run caught the failed-texture test closing a mesh during upload.
+The test now runs frames until the mesh is ready and checks every frame for
+zero mesh draws. Both texture cases passed with staging delayed by 1.5 seconds.
+No renderer or performance limits changed.
