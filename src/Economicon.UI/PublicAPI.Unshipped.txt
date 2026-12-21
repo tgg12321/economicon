@@ -38,6 +38,10 @@ Economicon.UI.AtlasStatistics.RasterizedThisFrame.init -> void
 Economicon.UI.AtlasStatistics.Refills.get -> int
 Economicon.UI.AtlasStatistics.Refills.init -> void
 Economicon.UI.AtlasStatisticsJson
+Economicon.UI.ColumnKind
+Economicon.UI.ColumnKind.FixedPoint = 2 -> Economicon.UI.ColumnKind
+Economicon.UI.ColumnKind.Text = 0 -> Economicon.UI.ColumnKind
+Economicon.UI.ColumnKind.Whole = 1 -> Economicon.UI.ColumnKind
 Economicon.UI.FontFileReader
 Economicon.UI.FontLibrary
 Economicon.UI.FontLibrary.Count.get -> int
@@ -155,6 +159,12 @@ Economicon.UI.RegisteredFont.RegisteredFont() -> void
 Economicon.UI.RegisteredFont.RegisteredFont(Economicon.Core.NamespacedId Id, Economicon.UI.FontState State, long MicrosecondsToLoad, Economicon.Content.PackFile? File) -> void
 Economicon.UI.RegisteredFont.State.get -> Economicon.UI.FontState
 Economicon.UI.RegisteredFont.State.init -> void
+Economicon.UI.RowSource
+Economicon.UI.RowSource.FixedPoint(int row, int column) -> Economicon.Core.Fixed64
+Economicon.UI.RowSource.KindOf(int column) -> Economicon.UI.ColumnKind
+Economicon.UI.RowSource.RowSource() -> void
+Economicon.UI.RowSource.Text(int row, int column) -> System.ReadOnlySpan<char>
+Economicon.UI.RowSource.Whole(int row, int column) -> long
 Economicon.UI.TextDrawer
 Economicon.UI.TextDrawer.Dispose() -> void
 Economicon.UI.TextDrawer.Draw(Economicon.Render.RenderPass pass, System.ReadOnlySpan<Economicon.UI.LaidOutGlyph> glyphs, int font, int pixelSize, System.Numerics.Vector2 origin, Economicon.Render.Rgba tint, int sortKey = 0) -> void
@@ -181,6 +191,12 @@ Economicon.UI.TextFrameReport.TextFrameReport(int GlyphsDrawn, int GlyphsPending
 Economicon.UI.TextFrameReportJson
 Economicon.UI.TextLayout
 Economicon.UI.TrueTypeFonts
+abstract Economicon.UI.RowSource.ColumnCount.get -> int
+abstract Economicon.UI.RowSource.FixedPointOf(int row, int column) -> Economicon.Core.Fixed64
+abstract Economicon.UI.RowSource.KindOfColumn(int column) -> Economicon.UI.ColumnKind
+abstract Economicon.UI.RowSource.RowCount.get -> int
+abstract Economicon.UI.RowSource.TextOf(int row, int column) -> System.ReadOnlySpan<char>
+abstract Economicon.UI.RowSource.WholeOf(int row, int column) -> long
 const Economicon.UI.FontLibrary.FontFileExtension = ".ttf" -> string!
 const Economicon.UI.FontLibrary.FontFolder = "fonts" -> string!
 const Economicon.UI.PackFontResult.NoFont = -1 -> int
