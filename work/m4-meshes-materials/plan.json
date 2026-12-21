@@ -139,6 +139,19 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Run pack GPU proofs under the existing platform test split",
+      "acceptance": [
+        "Preserve all assertions. Separate the three GPU cases of PackMaterialTests into the existing rendering suite while keeping every headless diagnostic in the regular macOS gate. No skips, filter changes or limits changed.",
+        "Ensure the established main-thread RenderSmoke still runs mesh pixels on macOS. Document the CI failure, test relocation and any affected project reference. Verify both suites locally."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

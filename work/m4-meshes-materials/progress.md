@@ -466,3 +466,17 @@ No new review notes. Fast gate GREEN in 52.4s. Release econ bench presentation
 0.9869/2.0094/3.1588 ms, zero hitches and zero allocated bytes. Inspected
 the JSON scene pass with 10,000 drawn, none skipped and four mesh calls.
 Q1 remains parked independently. T9 passed.
+
+## Adversary round 2 - 2026-12-21 UTC
+
+SHIP for all round-one findings on 8d9e88ae. Reverting fixes separately
+restored paint instead of mod, 128/152 and 96/108 byte totals, and four
+queued-buffer failures. All passed after restoration. Fast gate green in
+40.1s after an unrelated CLI help timeout. Full local GREEN in 857.2s.
+Unchanged TradeGame GREEN in 9.6s with EngineRoot pointing to this branch.
+
+Hosted run 50712819373 passed Windows, Linux and NativeAOT. macOS failed
+to create an SDL GPU device on the test worker in PackTexture_NeverBlocksFrames
+and ModPosts_ChangeShapeAndUseBothPackMaterials. The project split is described
+in .github/workflows/ci.yml:33-35 and Economicon.Cli.Rendering.Tests.csproj.
+T10 addresses test placement. No third review sweep.

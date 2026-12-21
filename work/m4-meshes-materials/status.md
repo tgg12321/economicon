@@ -1,3 +1,3 @@
-**Now:** Confirming the fixes for mesh lifetime, upload tests and material errors.
-**Health:** on-track
-**Updated:** 2026-12-21T02:14:01Z
+**Now:** Moving graphics tests to the right test suite for Mac.
+**Health:** slowed
+**Updated:** 2026-12-21T03:22:23Z
