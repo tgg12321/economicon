@@ -55,9 +55,15 @@ internal static class InputFrameBindings
     /// </exception>
     public static InputBindings Loaded()
     {
+        var bindings = new InputBindings();
+        LoadInto(bindings);
+        return bindings;
+    }
+
+    internal static void LoadInto(InputBindings bindings)
+    {
         var folder = WritePack();
         var registry = ModuleDefTypes.Of(new InputFrameModule());
-        var bindings = new InputBindings();
         using var packs = PackSet.Open([folder]);
         var load = ContentLoad.Of(packs, registry, new RuleValueCatalogue([]), bindings.Load);
         if (!load.Ok)
@@ -65,8 +71,6 @@ internal static class InputFrameBindings
             throw new InvalidOperationException(
                 $"The scenario's own pack under '{folder}' did not load: {load.Errors[0]}");
         }
-
-        return bindings;
     }
 
     // Written fresh every start, so a pass never reads a pack some older build of the scenario left behind.
