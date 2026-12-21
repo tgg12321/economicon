@@ -21,3 +21,11 @@ but limits camera transforms. Expanded triangles would need 960 MB. See the T1 m
 support it. Extremely close surfaces can tie, in which case the later opaque draw wins.
 **To change it later:** Update the internal record, shader inputs and pipeline together, or
 query supported deeper target formats and match the pipeline to the attachment.
+
+## A2 (T2, 2026-12-21): Keep the previous shape visible while its replacement loads
+**Question:** When can a caller reuse the source arrays and when does the new shape appear?
+**Options:** Borrow through the last frame, or copy during preparation. Replacing in place could hide
+the shape for at least 17 frames in the measured large upload. Separate buffers keep the old shape visible.
+**Chosen:** Copy both streams in a background task. Reuse inputs once it finishes. Publish together after
+GPU completion. A second request and early disposal are refused until completion, except disposal after shutdown.
+**To change it later:** Revise Mesh's lifetime contract, version buffers, staging and readback tests.

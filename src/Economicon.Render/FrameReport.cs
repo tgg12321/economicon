@@ -77,7 +77,7 @@ public sealed class FrameReport
     public int SpritesDrawn { get; private set; }
 
     /// <summary>
-    /// How many bytes of textures' pixels this frame carried to the GPU, which is at most the renderer's
+    /// How many bytes of texture and mesh uploads this frame carried to the GPU, which is at most the renderer's
     /// per-frame share of an upload (<see cref="RendererSettings.UploadBytesPerFrame"/>).
     /// </summary>
     public int UploadedBytes { get; private set; }

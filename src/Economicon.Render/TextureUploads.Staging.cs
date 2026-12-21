@@ -22,6 +22,7 @@ internal sealed unsafe partial class TextureUploads
         while (true)
         {
             Texture? texture;
+            MeshVersion? mesh;
             int block;
             lock (_gate)
             {
@@ -31,17 +32,18 @@ internal sealed unsafe partial class TextureUploads
                 }
 
                 texture = _waitingHead;
+                mesh = (_preferMesh || texture is null) && _meshes.Count > 0 ? _meshes.Peek() : null;
                 block = FirstFreeBlock();
             }
 
-            if (texture is null || block < 0)
+            if ((texture is null && mesh is null) || block < 0)
             {
                 _wake.WaitOne();
                 continue;
             }
 
             Volatile.Write(ref _free[block], false);
-            if (!TryStage(texture, block))
+            if (!TryStage(texture, mesh, block))
             {
                 return;
             }
@@ -55,27 +57,32 @@ internal sealed unsafe partial class TextureUploads
     private void CountWhatThisThreadAllocated() =>
         Volatile.Write(ref _allocated, GC.GetAllocatedBytesForCurrentThread());
 
-    private bool TryStage(Texture texture, int block)
+    private bool TryStage(Texture? texture, MeshVersion? mesh, int block)
     {
         var buffer = (SDL_GPUTransferBuffer*)_blocks[block];
-        var rows = Math.Min(texture.RowsLeftToStage, _bytesPerFrame / texture.BytesPerRow);
         var mapped = SDL_MapGPUTransferBuffer(_app.Device, buffer, cycle: false);
         if (mapped == 0)
         {
-            Failed($"map a staging block for a {texture.Width} by {texture.Height} texture");
+            Failed(mesh is null ? $"map a staging block for a {texture!.Width} by {texture.Height} texture"
+                : "map a staging block for a mesh");
             return false;
         }
 
-        var firstRow = texture.StageNextRows(new Span<byte>((void*)mapped, rows * texture.BytesPerRow), rows);
-        Volatile.Write(ref _threadThatStaged, Environment.CurrentManagedThreadId);
-
-        // SDL wants a transfer buffer unmapped before a copy of it is recorded, so this is where the block
-        // passes to the frame thread.
+        var memory = new Span<byte>((void*)mapped, _bytesPerFrame);
+        var chunk = mesh is null ? StageTexture(texture!, block, memory)
+            : new Chunk(block, null, 0, 0, mesh, mesh.Stage(memory));
         SDL_UnmapGPUTransferBuffer(_app.Device, buffer);
 
         lock (_gate)
         {
-            if (texture.RowsLeftToStage == 0)
+            // Alternate whole blocks when both queues are busy. Neither a full-width texture row
+            // nor a large mesh can exclude the other from the shared allowance.
+            _preferMesh = mesh is null;
+            if (mesh is { Staged: true })
+            {
+                _meshes.Dequeue();
+            }
+            else if (mesh is null && texture!.RowsLeftToStage == 0)
             {
                 _waitingHead = texture.TakeTheNextWaitingToUpload();
                 if (_waitingHead is null)
@@ -86,7 +93,7 @@ internal sealed unsafe partial class TextureUploads
 
             // Publish only after unlinking. The frame may finish the texture and start another
             // write as soon as the last chunk is visible.
-            _staged[_stagedNext] = new Chunk(texture, block, firstRow, rows);
+            _staged[_stagedNext] = chunk;
             _stagedNext = (_stagedNext + 1) % Blocks;
             Interlocked.Increment(ref _stagedCount);
 
@@ -95,6 +102,14 @@ internal sealed unsafe partial class TextureUploads
         }
 
         return true;
+    }
+
+    private Chunk StageTexture(Texture texture, int block, Span<byte> memory)
+    {
+        var rows = Math.Min(texture.RowsLeftToStage, _bytesPerFrame / texture.BytesPerRow);
+        var firstRow = texture.StageNextRows(memory[..(rows * texture.BytesPerRow)], rows);
+        Volatile.Write(ref _threadThatStaged, Environment.CurrentManagedThreadId);
+        return new Chunk(block, texture, firstRow, rows, null, default);
     }
 
     // The upload thread cannot throw: an exception on it would take the process down, so what SDL said is

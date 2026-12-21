@@ -18,7 +18,7 @@ internal sealed unsafe class MeshBuffer<T> : IDisposable
 
     internal uint Count { get; private set; }
 
-    internal MeshBuffer(App app, int capacity)
+    internal MeshBuffer(App app, int capacity, bool stagedExternally = false)
     {
         _app = app;
         _capacity = capacity;
@@ -34,6 +34,12 @@ internal sealed unsafe class MeshBuffer<T> : IDisposable
         if (Buffer is null)
         {
             throw GpuCommands.Failure("create a mesh buffer");
+        }
+
+        if (stagedExternally)
+        {
+            Count = (uint)capacity;
+            return;
         }
 
         var upload = new SDL_GPUTransferBufferCreateInfo

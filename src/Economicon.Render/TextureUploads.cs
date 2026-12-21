@@ -8,8 +8,8 @@ using static SDL.SDL3;
 namespace Economicon.Render;
 
 /// <summary>
-/// Carries textures' pixels to the GPU without the frame paying for them (design section 4.2): a thread of
-/// its own copies a texture's rows into the GPU's staging memory, and each frame records the copy of at most
+/// Carries textures and meshes to the GPU without the frame paying for them (design section 4.2): a thread of
+/// its own copies texture rows or mesh bytes into the GPU's staging memory, and each frame records the copy of at most
 /// the per-frame limit of those bytes into its own command buffer
 /// (work/m4-render-core/progress.md, T7).
 /// </summary>
@@ -42,6 +42,8 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     private readonly object _gate = new();
     private readonly Thread? _thread;
 
+    private readonly Queue<MeshVersion> _meshes = new();
+    private bool _preferMesh;
     private Texture? _waitingHead;
     private Texture? _waitingTail;
     private int _stagedFirst;
@@ -144,6 +146,16 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         }
     }
 
+    internal void Add(MeshVersion version)
+    {
+        lock (_gate)
+        {
+            _meshes.Enqueue(version);
+        }
+
+        _wake.Set();
+    }
+
     /// <summary>Takes a texture whose pixels are to be carried to the GPU.</summary>
     internal void Add(Texture texture, bool duringFrame = false)
     {
@@ -189,7 +201,7 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         var started = Stopwatch.GetTimestamp();
         lock (_gate)
         {
-            while (_retry.Count == 0 && Volatile.Read(ref _stagedCount) == 0 && _waitingHead is not null && !_stopping)
+            while (_retry.Count == 0 && Volatile.Read(ref _stagedCount) == 0 && (_waitingHead is not null || _meshes.Count > 0) && !_stopping)
             {
                 var left = timeout - Stopwatch.GetElapsedTime(started);
                 if (left <= TimeSpan.Zero)
@@ -226,7 +238,7 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         {
             var chunk = _retry.Chunks[i];
             batch.Chunks[batch.Count++] = chunk;
-            bytes += chunk.Rows * chunk.Texture.BytesPerRow;
+            bytes += chunk.Bytes;
             _retry.Chunks[i] = default;
         }
 
@@ -234,7 +246,7 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         while (Volatile.Read(ref _stagedCount) > 0)
         {
             var chunk = _staged[_stagedFirst];
-            var chunkBytes = chunk.Rows * chunk.Texture.BytesPerRow;
+            var chunkBytes = chunk.Bytes;
             if (chunkBytes > _bytesPerFrame - bytes)
             {
                 break;
@@ -270,7 +282,15 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         for (var taken = 0; taken < batch.Count; taken++)
         {
             var chunk = batch.Chunks[taken];
-            chunk.Texture.RowsUploaded(chunk.Rows);
+            if (chunk.Mesh is { } mesh)
+            {
+                mesh.Copied(chunk.Bytes);
+            }
+            else
+            {
+                chunk.Texture!.RowsUploaded(chunk.Rows);
+            }
+
             Volatile.Write(ref _free[chunk.Block], true);
         }
 
@@ -334,48 +354,4 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         Interlocked.Increment(ref _framesBlocked);
         Monitor.Enter(_gate);
     }
-
-    private void Record(SDL_GPUCommandBuffer* commands, Batch batch)
-    {
-        var copy = SDL_BeginGPUCopyPass(commands);
-        if (copy is null)
-        {
-            throw GpuCommands.Failure("begin the copy pass for the frame's texture uploads");
-        }
-
-        for (var taken = 0; taken < batch.Count; taken++)
-        {
-            var chunk = batch.Chunks[taken];
-            var source = new SDL_GPUTextureTransferInfo
-            {
-                transfer_buffer = (SDL_GPUTransferBuffer*)_blocks[chunk.Block],
-            };
-            var destination = new SDL_GPUTextureRegion
-            {
-                texture = chunk.Texture.Handle,
-                y = (uint)chunk.FirstRow,
-                w = (uint)chunk.Texture.Width,
-                h = (uint)chunk.Rows,
-                d = 1,
-            };
-
-            // A block holds one chunk, from its first byte, so the offset SDL's Direct3D 12 backend wants
-            // aligned is always 0 and no realignment copy is made for it (progress.md, T7).
-            SDL_UploadToGPUTexture(copy, &source, &destination, cycle: false);
-        }
-
-        SDL_EndGPUCopyPass(copy);
-    }
-
-    // Only the frame thread touches a batch. Its slot stays reserved from recording through
-    // cancellation or fence retirement, even if other submissions finish in the meantime.
-    private sealed class Batch(int capacity)
-    {
-        internal Chunk[] Chunks { get; } = new Chunk[capacity];
-
-        internal int Count { get; set; }
-    }
-
-    /// <summary>Rows of one texture staged in one block, waiting for a frame to record their copy.</summary>
-    private readonly record struct Chunk(Texture Texture, int Block, int FirstRow, int Rows);
 }

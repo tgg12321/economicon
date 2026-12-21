@@ -20,6 +20,13 @@ public interface IRenderer
     public int MaxTargetSize { get; }
 
     /// <summary>
+    /// Creates an empty indexed triangle mesh. Supply vertex and index limits for each replacement:
+    /// 1 to int.MaxValue / 32 vertices and 3 to int.MaxValue / 4 indices, subject to available memory.
+    /// Call <see cref="Mesh.UpdateAsync"/> to populate it.
+    /// </summary>
+    public Mesh CreateMesh(int maxVertices, int maxIndices);
+
+    /// <summary>
     /// A target with no window, whose pixels can be read back to memory. The caller disposes it, before the
     /// <c>App</c> the renderer was created from.
     /// </summary>

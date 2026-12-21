@@ -194,3 +194,34 @@ the public scene and CLI arrive later. Local fast check GREEN in 49.1s. Initial 
 hit a 5.3 s CLI help test, then passed unchanged in 43.0s. No checks or budgets changed.
 Keep shadercross output byte-for-byte, including the trailing empty line in each Metal file.
 Other backends await CI. The decision and reproducible early measurement above cover A1.
+
+### Decision: sharing the staging blocks and publishing geometry (T2, 2026-12-21)
+**Options:** Mesh-first drained 16 full vertex chunks ahead of a waiting atlas row in the priority
+experiment (progress assertion failed at frame 9). A fixed half allowance cannot fit a maximum-width
+16,384-byte texture row at the minimum budget. Alternating whole blocks lets either queue use all
+idle capacity. Borrowing arrays through upload saves one snapshot but extends ownership across frames.
+Overwriting in place would mix streams or make the mesh disappear during the 17 chunks.
+**Sources:** MeshUploadTests.SharedAllowance_RetriesCancelledUploadsAndAdvancesAtlasTextureAndMeshes
+on this branch with mesh priority forced, then restored. TextureUploads, Renderer settings validation and
+TextDrawer's WriteTexture path. Updates_OnlyCompletePairsChangeTheDrawnTriangle on the local GPU.
+**Chosen:** Alternate blocks between two FIFO queues in the existing worker, using one byte counter,
+retry batch and slot fences. Snapshot finite attributes and checked uint indices off-frame. Allocate
+a fresh pair sized to actual counts within caller limits and signed byte-span sizes. This costs up to
+two GPU versions per handle but keeps the last complete one drawable. One outstanding request per
+handle. SDL releases retired buffers when safe. See A2 for lifetime.
+
+## 2026-12-21 UTC - T2 passed
+
+Validation first accepted all 11 bad inputs. The initial readback test expected pending true and got
+false. Removing the staging copy lost the normal (expected UnitY, got zero) and changed the lit pixel
+from 255 to 0. All five MeshUploadTests now pass. Inspected real 32x32 T1 pipeline readback through
+the public handle: skipped before readiness, white on the right, still white during replacement,
+clear after collapsing a vertex, then white on the left after changing indices. Public scene draws
+and CLI inspection follow in T3 and T7. Held preparation allowed eight measured frames at zero bytes.
+The mixed test retried a cancelled submission, moved exactly 278,712 bytes with a 16,384-byte cap,
+completed a glyph atlas row write and texture while geometry remained pending and measured zero
+frame allocations. Also exercised three submissions and shutdown with unfinished staging.
+PublicAPI.Unshipped.txt declares the renderer factory and mesh update, readiness and disposal contract.
+T3: use Mesh.Owner and Mesh.Current as the per-draw complete pair, skip null and count that skip.
+FrameReport.UploadedBytes includes both kinds. Split out mesh counters when extending reports.
+Guard initially flagged 412 lines. Split out GPU copy recording. Fast check GREEN in 36.3s.

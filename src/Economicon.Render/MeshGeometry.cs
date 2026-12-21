@@ -32,7 +32,8 @@ internal sealed record MeshGeometry(MeshVertex[] Vertices, uint[] Indices)
             var vertex = new MeshVertex(positions[i], normals[i], uvs[i]);
             if (!Finite(vertex.Position) || !Finite(vertex.Normal) || !Finite(new Vector3(vertex.Uv, 0)))
             {
-                throw new ArgumentException($"Vertex {i} must have finite components: {vertex}.", !Finite(vertex.Position) ? nameof(positions) : !Finite(vertex.Normal) ? nameof(normals) : nameof(uvs));
+                var name = !Finite(vertex.Position) ? nameof(positions) : !Finite(vertex.Normal) ? nameof(normals) : nameof(uvs);
+                throw new ArgumentException($"Vertex {i} must have finite components: {vertex}.", name);
             }
 
             vertices[i] = vertex;

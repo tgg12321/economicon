@@ -288,7 +288,17 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     // 10). The shadow pass runs with nothing drawn in it until there are shadow casters.
     private int Fill(SDL_GPUCommandBuffer* commands, OffscreenTarget target, Span<PassReport> passes)
     {
-        var uploadedBytes = _uploads.UploadedBytesOf(commands, Index(_submitted));
+        int uploadedBytes;
+        try
+        {
+            uploadedBytes = _uploads.UploadedBytesOf(commands, Index(_submitted));
+        }
+        catch (PlatformException error)
+        {
+            MeshFailed(error.Message);
+            throw;
+        }
+
         _sprites.Upload(commands);
         for (var pass = 0; pass < SpriteQueue.PassCount; pass++)
         {
@@ -333,7 +343,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     // What the renderer chose, so an agent reading the log knows which backend and GPU a run drew on.
     [LogMessage(
         LogLevel.Information,
-        "Renderer on GPU backend {GpuBackend} and device {GpuDevice}, with {FramesInFlight} frames in flight, {SpritesPerFrame} sprites a frame, {UploadBytesPerFrame} bytes of texture upload a frame and a render target limit of {MaxTargetSize} pixels on a side")]
+        "Renderer on GPU backend {GpuBackend} and device {GpuDevice}, with {FramesInFlight} frames in flight, {SpritesPerFrame} sprites a frame, {UploadBytesPerFrame} bytes of texture and mesh upload a frame and a render target limit of {MaxTargetSize} pixels on a side")]
     private static partial void RendererCreated(
         JsonLinesLogger logger,
         string gpuBackend,

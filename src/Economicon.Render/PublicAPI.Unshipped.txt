@@ -239,3 +239,10 @@ Economicon.Render.FrameReport.SubmittedFrame.get -> long
 Economicon.Render.FrameReport.UnfinishedFrames.get -> int
 Economicon.Render.Renderer.WaitForSubmittedFrames() -> void
 Economicon.Render.Renderer.CompletedFrameTime(long frame) -> System.TimeSpan
+Economicon.Render.IRenderer.CreateMesh(int maxVertices, int maxIndices) -> Economicon.Render.Mesh!
+Economicon.Render.Renderer.CreateMesh(int maxVertices, int maxIndices) -> Economicon.Render.Mesh!
+Economicon.Render.Mesh
+Economicon.Render.Mesh.Dispose() -> void
+Economicon.Render.Mesh.IsPending.get -> bool
+Economicon.Render.Mesh.IsReady.get -> bool
+Economicon.Render.Mesh.UpdateAsync(System.ReadOnlyMemory<System.Numerics.Vector3> positions, System.ReadOnlyMemory<System.Numerics.Vector3> normals, System.ReadOnlyMemory<System.Numerics.Vector2> uvs, System.ReadOnlyMemory<uint> indices) -> System.Threading.Tasks.Task!
