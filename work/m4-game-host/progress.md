@@ -243,3 +243,5 @@ submitted and completed as frame 3. Fast check GREEN in 50.0s under agent limits
 Hosted verification pending.
 
 - 2026-12-21 orchestrator: merged main (meshes) in; combined the five add-add lists (suite scenarios, suite test, Renderer.Frames, two PublicAPI files). SpeedPreservesScheduledOrderHashes runs three full host sessions (3.2 s on a busy PC) so it moves to [Category("Slow")]; it still runs in -Full and CI.
+
+- 2026-12-21 orchestrator note for finish-goal: the owner approved merging with Vulkan as the tested driver. Retitle A7 in questions.md as "Owner review:" and record "approved by the owner 2026-12-21; Direct3D 12 frame-limit fix becomes follow-up goal m4-d3d12-frame-budget before m4-frame-bench". List it in the summary. Input latency proven only in 1-frame-in-flight mode: state that plainly in the summary.
