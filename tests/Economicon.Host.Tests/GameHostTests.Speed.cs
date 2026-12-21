@@ -178,6 +178,7 @@ public partial class GameHostTests
     }
 
     [Test]
+    [Category("Slow")]
     public void SpeedPreservesScheduledOrderHashes()
     {
         var normal = Trail(20, 1);
