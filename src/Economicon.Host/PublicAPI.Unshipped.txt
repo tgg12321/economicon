@@ -24,7 +24,7 @@ Economicon.Host.HostFrameReport.PumpedFrame.get -> long?
 Economicon.Host.HostFrameReport.ResponseFrame.get -> long?
 Economicon.Host.HostFrameReport.ToJson() -> string!
 Economicon.Host.ViewFrame.Respond() -> void
-Economicon.Host.GameHost.StartSimulation(int workers, int capacity, int payloadBytes, System.Func<Economicon.Core.Jobs.JobScheduler!, Economicon.Host.SessionPort!>! build, System.TimeProvider? clock = null) -> void
+Economicon.Host.GameHost.StartSimulation(int workers, int capacity, int payloadBytes, System.Func<Economicon.Core.Jobs.JobScheduler!, Economicon.Host.SessionPort!>! build, System.TimeProvider? clock = null, int playerSlot = 0) -> void
 Economicon.Host.GameHost.Tick.get -> long
 Economicon.Host.GameHost.WaitingOnTurn.get -> long
 Economicon.Host.SessionPort
@@ -44,3 +44,4 @@ Economicon.Host.ViewLease<T>.Previous.get -> System.ReadOnlySpan<T>
 Economicon.Host.ViewLease<T>.CanInterpolate.get -> bool
 Economicon.Host.GameHost.QueueSpeed(int ticksPerSecond) -> void
 Economicon.Host.GameHost.TryReadSpeed(out int ticksPerSecond, out long scheduledTick) -> bool
+Economicon.Host.GameHost.Commands.get -> Economicon.Platform.ActionCommands!

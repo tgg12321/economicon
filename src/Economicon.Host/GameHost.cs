@@ -20,6 +20,10 @@ public sealed class GameHost : IDisposable
     private readonly OffscreenTarget? _offscreen;
     private readonly List<(NamespacedId Id, DrawView Draw, Action? Close)> _views = [];
     private SimulationDriver? _driver;
+    private ActionCommands? _commands;
+
+    /// <summary>Map bound actions after starting the simulation. Collect targets as for QueueOrder.</summary>
+    public ActionCommands Commands => _commands ?? throw new InvalidOperationException("Start a simulation first.");
     private bool _drawing;
     private bool _disposed;
 
@@ -67,7 +71,7 @@ public sealed class GameHost : IDisposable
 
     /// <summary>Start a session using the supplied scheduler for the world.</summary>
     public void StartSimulation(int workers, int capacity, int payloadBytes, Func<Core.Jobs.JobScheduler, SessionPort> build,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null, int playerSlot = 0)
     {
         RequireOwner();
         ArgumentNullException.ThrowIfNull(build);
@@ -78,7 +82,10 @@ public sealed class GameHost : IDisposable
             throw new InvalidOperationException("Simulation already started.");
         }
 
+        ArgumentOutOfRangeException.ThrowIfNegative(playerSlot);
+        var commands = new ActionCommands((type, payload) => QueueOrder(playerSlot, type, payload), payloadBytes);
         _driver = new SimulationDriver(_logger, workers, capacity, payloadBytes, build, clock ?? TimeProvider.System);
+        _commands = commands;
     }
 
     /// <summary>Queue 10, 20 (default), 40 ticks per second or zero to pause at the next session boundary.</summary>
@@ -218,6 +225,7 @@ public sealed class GameHost : IDisposable
         Report.PumpedFrame = _events.Input.HasPress ? Report.HostFrame : null;
         Report.ResponseFrame = null;
         Report.Shown.Clear();
+        _commands?.SubmitWhatWasPressed(Bindings);
         if (_screen is null)
         {
             _renderer.BeginFrame(_offscreen!, clear, clears: 1);

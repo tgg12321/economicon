@@ -221,6 +221,9 @@ public partial class GameHostTests
         public NamespacedId Id => new("test:tick");
         public ModuleVersion Version => new(1, 0, 0);
         public IReadOnlyList<NamespacedId> DependsOn => [];
+        public void RegisterDefTypes(Content.DefTypeRegistry defTypes) =>
+            defTypes.Add<Platform.InputBindingDef>(Platform.InputBindings.DefType, BindingMetadata.Default);
+
         internal int Owner;
         internal int Threads;
         internal long Count;
