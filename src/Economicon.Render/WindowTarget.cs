@@ -17,6 +17,9 @@ namespace Economicon.Render;
 /// </remarks>
 public sealed unsafe class WindowTarget : IDisposable
 {
+    internal delegate bool AcquireImage(SDL_GPUCommandBuffer* commands, SDL_Window* window, SDL_GPUTexture** image, uint* width, uint* height);
+
+    private readonly AcquireImage _acquire;
     private readonly App _app;
     private readonly Window _window;
     private OffscreenTarget? _picture;
@@ -26,10 +29,12 @@ public sealed unsafe class WindowTarget : IDisposable
     /// judged the window's pixel size against its limit.
     /// </summary>
     /// <exception cref="PlatformException">SDL could not give the window a swapchain.</exception>
-    internal WindowTarget(App app, Window window)
+    internal WindowTarget(App app, Window window, AcquireImage? acquire = null)
     {
         _app = app;
         _window = window;
+        _acquire = acquire ?? (static (commands, handle, image, width, height) =>
+            SDL_WaitAndAcquireGPUSwapchainTexture(commands, handle, image, width, height));
         if (!SDL_ClaimWindowForGPUDevice(app.Device, window.ForTheGpu))
         {
             throw GpuCommands.Failure("give the window a swapchain on the GPU device");
@@ -103,7 +108,7 @@ public sealed unsafe class WindowTarget : IDisposable
         SDL_GPUTexture* image;
         uint width;
         uint height;
-        if (!SDL_WaitAndAcquireGPUSwapchainTexture(commands, _window.ForTheGpu, &image, &width, &height))
+        if (!_acquire(commands, _window.ForTheGpu, &image, &width, &height))
         {
             throw GpuCommands.Failure("wait for the window's next image");
         }

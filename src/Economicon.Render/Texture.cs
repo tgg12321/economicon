@@ -17,6 +17,7 @@ namespace Economicon.Render;
 public sealed unsafe class Texture : IDisposable
 {
     private readonly App _app;
+    private Renderer? _owner;
 
     // The pixels the upload thread copies, which the caller leaves unchanged until they have reached the GPU.
     private ReadOnlyMemory<byte> _pixels;
@@ -48,8 +49,9 @@ public sealed unsafe class Texture : IDisposable
     /// already judged the size against its limit and the pixels against the size.
     /// </summary>
     /// <exception cref="PlatformException">SDL could not create the texture.</exception>
-    internal Texture(App app, int width, int height, ReadOnlyMemory<byte> pixels)
+    internal Texture(App app, int width, int height, ReadOnlyMemory<byte> pixels, Renderer? owner = null)
     {
+        _owner = owner;
         _app = app;
         Width = width;
         Height = height;
@@ -119,9 +121,15 @@ public sealed unsafe class Texture : IDisposable
             return;
         }
 
+        // Submitted rows can be retired here. Rows not yet submitted still need future frames.
+        if ((!IsReady || IsCarryingAWrite) && _owner?.UploadsStopped != true)
+        {
+            _owner?.WaitForSubmittedFrames();
+        }
+
         // The upload thread may be reading these pixels into staging memory right now, and a frame may hold
         // a copy of them for the GPU to run: releasing the texture under either would read freed memory.
-        if (!IsReady || IsCarryingAWrite)
+        if ((!IsReady || IsCarryingAWrite) && _owner?.UploadsStopped != true)
         {
             throw new InvalidOperationException(
                 $"Pixels of this {Width} by {Height} texture are still being carried to the GPU: run frames until it is ready and carrying no write before disposing it.");
@@ -180,9 +188,10 @@ public sealed unsafe class Texture : IDisposable
     /// Takes rows to carry to the GPU in place of the ones there, on the thread that runs frames, which has
     /// seen the texture ready and carrying no write. The renderer has judged the rows and the pixels.
     /// </summary>
-    internal void Write(int firstRow, int rows, ReadOnlyMemory<byte> pixels)
+    internal void Write(Renderer owner, int firstRow, int rows, ReadOnlyMemory<byte> pixels)
     {
         _pixels = pixels;
+        _owner = owner;
         _firstRow = firstRow;
         _rowsToCarry = rows;
         _rowsStaged = 0;

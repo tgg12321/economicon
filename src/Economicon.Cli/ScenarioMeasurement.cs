@@ -16,8 +16,8 @@ public sealed record ScenarioMeasurement(
     private const long NanosecondsPerSecond = 1_000_000_000;
 
     /// <summary>
-    /// Makes the scenario new, runs its warm-up ticks and then its measured ticks, each timed alone with
-    /// <paramref name="time"/>: the host's clock, which the scenario is handed too. The times are the first
+    /// Makes the scenario new, runs its warm-up ticks and then its measured ticks, using GPU completion intervals
+    /// for frame passes and the host clock <paramref name="time"/> for other ticks. The times are the first
     /// pass's; the byte count is only reported once a second pass of the same ticks has read it too, except
     /// for a scenario that may allocate, which is measured in one pass because no rule judges its bytes.
     /// </summary>
@@ -51,6 +51,7 @@ public sealed record ScenarioMeasurement(
         // Made before the warm-up: between the two readings of the byte counter nothing allocates but the
         // ticks, so the count is theirs alone.
         var tickTimes = new long[scenario.MeasuredTicks];
+        var frames = runTick.Target as FramePass;
         var beforeEachTick = scenario.BeforeEachTick;
         for (var tick = 0; tick < scenario.WarmUpTicks; tick++)
         {
@@ -69,17 +70,31 @@ public sealed record ScenarioMeasurement(
             // a promise about (BenchmarkScenario.BeforeEachTick).
             beforeEachTick?.Invoke(scenario.WarmUpTicks + tick);
 
-            var start = time.GetTimestamp();
-            runTick(scenario.WarmUpTicks + tick);
-            tickTimes[tick] = time.GetTimestamp() - start;
+            if (frames is null)
+            {
+                var start = time.GetTimestamp();
+                runTick(scenario.WarmUpTicks + tick);
+                tickTimes[tick] = time.GetTimestamp() - start;
+            }
+            else
+            {
+                runTick(scenario.WarmUpTicks + tick);
+                frames.Collect(tickTimes, final: false);
+            }
         }
 
+        frames?.Collect(tickTimes, final: true);
         allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
         allocatedBytes += (scenario.AllocatedOnOtherThreads?.Invoke() ?? 0) - onOtherThreads;
 
+        var frequency = frames is null ? time.TimestampFrequency : TimeSpan.TicksPerSecond;
+        return Summarize(tickTimes, frequency, scenario.Budget.Maximum, allocatedBytes);
+    }
+
+    private static ScenarioMeasurement Summarize(long[] tickTimes, long frequency, TimeSpan maximum, long allocatedBytes)
+    {
         // The times stay in the clock's own units until here, and become nanoseconds in whole numbers: the
         // same tick reads the same on a clock of any frequency, with nothing rounded through a double.
-        var frequency = time.TimestampFrequency;
         for (var tick = 0; tick < tickTimes.Length; tick++)
         {
             tickTimes[tick] = Nanoseconds(tickTimes[tick], frequency);
@@ -90,7 +105,7 @@ public sealed record ScenarioMeasurement(
             AtPercent(tickTimes, 50),
             AtPercent(tickTimes, 99),
             tickTimes[^1],
-            CountLongerThan(tickTimes, scenario.Budget.Maximum),
+            CountLongerThan(tickTimes, maximum),
             allocatedBytes);
     }
 

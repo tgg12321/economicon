@@ -159,9 +159,8 @@ public interface IRenderer
     public void DrawSprite(RenderPass pass, ArtTexture art, Material material, in Sprite sprite);
 
     /// <summary>
-    /// Draws the frame's passes, hands the frame to the GPU and waits for the GPU to report it finished, so
-    /// the frame time it reports covers the GPU's work and not only the CPU's. The report it gives back is the
-    /// renderer's own, filled again by every frame (<see cref="FrameReport"/>).
+    /// Submits the frame without waiting for it. The report carries this submission's counts and
+    /// CPU time alongside the latest observed completion. The report is reused by the renderer.
     /// </summary>
     /// <exception cref="InvalidOperationException">No frame is running.</exception>
     public FrameReport EndFrame();

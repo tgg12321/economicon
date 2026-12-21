@@ -109,9 +109,9 @@ internal sealed unsafe class SpriteQueue : IDisposable
             return;
         }
 
-        // The frame before this one has finished on the GPU (the renderer waits for its fence), so nothing
-        // reads these bytes and the buffer does not have to be cycled.
-        var mapped = SDL_MapGPUTransferBuffer(_app.Device, _staging, cycle: false);
+        // A submitted copy can still read staging, and earlier draws can still read instances.
+        // Cycle both writes. Each frame replaces the entire prefix that its draws will read.
+        var mapped = SDL_MapGPUTransferBuffer(_app.Device, _staging, cycle: true);
         if (mapped == 0)
         {
             throw GpuCommands.Failure("map the frame's sprite buffer");
@@ -138,7 +138,7 @@ internal sealed unsafe class SpriteQueue : IDisposable
             buffer = _instances,
             size = (uint)(_count * SpriteInstance.Bytes),
         };
-        SDL_UploadToGPUBuffer(copy, &source, &destination, cycle: false);
+        SDL_UploadToGPUBuffer(copy, &source, &destination, cycle: true);
         SDL_EndGPUCopyPass(copy);
     }
 

@@ -9,8 +9,8 @@ namespace Economicon.Render;
 /// mod tunes them without a new engine (goal.md, Moddability).
 /// </summary>
 /// <param name="FramesInFlight">
-/// How many frames the GPU may have pending at once, between 1 and the 3 SDL allows. One makes every frame's
-/// finish stamp the GPU's own, which a test wanting an exact per-frame number uses.
+/// How many frames the GPU may have pending at once, between 1 and the 3 SDL allows. At one, the next frame
+/// begins only after the previous fence signals.
 /// </param>
 /// <param name="SpritesPerFrame">
 /// How many sprites one frame may hold. The buffers for them are made once, at this size, so a frame
@@ -18,8 +18,8 @@ namespace Economicon.Render;
 /// </param>
 /// <param name="UploadBytesPerFrame">
 /// How many bytes of a texture's pixels one frame carries to the GPU. A texture larger than this is carried
-/// over as many frames as it takes, so no one frame pays for all of it, and the renderer holds twice this
-/// much staging memory. At least one row of the largest texture it allows
+/// over as many frames as it takes, so no one frame pays for all of it, and the renderer reserves this much staging
+/// memory per frame in flight plus one more block for the upload thread. At least one row of the largest texture it allows
 /// (<see cref="IRenderer.MaxTargetSize"/> pixels of 4 bytes), so every texture's rows fit.
 /// </param>
 [StructLayout(LayoutKind.Auto)]

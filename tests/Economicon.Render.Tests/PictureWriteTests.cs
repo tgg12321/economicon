@@ -153,9 +153,12 @@ public class PictureWriteTests
     // while the picture is provably still being written, however fast or slow this machine's frames are. A
     // margin of encoding time over frame time cannot do that: on a GPU-less CI runner the frames are the slow
     // side and the write finished first (work/m4-pack-art/progress.md, T9).
-    [Test]
-    public void Frames_WhileAPictureIsStillBeingWritten_AllocateNothingOnTheFrameThread()
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void Frames_WhileAPictureIsStillBeingWritten_AllocateNothingOnTheFrameThread(int depth)
     {
+        using var renderer = new Renderer(_app, new RendererSettings(depth, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
         using var held = new HeldPicture();
         using var writes = new PictureWrites(_ => held.Open());
         try
@@ -166,7 +169,7 @@ public class PictureWriteTests
             held.WaitUntilTheWriteHasStarted();
 
             var bytes = Allocation.MeasureEveryThread(
-                WarmUpFrames, MeasuredFrames, _ => ClearedFrame(), () => writes.BytesTheWriteThreadAllocated);
+                WarmUpFrames, MeasuredFrames, _ => ClearedFrame(renderer), () => writes.BytesTheWriteThreadAllocated);
 
             Assert.Multiple(() =>
             {
@@ -216,9 +219,9 @@ public class PictureWriteTests
         _renderer.EndFrame();
     }
 
-    private void ClearedFrame()
+    private void ClearedFrame(Renderer renderer)
     {
-        _renderer.BeginFrame(_target, DrawnColour, clears: 1);
-        _renderer.EndFrame();
+        renderer.BeginFrame(_target, DrawnColour, clears: 1);
+        renderer.EndFrame();
     }
 }

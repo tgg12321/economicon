@@ -100,7 +100,7 @@ public sealed partial class EngineSuite
         _artLoad = load;
         ReadWhereTheGarbageCollectorStands();
 
-        return _ => load.RunTick();
+        return load.FrameTick();
     }
 
     // Kept as the reading to subtract from, the way the autosave scene keeps its own (AutosaveLoad).
@@ -110,8 +110,10 @@ public sealed partial class EngineSuite
         _artLoadCollectionPause = GC.GetTotalPauseDuration();
     }
 
-    private Dictionary<string, long> ArtLoadCounts() =>
-        new Dictionary<string, long>(StringComparer.Ordinal)
+    private Dictionary<string, long> ArtLoadCounts()
+    {
+        _artLoad?.FinishArtTimes();
+        return new Dictionary<string, long>(StringComparer.Ordinal)
         {
             [ArtLoadBlockedCountName] = _artLoad?.TimesAFrameBlockedOnTheTextureHandoff ?? 0,
             [ArtLoadOnTheGpuCountName] = ArtLoadTexturesReady,
@@ -122,6 +124,7 @@ public sealed partial class EngineSuite
             [ArtLoadCollectionPauseCountName] =
                 Microseconds(GC.GetTotalPauseDuration() - _artLoadCollectionPause),
         };
+    }
 
     // Counts are whole numbers, and a frame of this scene is tens of thousands of microseconds at worst: fine
     // enough to tell a hitch from a frame that kept its budget, with nothing rounded through a double.

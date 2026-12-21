@@ -44,6 +44,8 @@ public class ArtLoadScenarioTests
         runTick(0);
 
         var frame = FrameOf(_scenario);
+        Assert.That(frame.GetProperty("completedFrame").GetInt64(),
+            Is.LessThan(frame.GetProperty("submittedFrame").GetInt64()));
         Assert.Multiple(() =>
         {
             Assert.That(

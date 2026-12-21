@@ -114,6 +114,8 @@ public sealed partial class TextLoad : IDisposable
     private readonly int _rowStep;
     private readonly int _columns;
 
+    internal Action<long> FrameTick() => FramePass.Bind(RunTick, () => _lastFrame!, _scene.Renderer);
+
     private FrameReport? _lastFrame;
     private TextFrameReport _lastText;
     private int _frame;

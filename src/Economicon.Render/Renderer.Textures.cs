@@ -31,9 +31,8 @@ public sealed unsafe partial class Renderer
     public int ThreadThatStagedTheLastTexture => _uploads.ThreadThatStagedTheLastTexture;
 
     /// <summary>
-    /// The times a frame found the handoff of staged texture rows held by another thread. Nothing under that
-    /// gate reads, decodes or copies pixels, so a frame never waits there for a load; a benchmark scene that
-    /// loads while it draws reports the count as evidence.
+    /// The times a frame waited for the texture handoff lock. Only an explicit request to create or
+    /// write a texture during a frame takes that lock. Copying staged rows and retiring them do not.
     /// </summary>
     public long TimesAFrameBlockedOnTheTextureHandoff => _uploads.TimesAFrameBlockedOnTheHandoff;
 
@@ -41,7 +40,15 @@ public sealed unsafe partial class Renderer
     /// Waits, between frames, until the upload thread has staged a chunk for the next frame or has nothing
     /// left to stage, and says false if the time ran out first; for tests that count frames carrying nothing.
     /// </summary>
-    internal bool WaitUntilATextureChunkIsStaged(TimeSpan timeout) => _uploads.WaitUntilAChunkIsStaged(timeout);
+    internal bool WaitUntilATextureChunkIsStaged(TimeSpan timeout, bool drain = true)
+    {
+        if (drain)
+        {
+            WaitForSubmittedFrames();
+        }
+
+        return _uploads.WaitUntilAChunkIsStaged(timeout);
+    }
 
     /// <inheritdoc/>
     public Texture CreateTexture(int width, int height, ReadOnlyMemory<byte> pixels)
@@ -56,8 +63,8 @@ public sealed unsafe partial class Renderer
         }
 
         // The pixels are read on the upload thread alone, so nothing here touches them.
-        var texture = new Texture(_app, width, height, pixels);
-        _uploads.Add(texture);
+        var texture = new Texture(_app, width, height, pixels, this);
+        _uploads.Add(texture, duringFrame: _commands is not null);
         return texture;
     }
 
@@ -129,7 +136,7 @@ public sealed unsafe partial class Renderer
         }
 
         // The pixels are read on the upload thread alone, so nothing here touches them.
-        texture.Write(firstRow, rows, pixels);
-        _uploads.Add(texture);
+        texture.Write(this, firstRow, rows, pixels);
+        _uploads.Add(texture, duringFrame: _commands is not null);
     }
 }

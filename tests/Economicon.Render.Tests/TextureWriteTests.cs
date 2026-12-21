@@ -236,17 +236,20 @@ public class TextureWriteTests
         texture.Dispose();
     }
 
-    [Test]
-    public void WriteTexture_FrameAfterFrame_AllocatesNothingOnEitherThread()
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void WriteTexture_FrameAfterFrame_AllocatesNothingOnEitherThread(int depth)
     {
-        using var texture = Ready(Numbered(from: 0));
+        using var renderer = new Renderer(_app, Settings with { FramesInFlight = depth }, _log);
+        using var texture = Ready(renderer, Numbered(from: 0));
         var written = Rows(Numbered(from: 100), FirstRowWritten, RowsWritten);
 
         var bytes = Allocation.MeasureEveryThread(
             WarmUpFrames,
             MeasuredFrames,
-            _ => WriteAndCarryAFrame(texture, written),
-            () => _renderer.BytesTheUploadThreadAllocated);
+            _ => WriteAndCarryAFrame(renderer, texture, written),
+            () => renderer.BytesTheUploadThreadAllocated);
 
         Assert.Multiple(() =>
         {
@@ -256,16 +259,18 @@ public class TextureWriteTests
             Assert.That(bytes.OnOtherThreads, Is.Zero, "the upload thread");
         });
 
-        Uploads.Finish(_renderer, _target, texture);
+        Uploads.Finish(renderer, _target, texture);
     }
 
     private static int BytesPerRow => TextureWidth * OffscreenTarget.BytesPerPixel;
 
     // A texture whose pixels have all reached the GPU, which is what a write asks of it.
-    private Texture Ready(byte[] pixels)
+    private Texture Ready(byte[] pixels) => Ready(_renderer, pixels);
+
+    private Texture Ready(Renderer renderer, byte[] pixels)
     {
-        var texture = _renderer.CreateTexture(TextureWidth, TextureHeight, pixels);
-        Uploads.Finish(_renderer, _target, texture);
+        var texture = renderer.CreateTexture(TextureWidth, TextureHeight, pixels);
+        Uploads.Finish(renderer, _target, texture);
         return texture;
     }
 
@@ -310,22 +315,23 @@ public class TextureWriteTests
 
     // One frame of a caller that keeps a texture's rows up to date: it writes again as soon as the write
     // before has landed, which is what a glyph atlas filling up does.
-    private void WriteAndCarryAFrame(Texture texture, ReadOnlyMemory<byte> written)
+    private void WriteAndCarryAFrame(Renderer renderer, Texture texture, ReadOnlyMemory<byte> written)
     {
         if (!texture.IsCarryingAWrite)
         {
-            _renderer.WriteTexture(texture, FirstRowWritten, RowsWritten, written);
+            renderer.WriteTexture(texture, FirstRowWritten, RowsWritten, written);
         }
 
         // Each measured frame carries a write, even if the upload thread has not been scheduled yet.
         // This wait allocates nothing; the warm-up exercises it before either thread is measured.
-        if (!_renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(30)))
+        if (!renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(30)))
         {
             Assert.Fail("The upload thread did not stage the texture write within 30 s.");
         }
 
-        _renderer.BeginFrame(_target, ClearColour, clears: 1);
-        _renderer.EndFrame();
+        renderer.BeginFrame(_target, ClearColour, clears: 1);
+        renderer.EndFrame();
+        renderer.WaitForSubmittedFrames();
     }
 
     private FrameReport DrawTheWholeTextureOverAClearedTarget(Texture texture) =>

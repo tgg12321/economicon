@@ -7,6 +7,8 @@ using Economicon.Platform;
 using Economicon.Testing;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
+using SDL;
+using static SDL.SDL3;
 
 namespace Economicon.Render.Tests;
 
@@ -317,9 +319,83 @@ public class SpriteTests
         });
     }
 
-    [Test]
-    public void DrawSprite_FrameAfterFrame_AllocatesNothing()
+    [Category("Slow")]
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public unsafe void SpriteUploads_BeforeRetiringEarlierSubmissions_KeepEachTintAndAllocateNothing(int depth)
     {
+        using var queue = new SpriteQueue(_app, 1);
+        var targets = new OffscreenTarget[depth];
+        var fences = new nint[depth];
+        try
+        {
+            for (var slot = 0; slot < depth; slot++)
+            {
+                targets[slot] = _renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
+            }
+
+            const int WarmUp = 4;
+            const int Measured = 16;
+            var allocated = Allocation.Measure(WarmUp, Measured, round =>
+            {
+                // EndFrame still waits. Send all submissions through its queue before retiring any.
+                for (var slot = 0; slot < depth; slot++)
+                {
+                    var tint = new Rgba((byte)(slot + 1), (byte)round, 255, 255);
+                    queue.Add(RenderPass.Scene, _white, PointSampled, new Sprite(
+                        Vector2.Zero, new Vector2(TargetWidth, TargetHeight), new TexelRect(0, 0, 1, 1), tint));
+                    var commands = GpuCommands.Acquire(_app);
+                    queue.Upload(commands);
+                    var pass = targets[slot].BeginClearedPass(commands, ClearColour);
+                    var transform = new Vector4(2f / TargetWidth, -2f / TargetHeight, -1, 1);
+                    queue.Draw(pass, commands, RenderPass.Scene, transform);
+                    SDL_EndGPURenderPass(pass);
+                    fences[slot] = (nint)GpuCommands.SubmitWithFence(commands, "sprites");
+                    queue.Reset();
+                }
+
+                Retire();
+            });
+
+            Assert.That(allocated, Is.Zero);
+            for (var slot = 0; slot < depth; slot++)
+            {
+                targets[slot].ReadPixels(_pixels);
+                Assert.That(Pixels.CountOtherThan(
+                    _pixels, TargetWidth, new PixelBlock(0, 0, TargetWidth, TargetHeight),
+                    (byte)(slot + 1), WarmUp + Measured - 1, 255, 255), Is.Zero, $"slot {slot}");
+            }
+        }
+        finally
+        {
+            Retire();
+            foreach (var target in targets)
+            {
+                target?.Dispose();
+            }
+        }
+
+        void Retire()
+        {
+            for (var slot = 0; slot < depth; slot++)
+            {
+                var fence = fences[slot];
+                if (fence != 0)
+                {
+                    fences[slot] = 0;
+                    GpuCommands.WaitForAndRelease(_app, (SDL_GPUFence*)fence, "sprites");
+                }
+            }
+        }
+    }
+
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void DrawSprite_FrameAfterFrame_AllocatesNothing(int depth)
+    {
+        using var renderer = new Renderer(_app, Settings with { FramesInFlight = depth }, _log);
         // As few frames as the other frame loops in this project, for the same reason: a frame is slow where
         // the GPU is software, and only the very first frame was ever seen to allocate.
         const int WarmUpFrames = 4;
@@ -330,11 +406,11 @@ public class SpriteTests
         // the frame before's.
         var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, frame =>
         {
-            _renderer.BeginFrame(_target, new Rgba(32, 64, (byte)frame, 255), clears: 1);
-            _renderer.UseCamera(RenderPass.Scene, InPixels);
-            _renderer.DrawSprite(RenderPass.Scene, _tiles, PointSampled, new Sprite(
+            renderer.BeginFrame(_target, new Rgba(32, 64, (byte)frame, 255), clears: 1);
+            renderer.UseCamera(RenderPass.Scene, InPixels);
+            renderer.DrawSprite(RenderPass.Scene, _tiles, PointSampled, new Sprite(
                 new Vector2(frame, 8), new Vector2(TexelSize, TexelSize), new TexelRect(0, 0, 1, 1), White));
-            _renderer.EndFrame();
+            renderer.EndFrame();
             _target.ReadPixels(_pixels);
         });
 

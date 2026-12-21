@@ -34,16 +34,14 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     private readonly SpriteQueue _sprites;
     private readonly TextureUploads _uploads;
 
+    internal bool UploadsStopped { get; private set; }
+
     // Null when the renderer was given no art source: then it has no textures by ID to load.
     private readonly TextureLoads? _loads;
 
     private readonly PassCameras _cameras = new();
 
-    // The one report every frame of this renderer fills, so a frame allocates nothing, and when the GPU
-    // reported the frame before this one finished, which is where a frame time is measured from.
     private readonly FrameReport _report = new();
-    private long _previousFinished;
-    private bool _hasFinishedAFrame;
 
     // The frame between BeginFrame and EndFrame: its command buffer, the target it draws into and when it
     // started. No command buffer means no frame is running.
@@ -75,12 +73,15 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         }
 
         _sprites = new SpriteQueue(app, settings.SpritesPerFrame);
-        _uploads = new TextureUploads(app, settings.UploadBytesPerFrame);
+        _uploads = new TextureUploads(app, settings.UploadBytesPerFrame, settings.FramesInFlight);
         if (art is not null)
         {
             _loads = new TextureLoads(app, art, _uploads, MaxTargetSize, _logger);
         }
 
+        _slots = new Slot[settings.FramesInFlight];
+        _watcher = new Thread(Watch) { IsBackground = true, Name = "GPU fence watcher" };
+        _watcher.Start();
         RendererCreated(
             _logger,
             app.DeviceBackend,
@@ -160,8 +161,9 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
             throw new InvalidOperationException("A frame is already running: end it before beginning another.");
         }
 
+        RetireThrough(_submitted - _slots.Length + 1);
         var started = Stopwatch.GetTimestamp();
-        var commands = GpuCommands.Acquire(_app.Device);
+        var commands = GpuCommands.Acquire(_app);
         try
         {
             // A render pass with nothing drawn in it: the clear is what the pass does when it begins. Each
@@ -234,7 +236,11 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     }
 
     /// <inheritdoc/>
-    public FrameReport EndFrame()
+    public FrameReport EndFrame() => EndFrame(SDL_SubmitGPUCommandBufferAndAcquireFence);
+
+    internal delegate SDL_GPUFence* SubmitFrame(SDL_GPUCommandBuffer* commands);
+
+    internal FrameReport EndFrame(SubmitFrame submit)
     {
         var target = ThrowIfNoFrameIsRunning();
         var commands = _commands;
@@ -249,27 +255,20 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         try
         {
             uploadedBytes = Fill(commands, target, passes);
+            presentTo?.Present(commands);
         }
-        catch (PlatformException)
+        catch
         {
             SDL_CancelGPUCommandBuffer(commands);
             _sprites.Reset();
-            _uploads.FrameCancelled();
+            _uploads.FrameCancelled(Index(_submitted));
             throw;
         }
 
         _sprites.Reset();
 
-        // After the window's image is acquired the command buffer can no longer be cancelled, so the frame
-        // is shown last of all, once everything that could fail has run.
-        presentTo?.Present(commands);
-        var (frameTime, cpuTimeToSubmit) = SubmitAndWaitFor(commands);
-
-        // The GPU has run the frame, so the rows it copied in are the textures' own from here on.
-        _uploads.FrameFinished();
-
+        var cpuTimeToSubmit = Submit(commands, submit);
         _report.Fill(
-            frameTime,
             cpuTimeToSubmit,
             target.Width,
             target.Height,
@@ -282,27 +281,12 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         return _report;
     }
 
-    // Hands the frame to the GPU and waits for the GPU to report it finished. The wait returns where the GPU
-    // has reported the frame finished, so the clock read right after it is that frame's end and the interval
-    // between two such reads is the frame time (progress.md, T5).
-    private (TimeSpan FrameTime, TimeSpan CpuTimeToSubmit) SubmitAndWaitFor(SDL_GPUCommandBuffer* commands)
-    {
-        var fence = GpuCommands.SubmitWithFence(commands, "a frame");
-        var submitted = Stopwatch.GetTimestamp();
-        GpuCommands.WaitForAndRelease(_app.Device, fence, "a frame");
-        var finished = Stopwatch.GetTimestamp();
-        var frameTime = Stopwatch.GetElapsedTime(_hasFinishedAFrame ? _previousFinished : _started, finished);
-        _previousFinished = finished;
-        _hasFinishedAFrame = true;
-        return (frameTime, Stopwatch.GetElapsedTime(_started, submitted));
-    }
-
     // Everything the frame tells the GPU to do, in the order it must be told: the textures' pixels and the
     // frame's sprite records first, then the passes in the order RenderPass declares them (design section
     // 10). The shadow pass runs with nothing drawn in it until there are shadow casters.
     private int Fill(SDL_GPUCommandBuffer* commands, OffscreenTarget target, Span<PassReport> passes)
     {
-        var uploadedBytes = _uploads.UploadedBytesOf(commands);
+        var uploadedBytes = _uploads.UploadedBytesOf(commands, Index(_submitted));
         _sprites.Upload(commands);
         for (var pass = 0; pass < SpriteQueue.PassCount; pass++)
         {
@@ -324,7 +308,22 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         // In this order: no load may hand the uploader a texture after it has stopped, and no texture is
         // released while a staging copy or a submitted frame could still be reading its pixels.
         _loads?.Dispose();
+        if (_commands is not null)
+        {
+            SDL_CancelGPUCommandBuffer(_commands);
+            _commands = null;
+        }
+
+        WaitForSubmittedFrames();
+        lock (_gate)
+        {
+            _stopping = true;
+            Monitor.PulseAll(_gate);
+        }
+
+        _watcher.Join();
         _uploads.Dispose();
+        UploadsStopped = true;
         _loads?.ReleaseEveryTexture();
         _sprites.Dispose();
     }

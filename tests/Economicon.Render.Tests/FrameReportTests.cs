@@ -26,7 +26,7 @@ public class FrameReportTests
 
     // The side of the target the heavy-GPU test overdraws. Big enough that the overdraw is real work for the
     // GPU and small enough that a few frames of it stay brief on a shared GPU.
-    private const int OverdrawnSide = 1024;
+    private const int OverdrawnSide = 1536;
 
     // Five readings past the warm-up frame: enough that one busy moment on the owner's PC does not decide
     // the measurement, and five more overdrawn frames cost this slow test a few milliseconds.
@@ -116,6 +116,212 @@ public class FrameReportTests
     private static Rgba White => new(255, 255, 255, 255);
 
     [Test]
+    [Category("Slow")]
+    public void HeavySubmissions_AtTwo_OverlapAnUnfinishedFence()
+    {
+        using var renderer = new Renderer(_app, new RendererSettings(2, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        using var target = renderer.CreateOffscreenTarget(OverdrawnSide, OverdrawnSide);
+        const int Frames = 20;
+        var overlaps = 0;
+        for (var frame = 0; frame < Frames; frame++)
+        {
+            var report = OverdrawnFrame(target, renderer);
+            if (report.UnfinishedFrames == 2)
+            {
+                overlaps++;
+            }
+        }
+
+        TestContext.Out.WriteLine($"Submissions with both fences unsignalled: {overlaps}");
+        Assert.That(overlaps, Is.Positive);
+    }
+
+    [Test]
+    [Category("Slow")]
+    public void HeavySubmissions_AtThree_OverlapThreeUnfinishedFencesAfterSlotReuse()
+    {
+        const int Depth = 3;
+        using var renderer = new Renderer(_app, new RendererSettings(Depth, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        using var target = renderer.CreateOffscreenTarget(OverdrawnSide, OverdrawnSide);
+        const int Frames = 20;
+        var peak = 0;
+        for (var frame = 1; frame <= Frames && peak < Depth; frame++)
+        {
+            var report = OverdrawnFrame(target, renderer);
+            // Only count submissions that had to reuse a slot from a previous frame.
+            if (frame > Depth)
+            {
+                peak = Math.Max(peak, report.UnfinishedFrames);
+            }
+        }
+
+        Assert.That(peak, Is.EqualTo(Depth));
+    }
+
+    [Test]
+    public void CompletedFrameTime_AfterSlotReuse_ReturnsEachRetainedInterval()
+    {
+        using var renderer = new Renderer(_app, new RendererSettings(3, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        using var target = renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
+        var times = new TimeSpan[4];
+        for (var frame = 1; frame <= times.Length; frame++)
+        {
+            // Space the completions apart without assuming any particular GPU speed.
+            var delay = TimeSpan.FromMilliseconds((frame - 1) * 10);
+            var start = Stopwatch.GetTimestamp();
+            SpinWait.SpinUntil(() => Stopwatch.GetElapsedTime(start) >= delay);
+            renderer.BeginFrame(target, White, clears: 1);
+            var report = renderer.EndFrame();
+            renderer.WaitForSubmittedFrames();
+            Assert.That(report.CompletedFrame, Is.EqualTo(frame));
+            times[frame - 1] = report.FrameTime;
+        }
+
+        Assert.That(times, Is.Unique);
+        Assert.That(() => renderer.CompletedFrameTime(1), Throws.TypeOf<ArgumentOutOfRangeException>());
+        for (var frame = 2; frame <= times.Length; frame++)
+        {
+            Assert.That(renderer.CompletedFrameTime(frame), Is.EqualTo(times[frame - 1]), $"Frame {frame}");
+        }
+
+        Assert.That(() => renderer.CompletedFrameTime(5), Throws.TypeOf<ArgumentOutOfRangeException>());
+    }
+
+    [Test]
+    public void Recovery_ShutdownReleasesUnsubmittedRowsOnlyAfterTheUploaderStops()
+    {
+        var renderer = new Renderer(_app, new RendererSettings(3, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        Texture pending;
+        using var target = renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
+        try
+        {
+            renderer.BeginFrame(target, White, clears: 1);
+            renderer.EndFrame();
+            pending = renderer.CreateTexture(1, 1, new byte[4]);
+            Assert.That(renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(3), drain: false), Is.True);
+            Assert.That(pending.Dispose, Throws.InvalidOperationException);
+        }
+        finally
+        {
+            renderer.Dispose();
+        }
+
+        Assert.That(pending.IsReady, Is.False);
+        Assert.That(pending.Dispose, Throws.Nothing);
+    }
+
+    [Test]
+    public void Recovery_DisposalRetiresTheWriterEvenWhenAnotherRendererCreatedTheTexture()
+    {
+        using var writer = new Renderer(_app, new RendererSettings(3, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        var texture = _renderer.CreateTexture(1, 1, new byte[4]);
+        Uploads.Finish(_renderer, _target, texture);
+        writer.WriteTexture(texture, 0, 1, new byte[4]);
+        Assert.That(writer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True);
+        writer.BeginFrame(_target, White, clears: 1);
+        var report = writer.EndFrame();
+        try
+        {
+            Assert.That(texture.Dispose, Throws.Nothing);
+            Assert.That(report.CompletedFrame, Is.EqualTo(report.SubmittedFrame));
+        }
+        finally
+        {
+            writer.WaitForSubmittedFrames();
+            texture.Dispose();
+        }
+    }
+
+    [TestCase(2)]
+    [TestCase(3)]
+    [Category("Slow")]
+    public void ConsecutiveSubmissions_KeepEachSpritesPixelsAndTextureWrite(int depth)
+    {
+        const int Side = 1024;
+        const int Half = Side / 2;
+        using var renderer = new Renderer(_app, new RendererSettings(depth, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        using var first = renderer.CreateOffscreenTarget(Side, Side);
+        using var second = renderer.CreateOffscreenTarget(Side, Side);
+        using var red = renderer.CreateTexture(1, 1, new byte[4]);
+        using var green = renderer.CreateTexture(1, 1, new byte[4]);
+        Uploads.Finish(renderer, first, red, green);
+        Draw(first, red, 0, [255, 0, 0, 255]);
+        Draw(second, green, Half, [0, 255, 0, 255]);
+        Check(first, 0, 0);
+        Check(second, Half, 1);
+
+        void Draw(OffscreenTarget target, Texture texture, int left, byte[] colour)
+        {
+            renderer.WriteTexture(texture, 0, 1, colour);
+            Assert.That(renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(3), drain: false), Is.True);
+            renderer.BeginFrame(target, White, clears: 1);
+            renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(Side, Side));
+            var sprite = new Sprite(new Vector2(left, 0), new Vector2(Half, Side), new TexelRect(0, 0, 1, 1), White);
+            for (var i = 0; i < Overdraws; i++)
+            {
+                renderer.DrawSprite(RenderPass.Scene, texture, new Material(TextureFilter.Nearest), sprite);
+            }
+
+            var report = renderer.EndFrame();
+            Assert.That(report.UploadedBytes, Is.EqualTo(colour.Length));
+            Assert.That(report.SpritesDrawn, Is.EqualTo(Overdraws));
+        }
+
+        static void Check(OffscreenTarget target, int left, int channel)
+        {
+            var pixels = new byte[Side * Side * OffscreenTarget.BytesPerPixel];
+            target.ReadPixels(pixels);
+            for (var i = 0; i < pixels.Length; i++)
+            {
+                var x = i / OffscreenTarget.BytesPerPixel % Side;
+                var component = i % OffscreenTarget.BytesPerPixel;
+                var expected = x < left || x >= left + Half || component == channel || component == 3 ? 255 : 0;
+                if (pixels[i] != expected)
+                {
+                    Assert.Fail($"Byte {i} expected {expected}, read {pixels[i]}");
+                }
+            }
+        }
+    }
+
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void Submissions_KeepTheConfiguredBound(int depth)
+    {
+        using var renderer = new Renderer(_app, new RendererSettings(depth, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        using var target = renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
+        const int Frames = 50;
+        const int Warmup = 8;
+        long watcherBytes = 0;
+        long previous = 0;
+        for (var submission = 1; submission <= Frames; submission++)
+        {
+            renderer.BeginFrame(target, White, clears: 1);
+            var frame = renderer.EndFrame();
+            Assert.That(frame.CompletedFrame, Is.GreaterThanOrEqualTo(previous));
+            previous = frame.CompletedFrame;
+            using var json = JsonDocument.Parse(frame.ToJson());
+            var report = json.RootElement;
+            if (depth == 1)
+            {
+                Assert.That(report.GetProperty("completedFrame").GetInt64(), Is.EqualTo(submission - 1));
+            }
+
+            Assert.That(report.GetProperty("submittedFrame").GetInt64(), Is.EqualTo(submission));
+            Assert.That(report.GetProperty("unfinishedFrames").GetInt32(), Is.InRange(0, depth));
+            Assert.That(report.GetProperty("completedFrame").GetInt64(), Is.InRange(Math.Max(0, submission - depth), submission - 1));
+            if (submission == Warmup)
+            {
+                watcherBytes = renderer.WatcherBytes;
+            }
+        }
+
+        renderer.WaitForSubmittedFrames();
+        Assert.That(renderer.WatcherBytes - watcherBytes, Is.Zero);
+    }
+
+    [Test]
     public void EndFrame_AfterAFrameOfSprites_ReportsThePassesInTheOrderTheyRan()
     {
         var report = FrameOfSpritesInEveryDrawingPass();
@@ -158,10 +364,11 @@ public class FrameReportTests
     public void EndFrame_AfterAFrameOfSprites_ReportsACpuTimeToSubmitInsideTheFrameTime()
     {
         FrameOfSpritesInEveryDrawingPass();
+        _renderer.WaitForSubmittedFrames();
         var report = FrameOfSpritesInEveryDrawingPass();
 
-        // The GPU cannot finish a frame before the CPU has handed it over, so a frame's own CPU time is
-        // always a part of the interval between it and the frame before it.
+        _renderer.WaitForSubmittedFrames();
+        Assert.That(report.CompletedFrame, Is.EqualTo(report.SubmittedFrame));
         Assert.Multiple(() =>
         {
             Assert.That(report.CpuTimeToSubmit, Is.GreaterThan(TimeSpan.Zero));
@@ -177,12 +384,12 @@ public class FrameReportTests
     public void EndFrame_WhenTheFrameBeforeItWasLongAgo_CountsTheWholeIntervalBetweenThemAsTheFrameTime()
     {
         FrameOfSpritesInEveryDrawingPass();
-        var unhurried = FrameOfSpritesInEveryDrawingPass().FrameTime;
+        var unhurried = CompletedSpriteTime();
         var waitStarted = Stopwatch.GetTimestamp();
         SpinWait.SpinUntil(() => Stopwatch.GetElapsedTime(waitStarted) >= Delay);
 
-        var delayed = FrameOfSpritesInEveryDrawingPass().FrameTime;
-        var after = FrameOfSpritesInEveryDrawingPass().FrameTime;
+        var delayed = CompletedSpriteTime();
+        var after = CompletedSpriteTime();
 
         // A frame time is the interval between the GPU finishing one frame and finishing the next, so a frame
         // thread that idled reports the whole idle; a submit-to-finish duration would not. The frames either
@@ -205,6 +412,11 @@ public class FrameReportTests
 
         renderer.BeginFrame(target, new Rgba(32, 64, 128, 255), clears: 1);
         var report = renderer.EndFrame();
+
+        Assert.That(report.CompletedFrame, Is.Zero);
+        Assert.That(report.FrameTime, Is.EqualTo(TimeSpan.Zero));
+        renderer.WaitForSubmittedFrames();
+        Assert.That(report.CompletedFrame, Is.EqualTo(1));
 
         // There is no frame before the first, so its own start stands in for the previous frame's finish.
         Assert.Multiple(() =>
@@ -254,9 +466,12 @@ public class FrameReportTests
         });
     }
 
-    [Test]
-    public void EndFrame_FrameAfterFrameWithTheReportReadAndNoJsonAsked_AllocatesNothing()
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void EndFrame_FrameAfterFrameWithTheReportReadAndNoJsonAsked_AllocatesNothing(int depth)
     {
+        using var renderer = new Renderer(_app, new RendererSettings(depth, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
         // The report is read every frame, so a frame that built its JSON, or a report object of its own,
         // would be caught here: the JSON is written only where ToJson is called.
         var drawn = 0;
@@ -265,7 +480,11 @@ public class FrameReportTests
             measuredRuns: 16,
             _ =>
             {
-                var report = FrameOfSpritesInEveryDrawingPass();
+                var report = FrameOfSpritesInEveryDrawingPass(renderer);
+                if (report.CompletedFrame > 0)
+                {
+                    renderer.CompletedFrameTime(report.CompletedFrame);
+                }
                 drawn += report.SpritesDrawn + report.Passes[(int)RenderPass.Ui].DrawCalls + report.TargetWidth;
             });
 
@@ -280,10 +499,7 @@ public class FrameReportTests
     [Category("Slow")]
     public void EndFrame_OfAFrameWhoseGpuWorkIsHeavy_ReportsAFrameTimeFarAboveItsCpuTime()
     {
-        // Eight, which the measurement on this PC clears twice over: 300 full-target sprites over a
-        // 1024 by 1024 target are 314 million blended pixels for the GPU and 2.56 ms of frame against 0.14 ms
-        // of CPU, a factor of 18 (work/m4-render-core/progress.md, T5). A frame time taken from the submit, or
-        // from the CPU's clock alone, could not be 8 times the CPU's own part.
+        // More than double the blended pixels of the original workload while keeping the same CPU work.
         const int AtLeastTimesTheCpuTime = 8;
         using var overdrawn = _renderer.CreateOffscreenTarget(OverdrawnSide, OverdrawnSide);
 
@@ -303,12 +519,15 @@ public class FrameReportTests
     private (double FrameMilliseconds, double CpuMilliseconds) TheQuietestOverdrawnFrame(OffscreenTarget target)
     {
         // The first frame has no frame before it to measure against, so it is drawn and thrown away.
-        OverdrawnFrame(target);
+        OverdrawnFrame(target, _renderer);
+        _renderer.WaitForSubmittedFrames();
         var quietest = (FrameMilliseconds: 0.0, CpuMilliseconds: double.MaxValue);
         for (var reading = 0; reading < OverdrawnReadings; reading++)
         {
             // Read out as each frame ends: the renderer hands back the same report object every frame.
-            var frame = OverdrawnFrame(target);
+            var frame = OverdrawnFrame(target, _renderer);
+            _renderer.WaitForSubmittedFrames();
+            Assert.That(frame.CompletedFrame, Is.EqualTo(frame.SubmittedFrame));
             var cpu = frame.CpuTimeToSubmit.TotalMilliseconds;
 
             // Written out whether the test passes or not: these are the evidence for the factor above.
@@ -323,41 +542,50 @@ public class FrameReportTests
         return quietest;
     }
 
+    private TimeSpan CompletedSpriteTime()
+    {
+        var report = FrameOfSpritesInEveryDrawingPass();
+        _renderer.WaitForSubmittedFrames();
+        return report.FrameTime;
+    }
+
     // A frame whose three drawing passes each draw a different number of sprites in a different number of
     // batches: the scene one sprite, the overlays two of one texture (one batch), the interface three that
     // change texture every time (three batches). Each covers a quarter of the target.
-    private FrameReport FrameOfSpritesInEveryDrawingPass()
+    private FrameReport FrameOfSpritesInEveryDrawingPass() => FrameOfSpritesInEveryDrawingPass(_renderer);
+
+    private FrameReport FrameOfSpritesInEveryDrawingPass(Renderer renderer)
     {
         var pointSampled = new Material(TextureFilter.Nearest);
-        _renderer.BeginFrame(_target, new Rgba(32, 64, 128, 255), clears: 1);
+        renderer.BeginFrame(_target, new Rgba(32, 64, 128, 255), clears: 1);
         foreach (var pass in DrawingPasses)
         {
-            _renderer.UseCamera(pass, OrthographicCamera.OverPixels(TargetWidth, TargetHeight));
+            renderer.UseCamera(pass, OrthographicCamera.OverPixels(TargetWidth, TargetHeight));
         }
 
-        _renderer.DrawSprite(RenderPass.Scene, _white, pointSampled, FillingAQuarter());
-        _renderer.DrawSprite(RenderPass.Overlays, _white, pointSampled, FillingAQuarter());
-        _renderer.DrawSprite(RenderPass.Overlays, _white, pointSampled, FillingAQuarter());
-        _renderer.DrawSprite(RenderPass.Ui, _white, pointSampled, FillingAQuarter());
-        _renderer.DrawSprite(RenderPass.Ui, _grey, pointSampled, FillingAQuarter());
-        _renderer.DrawSprite(RenderPass.Ui, _white, pointSampled, FillingAQuarter());
-        return _renderer.EndFrame();
+        renderer.DrawSprite(RenderPass.Scene, _white, pointSampled, FillingAQuarter());
+        renderer.DrawSprite(RenderPass.Overlays, _white, pointSampled, FillingAQuarter());
+        renderer.DrawSprite(RenderPass.Overlays, _white, pointSampled, FillingAQuarter());
+        renderer.DrawSprite(RenderPass.Ui, _white, pointSampled, FillingAQuarter());
+        renderer.DrawSprite(RenderPass.Ui, _grey, pointSampled, FillingAQuarter());
+        renderer.DrawSprite(RenderPass.Ui, _white, pointSampled, FillingAQuarter());
+        return renderer.EndFrame();
     }
 
     // Every sprite covers the whole target, so the GPU blends every pixel once per sprite while the CPU does
     // nothing but record them, all in one batch.
-    private FrameReport OverdrawnFrame(OffscreenTarget target)
+    private FrameReport OverdrawnFrame(OffscreenTarget target, Renderer renderer)
     {
-        _renderer.BeginFrame(target, new Rgba(32, 64, 128, 255), clears: 1);
-        _renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(target.Width, target.Height));
+        renderer.BeginFrame(target, new Rgba(32, 64, 128, 255), clears: 1);
+        renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(target.Width, target.Height));
         var wholeTarget = new Sprite(
             Vector2.Zero, new Vector2(target.Width, target.Height), new TexelRect(0, 0, 1, 1), White);
         for (var sprite = 0; sprite < Overdraws; sprite++)
         {
-            _renderer.DrawSprite(RenderPass.Scene, _white, new Material(TextureFilter.Nearest), wholeTarget);
+            renderer.DrawSprite(RenderPass.Scene, _white, new Material(TextureFilter.Nearest), wholeTarget);
         }
 
-        return _renderer.EndFrame();
+        return renderer.EndFrame();
     }
 
     private static Sprite FillingAQuarter() =>

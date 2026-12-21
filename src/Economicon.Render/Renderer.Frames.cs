@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using SDL;
+using static SDL.SDL3;
+
+namespace Economicon.Render;
+
+public sealed unsafe partial class Renderer
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Slot
+    {
+        internal SDL_GPUFence* Fence;
+        internal long Finished;
+        internal TimeSpan Elapsed;
+    }
+
+    // The owner publishes the fence, the watcher publishes its timestamp, then the owner alone
+    // releases the handle and returns its upload blocks. Neither thread polls under the gate.
+    private readonly Slot[] _slots;
+    private readonly object _gate = new();
+    private readonly Thread _watcher;
+    private bool _stopping;
+    private long _submitted;
+    private long _observed;
+    private long _retired;
+    private long _previousFinish;
+    private TimeSpan _latestTime;
+    private long _watcherBytes;
+
+    internal long WatcherBytes => Volatile.Read(ref _watcherBytes);
+
+    private int Index(long count) => (int)(count % _slots.Length);
+
+    private void Watch()
+    {
+        while (true)
+        {
+            lock (_gate)
+            {
+                while (_observed == _submitted && !_stopping)
+                {
+                    Monitor.Wait(_gate);
+                }
+
+                if (_stopping)
+                {
+                    return;
+                }
+            }
+
+            ref var slot = ref _slots[Index(_observed)];
+            while (!SDL_QueryGPUFence(_app.Device, slot.Fence))
+            {
+                Thread.SpinWait(32);
+            }
+
+            slot.Finished = Stopwatch.GetTimestamp();
+            Volatile.Write(ref _watcherBytes, GC.GetAllocatedBytesForCurrentThread());
+            lock (_gate)
+            {
+                _observed++;
+                Monitor.PulseAll(_gate);
+            }
+        }
+    }
+
+    private void RetireThrough(long required)
+    {
+        long finished;
+        lock (_gate)
+        {
+            while (_observed < required)
+            {
+                Monitor.Wait(_gate);
+            }
+
+            finished = _observed;
+        }
+
+        Retire(finished);
+    }
+
+    private void Retire(long finished)
+    {
+        while (_retired < finished)
+        {
+            var index = Index(_retired);
+            ref var slot = ref _slots[index];
+            _latestTime = Stopwatch.GetElapsedTime(_previousFinish, slot.Finished);
+            slot.Elapsed = _latestTime;
+            _previousFinish = slot.Finished;
+            SDL_ReleaseGPUFence(_app.Device, slot.Fence);
+            _uploads.FrameFinished(index);
+            _retired++;
+        }
+    }
+
+    /// <summary>
+    /// Reads one of the last FramesInFlight completed intervals, by the one-based frame number
+    /// in <see cref="FrameReport.CompletedFrame"/>. Read newly completed frames after each submission
+    /// and again after the final drain to collect every interval without waiting per frame.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The frame has not completed or has expired.</exception>
+    public TimeSpan CompletedFrameTime(long frame)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(frame, Math.Max(0, _retired - _slots.Length));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(frame, _retired);
+        return _slots[Index(frame - 1)].Elapsed;
+    }
+
+    /// <summary>Waits for all submitted frames and updates the renderer's shared report with the last completion.</summary>
+    public void WaitForSubmittedFrames()
+    {
+        RetireThrough(_submitted);
+        _report.Completion(_retired, _latestTime);
+    }
+
+    private TimeSpan Submit(SDL_GPUCommandBuffer* commands, SubmitFrame submit)
+    {
+        var index = Index(_submitted);
+        var fence = submit(commands);
+        if (fence is null)
+        {
+            // SDL consumes the command buffer even on failure. Only the staged rows can be retried.
+            var failure = GpuCommands.Failure("submit a frame");
+            _uploads.FrameCancelled(index);
+            throw failure;
+        }
+
+        var submitted = Stopwatch.GetTimestamp();
+        _slots[index].Fence = fence;
+        if (_submitted == 0)
+        {
+            _previousFinish = _started;
+        }
+
+        // Only the owner releases fences. Query immediately after submitting, including the new fence.
+        var unfinished = 0;
+        for (var frame = _retired; frame <= _submitted; frame++)
+        {
+            if (!SDL_QueryGPUFence(_app.Device, _slots[Index(frame)].Fence))
+            {
+                unfinished++;
+            }
+        }
+
+        // Let the watcher start immediately, before the frame thread returns any older upload blocks.
+        long finished;
+        lock (_gate)
+        {
+            finished = _observed;
+            _submitted++;
+            Monitor.PulseAll(_gate);
+        }
+
+        Retire(finished);
+        _report.Submission(_submitted, unfinished);
+        _report.Completion(_retired, _latestTime);
+        return Stopwatch.GetElapsedTime(_started, submitted);
+    }
+}

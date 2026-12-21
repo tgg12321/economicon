@@ -15,26 +15,30 @@ namespace Economicon.Render;
 /// </summary>
 internal sealed unsafe partial class TextureUploads : IDisposable
 {
-    // Two blocks of staging memory: a frame draws from one while the upload thread fills the other, so
-    // neither thread waits for the other and the staging memory stays at twice the per-frame limit. A third
-    // would buy nothing, because a frame carries at most one block's worth.
-    private const int Blocks = 2;
+    // One full block per outstanding submission and one for the upload thread to fill ahead.
+    // Small textures can share a frame but each chunk still owns a whole block.
+    private int Blocks => _blocks.Length;
 
     private readonly App _app;
     private readonly int _bytesPerFrame;
 
     // The staging blocks as SDL transfer buffers, which C# cannot hold as an array of pointers.
-    private readonly nint[] _blocks = new nint[Blocks];
-    private readonly bool[] _free = new bool[Blocks];
+    private readonly nint[] _blocks;
+    private readonly bool[] _free;
 
     // Chunks staged and waiting for a frame, as a ring; and the chunks this frame took, which become the
     // textures' rows once the GPU has run the frame. Both are made once, so a frame allocates nothing.
-    private readonly Chunk[] _staged = new Chunk[Blocks];
-    private readonly Chunk[] _taken = new Chunk[Blocks];
+    private readonly Chunk[] _staged;
+    private readonly Batch[] _batches;
 
-    // What the two threads share: the ring, the free blocks and the queue of textures waiting to be staged.
-    // Held for index work alone, never while pixels are copied or SDL is called, so a frame never waits on
-    // the upload thread's own work.
+    // The worker owns the ring tail and the frame owns its head. Publishing the count transfers
+    // ownership. A ring slot is always available to the worker because it holds a block of its own.
+    private int _stagedNext;
+    private readonly Batch _retry;
+
+    // The gate protects the input queue and startup/shutdown. The event remembers a returned block
+    // even if the worker hasn't begun waiting yet. On every wake the worker checks all blocks.
+    private readonly AutoResetEvent _wake = new(false);
     private readonly object _gate = new();
     private readonly Thread? _thread;
 
@@ -42,8 +46,8 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     private Texture? _waitingTail;
     private int _stagedFirst;
     private int _stagedCount;
-    private int _takenCount;
     private bool _stopping;
+    private bool _disposed;
 
     // The upload thread's own numbers: whether it has counted what starting it cost, the bytes it has
     // allocated as of its start or the last chunk it finished, and what SDL said when a failure stopped it,
@@ -53,17 +57,25 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     private int _threadThatStaged;
     private string? _failure;
 
-    // The times a frame found the handoff gate held by another thread. No load work happens under the gate
-    // (a file is read, decoded and copied into staging outside it), so a frame blocked here never waits for
-    // a load (design doc, section 4.2); the count is reported as evidence of how often it collides at all.
+    // Only explicit texture requests during a frame still need the input queue lock.
     private long _framesBlocked;
 
     /// <summary>Creates the staging blocks and starts the thread that fills them.</summary>
     /// <exception cref="PlatformException">SDL could not create a staging block.</exception>
-    internal TextureUploads(App app, int bytesPerFrame)
+    internal TextureUploads(App app, int bytesPerFrame, int depth)
     {
         _app = app;
         _bytesPerFrame = bytesPerFrame;
+        _blocks = new nint[depth + 1];
+        _free = new bool[Blocks];
+        _staged = new Chunk[Blocks];
+        _retry = new Batch(Blocks);
+        _batches = new Batch[depth];
+        for (var slot = 0; slot < depth; slot++)
+        {
+            _batches[slot] = new Batch(Blocks);
+        }
+
         for (var block = 0; block < Blocks; block++)
         {
             var staging = new SDL_GPUTransferBufferCreateInfo
@@ -119,11 +131,33 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     /// <summary>The times a frame found the handoff gate held and waited for the index work under it.</summary>
     internal long TimesAFrameBlockedOnTheHandoff => Volatile.Read(ref _framesBlocked);
 
+    // Lets a test hold the worker's lock across a whole frame.
+    internal object WorkerGate => _gate;
+
+    /// <summary>Whether a test sees a recorded chunk still held away from the upload thread.</summary>
+    internal bool HoldsBlock(int slot)
+    {
+        lock (_gate)
+        {
+            var batch = _batches[slot];
+            return batch.Count > 0 && !_free[batch.Chunks[0].Block];
+        }
+    }
+
     /// <summary>Takes a texture whose pixels are to be carried to the GPU.</summary>
-    internal void Add(Texture texture)
+    internal void Add(Texture texture, bool duringFrame = false)
     {
         texture.QueuedToUpload();
-        lock (_gate)
+        if (duringFrame)
+        {
+            TakeTheGateForAFrame();
+        }
+        else
+        {
+            Monitor.Enter(_gate);
+        }
+
+        try
         {
             if (_waitingTail is null)
             {
@@ -135,11 +169,13 @@ internal sealed unsafe partial class TextureUploads : IDisposable
             }
 
             _waitingTail = texture;
-
-            // All, because a test may be waiting on the gate beside the upload thread
-            // (WaitUntilAChunkIsStaged), and a single pulse could wake the test instead of the thread.
-            Monitor.PulseAll(_gate);
         }
+        finally
+        {
+            Monitor.Exit(_gate);
+        }
+
+        _wake.Set();
     }
 
     /// <summary>
@@ -153,7 +189,7 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         var started = Stopwatch.GetTimestamp();
         lock (_gate)
         {
-            while (_stagedCount == 0 && _waitingHead is not null && !_stopping)
+            while (_retry.Count == 0 && Volatile.Read(ref _stagedCount) == 0 && _waitingHead is not null && !_stopping)
             {
                 var left = timeout - Stopwatch.GetElapsedTime(started);
                 if (left <= TimeSpan.Zero)
@@ -175,40 +211,45 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     /// <exception cref="PlatformException">
     /// SDL could not stage a texture's pixels, or could not begin the frame's copy pass.
     /// </exception>
-    internal int UploadedBytesOf(SDL_GPUCommandBuffer* commands)
+    internal int UploadedBytesOf(SDL_GPUCommandBuffer* commands, int slot)
     {
+        var batch = _batches[slot];
         if (Volatile.Read(ref _failure) is { } failed)
         {
             throw new PlatformException(failed);
         }
 
+        // Retry the cancelled batch first. It fit this same byte limit and no second recording
+        // can be cancelled until these chunks have been taken back.
         var bytes = 0;
-        TakeTheGateForAFrame();
-        try
+        for (var i = 0; i < _retry.Count; i++)
         {
-            while (_stagedCount > 0)
+            var chunk = _retry.Chunks[i];
+            batch.Chunks[batch.Count++] = chunk;
+            bytes += chunk.Rows * chunk.Texture.BytesPerRow;
+            _retry.Chunks[i] = default;
+        }
+
+        _retry.Count = 0;
+        while (Volatile.Read(ref _stagedCount) > 0)
+        {
+            var chunk = _staged[_stagedFirst];
+            var chunkBytes = chunk.Rows * chunk.Texture.BytesPerRow;
+            if (chunkBytes > _bytesPerFrame - bytes)
             {
-                var chunk = _staged[_stagedFirst];
-                var chunkBytes = chunk.Rows * chunk.Texture.BytesPerRow;
-                if (bytes + chunkBytes > _bytesPerFrame)
-                {
-                    break;
-                }
-
-                _taken[_takenCount++] = chunk;
-                bytes += chunkBytes;
-                _stagedFirst = (_stagedFirst + 1) % Blocks;
-                _stagedCount--;
+                break;
             }
-        }
-        finally
-        {
-            Monitor.Exit(_gate);
+
+            batch.Chunks[batch.Count++] = chunk;
+            _staged[_stagedFirst] = default;
+            bytes += chunkBytes;
+            _stagedFirst = (_stagedFirst + 1) % Blocks;
+            Interlocked.Decrement(ref _stagedCount);
         }
 
-        if (_takenCount > 0)
+        if (batch.Count > 0)
         {
-            Record(commands);
+            Record(commands, batch);
         }
 
         return bytes;
@@ -218,65 +259,47 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     /// Hands the rows the GPU has now copied to their textures and frees the blocks they came in, which is
     /// what lets the upload thread fill them again.
     /// </summary>
-    internal void FrameFinished()
+    internal void FrameFinished(int slot)
     {
-        if (_takenCount == 0)
+        var batch = _batches[slot];
+        if (batch.Count == 0)
         {
             return;
         }
 
-        TakeTheGateForAFrame();
-        try
+        for (var taken = 0; taken < batch.Count; taken++)
         {
-            for (var taken = 0; taken < _takenCount; taken++)
-            {
-                var chunk = _taken[taken];
-                chunk.Texture.RowsUploaded(chunk.Rows);
-                _free[chunk.Block] = true;
-            }
+            var chunk = batch.Chunks[taken];
+            chunk.Texture.RowsUploaded(chunk.Rows);
+            Volatile.Write(ref _free[chunk.Block], true);
+        }
 
-            _takenCount = 0;
-            Monitor.Pulse(_gate);
-        }
-        finally
-        {
-            Monitor.Exit(_gate);
-        }
+        Array.Clear(batch.Chunks, 0, batch.Count);
+        batch.Count = 0;
+        _wake.Set();
     }
 
-    /// <summary>
-    /// Gives the chunks of a frame that was thrown away back to the ring, so their rows are carried by the
-    /// next frame instead and no texture is left with a gap in it.
-    /// </summary>
-    internal void FrameCancelled()
+    /// <summary>Keep cancelled rows on the frame thread so only the worker publishes to the ring.</summary>
+    internal void FrameCancelled(int slot)
     {
-        if (_takenCount == 0)
+        var batch = _batches[slot];
+        if (batch.Count > 0)
         {
-            return;
-        }
-
-        TakeTheGateForAFrame();
-        try
-        {
-            // Back at the end of the ring, not where they came from: the upload thread may have staged into
-            // the slots they left. A chunk carries the rows it holds, so the order they are recorded in does
-            // not matter, and the ring always has room because each chunk still holds its own block.
-            for (var taken = 0; taken < _takenCount; taken++)
-            {
-                _staged[(_stagedFirst + _stagedCount) % Blocks] = _taken[taken];
-                _stagedCount++;
-            }
-
-            _takenCount = 0;
-        }
-        finally
-        {
-            Monitor.Exit(_gate);
+            Array.Copy(batch.Chunks, _retry.Chunks, batch.Count);
+            _retry.Count = batch.Count;
+            Array.Clear(batch.Chunks, 0, batch.Count);
+            batch.Count = 0;
         }
     }
 
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
         if (_thread is not null)
         {
             lock (_gate)
@@ -285,8 +308,11 @@ internal sealed unsafe partial class TextureUploads : IDisposable
                 Monitor.PulseAll(_gate);
             }
 
+            _wake.Set();
             _thread.Join();
         }
+
+        _wake.Dispose();
 
         for (var block = 0; block < Blocks; block++)
         {
@@ -298,10 +324,6 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         }
     }
 
-    // Takes the queue for a frame and counts the times it was already held. The gate is only ever held for
-    // index work, never while pixels are copied or a file is read, so a frame that waits here waits for
-    // nanoseconds and never for a load; TryEnter on a free lock is the same compare-and-swap Enter is, so
-    // counting costs an uncontended frame nothing.
     private void TakeTheGateForAFrame()
     {
         if (Monitor.TryEnter(_gate))
@@ -313,7 +335,7 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         Monitor.Enter(_gate);
     }
 
-    private void Record(SDL_GPUCommandBuffer* commands)
+    private void Record(SDL_GPUCommandBuffer* commands, Batch batch)
     {
         var copy = SDL_BeginGPUCopyPass(commands);
         if (copy is null)
@@ -321,9 +343,9 @@ internal sealed unsafe partial class TextureUploads : IDisposable
             throw GpuCommands.Failure("begin the copy pass for the frame's texture uploads");
         }
 
-        for (var taken = 0; taken < _takenCount; taken++)
+        for (var taken = 0; taken < batch.Count; taken++)
         {
-            var chunk = _taken[taken];
+            var chunk = batch.Chunks[taken];
             var source = new SDL_GPUTextureTransferInfo
             {
                 transfer_buffer = (SDL_GPUTransferBuffer*)_blocks[chunk.Block],
@@ -343,6 +365,15 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         }
 
         SDL_EndGPUCopyPass(copy);
+    }
+
+    // Only the frame thread touches a batch. Its slot stays reserved from recording through
+    // cancellation or fence retirement, even if other submissions finish in the meantime.
+    private sealed class Batch(int capacity)
+    {
+        internal Chunk[] Chunks { get; } = new Chunk[capacity];
+
+        internal int Count { get; set; }
     }
 
     /// <summary>Rows of one texture staged in one block, waiting for a frame to record their copy.</summary>

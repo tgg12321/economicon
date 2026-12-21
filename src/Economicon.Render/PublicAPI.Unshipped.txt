@@ -234,3 +234,8 @@ virtual Economicon.Render.PictureDestination.Invoke(string! path) -> System.IO.S
 ~override Economicon.Render.Sprite.ToString() -> string
 ~override Economicon.Render.TexelRect.Equals(object obj) -> bool
 ~override Economicon.Render.TexelRect.ToString() -> string
+Economicon.Render.FrameReport.CompletedFrame.get -> long
+Economicon.Render.FrameReport.SubmittedFrame.get -> long
+Economicon.Render.FrameReport.UnfinishedFrames.get -> int
+Economicon.Render.Renderer.WaitForSubmittedFrames() -> void
+Economicon.Render.Renderer.CompletedFrameTime(long frame) -> System.TimeSpan

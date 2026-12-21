@@ -98,7 +98,7 @@ public sealed unsafe class OffscreenTarget : IDisposable
                 nameof(pixels));
         }
 
-        var commands = GpuCommands.Acquire(_app.Device);
+        var commands = GpuCommands.Acquire(_app);
         var copy = SDL_BeginGPUCopyPass(commands);
         var source = new SDL_GPUTextureRegion { texture = _texture, w = (uint)Width, h = (uint)Height, d = 1 };
         var destination = new SDL_GPUTextureTransferInfo { transfer_buffer = _download };
@@ -107,7 +107,7 @@ public sealed unsafe class OffscreenTarget : IDisposable
 
         // The download buffer holds the pixels only once the GPU has run the copy, which the fence tells.
         var fence = GpuCommands.SubmitWithFence(commands, "the download");
-        GpuCommands.WaitForAndRelease(_app.Device, fence, "the download");
+        GpuCommands.WaitForAndRelease(_app, fence, "the download");
 
         var downloaded = SDL_MapGPUTransferBuffer(_app.Device, _download, cycle: false);
         if (downloaded == 0)

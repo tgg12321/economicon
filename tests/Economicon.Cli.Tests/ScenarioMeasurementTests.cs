@@ -17,6 +17,44 @@ namespace Economicon.Cli.Tests;
 [NonParallelizable]
 public class ScenarioMeasurementTests
 {
+    [Test]
+    public void Of_DelayedFrames_ConsumesEveryMeasuredCompletionOnceAndDrainsOnlyAtTheEnd()
+    {
+        long submitted = 10;
+        long completed = 8;
+        var drains = 0;
+        var read = new List<long>();
+        var frames = new FramePass(
+            () =>
+            {
+                submitted++;
+                if (submitted % 2 == 0)
+                {
+                    completed = submitted - 1;
+                }
+            },
+            () => submitted,
+            () => completed,
+            frame =>
+            {
+                read.Add(frame);
+                return TimeSpan.FromMicroseconds(frame);
+            },
+            () =>
+            {
+                drains++;
+                completed = submitted;
+            });
+        var scenario = new BenchmarkScenario("test:frames", 2, 5, Budget, _ => frames.Tick) { MayAllocate = true };
+
+        var result = ScenarioMeasurement.Of(scenario, new FakeClock(default));
+
+        Assert.That(read, Is.EqualTo(new long[] { 13, 14, 15, 16, 17 }));
+        Assert.That(drains, Is.EqualTo(1));
+        Assert.That(result.MedianNanoseconds, Is.EqualTo(15_000));
+        Assert.That(result.MaximumNanoseconds, Is.EqualTo(17_000));
+    }
+
     private const long NanosecondsPerMicrosecond = 1_000;
 
     private static readonly TickBudget Budget = new(

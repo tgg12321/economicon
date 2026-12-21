@@ -8,6 +8,7 @@ using Economicon.Platform;
 using Economicon.Testing;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
+using SDL;
 
 namespace Economicon.Render.Tests;
 
@@ -132,6 +133,186 @@ public class TextureUploadTests
     // How many frames the texture of hundreds of frames takes: its rows at the rows one frame carries.
     private static int FramesForManyFrames =>
         ManyFramesSide / (SmallestUploadBytesPerFrame / (ManyFramesSide * OffscreenTarget.BytesPerPixel));
+
+    [Test]
+    public void TextureRequest_DuringAFrame_CountsAnActualQueueWait()
+    {
+        var texture = new Texture(_app, TextureWidth, TextureHeight, _pixels);
+        try
+        {
+            using var uploads = new TextureUploads(_app, SmallestUploadBytesPerFrame, 1);
+            using var held = new ManualResetEventSlim();
+            var worker = new Thread(() =>
+            {
+                lock (uploads.WorkerGate)
+                {
+                    held.Set();
+                    SpinWait.SpinUntil(() => uploads.TimesAFrameBlockedOnTheHandoff != 0, TimeSpan.FromSeconds(3));
+                }
+            });
+            worker.Start();
+            try
+            {
+                Assert.That(held.Wait(TimeSpan.FromSeconds(3)), Is.True);
+                uploads.Add(texture, duringFrame: true);
+                Assert.That(uploads.TimesAFrameBlockedOnTheHandoff, Is.EqualTo(1));
+            }
+            finally
+            {
+                worker.Join();
+            }
+        }
+        finally
+        {
+            texture.Release();
+        }
+    }
+
+    [Test]
+    public unsafe void TextureSubmissions_WhileWorkerGateIsHeld_RecordCancelRetryAndRetireWithoutWaiting()
+    {
+        var texture = new Texture(_app, TextureWidth, TextureHeight, _pixels);
+        try
+        {
+            using var uploads = new TextureUploads(_app, SmallestUploadBytesPerFrame, 1);
+            uploads.Add(texture);
+            Assert.That(uploads.WaitUntilAChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True);
+            using var held = new ManualResetEventSlim();
+            using var release = new ManualResetEventSlim();
+            var worker = new Thread(() =>
+            {
+                lock (uploads.WorkerGate)
+                {
+                    held.Set();
+                    release.Wait(TimeSpan.FromSeconds(3));
+                }
+            });
+            worker.Start();
+            try
+            {
+                Assert.That(held.Wait(TimeSpan.FromSeconds(3)), Is.True);
+                var commands = GpuCommands.Acquire(_app);
+                var cancelled = uploads.UploadedBytesOf(commands, 0);
+                Assert.That((bool)SDL3.SDL_CancelGPUCommandBuffer(commands), Is.True);
+                uploads.FrameCancelled(0);
+                commands = GpuCommands.Acquire(_app);
+                var retried = uploads.UploadedBytesOf(commands, 0);
+                var fence = GpuCommands.SubmitWithFence(commands, "retry");
+                GpuCommands.WaitForAndRelease(_app, fence, "retry");
+                uploads.FrameFinished(0);
+
+                Assert.That(uploads.TimesAFrameBlockedOnTheHandoff, Is.Zero);
+                Assert.That(worker.IsAlive, Is.True);
+                Assert.That(cancelled, Is.EqualTo(_pixels.Length));
+                Assert.That(retried, Is.EqualTo(cancelled));
+                Assert.That(texture.IsReady, Is.True);
+            }
+            finally
+            {
+                release.Set();
+                worker.Join();
+            }
+        }
+        finally
+        {
+            texture.Release();
+        }
+    }
+
+    [Test]
+    public unsafe void TextureSubmissions_CancelAndRetry_KeepEachBlockUntilItsFence()
+    {
+        const int Depth = 3;
+        var expected = RowAndColumnNumbered();
+        var first = new Texture(_app, SplitWidth, RowsPerChunkOfTheSplitTexture, expected);
+        var second = new Texture(_app, SplitWidth, RowsPerChunkOfTheSplitTexture, expected);
+        var split = new Texture(_app, SplitWidth, SplitHeight, expected);
+        var fences = new nint[Depth];
+        try
+        {
+            using var uploads = new TextureUploads(_app, SmallestUploadBytesPerFrame, Depth);
+            uploads.Add(first);
+            uploads.Add(second);
+            uploads.Add(split);
+            for (var slot = 0; slot < Depth; slot++)
+            {
+                if (slot == 2)
+                {
+                    Assert.That(uploads.WaitUntilAChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True);
+                    var commands = GpuCommands.Acquire(_app);
+                    var bytes = uploads.UploadedBytesOf(commands, slot);
+                    Assert.That((bool)SDL3.SDL_CancelGPUCommandBuffer(commands), Is.True);
+                    uploads.FrameCancelled(slot);
+                    Assert.That(uploads.HoldsBlock(slot), Is.False);
+                    Assert.That(uploads.HoldsBlock(0) && uploads.HoldsBlock(1), Is.True);
+                    Assert.That(bytes, Is.EqualTo(SmallestUploadBytesPerFrame));
+                    Assert.That(first.IsReady || second.IsReady || split.IsReady, Is.False);
+                }
+
+                Submit(slot);
+            }
+
+            Assert.That(first.IsReady || second.IsReady || split.IsReady, Is.False);
+            Assert.That(uploads.HoldsBlock(0) && uploads.HoldsBlock(1) && uploads.HoldsBlock(2), Is.True);
+            Retire(0);
+            Assert.That(uploads.HoldsBlock(1) && uploads.HoldsBlock(2), Is.True);
+            Assert.That(first.IsReady, Is.True);
+            Assert.That(second.IsReady || split.IsReady, Is.False);
+            Retire(1);
+            Assert.That(uploads.HoldsBlock(2), Is.True);
+            Assert.That(second.IsReady, Is.True);
+            Retire(2);
+            for (var slot = 0; slot < Depth; slot++)
+            {
+                Assert.That(split.IsReady, Is.False);
+                Submit(slot);
+                Retire(slot);
+            }
+
+            Assert.That(split.IsReady, Is.True);
+            using var target = _renderer.CreateOffscreenTarget(SplitWidth, SplitHeight);
+            var drawn = new byte[expected.Length];
+            DrawTheWholeTextureOverAClearedTarget(_renderer, target, split, drawn);
+            Assert.That(drawn, Is.EqualTo(expected));
+
+            void Submit(int slot)
+            {
+                Assert.That(uploads.WaitUntilAChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True, $"slot {slot}");
+                var commands = GpuCommands.Acquire(_app);
+                var bytes = uploads.UploadedBytesOf(commands, slot);
+                fences[slot] = (nint)GpuCommands.SubmitWithFence(commands, "texture rows");
+                Assert.That(bytes, Is.EqualTo(SmallestUploadBytesPerFrame));
+            }
+
+            void Retire(int slot)
+            {
+                Wait(slot);
+                uploads.FrameFinished(slot);
+                Assert.That(uploads.HoldsBlock(slot), Is.False);
+            }
+        }
+        finally
+        {
+            for (var slot = 0; slot < Depth; slot++)
+            {
+                Wait(slot);
+            }
+
+            first.Release();
+            second.Release();
+            split.Release();
+        }
+
+        void Wait(int slot)
+        {
+            if (fences[slot] != 0)
+            {
+                var fence = (SDL_GPUFence*)fences[slot];
+                fences[slot] = 0;
+                GpuCommands.WaitForAndRelease(_app, fence, "texture rows");
+            }
+        }
+    }
 
     [Test]
     public void CreateTexture_BeforeAFrameHasCarriedItsPixels_GivesATextureThatIsNotReady()
@@ -285,13 +466,16 @@ public class TextureUploadTests
         Assert.That(_renderer.BytesTheUploadThreadAllocated, Is.Positive);
     }
 
-    [Test]
-    public void Frames_WhileTheLargestTextureIsStillUploading_AllocateNothingOnEitherThread()
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void Frames_WhileTheLargestTextureIsStillUploading_AllocateNothingOnEitherThread(int depth)
     {
-        var texture = _renderer.CreateTexture(LargestSide, LargestSide, _largestPixels);
+        using var renderer = new Renderer(_app, Settings with { FramesInFlight = depth }, _log);
+        var texture = renderer.CreateTexture(LargestSide, LargestSide, _largestPixels);
 
         var bytes = Allocation.MeasureEveryThread(
-            WarmUpFrames, MeasuredFrames, _ => ClearedFrame(), () => _renderer.BytesTheUploadThreadAllocated);
+            WarmUpFrames, MeasuredFrames, _ => ClearedFrame(renderer), () => renderer.BytesTheUploadThreadAllocated);
 
         Assert.Multiple(() =>
         {
@@ -390,10 +574,10 @@ public class TextureUploadTests
         return report;
     }
 
-    private void ClearedFrame()
+    private void ClearedFrame(Renderer renderer)
     {
-        _renderer.BeginFrame(_target, ClearColour, clears: 1);
-        _renderer.EndFrame();
+        renderer.BeginFrame(_target, ClearColour, clears: 1);
+        renderer.EndFrame();
     }
 
     // A pixel source that records which thread read it, so a test can tell whether the copy into the GPU's

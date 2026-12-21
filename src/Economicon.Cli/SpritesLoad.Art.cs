@@ -108,8 +108,10 @@ public sealed partial class SpritesLoad
         }
     }
 
-    // Which side of the load the frame just drawn belongs to, by the textures its own report says are still
-    // pending: two comparisons and no allocation, so a measured frame pays nothing measurable for it.
+    // The pending flag belongs to the submission, even if several completions arrive together.
+    private readonly bool[] _pending = new bool[RendererSettings.DefaultFramesInFlight];
+    private long _nextArtFrame;
+
     private void NoteWhereTheFrameSatAroundTheLoad(FrameReport frame)
     {
         if (_art.Length == 0)
@@ -117,20 +119,52 @@ public sealed partial class SpritesLoad
             return;
         }
 
-        if (frame.TexturesPending > 0)
+        if (_nextArtFrame == 0)
         {
-            if (frame.FrameTime > _slowestWhileTheArtArrived)
-            {
-                _slowestWhileTheArtArrived = frame.FrameTime;
-            }
+            _nextArtFrame = frame.SubmittedFrame;
+        }
 
+        CollectArtTimes(frame.CompletedFrame);
+        _pending[frame.SubmittedFrame % _pending.Length] = frame.TexturesPending > 0;
+        if (frame.TexturesPending == 0)
+        {
+            _framesAfterTheArtArrived++;
+        }
+    }
+
+    internal void FinishArtTimes()
+    {
+        if (_lastFrame is null)
+        {
             return;
         }
 
-        _framesAfterTheArtArrived++;
-        if (frame.FrameTime > _slowestAfterTheArtArrived)
+        if (_lastFrame.CompletedFrame < _lastFrame.SubmittedFrame)
         {
-            _slowestAfterTheArtArrived = frame.FrameTime;
+            _renderer.WaitForSubmittedFrames();
+        }
+
+        CollectArtTimes(_lastFrame.CompletedFrame);
+    }
+
+    private void CollectArtTimes(long completed)
+    {
+        while (_nextArtFrame <= completed)
+        {
+            var elapsed = _renderer.CompletedFrameTime(_nextArtFrame);
+            if (_pending[_nextArtFrame % _pending.Length])
+            {
+                if (elapsed > _slowestWhileTheArtArrived)
+                {
+                    _slowestWhileTheArtArrived = elapsed;
+                }
+            }
+            else if (elapsed > _slowestAfterTheArtArrived)
+            {
+                _slowestAfterTheArtArrived = elapsed;
+            }
+
+            _nextArtFrame++;
         }
     }
 }

@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Numerics;
 using Economicon.Core;
 using Economicon.Platform;
+using Economicon.Testing;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
@@ -127,6 +128,98 @@ public class WindowTargetTests
     private static Rgba SpriteColour => new(200, 100, 50, 255);
 
     private static Material PointSampled => new(TextureFilter.Nearest);
+
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void PresentSprites_AfterWarmup_AllocatesNothing(int depth)
+    {
+        using var renderer = new Renderer(_app, Settings with { FramesInFlight = depth }, _log);
+        using var window = new Window(_app, Title, WindowWidth, WindowHeight);
+        using var target = renderer.CreateWindowTarget(window);
+
+        var bytes = Allocation.Measure(4, 16, _ => PresentSprites(renderer, target, 1));
+
+        Assert.That(bytes, Is.Zero);
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public unsafe void Recovery_RetriesOnlyTheFailedFrameAndCountsAnUnavailableImage(bool failAtSubmit)
+    {
+        using var window = new Window(_app, Title, WindowWidth, WindowHeight);
+        var acquisitionSucceeded = failAtSubmit;
+        using var target = new WindowTarget(_app, window, (_, _, image, _, _) =>
+        {
+            *image = null;
+            return acquisitionSucceeded;
+        });
+        var renderer = new Renderer(_app, Settings, _log);
+        using var picture = renderer.CreateOffscreenTarget(1, 1);
+        using var texture = renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
+        Texture? retry = null;
+        try
+        {
+            renderer.BeginFrame(picture, ClearColour, clears: 1);
+            // Submit a real copy, then record the next one before waiting for any result.
+            Assert.That(renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(3), drain: false), Is.True);
+            var prior = renderer.EndFrame();
+            Assert.That(prior.UploadedBytes, Is.EqualTo(4));
+            renderer.BeginFrame(target, ClearColour, clears: 1);
+            retry = renderer.CreateTexture(1, 1, new byte[] { 200, 100, 50, 255 });
+            Assert.That(renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(3), drain: false), Is.True);
+            var unfinished = prior.UnfinishedFrames;
+            if (failAtSubmit)
+            {
+                Assert.Throws<PlatformException>(() => renderer.EndFrame(Reject));
+            }
+            else
+            {
+                Assert.Throws<PlatformException>(() => renderer.EndFrame());
+            }
+
+            Assert.That(prior.SubmittedFrame, Is.EqualTo(1));
+            Assert.That(prior.UnfinishedFrames, Is.EqualTo(unfinished));
+            Assert.That(retry.IsReady, Is.False);
+            acquisitionSucceeded = true;
+            renderer.BeginFrame(target, ClearColour, clears: 1);
+            var recovered = renderer.EndFrame();
+            Assert.That(recovered.SubmittedFrame, Is.EqualTo(2));
+            Assert.That(recovered.UploadedBytes, Is.EqualTo(4));
+            renderer.WaitForSubmittedFrames();
+            Assert.That(texture.IsReady && retry.IsReady, Is.True);
+
+            renderer.BeginFrame(picture, ClearColour, clears: 1);
+            renderer.EndFrame();
+            renderer.BeginFrame(picture, ClearColour, clears: 1);
+            renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(1, 1));
+            renderer.DrawSprite(RenderPass.Scene, retry, PointSampled,
+                new Sprite(Vector2.Zero, Vector2.One, new TexelRect(0, 0, 1, 1), new Rgba(255, 255, 255, 255)));
+            renderer.EndFrame();
+            retry.Dispose();
+            var pixels = new byte[4];
+            picture.ReadPixels(pixels);
+            Assert.That(pixels, Is.EqualTo(new byte[] { 200, 100, 50, 255 }));
+            Assert.That(recovered.SubmittedFrame, Is.EqualTo(4));
+            renderer.BeginFrame(picture, ClearColour, clears: 1);
+            renderer.EndFrame();
+            picture.Dispose();
+            renderer.BeginFrame(target, ClearColour, clears: 1);
+            renderer.EndFrame();
+        }
+        finally
+        {
+            renderer.Dispose();
+            retry?.Dispose();
+        }
+
+        // Emulate a consumed command buffer with no returned fence without losing a native handle.
+        static SDL.SDL_GPUFence* Reject(SDL.SDL_GPUCommandBuffer* commands)
+        {
+            Assert.That((bool)SDL.SDL3.SDL_CancelGPUCommandBuffer(commands), Is.True);
+            return null;
+        }
+    }
 
     // A window keeps presenting after it is resized, and the frame report says the size the window's pixels
     // now are, not the size it was created at.
@@ -251,15 +344,17 @@ public class WindowTargetTests
     private static PixelBlock SpriteBlock(WindowTarget target) =>
         new(target.Width / 4, target.Height / 4, target.Width / 2, target.Height / 2);
 
-    private FrameReport PresentSprites(WindowTarget target, int frames)
+    private FrameReport PresentSprites(WindowTarget target, int frames) => PresentSprites(_renderer, target, frames);
+
+    private FrameReport PresentSprites(Renderer renderer, WindowTarget target, int frames)
     {
         FrameReport report = null!;
         for (var frame = 0; frame < frames; frame++)
         {
-            _renderer.BeginFrame(target, ClearColour, clears: 1);
-            _renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(target.Width, target.Height));
+            renderer.BeginFrame(target, ClearColour, clears: 1);
+            renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(target.Width, target.Height));
             var block = SpriteBlock(target);
-            _renderer.DrawSprite(
+            renderer.DrawSprite(
                 RenderPass.Scene,
                 _white,
                 PointSampled,
@@ -268,7 +363,7 @@ public class WindowTargetTests
                     new Vector2(block.Width, block.Height),
                     new TexelRect(0, 0, 1, 1),
                     SpriteColour));
-            report = _renderer.EndFrame();
+            report = renderer.EndFrame();
         }
 
         return report;

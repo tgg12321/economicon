@@ -218,9 +218,12 @@ public class SpriteOrderTests
     }
 
     // Sorting and batching run on the frame thread every frame, so they must take no memory at all.
-    [Test]
-    public void Frame_SortingAndBatchingFrameAfterFrame_AllocatesNothing()
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void Frame_SortingAndBatchingFrameAfterFrame_AllocatesNothing(int depth)
     {
+        using var renderer = new Renderer(_app, Settings with { FramesInFlight = depth }, _log);
         // As few frames as the other frame loops in this project, for the same reason: a frame is slow where
         // the GPU is software, and only the very first frame was ever seen to allocate.
         const int WarmUpFrames = 4;
@@ -230,12 +233,12 @@ public class SpriteOrderTests
         // somewhere else than the frame before.
         var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, frame =>
         {
-            _renderer.BeginFrame(_target, ClearColour, clears: 1);
-            _renderer.UseCamera(RenderPass.Scene, InPixels);
+            renderer.BeginFrame(_target, ClearColour, clears: 1);
+            renderer.UseCamera(RenderPass.Scene, InPixels);
             for (var sprite = 0; sprite < Sprites; sprite++)
             {
                 var key = ((sprite * 37) + frame) % Sprites;
-                _renderer.DrawSprite(
+                renderer.DrawSprite(
                     RenderPass.Scene,
                     _textures[sprite % Textures],
                     sprite % 2 == 0 ? PointSampled : Smoothed,
@@ -247,7 +250,7 @@ public class SpriteOrderTests
                         key));
             }
 
-            _renderer.EndFrame();
+            renderer.EndFrame();
         });
 
         Assert.That(allocated, Is.Zero);

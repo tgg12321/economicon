@@ -1,0 +1,139 @@
+{
+  "goal": "m4-frame-pacing",
+  "outcomes": [
+    "**Frames really stay in flight.** With `FramesInFlight` = N, `EndFrame` returns without waiting for its own frame; the renderer blocks only when N frames are already submitted and unfinished, and then only until the oldest finishes. Exact tests, no timing: at N = 1 no frame is ever submitted while an earlier one is unfinished; at N = 1, 2 and 3 the number of unfinished frames never exceeds N (checked at every submit over at least 50 frames). Overlap test: over 20 frames whose GPU work is heavy and whose CPU work is light, at N = 2 at least one frame is submitted while the previous one is still unfinished (a fence query, not a timing ratio). The default stays 2 unless the decision record's measurements say otherwise.",
+    "**Per-frame data is never overwritten in use.** Sprite instance data and texture-upload staging are per frame (SDL cycling or a ring of N buffers; decision record). Pixel test: frames k and k+1 go to two different offscreen targets with different sprites and different newly uploaded textures, k's GPU work heavy, submitted back to back at N = 2 and 3; reading back both targets shows exactly each frame's own sprites and textures. A staging block returns to the upload thread only once the fence of the frame that copied from it has signalled (test with N = 3).",
+    "**Frame time stays the epic's.** Frame time is the interval between the moments consecutive frames finish on the GPU, observed per frame (decision record: a fence-watching thread or another method with measured accuracy; SDL_gpu offers fences and no GPU timestamp queries). The frame report says which frame its frame time belongs to and how many frames were unfinished when it was submitted; draw counts, batches, sprites and CPU time to submit stay those of the frame just ended. The heavy-GPU test is rewritten so it holds while the full gate runs (heavier GPU work, or a bound that does not depend on CPU time), keeping its 8× bar or a stricter one; a GPU-bound frame still reports a frame time far above its CPU time.",
+    "**Everything that waited still works.** Readback of a target (`OffscreenTarget.ReadPixels`) returns the last frame drawn into it; disposing a texture, a target or the renderer while frames are in flight releases nothing the GPU still uses and does not throw; a cancelled frame (an exception in `EndFrame`) leaves the in-flight count, the staging rings and the upload thread consistent (tests for each). The window path keeps `m4-render-core`'s \"not shown\" counting when no swapchain image is available.",
+    "**Speed and allocation.** `sprites-load` meets its existing budgets at the default frames in flight; every frame path still allocates exactly 0 bytes after warm-up at N = 1, 2 and 3. The decision record states `sprites-load`'s median, 99th percentile and maximum before and after, and at N = 1, 2 and 3.",
+    "**Visible.** The frame report JSON gains the frame number its frame time belongs to and the unfinished frame count; `econ bench --json` shows them for `sprites-load`; the structured log records the frames in flight the renderer runs with (it already does at creation).",
+    "**A mod is unaffected.** `testmods/TestMod.Presentation` draws through the public API with frames in flight and its existing test passes unchanged."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Measure serial frames and prove the fence handoff on SDL_gpu",
+      "acceptance": [
+        "Record the fence ownership and completion timing decision after checking SDL sources for D3D12, Vulkan and Metal, including release safety, cross-thread waits, alternatives and a measured wake delay under load. Use the approved thread only if safe.",
+        "Before changing frame behavior, run the actual offscreen Release sprites-load workload at 2560x1440 with 1, 2 and 3 slots. Record CPU submit and frame median, p99, maximum, allocations, machine conditions and reproducible commands. Preserve baselines.",
+        "A repeatable GPU probe exercises ordered cross-thread completion, fence lifetime, shutdown and delayed resource release on the CI backends. Record the evidence or an explicit blocker. Keep the shipping renderer synchronous in this spike."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Protect sprite transfers and destination buffers across submissions",
+      "acceptance": [
+        "Record the choice between SDL cycling and explicit slots, covering every mapped or overwritten buffer, including merged art and text paths.",
+        "A back-to-back GPU test exercises distinct instance data before the earlier submission is retired at 2 and 3 slots. Read both targets and verify exact pixels.",
+        "Keep the public drawing path and existing sprite tests green. Measure zero warmed managed bytes for the chosen upload path at 1, 2 and 3."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Retire texture staging by submission and recover cancelled work",
+      "acceptance": [
+        "Record how chunks, destination textures and upload-thread ownership move through recording, submission, cancellation and retirement.",
+        "With three submissions outstanding, a test verifies no block returns or becomes ready before its own fence, and retirement frees only the matching work.",
+        "A cancelled frame cannot release earlier submissions, strand a block or lose queued rows. Verify bounded uploads, subsequent progress and shutdown. Existing art and glyph uploads still work."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Submit without draining and observe completions in order",
+      "acceptance": [
+        "Record the slot lifecycle, waiting policy and timing handoff using T1 evidence. Specify first-frame and empty-sample behavior, exact count semantics and safe reuse.",
+        "At each of at least 50 submissions for each N verify the exact bound and no overlap at 1. With 20 heavy frames at 2 observe a previous unsignalled fence at submission. Wait only for the oldest when full, never for the current frame in EndFrame.",
+        "Keep readback, cancellation, shutdown and disposal safe in this change. A two-target pixel test with new textures and distinct sprites verifies heavy consecutive frames at 2 and 3.",
+        "Match frame times to actual ordered completion IDs while retaining current submission counters and CPU time. Rewrite the heavy GPU test at 8x or stricter under load. Update src/Economicon.Render/PublicAPI.Unshipped.txt if needed with reasons.",
+        "Keep timing consumers correct during the transition. Verify unchanged TestMod.Presentation and window not-shown behavior. No skipped or weakened checks."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Exercise in-flight readback, failure recovery and resource lifetimes",
+      "acceptance": [
+        "Record the disposal and recovery policy with evidence from backend guarantees and tests, including failed submissions and uploader ownership.",
+        "Tests prove last-write readback across target reuse, disposal of in-use textures, targets and renderer without throws or early releases, and cancellation with older work live. Fix gaps.",
+        "Exercise a subsequent successful frame and shutdown after faults and confirm no leaks or hung waits. Preserve unavailable swapchain image counting. Verify the unchanged presentation mod test."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Report completed frame identity and count each measured completion once",
+      "acceptance": [
+        "Record how timing IDs, unfinished counts, warm-up, delayed results and final drain work in bench and JSON. Explain any required Render or Cli PublicAPI.Unshipped.txt edits.",
+        "Renderer and sprites-load JSON identify the completed frame supplying time and the unfinished count at submission. Tests keep CPU, counts, batches and sprites attached to the just-ended frame. Creation log exposes configured depth.",
+        "Benchmark consumes every measured completion exactly once in order including the tail, without adding a per-frame wait. Test lag, repeated latest samples and warm-up exclusion. Verify positive overlap in actual CLI JSON."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Prove zero allocations and choose the measured default depth",
+      "acceptance": [
+        "Record before/after CPU and completion median, p99, maximum and bytes for Release sprites-load at each depth with the T1 workload. Decide default from evidence, retaining 2 absent evidence to change.",
+        "Test every warmed frame path at 1, 2 and 3 for zero managed allocations including completion handling. Fix violations.",
+        "Default sprites-load meets 4/6.9/13.9 ms and zero bytes. Repeat misses on a quieter PC per goal. Confirm visible overlap, exact counters, timing accuracy under load and unchanged presentation mod. No budget or baseline changes."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Prove retained frame intervals and depth-three overlap on the real renderer",
+      "acceptance": [
+        "At depth three record the actual distinct drained times of four frames. Compare each retained ID 2 to 4 with the saved report and reject expired ID 1 and future ID 5. Prove the test fails if the latest time is returned for every ID.",
+        "Prove depth three can keep three submissions outstanding across slot reuse. Use heavy GPU work or controlled handoff for portability. Verify the test fails if BeginFrame drains all earlier frames at depth three. Keep existing overlap and budget checks."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Keep texture handoff from blocking the frame on Windows",
+      "acceptance": [
+        "Record the contention mechanism and decision with evidence from Windows CI run 50598265476. Reproduce in a controlled test without changing the existing zero-wait assertion or hiding real contention.",
+        "Keep the frame moving during upload-thread contention including retirement and cancellation. Guarantee progress and correct pixels, ownership and cleanup without introducing frame allocations.",
+        "Verify original TextureLoadTests, related upload, cancellation and render allocation paths, and the fast gate. Record remaining risks."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}
