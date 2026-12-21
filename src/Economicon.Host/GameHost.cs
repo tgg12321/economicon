@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using Economicon.Core;
 using Economicon.Platform;
 using Economicon.Render;
@@ -219,6 +220,8 @@ public sealed class GameHost : IDisposable
     {
         RequireOwner();
         _driver?.CheckFault();
+        Report.ResponseLatency = null;
+        _pumpStart = Stopwatch.GetTimestamp();
         _events.NextFrame();
         Bindings.Resolve(_events.Input);
         Report.HostFrame = _events.Input.Frame;
@@ -254,6 +257,23 @@ public sealed class GameHost : IDisposable
         }
 
         return report;
+    }
+
+    private long _pumpStart;
+
+    /// <summary>The graphics driver selected by SDL.</summary>
+    public string? GpuBackend => _app.GpuBackend;
+
+    /// <summary>Drain GPU work between frames and attribute the last submission's response. For measurement only.</summary>
+    public void WaitForFrame()
+    {
+        RequireOwner();
+        _renderer.WaitForSubmittedFrames();
+        if (Report.Render is { } render && render.CompletedFrame == render.SubmittedFrame &&
+            Report.ResponseFrame == Report.HostFrame && Report.PumpedFrame == Report.HostFrame)
+        {
+            Report.ResponseLatency = Stopwatch.GetElapsedTime(_pumpStart, _renderer.CompletedTimestamp);
+        }
     }
 
     /// <summary>Downloads the last picture into an exactly sized RGBA buffer.</summary>

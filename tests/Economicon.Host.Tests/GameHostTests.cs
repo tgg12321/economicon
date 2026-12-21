@@ -43,6 +43,21 @@ public partial class GameHostTests
                 Is.EqualTo(render.SubmittedFrame));
             Assert.That(root.GetProperty("render").GetProperty("completedFrame").GetInt64(),
                 Is.EqualTo(render.CompletedFrame));
+            Assert.That(root.TryGetProperty("responseLatencyMilliseconds", out var latency), Is.True);
+            Assert.That(latency.ValueKind, Is.EqualTo(JsonValueKind.Null));
+            host.WaitForFrame();
+            using var completed = JsonDocument.Parse(host.Report.ToJson());
+            var result = completed.RootElement.GetProperty("responseLatencyMilliseconds");
+            Assert.That(render.CompletedFrame, Is.EqualTo(i));
+            if (i < 3)
+            {
+                Assert.That(result.GetDouble(), Is.Positive);
+            }
+            else
+            {
+                Assert.That(result.ValueKind, Is.EqualTo(JsonValueKind.Null));
+            }
+
             var expected = i < 3 ? (long?)i : null;
             var pumped = root.GetProperty("pumpedFrame");
             Assert.That(pumped.ValueKind == JsonValueKind.Null ? (long?)null : pumped.GetInt64(), Is.EqualTo(expected));

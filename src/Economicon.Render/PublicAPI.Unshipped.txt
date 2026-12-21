@@ -239,3 +239,4 @@ Economicon.Render.FrameReport.SubmittedFrame.get -> long
 Economicon.Render.FrameReport.UnfinishedFrames.get -> int
 Economicon.Render.Renderer.WaitForSubmittedFrames() -> void
 Economicon.Render.Renderer.CompletedFrameTime(long frame) -> System.TimeSpan
+Economicon.Render.Renderer.CompletedTimestamp.get -> long

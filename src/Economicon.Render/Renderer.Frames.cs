@@ -118,6 +118,9 @@ public sealed unsafe partial class Renderer
         _report.Completion(_retired, _latestTime);
     }
 
+    /// <summary>Stopwatch timestamp observed by the fence watcher for the latest retired frame, zero before the first.</summary>
+    public long CompletedTimestamp => _retired == 0 ? 0 : _previousFinish;
+
     private TimeSpan Submit(SDL_GPUCommandBuffer* commands, SubmitFrame submit)
     {
         var index = Index(_submitted);

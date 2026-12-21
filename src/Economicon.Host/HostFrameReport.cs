@@ -28,6 +28,9 @@ public sealed class HostFrameReport
     /// <summary>The frame where a view reported a visible response, null without one.</summary>
     public long? ResponseFrame { get; internal set; }
 
+    /// <summary>Pump to observed GPU completion, only after WaitForFrame on a response.</summary>
+    public TimeSpan? ResponseLatency { get; internal set; }
+
     /// <summary>Serialize outside the frame loop. No publication is represented by null.</summary>
     public string ToJson()
     {
@@ -51,6 +54,15 @@ public sealed class HostFrameReport
             WriteFrame(json, "publicationTick", common);
             WriteFrame(json, "pumpedFrame", PumpedFrame);
             WriteFrame(json, "responseFrame", ResponseFrame);
+            if (ResponseLatency is { } latency)
+            {
+                json.WriteNumber("responseLatencyMilliseconds", latency.TotalMilliseconds);
+            }
+            else
+            {
+                json.WriteNull("responseLatencyMilliseconds");
+            }
+
             json.WritePropertyName("render");
             json.WriteRawValue(Render?.ToJson() ?? "null");
             json.WriteEndObject();
