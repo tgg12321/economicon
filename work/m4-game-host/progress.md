@@ -196,3 +196,24 @@ generation test to >= survived all 28 tests until accessing saved.Rows.Length
 during the next draw. T9 covers all three. Vulkan stress at 4096 frames and
 capacity 320 had maximum 3.2715 ms and zero bytes, waits and hitches.
 Direct3D 12 maxima of 17.8797, 18.3028, 19.3074 and 14.9837 ms confirm A7's risk.
+
+## T9 - 2026-12-21 UTC
+
+MappedOrder(20,False) first failed with "Order capacity 1 exhausted".
+Chose a nonblocking queue attempt for mapped orders and a per-picture refusal count (A9).
+Host/PublicAPI.Unshipped.txt exposes that count so games can react on the frame of refusal.
+The host smoke entry point showed one refusal, both views at tick 0, pump, response,
+submission and completion 6 and 0.2142 ms pump to completion. Pixel assertions passed.
+The accepted Space order applied at tick 3 and a fresh click got a receipt after recovery.
+
+Both MappedOrder(0,...) cases failed with "Missing re-press receipt". Resolve now
+recognizes a release and press on one binding ending down unless another stayed down
+throughout. Both paused receipts target tick 2 while the session stays at 1.
+All eight mapped cases and 11 InputBindingTests passed, including the held alternate key.
+
+PublishedViewsKeepIndependentPairsAndExpireAfterDrawing now reads saved.Rows.Length
+during the next draw on the same data. Temporarily changing Active == _generation to >=
+failed with "Expected: <System.InvalidOperationException> ... But was: null".
+Restored equality. Warmed frame allocation remains zero.
+Release host tests 28/28. Fast checks GREEN in 86.3s before changes, then GREEN in
+61.8s, GREEN in 76.0s and GREEN in 75.9s. Full and hosted gates pending final review.

@@ -47,3 +47,9 @@
 **Options:** Disposing inside the event pump would invalidate the current picture and caller-owned views. Returning a persistent stop flag lets the loop finish and release those views normally.
 **Chosen:** Signal the simulation immediately, suppress mapped commands and expose StopRequested to the caller. Dispose between frames.
 **To change it later:** Update GameHost, its public declaration and the close tests and smoke loop.
+
+## A9 (T9, 2026-12-21): Count refused mapped orders in the picture that shows the input
+**Question:** How can a game see a full order queue without losing a picture?
+**Options:** Throwing from mapped submission prevented frame 6 from drawing. A count on the reused report lets drawing continue and retains the existing capacity warning.
+**Chosen:** Expose RefusedOrders on the report and in JSON. Keep the direct QueueOrder exception for callers submitting their own orders.
+**To change it later:** Update the host report, API declaration and MappedOrder checks.

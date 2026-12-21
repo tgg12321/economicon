@@ -26,8 +26,15 @@ public partial class GameHostTests
         var prior = 0L;
         double midpoint = 0;
         var fail = false;
+        var checkPriorDraw = false;
+        void ReadSavedRows() => _ = saved.Rows.Length;
         host.OpenView(id, fast, () => { }, () => { }, (_, lease) =>
         {
+            if (checkPriorDraw)
+            {
+                Assert.Throws<InvalidOperationException>(ReadSavedRows);
+            }
+
             saved = lease;
             sample = (lease.Tick, lease.Rows.IsEmpty ? -1 : lease.Rows[0], lease.PreviousTick,
                 lease.Previous.IsEmpty ? -1 : lease.Previous[0], lease.CanInterpolate);
@@ -48,7 +55,9 @@ public partial class GameHostTests
         Publish(fast, 1);
         Publish(fast, 2);
         host.NextFrame(default);
+        checkPriorDraw = true;
         host.NextFrame(default);
+        checkPriorDraw = false;
         Assert.That(sample, Is.EqualTo((2L, 12L, 1L, 11L, true)));
         Assert.That(midpoint, Is.EqualTo(11.5));
         using var json = JsonDocument.Parse(host.Report.ToJson());
@@ -61,7 +70,7 @@ public partial class GameHostTests
         Assert.Throws<InvalidOperationException>(() => host.NextFrame(default));
         Assert.That(sample, Is.EqualTo((5L, 15L, 2L, 12L, false)));
         Assert.That(midpoint, Is.EqualTo(15));
-        Assert.Throws<InvalidOperationException>(() => _ = saved.Rows.Length);
+        Assert.Throws<InvalidOperationException>(ReadSavedRows);
         fail = false;
         Assert.That(Allocation.Measure(10, 32, i =>
         {
