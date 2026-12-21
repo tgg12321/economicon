@@ -241,3 +241,5 @@ final pump, response and GPU completion IDs. The main-thread host pixel
 check passed and reported both views at tick 0 on response frame 3,
 submitted and completed as frame 3. Fast check GREEN in 50.0s under agent limits.
 Hosted verification pending.
+
+- 2026-12-21 orchestrator: merged main (meshes) in; combined the five add-add lists (suite scenarios, suite test, Renderer.Frames, two PublicAPI files). SpeedPreservesScheduledOrderHashes runs three full host sessions (3.2 s on a busy PC) so it moves to [Category("Slow")]; it still runs in -Full and CI.
