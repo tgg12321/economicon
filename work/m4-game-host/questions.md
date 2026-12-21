@@ -23,3 +23,9 @@
 **Options:** The world takes removal at the next copy, so a final write can still be in flight. Waiting for a removal acknowledgement could stall a frame. A fresh reader costs setup memory and rejected both duplicate and post-close reuse in the lease test.
 **Chosen:** Require a fresh handover per registration, including reopening. Copy the latest complete pair only when it changes. Keep interpolation optional and limited to consecutive aligned ticks.
 **To change it later:** Provide a safe retirement signal from the publisher before allowing another claim.
+
+## A5 (T5, 2026-12-21): Offer half, normal and double speed and resume at a chosen speed
+**Question:** How should a slow game step or a pause affect the next step?
+**Options:** Keeping elapsed time ran a second step immediately after a long one. Starting fresh kept the full interval and let the picture keep moving during pause.
+**Chosen:** Offer 10, 20 (normal) and 40 steps per second. Start a fresh interval after an overrun or speed request. Pause and resume can both take effect between the same two steps.
+**To change it later:** Update the host rates, waiting rule and timing tests. World steps and saved data stay the same.

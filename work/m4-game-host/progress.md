@@ -80,3 +80,13 @@ Review notes
 - Host/PublicAPI.Unshipped.txt declares the generic view overload and checked draw lease.
 
 T6 can register the floor handover directly, binding FloorView.Subscribe and the world removal callback during session construction.
+
+### Decision: How to schedule rate changes without advancing a paused session (T5, 2026-12-21)
+**Options:** Scheduling through a future gameplay turn would strand resume while paused. A separate bounded FIFO at the current pre-advance boundary can wake the driver without gameplay. Keeping elapsed debt gave 2 ticks instead of 1 after a 500 ms held step. Restarting the interval gave 1 and then 2 after another 50 ms.
+**Sources:** Read SimulationDriver.Run and tested the overrun policies in SpeedAfterOverrunHasNoBacklog. Inspected the JSON log for SpeedControlsAtSlowTickBoundary with 40, 0 and 10 applied in order at tick 1. Four pictures submitted while paused.
+**Chosen:** The frame reserves controls and receipts separately from orders at the same capacity. The driver submits pending orders first, then takes a FIFO snapshot, schedules each command for the next unstarted session tick and applies and logs it there before testing the deadline. A request after the snapshot waits for the next boundary. No turn or paused wait can prevent another boundary. Zero waits for a wake signal, a positive request resumes. Use monotonic TimeProvider timestamps, interruptible waits and 100, 50 (default), 25 ms intervals for three easily tested speeds. Start intervals at actual tick starts, or at completion after overrun. Discard elapsed time on each control. Interpolation continues to use only the T4 publication pair.
+
+## 2026-12-21 T5 - Scheduled speed and pause
+The unpaced loop entered the held step before the clock moved and timed out. SpeedControlsAtSlowTickBoundary now proves 49 + 1 ms startup, bounded refusals, pause, resume after 5000 paused ms, and gap versus adjacent interpolation. SpeedPreservesScheduledOrderHashes compares five changing store entries for the same submitted order at 20/1, 10/2 and 40/4 ticks per second/workers. Substituting 20 for 40 gave 0 ticks instead of 1 at 25 ms. All three Speed tests passed. Inspected RenderSmoke --host shutdown on simulation thread 9 at tick 4 and frame thread 2. Fast gate GREEN in 52.9s.
+
+Review note: Host/PublicAPI.Unshipped.txt declares the optional controlled clock, speed queue and scheduled tick receipts. T6/T7 can drain TryReadSpeed and exercise all three rates and zero.

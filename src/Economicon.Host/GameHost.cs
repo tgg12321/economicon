@@ -66,7 +66,8 @@ public sealed class GameHost : IDisposable
     }
 
     /// <summary>Start a session using the supplied scheduler for the world.</summary>
-    public void StartSimulation(int workers, int capacity, int payloadBytes, Func<Core.Jobs.JobScheduler, SessionPort> build)
+    public void StartSimulation(int workers, int capacity, int payloadBytes, Func<Core.Jobs.JobScheduler, SessionPort> build,
+        TimeProvider? clock = null)
     {
         RequireOwner();
         ArgumentNullException.ThrowIfNull(build);
@@ -77,7 +78,21 @@ public sealed class GameHost : IDisposable
             throw new InvalidOperationException("Simulation already started.");
         }
 
-        _driver = new SimulationDriver(_logger, workers, capacity, payloadBytes, build);
+        _driver = new SimulationDriver(_logger, workers, capacity, payloadBytes, build, clock ?? TimeProvider.System);
+    }
+
+    /// <summary>Queue 10, 20 (default), 40 ticks per second or zero to pause at the next session boundary.</summary>
+    public void QueueSpeed(int ticksPerSecond)
+    {
+        RequireOwner(true);
+        Driver.QueueSpeed(ticksPerSecond);
+    }
+
+    /// <summary>Retire one control in FIFO order. Capacity equals the order capacity, independently.</summary>
+    public bool TryReadSpeed(out int ticksPerSecond, out long scheduledTick)
+    {
+        RequireOwner(true);
+        return Driver.TryReadSpeed(out ticksPerSecond, out scheduledTick);
     }
 
     /// <summary>Copy an order on the frame thread. A full ring refuses immediately.</summary>
