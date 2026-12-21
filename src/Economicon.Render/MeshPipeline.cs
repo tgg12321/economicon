@@ -12,16 +12,18 @@ internal sealed unsafe class MeshPipeline : IDisposable
     private readonly App _app;
     private SDL_GPUGraphicsPipeline* _pipeline;
 
-    internal MeshPipeline(App app, bool opaque = true)
+    internal MeshPipeline(App app, bool opaque = true, bool textured = false)
     {
         _app = app;
-        var vertex = GpuCommands.CreateShader(app, "Mesh.vert", SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
+        var name = textured ? "MeshTextured" : "Mesh";
+        var vertex = GpuCommands.CreateShader(app, name + ".vert", SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
         try
         {
-            var fragment = GpuCommands.CreateShader(app, "Mesh.frag", SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 1);
+            var fragment = GpuCommands.CreateShader(app, name + ".frag",
+                SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT, textured ? 1u : 0u, 1);
             try
             {
-                _pipeline = Create(vertex, fragment, opaque);
+                _pipeline = Create(vertex, fragment, opaque, textured);
             }
             finally
             {
@@ -34,7 +36,7 @@ internal sealed unsafe class MeshPipeline : IDisposable
         }
     }
 
-    private SDL_GPUGraphicsPipeline* Create(SDL_GPUShader* vertex, SDL_GPUShader* fragment, bool opaque)
+    private SDL_GPUGraphicsPipeline* Create(SDL_GPUShader* vertex, SDL_GPUShader* fragment, bool opaque, bool textured)
     {
         var streams = stackalloc SDL_GPUVertexBufferDescription[]
         {
@@ -46,7 +48,7 @@ internal sealed unsafe class MeshPipeline : IDisposable
                 input_rate = SDL_GPUVertexInputRate.SDL_GPU_VERTEXINPUTRATE_INSTANCE,
             },
         };
-        var attributes = stackalloc SDL_GPUVertexAttribute[6];
+        var attributes = stackalloc SDL_GPUVertexAttribute[7];
         DescribeAttributes(attributes);
         var target = SpriteQueue.PremultipliedAlphaTarget();
         var info = new SDL_GPUGraphicsPipelineCreateInfo
@@ -58,7 +60,7 @@ internal sealed unsafe class MeshPipeline : IDisposable
                 vertex_buffer_descriptions = streams,
                 num_vertex_buffers = 2,
                 vertex_attributes = attributes,
-                num_vertex_attributes = 6,
+                num_vertex_attributes = textured ? 7u : 6u,
             },
             primitive_type = SDL_GPUPrimitiveType.SDL_GPU_PRIMITIVETYPE_TRIANGLELIST,
             depth_stencil_state = new()
@@ -81,7 +83,13 @@ internal sealed unsafe class MeshPipeline : IDisposable
 
     private static void DescribeAttributes(SDL_GPUVertexAttribute* attributes)
     {
-        // Unlit solid colour only fetches position. Keep normal and UV in the same vertex for other shaders.
+        // Only the textured variant consumes the last attribute, after position and normal.
+        attributes[6] = new()
+        {
+            location = 6,
+            offset = 2 * (uint)sizeof(Vector3),
+            format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2,
+        };
         attributes[0] = new() { format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3 };
         for (uint i = 0; i < 5; i++)
         {
@@ -98,7 +106,7 @@ internal sealed unsafe class MeshPipeline : IDisposable
     internal void Draw(
         SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
         MeshBuffer<MeshVertex> vertices, MeshBuffer<uint> indices, MeshBuffer<MeshInstance> instances,
-        uint first, uint count, Vector4 colour)
+        uint first, uint count, Vector4 colour, Texture? texture = null, SDL_GPUSampler* sampler = null)
     {
         var streams = stackalloc SDL_GPUBufferBinding[]
         {
@@ -107,6 +115,12 @@ internal sealed unsafe class MeshPipeline : IDisposable
         };
         var elements = new SDL_GPUBufferBinding { buffer = indices.Buffer };
         SDL_BindGPUGraphicsPipeline(pass, _pipeline);
+        if (texture is not null)
+        {
+            var picture = new SDL_GPUTextureSamplerBinding { texture = texture.Handle, sampler = sampler };
+            SDL_BindGPUFragmentSamplers(pass, 0, &picture, 1);
+        }
+
         SDL_PushGPUFragmentUniformData(commands, 0, (nint)(&colour), (uint)sizeof(Vector4));
         SDL_BindGPUVertexBuffers(pass, 0, streams, 2);
         SDL_BindGPUIndexBuffer(pass, &elements, SDL_GPUIndexElementSize.SDL_GPU_INDEXELEMENTSIZE_32BIT);

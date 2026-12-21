@@ -30,7 +30,8 @@ public interface IRenderer
     /// <summary>
     /// Submit to Scene after giving its camera. Transform local points to world coordinates (row vectors,
     /// +Y down in world, Z from 0 near to 1 far). Sort with sprites by increasing key, ties in submission
-    /// order. Opaque meshes write depth, translucent meshes and scene sprites (Z=.5) test only. Submit
+    /// order. Opaque solid meshes write depth. Textured and translucent meshes and scene sprites
+    /// (Z=.5) test only. Submit
     /// translucent layers back to front after opaque surfaces. Pending first uploads skip without waiting.
     /// </summary>
     public void DrawMesh(Mesh mesh, MeshMaterial material, in Matrix4x4 transform, Rgba tint, int sortKey = 0);

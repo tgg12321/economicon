@@ -255,3 +255,34 @@ PublicAPI.Unshipped.txt declares DrawMesh, MeshMaterial, instance capacity and c
 T4 can extend MeshMaterial and SpriteQueue.Meshes batch equality. Treat possibly transparent
 textures as non-writing unless opacity is proven. Regenerated Sprite.vert forms via T1 shadercross.
 Fast check GREEN in 33.9s.
+
+### Decision: Which shader inputs belong to a material? (T4, 2026-12-21)
+**Options:** A single textured shader would need a white texture and sampler binding even for
+solid shapes. Separate compiled variants keep solids at six attributes and zero samplers. The
+textured path uses seven attributes and one sampler. A wider sprite Material would add mesh state
+to every sprite batch key, though its only setting today is the sampler filter.
+**Sources:** Inspected Sprite.frag.hlsl, Mesh.frag.hlsl, MeshTextured.frag.msl and SpriteQueue.
+PreparedMesh_SamplesUvsAndSeparatesMaterials measured three draws for three parameter sets and
+0 bytes allocated over 16 frames including lookup. The unsampled path returned (128,128,255,255)
+where the textured path returned (128,0,0,255).
+**Chosen:** Leave sprite Material and text callers unchanged. Expose engine:sprite (texture and
+colour), engine:mesh (colour and numeric opacity), engine:mesh-textured (both plus texture).
+EngineShaders resolves exact NamespacedIds. MeshMaterial stores the prepared texture reference,
+premultiplied colour and finite opacity [0,1]. Scale all four channels once per batch. Multiply
+by premultiplied instance tint and, when present, point-clamped premultiplied texel. Existing
+source + destination times remaining alpha blending applies. Textured meshes only test depth.
+Record equality separates texture, colour and opacity. T5 can resolve an ArtTexture and use
+its Loaded texture when ready, skipping unresolved draws before a missing texture could mean solid.
+
+## 2026-12-21 UTC - T4 passed
+
+Initial red CS0103 for EngineShaders and CS1729 for MeshMaterial, then the pixel mismatch above.
+ShaderListing_ResolvesEachTypedParameter parses and resolves every JSON entry. Also passed
+PreparedMesh_RequiresUnitOpacity and the readback test above. Inspected public offscreen pixels
+on either side of the texel boundary (red 128, then green 128) and the white texture with combined
+tints and opacity (64,64,128,128). Used 128/255 to avoid a half-byte rounding tie. Generated all
+three backend forms with T1 shadercross, retaining its trailing blank lines in Metal output.
+Render/PublicAPI.Unshipped.txt declares the typed listing and extended MeshMaterial.
+The architecture check rejected five static fields. A reusable EngineShaders instance now owns
+the listing and its lookup data. Construct it off-frame, alongside material preparation.
+Fast check GREEN in 47.9s.

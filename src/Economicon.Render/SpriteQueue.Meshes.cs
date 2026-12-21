@@ -16,6 +16,7 @@ internal sealed unsafe partial class SpriteQueue
     private readonly MeshInstance[] _sorted;
     private readonly MeshPipeline _opaque;
     private readonly MeshPipeline _transparent;
+    private readonly MeshPipeline _textured;
     private readonly MeshBuffer<MeshInstance> _meshBuffer;
     private SDL_GPUGraphicsPipeline* _scene;
     private int _meshCount;
@@ -32,7 +33,8 @@ internal sealed unsafe partial class SpriteQueue
             throw new InvalidOperationException($"A frame holds at most {_meshes.Length} mesh instances.");
         }
 
-        var opaque = tint.Alpha == 255 && material.Colour.Alpha == 255;
+        var opaque = material.Texture is null && material.Opacity == 1 &&
+            tint.Alpha == 255 && material.Colour.Alpha == 255;
         _meshes[_meshCount] = new MeshDraw(version, material, opaque, new MeshInstance(transform, Colour(tint)));
         _slots[_count + _meshCount] = ~_meshCount;
         _keys[_count + _meshCount] = KeyOf(RenderPass.Scene, key);
@@ -119,9 +121,11 @@ internal sealed unsafe partial class SpriteQueue
             after++;
         }
 
-        var pipeline = mesh.Opaque ? _opaque : _transparent;
+        var material = mesh.Material;
+        var pipeline = material.Texture is not null ? _textured : mesh.Opaque ? _opaque : _transparent;
+        var colour = Colour(material.Colour) * material.Opacity;
         pipeline.Draw(commands, pass, mesh.Version.Vertices, mesh.Version.Indices, _meshBuffer,
-            (uint)meshes, (uint)(after - batch), Colour(mesh.Material.Colour));
+            (uint)meshes, (uint)(after - batch), colour, material.Texture, _nearest);
         return after;
     }
 

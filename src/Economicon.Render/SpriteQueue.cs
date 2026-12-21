@@ -63,6 +63,7 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
             _scene = CreatePipeline(true);
             _opaque = new MeshPipeline(app);
             _transparent = new MeshPipeline(app, opaque: false);
+            _textured = new MeshPipeline(app, opaque: false, textured: true);
             _meshBuffer = new MeshBuffer<MeshInstance>(app, meshesPerFrame);
             _nearest = CreateSampler(SDL_GPUFilter.SDL_GPU_FILTER_NEAREST);
             _linear = CreateSampler(SDL_GPUFilter.SDL_GPU_FILTER_LINEAR);
@@ -171,6 +172,7 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
     {
         _meshBuffer?.Dispose();
         _opaque?.Dispose();
+        _textured?.Dispose();
         _transparent?.Dispose();
         if (_scene is not null)
         {

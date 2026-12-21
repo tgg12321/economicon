@@ -135,4 +135,108 @@ public class MeshSceneTests
             Assert.That(new Rgba(pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]), Is.EqualTo(expected));
         }
     }
+
+    [Test]
+    public void ShaderListing_ResolvesEachTypedParameter()
+    {
+        var shaders = new EngineShaders();
+        using var json = JsonDocument.Parse(shaders.ToJson());
+        var ids = new List<string>();
+        foreach (var entry in json.RootElement.EnumerateArray())
+        {
+            var id = new NamespacedId(entry.GetProperty("id").GetString()!);
+            ids.Add(id.ToString());
+            var shader = shaders.Resolve(id)!;
+            Assert.That(shader.Id, Is.EqualTo(id));
+            var parameters = entry.GetProperty("parameters");
+            Assert.That(parameters.EnumerateObject().Count(), Is.EqualTo(shader.Parameters.Count));
+            foreach (var pair in shader.Parameters)
+            {
+                Assert.That(parameters.GetProperty(pair.Key).GetString(), Is.EqualTo(pair.Value.ToString()));
+            }
+
+            Assert.That(shader.Parameters["colour"], Is.EqualTo(ShaderParameter.Colour));
+            if (id != shaders.Sprite)
+            {
+                Assert.That(shader.Parameters["opacity"], Is.EqualTo(ShaderParameter.Number));
+            }
+
+            if (id != shaders.Mesh)
+            {
+                Assert.That(shader.Parameters["texture"], Is.EqualTo(ShaderParameter.Texture));
+            }
+
+            Assert.That(shader.Parameters.Count, Is.EqualTo(id == shaders.TexturedMesh ? 3 : 2));
+        }
+
+        string[] expected = ["engine:sprite", "engine:mesh", "engine:mesh-textured"];
+        Assert.That(ids, Is.EquivalentTo(expected));
+        Assert.That(shaders.Resolve(new NamespacedId("other:sprite")), Is.Null);
+    }
+
+    [TestCase(float.NaN)]
+    [TestCase(-.01f)]
+    [TestCase(1.01f)]
+    public void PreparedMesh_RequiresUnitOpacity(float value) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => _ = new MeshMaterial(default, null, value));
+
+    [Test]
+    public void PreparedMesh_SamplesUvsAndSeparatesMaterials()
+    {
+        using var app = new App();
+        using var log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+        using var renderer = new Renderer(app, new RendererSettings(2, 4, 16384), log);
+        using var target = renderer.CreateOffscreenTarget(24, 8);
+        using var mesh = renderer.CreateMesh(4, 6);
+        using var stripes = renderer.CreateTexture(2, 1, new byte[] { 255, 0, 0, 255, 0, 255, 0, 255 });
+        using var white = renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
+        Uploads.Finish(renderer, target, stripes, white);
+        Vector3[] points = [new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0)];
+        Vector2[] uv = [Vector2.Zero, Vector2.UnitX, Vector2.One, Vector2.UnitY];
+        mesh.UpdateAsync(points, new Vector3[4], uv, new uint[] { 0, 1, 2, 0, 2, 3 }).GetAwaiter().GetResult();
+        Assert.That(renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True);
+        var colour = new Rgba(128, 255, 255, 255);
+        var tint = new Rgba(255, 128, 255, 255);
+        var shaders = new EngineShaders();
+        MeshMaterial[] materials = [new(colour, stripes, 1), new(colour, white, 1), new(colour, white, 128f / 255)];
+        Assert.That(shaders.ForMesh(materials[0]).Id, Is.EqualTo(shaders.TexturedMesh));
+        Assert.That(shaders.ForMesh(new MeshMaterial(colour)).Id, Is.EqualTo(shaders.Mesh));
+        Draw();
+        renderer.WaitForSubmittedFrames();
+        Assert.That(Draw().MeshDrawCalls, Is.EqualTo(3));
+        var pixels = new byte[24 * 8 * 4];
+        target.ReadPixels(pixels);
+        Check(3, new Rgba(128, 0, 0, 255));
+        Check(4, new Rgba(0, 128, 0, 255));
+        Check(12, new Rgba(128, 128, 255, 255));
+        Check(20, new Rgba(64, 64, 128, 128));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var frame = 0; frame < 16; frame++)
+        {
+            Draw();
+        }
+
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(bytes, Is.Zero);
+
+        FrameReport Draw()
+        {
+            renderer.BeginFrame(target, default, 1);
+            renderer.UseCamera(RenderPass.Scene, new OrthographicCamera(new Vector2(2, 0), 4));
+            for (var i = 0; i < materials.Length; i++)
+            {
+                var material = materials[i];
+                _ = shaders.ForMesh(material);
+                renderer.DrawMesh(mesh, material, Matrix4x4.CreateTranslation(2 * i, 0, .5f), tint);
+            }
+
+            return renderer.EndFrame();
+        }
+
+        void Check(int x, Rgba expected)
+        {
+            var i = (4 * 24 + x) * 4;
+            Assert.That(new Rgba(pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]), Is.EqualTo(expected));
+        }
+    }
 }

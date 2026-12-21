@@ -37,3 +37,11 @@ sprite hide a nearer red shape. One shared order can respect both distance and t
 **Chosen:** Flat pictures and letters in the scene sit halfway back. Only solid shapes write depth.
 Draw solids first and submit see-through layers from back to front. Overlays and UI always sit above.
 **To change it later:** Change the sprite vertex shader, depth settings and mixed pixel expectations.
+
+## A4 (T4, 2026-12-21): Give textured shapes their own shader and treat them as see-through
+**Question:** How can the engine draw plain and textured shapes with the same material controls?
+**Options:** Always sample a texture, even on plain surfaces, or select between two programs.
+The plain program takes one fewer input and needs no texture. Pictures may contain transparent holes.
+**Chosen:** Select by texture presence. Both take colour and opacity. Textured shapes respect
+nearer solids but leave depth untouched so their holes never hide shapes behind them.
+**To change it later:** Revise the listed shader inputs, pipeline selection and material tests.

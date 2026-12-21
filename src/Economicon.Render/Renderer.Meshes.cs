@@ -38,7 +38,8 @@ public sealed unsafe partial class Renderer
             throw new InvalidOperationException("Give Scene a camera before drawing a mesh.");
         }
 
-        if (mesh.Current is not { } version)
+        material.Texture?.ThrowIfDisposed();
+        if (mesh.Current is not { } version || material.Texture is { IsReady: false })
         {
             _meshesSkipped++;
             return;

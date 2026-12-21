@@ -280,3 +280,22 @@ static Economicon.Render.MeshMaterial.operator !=(Economicon.Render.MeshMaterial
 static Economicon.Render.MeshMaterial.operator ==(Economicon.Render.MeshMaterial left, Economicon.Render.MeshMaterial right) -> bool
 ~override Economicon.Render.MeshMaterial.Equals(object obj) -> bool
 ~override Economicon.Render.MeshMaterial.ToString() -> string
+Economicon.Render.EngineShaders
+Economicon.Render.ShaderDescription
+Economicon.Render.ShaderDescription.Id.get -> Economicon.Core.NamespacedId
+Economicon.Render.ShaderDescription.Parameters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Economicon.Render.ShaderParameter>!
+Economicon.Render.ShaderParameter
+Economicon.Render.ShaderParameter.Colour = 0 -> Economicon.Render.ShaderParameter
+Economicon.Render.ShaderParameter.Texture = 1 -> Economicon.Render.ShaderParameter
+Economicon.Render.ShaderParameter.Number = 2 -> Economicon.Render.ShaderParameter
+Economicon.Render.MeshMaterial.MeshMaterial(Economicon.Render.Rgba colour, Economicon.Render.Texture? texture, float opacity) -> void
+Economicon.Render.MeshMaterial.Texture.get -> Economicon.Render.Texture?
+Economicon.Render.MeshMaterial.Opacity.get -> float
+Economicon.Render.EngineShaders.EngineShaders() -> void
+Economicon.Render.EngineShaders.ForMesh(Economicon.Render.MeshMaterial material) -> Economicon.Render.ShaderDescription!
+Economicon.Render.EngineShaders.All.get -> System.Collections.Generic.IReadOnlyList<Economicon.Render.ShaderDescription!>!
+Economicon.Render.EngineShaders.Mesh.get -> Economicon.Core.NamespacedId
+Economicon.Render.EngineShaders.Sprite.get -> Economicon.Core.NamespacedId
+Economicon.Render.EngineShaders.TexturedMesh.get -> Economicon.Core.NamespacedId
+Economicon.Render.EngineShaders.Resolve(Economicon.Core.NamespacedId id) -> Economicon.Render.ShaderDescription?
+Economicon.Render.EngineShaders.ToJson() -> string!
