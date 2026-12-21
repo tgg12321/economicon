@@ -1,3 +1,3 @@
-**Now:** Checking which thread should own the window while the game runs separately.
+**Now:** The window opens, draws and resizes. Next comes input in the next picture. 1 of 8 steps done.
 **Health:** on-track
-**Updated:** 2026-12-21T06:30:16Z
+**Updated:** 2026-12-21T06:37:52Z

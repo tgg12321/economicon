@@ -22,7 +22,7 @@
         "Exercise hidden window ownership on all OSes via existing main-thread smoke setup, updating .github/workflows/ci.yml only if needed. Verify native Windows render, resize and close visibly and record observations. No guard removal."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

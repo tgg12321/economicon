@@ -34,6 +34,7 @@ public class PresentationArchitectureTests
         "src/Economicon.Platform",
         "src/Economicon.Render",
         "testmods/TestMod.Presentation",
+        "src/Economicon.Host",
         "src/Economicon.UI",
     ];
 

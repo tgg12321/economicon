@@ -13,7 +13,12 @@ namespace Economicon.RenderSmoke;
 /// </summary>
 public static class Program
 {
-    public static int Main(string[] args) => Run(args, Console.Out, Console.Error);
+    public static int Main(string[] args) => args switch
+    {
+        ["--host"] => HostSmoke.Run(visible: false),
+        ["--host", "--visible"] => HostSmoke.Run(visible: true),
+        _ => Run(args, Console.Out, Console.Error),
+    };
 
     /// <summary>Runs one command line, writing to the given streams, and returns its exit code.</summary>
     public static int Run(string[] args, TextWriter output, TextWriter error)

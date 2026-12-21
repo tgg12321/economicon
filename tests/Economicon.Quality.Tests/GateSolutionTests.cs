@@ -18,6 +18,7 @@ public class GateSolutionTests
     private static readonly string[] TestsThatNeedAGpuDevice =
     [
         "tests/Economicon.Platform.Tests/Economicon.Platform.Tests.csproj",
+        "tests/Economicon.Host.Tests/Economicon.Host.Tests.csproj",
         "tests/Economicon.Render.Tests/Economicon.Render.Tests.csproj",
         "tests/Economicon.RenderSmoke.Tests/Economicon.RenderSmoke.Tests.csproj",
         "tests/Economicon.Cli.Rendering.Tests/Economicon.Cli.Rendering.Tests.csproj",

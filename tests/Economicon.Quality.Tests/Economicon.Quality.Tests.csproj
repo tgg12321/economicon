@@ -16,6 +16,7 @@
          Reading its tier stamp and its static fields needs the assembly in the output folder; what it draws
          is tested in tests/TestMod.Presentation.Tests, which is where the GPU device is needed. -->
     <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
+    <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
     <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
   </ItemGroup>
 </Project>
