@@ -234,6 +234,12 @@ public class InputBindingTests
             Assert.That(bindings.Action(Walk).WasPressed, Is.False, "it was already on");
             Assert.That(bindings.Action(Walk).IsHeld, Is.True);
         });
+
+        _injected.ReleaseKey(Key.Up);
+        _injected.PressKey(Key.Up);
+        _pump.NextFrame();
+        bindings.Resolve(_pump.Input);
+        Assert.That(bindings.Action(Walk).WasPressed, Is.False, "W stayed down throughout");
     }
 
     [Test]

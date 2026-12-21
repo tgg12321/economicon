@@ -328,6 +328,8 @@ public sealed class InputBindings
 
         private bool _anyPressed;
         private bool _anyReleased;
+        private bool _pressedAgain;
+        private bool _heldThroughout;
         private bool _heldLastFrame;
 
         public void BeginFrame()
@@ -336,6 +338,8 @@ public sealed class InputBindings
             Value = 0;
             _anyPressed = false;
             _anyReleased = false;
+            _pressedAgain = false;
+            _heldThroughout = false;
         }
 
         /// <summary>Reads one key or button bound to the action, of which there may be several.</summary>
@@ -344,6 +348,8 @@ public sealed class InputBindings
             Held |= held;
             _anyPressed |= pressed;
             _anyReleased |= released;
+            _pressedAgain |= held && released && pressed;
+            _heldThroughout |= held && !released && !pressed;
             if (held && Value < 1)
             {
                 Value = 1;
@@ -365,7 +371,9 @@ public sealed class InputBindings
             // held does not press the action again. Released is not simply "something came up": letting one
             // of two held keys go leaves the action on. A key pushed and let go inside one frame is both
             // pressed and released and was never held, as a key itself is (InputState.WasKeyPressed).
-            Pressed = _anyPressed && !_heldLastFrame;
+            // A release and fresh press of the same button can also end down. Another binding
+            // held throughout the pump keeps the action on across that interruption.
+            Pressed = (_anyPressed && !_heldLastFrame) || (_pressedAgain && !_heldThroughout);
             Released = _anyReleased && !Held;
             _heldLastFrame = Held;
         }

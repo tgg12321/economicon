@@ -152,6 +152,23 @@ public partial class GameHostTests
         Assert.That(target, Is.EqualTo(rate == 0 ? 2 : 3));
         if (rate == 0)
         {
+            if (click)
+            {
+                host.Injection.ReleaseMouseButton(MouseButton.Left, 1, 1);
+                host.Injection.PressMouseButton(MouseButton.Left, 1, 1);
+            }
+            else
+            {
+                host.Injection.ReleaseKey(Key.Space);
+                host.Injection.PressKey(Key.Space);
+            }
+
+            Picture(host, 0, click ? 127 : 255, 0);
+            long second = -1;
+            Assert.That(SpinWait.SpinUntil(() => host.TryReadTarget(out second), 2000), Is.True, "Missing re-press receipt");
+            Assert.That(second, Is.EqualTo(target));
+            Assert.That(gate.Order![^1], Is.EqualTo(payload));
+            Assert.That(host.Tick, Is.EqualTo(1));
             host.QueueSpeed(20);
             Applied(host, 20, 1);
         }
