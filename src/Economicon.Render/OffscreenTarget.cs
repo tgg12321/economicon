@@ -25,6 +25,7 @@ public sealed unsafe class OffscreenTarget : IDisposable
     private readonly App _app;
     private readonly int _byteCount;
     private SDL_GPUTexture* _texture;
+    private SDL_GPUTexture* _depth;
     private SDL_GPUTransferBuffer* _download;
 
     /// <summary>
@@ -127,6 +128,12 @@ public sealed unsafe class OffscreenTarget : IDisposable
             _download = null;
         }
 
+        if (_depth is not null)
+        {
+            SDL_ReleaseGPUTexture(_app.Device, _depth);
+            _depth = null;
+        }
+
         if (_texture is not null)
         {
             SDL_ReleaseGPUTexture(_app.Device, _texture);
@@ -172,7 +179,43 @@ public sealed unsafe class OffscreenTarget : IDisposable
         SDL_BlitGPUTexture(commands, &blit);
     }
 
-    private SDL_GPURenderPass* BeginPass(SDL_GPUCommandBuffer* commands, SDL_GPULoadOp load, Rgba colour)
+    internal const SDL_GPUTextureFormat DepthFormat = SDL_GPUTextureFormat.SDL_GPU_TEXTUREFORMAT_D16_UNORM;
+
+    internal SDL_GPURenderPass* BeginScene(SDL_GPUCommandBuffer* commands)
+    {
+        if (_depth is null)
+        {
+            var info = new SDL_GPUTextureCreateInfo
+            {
+                type = SDL_GPUTextureType.SDL_GPU_TEXTURETYPE_2D,
+                format = DepthFormat,
+                usage = SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET,
+                width = (uint)Width,
+                height = (uint)Height,
+                layer_count_or_depth = 1,
+                num_levels = 1,
+            };
+            _depth = SDL_CreateGPUTexture(_app.Device, &info);
+            if (_depth is null)
+            {
+                throw GpuCommands.Failure("create the scene depth target");
+            }
+        }
+
+        var depth = new SDL_GPUDepthStencilTargetInfo
+        {
+            texture = _depth,
+            clear_depth = 1,
+            load_op = SDL_GPULoadOp.SDL_GPU_LOADOP_CLEAR,
+            store_op = SDL_GPUStoreOp.SDL_GPU_STOREOP_DONT_CARE,
+            stencil_load_op = SDL_GPULoadOp.SDL_GPU_LOADOP_DONT_CARE,
+            stencil_store_op = SDL_GPUStoreOp.SDL_GPU_STOREOP_DONT_CARE,
+        };
+        return BeginPass(commands, SDL_GPULoadOp.SDL_GPU_LOADOP_LOAD, default, &depth);
+    }
+
+    private SDL_GPURenderPass* BeginPass(
+        SDL_GPUCommandBuffer* commands, SDL_GPULoadOp load, Rgba colour, SDL_GPUDepthStencilTargetInfo* depth = null)
     {
         var target = new SDL_GPUColorTargetInfo
         {
@@ -187,6 +230,6 @@ public sealed unsafe class OffscreenTarget : IDisposable
             load_op = load,
             store_op = SDL_GPUStoreOp.SDL_GPU_STOREOP_STORE,
         };
-        return SDL_BeginGPURenderPass(commands, &target, 1, null);
+        return SDL_BeginGPURenderPass(commands, &target, 1, depth);
     }
 }

@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Numerics;
-using System.Text;
 using Economicon.Platform;
 using SDL;
 using static SDL.SDL3;
@@ -13,7 +11,7 @@ namespace Economicon.Render;
 /// sampler for each filter, and the buffers a frame's sprite records are written into. Everything is made
 /// once, at the size whoever created the renderer asked for, so a frame allocates nothing.
 /// </summary>
-internal sealed unsafe class SpriteQueue : IDisposable
+internal sealed unsafe partial class SpriteQueue : IDisposable
 {
     // The passes of RenderPass, which a frame runs in the order they are declared.
     internal const int PassCount = (int)RenderPass.Ui + 1;
@@ -34,7 +32,7 @@ internal sealed unsafe class SpriteQueue : IDisposable
     private readonly SpriteInstance[] _records;
     private readonly Batched[] _batchedBy;
     private readonly ulong[] _keys;
-    private readonly int[] _spritesPerPass = new int[PassCount];
+    private readonly int[] _itemsPerPass = new int[PassCount];
     private readonly SpriteOrder _order;
 
     private SDL_GPUGraphicsPipeline* _pipeline;
@@ -47,23 +45,31 @@ internal sealed unsafe class SpriteQueue : IDisposable
     /// <summary>Creates the pipeline, the samplers and the buffers for a frame of at most that many sprites.</summary>
     /// <exception cref="PlatformException">SDL could not create one of them.</exception>
     /// <exception cref="NotSupportedException">The sprite shaders have no compiled form for the App's GPU backend.</exception>
-    internal SpriteQueue(App app, int spritesPerFrame)
+    internal SpriteQueue(App app, int spritesPerFrame, int meshesPerFrame = 1)
     {
         _app = app;
         _capacity = spritesPerFrame;
         _records = new SpriteInstance[spritesPerFrame];
         _batchedBy = new Batched[spritesPerFrame];
-        _keys = new ulong[spritesPerFrame];
-        _order = new SpriteOrder(spritesPerFrame);
+        _keys = new ulong[checked(spritesPerFrame + meshesPerFrame)];
+        _slots = new int[_keys.Length];
+        _order = new SpriteOrder(_keys.Length);
+        _meshes = new MeshDraw[meshesPerFrame];
+        _sorted = new MeshInstance[meshesPerFrame];
 
         try
         {
-            _pipeline = CreatePipeline();
+            _pipeline = CreatePipeline(false);
+            _scene = CreatePipeline(true);
+            _opaque = new MeshPipeline(app);
+            _transparent = new MeshPipeline(app, opaque: false);
+            _textured = new MeshPipeline(app, opaque: false, textured: true);
+            _meshBuffer = new MeshBuffer<MeshInstance>(app, meshesPerFrame);
             _nearest = CreateSampler(SDL_GPUFilter.SDL_GPU_FILTER_NEAREST);
             _linear = CreateSampler(SDL_GPUFilter.SDL_GPU_FILTER_LINEAR);
             CreateInstanceBuffers(spritesPerFrame);
         }
-        catch (PlatformException)
+        catch
         {
             Dispose();
             throw;
@@ -85,8 +91,9 @@ internal sealed unsafe class SpriteQueue : IDisposable
         // order (progress.md, T8).
         _records[_count] = SpriteInstance.Of(sprite, texture);
         _batchedBy[_count] = new Batched(texture, material);
-        _keys[_count] = KeyOf(pass, sprite.SortKey);
-        _spritesPerPass[(int)pass]++;
+        _slots[_count + _meshCount] = _count;
+        _keys[_count + _meshCount] = KeyOf(pass, sprite.SortKey);
+        _itemsPerPass[(int)pass]++;
         _count++;
     }
 
@@ -103,7 +110,12 @@ internal sealed unsafe class SpriteQueue : IDisposable
     /// <exception cref="PlatformException">SDL could not map or upload the frame's sprite records.</exception>
     internal void Upload(SDL_GPUCommandBuffer* commands)
     {
-        _order.Take(_keys.AsSpan(0, _count), _spritesPerPass);
+        _order.Take(_keys.AsSpan(0, _count + _meshCount), _itemsPerPass);
+        if (_meshCount != 0)
+        {
+            UploadMeshes(commands);
+        }
+
         if (_count == 0)
         {
             return;
@@ -119,9 +131,14 @@ internal sealed unsafe class SpriteQueue : IDisposable
 
         var records = new Span<SpriteInstance>((void*)mapped, _count);
         var drawn = _order.Drawn;
-        for (var index = 0; index < _count; index++)
+        var next = 0;
+        foreach (var index in drawn)
         {
-            records[index] = _records[drawn[index]];
+            var slot = _slots[index];
+            if (slot >= 0)
+            {
+                records[next++] = _records[slot];
+            }
         }
 
         SDL_UnmapGPUTransferBuffer(_app.Device, _staging);
@@ -142,52 +159,27 @@ internal sealed unsafe class SpriteQueue : IDisposable
         SDL_EndGPUCopyPass(copy);
     }
 
-    /// <summary>
-    /// Draws one pass's sprites, in the order <see cref="SpriteOrder"/> put them in, as one draw call per
-    /// run of sprites that share a texture and a material, and says what it drew for the frame's report.
-    /// </summary>
-    internal PassReport Draw(
-        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Vector4 worldToClip)
-    {
-        var (first, end) = _order.Of(which);
-        if (first == end)
-        {
-            return new PassReport(which, DrawCalls: 0, Batches: 0, SpritesDrawn: 0);
-        }
-
-        SDL_BindGPUGraphicsPipeline(pass, _pipeline);
-        SDL_PushGPUVertexUniformData(commands, slot_index: 0, (nint)(&worldToClip), (uint)sizeof(Vector4));
-
-        var drawn = _order.Drawn;
-        var batches = 0;
-        var batch = first;
-        while (batch < end)
-        {
-            var batched = _batchedBy[drawn[batch]];
-            var after = batch + 1;
-            while (after < end && SharesABatchWith(_batchedBy[drawn[after]], batched))
-            {
-                after++;
-            }
-
-            DrawBatch(pass, batched, batch, after - batch);
-            batch = after;
-            batches++;
-        }
-
-        // One draw call per batch is the sprite path's own shape: every batch is a single instanced draw.
-        return new PassReport(which, DrawCalls: batches, batches, SpritesDrawn: end - first);
-    }
-
     /// <summary>Forgets the frame's sprites, so the next frame starts empty.</summary>
     internal void Reset()
     {
+        _meshes.AsSpan(0, _meshCount).Clear();
+        _meshCount = 0;
         _count = 0;
-        _spritesPerPass.AsSpan().Clear();
+        _itemsPerPass.AsSpan().Clear();
     }
 
     public void Dispose()
     {
+        _meshBuffer?.Dispose();
+        _opaque?.Dispose();
+        _textured?.Dispose();
+        _transparent?.Dispose();
+        if (_scene is not null)
+        {
+            SDL_ReleaseGPUGraphicsPipeline(_app.Device, _scene);
+            _scene = null;
+        }
+
         if (_instances is not null)
         {
             SDL_ReleaseGPUBuffer(_app.Device, _instances);
@@ -242,16 +234,16 @@ internal sealed unsafe class SpriteQueue : IDisposable
         SDL_DrawGPUPrimitives(pass, CornersPerSprite, (uint)sprites, first_vertex: 0, first_instance: 0);
     }
 
-    private SDL_GPUGraphicsPipeline* CreatePipeline()
+    private SDL_GPUGraphicsPipeline* CreatePipeline(bool scene)
     {
         // A pipeline keeps what it needs of its shaders, so they are released once it is made.
-        var vertex = CreateShader(VertexShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, samplers: 0, uniformBuffers: 1);
+        var vertex = GpuCommands.CreateShader(_app, VertexShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, samplers: 0, uniformBuffers: 1);
         try
         {
-            var fragment = CreateShader(FragmentShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT, samplers: 1, uniformBuffers: 0);
+            var fragment = GpuCommands.CreateShader(_app, FragmentShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT, samplers: 1, uniformBuffers: 0);
             try
             {
-                return CreatePipeline(vertex, fragment);
+                return CreatePipeline(vertex, fragment, scene);
             }
             finally
             {
@@ -264,28 +256,7 @@ internal sealed unsafe class SpriteQueue : IDisposable
         }
     }
 
-    private SDL_GPUShader* CreateShader(string name, SDL_GPUShaderStage stage, uint samplers, uint uniformBuffers)
-    {
-        var code = CompiledShader.Load(name, _app.DeviceBackend, out var form);
-        fixed (byte* codeStart = code)
-        fixed (byte* entryPoint = Encoding.UTF8.GetBytes(form.EntryPoint + '\0'))
-        {
-            var shader = new SDL_GPUShaderCreateInfo
-            {
-                code = codeStart,
-                code_size = (nuint)code.Length,
-                entrypoint = entryPoint,
-                format = form.Format,
-                stage = stage,
-                num_samplers = samplers,
-                num_uniform_buffers = uniformBuffers,
-            };
-            var created = SDL_CreateGPUShader(_app.Device, &shader);
-            return created is not null ? created : throw GpuCommands.Failure($"create the shader {name}");
-        }
-    }
-
-    private SDL_GPUGraphicsPipeline* CreatePipeline(SDL_GPUShader* vertex, SDL_GPUShader* fragment)
+    private SDL_GPUGraphicsPipeline* CreatePipeline(SDL_GPUShader* vertex, SDL_GPUShader* fragment, bool scene)
     {
         var records = new SDL_GPUVertexBufferDescription
         {
@@ -308,7 +279,6 @@ internal sealed unsafe class SpriteQueue : IDisposable
                 offset = SpriteInstance.TintOffset,
             },
         };
-
         var colourTarget = PremultipliedAlphaTarget();
         var pipeline = new SDL_GPUGraphicsPipelineCreateInfo
         {
@@ -322,7 +292,18 @@ internal sealed unsafe class SpriteQueue : IDisposable
                 num_vertex_attributes = 3,
             },
             primitive_type = SDL_GPUPrimitiveType.SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP,
-            target_info = new() { color_target_descriptions = &colourTarget, num_color_targets = 1 },
+            depth_stencil_state = new()
+            {
+                enable_depth_test = scene,
+                compare_op = SDL_GPUCompareOp.SDL_GPU_COMPAREOP_LESS_OR_EQUAL,
+            },
+            target_info = new()
+            {
+                color_target_descriptions = &colourTarget,
+                num_color_targets = 1,
+                has_depth_stencil_target = scene,
+                depth_stencil_format = scene ? OffscreenTarget.DepthFormat : default,
+            },
         };
         var created = SDL_CreateGPUGraphicsPipeline(_app.Device, &pipeline);
         return created is not null ? created : throw GpuCommands.Failure("create the sprite pipeline");
@@ -330,7 +311,7 @@ internal sealed unsafe class SpriteQueue : IDisposable
 
     // Premultiplied alpha: result = source + destination * (1 - source alpha), on the colour and on the alpha
     // (work/m4-render-core/progress.md, T3).
-    private static SDL_GPUColorTargetDescription PremultipliedAlphaTarget() => new()
+    internal static SDL_GPUColorTargetDescription PremultipliedAlphaTarget() => new()
     {
         format = OffscreenTarget.Format,
         blend_state = new()

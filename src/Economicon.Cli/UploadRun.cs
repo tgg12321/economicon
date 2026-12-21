@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Numerics;
+using Economicon.Render;
+
+namespace Economicon.Cli;
+
+internal sealed class UploadRun : IDisposable
+{
+    internal const int Count = 16;
+    internal const int Allowance = 65536;
+    private readonly Mesh[] _new = new Mesh[Count];
+    private readonly ManualResetEventSlim _start = new();
+    private readonly Task _worker;
+    private readonly int _expected;
+    private int _uploaded;
+    private int _peak;
+    private int _pendingFrames;
+    private TimeSpan _preparation;
+    private bool _started;
+    private bool _finished;
+    private bool _published;
+
+    internal UploadRun(TimeProvider time, Renderer renderer, Mesh original, Vector3[] positions, Vector2[] uv, uint[] indices)
+    {
+        _expected = (Count + 1) * (32 * positions.Length + 4 * indices.Length);
+        for (var i = 0; i < Count; i++)
+        {
+            _new[i] = renderer.CreateMesh(positions.Length, indices.Length);
+        }
+
+        _worker = Task.Run(async () =>
+        {
+            _start.Wait();
+            if (!_started)
+            {
+                return;
+            }
+
+            var start = time.GetTimestamp();
+            var normals = new Vector3[positions.Length];
+            for (var i = 0; i < positions.Length; i++)
+            {
+                positions[i].Y *= -1.6f;
+            }
+
+            Array.Reverse(indices);
+            var tasks = new Task[Count + 1];
+            for (var i = 0; i < Count; i++)
+            {
+                tasks[i] = _new[i].UpdateAsync(positions, normals, uv, indices);
+            }
+
+            tasks[Count] = original.UpdateAsync(positions, normals, uv, indices);
+            await Task.WhenAll(tasks).ConfigureAwait(false);
+            _preparation = time.GetElapsedTime(start);
+        });
+    }
+
+    internal int Drawn { get; private set; }
+
+    internal void Start(long frame)
+    {
+        if (frame == 100)
+        {
+            _started = true;
+            _start.Set();
+        }
+    }
+
+    internal void Draw(Renderer renderer, MeshMaterial material, Vector2 centre)
+    {
+        Drawn = 0;
+        for (var i = 0; i < Count; i++)
+        {
+            if (_new[i].IsReady)
+            {
+                var transform = Matrix4x4.CreateScale(16, 6, 1) *
+                    Matrix4x4.CreateTranslation((i + .5f) * centre.X * 2 / Count, centre.Y + 20, 0);
+                renderer.DrawMesh(_new[i], material, transform, new Rgba(255, 255, 255, 255));
+                Drawn++;
+            }
+        }
+    }
+
+    internal void Observe(FrameReport frame)
+    {
+        _peak = Math.Max(_peak, frame.UploadedBytes);
+        _uploaded += frame.MeshUploadedBytes;
+        if (_peak > Allowance)
+        {
+            throw new InvalidOperationException("Frame exceeded the shared mesh and texture allowance.");
+        }
+
+        if (frame.MeshesPending > 0)
+        {
+            _pendingFrames++;
+        }
+
+        // Require another full draw after publication, even if the final transfer retired at EndFrame.
+        _finished = _published && Drawn == Count;
+        _published = _uploaded == _expected && frame.MeshesPending == 0 &&
+            frame.MeshUploadedBytes == 0 && _worker.IsCompletedSuccessfully;
+    }
+
+    internal string Summary()
+    {
+        if (!_finished || _pendingFrames == 0)
+        {
+            throw new InvalidOperationException("Mesh uploads did not finish drawing during the pass.", _worker.Exception);
+        }
+
+        return FormattableString.Invariant(
+            $", {Drawn} new meshes and 1 replacement, {_uploaded} bytes, peak {_peak}/{Allowance}, {_pendingFrames} pending frames, {_preparation.TotalMilliseconds:F3} ms preparation");
+    }
+
+    public void Dispose()
+    {
+        _start.Set();
+        _worker.GetAwaiter().GetResult();
+        _start.Dispose();
+        foreach (var mesh in _new)
+        {
+            mesh.Dispose();
+        }
+    }
+}

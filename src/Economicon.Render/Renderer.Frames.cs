@@ -30,6 +30,8 @@ public sealed unsafe partial class Renderer
     private TimeSpan _latestTime;
     private long _watcherBytes;
 
+    internal object WatcherGate => _gate;
+
     internal long WatcherBytes => Volatile.Read(ref _watcherBytes);
 
     private int Index(long count) => (int)(count % _slots.Length);
@@ -120,6 +122,20 @@ public sealed unsafe partial class Renderer
 
     /// <summary>Stopwatch timestamp observed by the fence watcher for the latest retired frame, zero before the first.</summary>
     public long CompletedTimestamp => _retired == 0 ? 0 : _previousFinish;
+
+    internal delegate SDL_GPUFence* SubmitFrame(SDL_GPUCommandBuffer* commands);
+
+    internal FrameReport EndFrame(SubmitFrame submit)
+    {
+        try
+        {
+            return RecordAndSubmit(submit);
+        }
+        finally
+        {
+            ReleaseRetiredMeshes();
+        }
+    }
 
     private TimeSpan Submit(SDL_GPUCommandBuffer* commands, SubmitFrame submit)
     {

@@ -17,7 +17,7 @@ namespace Economicon.Render;
 /// allocates nothing; a sprite past it is refused.
 /// </param>
 /// <param name="UploadBytesPerFrame">
-/// How many bytes of a texture's pixels one frame carries to the GPU. A texture larger than this is carried
+/// How many bytes of texture and mesh uploads together one frame carries to the GPU. A texture larger than this is carried
 /// over as many frames as it takes, so no one frame pays for all of it, and the renderer reserves this much staging
 /// memory per frame in flight plus one more block for the upload thread. At least one row of the largest texture it allows
 /// (<see cref="IRenderer.MaxTargetSize"/> pixels of 4 bytes), so every texture's rows fit.
@@ -25,6 +25,9 @@ namespace Economicon.Render;
 [StructLayout(LayoutKind.Auto)]
 public readonly record struct RendererSettings(int FramesInFlight, int SpritesPerFrame, int UploadBytesPerFrame)
 {
+    /// <summary>Maximum scene mesh instances per frame. Default covers the engine's 10,000-instance workload.</summary>
+    public int MeshInstancesPerFrame { get; init; } = 10_000;
+
     /// <summary>
     /// Two: SDL's own default, and the fastest and steadiest of the three at 100,000 moving sprites (median
     /// 1.04 ms, against 1.40 at one frame in flight and 1.04 at three, whose spread widened)

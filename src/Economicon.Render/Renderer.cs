@@ -51,6 +51,8 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     private long _started;
     private int _spritesSkipped;
 
+    internal SDL_GPUCommandBuffer* FrameCommands => _commands;
+
     /// <summary>Creates the renderer on the App's GPU device.</summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <see cref="RendererSettings.FramesInFlight"/> is outside the 1 to 3 SDL allows,
@@ -72,7 +74,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
             throw GpuCommands.Failure($"allow {settings.FramesInFlight} frames in flight");
         }
 
-        _sprites = new SpriteQueue(app, settings.SpritesPerFrame);
+        _sprites = new SpriteQueue(app, settings.SpritesPerFrame, settings.MeshInstancesPerFrame);
         _uploads = new TextureUploads(app, settings.UploadBytesPerFrame, settings.FramesInFlight);
         if (art is not null)
         {
@@ -110,6 +112,8 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
                 "A renderer draws at least one sprite a frame.");
         }
 
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(settings.MeshInstancesPerFrame, nameof(settings));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(settings.MeshInstancesPerFrame, int.MaxValue / sizeof(MeshInstance), nameof(settings));
         var bytesOfTheLongestRow = SizeEveryBackendGuarantees * OffscreenTarget.BytesPerPixel;
         if (settings.UploadBytesPerFrame < bytesOfTheLongestRow)
         {
@@ -185,6 +189,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         _presentTo = null;
         _started = started;
         _spritesSkipped = 0;
+        _meshesSkipped = 0;
 
         // A camera belongs to the frame that gave it, so every frame says again where each pass looks.
         _cameras.Forget();
@@ -238,9 +243,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     /// <inheritdoc/>
     public FrameReport EndFrame() => EndFrame(SDL_SubmitGPUCommandBufferAndAcquireFence);
 
-    internal delegate SDL_GPUFence* SubmitFrame(SDL_GPUCommandBuffer* commands);
-
-    internal FrameReport EndFrame(SubmitFrame submit)
+    private FrameReport RecordAndSubmit(SubmitFrame submit)
     {
         var target = ThrowIfNoFrameIsRunning();
         var commands = _commands;
@@ -286,15 +289,26 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     // 10). The shadow pass runs with nothing drawn in it until there are shadow casters.
     private int Fill(SDL_GPUCommandBuffer* commands, OffscreenTarget target, Span<PassReport> passes)
     {
-        var uploadedBytes = _uploads.UploadedBytesOf(commands, Index(_submitted));
+        int uploadedBytes;
+        try
+        {
+            uploadedBytes = _uploads.UploadedBytesOf(commands, Index(_submitted));
+        }
+        catch (PlatformException error)
+        {
+            MeshFailed(error.Message);
+            throw;
+        }
+
         _sprites.Upload(commands);
         for (var pass = 0; pass < SpriteQueue.PassCount; pass++)
         {
-            var drawing = target.BeginLoadedPass(commands);
+            var drawing = pass == (int)RenderPass.Scene ? target.BeginScene(commands) : target.BeginLoadedPass(commands);
             passes[pass] = _sprites.Draw(drawing, commands, (RenderPass)pass, _cameras.WorldToClip((RenderPass)pass));
             SDL_EndGPURenderPass(drawing);
         }
 
+        ReportMeshes(passes);
         return uploadedBytes;
     }
 
@@ -311,6 +325,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         if (_commands is not null)
         {
             SDL_CancelGPUCommandBuffer(_commands);
+            ReleaseRetiredMeshes();
             _commands = null;
         }
 
@@ -331,7 +346,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     // What the renderer chose, so an agent reading the log knows which backend and GPU a run drew on.
     [LogMessage(
         LogLevel.Information,
-        "Renderer on GPU backend {GpuBackend} and device {GpuDevice}, with {FramesInFlight} frames in flight, {SpritesPerFrame} sprites a frame, {UploadBytesPerFrame} bytes of texture upload a frame and a render target limit of {MaxTargetSize} pixels on a side")]
+        "Renderer on GPU backend {GpuBackend} and device {GpuDevice}, with {FramesInFlight} frames in flight, {SpritesPerFrame} sprites a frame, {UploadBytesPerFrame} bytes of texture and mesh upload a frame and a render target limit of {MaxTargetSize} pixels on a side")]
     private static partial void RendererCreated(
         JsonLinesLogger logger,
         string gpuBackend,

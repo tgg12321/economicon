@@ -19,13 +19,13 @@ public class PresentationSuiteTests
     private const string InputFrame = "presentation:input-frame";
 
     [Test]
-    public void Scenarios_OfThePresentationSuite_IncludeAllHostRates()
+    public void Scenarios_OfThePresentationSuite_IncludeInputMeshesTextAndAllHostRates()
     {
         using var presentation = new PresentationSuite();
 
         Assert.That(
             presentation.Scenarios().Select(scenario => scenario.Name),
-            Is.EqualTo([InputFrame, PresentationSuite.TextLoadName, PresentationSuite.TextLoadRefillName,
+            Is.EqualTo([InputFrame, "presentation:mesh-load", "presentation:mesh-upload", PresentationSuite.TextLoadName, PresentationSuite.TextLoadRefillName,
                 "presentation:host-10", "presentation:host-20", "presentation:host-40", "presentation:host-paused"]));
     }
 

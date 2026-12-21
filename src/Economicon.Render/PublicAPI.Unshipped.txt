@@ -240,3 +240,80 @@ Economicon.Render.FrameReport.UnfinishedFrames.get -> int
 Economicon.Render.Renderer.WaitForSubmittedFrames() -> void
 Economicon.Render.Renderer.CompletedFrameTime(long frame) -> System.TimeSpan
 Economicon.Render.Renderer.CompletedTimestamp.get -> long
+Economicon.Render.IRenderer.CreateMesh(int maxVertices, int maxIndices) -> Economicon.Render.Mesh!
+Economicon.Render.Renderer.CreateMesh(int maxVertices, int maxIndices) -> Economicon.Render.Mesh!
+Economicon.Render.Mesh
+Economicon.Render.Mesh.Dispose() -> void
+Economicon.Render.Mesh.IsPending.get -> bool
+Economicon.Render.Mesh.IsReady.get -> bool
+Economicon.Render.Mesh.UpdateAsync(System.ReadOnlyMemory<System.Numerics.Vector3> positions, System.ReadOnlyMemory<System.Numerics.Vector3> normals, System.ReadOnlyMemory<System.Numerics.Vector2> uvs, System.ReadOnlyMemory<uint> indices) -> System.Threading.Tasks.Task!
+Economicon.Render.FrameReport.MeshBatches.get -> int
+Economicon.Render.FrameReport.MeshDrawCalls.get -> int
+Economicon.Render.FrameReport.MeshInstancesDrawn.get -> int
+Economicon.Render.FrameReport.MeshInstancesSkipped.get -> int
+Economicon.Render.FrameReport.MeshUploadedBytes.get -> int
+Economicon.Render.FrameReport.MeshesPending.get -> int
+Economicon.Render.IRenderer.DrawMesh(Economicon.Render.Mesh! mesh, Economicon.Render.MeshMaterial material, in System.Numerics.Matrix4x4 transform, Economicon.Render.Rgba tint, int sortKey = 0) -> void
+Economicon.Render.MeshMaterial
+Economicon.Render.MeshMaterial.Colour.get -> Economicon.Render.Rgba
+Economicon.Render.MeshMaterial.Colour.init -> void
+Economicon.Render.MeshMaterial.Deconstruct(out Economicon.Render.Rgba Colour) -> void
+Economicon.Render.MeshMaterial.Equals(Economicon.Render.MeshMaterial other) -> bool
+Economicon.Render.MeshMaterial.MeshMaterial() -> void
+Economicon.Render.MeshMaterial.MeshMaterial(Economicon.Render.Rgba Colour) -> void
+Economicon.Render.PassReport.MeshBatches.get -> int
+Economicon.Render.PassReport.MeshBatches.init -> void
+Economicon.Render.PassReport.MeshDrawCalls.get -> int
+Economicon.Render.PassReport.MeshDrawCalls.init -> void
+Economicon.Render.PassReport.MeshInstancesDrawn.get -> int
+Economicon.Render.PassReport.MeshInstancesDrawn.init -> void
+Economicon.Render.PassReport.MeshInstancesSkipped.get -> int
+Economicon.Render.PassReport.MeshInstancesSkipped.init -> void
+Economicon.Render.PassReport.MeshUploadedBytes.get -> int
+Economicon.Render.PassReport.MeshUploadedBytes.init -> void
+Economicon.Render.PassReport.MeshesPending.get -> int
+Economicon.Render.PassReport.MeshesPending.init -> void
+Economicon.Render.Renderer.DrawMesh(Economicon.Render.Mesh! mesh, Economicon.Render.MeshMaterial material, in System.Numerics.Matrix4x4 transform, Economicon.Render.Rgba tint, int sortKey = 0) -> void
+Economicon.Render.RendererSettings.MeshInstancesPerFrame.get -> int
+Economicon.Render.RendererSettings.MeshInstancesPerFrame.init -> void
+override Economicon.Render.MeshMaterial.GetHashCode() -> int
+static Economicon.Render.MeshMaterial.operator !=(Economicon.Render.MeshMaterial left, Economicon.Render.MeshMaterial right) -> bool
+static Economicon.Render.MeshMaterial.operator ==(Economicon.Render.MeshMaterial left, Economicon.Render.MeshMaterial right) -> bool
+~override Economicon.Render.MeshMaterial.Equals(object obj) -> bool
+~override Economicon.Render.MeshMaterial.ToString() -> string
+Economicon.Render.EngineShaders
+Economicon.Render.ShaderDescription
+Economicon.Render.ShaderDescription.Id.get -> Economicon.Core.NamespacedId
+Economicon.Render.ShaderDescription.Parameters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Economicon.Render.ShaderParameter>!
+Economicon.Render.ShaderParameter
+Economicon.Render.ShaderParameter.Colour = 0 -> Economicon.Render.ShaderParameter
+Economicon.Render.ShaderParameter.Texture = 1 -> Economicon.Render.ShaderParameter
+Economicon.Render.ShaderParameter.Number = 2 -> Economicon.Render.ShaderParameter
+Economicon.Render.MeshMaterial.MeshMaterial(Economicon.Render.Rgba colour, Economicon.Render.Texture? texture, float opacity) -> void
+Economicon.Render.MeshMaterial.Texture.get -> Economicon.Render.Texture?
+Economicon.Render.MeshMaterial.Opacity.get -> float
+Economicon.Render.EngineShaders.EngineShaders() -> void
+Economicon.Render.EngineShaders.ForMesh(Economicon.Render.MeshMaterial material) -> Economicon.Render.ShaderDescription!
+Economicon.Render.EngineShaders.All.get -> System.Collections.Generic.IReadOnlyList<Economicon.Render.ShaderDescription!>!
+Economicon.Render.EngineShaders.Mesh.get -> Economicon.Core.NamespacedId
+Economicon.Render.EngineShaders.Sprite.get -> Economicon.Core.NamespacedId
+Economicon.Render.EngineShaders.TexturedMesh.get -> Economicon.Core.NamespacedId
+Economicon.Render.EngineShaders.Resolve(Economicon.Core.NamespacedId id) -> Economicon.Render.ShaderDescription?
+Economicon.Render.EngineShaders.ToJson() -> string!
+Economicon.Render.PackMaterials
+Economicon.Render.PackMaterials.PackMaterials() -> void
+Economicon.Render.PackMaterials.Load(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
+static Economicon.Render.PackMaterials.DefType.get -> Economicon.Core.NamespacedId
+Economicon.Render.MaterialDef
+Economicon.Render.MaterialDef.MaterialDef() -> void
+Economicon.Render.MaterialDef.Shader.get -> string!
+Economicon.Render.MaterialDef.Shader.init -> void
+Economicon.Render.MaterialDef.Colour.get -> long[]!
+Economicon.Render.MaterialDef.Colour.init -> void
+Economicon.Render.MaterialDef.Opacity.get -> Economicon.Core.Fixed64
+Economicon.Render.MaterialDef.Opacity.init -> void
+Economicon.Render.MaterialDef.Texture.get -> string?
+Economicon.Render.MaterialDef.Texture.init -> void
+Economicon.Render.PackMaterials.Prepare(Economicon.Render.IRenderer! renderer) -> void
+Economicon.Render.PackMaterials.TryResolve(Economicon.Core.NamespacedId id, out Economicon.Render.MeshMaterial material) -> bool
+Economicon.Render.PackMaterials.Failure(Economicon.Core.NamespacedId id) -> System.Exception?

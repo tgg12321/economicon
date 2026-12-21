@@ -1,0 +1,170 @@
+{
+  "goal": "m4-meshes-materials",
+  "outcomes": [
+    "**The mesh file format is parked; generated meshes go on.** `questions.md` holds one owner question\n  about the format modders author meshes in. It follows the workflow's owner-layer limits, compares real\n  options using sources opened during this goal, explains compatibility and maintenance consequences,\n  and recommends an option. No mesh-file reader, authoring format or extension is silently chosen.\n  No generated-mesh task depends on the answer.",
+    "**Meshes built and updated from code.**\n  - The public render API accepts indexed triangle meshes with positions, normals and UVs, and accepts\n    updates to their vertex and index data. The declared public API states coordinate, winding and UV\n    conventions, index bounds, data ownership, update readiness and disposal.\n  - Each draw supplies per-instance transform and colour. A test draws several instances of one generated\n    mesh with different transforms and colours and reads back the expected pixels.\n  - A vertex-data update changes the visible geometry; an index-data update changes which triangles draw.\n    Tests prove both after the update reaches the GPU.\n  - Normals are carried in the mesh data even though the shaders here are unlit. Tests prove they survive\n    the CPU-side preparation and upload layout.\n  - Invalid indices, inconsistent attribute counts, incomplete triangles, non-finite values and inputs\n    over the stated limits are rejected with errors naming the invalid value or count and its limit.\n    Validation happens before data can cause an out-of-bounds GPU read.\n  - Limits and capacities a game would tune are passed in by whoever builds the renderer or mesh system.\n    Public APIs expose no SDL or shader-compiler types.",
+    "**Instancing and batching.**\n  - Repeated draws of the same mesh and compatible material use GPU instancing, with transform and colour\n    supplied per instance. A small test proves that many compatible instances take one instanced draw,\n    rather than one draw per instance.\n  - Batching preserves the renderer's promised sort-key and equal-key submission order wherever order\n    affects pixels. Tests mix meshes, sprites and text with crossed keys and equal keys.\n  - Material differences that change output prevent an incorrect batch merge. A pixel test uses the same\n    mesh with two different material parameter sets and proves each gets its own values.\n  - Submission and preparation of warmed-up instances allocate exactly 0 bytes on the frame thread.",
+    "**Depth in the scene pass.**\n  - Offscreen and window targets have the depth attachment the scene needs. It is cleared for each frame\n    and follows target resizing and disposal.\n  - Two overlapping opaque generated meshes at different depths show the nearer one, in either submission\n    order. A second frame proves old depth does not leak into it.\n  - Scene sprites keep their existing behaviour, and overlays and UI still draw over the scene. Tests cover\n    a mesh behind and in front of scene content, followed by an overlay and text.\n  - The pass sequence remains shadows → scene → overlays → UI; shadows remain empty. The decision record\n    states depth comparison, clear value, writes and the treatment of transparent content, with tests for\n    the behaviour chosen. No lighting or shadow rendering is added.",
+    "**Mesh preparation and uploads never block a frame.**\n  - Mesh validation, preparation and staging run off the frame thread. GPU transfer work follows the\n    renderer's established SDL thread rules and a bounded per-frame upload allowance.\n  - The budget accounts for mesh and texture uploads together, so adding meshes cannot bypass the\n    renderer's limit. Tests queue more data than fits in one frame and prove the bound while both kinds\n    of upload make progress.\n  - A mesh not ready to draw never makes the frame wait; it is skipped and counted. An update preserves\n    a coherent drawable version or follows another explicitly recorded, tested policy. No frame draws\n    partially updated vertex and index data.\n  - Tests hold preparation or staging open through a controlled seam and prove frames still complete.\n    They verify the ownership and lifetime contract while an update is in flight.\n  - Pending work and its per-frame processing allocate exactly 0 bytes on the frame thread after warm-up.\n    Background preparation may allocate.",
+    "**Engine shaders listed by ID.**\n  - The public engine surface lists available engine shaders by `NamespacedId`, with the parameters and\n    parameter types each supports. It includes the existing sprite shader and the unlit mesh shader or\n    shaders this goal needs, following the actual compiled pipeline on `main`.\n  - The list is readable as JSON on request and usable by a presentation mod without internal access.\n    A test parses the listing and resolves every listed ID.\n  - New mesh shaders use the existing HLSL compilation and backend pipeline. No mod-supplied shader,\n    runtime shader compiler or new shader toolchain is introduced.",
+    "**Materials are defs** *(waits on M3's defs; texture parameters on `m4-pack-art`)*.\n  - A material def has an ID, an engine shader ID and typed parameters, including colour, texture IDs and\n    numeric values where the selected engine shader supports them.\n  - It uses M3's existing loading, validation, patching and source-location machinery. No separate def\n    parser or patch system is added.\n  - Unknown shader IDs, unknown parameters, wrong parameter types, missing required values and invalid\n    values produce content errors naming the material, pack, file and line. Tests cover each case.\n  - Texture parameters resolve through the existing pack-art path. A pending or failed texture follows a\n    documented non-blocking drawing policy; a failure retains its source error and frames continue.\n  - Generated test textures prove UVs and the texture parameter affect the mesh's pixels. Tests also\n    prove material colour and per-instance colour combine according to the recorded blending convention.\n  - Material loading and preparation stay off the frame thread. Resolving and drawing an already prepared\n    material allocate exactly 0 bytes per frame.\n  - `src/Economicon.Render/Material.cs` already represents a sprite's texture and sampling filter. Extend\n    or adapt that surface with the smallest compatible change; existing sprite callers and text keep\n    their behaviour.",
+    "**A mod can use it.**\n  - `testmods/TestMod.Presentation` builds and updates its own generated mesh and draws instances through\n    public APIs alone. A test invokes that code and reads back its pixels.\n  - A test data mod patches an existing material's colour and adds another material over an engine shader.\n    Pixel tests prove the patched colour and the added material are used, through the same content path\n    the base pack uses.\n  - A material using a pack texture reaches the existing texture-by-ID lookup. No engine file names a\n    test pack or mod, and no mod-only drawing entry point is added.\n  - The architecture tests still forbid headless projects and tier L or A assemblies from referencing\n    presentation assemblies. The presentation mod stays separate from `TestMod`.",
+    "**Frame reports, pictures and the scene.**\n  - `FrameReport` and the relevant `PassReport` fields count mesh instances drawn and skipped, mesh draw\n    calls and batches, pending mesh uploads and mesh bytes uploaded. Existing sprite, texture and text\n    reporting remains available.\n  - `econ bench --json` carries these fields for `mesh-load`, alongside frame times, hitch count, GPU and\n    backend, and passes in order. Tests parse the JSON.\n  - The scene's last frame can be saved through the existing `--pictures` path and shared PNG writer.\n    The agent opens it and records what it proves in progress.md.\n  - Structured logs identify mesh preparation and upload failures, and material load errors retain pack,\n    file and line. No logging or JSON serialization is added to the normal frame path.",
+    "**Speed and zero allocation.**\n  - `econ bench` has `mesh-load`: 10,000 instances of a 1,000-triangle generated mesh across 4 materials,\n    every transform changing every frame, offscreen at 2560x1440 for at least 1,000 frames.\n  - The Release run on the owner's PC meets *Performance* and records its first baseline. A fast\n    `Allocation.Measure` test covers warmed-up instance updates, submission and frame reporting at exactly\n    0 bytes per frame; the full-size scene reports the same.\n  - A companion run prepares and uploads generated mesh data while drawing, including an update to a mesh\n    already in use. No frame waits, no frame exceeds 13.9 ms, and upload bounds remain in effect.\n  - Measurements, GPU/backend, scene shape and baseline are recorded in progress.md. A miss is handled\n    under the epic's provisional-budget and busy-PC rules.",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here and in `../tradegame-game` built against this\n  worktree, with no game-repo file changed. CI is green on the three OS jobs, NativeAOT and hash comparison.\n  Mesh pixel tests run through the established GPU setup on each OS. NativeAOT includes the mesh drawing\n  path, with trim warnings as errors. The summary records full-gate time before and after."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Prove indexed instancing, depth and the ten-million-triangle workload",
+      "acceptance": [
+        "Record a decision comparing actual shader, layout and depth alternatives, with reproducible evidence. Verify Q1 stays independent. Use the existing HLSL pipeline, no runtime compiler or mod shaders.",
+        "Exercise real indexed instances with per-instance transforms and colours and depth via a small cross-backend pixel test and reusable renderer code. Record how the existing shader compilation, targets and GPU-completion measurement are used.",
+        "Measure the genuine visible 10000 x 1000 triangle shape with four material groups, changing transforms at 1440p in Release early. Record GPU, intervals and risk, without lowering counts or changing baselines."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Build and update generated meshes through bounded background uploads",
+      "acceptance": [
+        "Decide ownership, validation, readiness, update publication, limits and fair sharing with texture uploads, documenting alternatives and the chosen policy.",
+        "Expose generated mesh creation and updates with positions, normals, UVs and indices, caller capacities, full conventions and lifetime contract in Render and PublicAPI.Unshipped.txt. Test all invalid input groups from the goal including limits and non-finite data before GPU use.",
+        "Extend existing staging and frame slots. Validate, prepare and stage off-frame. Test held preparation, bounded combined bytes, forward progress of queued meshes, textures and glyphs, cancellation, coherent publication and disposal through overlapping frames.",
+        "Exercise the public handles in a real draw/readback through the T1 pipeline. Prove distinct vertex and index updates, pending skips and zero warmed frame allocations. Log failures off the normal path."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Draw instanced meshes with stable ordering and scene depth on both targets",
+      "acceptance": [
+        "Record mixed batching, equal keys, depth clear, comparison, writes, transparency and camera policy. Preserve existing behaviour and pass order.",
+        "Integrate public submission in IRenderer and Renderer with Render/PublicAPI.Unshipped.txt. Test many compatible instances in one draw with distinct transform and colour. Incompatible materials keep separate batches and pixels.",
+        "Window and offscreen depth follows size, clear and disposal. Readback proves near wins in either order and no stale depth in the next frame. Verify scene sprites in front and behind, transparent content, overlays and text including crossed and equal sort keys.",
+        "Report mesh instance, skip, pending, byte, batch and draw counters per frame and relevant pass in JSON. Test counts, zero warmed allocations and sprite and text compatibility."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Publish typed shader descriptions and render prepared mesh materials",
+      "acceptance": [
+        "Record ID, parameter, material bridge and premultiplied blending choices. Preserve existing Material and sprite and text callers.",
+        "Expose actual engine sprite and mesh shaders via NamespacedId with typed parameters, JSON and Render/PublicAPI.Unshipped.txt. Parse and resolve each entry via public API.",
+        "Prove point-sampled UVs, colour, texture and supported numeric parameters affect pixels, combined with per-instance colour. Prepared lookup and drawing allocate zero warmed bytes. Never merge distinct output states."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Bind pack materials through M3 and resolve textures by ID",
+      "acceptance": [
+        "Record schema, validation, diagnostics and pending/failed texture policy with actual M3 capabilities. Keep all presentation references out of headless and L/A assemblies.",
+        "Load typed material defs via existing M3 registry, patches and source locations. Declare additions in affected PublicAPI.Unshipped.txt files. Test unknown IDs and parameters, wrong types, missing and invalid values including material, pack, file and line.",
+        "Prepare off-frame through pack-art IDs. Verify pending and failed textures keep frames moving, source errors survive, successful texture changes pixels and warmed draws allocate nothing."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Prove mod access and native publishing with real mesh pixels",
+      "acceptance": [
+        "Use TestMod.Presentation with public APIs alone for generated creation, updates, instancing and shader discovery. Verify readback before and after, including material changes.",
+        "Patch a base material colour and add a textured material via a data mod. Prove both by pixels with no mod-specific path in the engine.",
+        "Extend architecture checks and NativeAOT rendering coverage including the drawing path. Change .github/workflows/ci.yml or project settings only where necessary with reasons. Verify trim warnings remain errors, OS GPU coverage and headless boundaries."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Benchmark the generated scene and save its picture",
+      "acceptance": [
+        "Record scene, timing, reporting and measurement decisions. Use existing presentation suite and completed-frame sampling.",
+        "Implement mesh-load exactly as specified for 1000 or more measured frames. Test JSON fields, backend, ordered passes, hitches, counters and zero-byte Allocation.Measure including updates and reporting. Add API declarations only as needed.",
+        "Save the last scene with --pictures, inspect the PNG and document evidence of varied shapes, colours, depth and overlays. Record actual Release measurements against 3/6.9/13.9 ms and zero bytes. Apply epic miss policy. Add only the new scenario to benchmarks/baselines.jsonl."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Measure coherent uploads under load and verify consumer compatibility",
+      "acceptance": [
+        "Record upload workload and policy, run at least 1000 frames and through completion of every requested mesh including a visible update while drawing. Capture the same JSON evidence, shared bounds and allocation counts.",
+        "Prove no waiting, no frame over 13.9 ms and zero warmed frame-thread bytes. Record only new baseline entries in benchmarks/baselines.jsonl and any API additions as needed. Follow goal miss rules.",
+        "Validate against unchanged tradegame-game with its full gate targeting this worktree. Record commands, before/after full check durations for engine, CLI output, and AOT and architecture evidence. Keep existing budgets and baselines."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Preserve queued mesh buffers, attribute missing texture errors and prove staged readiness",
+      "acceptance": [
+        "Prove a queued draw survives a replacement retiring during an explicit or indirect drain. Reproduce the null-buffer hazard safely and protect lifetime through recording, cancellation and disposal. Record the policy and verify existing texture behavior.",
+        "A mod changing the shader to engine:mesh-textured without a required texture gets the error at mod/defs/change.json line 3. Keep base and other source diagnostics.",
+        "Exercise MeshSceneTests and WindowTargetTests with an upload worker paused after staging one chunk. Pump bounded frames until ready, count all upload bytes and retain pending, skipped, pixel and call assertions. Prove old behavior fails and new behavior passes."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Run pack GPU proofs under the existing platform test split",
+      "acceptance": [
+        "Preserve all assertions. Separate the three GPU cases of PackMaterialTests into the existing rendering suite while keeping every headless diagnostic in the regular macOS gate. No skips, filter changes or limits changed.",
+        "Ensure the established main-thread RenderSmoke still runs mesh pixels on macOS. Document the CI failure, test relocation and any affected project reference. Verify both suites locally."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Complete pending mesh uploads before leaving the failed-art test",
+      "acceptance": [
+        "Reproduce early disposal in PackTexture_NeverBlocksFrames(false) under delayed staging. Preserve the two deliberately blocked texture frames and every failure assertion.",
+        "Pump bounded frames to mesh readiness before disposal, with no material draw after failure. Check both texture cases, related GPU tests and the fast gate. Keep production code and limits unchanged."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

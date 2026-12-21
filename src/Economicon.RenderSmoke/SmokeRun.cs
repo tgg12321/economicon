@@ -87,9 +87,10 @@ public static class SmokeRun
             $"last frame of the loop, cleared to {FrameRed}, {FrameGreen}, {LastFrame}, {FrameAlpha}",
             pixels, FrameRed, FrameGreen, LastFrame, FrameAlpha);
 
+        var mesh = CheckMesh(renderer, target, pixels, width, height);
         var timing = new FrameTiming(FenceWait, clearsPerFrame, submitMilliseconds, frameMilliseconds);
         return new(
-            App.SdlVersion, app.GpuBackend, app.GpuDevice, width, height, [first, second, last], WarmUpFrames,
+            App.SdlVersion, app.GpuBackend, app.GpuDevice, width, height, [first, second, last, mesh], WarmUpFrames,
             MeasuredFrames, (double)allocated / MeasuredFrames, timing, Quad: null, Error: null);
     }
 
@@ -131,6 +132,31 @@ public static class SmokeRun
     // One sprite a frame is all this program draws, so the frame's sprite buffers stay small.
     private static Renderer RendererOn(App app, JsonLinesLog log) =>
         new Renderer(app, new RendererSettings(RendererSettings.DefaultFramesInFlight, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), log);
+
+    // Two instances tile the target. Either instance missing leaves clear pixels in the readback.
+    private static PixelCheck CheckMesh(Renderer renderer, OffscreenTarget target, byte[] pixels, int width, int height)
+    {
+        using var mesh = renderer.CreateMesh(4, 6);
+        var half = width / 2f;
+        Vector3[] points = [new(0, 0, 0), new(half, 0, 0), new(half, height, 0), new(0, height, 0)];
+        mesh.UpdateAsync(points, new Vector3[4], new Vector2[4], new uint[] { 0, 1, 2, 0, 2, 3 })
+            .GetAwaiter().GetResult();
+        var material = new MeshMaterial(new Rgba(56, 124, 212, 255));
+        var camera = OrthographicCamera.OverPixels(width, height);
+        while (mesh.IsPending)
+        {
+            renderer.BeginFrame(target, default, 1);
+            renderer.EndFrame();
+        }
+
+        renderer.BeginFrame(target, default, 1);
+        renderer.UseCamera(RenderPass.Scene, camera);
+        renderer.DrawMesh(mesh, material, Matrix4x4.CreateTranslation(0, 0, .5f), Opaque);
+        renderer.DrawMesh(mesh, material, Matrix4x4.CreateTranslation(half, 0, .5f), Opaque);
+        renderer.EndFrame();
+        target.ReadPixels(pixels);
+        return PixelCheck.OfOneColour("generated mesh instances", pixels, 56, 124, 212, 255);
+    }
 
     private static PixelCheck ClearAndCheck(Renderer renderer, OffscreenTarget target, byte[] pixels, Rgba colour)
     {

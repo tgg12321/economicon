@@ -43,3 +43,10 @@ static TestMod.Presentation.WidgetSign.Background.get -> Economicon.Render.Rgba
 static TestMod.Presentation.WidgetSign.GradePixels.get -> System.ReadOnlySpan<byte>
 static TestMod.Presentation.FloorView.MapSelection(Economicon.Platform.ActionCommands! commands, Economicon.Core.NamespacedId command) -> void
 TestMod.Presentation.FloorView.Open(Economicon.Host.GameHost! host, Economicon.Sim.World! world, Economicon.Render.Texture! white) -> void
+TestMod.Presentation.FencePosts
+TestMod.Presentation.FencePosts.FencePosts(Economicon.Render.IRenderer! renderer) -> void
+TestMod.Presentation.FencePosts.Shader.get -> Economicon.Render.ShaderDescription!
+TestMod.Presentation.FencePosts.IsPending.get -> bool
+TestMod.Presentation.FencePosts.ResizeAsync(float halfHeight) -> System.Threading.Tasks.Task!
+TestMod.Presentation.FencePosts.Draw(Economicon.Render.IRenderer! renderer, Economicon.Render.MeshMaterial material) -> void
+TestMod.Presentation.FencePosts.Dispose() -> void

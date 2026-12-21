@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using NUnit.Framework;
 
 namespace Economicon.Render.Tests;
@@ -11,6 +12,44 @@ namespace Economicon.Render.Tests;
 /// </summary>
 internal static class Uploads
 {
+    // Hold the indices until one frame has carried only the vertices. The two test meshes each
+    // fit in two staging blocks. Inspect each report before the next frame overwrites it.
+    internal static void FinishMesh(Renderer renderer, Mesh mesh, Func<Task> prepare, Func<FrameReport> draw,
+        int vertices, int indices, int skipped)
+    {
+        var resume = new TaskCompletionSource();
+        renderer.AfterMeshChunk = () => resume.Task.Wait(LongestWaitForAChunk);
+        try
+        {
+            prepare().GetAwaiter().GetResult();
+            var total = 0;
+            for (var frame = 0; frame < 2 && mesh.IsPending; frame++)
+            {
+                Assert.That(renderer.WaitUntilATextureChunkIsStaged(LongestWaitForAChunk), Is.True);
+                var report = draw();
+                renderer.WaitForSubmittedFrames();
+                resume.TrySetResult();
+                using var json = JsonDocument.Parse(report.ToJson());
+                foreach (var item in new[] { json.RootElement, json.RootElement.GetProperty("passes")[1] })
+                {
+                    Assert.That(item.GetProperty("meshInstancesSkipped").GetInt32(), Is.EqualTo(skipped));
+                    Assert.That(item.GetProperty("meshUploadedBytes").GetInt32(), Is.EqualTo(frame == 0 ? vertices : indices));
+                    Assert.That(item.GetProperty("meshesPending").GetInt32(), Is.EqualTo(1));
+                }
+
+                total += report.MeshUploadedBytes;
+            }
+
+            Assert.That(total, Is.EqualTo(vertices + indices));
+            Assert.That(mesh.IsReady && !mesh.IsPending, Is.True);
+        }
+        finally
+        {
+            resume.TrySetResult();
+            renderer.AfterMeshChunk = null;
+        }
+    }
+
     // A frame that carries nothing is one the upload thread had staged no chunk for yet. Before each frame
     // the renderer is waited on until a chunk is staged, so on a busy machine a thread the operating system has
     // not run yet costs time, never frames, and a run this long means it is not staging at all, which should

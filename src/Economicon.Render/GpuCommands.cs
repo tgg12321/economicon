@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text;
 using Economicon.Platform;
 using SDL;
 using static SDL.SDL3;
@@ -12,6 +13,27 @@ namespace Economicon.Render;
 /// </summary>
 internal static unsafe class GpuCommands
 {
+    internal static SDL_GPUShader* CreateShader(App app, string name, SDL_GPUShaderStage stage, uint samplers, uint uniformBuffers)
+    {
+        var code = CompiledShader.Load(name, app.DeviceBackend, out var form);
+        fixed (byte* codeStart = code)
+        fixed (byte* entryPoint = Encoding.UTF8.GetBytes(form.EntryPoint + '\0'))
+        {
+            var shader = new SDL_GPUShaderCreateInfo
+            {
+                code = codeStart,
+                code_size = (nuint)code.Length,
+                entrypoint = entryPoint,
+                format = form.Format,
+                stage = stage,
+                num_samplers = samplers,
+                num_uniform_buffers = uniformBuffers,
+            };
+            var created = SDL_CreateGPUShader(app.Device, &shader);
+            return created is not null ? created : throw GpuCommands.Failure($"create the shader {name}");
+        }
+    }
+
     internal static SDL_GPUCommandBuffer* Acquire(App app) => Acquire(app.Device);
 
     internal static void WaitForAndRelease(App app, SDL_GPUFence* fence, string what) =>

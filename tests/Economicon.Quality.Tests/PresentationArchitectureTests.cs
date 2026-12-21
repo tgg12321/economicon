@@ -70,6 +70,15 @@ public class PresentationArchitectureTests
         Assert.That(reached.Intersect(PresentationAssemblies, StringComparer.Ordinal), Is.Empty);
     }
 
+    [TestCaseSource(nameof(EnginePresentationAssemblies))]
+    public void PresentationMod_HasOnlyPublicAccessToEnginePresentation(string assembly)
+    {
+        var friends = Assembly.Load(new AssemblyName(assembly))
+            .GetCustomAttributes<System.Runtime.CompilerServices.InternalsVisibleToAttribute>()
+            .Select(friend => new AssemblyName(friend.AssemblyName).Name);
+        Assert.That(friends, Does.Not.Contain("TestMod.Presentation").IgnoreCase);
+    }
+
     // Without this, the test above would pass on a search of the repo that found no project at all, and a
     // simulation assembly added later would quietly go unchecked.
     [Test]
