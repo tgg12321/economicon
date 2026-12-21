@@ -142,6 +142,19 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Run host GPU cases in the established cross-platform rendering suite",
+      "acceptance": [
+        "Reproduce CI 50858646752 test placement issue. Move HostGpu into Economicon.Cli.Rendering.Tests beside the other graphics tests and remove the Windows restriction without losing cases or assertions. Keep regular CLI tests headless.",
+        "Verify 4/4 on the real scenario, including final response frame IDs and zero bytes. Keep the main-thread host pixel proof for macOS and do not change gate filters."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

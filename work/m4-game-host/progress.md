@@ -217,3 +217,12 @@ failed with "Expected: <System.InvalidOperationException> ... But was: null".
 Restored equality. Warmed frame allocation remains zero.
 Release host tests 28/28. Fast checks GREEN in 86.3s before changes, then GREEN in
 61.8s, GREEN in 76.0s and GREEN in 75.9s. Full and hosted gates pending final review.
+
+## Adversary round 2 - 2026-12-21 UTC
+
+SHIP for all three findings on d8963323. Each probe failed with its fix
+reverted or mutated and all nine restored cases passed. Fast gate 51.5s
+after a CLI help timeout. Engine full local 917.7s and TradeGame 10.0s.
+Windows CI passed. Linux rejected four NotExecuted results for HostGpu
+because of Platform("Win"). macOS runner never acquired. T10 follows
+the existing CLI GPU project split and preserves main-thread smoke.
