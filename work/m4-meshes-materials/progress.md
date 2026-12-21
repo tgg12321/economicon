@@ -27,7 +27,7 @@ when I switched enable_depth_write off). SDL guarantees D16 everywhere. Either D
 needs a support query and routing the chosen format through pipeline creation.
 
 **Sources:** Compare Sprite.vert/frag.hlsl and Mesh.vert/frag.hlsl, and repeat the pixel test
-below with depth writes on and off. Checked [SDL_gpu.h, lines 744Ã¢â‚¬â€œ752](https://github.com/libsdl-org/SDL/blob/release-3.4.22/include/SDL3/SDL_gpu.h#L744-L752)
+below with depth writes on and off. Checked [SDL_gpu.h, lines 744-752](https://github.com/libsdl-org/SDL/blob/release-3.4.22/include/SDL3/SDL_gpu.h#L744-L752)
 in the 3.4.22 development kit. Rebuilt shadercross from the exact m4-gpu-spike T9 pins and
 commands (including both SHA-256 checks), then ran the Render project's CompileShaders command
 on each Mesh HLSL file for dxil, spv and msl. Inspected Metal inputs 0 through 5 and fragment
@@ -496,3 +496,19 @@ ci.yml main-thread RenderSmoke step runs CheckMesh. Its local D3D12 report
 passed generated mesh instances with zero wrong pixels. Fast GREEN in 44.0s,
 no new review notes. Enter-AgentJob reported access denied during the focused
 run. The final gate and smoke ran with cores 16–31 and BelowNormal verified.
+
+## Final verification - 2026-12-21 UTC
+
+At c49d373f the engine full gate under Enter-AgentJob passed in 872.7 s
+(build 43.9, tests 824.3, guard 4.5) compared with 872.6 s before.
+The presentation suite test name now includes the new scenarios. Its earlier
+assertions remain. Render and TestMod.Presentation API additions expose the
+generated mesh, material, counters and public mod proofs described above.
+No other guard notes. Metal source keeps compiler-generated trailing lines.
+
+Hosted https://github.com/tgg12321/economicon/actions/runs/50721071527
+passed after two Windows retries at the same commit. ServedRoundTripTests
+measured 5.531 and 80.715 ms under the full gate vs 0.491 and 0.326 ms
+in isolation on those runners. Locally 0.172 ms in Release. The 5 ms
+limit is unchanged. Keep this discrepancy for follow-up if it recurs.
+Mac and Linux checks, JIT and native trails and all comparisons passed.

@@ -1,3 +1,3 @@
-**Now:** All 10 steps pass locally. Checking the Mac graphics fix on CI.
+**Now:** Generated shapes and materials are ready for review. File imports can wait.
 **Health:** on-track
-**Updated:** 2026-12-21T03:25:32Z
+**Updated:** 2026-12-21T06:21:03Z
