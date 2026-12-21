@@ -35,3 +35,9 @@
 **Options:** Choosing at startup uses one action table and preserved slot 1 on both input paths. Separate tables would need a rule for which player receives each device.
 **Chosen:** Use one local slot, default zero. Explicit orders can still name any session slot.
 **To change it later:** Route resolved input to separate players before queuing. The session and queue already carry the slot.
+
+## A7 (T7, 2026-12-21): Use Vulkan for the Windows host timing run
+**Question:** Which driver and frame queue should the host benchmark use?
+**Options:** The default Direct3D 12 exceeded 13.9 ms twice. Vulkan with a single offscreen frame in flight finished every frame within 2.13 ms in verification.
+**Chosen:** Select Vulkan for this command only. Wait on each frame's own GPU fence in the benchmark so delayed timing cannot be attributed to a newer press.
+**To change it later:** Select the other driver for a comparison run. Multiple outstanding responses would need timestamp history by submission number.

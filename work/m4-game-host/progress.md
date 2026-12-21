@@ -106,3 +106,35 @@ Review notes
 - TestMod.Presentation/PublicAPI.Unshipped.txt declares the floor registration and mod selection mapping.
 - TestMod.Presentation references Host for the public view API. Host.Tests references the mod and copies the existing binding pack for the integration test.
 - Host.Tests supplies its own entry point and .github/workflows/ci.yml runs it on all three systems so GPU checks run on the program's main thread.
+### Decision: Measure the response at its own fence (T7, 2026-12-21)
+**Options:** Pipeline two frames and correlate delayed observations, or use one frame in flight and drain every submission in this offscreen benchmark. EndFrame can still show an earlier completion. The one-frame drain sacrifices overlap but uses the existing watcher's timestamp directly and needs no frame history.
+**Sources:** Renderer.Frames.cs Watch, Submit, Retire and FramePass.Collect. InputReportTracksTheResponseAndNeverRepeatsHeldPresses used two slots, checked missing latency before the drain and matched the newly completed ID afterward. Compared both Windows drivers below.
+**Chosen:** Start the stopwatch before pumping, use the SDL fence watcher's timestamp once the response submission retires, and keep GPU completion intervals for frame statistics. Ordinary NextFrame remains asynchronous. Test the real loopback session by holding Update at tick 1 across all running frames. Pause at the boundary instead. A generated 128-pixel square reads the last publication and turns green on the mapped jump press. Separate rate variants prevent a bad maximum from disappearing into another rate's distribution. Vulkan met the limits on this machine with one frame in flight and no swapchain.
+
+## 2026-12-21 T7 - Input to GPU completion
+Red first on missing responseLatencyMilliseconds and missing host scenarios. Releasing and pressing in one pump produced "Missing response" because the action was still held last frame. Release on the frame after each press. HostGpu passed all four Windows slow cases with Allocation.Measure on input, orders, leases, draw and report updates. JSON is serialized after the measured loop. InfoJson_ExitsZero reproduced the hosted missing Host entry, then passed with the exact process output. Fast check GREEN in 63.8s for fence attribution and GREEN in 58.8s after an unchanged retry of Help_AdvertisesOneFormatForEveryWriterTheEngineHas (8.9s when busy).
+
+Release Windows x64, Ryzen 9 9950X3D, RTX 3090, processors 16-31, BelowNormal, 2 workers, 2560x1440 offscreen, 128 warm-up and 1024 measured frames. Enter-AgentJob denied access in some shells. Applied its affinity, priority and build reuse settings directly on fallback and verified the process settings. Run from the worktree in the same processor group.
+
+```powershell
+$env:SDL_GPU_DRIVER = 'vulkan'
+src/Economicon.Cli/bin/Release/net10.0/econ.exe bench presentation --json --only presentation:host-10 --only presentation:host-20 --only presentation:host-40 --only presentation:host-paused
+```
+
+Five fresh processes with --record added only the four new host rows. The command above then exited 0. SDL warns that VK_EXT_headless_surface is unavailable. The offscreen texture path drew one sprite per frame and requires no window surface. All four final reports showed bench:host tick 0 at session tick 1, with pump, response, submission and completion 1155. Each measured 64 responses with 0 hitches, 0 bytes and 0 waits on both sides. Timings in milliseconds. Held duration is the observed lower bound while the system is still inside Update.
+
+| Requested and applied | Held | Median | p99 | Max | Max input | Response ID at max |
+|---|---:|---:|---:|---:|---:|---:|
+| 10 | 153.0005 | .0618 | .4361 | 1.7687 | .4951 | 195 |
+| 20 | 105.2081 | .0588 | .3634 | 1.7237 | .2682 | 163 |
+| 40 | 115.9531 | .0604 | .3212 | 2.1283 | .2413 | 147 |
+| Pause | n/a | .0632 | .3818 | 1.6507 | .4477 | 387 |
+
+For Direct3D 12 use the same command with $env:SDL_GPU_DRIVER = 'direct3d12' or leave the variable unset as tested here. The default missed the maximum at all rates (14.6139, 19.0422, 14.2092, 17.0785). With no dotnet, testhost or econ processes running before the repeat, maxima were 16.3697, 16.9699, 19.4224 and 16.1108 with 3, 2, 2 and 3 hitches. Worst response was 5.2594. Follow up on Direct3D 12 frame spikes separately. No backend default or budget changed.
+
+Review notes
+- Render/PublicAPI.Unshipped.txt exposes the most recently retired fence timestamp.
+- Host/PublicAPI.Unshipped.txt declares the measurement drain, response latency and selected backend.
+- EconProcessTests keeps exact equality and adds Host as presentation code. The guard matched the word Platform in the expected JSON.
+- The presentation suite membership test was renamed to reflect its extended exact list.
+- HostGpu is a new Windows slow test for the owner's full-size workload. Portable pixel and input tests remain in place.
