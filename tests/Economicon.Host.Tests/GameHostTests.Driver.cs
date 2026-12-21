@@ -191,9 +191,10 @@ public partial class GameHostTests
         }
     }
 
-    private static SessionPort Build(JsonLinesLog log, MetricSampler metrics, JobScheduler jobs, ITransport transport, Probe probe)
+    private static SessionPort Build(JsonLinesLog log, MetricSampler metrics, JobScheduler jobs, ITransport transport,
+        Probe probe, IModule? extra = null)
     {
-        var world = new WorldBuilder([probe])
+        var world = new WorldBuilder(extra is null ? [probe] : [probe, extra])
         {
             Seed = new WorldSeed(1),
             Time = TimeProvider.System,

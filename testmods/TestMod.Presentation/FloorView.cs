@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Numerics;
 using Economicon.Core;
+using Economicon.Host;
+using Economicon.Platform;
+using Economicon.Render;
 using Economicon.Sim;
 
 namespace TestMod.Presentation;
@@ -18,6 +22,36 @@ namespace TestMod.Presentation;
 public sealed class FloorView : IPublicationWriter<FloorCell>
 {
     private readonly Publication<FloorCell> _reader;
+
+    /// <summary>Send the workshop's selection value to the game's command on a bound click.</summary>
+    public static void MapSelection(ActionCommands commands, NamespacedId command)
+    {
+        ArgumentNullException.ThrowIfNull(commands);
+        commands.Add(new NamespacedId("testpack.bindings:select"), command, writer => writer.WriteByte(97));
+    }
+
+    /// <summary>Draw the floor at one pixel per cell using a caller-owned white texel.</summary>
+    public void Open(GameHost host, World world, Texture white)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        ArgumentNullException.ThrowIfNull(world);
+        ArgumentNullException.ThrowIfNull(white);
+        var (width, height) = host.Size;
+        var camera = OrthographicCamera.OverPixels(width, height);
+        host.OpenView(FloorModule.WarmthView, Handover, () => Subscribe(world),
+            () => world.Unsubscribe(FloorModule.WarmthView), (frame, lease) =>
+            {
+                frame.Renderer.UseCamera(RenderPass.Scene, camera);
+                var cells = lease.Rows;
+                for (var i = 0; i < cells.Length; i++)
+                {
+                    var position = new Vector2(i % FloorModule.Width, i / FloorModule.Width);
+                    var warmth = byte.CreateSaturating(cells[i].Warmth);
+                    frame.Renderer.DrawSprite(RenderPass.Scene, white, new Material(TextureFilter.Nearest),
+                        new Sprite(position, Vector2.One, new TexelRect(0, 0, 1, 1), new Rgba(warmth, 0, 0, 255)));
+                }
+            });
+    }
 
     /// <summary>
     /// Keeps <paramref name="bufferCount"/> buffers of the floor's cells, each with room for the tick

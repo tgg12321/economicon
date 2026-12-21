@@ -1,11 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <!-- Smoke entry point keeps GPU work on the process main thread on macOS. -->
+    <GenerateProgramFile>false</GenerateProgramFile>
     <RootNamespace>Economicon.Host.Tests</RootNamespace>
     <!-- While a background collection runs, an allocation test can read bytes nobody allocated
          (work/m1-measurement/progress.md, T2). -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
     <None Include="../../testmods/packs/testpack-bindings-base/**/*" Link="bindings/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Economicon.Session/Economicon.Session.csproj" />
     <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />

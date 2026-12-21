@@ -90,3 +90,19 @@ T6 can register the floor handover directly, binding FloorView.Subscribe and the
 The unpaced loop entered the held step before the clock moved and timed out. SpeedControlsAtSlowTickBoundary now proves 49 + 1 ms startup, bounded refusals, pause, resume after 5000 paused ms, and gap versus adjacent interpolation. SpeedPreservesScheduledOrderHashes compares five changing store entries for the same submitted order at 20/1, 10/2 and 40/4 ticks per second/workers. Substituting 20 for 40 gave 0 ticks instead of 1 at 25 ms. All three Speed tests passed. Inspected RenderSmoke --host shutdown on simulation thread 9 at tick 4 and frame thread 2. Fast gate GREEN in 52.9s.
 
 Review note: Host/PublicAPI.Unshipped.txt declares the optional controlled clock, speed queue and scheduled tick receipts. T6/T7 can drain TryReadSpeed and exercise all three rates and zero.
+
+### Decision: Where a press becomes an order (T6, 2026-12-21)
+**Options:** Submitting from each view ties orders to open views and could duplicate them. A single call after resolution uses the existing pressed flags once and lets both views draw independently.
+**Sources:** Read ActionCommands.SubmitWhatWasPressed and PlaySession.Submit. MappedOrder used two views and a one-slot queue. Two consecutive pictures with the input held produced one receipt. Closing the floor left the effect visible at target + 1.
+**Chosen:** Pump, resolve bindings, submit pressed actions in mapping order to QueueOrder for the configured player, then draw. Immediate feedback comes from this pump. Only a taken publication can supply the effect. The driver copies the order to PlaySession.Submit and returns its target through TryReadTarget.
+
+## 2026-12-21 T6 - Bound orders and the mod floor
+MappedOrder first failed with "Missing press receipt". The mapped pump passed the fast gate in 54.8s. Before the mod drew, its first red channel was 0 instead of 8. The eight key/click cases now pass at pause, 10, 20 and 40. Checked slot 1, type, payload 61/97 and the wire tick against the receipt. Pause scheduled tick 2, holding tick 1 scheduled tick 3. The immediate green marker at x=0 vanished on hold. The effect at x=1 appeared only with the target publication. After close, the floor received no more rows.
+
+Ran dotnet run --project tests/Economicon.Host.Tests -c Release --no-build on Windows and inspected the frame JSON. Both views showed tick 0 during input. After removal only test:effect remained at tick 4. The same main-thread entry point is wired for Linux and macOS in CI. Their results are pending. Fast gate GREEN in 85.1s.
+
+Review notes
+- Host/PublicAPI.Unshipped.txt declares the local player and action mapping surface.
+- TestMod.Presentation/PublicAPI.Unshipped.txt declares the floor registration and mod selection mapping.
+- TestMod.Presentation references Host for the public view API. Host.Tests references the mod and copies the existing binding pack for the integration test.
+- Host.Tests supplies its own entry point and .github/workflows/ci.yml runs it on all three systems so GPU checks run on the program's main thread.

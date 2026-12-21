@@ -16,6 +16,7 @@
          and structured log, Sim's publications and world, and the engine's public render API, which this mod
          draws through exactly as the engine's own code does. Economicon.Platform (the App that owns the GPU
          device) arrives through the render reference, as it does for any other caller of the renderer. -->
+    <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
     <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
     <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
     <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />

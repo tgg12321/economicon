@@ -29,3 +29,9 @@
 **Options:** Keeping elapsed time ran a second step immediately after a long one. Starting fresh kept the full interval and let the picture keep moving during pause.
 **Chosen:** Offer 10, 20 (normal) and 40 steps per second. Start a fresh interval after an overrun or speed request. Pause and resume can both take effect between the same two steps.
 **To change it later:** Update the host rates, waiting rule and timing tests. World steps and saved data stay the same.
+
+## A6 (T6, 2026-12-21): Give bound orders the local player's slot at startup
+**Question:** Which player issues orders from a single set of bindings?
+**Options:** Choosing at startup uses one action table and preserved slot 1 on both input paths. Separate tables would need a rule for which player receives each device.
+**Chosen:** Use one local slot, default zero. Explicit orders can still name any session slot.
+**To change it later:** Route resolved input to separate players before queuing. The session and queue already carry the slot.
