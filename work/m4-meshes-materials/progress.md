@@ -286,3 +286,29 @@ Render/PublicAPI.Unshipped.txt declares the typed listing and extended MeshMater
 The architecture check rejected five static fields. A reusable EngineShaders instance now owns
 the listing and its lookup data. Construct it off-frame, alongside material preparation.
 Fast check GREEN in 47.9s.
+
+### Decision: How do packs describe a mesh material? (T5, 2026-12-21)
+**Options:** A free-form parameter map would need its own binder. M3 supports named fields,
+ordered lists of whole numbers, Fixed64 and strings. Its existing binder handles unknown fields,
+type errors and missing required fields, retaining the def ID and field in ContentError.Ids.
+**Sources:** DefTypeRegistry.ReasonAFieldTypeCannotBind, DefFieldType, DefBinding.Fault and the
+12 PackMaterialTests cases. The first gate found 6 generated static fields in Render and an extra
+Sim reference in Render.Tests. The host registration pattern used by InputBindingDef passed both guards.
+**Chosen:** The host registers MaterialDef with generated metadata under engine:material,
+passes PackMaterials.Load to ContentLoad.Of and calls Prepare on a worker after a successful load.
+Example add body: `{"shader":"engine:mesh-textured","colour":[128,255,255,255],"opacity":1,"texture":"paint:red"}`.
+The engine:mesh variant forbids texture. Both require straight RGBA bytes and opacity from 0 to 1.
+Preparation premultiplies RGB with nearest-byte rounding and queues IDs through renderer.LoadTexture
+with PackArt. TryResolve skips pending and failed textures until GPU readiness. Failure returns the
+original exception. A solid fallback could hide geometry through holes. No headless references changed.
+
+## 2026-12-21 UTC - T5 passed
+
+Red CS0246 PackMaterials, then CS1061 Prepare, Failure and TryResolve. InvalidMaterial_NamesItsSource
+checks nine faults by structured ID, pack, file and line. InvalidPatch_NamesTheModField identified
+mod/defs/change.json line 3. PackTexture_NeverBlocksFrames completed two frames during a held read,
+preserved the bad PNG source paint/art/paint/red.png and skipped its draw. Inspected the public
+offscreen target centre pixel (128,0,0,255) after a mod halved red over a white material and a
+generated red PNG removed green and blue. Sixteen warmed lookup and draw frames allocated 0 bytes.
+Render/PublicAPI.Unshipped.txt declares the host def and the load, preparation and lookup surface.
+Fast check GREEN in 42.6s for registration and GREEN in 56.2s for T5.

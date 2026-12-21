@@ -313,3 +313,6 @@ Economicon.Render.MaterialDef.Opacity.get -> Economicon.Core.Fixed64
 Economicon.Render.MaterialDef.Opacity.init -> void
 Economicon.Render.MaterialDef.Texture.get -> string?
 Economicon.Render.MaterialDef.Texture.init -> void
+Economicon.Render.PackMaterials.Prepare(Economicon.Render.IRenderer! renderer) -> void
+Economicon.Render.PackMaterials.TryResolve(Economicon.Core.NamespacedId id, out Economicon.Render.MeshMaterial material) -> bool
+Economicon.Render.PackMaterials.Failure(Economicon.Core.NamespacedId id) -> System.Exception?

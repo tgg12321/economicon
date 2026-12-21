@@ -15,6 +15,8 @@ public sealed class PackMaterials
     private readonly EngineShaders _shaders = new();
     private readonly Dictionary<NamespacedId, MaterialDef> _defs = [];
 
+    private readonly Dictionary<NamespacedId, (Rgba Colour, float Opacity, ArtTexture? Art)> _prepared = [];
+
     /// <summary>Register MaterialDef under this ID with the host's generated JSON metadata.</summary>
     public static NamespacedId DefType => new("engine:material");
 
@@ -23,6 +25,7 @@ public sealed class PackMaterials
     {
         ArgumentNullException.ThrowIfNull(faults);
         _defs.Clear();
+        _prepared.Clear();
         foreach (var def in defs)
         {
             if (def.Value is not MaterialDef material)
@@ -38,6 +41,43 @@ public sealed class PackMaterials
             _defs.Clear();
         }
     }
+
+    /// <summary>
+    /// After a successful load, call on the loading thread before publishing this table to frames.
+    /// Use a renderer backed by PackArt. No file read or upload is awaited.
+    /// </summary>
+    public void Prepare(IRenderer renderer)
+    {
+        ArgumentNullException.ThrowIfNull(renderer);
+        _prepared.Clear();
+        foreach (var (id, def) in _defs)
+        {
+            var art = def.Texture is null ? null : renderer.LoadTexture(new NamespacedId(def.Texture));
+            var c = def.Colour;
+            var colour = new Rgba(Channel(c[0]), Channel(c[1]), Channel(c[2]), (byte)c[3]);
+            _prepared.Add(id, (colour, (float)def.Opacity, art));
+
+            // Same nearest-byte premultiplication as the PNG decoder.
+            byte Channel(long value) => (byte)(((value * c[3]) + 127) / 255);
+        }
+    }
+
+    /// <summary>Skip this draw when the ID is unknown or its texture is pending or failed.</summary>
+    public bool TryResolve(NamespacedId id, out MeshMaterial material)
+    {
+        if (!_prepared.TryGetValue(id, out var entry) || entry.Art is { IsReady: false })
+        {
+            material = default;
+            return false;
+        }
+
+        material = new MeshMaterial(entry.Colour, entry.Art?.Loaded, entry.Opacity);
+        return true;
+    }
+
+    /// <summary>The original texture error, including its source, or null if no failure was reported.</summary>
+    public Exception? Failure(NamespacedId id) =>
+        _prepared.TryGetValue(id, out var entry) ? entry.Art?.Failure : null;
 
     private void Validate(BoundDef def, MaterialDef material, ICollection<ContentError> faults)
     {

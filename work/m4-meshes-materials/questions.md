@@ -45,3 +45,10 @@ The plain program takes one fewer input and needs no texture. Pictures may conta
 **Chosen:** Select by texture presence. Both take colour and opacity. Textured shapes respect
 nearer solids but leave depth untouched so their holes never hide shapes behind them.
 **To change it later:** Revise the listed shader inputs, pipeline selection and material tests.
+
+## A5 (T5, 2026-12-21): Skip shapes until their picture is ready
+**Question:** What should players see while a picture loads or when it fails?
+**Options:** Draw a solid substitute or skip the affected shapes. A solid substitute could hide
+other shapes through transparent parts and would change how depth works.
+**Chosen:** Skip those shapes, keep the rest moving and preserve the error for the modder.
+**To change it later:** Supply a fallback picture in the material lookup and revise the pending-frame tests.

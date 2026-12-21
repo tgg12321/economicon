@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Numerics;
 using Economicon.Content;
 using Economicon.Core;
+using Economicon.Platform;
 using Economicon.Render;
 using Economicon.Sim;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -46,7 +49,128 @@ public class PackMaterialTests
         Assert.That(error.Where.Line, Is.EqualTo(2));
     }
 
-    private PackSet Open(string fields)
+    [Test]
+    public void InvalidPatch_NamesTheModField()
+    {
+        using var packs = Open("""{"shader":"engine:mesh","colour":[1,2,3,255],"opacity":1}""", """
+            {
+              "opacity": -0.25
+            }
+            """);
+        var error = Load(packs, new PackMaterials()).Errors.Single();
+        Assert.That(error.Ids, Does.Contain("paint:brick").And.Contain("opacity"));
+        Assert.That(error.Where.Pack, Is.EqualTo("mod"));
+        Assert.That(error.Where.Path, Is.EqualTo("defs/change.json"));
+        Assert.That(error.Where.Line, Is.EqualTo(3));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void PackTexture_NeverBlocksFrames(bool valid)
+    {
+        WriteArt(valid);
+        using var packs = Open("""
+            {"shader":"engine:mesh-textured","colour":[255,255,255,255],"opacity":1,"texture":"paint:red"}
+            """, """
+            {"colour":[128,255,255,255]}
+            """);
+        RunFrames(valid, packs);
+    }
+
+    private void WriteArt(bool valid)
+    {
+        var path = Path.Combine(_folder, "art", "paint");
+        Directory.CreateDirectory(path);
+        using (var png = File.Create(Path.Combine(path, "red.png")))
+        {
+            if (valid)
+            {
+                new PngEncoder().WriteRgba(png, 1, 1, [255, 0, 0, 255]);
+            }
+        }
+    }
+
+    private static void RunFrames(bool valid, PackSet packs)
+    {
+        var art = new PackArt(packs.Lookup);
+        using var release = new ManualResetEventSlim();
+        using var app = new App();
+        using var log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+        using var renderer = new Renderer(app, new RendererSettings(2, 4, 16384), log, Read);
+        using var target = renderer.CreateOffscreenTarget(8, 8);
+        using var mesh = renderer.CreateMesh(4, 6);
+        Vector3[] points = [new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0)];
+        mesh.UpdateAsync(points, new Vector3[4], new Vector2[4], new uint[] { 0, 1, 2, 0, 2, 3 })
+            .GetAwaiter().GetResult();
+        var materials = new PackMaterials();
+        var id = new NamespacedId("paint:brick");
+        try
+        {
+            Task.Run(() =>
+            {
+                var load = Load(packs, materials);
+                Assert.That(load.Ok, Is.True, string.Join(", ", load.Errors));
+                materials.Prepare(renderer);
+            }).GetAwaiter().GetResult();
+            Assert.That(materials.TryResolve(id, out _), Is.False);
+            Assert.That(Draw().MeshDrawCalls, Is.Zero);
+            Assert.That(Draw().MeshDrawCalls, Is.Zero);
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        renderer.WaitForEveryTexture();
+        if (!valid)
+        {
+            var failure = materials.Failure(id);
+            Assert.That(failure, Is.TypeOf<ContentException>());
+            var error = ((ContentException)failure!).Error;
+            Assert.That(error.Where.Pack, Is.EqualTo("paint"));
+            Assert.That(error.Where.Path, Is.EqualTo("art/paint/red.png"));
+            Assert.That(Draw().MeshDrawCalls, Is.Zero);
+            return;
+        }
+
+        Assert.That(materials.TryResolve(id, out _), Is.False);
+        Assert.That(SpinWait.SpinUntil(() => Draw().MeshDrawCalls == 1, TimeSpan.FromSeconds(10)), Is.True);
+        var pixels = new byte[8 * 8 * 4];
+        target.ReadPixels(pixels);
+        Assert.That(pixels.Skip(144).Take(4), Is.EqualTo(new byte[] { 128, 0, 0, 255 }));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var frame = 0; frame < 16; frame++)
+        {
+            Draw();
+        }
+
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(bytes, Is.Zero);
+
+        ArtFile Read(NamespacedId texture)
+        {
+            if (!release.Wait(TimeSpan.FromSeconds(30)))
+            {
+                throw new TimeoutException();
+            }
+
+            return art.Open(texture);
+        }
+
+        FrameReport Draw()
+        {
+            renderer.BeginFrame(target, default, 1);
+            if (materials.TryResolve(id, out var material))
+            {
+                renderer.UseCamera(RenderPass.Scene, new OrthographicCamera(Vector2.Zero, 4));
+                renderer.DrawMesh(mesh, material, Matrix4x4.CreateTranslation(0, 0, .5f), new Rgba(255, 255, 255, 255));
+            }
+
+            return renderer.EndFrame();
+        }
+    }
+
+    private PackSet Open(string fields, string? patch = null)
     {
         File.WriteAllText(Path.Combine(_folder, "defs", "material.json"),
             $$$"""
@@ -54,7 +178,22 @@ public class PackMaterialTests
             {"type":"engine:material","id":"paint:brick","add":{{{fields}}}}
             ]
             """);
-        return PackSet.Open([_folder]);
+        if (patch is null)
+        {
+            return PackSet.Open([_folder]);
+        }
+
+        var mod = Path.Combine(_folder, "mod");
+        Directory.CreateDirectory(Path.Combine(mod, "defs"));
+        File.WriteAllText(Path.Combine(mod, PackManifest.FileName),
+            """{"id":"mod","version":"1.0.0","gameVersions":"(,)","dependencies":["paint"]}""");
+        File.WriteAllText(Path.Combine(mod, "defs", "change.json"),
+            $$$"""
+            [
+            {"type":"engine:material","id":"paint:brick","patch":{{{patch}}}}
+            ]
+            """);
+        return PackSet.Open([_folder, mod]);
     }
 
     private static ContentLoad Load(PackSet packs, PackMaterials materials) =>
