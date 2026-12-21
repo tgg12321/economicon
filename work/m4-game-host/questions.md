@@ -41,3 +41,9 @@
 **Options:** The default Direct3D 12 exceeded 13.9 ms twice. Vulkan with a single offscreen frame in flight finished every frame within 2.13 ms in verification.
 **Chosen:** Select Vulkan for this command only. Wait on each frame's own GPU fence in the benchmark so delayed timing cannot be attributed to a newer press.
 **To change it later:** Select the other driver for a comparison run. Multiple outstanding responses would need timestamp history by submission number.
+
+## A8 (T8, 2026-12-21): Finish the picture when the window asks to close
+**Question:** When does the main loop learn to exit?
+**Options:** Disposing inside the event pump would invalidate the current picture and caller-owned views. Returning a persistent stop flag lets the loop finish and release those views normally.
+**Chosen:** Signal the simulation immediately, suppress mapped commands and expose StopRequested to the caller. Dispose between frames.
+**To change it later:** Update GameHost, its public declaration and the close tests and smoke loop.

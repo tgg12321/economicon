@@ -1,3 +1,3 @@
-**Now:** GPU response checks pass on Vulkan. Native builds and shutdown remain. 7 of 8 steps done.
+**Now:** All 8 steps done. Local checks pass. Waiting for three hosted systems and the hash comparison.
 **Health:** on-track
-**Updated:** 2026-12-21T16:53:57Z
+**Updated:** 2026-12-21T17:30:41Z

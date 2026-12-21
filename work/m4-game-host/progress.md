@@ -138,3 +138,50 @@ Review notes
 - EconProcessTests keeps exact equality and adds Host as presentation code. The guard matched the word Platform in the expected JSON.
 - The presentation suite membership test was renamed to reflect its extended exact list.
 - HostGpu is a new Windows slow test for the owner's full-size workload. Portable pixel and input tests remain in place.
+
+## 2026-12-21 T8 shutdown and native verification
+
+ShutdownWhilePaused("close") failed Join(2000), expected true but got false. SDL close now
+signals the driver and latches StopRequested just like explicit stop. All three paused cases
+(close, stop and draw fault) passed. A failed draw releases its lease and ends the submission.
+Dispose joins the driver and disposes its job scheduler before unsubscribing views. Renderer
+drains submissions, stops and joins its fence watcher, then releases uploads and textures.
+Targets, window and App follow. Reused StopDuringTickFinishesOnlyThatTick,
+FaultStaysVisibleUntilStopAndJobsAreJoined, Watcher_DrainsInOrder_AfterSourceRelease and
+Recovery_ShutdownReleasesUnsubmittedRowsOnlyAfterTheUploaderStops.
+
+Review note: Host/PublicAPI.Unshipped.txt declares the persistent stop flag for game loops.
+No further project or CI wiring needed. RenderSmoke --host now injects a close after testing
+keyboard and mouse response. Its existing three-system job runs beside the offscreen smoke
+and scheduled mod pixel checks. Native Windows commands:
+
+~~~powershell
+dotnet publish src/Economicon.RenderSmoke -c Release -r win-x64 -p:PublishAot=true -p:ILLinkTreatWarningsAsErrors=true -o $env:TEMP/host8aot
+& "$env:TEMP/host8aot/Economicon.RenderSmoke.exe" --host
+& "$env:TEMP/host8aot/Economicon.RenderSmoke.exe" --host --visible
+& "$env:TEMP/host8aot/Economicon.RenderSmoke.exe" --report "$env:TEMP/h8report.json"
+~~~
+
+All exited 0. Inspected readbacks and logs. Visible blue 320x180 and resized green 640x360
+had zero wrong pixels, close frame 108, simulation thread 8 with four threads stopped at
+tick 24 before host thread 1. Hidden closed at frame 19, tick 3. During concurrent checks
+job admission was denied for a publish and some checks. Used BelowNormal, CPUs 16-31
+and disabled reuse, applying affinity to the already started publish when detected.
+
+Fast GREEN in 71.4s. First full run RED in 948.9s. Scenarios_StartedOneAfterAnother_EachGetSdlFromThePassBeforeThem
+expected one text frame but saw zero because starting the host disposed the text pass.
+Kept that exact assertion on both live text passes and checked positive submission and matching
+completion on each host. Filtered Release test passed. Fast GREEN in 97.6s. Full engine
+pwsh -NoProfile -File scripts/check.ps1 -Full GREEN in 887.3s versus 872.6s before (+14.7s).
+See T7 above for exact benchmark command, Vulkan results and outstanding Direct3D 12 spikes.
+
+TradeGame ea0ed96 main clean before and after. Set EngineRoot to
+C:/Users/Trenton/source/repos/economicon--m4-game-host/ in ../tradegame-game.
+dotnet msbuild src/Game/Game.csproj -getProperty:EngineRoot -getItem:ProjectReference
+confirmed this Core and Analyzers. Packages.props hashes matched.
+pwsh -NoProfile -File "$($env:EngineRoot)scripts/check.ps1" -Full GREEN in 10.3s.
+pwsh -NoProfile -File scripts/check.ps1 -Full GREEN in 4.6s. Cleared override before engine runs.
+
+Run 50855393938 passed NativeAOT, full-size acceptance and all three multi-peer jobs.
+Windows, Linux and macOS full checks including smoke and subsequent hash comparison
+still pending at handoff. Verify the latest run after final review.
