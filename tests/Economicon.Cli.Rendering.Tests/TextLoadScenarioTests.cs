@@ -84,11 +84,21 @@ public class TextLoadScenarioTests
         {
             var runTick = scenario.Start(TimeProvider.System);
             runTick(0);
-        }
 
-        // The last one to start is the one that ran: every scenario of the suite got as far as a tick, which
-        // is what a pass of the verb does with them.
-        Assert.That(presentation.TextLoadFramesRun, Is.EqualTo(1));
+            // Starting the next scenario disposes this pass, including its frame counters.
+            if (scenario.Name is PresentationSuite.TextLoadName or PresentationSuite.TextLoadRefillName)
+            {
+                Assert.That(presentation.TextLoadFramesRun, Is.EqualTo(1));
+            }
+            else if (scenario.Name.StartsWith("presentation:host-", StringComparison.Ordinal))
+            {
+                using var report = JsonDocument.Parse(scenario.LastTickJson!());
+                var frame = report.RootElement.GetProperty("frame").GetProperty("render");
+                var submitted = frame.GetProperty("submittedFrame").GetInt64();
+                Assert.That(submitted, Is.Positive);
+                Assert.That(frame.GetProperty("completedFrame").GetInt64(), Is.EqualTo(submitted));
+            }
+        }
     }
 
     // What a reader of `econ bench <suite> --json` gets back (goal.md, *Visibility*): the scene's own text
