@@ -329,3 +329,47 @@ suppression is false. Inspected win-x64 Release NativeAOT and JIT reports on RTX
 All four hashes matched, generated mesh instances c60ba626ebd21c4e with 0 wrong of 3,686,400.
 Repeated publish and run under Enter-AgentJob after a concurrent job admission error.
 Fast check GREEN in 37.8s. Hosted results remain for the final gate.
+
+### Decision: How should the mesh test draw and measure each frame? (T7, 2026-12-21)
+
+**Options:** The T1 row grid reuses vertices along a row. Five-by-five groups keep adjacent
+rows close too. With two frames in flight, opaque row order measured 1.6224/4.7985/17.0969 ms,
+grouped 1.6720/4.5750/16.4135 ms. Grouping alone did not resolve hitches. Three frames in flight
+on the grouped version measured 0.9788/2.3604/25.4401 ms immediately after build, then
+0.9785/2.2599/3.0664 ms independently. The renderer default stays unchanged.
+**Sources:** Local RTX 3090 Direct3D 12 Release experiments below, FramePass.Collect and
+RendererSettings. T1's 25 x 20 cells give 546 vertices and 3,000 indices.
+**Chosen:** Grouped grid, three frames in flight for throughput, four opaque materials for
+depth writes. Curved leaf edges stay separated even at the tips. One degree of rotation per frame
+composed with each initial angle changes all 10,000 transforms including wraparound. Submit by
+material in four calls. Reject any incomplete frame. Use FramePass like text-load for completed
+fence intervals and final drain. Use FrameReport for counters and serialize after measuring.
+
+## 2026-12-21 UTC - T7 measurements
+
+Red CS0246 MeshLoad, then missing scene sprite for depth. MovingAndReportingTheSceneAllocatesNothing
+measures 10 complete ticks after five warmups. Moved setup to the fixture like TextLoadTests after
+a 4s device startup tripped the fast gate. MeshLoadReportsCompletedFramesAndFourMaterials runs
+the CLI with a shortened real scene and checks JSON including GPU identity, timings, hitches,
+completed frame, allocation, ordered passes and mesh counters. Both tests passed in 487 ms.
+Renamed the suite membership test because it now includes the mesh workload and retained
+the other three scenarios. Baselines file adds only presentation:mesh-load.
+
+Under Enter-AgentJob, dotnet build -c Release src/Economicon.Cli, then
+`src/Economicon.Cli/bin/Release/net10.0/econ.exe bench presentation --only presentation:mesh-load --json --pictures artifacts/mesh-load --record`.
+RTX 3090 Direct3D 12, Ryzen 9 9950X3D cores 16-31. Offscreen 2560x1440, 60 warmups then
+1,001 measured. 10,610,000 instances over 1,061 ticks, 10 million triangles per frame.
+Five accepted median/p99/max ms samples with zero hitches and zero bytes, limits 3/6.9/13.9:
+0.9785/2.2599/3.0664, 0.9810/2.3255/11.4044, 0.9810/2.4302/3.3713,
+0.9809/2.4371/9.5854, 0.9812/2.3510/7.0313. CLI baseline 0.9810/2.3510/7.0313.
+Misses remain relevant on this active desktop. Earlier two-frame variants peaked at
+13.9794 to 39.9618 ms, 600 warmups still peaked at 14.4887 and Vulkan at 32.2091.
+Three-frame recording also rejected 16.6929 and 17.2532 ms maxima. Remeasured separately
+without the build running per busy-PC rule. Keep checking spikes at final quiet gate.
+
+Inspected artifacts/mesh-load/presentation-mesh-load.png. Narrow upright and broad angled
+leaves form blue, teal, gold and coral waves across the frame. The white horizontal scene line
+breaks behind near leaves. Four white overlay brackets surround the central gold patch.
+Last report 1062 completed of 1062 submitted including setup, 10,000 drawn, zero skipped,
+four mesh batches and calls, zero pending or uploaded mesh bytes, one scene sprite and eight overlay sprites.
+Fast check GREEN in 44.5s. Independent replay without --record passed the baseline at 0.9819/2.4715/3.6892 ms, 0 hitches, 0 bytes. T7 passed.

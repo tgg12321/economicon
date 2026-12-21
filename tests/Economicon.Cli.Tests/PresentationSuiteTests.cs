@@ -19,13 +19,13 @@ public class PresentationSuiteTests
     private const string InputFrame = "presentation:input-frame";
 
     [Test]
-    public void Scenarios_OfThePresentationSuite_AreTheFrameOfInputAndTheTwoTextScenes()
+    public void Scenarios_OfThePresentationSuite_IncludeInputMeshesAndBothTextScenes()
     {
         using var presentation = new PresentationSuite();
 
         Assert.That(
             presentation.Scenarios().Select(scenario => scenario.Name),
-            Is.EqualTo([InputFrame, PresentationSuite.TextLoadName, PresentationSuite.TextLoadRefillName]));
+            Is.EqualTo([InputFrame, "presentation:mesh-load", PresentationSuite.TextLoadName, PresentationSuite.TextLoadRefillName]));
     }
 
     // econ bench engine must stay free of SDL, so the frame scenario is in no suite of the headless engine's

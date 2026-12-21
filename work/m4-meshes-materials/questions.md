@@ -52,3 +52,10 @@ nearer solids but leave depth untouched so their holes never hide shapes behind 
 other shapes through transparent parts and would change how depth works.
 **Chosen:** Skip those shapes, keep the rest moving and preserve the error for the modder.
 **To change it later:** Supply a fallback picture in the material lookup and revise the pending-frame tests.
+
+## A6 (T7, 2026-12-21): Allow three frames in flight for the mesh test
+
+**Question:** How deep should the benchmark queue be?
+**Options:** Two gave 1.6720 ms median and 4.5750 ms p99, three gave 0.9788 and 2.3604 ms on the same scene. A longer queue can increase input latency.
+**Chosen:** Three for this offscreen workload. The renderer default stays at two.
+**To change it later:** Adjust MeshLoad renderer settings and compare measurements against this baseline.
