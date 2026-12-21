@@ -17,3 +17,9 @@
 **Options:** Reusing space after sending could overwrite an unread target. Keeping the slot refused the next order at capacity one while preserving both the original bytes and tick 2 in the held-tick test.
 **Chosen:** Keep the slot and refuse new orders explicitly until the caller reads results in order. A stop ends play and does not run extra ticks to drain orders.
 **To change it later:** Change the driver receipt storage and the code collecting results on the frame thread.
+
+## A4 (T4, 2026-12-21): Give each newly opened view fresh publication buffers
+**Question:** Can a closed view immediately lend its reader to another world or view?
+**Options:** The world takes removal at the next copy, so a final write can still be in flight. Waiting for a removal acknowledgement could stall a frame. A fresh reader costs setup memory and rejected both duplicate and post-close reuse in the lease test.
+**Chosen:** Require a fresh handover per registration, including reopening. Copy the latest complete pair only when it changes. Keep interpolation optional and limited to consecutive aligned ticks.
+**To change it later:** Provide a safe retirement signal from the publisher before allowing another claim.

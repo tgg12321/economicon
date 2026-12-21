@@ -206,6 +206,7 @@ public partial class GameHostTests
             TimedTickCapacity = 1,
             HashTickCapacity = 64,
         }.Build();
+        probe.Connect?.Invoke(world);
         var session = new PlaySessionBuilder(world, transport)
         {
             SlotCount = 2,
@@ -228,8 +229,15 @@ public partial class GameHostTests
         internal Exception? Failure;
         private readonly Work _work = new();
 
-        public void Register(ModuleBuilder builder) =>
+        internal Action<World>? Connect;
+        internal Action<ModuleBuilder>? Publish;
+        internal int HoldFrom;
+
+        public void Register(ModuleBuilder builder)
+        {
+            Publish?.Invoke(builder);
             builder.AddSystem(new SystemDeclaration(Id, SystemPhase.Update, this));
+        }
 
         public void Run(in SystemContext context)
         {
@@ -243,6 +251,11 @@ public partial class GameHostTests
             Driver = Thread.CurrentThread;
             Scheduler = context.Jobs;
             Scheduler.Run(_work, 65536, 1024);
+            if (context.Tick < HoldFrom)
+            {
+                return;
+            }
+
             entered.Set();
             if (context.Tick == 1 && Failure is not null)
             {

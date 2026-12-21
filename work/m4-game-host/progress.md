@@ -66,3 +66,17 @@ Review notes
 - RenderSmoke and Host.Tests reference Session to bind the real loopback outside presentation.
 
 Next: T4 can capture publication endpoints during world construction and borrow completed buffers only around Draw. T5 should pace the currently unrestricted driver and process control requests before TryAdvance even while paused, waking on stop or new controls. T6 should drain order receipts in FIFO order and match the handoff bounds to session and transport limits.
+
+### Decision: How long does a frame own the published rows? (T4, 2026-12-21)
+**Options:** Holding a take across frames avoids copying, but PublicationHandover.TryTake rejects a second take and Release ends all access. A presentation cache costs one extra row array, two for interpolation, and one copy per new sample. It preserves the last complete state when no new data arrived.
+**Sources:** Read World.Publications.cs and PublicationHandover{T}.cs. PublishedViewsKeepIndependentPairsAndExpireAfterDrawing measured 0 managed bytes over 32 warm draws with new samples. PublishedViewsSubscribeOnOwnerWhileSecondTickIsHeld drew 4 frames from tick 0 during tick 1 with 0 waits on both sides.
+**Chosen:** Bind World.Subscribe and Unsubscribe in the session builder. The frame owner invokes them at registration and removal as World specifies. Claim each handover once. Host sees only the Core reader interface and releases each successful take in finally after copying, before invoking the view. The draw lease checks owner and frame and expires in finally. Empty means tick -1, empty rows, JSON null. Opt-in views can blend only matching counts one tick apart from the same take. Equal, missing or nonconsecutive ticks use current values. The view supplies the blend fraction. Never derive a pair from frame timing, speed or another view. Report ticks by ID and a common tick only when all agree.
+
+## 2026-12-21 T4 - Drawing from completed publications
+PublishedViewsKeepIndependentPairsAndExpireAfterDrawing first saw (-1,-1,-1,-1) instead of (0,10,0,10). It now shows ticks 2 and 0 independently, blends 11 and 12 to 11.5, falls back to 15 on a gap, expires after a throwing draw and continues with zero warm bytes. PublishedViewsSubscribeOnOwnerWhileSecondTickIsHeld initially saw -1 instead of 0. With the real endpoints connected, inspected JSON for host frame 4, publication 0, submission 4 and completion 3. The log contains both opened and closed messages and the writer copied once despite the session reaching at least four ticks. RenderSmoke --host exited 0 and logged shutdown at tick 297324. Fast gate GREEN in 64.6s.
+
+Review notes
+- Core/PublicAPI.Unshipped.txt declares the reader-only buffer contract so Host stays isolated from Sim.
+- Host/PublicAPI.Unshipped.txt declares the generic view overload and checked draw lease.
+
+T6 can register the floor handover directly, binding FloorView.Subscribe and the world removal callback during session construction.
