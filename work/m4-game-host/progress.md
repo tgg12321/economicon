@@ -185,3 +185,14 @@ pwsh -NoProfile -File scripts/check.ps1 -Full GREEN in 4.6s. Cleared override be
 Run 50855393938 passed NativeAOT, full-size acceptance and all three multi-peer jobs.
 Windows, Linux and macOS full checks including smoke and subsequent hash comparison
 still pending at handoff. Verify the latest run after final review.
+
+## Adversary round 1 - 2026-12-21 UTC
+
+FIX FIRST at 6b95cf58. Independent full GREEN in 906.9s. MappedOrder(20,false)
+with a left click during a full one-slot queue threw before drawing host frame 6,
+leaving submission 5. A paused release and re-press in a single pump had the
+expected pixels but no second target receipt on both devices. Mutating the lease
+generation test to >= survived all 28 tests until accessing saved.Rows.Length
+during the next draw. T9 covers all three. Vulkan stress at 4096 frames and
+capacity 320 had maximum 3.2715 ms and zero bytes, waits and hitches.
+Direct3D 12 maxima of 17.8797, 18.3028, 19.3074 and 14.9837 ms confirm A7's risk.

@@ -128,6 +128,20 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Keep mapped orders, shown input and publication leases correct at frame boundaries",
+      "acceptance": [
+        "With capacity one and the session held, a refused mapped click still draws and reports the marker, publication and correct submission and latency, preserves the accepted order and recovers. Keep overflow explicit and nonblocking.",
+        "Release then press before the next pump while paused delivers the second order for both Space and left click. Preserve held and alternate binding behavior. Test through the real session and binding resolver.",
+        "Accessing saved.Rows from the previous draw during the next draw fails. Verify the test kills the Active >= generation mutation. Keep warmed frame allocation at zero."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
