@@ -36,3 +36,69 @@ T4, T5 and T6; T8 needs T7. Every task leaves the repo green and the table more 
 Each is the agent's to make with a reason in progress.md under the workflow's *Settings and test changes are
 yours, with a reason*. No process file is touched and no new project is added, so the shared solution filters
 stay as they are.
+
+## 2026-12-21 — T1 decision records (written before the tree)
+
+### Decision: How does the retained widget tree hold its widgets? (T1, 2026-12-21)
+**Options:**
+- **One flat array of structs, children contiguous, addressed by (first child, child count).** Building
+  appends; a parent's children are one span; the whole tree is one cache-friendly run of memory; rebuilding
+  reuses the array, so a steady-state frame allocates nothing. Costs: a parent must know its children before
+  it can be finished, or its span patched afterwards, and a widget is addressed by index rather than by a
+  reference, so nothing can hold a widget across a rebuild that moves it.
+- **Reference nodes, each with a `List<T>` of children.** The usual retained-UI shape (one object per
+  widget), easy to mutate in place and to hold a reference to. Costs: every node and every child list is a
+  heap object, so rebuilding a screen allocates the whole tree again, and a walk is a pointer chase.
+
+**Sources:** an experiment written and run in this session (`tmp/widget-storage`, scratch, not committed):
+both options built to the same shape and walked parent-to-child, .NET 10, Release, workstation GC, on the
+owner's PC (Windows 11, agents run below normal priority beside the game). Two runs agreed to within 4%.
+The shape is `table-load`'s screen with each visible cell as a widget — a root, a table, a header of 8 header
+cells and 60 visible rows of 8 cells, 551 widgets — and the same screen ten times as tall, 4,511 widgets.
+
+| widgets | option | build | rebuild bytes | descent (explicit stack) | descent (recursive call) | linear sweep |
+|---|---|---|---|---|---|---|
+| 551 | flat struct array | 4.1 µs | **0** | 3.6 µs | 4.2 µs | 1.8 µs |
+| 551 | reference nodes | 18.9 µs | 54,032 | — | 9.6 µs | not possible |
+| 4,511 | flat struct array | 32.4 µs | **0** | 10.0 µs | 33.4 µs | 6.5 µs |
+| 4,511 | reference nodes | 58.3 µs | 441,432 | — | 11.3 µs | not possible |
+
+**Chosen:** the flat array of structs with child spans. At the `table-load` shape it builds 4.6× faster,
+descends 2.7× faster and allocates **0 bytes** on every rebuild against 54 KB for the reference nodes — and 54 KB
+a frame alone fails this goal's 0-bytes-per-frame budget, whatever the time. It also allows the linear sweep
+(1.8 µs, 2.0–5.2× faster than any descent), which a tree of references cannot do at all, and that sweep is how
+the table's own per-frame work over visible rows is written. The index-not-reference cost is no loss here: the
+table addresses its rows by index already (goal.md, *Decisions already made*). One measurement to carry
+forward for `m5-layout-tree`: a *recursive call per widget* over the flat array is the slow way to descend
+(33.4 µs at 4,511 widgets, worse than the reference nodes' 11.3 µs) — the explicit stack is 3.3× faster than
+the recursion on the same data, so the tree walk must not be a method call per widget.
+
+### Decision: What does the row source's API look like? (T1, 2026-12-21)
+**Options:**
+- **An abstract class whose public readers validate and call protected abstract readers.** One validation
+  path and one set of error messages for every source, the game's own and a mod's alike, which the
+  moddability rule asks for on untrusted input. Costs: a source must derive rather than implement, and there
+  is one virtual call per cell read (hundreds a frame, not thousands).
+- **An interface every source implements.** Lighter and matches `IFontFace`. Costs: every implementation
+  repeats the bounds checks, and a mod's source that skips them returns a wrong cell instead of an error.
+- **One `Cell` value per read, holding whichever of the three kinds the column is.** One reader instead of
+  three. Costs: a union struct wide enough for a `Fixed64` and a string reference is copied per cell and puts
+  a managed reference in a hot struct, and text could no longer be read as a span.
+
+**Chosen:** the abstract class, `RowSource`, with `RowCount`, `ColumnCount`, `KindOf(column)` and three
+typed readers — `Text` (a `ReadOnlySpan<char>`, so no string is made), `Whole` (`long`) and `FixedPoint`
+(`Fixed64`). Validation is in the sealed public readers: a row at or past `RowCount`, a column at or past
+`ColumnCount`, or a read of the wrong kind throws with the index, the count and the column's kind in the
+message. `IFontFace` is an interface because a face is a rasterizer we wrap around a library; a row source is
+the engine's own contract with game and mod code, where one checked path is worth the virtual call.
+Changed-row ranges belong to this API and are added in T4, with the change tracking that consumes them.
+
+### Decision: What sets a column's width? (T1, 2026-12-21)
+**Options:**
+- **The caller gives each column a width in logical units; the x of a column is the running sum.** O(columns)
+  a frame, and a mod sets widths the same way the game does.
+- **Measure the widest value in the column and fit to it.** Costs: it reads every one of the 10,000 rows, so
+  it breaks virtualization and the 1 ms budget outright.
+
+**Chosen:** caller-given widths. Column resizing and reordering are out of this goal (goal.md, *Scope*), and
+auto-fit cannot be done without reading rows nothing is drawing.
