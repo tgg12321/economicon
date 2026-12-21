@@ -36,11 +36,12 @@
 **Chosen:** Use one local slot, default zero. Explicit orders can still name any session slot.
 **To change it later:** Route resolved input to separate players before queuing. The session and queue already carry the slot.
 
-## A7 (T7, 2026-12-21): Use Vulkan for the Windows host timing run
+## A7 (T7, 2026-12-21): Owner review: Use Vulkan for the Windows host timing run
 **Question:** Which driver and frame queue should the host benchmark use?
 **Options:** The default Direct3D 12 exceeded 13.9 ms twice. Vulkan with a single offscreen frame in flight finished every frame within 2.13 ms in verification.
 **Chosen:** Select Vulkan for this command only. Wait on each frame's own GPU fence in the benchmark so delayed timing cannot be attributed to a newer press.
 **To change it later:** Select the other driver for a comparison run. Multiple outstanding responses would need timestamp history by submission number.
+**Owner:** Approved by the owner 2026-12-21; the Direct3D 12 frame-limit fix becomes follow-up goal m4-d3d12-frame-budget, before m4-frame-bench.
 
 ## A8 (T8, 2026-12-21): Finish the picture when the window asks to close
 **Question:** When does the main loop learn to exit?
