@@ -1,3 +1,3 @@
-**Now:** Generated shapes and materials are ready for review. File imports can wait.
-**Health:** on-track
-**Updated:** 2026-12-21T06:21:03Z
+**Now:** Fixing a test that closed a shape before its upload finished.
+**Health:** slowed
+**Updated:** 2026-12-21T07:16:02Z

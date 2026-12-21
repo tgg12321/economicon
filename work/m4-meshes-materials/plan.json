@@ -152,6 +152,19 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Complete pending mesh uploads before leaving the failed-art test",
+      "acceptance": [
+        "Reproduce early disposal in PackTexture_NeverBlocksFrames(false) under delayed staging. Preserve the two deliberately blocked texture frames and every failure assertion.",
+        "Pump bounded frames to mesh readiness before disposal, with no material draw after failure. Check both texture cases, related GPU tests and the fast gate. Keep production code and limits unchanged."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

@@ -512,3 +512,10 @@ measured 5.531 and 80.715 ms under the full gate vs 0.491 and 0.326 ms
 in isolation on those runners. Locally 0.172 ms in Release. The 5 ms
 limit is unchanged. Keep this discrepancy for follow-up if it recurs.
 Mac and Linux checks, JIT and native trails and all comparisons passed.
+
+## 2026-12-21 UTC - PR 61 Linux follow-up
+
+Run 50742199984 caught early disposal in PackTexture_NeverBlocksFrames(false)
+in the nested public API check. The failure branch assumed three frames were
+enough to finish an unrelated mesh upload. T11 makes cleanup wait for observed
+readiness while retaining all of the failed-texture assertions.
