@@ -11,3 +11,186 @@ IDs in FramePass. The prior full engine gate on equivalent code ran in 872.6 s
 (3ad19e0e, work/m4-frame-pacing/progress.md). The last Linux art test needed
 one unchanged rerun after only 92 textures arrived in 1000 frames. Watch it
 closely in T2. Full PR and rerun passed. Q1 has no implementation dependency.
+
+### Decision: How do indexed shapes reach the GPU and keep the closest surface? (T1, 2026-12-21)
+
+**Options:** Sprite.vert generates four corners from vertex IDs with z=0 and Sprite.frag samples
+a texture. Reusing them unchanged cannot address arbitrary positions or depths. A dedicated
+solid vertex/fragment pair reads position plus four matrix rows and tint, then multiplies tint
+by one fragment uniform per material. A separate texture variant can add UVs and sampling in T4
+without binding a placeholder texture here. Expanding the 3,000 corners of each instance into
+32-byte vertices would write 960 MB/frame. Sharing 546 vertices and 3,000 uint indices costs
+29,472 bytes once plus 800,000 bytes/frame for 10,000 matrices and tints. An affine-only 3x4
+matrix saves 160,000 bytes/frame but cannot represent general clip transforms.
+Without depth writes the second square incorrectly wins the centre pixel (red 0 instead of 255
+when I switched enable_depth_write off). SDL guarantees D16 everywhere. Either D24 or D32
+needs a support query and routing the chosen format through pipeline creation.
+
+**Sources:** Compare Sprite.vert/frag.hlsl and Mesh.vert/frag.hlsl, and repeat the pixel test
+below with depth writes on and off. Checked [SDL_gpu.h, lines 744–752](https://github.com/libsdl-org/SDL/blob/release-3.4.22/include/SDL3/SDL_gpu.h#L744-L752)
+in the 3.4.22 development kit. Rebuilt shadercross from the exact m4-gpu-spike T9 pins and
+commands (including both SHA-256 checks), then ran the Render project's CompileShaders command
+on each Mesh HLSL file for dxil, spv and msl. Inspected Metal inputs 0 through 5 and fragment
+buffer 0. CompiledShader and the shader creation routine shared with SpriteQueue load the
+embedded forms. No game-time compiler or mod shader.
+
+**Chosen:** Indexed triangle list, 32-byte interleaved position/normal/UV, instance-rate 80-byte
+row-vector transform and tint, material colour per draw. Shift the instance binding for each
+batch. D16 on demand on the offscreen colour target (also the window's backing picture), clear
+1, nearer or equal passes, opaque writes, discard after scene. This permits later equal-depth
+submissions to win. D16 quantizes very close depths. T3 should test mixed ordering and use
+depth tests without writes for transparent content, with overlays/UI outside scene depth.
+The spike issues a separate pass through FrameCommands before EndFrame for isolated pixels.
+T3 should fold it into Fill and retire that test seam. T2 must use shared bounded staging for
+geometry and reserve whole-stream cycling for per-frame instances. No file parsing or extension
+is involved, and Q1 stays independent.
+
+### Release probe (T1, 2026-12-21)
+
+Offscreen 2560x1440, two frames in flight on NVIDIA GeForce RTX 3090 / direct3d12.
+100 warmups, then 1,000 consecutive fence intervals from CompletedFrameTime, including final
+drain. Median (lower middle) 0.9448 ms, p99 2.6207 ms, maximum 4.1174 ms. Last readback
+2,944,000 opaque pixels. Each of 100 x 100 moving squares uses 25 x 20 cells, two indexed
+triangles per cell, 10 million triangles per frame. Four draws each change the material uniform
+for 2,500 instances. Subpixel triangles and limited overdraw make this sensitive to GPU geometry
+throughput. The run omits sorting, prepared materials, concurrent uploads and allocation checks.
+No baseline changes. T7/T8 measure the integrated paths.
+
+<details>
+<summary>Reproduce at the T1 commit</summary>
+
+Copy the source below to tests/Economicon.Render.Tests/MeshProbe.cs only for this local run.
+Use `dotnet test tests/Economicon.Render.Tests -c Release --filter FullyQualifiedName~MeshProbe --logger "console;verbosity=detailed"`.
+
+```csharp
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Numerics;
+using Economicon.Core;
+using Economicon.Platform;
+using Microsoft.Extensions.Logging;
+using NUnit.Framework;
+using static SDL.SDL3;
+
+namespace Economicon.Render.Tests;
+
+[NonParallelizable]
+public class MeshProbe
+{
+    private static void Grid(MeshVertex[] points, uint[] elements)
+    {
+        var next = 0;
+        for (uint y = 0; y <= 20; y++)
+        {
+            for (uint x = 0; x <= 25; x++)
+            {
+                var i = y * 26 + x;
+                var uv = new Vector2(x / 25f, y / 20f);
+                points[i] = new(new Vector3(uv - new Vector2(0.5f), 0), Vector3.UnitZ, uv);
+                if (x < 25 && y < 20)
+                {
+                    elements[next++] = i;
+                    elements[next++] = i + 1;
+                    elements[next++] = i + 27;
+                    elements[next++] = i;
+                    elements[next++] = i + 27;
+                    elements[next++] = i + 26;
+                }
+            }
+        }
+    }
+
+    private static void Move(MeshInstance[] records, int frame)
+    {
+        var delta = 0.0008f * MathF.Sin(frame * 0.1f);
+        for (var i = 0; i < records.Length; i++)
+        {
+            var transform = Matrix4x4.CreateScale(0.018f, 0.018f, 1);
+            transform.Translation = new Vector3(i % 100 * 0.02f - 0.99f + delta, i / 100 * 0.02f - 0.99f, 0.5f);
+            records[i] = new(transform, Vector4.One);
+        }
+    }
+
+    [Test]
+    [Category("Slow")]
+    public unsafe void Measure()
+    {
+        using var app = new App();
+        using var log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+        using var renderer = new Renderer(app, new RendererSettings(2, 1, 65536), log);
+        using var target = renderer.CreateOffscreenTarget(2560, 1440);
+        using var pipeline = new MeshPipeline(app);
+        using var vertices = new MeshBuffer<MeshVertex>(app, 546);
+        using var indices = new MeshBuffer<uint>(app, 3000);
+        using var instances = new MeshBuffer<MeshInstance>(app, 10000);
+        var records = new MeshInstance[10000];
+        var points = new MeshVertex[546];
+        var elements = new uint[3000];
+        Grid(points, elements);
+        Vector4[] colours = [new(1, 0, 0, 1), new(0, 1, 0, 1), new(0, 0, 1, 1), Vector4.One];
+        var times = new double[1100];
+        var next = 0;
+        for (var frame = 0; frame < times.Length; frame++)
+        {
+            renderer.BeginFrame(target, default, clears: 1);
+            var commands = renderer.FrameCommands;
+            if (frame == 0)
+            {
+                vertices.Upload(commands, points);
+                indices.Upload(commands, elements);
+            }
+
+            Move(records, frame);
+            instances.Upload(commands, records);
+            var pass = target.BeginScene(commands);
+            for (uint group = 0; group < 4; group++)
+            {
+                pipeline.Draw(commands, pass, vertices, indices, instances, group * 2500, 2500, colours[group]);
+            }
+
+            SDL_EndGPURenderPass(pass);
+            var report = renderer.EndFrame();
+            while (next < report.CompletedFrame)
+            {
+                times[next++] = renderer.CompletedFrameTime(next).TotalMilliseconds;
+            }
+        }
+
+        renderer.WaitForSubmittedFrames();
+        while (next < times.Length)
+        {
+            times[next++] = renderer.CompletedFrameTime(next).TotalMilliseconds;
+        }
+
+        Inspect(app, target, times[100..]);
+    }
+
+    private static void Inspect(App app, OffscreenTarget target, double[] times)
+    {
+        var picture = new byte[2560 * 1440 * 4];
+        target.ReadPixels(picture);
+        var covered = 0;
+        for (var i = 3; i < picture.Length; i += 4)
+        {
+            covered += picture[i] == 255 ? 1 : 0;
+        }
+
+        Array.Sort(times);
+        TestContext.Out.WriteLine($"{app.GpuDevice} {app.GpuBackend} median {times[499]} p99 {times[989]} max {times[^1]} covered {covered}");
+        Assert.That(covered, Is.GreaterThan(2500000));
+    }
+}
+```
+
+</details>
+
+## 2026-12-21 UTC - T1 passed
+
+IndexedInstances_KeepTheNearColourWhereTransformedSquaresOverlap failed first on the empty
+target (expected 255, was 0). One indexed draw now gives exact red, red and green across
+the two squares. The yellow material removes the blue component from both instance tints.
+The targeted test passed in 380 ms. Inspected the GPU readbacks through the renderer because
+the public scene and CLI arrive later. Local fast check GREEN in 49.1s. Initial orientation
+hit a 5.3 s CLI help test, then passed unchanged in 43.0s. No checks or budgets changed.
+Keep shadercross output byte-for-byte, including the trailing empty line in each Metal file.
+Other backends await CI. The decision and reproducible early measurement above cover A1.

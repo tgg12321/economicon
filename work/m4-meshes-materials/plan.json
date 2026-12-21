@@ -23,7 +23,7 @@
         "Measure the genuine visible 10000 x 1000 triangle shape with four material groups, changing transforms at 1440p in Release early. Record GPU, intervals and risk, without lowering counts or changing baselines."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

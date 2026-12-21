@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Numerics;
-using System.Text;
 using Economicon.Platform;
 using SDL;
 using static SDL.SDL3;
@@ -245,10 +244,10 @@ internal sealed unsafe class SpriteQueue : IDisposable
     private SDL_GPUGraphicsPipeline* CreatePipeline()
     {
         // A pipeline keeps what it needs of its shaders, so they are released once it is made.
-        var vertex = CreateShader(VertexShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, samplers: 0, uniformBuffers: 1);
+        var vertex = GpuCommands.CreateShader(_app, VertexShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, samplers: 0, uniformBuffers: 1);
         try
         {
-            var fragment = CreateShader(FragmentShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT, samplers: 1, uniformBuffers: 0);
+            var fragment = GpuCommands.CreateShader(_app, FragmentShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT, samplers: 1, uniformBuffers: 0);
             try
             {
                 return CreatePipeline(vertex, fragment);
@@ -261,27 +260,6 @@ internal sealed unsafe class SpriteQueue : IDisposable
         finally
         {
             SDL_ReleaseGPUShader(_app.Device, vertex);
-        }
-    }
-
-    private SDL_GPUShader* CreateShader(string name, SDL_GPUShaderStage stage, uint samplers, uint uniformBuffers)
-    {
-        var code = CompiledShader.Load(name, _app.DeviceBackend, out var form);
-        fixed (byte* codeStart = code)
-        fixed (byte* entryPoint = Encoding.UTF8.GetBytes(form.EntryPoint + '\0'))
-        {
-            var shader = new SDL_GPUShaderCreateInfo
-            {
-                code = codeStart,
-                code_size = (nuint)code.Length,
-                entrypoint = entryPoint,
-                format = form.Format,
-                stage = stage,
-                num_samplers = samplers,
-                num_uniform_buffers = uniformBuffers,
-            };
-            var created = SDL_CreateGPUShader(_app.Device, &shader);
-            return created is not null ? created : throw GpuCommands.Failure($"create the shader {name}");
         }
     }
 

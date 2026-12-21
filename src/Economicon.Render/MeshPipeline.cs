@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Numerics;
+using Economicon.Platform;
+using SDL;
+using static SDL.SDL3;
+
+namespace Economicon.Render;
+
+internal sealed unsafe class MeshPipeline : IDisposable
+{
+    private readonly App _app;
+    private SDL_GPUGraphicsPipeline* _pipeline;
+
+    internal MeshPipeline(App app)
+    {
+        _app = app;
+        var vertex = GpuCommands.CreateShader(app, "Mesh.vert", SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
+        try
+        {
+            var fragment = GpuCommands.CreateShader(app, "Mesh.frag", SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 1);
+            try
+            {
+                _pipeline = Create(vertex, fragment);
+            }
+            finally
+            {
+                SDL_ReleaseGPUShader(app.Device, fragment);
+            }
+        }
+        finally
+        {
+            SDL_ReleaseGPUShader(app.Device, vertex);
+        }
+    }
+
+    private SDL_GPUGraphicsPipeline* Create(SDL_GPUShader* vertex, SDL_GPUShader* fragment)
+    {
+        var streams = stackalloc SDL_GPUVertexBufferDescription[]
+        {
+            new() { pitch = (uint)sizeof(MeshVertex) },
+            new()
+            {
+                slot = 1,
+                pitch = (uint)sizeof(MeshInstance),
+                input_rate = SDL_GPUVertexInputRate.SDL_GPU_VERTEXINPUTRATE_INSTANCE,
+            },
+        };
+        var attributes = stackalloc SDL_GPUVertexAttribute[6];
+        DescribeAttributes(attributes);
+        var target = new SDL_GPUColorTargetDescription { format = OffscreenTarget.Format };
+        var info = new SDL_GPUGraphicsPipelineCreateInfo
+        {
+            vertex_shader = vertex,
+            fragment_shader = fragment,
+            vertex_input_state = new()
+            {
+                vertex_buffer_descriptions = streams,
+                num_vertex_buffers = 2,
+                vertex_attributes = attributes,
+                num_vertex_attributes = 6,
+            },
+            primitive_type = SDL_GPUPrimitiveType.SDL_GPU_PRIMITIVETYPE_TRIANGLELIST,
+            depth_stencil_state = new()
+            {
+                enable_depth_test = true,
+                enable_depth_write = true,
+                compare_op = SDL_GPUCompareOp.SDL_GPU_COMPAREOP_LESS_OR_EQUAL,
+            },
+            target_info = new()
+            {
+                color_target_descriptions = &target,
+                num_color_targets = 1,
+                has_depth_stencil_target = true,
+                depth_stencil_format = OffscreenTarget.DepthFormat,
+            },
+        };
+        var pipeline = SDL_CreateGPUGraphicsPipeline(_app.Device, &info);
+        return pipeline is not null ? pipeline : throw GpuCommands.Failure("create the opaque mesh pipeline");
+    }
+
+    private static void DescribeAttributes(SDL_GPUVertexAttribute* attributes)
+    {
+        // Unlit solid colour only fetches position. Keep normal and UV in the same vertex for other shaders.
+        attributes[0] = new() { format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3 };
+        for (uint i = 0; i < 5; i++)
+        {
+            attributes[i + 1] = new()
+            {
+                buffer_slot = 1,
+                location = i + 1,
+                offset = i * (uint)sizeof(Vector4),
+                format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
+            };
+        }
+    }
+
+    internal void Draw(
+        SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
+        MeshBuffer<MeshVertex> vertices, MeshBuffer<uint> indices, MeshBuffer<MeshInstance> instances,
+        uint first, uint count, Vector4 colour)
+    {
+        var streams = stackalloc SDL_GPUBufferBinding[]
+        {
+            new() { buffer = vertices.Buffer },
+            new() { buffer = instances.Buffer, offset = first * (uint)sizeof(MeshInstance) },
+        };
+        var elements = new SDL_GPUBufferBinding { buffer = indices.Buffer };
+        SDL_BindGPUGraphicsPipeline(pass, _pipeline);
+        SDL_PushGPUFragmentUniformData(commands, 0, (nint)(&colour), (uint)sizeof(Vector4));
+        SDL_BindGPUVertexBuffers(pass, 0, streams, 2);
+        SDL_BindGPUIndexBuffer(pass, &elements, SDL_GPUIndexElementSize.SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        SDL_DrawGPUIndexedPrimitives(pass, indices.Count, count, 0, 0, 0);
+    }
+
+    public void Dispose()
+    {
+        if (_pipeline is not null)
+        {
+            SDL_ReleaseGPUGraphicsPipeline(_app.Device, _pipeline);
+            _pipeline = null;
+        }
+    }
+}

@@ -51,6 +51,8 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     private long _started;
     private int _spritesSkipped;
 
+    internal SDL_GPUCommandBuffer* FrameCommands => _commands;
+
     /// <summary>Creates the renderer on the App's GPU device.</summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <see cref="RendererSettings.FramesInFlight"/> is outside the 1 to 3 SDL allows,

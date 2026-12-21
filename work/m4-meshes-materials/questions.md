@@ -12,3 +12,12 @@
 **Context:** goal.md (Dependencies and Scope) excludes importing. Both options could supply the same generated mesh API. No extension or reader has been selected.
 **Options:** [Khronos glTF](https://www.khronos.org/gltf/) supports meshes and buffers alongside many optional features. [Blender export](https://docs.blender.org/manual/en/dev/addons/scene_gltf2.html) includes normals and axis conversion. A restricted importer would validate indices, attributes and references and diagnose unsupported features. A custom format could encode just the four required arrays but would need its own authoring workflow, validation, versioning and migration support.
 **Answer:** _(owner)_
+
+## A1 (T1, 2026-12-21): Use a shared shape and a separate transform and tint for each copy
+**Question:** How much information should the engine send for each copy?
+**Options:** Full matrix plus tint needs 800 KB for this scene. An affine matrix saves 160 KB
+but limits camera transforms. Expanded triangles would need 960 MB. See the T1 measurement.
+**Chosen:** Full transforms, indexed geometry and a 16-bit depth target. All required backends
+support it. Extremely close surfaces can tie, in which case the later opaque draw wins.
+**To change it later:** Update the internal record, shader inputs and pipeline together, or
+query supported deeper target formats and match the pipeline to the attachment.
