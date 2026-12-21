@@ -24,3 +24,10 @@ Economicon.Host.HostFrameReport.PumpedFrame.get -> long?
 Economicon.Host.HostFrameReport.ResponseFrame.get -> long?
 Economicon.Host.HostFrameReport.ToJson() -> string!
 Economicon.Host.ViewFrame.Respond() -> void
+Economicon.Host.GameHost.StartSimulation(int workers, int capacity, int payloadBytes, System.Func<Economicon.Core.Jobs.JobScheduler!, Economicon.Host.SessionPort!>! build) -> void
+Economicon.Host.GameHost.Tick.get -> long
+Economicon.Host.GameHost.WaitingOnTurn.get -> long
+Economicon.Host.SessionPort
+Economicon.Host.SessionPort.SessionPort(System.Func<bool>! tryAdvance, Economicon.Host.SubmitOrder! submit, System.Func<long>! tick) -> void
+Economicon.Host.SubmitOrder
+virtual Economicon.Host.SubmitOrder.Invoke(int slot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> long

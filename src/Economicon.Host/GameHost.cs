@@ -19,6 +19,7 @@ public sealed class GameHost : IDisposable
     private readonly WindowTarget? _screen;
     private readonly OffscreenTarget? _offscreen;
     private readonly List<(NamespacedId Id, DrawView Draw)> _views = [];
+    private SimulationDriver? _driver;
     private bool _drawing;
     private bool _disposed;
 
@@ -63,6 +64,27 @@ public sealed class GameHost : IDisposable
             throw;
         }
     }
+
+    /// <summary>Start a session using the supplied scheduler for the world.</summary>
+    public void StartSimulation(int workers, int capacity, int payloadBytes, Func<Core.Jobs.JobScheduler, SessionPort> build)
+    {
+        RequireOwner();
+        ArgumentNullException.ThrowIfNull(build);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(payloadBytes);
+        if (_driver is not null)
+        {
+            throw new InvalidOperationException("Simulation already started.");
+        }
+
+        _driver = new SimulationDriver(_logger, workers, build);
+    }
+
+    /// <summary>The next tick to run.</summary>
+    public long Tick => _driver?.Tick ?? 0;
+
+    /// <summary>The missing turn, or -1.</summary>
+    public long WaitingOnTurn => _driver?.WaitingOnTurn ?? -1;
 
     /// <summary>Register a caller-owned view between frames. Draw order follows registration.</summary>
     public void OpenView(NamespacedId id, DrawView draw)
@@ -124,6 +146,7 @@ public sealed class GameHost : IDisposable
     public FrameReport NextFrame(Rgba clear)
     {
         RequireOwner();
+        _driver?.CheckFault();
         _events.NextFrame();
         Bindings.Resolve(_events.Input);
         Report.HostFrame = _events.Input.Frame;
@@ -183,8 +206,10 @@ public sealed class GameHost : IDisposable
 
         RequireOwner();
         _disposed = true;
+        _driver?.Dispose();
         Release();
         _logger.Write(LogLevel.Information, "Host stopped on thread {Thread}", _owner);
+        _driver?.CheckFault();
     }
 
     private void RequireOwner()

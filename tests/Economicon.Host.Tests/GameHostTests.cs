@@ -11,7 +11,7 @@ using NUnit.Framework;
 namespace Economicon.Host.Tests;
 
 [NonParallelizable]
-public class GameHostTests
+public partial class GameHostTests
 {
     [Test]
     public void InputReportTracksTheResponseAndNeverRepeatsHeldPresses()
