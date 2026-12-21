@@ -424,3 +424,16 @@ Engine pwsh -NoProfile -File scripts/check.ps1 -Full GREEN in 867.0s
 CI 50708232740 on 3990b8b8 passed native-aot, full-size acceptance and all
 three multi-peer jobs. Check final head for all hosted OS and hash results
 at finish. T8 passed. Q1 remains parked independently.
+
+## Adversary round 1 - 2026-12-21 UTC
+
+FIX FIRST at 1a98c1f6. Independent full check GREEN in 865.5s.
+A mod changing just shader to engine:mesh-textured blamed paint for a missing
+texture. A 30 ms pause after each staging chunk made MeshSceneTests:38,206
+and WindowTargetTests:230 observe incomplete data (128 vs 152 bytes, 0 vs
+3 calls, blank pixel). A lifetime probe submitted a replacement with 100
+clears at depth 3, queued the old version next frame, drained and observed
+both queued buffer pointers null. Cancelled before native use. Include this
+risk in T9 because the public API explicitly promises safe update lifetime.
+Removing a material and depth mutation probes held. 30,000 instances at
+3840x2880 measured 2.9397/3.1251/3.6897 ms with zero allocated bytes.

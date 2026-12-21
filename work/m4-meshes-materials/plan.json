@@ -125,6 +125,20 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Preserve queued mesh buffers, attribute missing texture errors and prove staged readiness",
+      "acceptance": [
+        "Prove a queued draw survives a replacement retiring during an explicit or indirect drain. Reproduce the null-buffer hazard safely and protect lifetime through recording, cancellation and disposal. Record the policy and verify existing texture behavior.",
+        "A mod changing the shader to engine:mesh-textured without a required texture gets the error at mod/defs/change.json line 3. Keep base and other source diagnostics.",
+        "Exercise MeshSceneTests and WindowTargetTests with an upload worker paused after staging one chunk. Pump bounded frames until ready, count all upload bytes and retain pending, skipped, pixel and call assertions. Prove old behavior fails and new behavior passes."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
