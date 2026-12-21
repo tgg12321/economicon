@@ -1,3 +1,3 @@
-**Now:** All 8 steps pass locally. Hosted checks and final review remain.
+**Now:** Checking mesh updates, materials and drawing speed in final review.
 **Health:** on-track
-**Updated:** 2026-12-21T01:48:15Z
+**Updated:** 2026-12-21T01:48:33Z
