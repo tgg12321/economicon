@@ -12,7 +12,7 @@ internal sealed unsafe class MeshPipeline : IDisposable
     private readonly App _app;
     private SDL_GPUGraphicsPipeline* _pipeline;
 
-    internal MeshPipeline(App app)
+    internal MeshPipeline(App app, bool opaque = true)
     {
         _app = app;
         var vertex = GpuCommands.CreateShader(app, "Mesh.vert", SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
@@ -21,7 +21,7 @@ internal sealed unsafe class MeshPipeline : IDisposable
             var fragment = GpuCommands.CreateShader(app, "Mesh.frag", SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 1);
             try
             {
-                _pipeline = Create(vertex, fragment);
+                _pipeline = Create(vertex, fragment, opaque);
             }
             finally
             {
@@ -34,7 +34,7 @@ internal sealed unsafe class MeshPipeline : IDisposable
         }
     }
 
-    private SDL_GPUGraphicsPipeline* Create(SDL_GPUShader* vertex, SDL_GPUShader* fragment)
+    private SDL_GPUGraphicsPipeline* Create(SDL_GPUShader* vertex, SDL_GPUShader* fragment, bool opaque)
     {
         var streams = stackalloc SDL_GPUVertexBufferDescription[]
         {
@@ -48,7 +48,7 @@ internal sealed unsafe class MeshPipeline : IDisposable
         };
         var attributes = stackalloc SDL_GPUVertexAttribute[6];
         DescribeAttributes(attributes);
-        var target = new SDL_GPUColorTargetDescription { format = OffscreenTarget.Format };
+        var target = SpriteQueue.PremultipliedAlphaTarget();
         var info = new SDL_GPUGraphicsPipelineCreateInfo
         {
             vertex_shader = vertex,
@@ -64,7 +64,7 @@ internal sealed unsafe class MeshPipeline : IDisposable
             depth_stencil_state = new()
             {
                 enable_depth_test = true,
-                enable_depth_write = true,
+                enable_depth_write = opaque,
                 compare_op = SDL_GPUCompareOp.SDL_GPU_COMPAREOP_LESS_OR_EQUAL,
             },
             target_info = new()
@@ -76,7 +76,7 @@ internal sealed unsafe class MeshPipeline : IDisposable
             },
         };
         var pipeline = SDL_CreateGPUGraphicsPipeline(_app.Device, &info);
-        return pipeline is not null ? pipeline : throw GpuCommands.Failure("create the opaque mesh pipeline");
+        return pipeline is not null ? pipeline : throw GpuCommands.Failure("create the mesh pipeline");
     }
 
     private static void DescribeAttributes(SDL_GPUVertexAttribute* attributes)

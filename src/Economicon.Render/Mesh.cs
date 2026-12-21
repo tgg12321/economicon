@@ -51,6 +51,7 @@ public sealed class Mesh : IDisposable
             throw new InvalidOperationException("A mesh replacement is still pending.");
         }
 
+        Interlocked.Increment(ref Owner.PendingMeshes);
         return Task.Run(() =>
         {
             var queued = false;
@@ -77,7 +78,7 @@ public sealed class Mesh : IDisposable
             {
                 if (!queued)
                 {
-                    Volatile.Write(ref _pending, false);
+                    FinishReplacement();
                 }
             }
         });
@@ -88,14 +89,27 @@ public sealed class Mesh : IDisposable
         Current?.Dispose();
         Current = version;
         _replacement = null;
+        FinishReplacement();
+    }
+
+    private void FinishReplacement()
+    {
+        Interlocked.Decrement(ref Owner.PendingMeshes);
         Volatile.Write(ref _pending, false);
     }
+
+    internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
 
     public void Dispose()
     {
         if (IsPending && !Owner.UploadsStopped)
         {
             throw new InvalidOperationException("Run frames until the mesh replacement completes before disposing it.");
+        }
+
+        if (Owner.InFrame)
+        {
+            throw new InvalidOperationException("Dispose a mesh between frames.");
         }
 
         _disposed = true;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Numerics;
 using Economicon.Core;
 using Microsoft.Extensions.Logging;
 
@@ -14,6 +15,50 @@ public sealed unsafe partial class Renderer
         MeshGeometry.CheckCount(nameof(maxIndices), maxIndices, 3, int.MaxValue / sizeof(uint));
         ObjectDisposedException.ThrowIf(UploadsStopped, this);
         return new Mesh(this, maxVertices, maxIndices);
+    }
+
+    internal int PendingMeshes;
+    private int _meshesSkipped;
+
+    internal bool InFrame => _commands is not null;
+
+    /// <inheritdoc/>
+    public void DrawMesh(Mesh mesh, MeshMaterial material, in Matrix4x4 transform, Rgba tint, int sortKey = 0)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        ThrowIfNoFrameIsRunning();
+        mesh.ThrowIfDisposed();
+        if (mesh.Owner != this)
+        {
+            throw new ArgumentException("Mesh belongs to another renderer.", nameof(mesh));
+        }
+
+        if (!_cameras.Has(RenderPass.Scene))
+        {
+            throw new InvalidOperationException("Give Scene a camera before drawing a mesh.");
+        }
+
+        if (mesh.Current is not { } version)
+        {
+            _meshesSkipped++;
+            return;
+        }
+
+        var view = _cameras.WorldToClip(RenderPass.Scene);
+        var camera = Matrix4x4.CreateScale(view.X, view.Y, 1);
+        camera.Translation = new Vector3(view.Z, view.W, 0);
+        _sprites.Add(version, material, transform * camera, tint, sortKey);
+    }
+
+    private void ReportMeshes(Span<PassReport> passes)
+    {
+        ref var scene = ref passes[(int)RenderPass.Scene];
+        scene = scene with
+        {
+            MeshInstancesSkipped = _meshesSkipped,
+            MeshUploadedBytes = _uploads.MeshUploadedBytes,
+            MeshesPending = Volatile.Read(ref PendingMeshes),
+        };
     }
 
     internal Action? BeforeMeshPreparation { get; set; }

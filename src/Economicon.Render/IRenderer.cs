@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Numerics;
 using Economicon.Core;
 using Economicon.Platform;
 
@@ -25,6 +26,14 @@ public interface IRenderer
     /// Call <see cref="Mesh.UpdateAsync"/> to populate it.
     /// </summary>
     public Mesh CreateMesh(int maxVertices, int maxIndices);
+
+    /// <summary>
+    /// Submit to Scene after giving its camera. Transform local points to world coordinates (row vectors,
+    /// +Y down in world, Z from 0 near to 1 far). Sort with sprites by increasing key, ties in submission
+    /// order. Opaque meshes write depth, translucent meshes and scene sprites (Z=.5) test only. Submit
+    /// translucent layers back to front after opaque surfaces. Pending first uploads skip without waiting.
+    /// </summary>
+    public void DrawMesh(Mesh mesh, MeshMaterial material, in Matrix4x4 transform, Rgba tint, int sortKey = 0);
 
     /// <summary>
     /// A target with no window, whose pixels can be read back to memory. The caller disposes it, before the

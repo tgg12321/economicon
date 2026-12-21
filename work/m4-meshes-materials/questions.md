@@ -29,3 +29,11 @@ the shape for at least 17 frames in the measured large upload. Separate buffers 
 **Chosen:** Copy both streams in a background task. Reuse inputs once it finishes. Publish together after
 GPU completion. A second request and early disposal are refused until completion, except disposal after shutdown.
 **To change it later:** Revise Mesh's lifetime contract, version buffers, staging and readback tests.
+
+## A3 (T3, 2026-12-21): Keep flat pictures halfway between the nearest and farthest shapes
+**Question:** How should sprites and letters overlap solid shapes and see-through layers?
+**Options:** Drawing all shapes first changed eight tested letter pixels. Ignoring depth let a blue
+sprite hide a nearer red shape. One shared order can respect both distance and the caller's layers.
+**Chosen:** Flat pictures and letters in the scene sit halfway back. Only solid shapes write depth.
+Draw solids first and submit see-through layers from back to front. Overlays and UI always sit above.
+**To change it later:** Change the sprite vertex shader, depth settings and mixed pixel expectations.

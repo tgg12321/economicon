@@ -39,6 +39,6 @@ Corner main(SpriteInstance sprite, uint vertex : SV_VertexID)
     Corner result;
     result.TexCoord = lerp(sprite.TexCoordRectangle.xy, sprite.TexCoordRectangle.zw, corner);
     result.Tint = sprite.Tint;
-    result.Position = float4((world * WorldToClipSpace.xy) + WorldToClipSpace.zw, 0.0f, 1.0f);
+    result.Position = float4((world * WorldToClipSpace.xy) + WorldToClipSpace.zw, 0.5f, 1.0f);
     return result;
 }

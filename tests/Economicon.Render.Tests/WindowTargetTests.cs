@@ -221,6 +221,38 @@ public class WindowTargetTests
         }
     }
 
+    [Test]
+    public void MeshScene_WindowClearsAndResizesDepth()
+    {
+        using var mesh = _renderer.CreateMesh(3, 3);
+        Vector3[] points = [new(0, 0, 0), new(1024, 0, 0), new(0, 1024, 0)];
+        mesh.UpdateAsync(points, new Vector3[3], new Vector2[3], new uint[] { 0, 1, 2 }).GetAwaiter().GetResult();
+        Assert.That(_renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True);
+        _renderer.BeginFrame(_offscreen, default, 1);
+        _renderer.EndFrame();
+        _renderer.WaitForSubmittedFrames();
+        using var window = new Window(_app, Title, WindowWidth, WindowHeight);
+        using var target = _renderer.CreateWindowTarget(window);
+        Check(.1f);
+        Check(.6f);
+        Resized(window, WindowWidth * 2, WindowHeight * 2);
+        Check(.3f);
+
+        void Check(float depth)
+        {
+            _renderer.BeginFrame(target, default, 1);
+            _renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(target.Width, target.Height));
+            var white = new MeshMaterial(new Rgba(255, 255, 255, 255));
+            _renderer.DrawMesh(mesh, white, Matrix4x4.CreateTranslation(0, 0, depth), SpriteColour);
+            _renderer.DrawMesh(mesh, white, Matrix4x4.CreateTranslation(0, 0, .9f), white.Colour);
+            _renderer.EndFrame();
+            var pixels = new byte[target.Width * target.Height * 4];
+            target.ReadPixels(pixels);
+            Assert.That(pixels[^4], Is.EqualTo(SpriteColour.Red));
+            Assert.That(pixels[^3], Is.EqualTo(SpriteColour.Green));
+        }
+    }
+
     // A window keeps presenting after it is resized, and the frame report says the size the window's pixels
     // now are, not the size it was created at.
     [Test]

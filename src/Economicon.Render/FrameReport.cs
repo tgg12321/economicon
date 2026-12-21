@@ -73,6 +73,18 @@ public sealed class FrameReport
     /// <summary>How many batches the whole frame drew.</summary>
     public int Batches { get; private set; }
 
+    public int MeshInstancesDrawn => _passes[(int)RenderPass.Scene].MeshInstancesDrawn;
+
+    public int MeshInstancesSkipped => _passes[(int)RenderPass.Scene].MeshInstancesSkipped;
+
+    public int MeshBatches => _passes[(int)RenderPass.Scene].MeshBatches;
+
+    public int MeshDrawCalls => _passes[(int)RenderPass.Scene].MeshDrawCalls;
+
+    public int MeshUploadedBytes => _passes[(int)RenderPass.Scene].MeshUploadedBytes;
+
+    public int MeshesPending => _passes[(int)RenderPass.Scene].MeshesPending;
+
     /// <summary>How many sprites the whole frame drew.</summary>
     public int SpritesDrawn { get; private set; }
 
@@ -116,6 +128,7 @@ public sealed class FrameReport
             json.WriteNumber("targetHeight", TargetHeight);
             json.WriteNumber("drawCalls", DrawCalls);
             json.WriteNumber("batches", Batches);
+            WriteMesh(json, _passes[(int)RenderPass.Scene]);
             json.WriteNumber("spritesDrawn", SpritesDrawn);
             json.WriteNumber("spritesSkipped", SpritesSkipped);
             json.WriteNumber("uploadedBytes", UploadedBytes);
@@ -129,6 +142,7 @@ public sealed class FrameReport
                 json.WriteString("pass", NameOf(pass.Pass));
                 json.WriteNumber("drawCalls", pass.DrawCalls);
                 json.WriteNumber("batches", pass.Batches);
+                WriteMesh(json, pass);
                 json.WriteNumber("spritesDrawn", pass.SpritesDrawn);
                 json.WriteEndObject();
             }
@@ -171,6 +185,16 @@ public sealed class FrameReport
             Batches += pass.Batches;
             SpritesDrawn += pass.SpritesDrawn;
         }
+    }
+
+    private static void WriteMesh(Utf8JsonWriter json, PassReport pass)
+    {
+        json.WriteNumber("meshInstancesDrawn", pass.MeshInstancesDrawn);
+        json.WriteNumber("meshInstancesSkipped", pass.MeshInstancesSkipped);
+        json.WriteNumber("meshBatches", pass.MeshBatches);
+        json.WriteNumber("meshDrawCalls", pass.MeshDrawCalls);
+        json.WriteNumber("meshUploadedBytes", pass.MeshUploadedBytes);
+        json.WriteNumber("meshesPending", pass.MeshesPending);
     }
 
     // The JSON name of a pass, written out rather than taken from the enum, so a reader of the JSON does not

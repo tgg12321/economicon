@@ -246,6 +246,45 @@ public class TextDrawerTests
         });
     }
 
+    [Test]
+    public void MeshScene_GlyphsSpritesAndMeshesRespectKeysTiesAndPasses()
+    {
+        using var mesh = _renderer.CreateMesh(3, 3);
+        Vector3[] points = [new(0, 0, 0), new(1024, 0, 0), new(0, 1024, 0)];
+        mesh.UpdateAsync(points, new Vector3[3], new Vector2[3], new uint[] { 0, 1, 2 }).GetAwaiter().GetResult();
+        Assert.That(_renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True);
+        _renderer.BeginFrame(_target, default, 1);
+        _renderer.EndFrame();
+        _renderer.WaitForSubmittedFrames();
+        var glyphs = new LaidOutGlyph[1];
+        TextLayout.Of("A", _face, Size, TargetWidth, glyphs);
+        DrawUntilThePagesHaveTheGlyphs(1, () => DrawOneFrame(glyphs, White));
+        Check(0, 0, RenderPass.Scene, RenderPass.Scene, Tint);
+        Check(1, 0, RenderPass.Scene, RenderPass.Scene, White);
+        Check(0, 1, RenderPass.Scene, RenderPass.Scene, SpriteColour);
+        Check(0, -1, RenderPass.Scene, RenderPass.Overlays, SpriteColour);
+        Check(-2, -1, RenderPass.Ui, RenderPass.Overlays, White);
+
+        void Check(int textKey, int spriteKey, RenderPass text, RenderPass sprite, Rgba expected)
+        {
+            _drawer.StartFrame();
+            _renderer.BeginFrame(_target, ClearColour, 1);
+            var camera = OrthographicCamera.OverPixels(TargetWidth, TargetHeight);
+            _renderer.UseCamera(RenderPass.Scene, camera);
+            _renderer.UseCamera(RenderPass.Overlays, camera);
+            _renderer.UseCamera(RenderPass.Ui, camera);
+            _renderer.DrawSprite(sprite, _block, PointSampled,
+                new Sprite(Vector2.Zero, new Vector2(32), new TexelRect(0, 0, 1, 1), White, spriteKey));
+            _drawer.Draw(text, glyphs, Font, Size, Origin, White, textKey);
+            _renderer.DrawMesh(mesh, new MeshMaterial(White), Matrix4x4.CreateTranslation(0, 0, .5f), Tint);
+            _renderer.EndFrame();
+            _target.ReadPixels(_pixels);
+            var row = new PixelBlock(GlyphBox.Left, GlyphBox.Top, GlyphBox.Width, 1);
+            Assert.That(Pixels.CountOtherThan(_pixels, TargetWidth, row,
+                expected.Red, expected.Green, expected.Blue, expected.Alpha), Is.Zero);
+        }
+    }
+
     // The glyph's sort key is above the sprite's, so the sprite is drawn first and the glyph's fully
     // covered pixels are white over it, whatever order the two were given in.
     [Test]

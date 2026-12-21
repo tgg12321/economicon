@@ -27,7 +27,7 @@ when I switched enable_depth_write off). SDL guarantees D16 everywhere. Either D
 needs a support query and routing the chosen format through pipeline creation.
 
 **Sources:** Compare Sprite.vert/frag.hlsl and Mesh.vert/frag.hlsl, and repeat the pixel test
-below with depth writes on and off. Checked [SDL_gpu.h, lines 744–752](https://github.com/libsdl-org/SDL/blob/release-3.4.22/include/SDL3/SDL_gpu.h#L744-L752)
+below with depth writes on and off. Checked [SDL_gpu.h, lines 744Ã¢â‚¬â€œ752](https://github.com/libsdl-org/SDL/blob/release-3.4.22/include/SDL3/SDL_gpu.h#L744-L752)
 in the 3.4.22 development kit. Rebuilt shadercross from the exact m4-gpu-spike T9 pins and
 commands (including both SHA-256 checks), then ran the Render project's CompileShaders command
 on each Mesh HLSL file for dxil, spv and msl. Inspected Metal inputs 0 through 5 and fragment
@@ -225,3 +225,33 @@ PublicAPI.Unshipped.txt declares the renderer factory and mesh update, readiness
 T3: use Mesh.Owner and Mesh.Current as the per-draw complete pair, skip null and count that skip.
 FrameReport.UploadedBytes includes both kinds. Split out mesh counters when extending reports.
 Guard initially flagged 412 lines. Split out GPU copy recording. Fast check GREEN in 36.3s.
+
+### Decision: scene order and camera (T3, 2026-12-21)
+**Options:** Group by pipeline or material for fewer switches, or share SpriteOrder and only merge
+neighbours. Moving meshes ahead of the equal-key text changed 8 of 8 top-row pixels. Disabling
+sprite depth turned a near red pixel blue. Depth writes on translucent content would hide a later
+layer behind it. The shared order still drew 32 compatible instances in one call at 0 warmed bytes.
+**Sources:** Local MeshSceneTests, MeshScene_WindowClearsAndResizesDepth and
+MeshScene_GlyphsSpritesAndMeshesRespectKeysTiesAndPasses, including runs with depth disabled
+and mesh keys offset by -100. Inspected PassCameras, SpriteOrder and T1 BeginScene.
+**Chosen:** One stable signed-key sort, ties by submission. Gather dense streams using signed slots.
+Batch adjacent identical version, material and depth-write state. Row-vector local transform then
+the same +Y down scene camera as sprites, with Z untouched. D16 cleared to 1 each scene, less or
+equal, write only for opaque meshes. Premultiplied translucent layers and sprites test only, so
+submit after solids back to front. Scene sprites and glyphs at .5. No depth outside Scene.
+WindowTarget replaces its offscreen picture and depth together. Pending count snapshots before
+submission, mesh bytes include staged geometry only and are part of UploadedBytes.
+
+## 2026-12-21 UTC - T3 passed
+
+Initial test failed CS1061 for DrawMesh and mesh report fields. With mesh depth disabled the resized
+window test expected red 200 and got 255. All three focused tests above now pass, including the slow
+window test. Inspected real readbacks through the public renderer on the window and offscreen targets:
+near wins in either order, no stale depth, half red over blue gives (128,0,127,255), and overlays
+and UI cover the scene. MixedScene_OrdersInstancesAndClearsDepth checks 152 uploaded mesh bytes,
+pending and skipped counts, frame and scene JSON, two distinct material pixels, 32 instances in
+one draw and zero allocated bytes over 16 warmed frames. CLI mesh scenario follows in T7.
+PublicAPI.Unshipped.txt declares DrawMesh, MeshMaterial, instance capacity and counters.
+T4 can extend MeshMaterial and SpriteQueue.Meshes batch equality. Treat possibly transparent
+textures as non-writing unless opacity is proven. Regenerated Sprite.vert forms via T1 shadercross.
+Fast check GREEN in 33.9s.

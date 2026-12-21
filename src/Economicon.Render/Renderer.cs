@@ -74,7 +74,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
             throw GpuCommands.Failure($"allow {settings.FramesInFlight} frames in flight");
         }
 
-        _sprites = new SpriteQueue(app, settings.SpritesPerFrame);
+        _sprites = new SpriteQueue(app, settings.SpritesPerFrame, settings.MeshInstancesPerFrame);
         _uploads = new TextureUploads(app, settings.UploadBytesPerFrame, settings.FramesInFlight);
         if (art is not null)
         {
@@ -112,6 +112,8 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
                 "A renderer draws at least one sprite a frame.");
         }
 
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(settings.MeshInstancesPerFrame, nameof(settings));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(settings.MeshInstancesPerFrame, int.MaxValue / sizeof(MeshInstance), nameof(settings));
         var bytesOfTheLongestRow = SizeEveryBackendGuarantees * OffscreenTarget.BytesPerPixel;
         if (settings.UploadBytesPerFrame < bytesOfTheLongestRow)
         {
@@ -187,6 +189,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         _presentTo = null;
         _started = started;
         _spritesSkipped = 0;
+        _meshesSkipped = 0;
 
         // A camera belongs to the frame that gave it, so every frame says again where each pass looks.
         _cameras.Forget();
@@ -302,11 +305,12 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         _sprites.Upload(commands);
         for (var pass = 0; pass < SpriteQueue.PassCount; pass++)
         {
-            var drawing = target.BeginLoadedPass(commands);
+            var drawing = pass == (int)RenderPass.Scene ? target.BeginScene(commands) : target.BeginLoadedPass(commands);
             passes[pass] = _sprites.Draw(drawing, commands, (RenderPass)pass, _cameras.WorldToClip((RenderPass)pass));
             SDL_EndGPURenderPass(drawing);
         }
 
+        ReportMeshes(passes);
         return uploadedBytes;
     }
 

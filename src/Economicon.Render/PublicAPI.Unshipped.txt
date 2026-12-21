@@ -246,3 +246,37 @@ Economicon.Render.Mesh.Dispose() -> void
 Economicon.Render.Mesh.IsPending.get -> bool
 Economicon.Render.Mesh.IsReady.get -> bool
 Economicon.Render.Mesh.UpdateAsync(System.ReadOnlyMemory<System.Numerics.Vector3> positions, System.ReadOnlyMemory<System.Numerics.Vector3> normals, System.ReadOnlyMemory<System.Numerics.Vector2> uvs, System.ReadOnlyMemory<uint> indices) -> System.Threading.Tasks.Task!
+Economicon.Render.FrameReport.MeshBatches.get -> int
+Economicon.Render.FrameReport.MeshDrawCalls.get -> int
+Economicon.Render.FrameReport.MeshInstancesDrawn.get -> int
+Economicon.Render.FrameReport.MeshInstancesSkipped.get -> int
+Economicon.Render.FrameReport.MeshUploadedBytes.get -> int
+Economicon.Render.FrameReport.MeshesPending.get -> int
+Economicon.Render.IRenderer.DrawMesh(Economicon.Render.Mesh! mesh, Economicon.Render.MeshMaterial material, in System.Numerics.Matrix4x4 transform, Economicon.Render.Rgba tint, int sortKey = 0) -> void
+Economicon.Render.MeshMaterial
+Economicon.Render.MeshMaterial.Colour.get -> Economicon.Render.Rgba
+Economicon.Render.MeshMaterial.Colour.init -> void
+Economicon.Render.MeshMaterial.Deconstruct(out Economicon.Render.Rgba Colour) -> void
+Economicon.Render.MeshMaterial.Equals(Economicon.Render.MeshMaterial other) -> bool
+Economicon.Render.MeshMaterial.MeshMaterial() -> void
+Economicon.Render.MeshMaterial.MeshMaterial(Economicon.Render.Rgba Colour) -> void
+Economicon.Render.PassReport.MeshBatches.get -> int
+Economicon.Render.PassReport.MeshBatches.init -> void
+Economicon.Render.PassReport.MeshDrawCalls.get -> int
+Economicon.Render.PassReport.MeshDrawCalls.init -> void
+Economicon.Render.PassReport.MeshInstancesDrawn.get -> int
+Economicon.Render.PassReport.MeshInstancesDrawn.init -> void
+Economicon.Render.PassReport.MeshInstancesSkipped.get -> int
+Economicon.Render.PassReport.MeshInstancesSkipped.init -> void
+Economicon.Render.PassReport.MeshUploadedBytes.get -> int
+Economicon.Render.PassReport.MeshUploadedBytes.init -> void
+Economicon.Render.PassReport.MeshesPending.get -> int
+Economicon.Render.PassReport.MeshesPending.init -> void
+Economicon.Render.Renderer.DrawMesh(Economicon.Render.Mesh! mesh, Economicon.Render.MeshMaterial material, in System.Numerics.Matrix4x4 transform, Economicon.Render.Rgba tint, int sortKey = 0) -> void
+Economicon.Render.RendererSettings.MeshInstancesPerFrame.get -> int
+Economicon.Render.RendererSettings.MeshInstancesPerFrame.init -> void
+override Economicon.Render.MeshMaterial.GetHashCode() -> int
+static Economicon.Render.MeshMaterial.operator !=(Economicon.Render.MeshMaterial left, Economicon.Render.MeshMaterial right) -> bool
+static Economicon.Render.MeshMaterial.operator ==(Economicon.Render.MeshMaterial left, Economicon.Render.MeshMaterial right) -> bool
+~override Economicon.Render.MeshMaterial.Equals(object obj) -> bool
+~override Economicon.Render.MeshMaterial.ToString() -> string

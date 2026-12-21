@@ -44,6 +44,8 @@ internal sealed unsafe partial class TextureUploads : IDisposable
 
     private readonly Queue<MeshVersion> _meshes = new();
     private bool _preferMesh;
+
+    internal int MeshUploadedBytes { get; private set; }
     private Texture? _waitingHead;
     private Texture? _waitingTail;
     private int _stagedFirst;
@@ -257,6 +259,15 @@ internal sealed unsafe partial class TextureUploads : IDisposable
             bytes += chunkBytes;
             _stagedFirst = (_stagedFirst + 1) % Blocks;
             Interlocked.Decrement(ref _stagedCount);
+        }
+
+        MeshUploadedBytes = 0;
+        for (var i = 0; i < batch.Count; i++)
+        {
+            if (batch.Chunks[i].Mesh is not null)
+            {
+                MeshUploadedBytes += batch.Chunks[i].Bytes;
+            }
         }
 
         if (batch.Count > 0)
