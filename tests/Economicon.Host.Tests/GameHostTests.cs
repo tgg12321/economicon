@@ -8,6 +8,7 @@ using NUnit.Framework;
 
 namespace Economicon.Host.Tests;
 
+[NonParallelizable]
 public class GameHostTests
 {
     [Test]
@@ -42,8 +43,9 @@ public class GameHostTests
         using var next = new App(createGpuDevice: false);
     }
 
-    [Test]
-    public void FailedTargetSetupReleasesApp()
+    // As in OffscreenTargetTests, creating the first GPU device can take seconds under load.
+    [OneTimeSetUp]
+    public void AttemptInvalidTarget()
     {
         using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
         var settings = new RendererSettings(1, 1, RendererSettings.DefaultUploadBytesPerFrame);
@@ -51,6 +53,11 @@ public class GameHostTests
         {
             using var invalid = new GameHost(log, settings, 0, 8);
         });
+    }
+
+    [Test]
+    public void FailedTargetSetupReleasesApp()
+    {
         using var next = new App(createGpuDevice: false);
     }
 }

@@ -31,3 +31,6 @@ Review notes
 - ci.yml runs hidden --host on all three systems through the existing main-thread executable.
 - PublicAPI.Shipped.txt establishes the empty shipped contract.
 - PublicAPI.Unshipped.txt pins GameHost construction, lifetime, resize, submission and pixel access.
+
+## 2026-12-21 T1 baseline repair before T2
+FailedTargetSetupReleasesApp took 4.3 s then 4.2 s under the fast gate, 392 ms alone. As in OffscreenTargetTests, run cold GPU setup once in the fixture. The invalid target still has to throw and the next App must start. No time limit or test category changed. Both lifetime tests passed alone (4 ms and 362 ms). Inspected hidden RenderSmoke --host on Direct3D 12, 320 by 180, start and stop on thread 2. One gate then reported the unrelated ReadTheSave_WithNothingDrivingTheLoad_ReadsNothingOfItsOwnAccord at 3.0 s. Final fast check GREEN in 34.7s. No new review notes. T2 remains next.
