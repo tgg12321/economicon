@@ -243,9 +243,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     /// <inheritdoc/>
     public FrameReport EndFrame() => EndFrame(SDL_SubmitGPUCommandBufferAndAcquireFence);
 
-    internal delegate SDL_GPUFence* SubmitFrame(SDL_GPUCommandBuffer* commands);
-
-    internal FrameReport EndFrame(SubmitFrame submit)
+    private FrameReport RecordAndSubmit(SubmitFrame submit)
     {
         var target = ThrowIfNoFrameIsRunning();
         var commands = _commands;
@@ -327,6 +325,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         if (_commands is not null)
         {
             SDL_CancelGPUCommandBuffer(_commands);
+            ReleaseRetiredMeshes();
             _commands = null;
         }
 

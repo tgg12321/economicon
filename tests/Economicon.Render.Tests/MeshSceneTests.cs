@@ -12,6 +12,91 @@ namespace Economicon.Render.Tests;
 [NonParallelizable]
 public class MeshSceneTests
 {
+    [TestCase("submit")]
+    [TestCase("texture")]
+    [TestCase("reject")]
+    [TestCase("dispose")]
+    public unsafe void QueuedMesh_SurvivesMidFrameDrain(string finish)
+    {
+        using var app = new App();
+        using var log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+        var renderer = new Renderer(app, new RendererSettings(3, 4, 16384), log);
+        using var target = renderer.CreateOffscreenTarget(8, 8);
+        using var mesh = renderer.CreateMesh(3, 3);
+        using var texture = renderer.CreateTexture(1, 1, new byte[4]);
+        var white = new Rgba(255, 255, 255, 255);
+        Vector3[] points = [new(-1, -1, 0), new(1, -1, 0), new(0, 1, 0)];
+        MeshVersion? old = null;
+        try
+        {
+            Stage();
+            renderer.BeginFrame(target, default, 1);
+            renderer.EndFrame();
+            renderer.WaitForSubmittedFrames();
+            old = mesh.Current!;
+            renderer.WriteTexture(texture, 0, 1, new byte[4]);
+            Array.Fill(points, Vector3.Zero);
+            Stage();
+
+            // Keep the watcher from publishing the replacement's fence until the next frame opens.
+            lock (renderer.WatcherGate)
+            {
+                renderer.BeginFrame(target, default, 1);
+                Assert.That(renderer.EndFrame().MeshUploadedBytes, Is.EqualTo(108));
+                renderer.BeginFrame(target, default, 1);
+            }
+
+            renderer.UseCamera(RenderPass.Scene, new OrthographicCamera(Vector2.Zero, 2));
+            renderer.DrawMesh(mesh, new MeshMaterial(white), Matrix4x4.Identity, white);
+            Assert.That(mesh.Current, Is.SameAs(old));
+            if (finish is "texture")
+            {
+                texture.Dispose();
+            }
+            else
+            {
+                renderer.WaitForSubmittedFrames();
+            }
+
+            Assert.That(mesh.Current, Is.Not.SameAs(old));
+            Assert.Throws<InvalidOperationException>(mesh.Dispose);
+            // Never pass a null buffer to native code, even on regression.
+            Assert.That(old.Vertices.Buffer != null && old.Indices.Buffer != null, Is.True);
+            if (finish is "reject")
+            {
+                Assert.Throws<PlatformException>(() => renderer.EndFrame(commands =>
+                {
+                    SDL.SDL3.SDL_CancelGPUCommandBuffer(commands);
+                    return null;
+                }));
+            }
+            else if (finish is not "dispose")
+            {
+                Assert.That(renderer.EndFrame().MeshDrawCalls, Is.EqualTo(1));
+                var pixels = new byte[8 * 8 * 4];
+                target.ReadPixels(pixels);
+                Assert.That(pixels[(4 * 8 + 4) * 4], Is.EqualTo(255));
+            }
+
+            if (finish is not "dispose")
+            {
+                Assert.That(old.Vertices.Buffer == null && old.Indices.Buffer == null, Is.True);
+            }
+        }
+        finally
+        {
+            renderer.Dispose();
+        }
+
+        Assert.That(old.Vertices.Buffer == null && old.Indices.Buffer == null, Is.True);
+
+        void Stage()
+        {
+            mesh.UpdateAsync(points, new Vector3[3], new Vector2[3], new uint[] { 0, 1, 2 }).GetAwaiter().GetResult();
+            Assert.That(renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(30), chunks: 3), Is.True);
+        }
+    }
+
     [Test]
     public void MixedScene_OrdersInstancesAndClearsDepth()
     {

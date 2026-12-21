@@ -437,3 +437,32 @@ both queued buffer pointers null. Cancelled before native use. Include this
 risk in T9 because the public API explicitly promises safe update lifetime.
 Removing a material and depth mutation probes held. 30,000 instances at
 3840x2880 measured 2.9397/3.1251/3.6897 ms with zero allocated bytes.
+
+### Decision: Protect queued draws through a mid-frame drain (T9, 2026-12-21)
+
+**Options:** Immediate release invalidates the queue. Rejecting drains would break
+texture disposal. Linking the displaced versions costs one reference per version
+and retains the old GPU resources through the open frame without a new allocation.
+**Sources:** QueuedMesh_SurvivesMidFrameDrain held the watcher until the next
+frame opened. All four cases failed the buffer check before native use on the
+old implementation. With deferred release both normal submissions showed a white
+centre pixel despite replacing the triangle with a degenerate one. Rejected
+submission and cancellation at shutdown both released the displaced pair.
+**Chosen:** Publish immediately, release displaced versions on submission or
+cancellation, including renderer shutdown. Mesh disposal stays forbidden in
+an open frame. Both explicit and texture-triggered drains still work.
+
+## T9 - 2026-12-21 UTC
+
+InvalidPatch_NamesTheModField reported paint instead of mod. Missing texture
+now falls back to the requiring shader's source, preserving texture errors
+where a texture is present. 14 PackMaterialTests passed including mod,
+defs/change.json line 3. Holding indices back after staging vertices reproduced
+128 instead of 152 bytes, zero instead of three calls and a blank window pixel
+(0 instead of 200). The three tests now check both reports and total bytes
+(152 or 108) through readiness. All 98 mesh, texture and window tests passed.
+No new review notes. Fast gate GREEN in 52.4s. Release econ bench presentation
+--only presentation:mesh-load --json passed with median/p99/max
+0.9869/2.0094/3.1588 ms, zero hitches and zero allocated bytes. Inspected
+the JSON scene pass with 10,000 drawn, none skipped and four mesh calls.
+Q1 remains parked independently. T9 passed.

@@ -59,3 +59,10 @@ other shapes through transparent parts and would change how depth works.
 **Options:** Two gave 1.6720 ms median and 4.5750 ms p99, three gave 0.9788 and 2.3604 ms on the same scene. A longer queue can increase input latency.
 **Chosen:** Three for this offscreen workload. The renderer default stays at two.
 **To change it later:** Adjust MeshLoad renderer settings and compare measurements against this baseline.
+
+## A7 (T9, 2026-12-21): Keep queued shapes visible through the end of their frame
+
+**Question:** What should happen if a replacement finishes after a draw was requested?
+**Options:** Immediate release left both old buffers unavailable before recording. Delaying all updates until the next frame would hide completed work from later requests.
+**Chosen:** Publish immediately and keep displaced buffers until submission or cancellation. Only replacements that finish inside an open frame need extra lifetime.
+**To change it later:** Revise renderer retirement, release points and queued-draw tests.

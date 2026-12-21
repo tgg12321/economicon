@@ -36,6 +36,8 @@ internal sealed unsafe class MeshVersion : IDisposable
         }
     }
 
+    internal MeshVersion? NextToRelease { get; set; }
+
     internal bool Staged => _source is null;
 
     internal SDL_GPUBufferRegion Stage(Span<byte> block)

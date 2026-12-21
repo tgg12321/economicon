@@ -40,14 +40,14 @@ public sealed unsafe partial class Renderer
     /// Waits, between frames, until the upload thread has staged a chunk for the next frame or has nothing
     /// left to stage, and says false if the time ran out first; for tests that count frames carrying nothing.
     /// </summary>
-    internal bool WaitUntilATextureChunkIsStaged(TimeSpan timeout, bool drain = true)
+    internal bool WaitUntilATextureChunkIsStaged(TimeSpan timeout, bool drain = true, int chunks = 1)
     {
         if (drain)
         {
             WaitForSubmittedFrames();
         }
 
-        return _uploads.WaitUntilAChunkIsStaged(timeout);
+        return _uploads.WaitUntilAChunkIsStaged(timeout, chunks);
     }
 
     /// <inheritdoc/>

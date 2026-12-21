@@ -86,7 +86,11 @@ public sealed class Mesh : IDisposable
 
     internal void Publish(MeshVersion version)
     {
-        Current?.Dispose();
+        if (Current is { } previous)
+        {
+            Owner.RetireMesh(previous);
+        }
+
         Current = version;
         _replacement = null;
         FinishReplacement();

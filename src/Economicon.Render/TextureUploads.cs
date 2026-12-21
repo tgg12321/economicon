@@ -198,12 +198,12 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     /// lets a test tell a thread that is not staging from one the operating system has not run yet: on a busy
     /// machine the second can miss any number of short frames (CI, Linux under the nested gate).
     /// </summary>
-    internal bool WaitUntilAChunkIsStaged(TimeSpan timeout)
+    internal bool WaitUntilAChunkIsStaged(TimeSpan timeout, int chunks = 1)
     {
         var started = Stopwatch.GetTimestamp();
         lock (_gate)
         {
-            while (_retry.Count == 0 && Volatile.Read(ref _stagedCount) == 0 && (_waitingHead is not null || _meshes.Count > 0) && !_stopping)
+            while (_retry.Count == 0 && Volatile.Read(ref _stagedCount) < chunks && (_waitingHead is not null || _meshes.Count > 0) && !_stopping)
             {
                 var left = timeout - Stopwatch.GetElapsedTime(started);
                 if (left <= TimeSpan.Zero)

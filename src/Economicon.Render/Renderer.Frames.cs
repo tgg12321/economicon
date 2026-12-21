@@ -30,6 +30,8 @@ public sealed unsafe partial class Renderer
     private TimeSpan _latestTime;
     private long _watcherBytes;
 
+    internal object WatcherGate => _gate;
+
     internal long WatcherBytes => Volatile.Read(ref _watcherBytes);
 
     private int Index(long count) => (int)(count % _slots.Length);
@@ -116,6 +118,20 @@ public sealed unsafe partial class Renderer
     {
         RetireThrough(_submitted);
         _report.Completion(_retired, _latestTime);
+    }
+
+    internal delegate SDL_GPUFence* SubmitFrame(SDL_GPUCommandBuffer* commands);
+
+    internal FrameReport EndFrame(SubmitFrame submit)
+    {
+        try
+        {
+            return RecordAndSubmit(submit);
+        }
+        finally
+        {
+            ReleaseRetiredMeshes();
+        }
     }
 
     private TimeSpan Submit(SDL_GPUCommandBuffer* commands, SubmitFrame submit)

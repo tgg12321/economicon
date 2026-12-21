@@ -17,6 +17,33 @@ public sealed unsafe partial class Renderer
         return new Mesh(this, maxVertices, maxIndices);
     }
 
+    // Draining a fence can publish a replacement after DrawMesh captured the previous
+    // version. SDL tracks submitted buffers, but cannot see our unrecorded draws. Keep
+    // displaced versions linked through submission or cancellation without allocating.
+    private MeshVersion? _retiredMeshes;
+
+    internal void RetireMesh(MeshVersion version)
+    {
+        if (!InFrame)
+        {
+            version.Dispose();
+            return;
+        }
+
+        version.NextToRelease = _retiredMeshes;
+        _retiredMeshes = version;
+    }
+
+    private void ReleaseRetiredMeshes()
+    {
+        while (_retiredMeshes is { } version)
+        {
+            _retiredMeshes = version.NextToRelease;
+            version.NextToRelease = null;
+            version.Dispose();
+        }
+    }
+
     internal int PendingMeshes;
     private int _meshesSkipped;
 
