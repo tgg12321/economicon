@@ -59,7 +59,7 @@ public class SmokeRunTests
         Assert.Multiple(() =>
         {
             // Two clears to different colours, then the last frame of the loop.
-            Assert.That(checks, Has.Count.EqualTo(3));
+            Assert.That(checks, Has.Count.EqualTo(4));
             Assert.That(checks.Select(check => check!["name"]!.GetValue<string>()), Is.Unique);
             Assert.That(checks.Select(check => check!["pixels"]!.GetValue<int>()), Is.All.EqualTo(Width * Height));
             Assert.That(checks.Select(check => check!["wrongPixels"]!.GetValue<int>()), Is.All.Zero);
@@ -132,7 +132,8 @@ public class SmokeRunTests
         {
             Assert.That(checksums[0], Is.EqualTo(Sha256OfATargetCleared(32, 64, 128, 255)));
             Assert.That(checksums[1], Is.EqualTo(Sha256OfATargetCleared(200, 100, 50, 25)));
-            Assert.That(checksums, Has.Length.EqualTo(3).And.Unique);
+            Assert.That(checksums[3], Is.EqualTo(Sha256OfATargetCleared(56, 124, 212, 255)));
+            Assert.That(checksums, Has.Length.EqualTo(4).And.Unique);
         });
     }
 

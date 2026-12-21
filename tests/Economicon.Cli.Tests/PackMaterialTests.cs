@@ -8,6 +8,7 @@ using Economicon.Render;
 using Economicon.Sim;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
+using TestMod.Presentation;
 
 namespace Economicon.Cli.Tests;
 
@@ -75,6 +76,62 @@ public class PackMaterialTests
             {"colour":[128,255,255,255]}
             """);
         RunFrames(valid, packs);
+    }
+
+    [Test]
+    public void ModPosts_ChangeShapeAndUseBothPackMaterials()
+    {
+        WriteArt(valid: true);
+        using var packs = Open(
+            """{"shader":"engine:mesh","colour":[255,255,255,255],"opacity":1}""",
+            """{"colour":[10,80,200,255]}""",
+            """{"shader":"engine:mesh-textured","colour":[180,255,255,255],"opacity":1,"texture":"paint:red"}""");
+        var art = new PackArt(packs.Lookup);
+        using var app = new App();
+        using var log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+        using var renderer = new Renderer(app, new RendererSettings(2, 4, 16384), log, art.Open);
+        using var target = renderer.CreateOffscreenTarget(16, 8);
+        using var posts = new FencePosts(renderer);
+        var materials = new PackMaterials();
+        Task.Run(() =>
+        {
+            var load = Load(packs, materials);
+            Assert.That(load.Ok, Is.True, string.Join(", ", load.Errors));
+            materials.Prepare(renderer);
+        }).GetAwaiter().GetResult();
+        renderer.WaitForEveryTexture();
+        var pixels = new byte[16 * 8 * 4];
+        CheckPosts(1, "paint:brick", "engine:mesh", [10, 80, 200, 255]);
+        CheckPosts(4, "mod:painted", "engine:mesh-textured", [180, 0, 0, 255]);
+
+        void CheckPosts(int halfHeight, string id, string shader, byte[] colour)
+        {
+            posts.ResizeAsync(halfHeight).GetAwaiter().GetResult();
+            var key = new NamespacedId(id);
+            Assert.That(SpinWait.SpinUntil(() =>
+            {
+                renderer.BeginFrame(target, default, 1);
+                renderer.UseCamera(RenderPass.Scene, new OrthographicCamera(Vector2.Zero, 1));
+                if (!posts.IsPending && materials.TryResolve(key, out var material))
+                {
+                    posts.Draw(renderer, material);
+                }
+
+                var report = renderer.EndFrame();
+                return report.MeshInstancesDrawn == 2 && report.MeshDrawCalls == 1;
+            }, TimeSpan.FromSeconds(10)), Is.True);
+            Assert.That(posts.Shader.Id, Is.EqualTo(new NamespacedId(shader)));
+            target.ReadPixels(pixels);
+            for (var y = 0; y < 8; y++)
+            {
+                for (var x = 0; x < 16; x++)
+                {
+                    var inside = x % 8 is 3 or 4 && y >= 4 - halfHeight && y < 4 + halfHeight;
+                    var expected = inside ? colour : new byte[4];
+                    Assert.That(pixels.AsSpan((y * 16 + x) * 4, 4).ToArray(), Is.EqualTo(expected), $"({x}, {y})");
+                }
+            }
+        }
     }
 
     private void WriteArt(bool valid)
@@ -170,7 +227,7 @@ public class PackMaterialTests
         }
     }
 
-    private PackSet Open(string fields, string? patch = null)
+    private PackSet Open(string fields, string? patch = null, string? added = null)
     {
         File.WriteAllText(Path.Combine(_folder, "defs", "material.json"),
             $$$"""
@@ -193,6 +250,12 @@ public class PackMaterialTests
             {"type":"engine:material","id":"paint:brick","patch":{{{patch}}}}
             ]
             """);
+        if (added is not null)
+        {
+            File.WriteAllText(Path.Combine(mod, "defs", "added.json"),
+                $$$"""[{"type":"engine:material","id":"mod:painted","add":{{{added}}}}]""");
+        }
+
         return PackSet.Open([_folder, mod]);
     }
 

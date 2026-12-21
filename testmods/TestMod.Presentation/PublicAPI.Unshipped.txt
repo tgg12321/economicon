@@ -41,3 +41,10 @@ static TestMod.Presentation.WidgetShopfront.Banner.get -> Economicon.Core.Namesp
 static TestMod.Presentation.WidgetShopfront.Sign.get -> Economicon.Core.NamespacedId
 static TestMod.Presentation.WidgetSign.Background.get -> Economicon.Render.Rgba
 static TestMod.Presentation.WidgetSign.GradePixels.get -> System.ReadOnlySpan<byte>
+TestMod.Presentation.FencePosts
+TestMod.Presentation.FencePosts.FencePosts(Economicon.Render.IRenderer! renderer) -> void
+TestMod.Presentation.FencePosts.Shader.get -> Economicon.Render.ShaderDescription!
+TestMod.Presentation.FencePosts.IsPending.get -> bool
+TestMod.Presentation.FencePosts.ResizeAsync(float halfHeight) -> System.Threading.Tasks.Task!
+TestMod.Presentation.FencePosts.Draw(Economicon.Render.IRenderer! renderer, Economicon.Render.MeshMaterial material) -> void
+TestMod.Presentation.FencePosts.Dispose() -> void

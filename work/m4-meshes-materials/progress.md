@@ -312,3 +312,20 @@ offscreen target centre pixel (128,0,0,255) after a mod halved red over a white 
 generated red PNG removed green and blue. Sixteen warmed lookup and draw frames allocated 0 bytes.
 Render/PublicAPI.Unshipped.txt declares the host def and the load, preparation and lookup surface.
 Fast check GREEN in 42.6s for registration and GREEN in 56.2s for T5.
+
+## 2026-12-21 UTC - T6 passed
+
+Red CS0246 FencePosts and Run_OnASmallTarget missing the fourth pixel check. ModPosts_ChangeShapeAndUseBothPackMaterials
+then caught the preceding shape at (3,0) because upload completion can occur after submission.
+Checking readiness before drawing proved all 128 pixels each time. Two short posts in one draw used
+the patched (10,80,200,255), then two tall posts used the added textured material (180,0,0,255)
+through PackArt. Checked both shader IDs. TestMod.Presentation/PublicAPI.Unshipped.txt declares
+the mod's generated posts and their public drawing, update and shader inspection API.
+
+All 36 PresentationArchitectureTests passed including public access and headless boundaries.
+Chose RenderSmoke over a new CI step because all three OS jobs run it and Linux compares NativeAOT
+and JIT hashes. The installed ILLink targets inherit TreatWarningsAsErrors=true and trim warning
+suppression is false. Inspected win-x64 Release NativeAOT and JIT reports on RTX 3090 Direct3D 12.
+All four hashes matched, generated mesh instances c60ba626ebd21c4e with 0 wrong of 3,686,400.
+Repeated publish and run under Enter-AgentJob after a concurrent job admission error.
+Fast check GREEN in 37.8s. Hosted results remain for the final gate.
