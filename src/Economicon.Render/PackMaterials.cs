@@ -116,7 +116,7 @@ public sealed class PackMaterials
 
         void Report(string field, string message) =>
             faults.Add(new ContentError(ContentErrorKind.WrongFieldType, ContentStage.Checks,
-                def.WhereOf(field) ?? def.Where, $"Material '{def.Id}', {field}: {message}")
+                def.WhereOf(field) ?? (field is "texture" ? def.WhereOf("shader") : null) ?? def.Where, $"Material '{def.Id}', {field}: {message}")
             {
                 Ids = [def.TypeId.ToString(), def.Id.ToString(), field],
             });

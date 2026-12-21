@@ -50,16 +50,17 @@ public class PackMaterialTests
         Assert.That(error.Where.Line, Is.EqualTo(2));
     }
 
-    [Test]
-    public void InvalidPatch_NamesTheModField()
+    [TestCase("\"opacity\": -0.25", "opacity")]
+    [TestCase("\"shader\": \"engine:mesh-textured\"", "texture")]
+    public void InvalidPatch_NamesTheModField(string patch, string field)
     {
-        using var packs = Open("""{"shader":"engine:mesh","colour":[1,2,3,255],"opacity":1}""", """
+        using var packs = Open("""{"shader":"engine:mesh","colour":[1,2,3,255],"opacity":1}""", $$"""
             {
-              "opacity": -0.25
+              {{patch}}
             }
             """);
         var error = Load(packs, new PackMaterials()).Errors.Single();
-        Assert.That(error.Ids, Does.Contain("paint:brick").And.Contain("opacity"));
+        Assert.That(error.Ids, Does.Contain("paint:brick").And.Contain(field));
         Assert.That(error.Where.Pack, Is.EqualTo("mod"));
         Assert.That(error.Where.Path, Is.EqualTo("defs/change.json"));
         Assert.That(error.Where.Line, Is.EqualTo(3));
