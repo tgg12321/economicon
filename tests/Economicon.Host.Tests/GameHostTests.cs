@@ -12,6 +12,34 @@ namespace Economicon.Host.Tests;
 public class GameHostTests
 {
     [Test]
+    public void ViewsSeeOnePumpAndRecoverAfterFailure()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        var settings = new RendererSettings(1, 1, RendererSettings.DefaultUploadBytesPerFrame);
+        using var host = new GameHost(log, settings, 8, 8);
+        var id = new NamespacedId("test:view");
+        long seen = 0;
+        host.OpenView(id, frame => seen = frame.Input.Frame);
+        host.NextFrame(default);
+        Assert.That(seen, Is.EqualTo(1));
+        Assert.Throws<ArgumentException>(() => host.OpenView(id, _ => { }));
+        host.OpenView(new NamespacedId("test:fault"), frame =>
+        {
+            if (frame.Input.Frame == 2)
+            {
+                throw new InvalidOperationException("draw failed");
+            }
+        });
+        Assert.That(Assert.Throws<InvalidOperationException>(() => host.NextFrame(default))!.Message,
+            Is.EqualTo("draw failed"));
+        host.NextFrame(default);
+        Assert.That(seen, Is.EqualTo(3));
+        Assert.That(host.CloseView(id), Is.True);
+        host.NextFrame(default);
+        Assert.That(seen, Is.EqualTo(3));
+    }
+
+    [Test]
     public void HostOwnsTheOnlyAppUntilDisposedOnItsThread()
     {
         using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);

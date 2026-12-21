@@ -18,7 +18,12 @@ public sealed class GameHost : IDisposable
     private readonly Window? _window;
     private readonly WindowTarget? _screen;
     private readonly OffscreenTarget? _offscreen;
+    private readonly List<(NamespacedId Id, DrawView Draw)> _views = [];
+    private bool _drawing;
     private bool _disposed;
+
+    /// <summary>Load game bindings between frames. The host resolves them after every pump.</summary>
+    public InputBindings Bindings { get; } = new();
 
     /// <summary>Use a null title for offscreen rendering. Windows start hidden unless requested.</summary>
     public GameHost(
@@ -52,6 +57,45 @@ public sealed class GameHost : IDisposable
         }
     }
 
+    /// <summary>Register a caller-owned view between frames. Draw order follows registration.</summary>
+    public void OpenView(NamespacedId id, DrawView draw)
+    {
+        RequireOwner();
+        ArgumentNullException.ThrowIfNull(draw);
+        if (id == default)
+        {
+            throw new ArgumentException("A view needs an ID.", nameof(id));
+        }
+
+        foreach (var view in _views)
+        {
+            if (view.Id == id)
+            {
+                throw new ArgumentException($"View {id} is already open.", nameof(id));
+            }
+        }
+
+        _views.Add((id, draw));
+        _logger.Write(LogLevel.Information, "Opened view {View}", id.ToString());
+    }
+
+    /// <summary>Unregister between frames. The caller still owns the view and its resources.</summary>
+    public bool CloseView(NamespacedId id)
+    {
+        RequireOwner();
+        for (var i = 0; i < _views.Count; i++)
+        {
+            if (_views[i].Id == id)
+            {
+                _views.RemoveAt(i);
+                _logger.Write(LogLevel.Information, "Closed view {View}", id.ToString());
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Width and height in pixels of the last picture.</summary>
     public (int Width, int Height) Size
     {
@@ -74,6 +118,7 @@ public sealed class GameHost : IDisposable
     {
         RequireOwner();
         _events.NextFrame();
+        Bindings.Resolve(_events.Input);
         if (_screen is null)
         {
             _renderer.BeginFrame(_offscreen!, clear, clears: 1);
@@ -83,7 +128,24 @@ public sealed class GameHost : IDisposable
             _renderer.BeginFrame(_screen, clear, clears: 1);
         }
 
-        return _renderer.EndFrame();
+        _drawing = true;
+        FrameReport report;
+        try
+        {
+            var frame = new ViewFrame(_renderer, _events.Input, Bindings);
+            foreach (var view in _views)
+            {
+                view.Draw(frame);
+            }
+        }
+        finally
+        {
+            _drawing = false;
+            // Finish even a partial picture so a failed draw never strands an open command buffer.
+            report = _renderer.EndFrame();
+        }
+
+        return report;
     }
 
     /// <summary>Downloads the last picture into an exactly sized RGBA buffer.</summary>
@@ -117,6 +179,11 @@ public sealed class GameHost : IDisposable
     private void RequireOwner()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_drawing)
+        {
+            throw new InvalidOperationException("This host operation must run between frames.");
+        }
+
         if (_owner != Environment.CurrentManagedThreadId)
         {
             throw new InvalidOperationException($"This host belongs to thread {_owner}.");

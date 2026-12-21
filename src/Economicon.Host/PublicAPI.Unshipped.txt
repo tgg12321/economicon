@@ -6,3 +6,13 @@ Economicon.Host.GameHost.NextFrame(Economicon.Render.Rgba clear) -> Economicon.R
 Economicon.Host.GameHost.ReadPixels(System.Span<byte> pixels) -> void
 Economicon.Host.GameHost.Resize(int width, int height) -> void
 Economicon.Host.GameHost.Size.get -> (int Width, int Height)
+Economicon.Host.DrawView
+Economicon.Host.GameHost.OpenView(Economicon.Core.NamespacedId id, Economicon.Host.DrawView! draw) -> void
+virtual Economicon.Host.DrawView.Invoke(Economicon.Host.ViewFrame frame) -> void
+Economicon.Host.ViewFrame
+Economicon.Host.ViewFrame.ViewFrame() -> void
+Economicon.Host.ViewFrame.Renderer.get -> Economicon.Render.IRenderer!
+Economicon.Host.ViewFrame.Input.get -> Economicon.Platform.InputState!
+Economicon.Host.ViewFrame.Bindings.get -> Economicon.Platform.InputBindings!
+Economicon.Host.GameHost.CloseView(Economicon.Core.NamespacedId id) -> bool
+Economicon.Host.GameHost.Bindings.get -> Economicon.Platform.InputBindings!
