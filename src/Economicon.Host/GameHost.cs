@@ -22,6 +22,12 @@ public sealed class GameHost : IDisposable
     private bool _drawing;
     private bool _disposed;
 
+    /// <summary>The host and renderer report, reused on every submission.</summary>
+    public HostFrameReport Report { get; } = new();
+
+    /// <summary>Queue input for the next pump while the host is alive.</summary>
+    public InjectedInput Injection { get; }
+
     /// <summary>Load game bindings between frames. The host resolves them after every pump.</summary>
     public InputBindings Bindings { get; } = new();
 
@@ -48,6 +54,7 @@ public sealed class GameHost : IDisposable
                 _screen = _renderer.CreateWindowTarget(_window);
             }
 
+            Injection = _window is null ? new InjectedInput() : new InjectedInput(_window);
             _logger.Write(LogLevel.Information, "Host started on thread {Thread}", _owner);
         }
         catch
@@ -119,6 +126,9 @@ public sealed class GameHost : IDisposable
         RequireOwner();
         _events.NextFrame();
         Bindings.Resolve(_events.Input);
+        Report.HostFrame = _events.Input.Frame;
+        Report.PumpedFrame = _events.Input.HasPress ? Report.HostFrame : null;
+        Report.ResponseFrame = null;
         if (_screen is null)
         {
             _renderer.BeginFrame(_offscreen!, clear, clears: 1);
@@ -132,7 +142,7 @@ public sealed class GameHost : IDisposable
         FrameReport report;
         try
         {
-            var frame = new ViewFrame(_renderer, _events.Input, Bindings);
+            var frame = new ViewFrame(_renderer, _events.Input, Bindings, Report);
             foreach (var view in _views)
             {
                 view.Draw(frame);
@@ -145,6 +155,7 @@ public sealed class GameHost : IDisposable
             report = _renderer.EndFrame();
         }
 
+        Report.Render = report;
         return report;
     }
 

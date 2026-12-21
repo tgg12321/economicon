@@ -368,3 +368,5 @@ Economicon.Platform.CommandPayloadWriter
 Economicon.Platform.CommandSubmission
 virtual Economicon.Platform.CommandPayloadWriter.Invoke(Economicon.Core.ByteWriter! payload) -> void
 virtual Economicon.Platform.CommandSubmission.Invoke(Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> void
+Economicon.Platform.InjectedInput.InjectedInput() -> void
+Economicon.Platform.InputState.HasPress.get -> bool

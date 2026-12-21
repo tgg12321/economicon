@@ -16,3 +16,11 @@ Economicon.Host.ViewFrame.Input.get -> Economicon.Platform.InputState!
 Economicon.Host.ViewFrame.Bindings.get -> Economicon.Platform.InputBindings!
 Economicon.Host.GameHost.CloseView(Economicon.Core.NamespacedId id) -> bool
 Economicon.Host.GameHost.Bindings.get -> Economicon.Platform.InputBindings!
+Economicon.Host.GameHost.Injection.get -> Economicon.Platform.InjectedInput!
+Economicon.Host.GameHost.Report.get -> Economicon.Host.HostFrameReport!
+Economicon.Host.HostFrameReport
+Economicon.Host.HostFrameReport.HostFrame.get -> long
+Economicon.Host.HostFrameReport.PumpedFrame.get -> long?
+Economicon.Host.HostFrameReport.ResponseFrame.get -> long?
+Economicon.Host.HostFrameReport.ToJson() -> string!
+Economicon.Host.ViewFrame.Respond() -> void

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using Economicon.Core;
 using Economicon.Platform;
 using Economicon.Render;
+using Economicon.Testing;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
@@ -11,6 +13,53 @@ namespace Economicon.Host.Tests;
 [NonParallelizable]
 public class GameHostTests
 {
+    [Test]
+    public void InputReportTracksTheResponseAndNeverRepeatsHeldPresses()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        var settings = new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame);
+        using var host = new GameHost(log, settings, 8, 8);
+        host.OpenView(new NamespacedId("test:input"), frame =>
+        {
+            if (frame.Input.Frame == 1)
+            {
+                host.Injection.PressMouseButton(MouseButton.Left, 1, 1);
+            }
+
+            if (frame.Input.WasKeyPressed(Key.Space) || frame.Input.WasMouseButtonPressed(MouseButton.Left))
+            {
+                frame.Respond();
+            }
+        });
+        host.Injection.PressKey(Key.Space);
+        for (var i = 1; i <= 3; i++)
+        {
+            var render = host.NextFrame(default);
+            using var document = JsonDocument.Parse(host.Report.ToJson());
+            var root = document.RootElement;
+            Assert.That(root.GetProperty("hostFrame").GetInt64(), Is.EqualTo(i));
+            Assert.That(root.GetProperty("publicationTick").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(root.GetProperty("render").GetProperty("submittedFrame").GetInt64(),
+                Is.EqualTo(render.SubmittedFrame));
+            Assert.That(root.GetProperty("render").GetProperty("completedFrame").GetInt64(),
+                Is.EqualTo(render.CompletedFrame));
+            var expected = i < 3 ? (long?)i : null;
+            var pumped = root.GetProperty("pumpedFrame");
+            Assert.That(pumped.ValueKind == JsonValueKind.Null ? (long?)null : pumped.GetInt64(), Is.EqualTo(expected));
+            Assert.That(root.GetProperty("responseFrame").GetRawText(), Is.EqualTo(pumped.GetRawText()));
+            Assert.That(host.Report.PumpedFrame, Is.EqualTo(expected));
+            Assert.That(host.Report.ResponseFrame, Is.EqualTo(expected));
+        }
+
+        var bytes = Allocation.Measure(10, 32, i =>
+        {
+            host.Injection.ReleaseKey(Key.Space);
+            host.Injection.PressKey(Key.Space);
+            host.NextFrame(default);
+        });
+        Assert.That(bytes, Is.Zero);
+    }
+
     [Test]
     public void ViewsSeeOnePumpAndRecoverAfterFailure()
     {

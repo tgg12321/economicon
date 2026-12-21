@@ -34,6 +34,8 @@ internal sealed class KeySet
 
     public bool Contains(Key key) => IsAKey(key) && (_words[(int)key / BitsPerWord] & Bit(key)) != 0;
 
+    public bool Any => _words.AsSpan().ContainsAnyExcept(0UL);
+
     public void Clear() => Array.Clear(_words);
 
     /// <summary>Takes in every key of another set, leaving that set as it is.</summary>

@@ -30,7 +30,8 @@ internal static class HostSmoke
             }
         }
 
-        return ExitCode.Ok;
+        using var marker = new InputMarker(host);
+        return marker.CheckInput() ? ExitCode.Ok : ExitCode.CheckFailed;
     }
 
     private static bool CheckPicture(GameHost host, Rgba colour, int frames)

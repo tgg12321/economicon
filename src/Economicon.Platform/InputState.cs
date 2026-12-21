@@ -33,6 +33,9 @@ public sealed unsafe partial class InputState
         _verbose = log is not null && log.IsEnabled(VerboseLevel);
     }
 
+    /// <summary>Whether this pump saw any new keyboard or mouse button press.</summary>
+    public bool HasPress => _keysPressed.Any || _buttonsPressed != 0;
+
     /// <summary>
     /// Which frame this state is of: how many frames have begun through the <see cref="App"/>, so that 1 is
     /// the first the pump ran. Every log line about the window or the input carries it.
