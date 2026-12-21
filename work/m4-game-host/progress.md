@@ -34,3 +34,19 @@ Review notes
 
 ## 2026-12-21 T1 baseline repair before T2
 FailedTargetSetupReleasesApp took 4.3 s then 4.2 s under the fast gate, 392 ms alone. As in OffscreenTargetTests, run cold GPU setup once in the fixture. The invalid target still has to throw and the next App must start. No time limit or test category changed. Both lifetime tests passed alone (4 ms and 362 ms). Inspected hidden RenderSmoke --host on Direct3D 12, 320 by 180, start and stop on thread 2. One gate then reported the unrelated ReadTheSave_WithNothingDrivingTheLoad_ReadsNothingOfItsOwnAccord at 3.0 s. Final fast check GREEN in 34.7s. No new review notes. T2 remains next.
+
+### Decision: When does a view own input? (T2, 2026-12-21)
+**Options:** Let each view poll as it draws, which would clear press edges for later views and let a mid-draw event change a picture. Or pump once before resolving the game's bindings, then pass a stack-only ViewFrame to each callback. The latter preserves input for the picture without making copies. Changing registrations mid-iteration would require deferral or a snapshot.
+**Sources:** EventPump.NextFrame calls InputState.BeginFrame, which clears presses and retains held keys. InputBindings.Resolve updates actions in place. Renderer.EndFrame consumes the active command buffer. RenderSmoke --host exercised both sides of the boundary with 14 pixel comparisons, zero wrong pixels. Allocation.Measure saw zero bytes over 32 warmed offscreen frames.
+**Chosen:** One pump and resolve on main, then views in registration order. Callers own views and resources and open or close only between frames. Throwing ends and submits even a partial frame before propagating the failure. The next picture remains usable.
+
+## 2026-12-21 T2 - Views and immediate input
+GameHost shares the frame path across targets. InjectedInput can now use the process queue without a window. Chose to embed FrameReport.ToJson in the host report so submission and completion keep the renderer's exact meanings. The publication tick is null until T4 adds per-view publications. Binding-to-order tests come in T6 and actual response GPU latency in T7.
+
+Red evidence: ViewsSeeOnePumpAndRecoverAfterFailure expected 1 and saw 0. InputReportTracksTheResponseAndNeverRepeatsHeldPresses expected pumped frame 1 and saw null. FirstDrawFailureStillReportsItsSubmission expected a JSON object and saw null. All now pass. Fast gate GREEN in 66.2s. The allocation test includes injection, the pump, resolution, a callback, report updates and GPU submission. JSON serialization stays outside measurement.
+
+Inspected dotnet run --project src/Economicon.RenderSmoke -- --host on Windows with Direct3D 12, RTX 3090. The hidden window showed red for Space, green for left click and black on release. Readback matched all 57,600 pixels on each of 14 input pictures, including held frames and events queued during drawing. The same entry-main smoke runs on CI including macOS.
+
+Review notes
+- Host/PublicAPI.Unshipped.txt declares registration, borrowed frame data, injection, bindings and report access.
+- Platform/PublicAPI.Unshipped.txt declares windowless injection and the existing keyboard/mouse press sets' combined state.

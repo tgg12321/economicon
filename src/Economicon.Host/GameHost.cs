@@ -153,9 +153,9 @@ public sealed class GameHost : IDisposable
             _drawing = false;
             // Finish even a partial picture so a failed draw never strands an open command buffer.
             report = _renderer.EndFrame();
+            Report.Render = report;
         }
 
-        Report.Render = report;
         return report;
     }
 

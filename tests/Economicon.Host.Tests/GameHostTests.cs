@@ -61,6 +61,26 @@ public class GameHostTests
     }
 
     [Test]
+    public void FirstDrawFailureStillReportsItsSubmission()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        var settings = new RendererSettings(1, 1, RendererSettings.DefaultUploadBytesPerFrame);
+        using var host = new GameHost(log, settings, 8, 8);
+        var id = new NamespacedId("test:failure");
+        host.OpenView(id, _ => throw new InvalidOperationException("draw failed"));
+        host.Injection.PressKey(Key.Space);
+        Assert.Throws<InvalidOperationException>(() => host.NextFrame(default));
+        Assert.That(host.Report.PumpedFrame, Is.EqualTo(1));
+        Assert.That(host.Report.ResponseFrame, Is.Null);
+        using var document = JsonDocument.Parse(host.Report.ToJson());
+        var render = document.RootElement.GetProperty("render");
+        Assert.That(render.ValueKind, Is.EqualTo(JsonValueKind.Object));
+        Assert.That(render.GetProperty("submittedFrame").GetInt64(), Is.EqualTo(1));
+        host.CloseView(id);
+        Assert.That(host.NextFrame(default).SubmittedFrame, Is.EqualTo(2));
+    }
+
+    [Test]
     public void ViewsSeeOnePumpAndRecoverAfterFailure()
     {
         using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
