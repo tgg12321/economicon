@@ -48,6 +48,141 @@ public partial class GameHostTests
         Assert.That(probe.Count, Is.EqualTo(host.Tick));
     }
 
+    [Test]
+    public void OrderSurvivesHeldTickAndReturnsSessionTarget()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var metrics = new MetricSampler(8);
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var host = new GameHost(log, new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
+        var transport = new Gate { Hold = false };
+        var probe = new Probe(entered, release);
+        host.StartSimulation(2, 1, 4, jobs => Build(log, metrics, jobs, transport, probe));
+        try
+        {
+            Assert.That(entered.Wait(1000), Is.True);
+            byte[] data = [3, 7];
+            host.QueueOrder(1, probe.Id, data);
+            data[0] = 0;
+            Assert.Throws<InvalidOperationException>(() => host.QueueOrder(1, probe.Id, data));
+            Assert.Throws<ArgumentException>(() => host.QueueOrder(1, probe.Id, new byte[5]));
+            Assert.That(host.TryReadTarget(out _), Is.False);
+            transport.Hold = true;
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        long target = -1;
+        Assert.That(SpinWait.SpinUntil(() => host.TryReadTarget(out target), 1000), Is.True);
+        Assert.That(target, Is.EqualTo(2));
+        Assert.That(transport.OrderOwner, Is.EqualTo(probe.Owner));
+        var reader = new ByteReader(transport.Order);
+        Assert.That(reader.ReadByte("kind"), Is.EqualTo(1));
+        Assert.That(reader.ReadUInt64("type"), Is.EqualTo(probe.Id.Key));
+        Assert.That(reader.ReadInt32("slot"), Is.EqualTo(1));
+        Assert.That(reader.ReadInt64("tick"), Is.EqualTo(target));
+        Assert.That(transport.Order![^2..], Is.EqualTo(new byte[] { 3, 7 }));
+    }
+
+    [Test]
+    public void FaultStaysVisibleUntilStopAndJobsAreJoined()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var metrics = new MetricSampler(8);
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim(true);
+        using var host = new GameHost(log, new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
+        var transport = new Gate { Hold = false };
+        var failure = new ArithmeticException();
+        var probe = new Probe(entered, release) { Failure = failure };
+        host.StartSimulation(2, 1, 4, jobs => Build(log, metrics, jobs, transport, probe));
+        Assert.That(entered.Wait(1000), Is.True);
+        Assert.That(probe.Driver!.Join(1000), Is.True);
+        for (var i = 0; i < 2; i++)
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => host.NextFrame(default));
+            Assert.That(error!.Message, Does.Contain("tick 1"));
+            Assert.That(error.GetBaseException(), Is.SameAs(failure));
+        }
+
+        host.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => probe.Scheduler!.Run(new Work(), 1, 1));
+    }
+
+    private sealed class Work : ChunkJob
+    {
+        private readonly int[] _data = new int[65536];
+
+        public override void RunChunk(in Chunk chunk)
+        {
+            for (var i = chunk.Start; i < chunk.End; i++)
+            {
+                _data[i] = unchecked((_data[i] * 31) + i);
+            }
+        }
+    }
+
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(4)]
+    public void FramesAlongsidePool(int workers)
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var metrics = new MetricSampler(8);
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim(true);
+        using var host = new GameHost(log, new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
+        var transport = new Gate { Hold = false };
+        var probe = new Probe(entered, release);
+        host.StartSimulation(workers, 1, 4, jobs => Build(log, metrics, jobs, transport, probe));
+        Assert.That(SpinWait.SpinUntil(() => host.Tick >= 8, 1000), Is.True);
+        Draw(host);
+        var start = host.Tick;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < 64; i++)
+        {
+            Draw(host);
+        }
+
+        clock.Stop();
+        TestContext.Out.WriteLine($"{workers} threads: 256 frames, {clock.Elapsed.TotalMilliseconds} ms, {host.Tick - start} ticks");
+        host.Dispose();
+        Assert.That(probe.Threads, Is.EqualTo(workers));
+        Assert.That(probe.Driver!.IsAlive, Is.False);
+        Assert.That(probe.Count, Is.EqualTo(host.Tick));
+    }
+
+    [Test]
+    public void StopDuringTickFinishesOnlyThatTick()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var metrics = new MetricSampler(8);
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var host = new GameHost(log, new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
+        var transport = new Gate { Hold = false };
+        var probe = new Probe(entered, release);
+        host.StartSimulation(2, 1, 4, jobs => Build(log, metrics, jobs, transport, probe));
+        try
+        {
+            Assert.That(entered.Wait(1000), Is.True);
+            host.RequestStop();
+            Assert.Throws<InvalidOperationException>(() => host.QueueOrder(1, probe.Id, []));
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        Assert.That(probe.Driver!.Join(1000), Is.True);
+        host.Dispose();
+        Assert.That(host.Tick, Is.EqualTo(1));
+        Assert.Throws<ObjectDisposedException>(() => probe.Scheduler!.Run(new Work(), 1, 1));
+    }
+
     private static void Draw(GameHost host)
     {
         for (var i = 0; i < 4; i++)
@@ -88,6 +223,10 @@ public partial class GameHostTests
         internal int Owner;
         internal int Threads;
         internal long Count;
+        internal Thread? Driver;
+        internal JobScheduler? Scheduler;
+        internal Exception? Failure;
+        private readonly Work _work = new();
 
         public void Register(ModuleBuilder builder) =>
             builder.AddSystem(new SystemDeclaration(Id, SystemPhase.Update, this));
@@ -101,7 +240,15 @@ public partial class GameHostTests
 
             Owner = Environment.CurrentManagedThreadId;
             Threads = context.Jobs.ThreadCount;
+            Driver = Thread.CurrentThread;
+            Scheduler = context.Jobs;
+            Scheduler.Run(_work, 65536, 1024);
             entered.Set();
+            if (context.Tick == 1 && Failure is not null)
+            {
+                throw Failure;
+            }
+
             if (!release.Wait(2000))
             {
                 throw new TimeoutException();
@@ -117,7 +264,19 @@ public partial class GameHostTests
         public int PeerCount => 1;
         public int LocalPeer => 0;
         public int MessageByteLimit => _peer.MessageByteLimit;
-        public void Send(int toPeer, ReadOnlySpan<byte> message) => _peer.Send(toPeer, message);
+        internal byte[]? Order;
+        internal int OrderOwner;
+
+        public void Send(int toPeer, ReadOnlySpan<byte> message)
+        {
+            if (message[0] == 1)
+            {
+                OrderOwner = Environment.CurrentManagedThreadId;
+                Order = message.ToArray();
+            }
+
+            _peer.Send(toPeer, message);
+        }
 
         public bool TryReceive(Span<byte> into, out int fromPeer, out int byteCount)
         {

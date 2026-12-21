@@ -11,3 +11,9 @@
 **Options:** Count every new press as a response, which would include ignored input, or have the drawing view say it responded.
 **Chosen:** A view marks the response while drawing. The host checks the pump saw a key or mouse press. Held buttons alone leave both numbers empty. The hidden window checks the actual colours.
 **To change it later:** Update the frame callback, report and marker checks together.
+
+## A3 (T3, 2026-12-21): Keep space for every accepted order until its scheduled tick is read
+**Question:** What if the picture side falls behind reading submission results?
+**Options:** Reusing space after sending could overwrite an unread target. Keeping the slot refused the next order at capacity one while preserving both the original bytes and tick 2 in the held-tick test.
+**Chosen:** Keep the slot and refuse new orders explicitly until the caller reads results in order. A stop ends play and does not run extra ticks to drain orders.
+**To change it later:** Change the driver receipt storage and the code collecting results on the frame thread.

@@ -50,3 +50,19 @@ Inspected dotnet run --project src/Economicon.RenderSmoke -- --host on Windows w
 Review notes
 - Host/PublicAPI.Unshipped.txt declares registration, borrowed frame data, injection, bindings and report access.
 - Platform/PublicAPI.Unshipped.txt declares windowless injection and the existing keyboard/mouse press sets' combined state.
+
+### Decision: Who runs a session and how do orders cross? (T3, 2026-12-21)
+**Options:** A locked session could hold the frame inside a slow tick. Giving Host a direct Session reference would break PresentationProject_ReachesNoProjectThatWritesOrOrdersSimState. Instead the game binds one session at startup and passes methods to the driver. A bounded request queue alone could still lose results when the frame falls behind. Keeping each slot through acknowledgement costs one slot per unread result but requires no second queue or wait.
+**Sources:** PumpAndDrawDuringWaitAndTick drew four frames at a missing turn and four inside a held tick. OrderSurvivesHeldTickAndReturnsSessionTarget copied two bytes, refused a second order at capacity one and got target 2 for slot 1. FramesAlongsidePool in Release ran a 65,536 element chunk job per tick beside 256 tiny offscreen submissions on Windows. One, two and four scheduler threads including the driver took 9.83, 9.97 and 9.55 ms for the frames, with 467, 720 and 1237 ticks respectively. This short sample measures overlap, not GPU latency or a universal optimum.
+**Chosen:** Four threads for RenderSmoke, caller-selected in games. Startup builds the world with the host scheduler and transfers exclusive mutation to the driver. Frame and driver publish separate counters with volatile writes. Each pass takes a fixed batch. The frame retires targets in order via TryReadTarget. Overflow throws immediately and the driver logs refusal counts outside the frame. Waiting turns poll with an interruptible 1 ms stop wait. Stop finishes the in-flight tick and disposal joins driver then pool before graphics teardown.
+
+## 2026-12-21 T3 - Session driver and bounded orders
+Red evidence: PumpAndDrawDuringWaitAndTick expected true for turn 0 and got false. OrderSurvivesHeldTickAndReturnsSessionTarget, FaultStaysVisibleUntilStopAndJobsAreJoined and StopDuringTickFinishesOnlyThatTick expected an exception and got null on overflow, second fault read and post-stop submission. All now pass. The driver tests share the existing GPU fixture after cold startup took 4.6 s versus 628 ms alone. An unrelated CLI help timeout passed unchanged. Fast gate GREEN in 64.6s.
+
+Inspected RenderSmoke --host. Thread 2 owned graphics, thread 9 drove a real loopback session with four scheduler threads, stopping at 279237 ticks. All 15 checks matched all 57,600 pixels. The test probe checks contiguous ticks and disposal of the scheduler. Host cannot call World.Advance under the existing architecture guard.
+
+Review notes
+- Host/PublicAPI.Unshipped.txt declares startup with caller-selected pool and order bounds, session callbacks, queue and receipt access, tick, wait and stop.
+- RenderSmoke and Host.Tests reference Session to bind the real loopback outside presentation.
+
+Next: T4 can capture publication endpoints during world construction and borrow completed buffers only around Draw. T5 should pace the currently unrestricted driver and process control requests before TryAdvance even while paused, waking on stop or new controls. T6 should drain order receipts in FIFO order and match the handoff bounds to session and transport limits.

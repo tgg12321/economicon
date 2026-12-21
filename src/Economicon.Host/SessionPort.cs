@@ -12,6 +12,9 @@ public sealed class SessionPort
     /// <summary>Bind TryAdvance, Submit and a read of Tick on the same session.</summary>
     public SessionPort(Func<bool> tryAdvance, SubmitOrder submit, Func<long> tick)
     {
+        ArgumentNullException.ThrowIfNull(tryAdvance);
+        ArgumentNullException.ThrowIfNull(submit);
+        ArgumentNullException.ThrowIfNull(tick);
         TryAdvance = tryAdvance;
         Submit = submit;
         Tick = tick;

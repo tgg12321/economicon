@@ -31,3 +31,6 @@ Economicon.Host.SessionPort
 Economicon.Host.SessionPort.SessionPort(System.Func<bool>! tryAdvance, Economicon.Host.SubmitOrder! submit, System.Func<long>! tick) -> void
 Economicon.Host.SubmitOrder
 virtual Economicon.Host.SubmitOrder.Invoke(int slot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> long
+Economicon.Host.GameHost.QueueOrder(int slot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> void
+Economicon.Host.GameHost.TryReadTarget(out long targetTick) -> bool
+Economicon.Host.GameHost.RequestStop() -> void

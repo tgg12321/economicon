@@ -77,7 +77,28 @@ public sealed class GameHost : IDisposable
             throw new InvalidOperationException("Simulation already started.");
         }
 
-        _driver = new SimulationDriver(_logger, workers, build);
+        _driver = new SimulationDriver(_logger, workers, capacity, payloadBytes, build);
+    }
+
+    /// <summary>Copy an order on the frame thread. A full ring refuses immediately.</summary>
+    public void QueueOrder(int slot, NamespacedId type, ReadOnlySpan<byte> payload)
+    {
+        RequireOwner(true);
+        Driver.QueueOrder(slot, type, payload);
+    }
+
+    /// <summary>Consume the oldest submission result, releasing its capacity for another order.</summary>
+    public bool TryReadTarget(out long targetTick)
+    {
+        RequireOwner(true);
+        return Driver.TryReadTarget(out targetTick);
+    }
+
+    /// <summary>Signal shutdown on the frame thread. Dispose joins after the current tick.</summary>
+    public void RequestStop()
+    {
+        RequireOwner(true);
+        _driver?.RequestStop();
     }
 
     /// <summary>The next tick to run.</summary>
@@ -206,16 +227,25 @@ public sealed class GameHost : IDisposable
 
         RequireOwner();
         _disposed = true;
-        _driver?.Dispose();
-        Release();
+        try
+        {
+            _driver?.Dispose();
+        }
+        finally
+        {
+            Release();
+        }
+
         _logger.Write(LogLevel.Information, "Host stopped on thread {Thread}", _owner);
-        _driver?.CheckFault();
+        _driver?.CheckFault(stopping: true);
     }
 
-    private void RequireOwner()
+    private SimulationDriver Driver => _driver ?? throw new InvalidOperationException("Start a simulation first.");
+
+    private void RequireOwner(bool duringDraw = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_drawing)
+        if (_drawing && !duringDraw)
         {
             throw new InvalidOperationException("This host operation must run between frames.");
         }
