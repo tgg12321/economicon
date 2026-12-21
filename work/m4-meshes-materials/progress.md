@@ -373,3 +373,54 @@ breaks behind near leaves. Four white overlay brackets surround the central gold
 Last report 1062 completed of 1062 submitted including setup, 10,000 drawn, zero skipped,
 four mesh batches and calls, zero pending or uploaded mesh bytes, one scene sprite and eight overlay sprites.
 Fast check GREEN in 44.5s. Independent replay without --record passed the baseline at 0.9819/2.4715/3.6892 ms, 0 hitches, 0 bytes. T7 passed.
+
+## 2026-12-21 UTC - T8 upload benchmark and consumer checks
+
+Red Scenarios_OfThePresentationSuite_IncludeInputMeshesAndBothTextScenes expected
+presentation:mesh-upload and got presentation:text-load at index 2. Green after
+registering the companion. Fast check GREEN in 46.5s. No new guard notes or API changes.
+Under Enter-AgentJob, dotnet test -c Release tests/Economicon.Cli.Rendering.Tests
+--filter FullyQualifiedName~UploadDrawsEveryNewMesh passed. Repeated the suite test in
+Release alone after the initial overlapping invocation reported job access denied.
+
+Chose one burst over scattered requests to prove the shared limit under backlog.
+The same 2560x1440 scene draws all 10,000 moving instances through 60 warmups
+and 1,001 measured frames. After 100 frames the frame thread signals a worker.
+It flips and scales local Y by -1.6 and reverses indices, then queues 16 new
+meshes and one replacement of the shape used for all 10,000 originals. Each has
+546 vertices and 3,000 indices (29,472 bytes). No frame waits for preparation.
+The old pair stays drawable and each new shape joins a blue row when ready.
+The pass checks combined bytes every frame, exact mesh byte sum and a full draw
+after publication. An incomplete pass fails. T2's held preparation test covers
+continued frame progress. The companion's sole time ceiling is 13.9 ms.
+
+Ran src/Economicon.Cli/bin/Release/net10.0/econ.exe bench presentation --only presentation:mesh-upload --json --pictures artifacts/mesh-upload --record
+five times. Direct3D 12 RTX 3090, Ryzen 9 9950X3D cores 16-31. Median/p99/max ms
+0.9524/2.0760/2.9599, 0.9509/1.9821/7.2751, 0.9462/2.0441/3.1374,
+0.9462/2.1326/3.4908 and 0.9462/2.1807/4.2690, zero hitches and zero
+frame-thread bytes. One new baseline 0.9462/2.0760/3.4908. Replayed without
+--record after switching preparation timing to the supplied clock.
+Passed 0.9460/2.4595/4.8227 ms, zero hitches and bytes. 10,625,134 instances,
+501,024 bytes, peak 58,944/65,536, 27 pending frames, 3.181 ms preparation.
+Completed 1062/1062 including setup. Shadows, scene, overlays, UI in order.
+10,016 drawn, zero skipped or pending, 20 mesh calls and batches. Inspected
+artifacts/mesh-upload/presentation-mesh-upload.png, the wider four-colour field
+with the new blue row just below the central line and the white brackets.
+
+In ../tradegame-game at ea0ed964, set $env:EngineRoot to
+'C:/Users/Trenton/source/repos/economicon--m4-meshes-materials/'.
+dotnet msbuild src/Game/Game.csproj -getProperty:EngineRoot -getItem:ProjectReference
+confirmed Core and Analyzers from this branch. Directory.Packages.props uses
+the sibling engine's quality/Packages.props and its hash matches this worktree.
+pwsh -NoProfile -File "$($env:EngineRoot)scripts/check.ps1" -Full GREEN in 10.3s.
+pwsh -NoProfile -File scripts/check.ps1 -Full GREEN in 4.6s. Game main clean
+before and after. Removed the override before the engine gate.
+T6 evidence applies unchanged to the rendering path. 36 architecture tests passed
+and win-x64 NativeAOT RenderSmoke matched JIT across four hashes, including
+mesh c60ba626ebd21c4e with 0 wrong pixels of 3,686,400.
+
+Engine pwsh -NoProfile -File scripts/check.ps1 -Full GREEN in 867.0s
+(build 42.3s, tests 820.7s, guard 4.1s), versus 872.6s before as noted in T1.
+CI 50708232740 on 3990b8b8 passed native-aot, full-size acceptance and all
+three multi-peer jobs. Check final head for all hosted OS and hash results
+at finish. T8 passed. Q1 remains parked independently.
