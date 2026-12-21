@@ -268,3 +268,5 @@ Follow-ups for the owner (not tasks, the goal's own use does not reach them):
 - Direct3D 12 exceeds the frame limit at every host rate; goal m4-d3d12-frame-budget.
 - Input-to-GPU-completion latency is proven only with one frame in flight; correlating a
   response across several outstanding frames needs timestamp history by submission number.
+
+- 2026-12-21 orchestrator: FramesAlongsidePool start-up wait 1 s -> 10 s. It failed on the PR run only inside PublicApiGateTests' nested gate (CI run 50899214933); the wait is liveness, the test asserts thread count and tick bookkeeping, not speed.

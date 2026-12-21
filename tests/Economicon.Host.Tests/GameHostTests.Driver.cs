@@ -138,7 +138,9 @@ public partial class GameHostTests
         var transport = new Gate { Hold = false };
         var probe = new Probe(entered, release);
         host.StartSimulation(workers, 1, 4, jobs => Build(log, metrics, jobs, transport, probe));
-        Assert.That(SpinWait.SpinUntil(() => host.Tick >= 8, 1000), Is.True);
+
+        // A start-up deadline, not a speed check: the nested gate on CI starved this for over 1 s.
+        Assert.That(SpinWait.SpinUntil(() => host.Tick >= 8, 10_000), Is.True);
         Draw(host);
         var start = host.Tick;
         var clock = System.Diagnostics.Stopwatch.StartNew();
