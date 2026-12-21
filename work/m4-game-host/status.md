@@ -1,3 +1,3 @@
-**Now:** All 8 steps done. Local checks pass. Waiting for three hosted systems and the hash comparison.
+**Now:** In final review for input, drawing and game speed.
 **Health:** on-track
-**Updated:** 2026-12-21T17:30:41Z
+**Updated:** 2026-12-21T17:31:02Z
