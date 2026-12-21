@@ -18,7 +18,7 @@ public sealed class GameHost : IDisposable
     private readonly Window? _window;
     private readonly WindowTarget? _screen;
     private readonly OffscreenTarget? _offscreen;
-    private readonly List<(NamespacedId Id, DrawView Draw)> _views = [];
+    private readonly List<(NamespacedId Id, DrawView Draw, Action? Close)> _views = [];
     private SimulationDriver? _driver;
     private bool _drawing;
     private bool _disposed;
@@ -112,6 +112,12 @@ public sealed class GameHost : IDisposable
     {
         RequireOwner();
         ArgumentNullException.ThrowIfNull(draw);
+        ValidateId(id);
+        Register(id, draw, null);
+    }
+
+    private void ValidateId(NamespacedId id)
+    {
         if (id == default)
         {
             throw new ArgumentException("A view needs an ID.", nameof(id));
@@ -124,9 +130,31 @@ public sealed class GameHost : IDisposable
                 throw new ArgumentException($"View {id} is already open.", nameof(id));
             }
         }
+    }
 
-        _views.Add((id, draw));
+    private void Register(NamespacedId id, DrawView draw, Action? close)
+    {
+        _views.Add((id, draw, close));
         _logger.Write(LogLevel.Information, "Opened view {View}", id.ToString());
+    }
+
+    /// <summary>Open a fresh reader bound to one world and publication. Draw receives a frame-only lease.</summary>
+    public void OpenView<T>(
+        NamespacedId id, IViewBuffer<T> buffer, Action subscribe, Action unsubscribe,
+        Action<ViewFrame, ViewLease<T>> draw, bool interpolate = false)
+        where T : struct
+    {
+        RequireOwner();
+        ValidateId(id);
+        ArgumentNullException.ThrowIfNull(buffer);
+        ArgumentNullException.ThrowIfNull(subscribe);
+        ArgumentNullException.ThrowIfNull(unsubscribe);
+        ArgumentNullException.ThrowIfNull(draw);
+        buffer.ClaimReader();
+        var reader = new ViewReader<T>(buffer, interpolate, draw, Report, id);
+        Report.Shown.EnsureCapacity(_views.Count + 1);
+        subscribe();
+        Register(id, reader.Draw, unsubscribe);
     }
 
     /// <summary>Unregister between frames. The caller still owns the view and its resources.</summary>
@@ -137,6 +165,7 @@ public sealed class GameHost : IDisposable
         {
             if (_views[i].Id == id)
             {
+                _views[i].Close?.Invoke();
                 _views.RemoveAt(i);
                 _logger.Write(LogLevel.Information, "Closed view {View}", id.ToString());
                 return true;
@@ -173,6 +202,7 @@ public sealed class GameHost : IDisposable
         Report.HostFrame = _events.Input.Frame;
         Report.PumpedFrame = _events.Input.HasPress ? Report.HostFrame : null;
         Report.ResponseFrame = null;
+        Report.Shown.Clear();
         if (_screen is null)
         {
             _renderer.BeginFrame(_offscreen!, clear, clears: 1);
@@ -230,6 +260,13 @@ public sealed class GameHost : IDisposable
         try
         {
             _driver?.Dispose();
+            foreach (var view in _views)
+            {
+                view.Close?.Invoke();
+                _logger.Write(LogLevel.Information, "Closed view {View}", view.Id.ToString());
+            }
+
+            _views.Clear();
         }
         finally
         {

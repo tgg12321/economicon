@@ -3,6 +3,7 @@
 using System.Buffers;
 using System.Text;
 using System.Text.Json;
+using Economicon.Core;
 using Economicon.Render;
 
 namespace Economicon.Host;
@@ -13,6 +14,8 @@ public sealed class HostFrameReport
     internal HostFrameReport()
     {
     }
+
+    internal List<(NamespacedId Id, long? Tick)> Shown { get; } = [];
 
     internal FrameReport? Render { get; set; }
 
@@ -33,7 +36,19 @@ public sealed class HostFrameReport
         {
             json.WriteStartObject();
             json.WriteNumber("hostFrame", HostFrame);
-            json.WriteNull("publicationTick");
+            long? common = Shown.Count == 0 ? null : Shown[0].Tick;
+            json.WriteStartObject("publicationTicks");
+            foreach (var view in Shown)
+            {
+                WriteFrame(json, view.Id.ToString(), view.Tick);
+                if (view.Tick != common)
+                {
+                    common = null;
+                }
+            }
+
+            json.WriteEndObject();
+            WriteFrame(json, "publicationTick", common);
             WriteFrame(json, "pumpedFrame", PumpedFrame);
             WriteFrame(json, "responseFrame", ResponseFrame);
             json.WritePropertyName("render");

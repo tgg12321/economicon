@@ -703,3 +703,8 @@ virtual Economicon.Core.DecimalNumberText.Invoke(Economicon.Core.StoredValueKind
 ~override Economicon.Core.TickBudget.ToString() -> string
 ~override Economicon.Core.ZoneRecord.Equals(object obj) -> bool
 ~override Economicon.Core.ZoneRecord.ToString() -> string
+Economicon.Core.IViewBuffer<T>
+Economicon.Core.IViewBuffer<T>.RowCapacity.get -> int
+Economicon.Core.IViewBuffer<T>.ClaimReader() -> void
+Economicon.Core.IViewBuffer<T>.TryRead(out long tick, out System.ReadOnlySpan<T> rows, out long previousTick, out System.ReadOnlySpan<T> previous) -> bool
+Economicon.Core.IViewBuffer<T>.Release() -> void
