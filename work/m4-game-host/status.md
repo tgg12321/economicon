@@ -1,3 +1,3 @@
-**Now:** All nine steps pass locally. Checking the full build and results on other systems.
+**Now:** Confirming the fixes for repeated presses and orders refused when the queue is full.
 **Health:** on-track
-**Updated:** 2026-12-21T17:56:14Z
+**Updated:** 2026-12-21T17:56:38Z
