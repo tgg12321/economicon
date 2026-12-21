@@ -25,7 +25,7 @@ public class PresentationSuiteTests
 
         Assert.That(
             presentation.Scenarios().Select(scenario => scenario.Name),
-            Is.EqualTo([InputFrame, "presentation:mesh-load", PresentationSuite.TextLoadName, PresentationSuite.TextLoadRefillName]));
+            Is.EqualTo([InputFrame, "presentation:mesh-load", "presentation:mesh-upload", PresentationSuite.TextLoadName, PresentationSuite.TextLoadRefillName]));
     }
 
     // econ bench engine must stay free of SDL, so the frame scenario is in no suite of the headless engine's

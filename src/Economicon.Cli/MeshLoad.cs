@@ -30,9 +30,12 @@ public sealed class MeshLoad : IDisposable
     private readonly Vector2 _centre;
     private FrameReport? _last;
     private long _drawn;
+    private readonly UploadRun? _upload;
 
     /// <summary>Prepare the shape and line texture before the first timed submission.</summary>
-    public MeshLoad(int columns, int rows)
+    public MeshLoad(int columns, int rows) : this(columns, rows, null) { }
+
+    internal MeshLoad(int columns, int rows, TimeProvider? upload)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(columns, 4);
         ArgumentOutOfRangeException.ThrowIfLessThan(rows, 4);
@@ -45,7 +48,11 @@ public sealed class MeshLoad : IDisposable
         try
         {
             _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
-            _renderer = new Renderer(_app, new RendererSettings(3, 16, RendererSettings.DefaultUploadBytesPerFrame), _log);
+            _renderer = new Renderer(_app, new RendererSettings(3, 16,
+                upload is not null ? UploadRun.Allowance : RendererSettings.DefaultUploadBytesPerFrame)
+            {
+                MeshInstancesPerFrame = _tiles.Length + (upload is not null ? UploadRun.Count : 0),
+            }, _log);
             _target = _renderer.CreateOffscreenTarget(width, height);
             _mesh = _renderer.CreateMesh(Vertices, Indices);
             _stripe = _renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
@@ -55,7 +62,7 @@ public sealed class MeshLoad : IDisposable
                 new(new Rgba(255, 205, 89, 255)),
                 new(new Rgba(255, 102, 86, 255)),
             ];
-            Prepare();
+            _upload = Prepare(upload);
         }
         catch
         {
@@ -68,7 +75,7 @@ public sealed class MeshLoad : IDisposable
     public long FramesRun { get; private set; }
 
     internal string Produced => FormattableString.Invariant(
-        $"{_drawn} instances over {FramesRun} frames on {_app.GpuBackend}, {_app.GpuDevice}");
+        $"{_drawn} instances over {FramesRun} frames on {_app.GpuBackend}, {_app.GpuDevice}{_upload?.Summary()}");
 
     internal string LastFrameJson => _last?.ToJson() ?? "null";
 
@@ -87,6 +94,7 @@ public sealed class MeshLoad : IDisposable
     /// <summary>Update every transform and submit the frame, including its selection brackets.</summary>
     public void RunTick()
     {
+        _upload?.Start(FramesRun);
         _renderer.BeginFrame(_target, Night, 1);
         _renderer.UseCamera(RenderPass.Scene, _camera);
         var phase = FramesRun % 360 * (MathF.PI / 180);
@@ -103,6 +111,8 @@ public sealed class MeshLoad : IDisposable
             _renderer.DrawMesh(_mesh, _materials[tile.Material], transform, White);
         }
 
+        _upload?.Draw(_renderer, _materials[0], _centre);
+
         // At depth .5, this line disappears behind nearer opaque tiles. The brackets stay on top.
         _renderer.DrawSprite(RenderPass.Scene, _stripe, default,
             new Sprite(new Vector2(0, _centre.Y - 1), new Vector2(_centre.X * 2, 2),
@@ -117,7 +127,9 @@ public sealed class MeshLoad : IDisposable
         }
 
         _last = _renderer.EndFrame();
-        if (_last.MeshInstancesDrawn != _tiles.Length || _last.MeshDrawCalls != 4)
+        _upload?.Observe(_last);
+        var extra = _upload?.Drawn ?? 0;
+        if (_last.MeshInstancesDrawn != _tiles.Length + extra || _last.MeshDrawCalls != 4 + extra)
         {
             throw new InvalidOperationException("The frame did not draw the entire mesh scene.");
         }
@@ -129,6 +141,7 @@ public sealed class MeshLoad : IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
+        _upload?.Dispose();
         _stripe?.Dispose();
         _mesh?.Dispose();
         _target?.Dispose();
@@ -164,7 +177,7 @@ public sealed class MeshLoad : IDisposable
         return tiles;
     }
 
-    private void Prepare()
+    private UploadRun? Prepare(TimeProvider? upload)
     {
         var positions = new Vector3[Vertices];
         var uv = new Vector2[Vertices];
@@ -200,6 +213,8 @@ public sealed class MeshLoad : IDisposable
             _renderer.EndFrame();
             _renderer.WaitForSubmittedFrames();
         }
+
+        return upload is not null ? new UploadRun(upload, _renderer, _mesh, positions, uv, indices) : null;
     }
 
     [StructLayout(LayoutKind.Auto)]

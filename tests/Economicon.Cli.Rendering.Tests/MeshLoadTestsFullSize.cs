@@ -11,6 +11,29 @@ public class MeshLoadTestsFullSize
 {
     [Test]
     [Category("Slow")]
+    public void UploadDrawsEveryNewMeshAndReplacesTheVisibleField()
+    {
+        using var suite = new PresentationSuite();
+        var scene = suite.Scenarios().Single(s => string.Equals(s.Name, "presentation:mesh-upload", StringComparison.Ordinal));
+        Assert.That(scene.MeasuredTicks, Is.GreaterThanOrEqualTo(1000));
+        var limit = TimeSpan.FromMilliseconds(13.9);
+        Assert.That(scene.Budget, Is.EqualTo(new TickBudget(limit, limit, limit)));
+        Assert.That(scene.MayAllocate, Is.False);
+        var tick = scene.Start(TimeProvider.System);
+        for (var i = 0; i < scene.WarmUpTicks + scene.MeasuredTicks; i++)
+        {
+            tick(i);
+        }
+
+        Assert.That(scene.Produced!(), Does.Contain("16 new meshes and 1 replacement, 501024 bytes"));
+        using var frame = JsonDocument.Parse(scene.LastTickJson!());
+        Assert.That(frame.RootElement.GetProperty("meshInstancesDrawn").GetInt32(), Is.EqualTo(10016));
+        Assert.That(frame.RootElement.GetProperty("meshesPending").GetInt32(), Is.Zero);
+        Assert.That(frame.RootElement.GetProperty("meshDrawCalls").GetInt32(), Is.EqualTo(20));
+    }
+
+    [Test]
+    [Category("Slow")]
     public void MeshLoadReportsCompletedFramesAndFourMaterials()
     {
         using var suite = new PresentationSuite();
