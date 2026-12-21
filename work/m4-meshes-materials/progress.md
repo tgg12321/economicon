@@ -480,3 +480,19 @@ to create an SDL GPU device on the test worker in PackTexture_NeverBlocksFrames
 and ModPosts_ChangeShapeAndUseBothPackMaterials. The project split is described
 in .github/workflows/ci.yml:33-35 and Economicon.Cli.Rendering.Tests.csproj.
 T10 addresses test placement. No third review sweep.
+
+### T10 (2026-12-21) — Keep GPU tests in the rendering suite
+
+Run 50712819373 failed on macOS because SDL could not create a GPU device
+on an NUnit worker. Moved both PackTexture_NeverBlocksFrames cases and
+ModPosts_ChangeShapeAndUseBothPackMaterials into Economicon.Cli.Rendering.Tests.
+Added its TestMod.Presentation project reference for FencePosts and linked
+PackMaterialFixture and MaterialJson to keep both suites on the same pack setup.
+Compared the original test bodies with the split files. All assertions match.
+
+Release PackMaterialTests passed 3/3 rendering and 11/11 headless with zero
+skips. The regular CLI project stays in macos-gate.slnf. The unchanged
+ci.yml main-thread RenderSmoke step runs CheckMesh. Its local D3D12 report
+passed generated mesh instances with zero wrong pixels. Fast GREEN in 44.0s,
+no new review notes. Enter-AgentJob reported access denied during the focused
+run. The final gate and smoke ran with cores 16–31 and BelowNormal verified.
