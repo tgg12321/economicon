@@ -62,6 +62,8 @@ public sealed unsafe partial class Renderer
         };
     }
 
+    internal Action? AfterMeshChunk { set => _uploads.AfterMeshChunk = value; }
+
     internal Action? BeforeMeshPreparation { get; set; }
 
     internal MeshVersion PrepareMesh(Mesh owner, MeshGeometry geometry) => new(_app, owner, geometry);

@@ -9,6 +9,8 @@ namespace Economicon.Render;
 // rows into it, and hand the chunk to the frame thread. Nothing here runs on a frame.
 internal sealed unsafe partial class TextureUploads
 {
+    internal Action? AfterMeshChunk { get; set; }
+
     // The upload thread: one texture's rows into one free block at a time, until the renderer is disposed.
     private void Stage()
     {
@@ -46,6 +48,11 @@ internal sealed unsafe partial class TextureUploads
             if (!TryStage(texture, mesh, block))
             {
                 return;
+            }
+
+            if (mesh is not null && !mesh.Staged)
+            {
+                AfterMeshChunk?.Invoke();
             }
 
             CountWhatThisThreadAllocated();

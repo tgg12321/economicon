@@ -226,11 +226,13 @@ public class WindowTargetTests
     {
         using var mesh = _renderer.CreateMesh(3, 3);
         Vector3[] points = [new(0, 0, 0), new(1024, 0, 0), new(0, 1024, 0)];
-        mesh.UpdateAsync(points, new Vector3[3], new Vector2[3], new uint[] { 0, 1, 2 }).GetAwaiter().GetResult();
-        Assert.That(_renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True);
-        _renderer.BeginFrame(_offscreen, default, 1);
-        _renderer.EndFrame();
-        _renderer.WaitForSubmittedFrames();
+        Uploads.FinishMesh(_renderer, mesh,
+            () => mesh.UpdateAsync(points, new Vector3[3], new Vector2[3], new uint[] { 0, 1, 2 }),
+            () =>
+            {
+                _renderer.BeginFrame(_offscreen, default, 1);
+                return _renderer.EndFrame();
+            }, vertices: 96, indices: 12, skipped: 0);
         using var window = new Window(_app, Title, WindowWidth, WindowHeight);
         using var target = _renderer.CreateWindowTarget(window);
         Check(.1f);

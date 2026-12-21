@@ -25,19 +25,14 @@ public class MeshSceneTests
         var white = new Rgba(255, 255, 255, 255);
         var pixels = new byte[64 * 16 * 4];
         Vector3[] points = [new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0)];
-        mesh.UpdateAsync(points, new Vector3[4], new Vector2[4], new uint[] { 0, 1, 2, 0, 2, 3 }).GetAwaiter().GetResult();
-        Assert.That(renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True);
-        Begin();
-        Draw(0, 0, red);
-        var upload = renderer.EndFrame();
-        renderer.WaitForSubmittedFrames();
-        using var json = JsonDocument.Parse(upload.ToJson());
-        foreach (var item in new[] { json.RootElement, json.RootElement.GetProperty("passes")[1] })
-        {
-            Assert.That(item.GetProperty("meshInstancesSkipped").GetInt32(), Is.EqualTo(1));
-            Assert.That(item.GetProperty("meshUploadedBytes").GetInt32(), Is.EqualTo(152));
-            Assert.That(item.GetProperty("meshesPending").GetInt32(), Is.EqualTo(1));
-        }
+        Uploads.FinishMesh(renderer, mesh,
+            () => mesh.UpdateAsync(points, new Vector3[4], new Vector2[4], new uint[] { 0, 1, 2, 0, 2, 3 }),
+            () =>
+            {
+                Begin();
+                Draw(0, 0, red);
+                return renderer.EndFrame();
+            }, vertices: 128, indices: 24, skipped: 1);
 
         var report = Bulk();
         Assert.That(report.MeshInstancesDrawn, Is.EqualTo(32));
@@ -193,16 +188,15 @@ public class MeshSceneTests
         Uploads.Finish(renderer, target, stripes, white);
         Vector3[] points = [new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0)];
         Vector2[] uv = [Vector2.Zero, Vector2.UnitX, Vector2.One, Vector2.UnitY];
-        mesh.UpdateAsync(points, new Vector3[4], uv, new uint[] { 0, 1, 2, 0, 2, 3 }).GetAwaiter().GetResult();
-        Assert.That(renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True);
         var colour = new Rgba(128, 255, 255, 255);
         var tint = new Rgba(255, 128, 255, 255);
         var shaders = new EngineShaders();
         MeshMaterial[] materials = [new(colour, stripes, 1), new(colour, white, 1), new(colour, white, 128f / 255)];
         Assert.That(shaders.ForMesh(materials[0]).Id, Is.EqualTo(shaders.TexturedMesh));
         Assert.That(shaders.ForMesh(new MeshMaterial(colour)).Id, Is.EqualTo(shaders.Mesh));
-        Draw();
-        renderer.WaitForSubmittedFrames();
+        Uploads.FinishMesh(renderer, mesh,
+            () => mesh.UpdateAsync(points, new Vector3[4], uv, new uint[] { 0, 1, 2, 0, 2, 3 }),
+            Draw, vertices: 128, indices: 24, skipped: 3);
         Assert.That(Draw().MeshDrawCalls, Is.EqualTo(3));
         var pixels = new byte[24 * 8 * 4];
         target.ReadPixels(pixels);
