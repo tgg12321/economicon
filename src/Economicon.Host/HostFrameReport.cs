@@ -28,6 +28,9 @@ public sealed class HostFrameReport
     /// <summary>The frame where a view reported a visible response, null without one.</summary>
     public long? ResponseFrame { get; internal set; }
 
+    /// <summary>Mapped orders refused because the queue was full during this frame.</summary>
+    public int RefusedOrders { get; internal set; }
+
     /// <summary>Pump to observed GPU completion, only after WaitForFrame on a response.</summary>
     public TimeSpan? ResponseLatency { get; internal set; }
 
@@ -39,6 +42,7 @@ public sealed class HostFrameReport
         {
             json.WriteStartObject();
             json.WriteNumber("hostFrame", HostFrame);
+            json.WriteNumber("refusedOrders", RefusedOrders);
             long? common = Shown.Count == 0 ? null : Shown[0].Tick;
             json.WriteStartObject("publicationTicks");
             foreach (var view in Shown)

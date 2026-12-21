@@ -21,6 +21,7 @@ Economicon.Host.GameHost.Report.get -> Economicon.Host.HostFrameReport!
 Economicon.Host.HostFrameReport
 Economicon.Host.HostFrameReport.HostFrame.get -> long
 Economicon.Host.HostFrameReport.PumpedFrame.get -> long?
+Economicon.Host.HostFrameReport.RefusedOrders.get -> int
 Economicon.Host.HostFrameReport.ResponseFrame.get -> long?
 Economicon.Host.HostFrameReport.ToJson() -> string!
 Economicon.Host.ViewFrame.Respond() -> void

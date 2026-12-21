@@ -79,6 +79,15 @@ internal sealed class SimulationDriver : IDisposable
 
     internal void QueueOrder(int slot, NamespacedId type, ReadOnlySpan<byte> payload)
     {
+        if (!TryQueueOrder(slot, type, payload))
+        {
+            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                $"Order capacity {_orders.Length} exhausted. Collect submission results."));
+        }
+    }
+
+    internal bool TryQueueOrder(int slot, NamespacedId type, ReadOnlySpan<byte> payload)
+    {
         CheckFault();
         if (_stopping)
         {
@@ -96,8 +105,7 @@ internal sealed class SimulationDriver : IDisposable
         if (_queued - _retired == _orders.Length)
         {
             Interlocked.Increment(ref _refused);
-            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
-                $"Order capacity {_orders.Length} exhausted. Collect submission results."));
+            return false;
         }
 
         order.Slot = slot;
@@ -106,6 +114,7 @@ internal sealed class SimulationDriver : IDisposable
         payload.CopyTo(order.Data);
         Volatile.Write(ref _queued, _queued + 1);
         _wake.Set();
+        return true;
     }
 
     internal bool TryReadTarget(out long targetTick)

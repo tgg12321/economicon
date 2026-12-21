@@ -122,6 +122,11 @@ public partial class GameHostTests
             Picture(host, 0, click ? 127 : 255, 0);
             Picture(host, 0, 0, 0);
             Assert.That(host.Tick, Is.EqualTo(1));
+            if (rate == 20 && !click)
+            {
+                host.Injection.PressMouseButton(MouseButton.Left, 1, 1);
+                Picture(host, 0, 127, 0, refused: 1);
+            }
         }
         finally
         {
@@ -169,16 +174,28 @@ public partial class GameHostTests
         clock.Settle();
         Picture(host, target + 1, 0, payload, closed: true);
         Assert.That(host.TryReadTarget(out _), Is.False);
+        if (rate == 20 && !click)
+        {
+            host.Injection.ReleaseMouseButton(MouseButton.Left, 1, 1);
+            Picture(host, target + 1, 0, payload, closed: true);
+            host.Injection.PressMouseButton(MouseButton.Left, 1, 1);
+            Picture(host, target + 1, 127, payload, closed: true);
+            Assert.That(SpinWait.SpinUntil(() => host.TryReadTarget(out _), 2000), Is.True);
+        }
     }
 
     private static void Pixel(IRenderer renderer, Texture white, int x, byte channel) =>
         renderer.DrawSprite(RenderPass.Overlays, white, new Material(TextureFilter.Nearest),
             new Sprite(new Vector2(x, 6), Vector2.One, new TexelRect(0, 0, 1, 1), new Rgba(0, channel, 0, 255)));
 
-    private static void Picture(GameHost host, long tick, int marker, int effect, bool closed = false)
+    private static void Picture(GameHost host, long tick, int marker, int effect, bool closed = false, int refused = 0)
     {
         var next = host.Report.HostFrame + 1;
-        host.NextFrame(new Rgba(0, 0, 0, 255));
+        var render = host.NextFrame(new Rgba(0, 0, 0, 255));
+        host.WaitForFrame();
+        Assert.That(render.SubmittedFrame, Is.EqualTo(next));
+        Assert.That(render.CompletedFrame, Is.EqualTo(next));
+        Assert.That(host.Report.ResponseLatency.HasValue, Is.EqualTo(marker != 0));
         var pixels = new byte[8 * 8 * 4];
         host.ReadPixels(pixels);
         Assert.That(pixels[6 * 32 + 1], Is.EqualTo(marker));
@@ -199,6 +216,8 @@ public partial class GameHostTests
         {
             Assert.That(floor.GetInt64(), Is.EqualTo(tick));
         }
+
+        Assert.That(root.GetProperty("refusedOrders").GetInt32(), Is.EqualTo(refused));
 
         Console.WriteLine(json);
     }

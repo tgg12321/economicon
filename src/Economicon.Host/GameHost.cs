@@ -89,7 +89,14 @@ public sealed class GameHost : IDisposable
         }
 
         ArgumentOutOfRangeException.ThrowIfNegative(playerSlot);
-        var commands = new ActionCommands((type, payload) => QueueOrder(playerSlot, type, payload), payloadBytes);
+        var commands = new ActionCommands((type, payload) =>
+        {
+            RequireOwner(true);
+            if (!Driver.TryQueueOrder(playerSlot, type, payload))
+            {
+                Report.RefusedOrders++;
+            }
+        }, payloadBytes);
         _driver = new SimulationDriver(_logger, workers, capacity, payloadBytes, build, clock ?? TimeProvider.System);
         _commands = commands;
     }
@@ -230,6 +237,7 @@ public sealed class GameHost : IDisposable
         RequireOwner();
         _driver?.CheckFault();
         Report.ResponseLatency = null;
+        Report.RefusedOrders = 0;
         _pumpStart = Stopwatch.GetTimestamp();
         _events.NextFrame();
         Bindings.Resolve(_events.Input);
