@@ -299,3 +299,17 @@ Economicon.Render.EngineShaders.Sprite.get -> Economicon.Core.NamespacedId
 Economicon.Render.EngineShaders.TexturedMesh.get -> Economicon.Core.NamespacedId
 Economicon.Render.EngineShaders.Resolve(Economicon.Core.NamespacedId id) -> Economicon.Render.ShaderDescription?
 Economicon.Render.EngineShaders.ToJson() -> string!
+Economicon.Render.PackMaterials
+Economicon.Render.PackMaterials.PackMaterials() -> void
+Economicon.Render.PackMaterials.Load(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
+static Economicon.Render.PackMaterials.DefType.get -> Economicon.Core.NamespacedId
+Economicon.Render.MaterialDef
+Economicon.Render.MaterialDef.MaterialDef() -> void
+Economicon.Render.MaterialDef.Shader.get -> string!
+Economicon.Render.MaterialDef.Shader.init -> void
+Economicon.Render.MaterialDef.Colour.get -> long[]!
+Economicon.Render.MaterialDef.Colour.init -> void
+Economicon.Render.MaterialDef.Opacity.get -> Economicon.Core.Fixed64
+Economicon.Render.MaterialDef.Opacity.init -> void
+Economicon.Render.MaterialDef.Texture.get -> string?
+Economicon.Render.MaterialDef.Texture.init -> void
