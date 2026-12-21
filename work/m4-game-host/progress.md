@@ -226,3 +226,18 @@ after a CLI help timeout. Engine full local 917.7s and TradeGame 10.0s.
 Windows CI passed. Linux rejected four NotExecuted results for HostGpu
 because of Platform("Win"). macOS runner never acquired. T10 follows
 the existing CLI GPU project split and preserves main-thread smoke.
+
+## T10 - 2026-12-21 UTC
+
+Ubuntu run 50863479772 reported HostGpu(10, 20, 40 and 0) individually as
+NotExecuted. The run cited in the plan, 50858646752, was cancelled.
+Moved the four slow cases to the existing CLI rendering project and removed
+the Windows attribute. The public suite still runs all 128 warmup and 1,024
+measured frames per rate. No filters or smoke steps changed. macOS keeps
+its main-thread pixel check because the test runner uses worker threads.
+
+Release HostGpu passed 4/4 locally with zero measured bytes and matching
+final pump, response and GPU completion IDs. The main-thread host pixel
+check passed and reported both views at tick 0 on response frame 3,
+submitted and completed as frame 3. Fast check GREEN in 50.0s under agent limits.
+Hosted verification pending.
