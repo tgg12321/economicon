@@ -1,0 +1,133 @@
+{
+  "goal": "m4-game-host",
+  "outcomes": [
+    "**A host project owning the platform lifetime.**\n  - `src/Economicon.Host` and its tests are in `Economicon.slnx`, with declared public API files and `IsAotCompatible` in effect. There is no `EconomiconSimTier`; this is presentation code.\n  - The host owns the one explicit `App`, its window when windowed, the renderer and its own threads and buffers. No mutable static state of our own is introduced.\n  - The dependency direction follows the presentation order established by the merged work: Host may reference Platform, Render, UI and the headless libraries it needs; none references Host.\n  - No SDL or adopted-library type appears in the host's public API.\n  - The architecture test includes Host among presentation assemblies and proves the headless stack and tier L/A assemblies cannot reference it.\n  - `econ info --json` lists `Economicon.Host` with no sim tier and `presentation: true`; a test parses it back. Existing non-rendering verbs still run without loading SDL.",
+    "**SDL thread rules researched and followed.**\n  - Before the loop is built, a decision record compares viable thread arrangements using current official SDL documentation or source, the shipped platform guards and a small experiment where needed.\n  - It states which thread creates and disposes `App`, owns the window, pumps events, acquires and presents its swapchain, submits GPU work and runs the sim, on Windows, Linux and macOS.\n  - The arrangement respects `App`'s existing creating-thread checks and the OS main-thread requirements; it does not remove a guard to make a test work.\n  - Hidden-window checks exercise the chosen arrangement on all three CI systems. A native Windows run opens a visible window, renders, resizes and closes it; progress.md records what the agent saw.",
+    "**The frame loop hosts views without reading live sim state.**\n  - A game supplies views through a public host surface, identified by `NamespacedId`, with the renderer, input and published data they need. No engine file names a test view or mod.\n  - Windowed and offscreen runs use the same frame iteration. The offscreen path supports small exact-pixel tests and the full-size host benchmark without requiring the later sample.\n  - Each iteration pumps once through `EventPump.NextFrame()`, resolves the existing bindings, submits mapped actions once, takes any newer complete publications and draws.\n  - Rendering reads only presentation-owned published buffers. With no new publication it keeps the last complete state; before the first publication it follows a documented empty-state rule.\n  - Subscription setup and removal reuse `World.Subscribe`, `World.Unsubscribe`, `Publication<T>` and `PublicationHandover<T>`. A host registration refuses reuse of one publication reader across different IDs or worlds with a clear error.\n  - A frame holds each buffer for its documented drawing lifetime and releases it safely, including when a view throws or closes. A host wrapper refuses access through a released lease; it does not change the handover algorithm.\n  - Previous/current values remain paired with their published ticks. A view can opt into interpolation using those values; skipped publications, pause and speed changes cannot cause a frame to blend unrelated ticks.\n  - Tests cover no publication yet, several frames using one publication, skipped ticks, opening and closing a view, duplicate registration and a drawing failure releasing its leases.",
+    "**The sim runs on its own threads through the session.**\n  - A dedicated sim driver calls `PlaySession.TryAdvance()`; the host never runs a second loop around `World.Advance()`.\n  - `JobScheduler` supplies the existing sim worker pool. Its thread count includes the calling sim thread, as its current contract states; the frame thread is never a sim worker.\n  - The host passes worker count and relevant capacities in at construction. The decision record measures the chosen worker count beside the frame thread rather than assuming every core is available.\n  - Session mutation has a stated thread owner. Input commands cross to it through a bounded, preallocated handoff; the frame never calls a non-thread-safe session concurrently with its sim driver.\n  - Tests hold a tick open while several frames pump input, take the latest available view and draw. Neither the frame nor the publication writer waits for the other.\n  - When a tick takes longer than its requested wall-clock interval, game time slows. Ticks are not dropped and the frame does not run catch-up work.\n  - A session waiting for a turn leaves frames running. Sim faults are surfaced with their cause and tick, without an unobserved background exception.",
+    "**Game speed and pause are scheduled commands.**\n  - Speed means ticks per wall-clock second and belongs to the host; it does not alter the world's fixed tick meaning.\n  - Speed and pause requests are commands with a scheduled tick and a recorded application boundary. They never mutate host timing directly from a view or input callback.\n  - A decision record states the command path, ordering, admitted speed range, handling of accumulated wall time and the paused resume rule.\n  - Resume remains possible while paused without waiting for an ordinary gameplay tick that pause prevents. The rule preserves scheduled command ordering and does not advance gameplay merely to process a frame.\n  - Tests with a controllable clock prove normal speed, lower and higher rates, pause, resume, consecutive changes and changes requested while a tick is in progress. Assertions use tick counts and boundaries rather than scheduler timing.\n  - Invalid speeds and exhausted command capacity give clear refusals naming the value or limit; they neither block the frame nor silently lose an order.\n  - Different host rates and worker counts produce the same world hash trail for the same tick-scheduled gameplay commands. Presentation and host timing state remain outside the world hash.",
+    "**Input reaches the next picture and then the scheduled sim tick.**\n  - Reuse `InjectedInput`, `InputBindings` and `ActionCommands.SubmitWhatWasPressed`; do not rebuild input mapping or introduce game-specific bindings.\n  - A generated test view draws a marker directly from that frame's input state. Inject a key press and a mouse click separately: the first frame begun after each is pumped contains its response in the pixels.\n  - This holds at every supported speed and while paused, including while the sim is inside a controlled slow tick. Boundary tests inject before and after a pump to prove which frame owns the event.\n  - A bound action produces one order on a press and none merely from holding it. The order crosses the host handoff and goes through `PlaySession.Submit`, retaining its player slot, payload and returned target tick.\n  - The sim effect is absent before its scheduled tick and appears in the first frame that takes the publication from the tick applying it. The test distinguishes that effect from the immediate presentation marker.\n  - The frame report records the input event's pumped frame, response frame and the tick of the publication used, with an explicit value before any tick has been published. Its JSON is parsed back in a test.\n  - Exact input/pixel checks run on all three CI systems; the owner's PC also supplies the GPU-completion latency measurement in *Performance*.",
+    "**A 50 ms tick does not stall the picture.**\n  - A host benchmark with a generated test view runs offscreen at 2560x1440 while the session executes a synthetic tick lasting at least 50 ms. It injects input during that tick and also exercises pause and speed changes.\n  - GPU-inclusive frames meet *Performance*, and input latency is measured to completion of the particular GPU frame containing the response.\n  - A separate controlled test proves frames complete while a tick is deliberately held open. It does not infer independence merely from a timing pass.\n  - `Allocation.Measure` proves exactly 0 managed bytes per frame after warm-up on the frame thread: input, command handoff, publication access, drawing and report collection included. A slow sim and paused frames are covered.\n  - The benchmark reports frame times, hitch count, frame-thread allocations, input latency and publication wait counts through `econ bench --json`, extending the existing presentation suite.\n  - Progress.md records the owner's PC, backend, settings and measured numbers. The summary names the exact benchmark command and any first baseline added; no existing baseline is re-recorded.",
+    "**A mod's view runs beside the engine's.**\n  - `testmods/TestMod.Presentation` supplies a hosted view through the same public API as the engine test view. Reuse its `FloorView` and `TestMod`'s registered publication rather than adding another publication mechanism.\n  - A test runs both views together and reads back pixels showing the mod's published data. The mod can register its own action-to-command mapping through the existing public input surface.\n  - Closing the mod view releases its subscription without stopping the engine view or the sim. No file under `src/` names either mod.",
+    "**Orderly shutdown and gates.**\n  - Closing the window or requesting shutdown stops the sim driver, joins its workers and releases publication leases and graphics resources in the researched ownership order.\n  - Tests cover shutdown while paused, while a tick is in progress and after a view or sim failure. No thread survives host disposal and no GPU resource is freed while still in use; use the renderer's existing disposal guarantees.\n  - `pwsh scripts/check.ps1 -Full` is green. It is green in `../tradegame-game` built against this worktree, with no file there changed.\n  - CI is green on Windows x64, Linux x64, macOS ARM64, NativeAOT and the hash comparison. The host's exercised path publishes NativeAOT with trim warnings as errors; no reflection-based discovery is added.\n  - The summary states the full gate's time before and after."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Establish SDL ownership and host lifetime on the main thread",
+      "acceptance": [
+        "Before implementing, record current official SDL sources, compare viable arrangements and the shipped guards for App, event pumping, window, swapchain, GPU submission, teardown and sim ownership on all OSes.",
+        "Add Economicon.Host and tests to Economicon.slnx, with AOT and declared PublicAPI files. Own a single App, renderer and optional window with explicit setup, shutdown, capacity arguments and cleanup on failure. No sim tier, library types or mutable statics.",
+        "Extend presentation architecture checks and econ info JSON including Host. Preserve no-SDL headless verbs. Record project, solution, API and necessary CLI/test reference changes.",
+        "Exercise hidden window ownership on all OSes via existing main-thread smoke setup, updating .github/workflows/ci.yml only if needed. Verify native Windows render, resize and close visibly and record observations. No guard removal."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Host public views and show immediate input in the next picture",
+      "acceptance": [
+        "Decide the frame contract, input boundary and lifetime of a view before implementing. Declare Host/PublicAPI.Unshipped.txt additions.",
+        "Use one actual window and offscreen frame iteration. Pump EventPump once, resolve existing bindings, draw registered NamespacedId views and submit. Reject duplicate view IDs. Clean up exceptions without losing the next usable frame.",
+        "Inject key and mouse independently on each side of the pump. Verify first eligible frame pixels, no extra pump and stable input while held. Test frame reporting of pump, response, submitted and completed IDs and explicit empty publication state.",
+        "Run hidden window and exact pixels in the main-thread smoke setup including macOS. Keep views game supplied. No host coupling to a mod."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Run the real play session on a dedicated sim thread with a bounded handoff",
+      "acceptance": [
+        "Record ownership and backpressure choices and measure worker counts alongside rendering. Use JobScheduler with the caller included and no sim work on the frame thread.",
+        "Use PlaySessionBuilder with LoopbackNetwork, one mutable owner for TryAdvance and Submit. Expose capacities and worker count via Host/PublicAPI.Unshipped.txt. Preallocate bounded command transfer and preserve slot, payload, type and returned target tick. Explicitly refuse overflow without waiting.",
+        "Controlled tests hold a tick and a waiting turn while several frames pump and draw. Show faults with their original cause and tick. Prove no direct host World.Advance, dropped ticks or frame catch-up.",
+        "Join the driver and workers on stop including in-flight tick and fault. Record startup, stop and owner threads through structured logging."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Show published values safely through frame-scoped view leases",
+      "acceptance": [
+        "Record subscription ownership, lease lifetime and interpolation rules including mismatched ticks. Declare Host API additions.",
+        "Use World.Subscribe and Unsubscribe on the proper owner, existing Publication and PublicationHandover. Reject reuse of readers across IDs or worlds. Views access presentation buffers only. Refuse access through a released lease.",
+        "Test empty, unchanged, skipped, previous/current and differently paced publications. Keep values correctly paired and report actual shown ticks per ID in JSON. Neither side waits for the other even during a held tick.",
+        "Open, close and throw from views. Verify lease release and continued progress, structured registration and removal events and interpolation opt-in."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Schedule game speed, pause and resume without advancing paused gameplay",
+      "acceptance": [
+        "Record scheduled command order, speed range, clock, accumulated time, slow-tick behavior and paused resume rule with owner-review assumptions for costly choices.",
+        "Declare Host API changes. Requests cross a bounded path and apply only at recorded scheduled boundaries. Reject invalid rates and overflow explicitly with values and limits, log refusals and applications.",
+        "Controlled-clock tests prove counts at normal, lower and higher speeds, consecutive changes, pause, resume, mid-tick requests and slow ticks. No tick drops, catch-up bursts, interpolation across unrelated values or gameplay to service pause.",
+        "Compare world hash trails for identical scheduled gameplay at different rates and worker counts. Verify frames continue while paused."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Connect mapped orders to scheduled effects and a public mod view",
+      "acceptance": [
+        "Record command flow and distinguish immediate presentation from sim effects. Update Host and TestMod.Presentation PublicAPI files as needed.",
+        "Use ActionCommands.SubmitWhatWasPressed once per pump. Verify one order per press, none for holding. Distinguish key and click next-frame pixels during slow ticks and all supported speeds including pause from the first shown scheduled publication, preserving player, payload and actual session target.",
+        "Reuse FloorView and TestMod publication through public APIs beside an engine view. Test mod mappings, pixel readback, closing one subscription without stopping the other or sim. No src dependency on test mods.",
+        "Exercise exact input and scheduled pixels through Windows, Linux and macOS smoke setup. Verify report JSON for each event, response frame and view tick."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Measure input to its own GPU completion through a slow simulation tick",
+      "acceptance": [
+        "Decide completion attribution, present mode, frames in flight and workload. Measure the actual GPU finish of the response ID, never a stale sample. Record any necessary additive public API or project changes.",
+        "Add a presentation benchmark at 2560x1440 through econ bench JSON. Inject while a session tick lasts at least 50 ms and exercise speed and pause. Include all goal Visibility fields, view IDs and completion evidence. Test parsing and frame identity through lag.",
+        "Allocation.Measure proves zero warmed frame-thread bytes including input, mapped orders, leases, drawing and reports during slow and paused frames. Prove zero publication waits.",
+        "On native Windows record backend, machine, workers, settings and measurements for each supported speed and pause. Zero hitches and both maximum frame and input latency at most 13.9 ms. Follow busy-PC rules. Add only new scenario baseline to benchmarks/baselines.jsonl."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Exercise shutdown and the public host in native builds and the game",
+      "acceptance": [
+        "Record shutdown order and test window close, explicit stop during pause and active ticks, view and sim faults. Prove no surviving threads, leases or early resource release. Fix uncovered gaps.",
+        "Run a visible Windows host rendering, resizing and closing with a dedicated sim and record the command and observation. Verify hidden window, input and mesh-independent smoke on all three OSes, NativeAOT with trim warnings as errors. Document any necessary CI, project and declared API updates.",
+        "Run full engine and unchanged tradegame-game checks against this worktree. Record before and after durations, benchmark commands and verification evidence. Confirm no modifications to the game."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null
+    }
+  ]
+}
