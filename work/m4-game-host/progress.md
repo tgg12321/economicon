@@ -245,3 +245,26 @@ Hosted verification pending.
 - 2026-12-21 orchestrator: merged main (meshes) in; combined the five add-add lists (suite scenarios, suite test, Renderer.Frames, two PublicAPI files). SpeedPreservesScheduledOrderHashes runs three full host sessions (3.2 s on a busy PC) so it moves to [Category("Slow")]; it still runs in -Full and CI.
 
 - 2026-12-21 orchestrator note for finish-goal: the owner approved merging with Vulkan as the tested driver. Retitle A7 in questions.md as "Owner review:" and record "approved by the owner 2026-12-21; Direct3D 12 frame-limit fix becomes follow-up goal m4-d3d12-frame-budget before m4-frame-bench". List it in the summary. Input latency proven only in 1-frame-in-flight mode: state that plainly in the summary.
+
+## 2026-12-21 UTC - Finish verification
+
+Engine `pwsh -NoProfile -File scripts/check.ps1 -Full` GREEN in 902.3s on 512d7702
+(872.6s on main before the goal, +29.7s). TradeGame ea0ed96 with EngineRoot pointed at
+this worktree: `pwsh -NoProfile -File scripts/check.ps1 -Full` GREEN in 8.0s, repo clean
+before and after, no file there changed.
+
+CI run 50885889681 on the branch head: check (windows-latest), check (ubuntu-latest),
+check (macos-latest), native-aot, full-size-acceptance, compare-trails, multi-peer
+(windows-latest) and multi-peer (ubuntu-latest) all success. multi-peer (macos-latest)
+cancelled with no log emitted, the same never-acquired macOS runner the round 2 entry
+records; run 50855393938 passed all three multi-peer jobs on this branch. `gh run rerun`
+is outside the allowed command set, so the re-run goes to the owner. Not a real failure.
+
+Retitled A7 as an owner-review assumption and recorded the owner's 2026-12-21 approval:
+merge with Vulkan as the tested driver; the Direct3D 12 frame-limit fix becomes follow-up
+goal m4-d3d12-frame-budget, before m4-frame-bench.
+
+Follow-ups for the owner (not tasks, the goal's own use does not reach them):
+- Direct3D 12 exceeds the frame limit at every host rate; goal m4-d3d12-frame-budget.
+- Input-to-GPU-completion latency is proven only with one frame in flight; correlating a
+  response across several outstanding frames needs timestamp history by submission number.
