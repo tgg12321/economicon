@@ -40,6 +40,69 @@ public partial class GameHostTests
         Assert.That((rate, boundary), Is.EqualTo((expected, tick)));
     }
 
+    [TestCase("close")]
+    [TestCase("stop")]
+    [TestCase("draw fault")]
+    public void ShutdownWhilePaused(string cause)
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var metrics = new MetricSampler(8);
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim(true);
+        using var host = new GameHost(log, new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
+        var probe = new Probe(entered, release);
+        var clock = new Clock();
+        host.StartSimulation(2, 1, 4, jobs => Build(log, metrics, jobs, new Gate { Hold = false }, probe), clock);
+        clock.Settle();
+        clock.Add(50);
+        Assert.That(entered.Wait(2000), Is.True);
+        host.QueueSpeed(0);
+        Applied(host, 0, 1);
+
+        var buffer = new PublicationHandover<long>(3, 1, true);
+        ViewLease<long> saved = default;
+        var closed = 0;
+        host.OpenView(new NamespacedId("test:shutdown"), buffer, () => { }, () =>
+        {
+            Assert.That(probe.Driver!.IsAlive, Is.False);
+            Assert.Throws<ObjectDisposedException>(() => probe.Scheduler!.Run(new Work(), 1, 1));
+            closed++;
+        }, (_, lease) =>
+        {
+            saved = lease;
+            if (cause is "draw fault")
+            {
+                throw new ArithmeticException();
+            }
+        });
+        Publish(buffer, 1);
+        if (cause is "draw fault")
+        {
+            Assert.Throws<ArithmeticException>(() => host.NextFrame(default));
+        }
+        else
+        {
+            if (cause is "close")
+            {
+                host.Injection.RequestClose();
+            }
+
+            host.NextFrame(default);
+            if (cause is "stop")
+            {
+                host.RequestStop();
+            }
+
+            Assert.That(host.StopRequested, Is.True);
+            Assert.That(probe.Driver!.Join(2000), Is.True);
+        }
+
+        Assert.Throws<InvalidOperationException>(() => _ = saved.Rows.Length);
+        host.Dispose();
+        Assert.That(closed, Is.EqualTo(1));
+        Assert.That(host.Tick, Is.EqualTo(1));
+    }
+
     [Test]
     public void SpeedControlsAtSlowTickBoundary()
     {

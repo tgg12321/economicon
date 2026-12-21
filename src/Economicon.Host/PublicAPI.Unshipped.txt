@@ -33,6 +33,7 @@ Economicon.Host.SubmitOrder
 virtual Economicon.Host.SubmitOrder.Invoke(int slot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> long
 Economicon.Host.GameHost.QueueOrder(int slot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> void
 Economicon.Host.GameHost.TryReadTarget(out long targetTick) -> bool
+Economicon.Host.GameHost.StopRequested.get -> bool
 Economicon.Host.GameHost.RequestStop() -> void
 Economicon.Host.GameHost.OpenView<T>(Economicon.Core.NamespacedId id, Economicon.Core.IViewBuffer<T>! buffer, System.Action! subscribe, System.Action! unsubscribe, System.Action<Economicon.Host.ViewFrame, Economicon.Host.ViewLease<T>>! draw, bool interpolate = false) -> void
 Economicon.Host.ViewLease<T>

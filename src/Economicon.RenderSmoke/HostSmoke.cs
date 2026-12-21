@@ -58,8 +58,22 @@ internal static class HostSmoke
             }
         }
 
-        using var marker = new InputMarker(host);
-        return marker.CheckInput() ? ExitCode.Ok : ExitCode.CheckFailed;
+        return CheckInputAndClose(host);
+    }
+
+    private static int CheckInputAndClose(GameHost host)
+    {
+        using (var marker = new InputMarker(host))
+        {
+            if (!marker.CheckInput() || host.StopRequested)
+            {
+                return ExitCode.CheckFailed;
+            }
+        }
+
+        host.Injection.RequestClose();
+        host.NextFrame(default);
+        return host.StopRequested ? ExitCode.Ok : ExitCode.CheckFailed;
     }
 
     private static bool CheckPicture(GameHost host, Rgba colour, int frames)

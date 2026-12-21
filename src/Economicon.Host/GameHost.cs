@@ -78,6 +78,11 @@ public sealed class GameHost : IDisposable
         ArgumentNullException.ThrowIfNull(build);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(payloadBytes);
+        if (StopRequested)
+        {
+            throw new InvalidOperationException("Host is stopping.");
+        }
+
         if (_driver is not null)
         {
             throw new InvalidOperationException("Simulation already started.");
@@ -117,10 +122,14 @@ public sealed class GameHost : IDisposable
         return Driver.TryReadTarget(out targetTick);
     }
 
+    /// <summary>Once set by a window close or RequestStop, exit the frame loop and dispose the host.</summary>
+    public bool StopRequested { get; private set; }
+
     /// <summary>Signal shutdown on the frame thread. Dispose joins after the current tick.</summary>
     public void RequestStop()
     {
         RequireOwner(true);
+        StopRequested = true;
         _driver?.RequestStop();
     }
 
@@ -228,7 +237,16 @@ public sealed class GameHost : IDisposable
         Report.PumpedFrame = _events.Input.HasPress ? Report.HostFrame : null;
         Report.ResponseFrame = null;
         Report.Shown.Clear();
-        _commands?.SubmitWhatWasPressed(Bindings);
+        if (_events.Input.WindowCloseRequested)
+        {
+            RequestStop();
+        }
+
+        if (!StopRequested)
+        {
+            _commands?.SubmitWhatWasPressed(Bindings);
+        }
+
         if (_screen is null)
         {
             _renderer.BeginFrame(_offscreen!, clear, clears: 1);
