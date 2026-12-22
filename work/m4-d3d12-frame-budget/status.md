@@ -1,3 +1,3 @@
-**Now:** The four slow screens now run inside the limit on the standard Windows driver
+**Now:** The screens now prove their timing is the graphics card's own, on both Windows drivers
 **Health:** on-track
-**Updated:** 2026-12-22T04:55:00Z
+**Updated:** 2026-12-22T05:40:00Z

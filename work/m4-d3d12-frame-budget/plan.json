@@ -76,7 +76,7 @@
         "If any host row's queue depth changed, a test correlates each response to its own submission number across the outstanding frames and fails when that correlation is removed."
       ],
       "depends": ["T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
