@@ -1,3 +1,3 @@
-**Now:** A mod now gets the same rules the engine builds with, including floating point; 3 of 8 steps done
+**Now:** Making sure the engine's own style rules never judge a mod's code; 4 of 8 steps done
 **Health:** on-track
-**Updated:** 2026-12-22T21:55:11Z
+**Updated:** 2026-12-22T22:16:30Z

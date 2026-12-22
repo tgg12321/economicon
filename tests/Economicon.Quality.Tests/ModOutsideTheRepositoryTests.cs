@@ -17,6 +17,7 @@ public class ModOutsideTheRepositoryTests
     private const string WallClockProject = "wall-clock/WallClock.csproj";
     private const string DriftProject = "drift/Drift.csproj";
     private const string TierAProject = "tier-a/TierA.csproj";
+    private const string HouseStyleProject = "own-style/OwnStyle.csproj";
 
     // Restoring and compiling one small project against a local feed takes seconds; three minutes is the
     // allowance for a PC the owner is gaming on.
@@ -38,6 +39,7 @@ public class ModOutsideTheRepositoryTests
     private BuildResult _wallClock = null!;
     private BuildResult _drift = null!;
     private BuildResult _tierA = null!;
+    private BuildResult _ownStyle = null!;
 
     /// <summary>
     /// Writes the modder's folder and builds both projects in it once: every case below reads one of the two
@@ -58,11 +60,14 @@ public class ModOutsideTheRepositoryTests
         _folder.Write("drift/Share.cs", FloatingPointSource);
         _folder.Write(TierAProject, ModProjectFile("A"));
         _folder.Write("tier-a/Share.cs", FloatingPointSource);
+        _folder.Write(HouseStyleProject, ModProjectFile("L"));
+        _folder.Write("own-style/Tally.cs", OwnStyleSource);
 
         _mod = await DotnetBuild.RunAsync(_folder.PathOf(ModProject), BuildTimeout);
         _wallClock = await DotnetBuild.RunAsync(_folder.PathOf(WallClockProject), BuildTimeout);
         _drift = await DotnetBuild.RunAsync(_folder.PathOf(DriftProject), BuildTimeout);
         _tierA = await DotnetBuild.RunAsync(_folder.PathOf(TierAProject), BuildTimeout);
+        _ownStyle = await DotnetBuild.RunAsync(_folder.PathOf(HouseStyleProject), BuildTimeout);
     }
 
     [OneTimeTearDown]
@@ -138,6 +143,23 @@ public class ModOutsideTheRepositoryTests
         {
             Assert.That(_tierA.Errors, Is.Empty, _tierA.Output);
             Assert.That(_tierA.ExitCode, Is.Zero, _tierA.Output);
+        });
+    }
+
+    [Test]
+    public void ModInTheModdersOwnStyle_BuildsWithNoError()
+    {
+        // Naming the engine would refuse, no documentation comment on anything public, and a field the
+        // compiler warns is never used: how a mod is written is the modder's business, and only the rules
+        // about reaching the same result on every machine are errors (work/m6-mod-sdk/goal.md, *Done when*).
+        Assert.Multiple(() =>
+        {
+            Assert.That(_ownStyle.Errors, Is.Empty, _ownStyle.Output);
+            Assert.That(_ownStyle.ExitCode, Is.Zero, _ownStyle.Output);
+
+            // The modder is still told: the build is clean because the compiler's own warning stays a
+            // warning, not because anything in the SDK stopped it from looking.
+            Assert.That(_ownStyle.Output, Does.Contain("warning CS0169"), _ownStyle.Output);
         });
     }
 
@@ -265,6 +287,28 @@ public class ModOutsideTheRepositoryTests
         public sealed class Share
         {
             public float Of { get; set; }
+        }
+        """;
+
+    /// <summary>
+    /// A mod written the modder's own way: snake case where the engine wants Pascal, a private field with no
+    /// underscore, no documentation comment on a public type or member, and a field nothing reads, which the
+    /// C# compiler warns about (CS0169). Every one of these is a build error in the engine's own projects.
+    /// </summary>
+    private static string OwnStyleSource =>
+        """
+        namespace own_style;
+
+        public sealed class harvest_tally
+        {
+            private long running_total;
+            private readonly long spare;
+
+            public long add(long amount)
+            {
+                running_total += amount;
+                return running_total;
+            }
         }
         """;
 

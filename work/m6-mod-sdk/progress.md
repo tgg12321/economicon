@@ -332,3 +332,63 @@ apart from one line number moving in `Economicon.ModSdk.targets`.
 
 **Follow-ups noticed.** The stamp lands in a mod's build whatever `$(EconomiconSimTier)` says; refusing a mod
 that sets no tier, with a message, is T5.
+
+## 2026-12-22 - T4: keep the engine's house style out of a mod's build
+
+**The split already held; this task is what makes it stay held.** Nothing in `src/` changed. The engine's
+style analyzers are `PrivateAssets="all"` in `quality/Economicon.props`, so they never become package
+dependencies; the SDK package ships only `build/` and `analyzers/` content and depends on exactly
+`Economicon.Sim` and `Microsoft.CodeAnalysis.BannedApiAnalyzers`; the engine packages carry
+`exclude="Build,Analyzers"` on their own dependencies. So the acceptance criterion that allows for a change to
+the shared quality settings was not needed, and none was made.
+
+**What it took, both halves in tests.**
+
+1. A mod written the modder's own way builds clean - `ModInTheModdersOwnStyle_BuildsWithNoError`, a fifth
+   project in the out-of-repo fixture: `own_style.harvest_tally` in snake case, a private field with no
+   underscore, no documentation comment on a public type or member, and an unread field the compiler warns
+   about. Each of those is a build error in the engine's own projects. The case asserts no errors, exit code
+   zero, *and* `warning CS0169` in the output, so the clean build is the warning staying a warning rather than
+   the SDK stopping the compiler from looking.
+2. The house style is named, and neither half can drift in silence -
+   `HouseStyleStaysOutOfAModsBuildTests`, one case per part of the house style run from both sides:
+   `EnginesOwnBuild_IsHeldToItsHouseStyle` reads `quality/Economicon.props` and
+   `ModsBuild_IsHandedNoneOfTheEnginesHouseStyle` reads the packed `build/Economicon.ModSdk.targets`, over
+   `TreatWarningsAsErrors`, `EnforceCodeStyleInBuild`, `GenerateDocumentationFile`, `Meziantou.Analyzer`,
+   `Roslynator.Analyzers`, `CodeMetricsConfig.txt` and `Economicon.globalconfig`. A part that quietly left the
+   engine's own settings would otherwise make "it does not travel" true for the wrong reason.
+3. The package's dependencies are the other way style could arrive -
+   `ModSdkPackage_InstallsTheEngineAndTheBannedCallAnalyzer_AndNothingElse` reads the nuspec and asserts the
+   whole list, so a style analyzer named here or left to flow out of an engine package fails.
+
+**Evidence.** Fast check green in 88.1 s (build 37.2 s, fast tests 46.1 s, guard scan 4.7 s); the baseline
+before any edit was green in 60.0 s. The two fixtures together: 21 passed, 0 failed, 9 s.
+
+**Every new case was seen red, by three reverted breaches** (nothing committed; each reverted with
+`git checkout --`). None of them was needed to make a test pass, so each is a mutation of working code.
+(a) House style added to the packed targets plus a `PrivateAssets="none"` Meziantou reference in the csproj:
+the dependency case failed, five of the seven travel cases failed, and the own-style build failed for real
+with `error CS0169: The field 'harvest_tally.spare' is never used` and `error MA0048: File name must match
+type name`. (b) The two analyzers added as plain `PackageReference`s in the packed targets, because (a) pushed
+them in by dependency rather than by the targets file: all seven travel cases failed. (c)
+`EnforceCodeStyleInBuild` and the `Roslynator.Analyzers` reference removed from `quality/Economicon.props`:
+exactly those two `EnginesOwnBuild_IsHeldToItsHouseStyle` cases failed and the other five passed.
+
+**Looked at what was built, not only the tests.** Breach (a) is also the look: it printed the errors a modder
+would get if the house style did travel, over the modder's own file and line, which is what the fixture is
+there to prevent.
+
+Chose to assert from the packed package rather than from the checkout's build files: it proves what a modder
+actually installs, which is the only thing that matters here. Chose to compare XML element names and attribute
+values rather than the file's raw text: the packed targets names `TreatWarningsAsErrors` in a comment that
+explains it does not travel, and raw-text matching would fail on that comment.
+
+**Added gate time.** One more build in the shared out-of-repo fixture, about 2 s; the fixture's restore is
+still one.
+
+**Notes for review.** This task added none: the eight lines `check.ps1` lists are still T1's and T2's,
+unchanged from the pre-change baseline.
+
+**Follow-ups noticed.** `AnalysisLevel` (`10.0-recommended`) is arguably house style too, but is not one of the
+parts T4's acceptance names, so it is not in the asserted list. Adding it would mean deciding whether a mod
+should get the .NET analyzers at their recommended level at all, which is a question in its own right.
