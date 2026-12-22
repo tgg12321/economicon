@@ -1,3 +1,3 @@
-**Now:** Both faults the review found are fixed; the sample is ready for its second look
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-22T14:32:10Z
+**Updated:** 2026-12-22T16:05:00Z
