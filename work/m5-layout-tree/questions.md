@@ -26,4 +26,8 @@ green. This was red before the planning commit: that commit touched only `work/m
 (`git show --stat ca0764f1`), and the three flagged files all come from the spike's commits.
 
 **State of the check meanwhile:** `build` and the fast tests are green; the guard scan is the only failure,
-with the one violation above and the two public-API notes the spike's own progress.md explains.
+with the one violation above and two public-API notes: `src/Economicon.Core/PublicAPI.Unshipped.txt` comes
+from the spike's commits, and `src/Economicon.UI/PublicAPI.Unshipped.txt` is T1's own change, with its reason
+in this goal's progress.md.
+
+**Answer:** _(owner)_
