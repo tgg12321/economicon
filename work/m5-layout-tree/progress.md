@@ -75,3 +75,43 @@ guardrail; the parked question is the branch's red guard scan. Two open choices
 are the agent's and are logged as `Owner review:` assumptions when they are made: the player multiplier's
 range (T3, goal.md asks for it by name) and the clip mechanism if it would mean regenerating compiled shaders
 (T7).
+
+## 2026-12-22 — T1 decision: what a widget holds so a change re-lays out only what it must
+
+### Decision: What does a widget hold so that one change re-lays out only what it must? (T1, 2026-12-22)
+**Options:** Three schemes, each run over the same tree of the `layout-load` shape — 5,000 widgets, fan-out 4,
+seven levels (deepest widget at depth 6), 3,750 leaves — with one leaf's text changing every frame over 10,000
+frames, counting widgets visited, measured again and arranged again per frame:
+
+| Scheme | Visited | Measured again | Arranged again | Time a frame |
+|--------|---------|----------------|----------------|--------------|
+| Dirty flag per widget, propagated to its ancestors | 37.8 | 7.0 | 23.9 | 0.1 us |
+| Version per widget, compared on descent | 5,001.0 | 7.0 | 23.8 | 5.3 us |
+| Rebuild everything each frame | 5,000.0 | 5,000.0 | 4,999.0 | 13.0 us |
+
+All three measure and arrange the same widgets for the change itself (7 measured: the leaf and its six
+ancestors; ~24 arranged: the children of each of those). They differ in what it costs to *find* them. The
+dirty flag knows where the change was, so it visits the path up and the path back down and nothing else. The
+version scheme has to compare every widget on the way down, because nothing told the root where to look — and
+in a single forward pass an ancestor only notices its child's new version the next frame, so making it exact
+needs a second pass upward, which is the dirty flag's walk under another name. The rebuild sweep cannot report
+0 widgets re-laid out for an unchanged tree, which *Done when* item 3 and T4's first criterion require, so it
+fails the goal outright however cheap it looks here.
+
+**Sources:** the experiment run in this session, `tests/Economicon.UI.Tests/ChangePropagationExperiment.cs`,
+added in this commit and removed in the next one (`dotnet test tests/Economicon.UI.Tests --filter
+"FullyQualifiedName~ChangePropagationExperiment" --logger "console;verbosity=detailed"`). No published
+measurement was used: the question is about this tree shape and this engine's counters, which only an
+experiment here can answer.
+
+**Chosen:** a dirty flag per widget, propagated to its ancestors when the widget changes, with the layout
+descending only into dirty subtrees. It is 53 times cheaper a frame than the version scheme on the goal's own
+tree shape (0.1 us against 5.3 us), it reports 0 re-laid-out widgets for an unchanged tree, and the set it
+re-lays out is exactly the one T4's second criterion names: the changed widget, its ancestors, and the
+siblings they move.
+
+**What it costs per widget:** the widget struct goes from 32 bytes to 40 — a parent index (4 bytes, needed to
+walk up) and a dirty flag (1 byte, which `LayoutKind.Auto` packs into the padding the ints leave), measured
+with `Unsafe.SizeOf` in the same experiment. The version scheme costs the same 40 bytes (a version and a
+last-seen version, no parent index), so the choice is not a trade of memory for speed: at 5,000 widgets both
+are 200 KB, and one is 53 times faster to walk.
