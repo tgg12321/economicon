@@ -26,7 +26,9 @@ internal static class HostSmoke
         // client that gets an answer has had its request run on the thread that draws, not beside it.
         var ticks = new DrivenTicks(host, FirstClear);
         using var control = HostControl.AskedFor(
-            options.ControlFolder, HostControl.MethodsFor(ticks, host.RequestStop), Console.Error);
+            options.ControlFolder,
+            folder => HostControl.MethodsFor(ticks, host.RequestStop, folder),
+            Console.Error);
         host.StartSimulation(4, 16, 128, jobs => OneWorldOnItsOwn(log, metrics, jobs));
         var frames = options.Visible ? 45 : 1;
         if (!CheckPicture(host, ticks, FirstClear, frames))

@@ -22,6 +22,32 @@ public sealed class HostFrameReport
     /// <summary>One-based pump count.</summary>
     public long HostFrame { get; internal set; }
 
+    /// <summary>
+    /// The tick every view on this frame showed, null where no view drew one or they showed different ticks.
+    /// A screenshot answers it beside the picture, so the pixels can be tied to the state they stand for.
+    /// </summary>
+    public long? PublicationTick
+    {
+        get
+        {
+            if (Shown.Count == 0)
+            {
+                return null;
+            }
+
+            var common = Shown[0].Tick;
+            foreach (var view in Shown)
+            {
+                if (view.Tick != common)
+                {
+                    return null;
+                }
+            }
+
+            return common;
+        }
+    }
+
     /// <summary>The frame receiving a key or mouse press, null on other frames.</summary>
     public long? PumpedFrame { get; internal set; }
 
@@ -43,19 +69,14 @@ public sealed class HostFrameReport
             json.WriteStartObject();
             json.WriteNumber("hostFrame", HostFrame);
             json.WriteNumber("refusedOrders", RefusedOrders);
-            long? common = Shown.Count == 0 ? null : Shown[0].Tick;
             json.WriteStartObject("publicationTicks");
             foreach (var view in Shown)
             {
                 WriteFrame(json, view.Id.ToString(), view.Tick);
-                if (view.Tick != common)
-                {
-                    common = null;
-                }
             }
 
             json.WriteEndObject();
-            WriteFrame(json, "publicationTick", common);
+            WriteFrame(json, "publicationTick", PublicationTick);
             WriteFrame(json, "pumpedFrame", PumpedFrame);
             WriteFrame(json, "responseFrame", ResponseFrame);
             if (ResponseLatency is { } latency)

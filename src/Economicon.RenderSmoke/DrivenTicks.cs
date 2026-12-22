@@ -100,6 +100,46 @@ internal sealed class DrivenTicks
         return (tick, hash);
     }
 
+    /// <summary>
+    /// Write the frame the run is showing to <paramref name="path"/> and answer that picture with the
+    /// identity of the frame it holds. No frame is drawn for it, and frames go on while it is written.
+    /// </summary>
+    public (CapturedFrame Picture, long Frame, long? ShownTick) Screenshot(string path)
+    {
+        var taken = default(CapturedFrame);
+        var written = false;
+        if (!_host.TryCaptureFrame(
+            path,
+            picture =>
+            {
+                taken = picture;
+                Volatile.Write(ref written, true);
+            },
+            out var frame))
+        {
+            throw new InvalidOperationException("a screenshot of this run is still being written.");
+        }
+
+        // Read before another frame is drawn: the host keeps one report and writes each frame into it, so the
+        // tick the captured frame showed is only there until the next frame submits.
+        var shownTick = _host.Report.PublicationTick;
+        var waited = Stopwatch.StartNew();
+        while (!Volatile.Read(ref written))
+        {
+            if (waited.Elapsed > Patience)
+            {
+                throw new InvalidOperationException(
+                    $"the screenshot at {path} was not written within five seconds.");
+            }
+
+            Draw(_clear);
+        }
+
+        return taken.Failure is null
+            ? (taken, frame, shownTick)
+            : throw new IOException($"the screenshot at {path} could not be written.", taken.Failure);
+    }
+
     private void HeldAtABoundary(string what)
     {
         if (_pausedAt < 0)

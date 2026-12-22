@@ -435,3 +435,70 @@ busy, so a frame that asks too often is not an exception path.
   that fixture.
 - A capture of a window target is not reachable yet: `TryCapture` takes an `OffscreenTarget`. T5 captures the
   window frame through its own path.
+
+## 2026-12-22 — T5: Answer a screenshot of the current window frame
+
+`world:screenshot` is now a control method of a hosted run: it writes the frame the host last submitted into
+the run folder as a PNG and answers `{tick, shownTick, frame, path, width, height, bytes}`. No new verb and no
+second protocol: it is one more entry in `ServedMethods.All`, so `econ call` lists it, describes it and calls
+it the way it calls every other method. The host side is `GameHost.TryCaptureFrame(path, captured, out frame)`
+in the new `GameHost.Pictures.cs`, which hands the window's presented picture (or the offscreen target in a
+run with no window) to T4's `FrameCaptures`; `DrivenTicks.Screenshot` keeps drawing ordinary frames while the
+capture thread writes, so the frame path never waits on the disk.
+
+### Decision: which frame a screenshot answers (T5, 2026-12-22)
+
+**Question:** A screenshot has to be of a frame that was actually shown, not of a view drawn to answer the
+request. Which frame is that, and how is it made certain the pixels are that frame's?
+**Options:** (a) Draw a fresh frame into the window's picture and capture it — rejected outright by the
+criterion, and it would also make the answer's pixels different from what the player saw. (b) Keep a copy of
+every presented frame so a request can name one — a full-size copy per frame (10.5 MB at 2560x1440) on the
+frame path, for a feature asked for a few times a run. (c) Capture the most recently submitted frame from the
+picture texture it was drawn into, recorded in a command buffer submitted after that frame's.
+**Sources:** The control server runs requests between frames (`HostSmoke.ServeUntilStopped` draws, then calls
+`RunWhatArrived`), so the last thing to happen before a request is a complete submitted frame. SDL3's GPU
+submissions on one device execute in submission order, which is the measurement T4's entry records and the
+property `WindowTarget.PictureJustPresented` was added for in the previous commit.
+**Chosen:** (c). A screenshot answers the most recently submitted frame — what the host last showed — and the
+answer carries that frame's number (`Report.Render.SubmittedFrame`), read on the frame thread before any
+further frame can overwrite the host's one live report. With no frame drawn yet, `TryCaptureFrame` refuses
+with "Draw a frame before capturing one." The capture fixes texture, width and height when it is recorded and
+never reads the target wrapper again, so a resize mid-capture cannot mix old dimensions with new pixels; the
+previous commit's `TryCapture_AWindowResizedWhileItsCaptureIsUnfinished_WritesThePresentedFrameAtItsOwnSize`
+is the proof.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 80.4s (build 30.1s, fast tests 46.0s, guard
+scan 4.2s). New test `MethodsFor_Screenshot_WritesThePictureOfTheFrameTheHostWasShowing` holds a run at a
+tick, draws one frame in a colour only that tick gives, then asks for a screenshot and decodes the file with
+the shared `PngDecoder`: the picture's size is the host's, the answered width, height and byte count match the
+file, the answered frame is the frame drawn before the request, and every pixel is that tick's colour. Mutated
+by drawing one ordinary frame before the capture, the test fails on both the frame number and the pixel count,
+so neither assert is vacuous. The whole host-control suite is 13 tests, all passing in 7s.
+
+**Looked at it.** Ran a real visible hosted run (`Economicon.RenderSmoke --host --visible --control
+tmp/t5-control/run1`) and drove it with the shipped client. `econ call --run ...` with no method lists
+`world:screenshot   takes nothing` with its description. Two calls answered
+`{"tick":298,"shownTick":null,"frame":1277,...,"width":640,"height":360,"bytes":1706}` and the same at tick
+421 in `screenshot-2-tick421.png`: separate files, the window's resized 640x360 size, not the 320x180 it
+opened at. Both files are valid PNGs of 640x360; opening the second shows the window's clear colour
+(32,64,128). `shownTick` is null because this run registers no presentation view that publishes a tick.
+
+**Routine choices.** Chose a file per screenshot (`screenshot-<n>-tick<t>.png`) over one reused name, as the
+field images do, so two calls at one tick overwrite nothing. Chose reading `bytes` from the file after the
+capture's completion callback over reporting the encoder's own count, so the answer only claims a picture
+exists once it is on disk and readable. Chose giving `HostControl.AskedFor` a folder-to-methods factory over
+creating the run folder twice, so a method can write into a folder that is already there.
+
+**Notes for review.** `src/Economicon.Host/PublicAPI.Unshipped.txt` changed: `GameHost.TryCaptureFrame` is the
+host's screenshot entry point that T5's control method calls, and `HostFrameReport.PublicationTick` is the
+shown tick the answer carries, both new public API the analyzer requires declared. (The `Economicon.Render`
+and `Economicon.Session` lines are T4's and earlier tasks', explained in their entries.)
+
+**Follow-ups** (not tasks):
+
+- The screenshot file naming lives in `HostControl`; `econ serve` has `RunFiles` for the same job but
+  `Economicon.RenderSmoke` does not reference `Economicon.Cli`. T7 serves views from `econ serve` and is the
+  task that can put both on one naming path.
+- `GameHost.cs` reached the 400-line guard limit, so reading and capturing the host's picture moved to
+  `GameHost.Pictures.cs`. The remaining file is still a mix of lifetime, frames and input; a later task in the
+  area could split it again by responsibility.

@@ -3,6 +3,8 @@
 using System.Buffers;
 using System.Text;
 using System.Text.Json;
+using Economicon.Core;
+using Economicon.Render;
 using Economicon.Session;
 using NUnit.Framework;
 
@@ -14,7 +16,16 @@ namespace Economicon.RenderSmoke.Tests;
 public sealed class HostControlTests
 {
     private static readonly string[] TheNamesAHostAnswers =
-        ["world:tick", "world:pause", "world:resume", "world:step", "world:run-to", "world:state-hash", "host:stop"];
+    [
+        "world:tick",
+        "world:pause",
+        "world:resume",
+        "world:step",
+        "world:run-to",
+        "world:state-hash",
+        "world:screenshot",
+        "host:stop",
+    ];
 
     private string _folder = null!;
 
@@ -34,7 +45,7 @@ public sealed class HostControlTests
     [Test]
     public void AskedFor_WithNoRunFolderNamed_CreatesNoServeAtAll()
     {
-        var control = HostControl.AskedFor(null, [], TextWriter.Null);
+        var control = HostControl.AskedFor(null, _ => [], TextWriter.Null);
 
         Assert.Multiple(() =>
         {
@@ -48,7 +59,7 @@ public sealed class HostControlTests
     [Test]
     public void AskedFor_WithARunFolderNamed_SaysWhereTheHostIsReachedAndWithWhatToken()
     {
-        using var control = HostControl.AskedFor(_folder, [], TextWriter.Null);
+        using var control = HostControl.AskedFor(_folder, _ => [], TextWriter.Null);
 
         var published = ConnectionFile.ReadFrom(_folder);
         Assert.Multiple(() =>
@@ -62,7 +73,7 @@ public sealed class HostControlTests
     [Test]
     public void AskedFor_WhenTheHostCloses_WithdrawsWhereItWasReached()
     {
-        using (HostControl.AskedFor(_folder, [], TextWriter.Null))
+        using (HostControl.AskedFor(_folder, _ => [], TextWriter.Null))
         {
             Assert.That(ConnectionFile.ReadFrom(_folder), Is.Not.Null);
         }
@@ -76,7 +87,7 @@ public sealed class HostControlTests
         using var run = new HostedRun();
 
         Assert.That(
-            HostControl.MethodsFor(run.Ticks, run.Host.RequestStop).Select(method => method.Name),
+            HostControl.MethodsFor(run.Ticks, run.Host.RequestStop, _folder).Select(method => method.Name),
             Is.EqualTo(TheNamesAHostAnswers));
     }
 
@@ -154,6 +165,43 @@ public sealed class HostControlTests
             Is.EqualTo($$"""{"tick":{{paused}},"stateHash":"{{hash:x16}}"}"""));
     }
 
+    // The screenshot must be the picture of the frame the host was showing when it was asked, not of a frame
+    // drawn for the answer: the run is held at a tick, one frame is drawn in a colour only that tick gives,
+    // and the file must hold that colour at the host's own size even though frames go on being drawn in the
+    // run's ordinary colour while the capture is written.
+    [Test]
+    public void MethodsFor_Screenshot_WritesThePictureOfTheFrameTheHostWasShowing()
+    {
+        using var run = new HostedRun();
+        Directory.CreateDirectory(_folder);
+        var paused = run.Ticks.Pause();
+        run.Ticks.Draw(ColourOfTick(paused));
+
+        // The renderer keeps one report and writes each frame into it, so the frame just drawn is read out
+        // before the screenshot draws any more.
+        var drawn = JsonDocument.Parse(run.Host.Report.ToJson())
+            .RootElement.GetProperty("render")
+            .GetProperty("submittedFrame")
+            .GetInt64();
+        var answer = JsonDocument.Parse(Answer(run, "world:screenshot")).RootElement;
+
+        var tick = answer.GetProperty("tick").GetInt64();
+        var path = answer.GetProperty("path").GetString()!;
+        var written = new PngDecoder().Read(File.ReadAllBytes(path), path);
+        TestContext.Out.WriteLine(answer.ToString());
+        Assert.Multiple(() =>
+        {
+            Assert.That(tick, Is.EqualTo(paused));
+            Assert.That(answer.GetProperty("frame").GetInt64(), Is.EqualTo(drawn), "the frame captured");
+            Assert.That((written.Width, written.Height), Is.EqualTo(run.Host.Size));
+            Assert.That(answer.GetProperty("width").GetInt32(), Is.EqualTo(written.Width));
+            Assert.That(answer.GetProperty("height").GetInt32(), Is.EqualTo(written.Height));
+            Assert.That(answer.GetProperty("bytes").GetInt64(), Is.EqualTo(new FileInfo(path).Length));
+            Assert.That(
+                PixelsOtherThan(written.Pixels.Span, ColourOfTick(tick)), Is.Zero, "pixels of the tick's colour");
+        });
+    }
+
     [Test]
     public void MethodsFor_Stop_EndsTheHostAndSaysSo()
     {
@@ -168,9 +216,9 @@ public sealed class HostControlTests
         });
     }
 
-    private static string Answer(HostedRun run, string name, string? arguments = null)
+    private string Answer(HostedRun run, string name, string? arguments = null)
     {
-        var method = HostControl.MethodsFor(run.Ticks, run.Host.RequestStop).Single(m => string.Equals(m.Name, name, StringComparison.Ordinal)).Method;
+        var method = HostControl.MethodsFor(run.Ticks, run.Host.RequestStop, _folder).Single(m => string.Equals(m.Name, name, StringComparison.Ordinal)).Method;
         var request = new ControlRequest(
             name, default, arguments is null ? default : Encoding.UTF8.GetBytes(arguments));
         var written = new ArrayBufferWriter<byte>();
@@ -180,5 +228,26 @@ public sealed class HostControlTests
         }
 
         return Encoding.UTF8.GetString(written.WrittenSpan);
+    }
+
+    // A colour no other tick gives, so a picture of the wrong frame cannot pass for the right one.
+    private static Rgba ColourOfTick(long tick) => new((byte)(17 + tick), 200, 40, 255);
+
+    // Counted rather than compared byte for byte, so a failure says how much of the picture is wrong.
+    private static int PixelsOtherThan(ReadOnlySpan<byte> pixels, Rgba colour)
+    {
+        var wrong = 0;
+        for (var at = 0; at + 3 < pixels.Length; at += 4)
+        {
+            if (pixels[at] != colour.Red
+                || pixels[at + 1] != colour.Green
+                || pixels[at + 2] != colour.Blue
+                || pixels[at + 3] != colour.Alpha)
+            {
+                wrong++;
+            }
+        }
+
+        return wrong;
     }
 }

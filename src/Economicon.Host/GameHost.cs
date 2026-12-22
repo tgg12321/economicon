@@ -20,6 +20,7 @@ public sealed partial class GameHost : IDisposable
     private readonly WindowTarget? _screen;
     private readonly OffscreenTarget? _offscreen;
     private readonly List<(NamespacedId Id, DrawView Draw, Action? Close)> _views = [];
+
     private SimulationDriver? _driver;
     private ActionCommands? _commands;
 
@@ -302,20 +303,6 @@ public sealed partial class GameHost : IDisposable
         }
     }
 
-    /// <summary>Downloads the last picture into an exactly sized RGBA buffer.</summary>
-    public void ReadPixels(Span<byte> pixels)
-    {
-        RequireOwner();
-        if (_screen is null)
-        {
-            _offscreen!.ReadPixels(pixels);
-        }
-        else
-        {
-            _screen.ReadPixels(pixels);
-        }
-    }
-
     /// <inheritdoc/>
     public void Dispose()
     {
@@ -364,6 +351,9 @@ public sealed partial class GameHost : IDisposable
 
     private void Release()
     {
+        // Captures first: one still being written reads the target it was taken from and the device itself.
+        _captures?.Dispose();
+
         // Drain GPU submissions before releasing the target. Construction may have failed partway.
         _renderer?.Dispose();
         _screen?.Dispose();

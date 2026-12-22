@@ -96,3 +96,18 @@ every slot is busy, touching nothing. A refusal is an ordinary answer to "not no
 be told to ask again; an exception on the frame path is not.
 **To change it later:** The return type is the only public commitment. Making it throw, or wait for a slot,
 would change `TryCapture`'s signature and the tests that hold a slot busy; nothing else reads the result yet.
+
+## A9 (T5, 2026-12-22): A screenshot takes no parameters yet; the view and size ones arrive with T6
+
+**Question:** Should `world:screenshot` take `view`, `width` and `height` parameters now, so its shape never
+changes, or take nothing until a task needs them?
+**Options:** Declare all three now and ignore or refuse the two the current-frame mode cannot honour (one
+shape forever, but a method that advertises arguments nothing reads, which the code-quality rule bans as
+speculative, and refusals that exist only to be removed); or declare none now and add them in T6, which
+introduces offscreen view capture and is the first caller that means anything by them. `ServedArgument`
+already carries `Optional`, so adding an optional argument to a declared method is a one-line change and
+breaks no client that did not pass it.
+**Chosen:** No parameters in T5. `world:screenshot` with no arguments captures the frame the host is showing;
+T6 adds `view`, `width` and `height` as optional arguments, each refused when the mode cannot honour it.
+**To change it later:** Adding an optional argument costs one `ServedArgument` and one branch in the method;
+no client that called the no-argument form stops working, so this is cheap to reverse.

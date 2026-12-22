@@ -164,6 +164,13 @@ internal static class ServedMethods
         "Runs the world on until it is at the tick asked for and answers that tick; a tick it is already past "
             + "is refused and nothing runs.");
 
+    public static readonly ServedMethod Screenshot = new(
+        "world:screenshot",
+        [],
+        "Saves the picture a game host is showing into this run's folder, drawing no frame for it, and "
+            + "answers where that picture is, how big it is and which frame and tick it holds. A served "
+            + "world draws nothing and so has no picture to save.");
+
     public static readonly ServedMethod SetTunable = new(
         "world:set-tunable",
         [TunableToSet, ValueTypeToSet, ValueToSet],
@@ -239,6 +246,7 @@ internal static class ServedMethods
         Reloads,
         Resume,
         RunTo,
+        Screenshot,
         SetTunable,
         Snapshot,
         StateHash,
