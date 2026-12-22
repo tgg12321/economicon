@@ -5,9 +5,10 @@ using Economicon.Core;
 namespace Economicon.Cli;
 
 /// <summary>
-/// Every method a world under <c>econ serve</c> answers. This is the list <c>econ call</c> prints when no
-/// method is named and the one it checks a named method against, and <see cref="ServedWorld"/> names its
-/// methods out of it (.claude/rules/visibility.md: an agent learns what it can ask without reading code).
+/// Every method the control API has: those a world under <c>econ serve</c> answers and those only a game host
+/// holding a run that is going on answers. This is the list <c>econ call</c> prints when no method is named
+/// and the one it checks a named method against, and <see cref="ServedWorld"/> names its methods out of it
+/// (.claude/rules/visibility.md: an agent learns what it can ask without reading code).
 /// </summary>
 internal static class ServedMethods
 {
@@ -131,6 +132,13 @@ internal static class ServedMethods
         "Draws one column of a grid store into this run's folder as a picture and answers where that picture "
             + "is and the scale its colours stand for.");
 
+    public static readonly ServedMethod Pause = new(
+        "world:pause",
+        [],
+        "Holds a run a game host is playing at the tick it has finished and answers that tick; the run keeps "
+            + "drawing and answering, and only another control lets it go on. A served world runs nothing on "
+            + "its own and has nothing to hold.");
+
     public static readonly ServedMethod Query = new(
         "world:query",
         [StateToQuery, RowToStartAt, RowsInThePage],
@@ -143,6 +151,12 @@ internal static class ServedMethods
         "Answers a page of this run's content reloads, each with the tick it landed on, what became of it and "
             + "the fingerprint of the content it carried; one the world would not take says why the content "
             + "it had stays in use, with the faults the edit holds by pack, file and line.");
+
+    public static readonly ServedMethod Resume = new(
+        "world:resume",
+        [],
+        "Lets a run a game host has held go on from the tick it was held at and answers that tick. A served "
+            + "world runs nothing on its own and so is never held.");
 
     public static readonly ServedMethod RunTo = new(
         "world:run-to",
@@ -194,8 +208,11 @@ internal static class ServedMethods
         [],
         "Answers the tick the world is sitting at and, once a tick has failed, the fault, without moving it.");
 
-    /// <summary>Every method, in the order a request name sorts in, as the host's own table is ordered.</summary>
-    public static readonly IReadOnlyList<ServedMethod> All =
+    /// <summary>
+    /// The methods a world under <c>econ serve</c> answers, in the order a request name sorts in, as the
+    /// host's own table is ordered.
+    /// </summary>
+    public static readonly IReadOnlyList<ServedMethod> OfAServedWorld =
     [
         Stop,
         FieldImage,
@@ -212,10 +229,34 @@ internal static class ServedMethods
         Watched,
     ];
 
+    /// <summary>Every method a client may ask for, in that same order.</summary>
+    public static readonly IReadOnlyList<ServedMethod> All =
+    [
+        Stop,
+        FieldImage,
+        Pause,
+        Query,
+        Reloads,
+        Resume,
+        RunTo,
+        SetTunable,
+        Snapshot,
+        StateHash,
+        Step,
+        SubmitCommand,
+        Tick,
+        Watch,
+        Watched,
+    ];
+
     /// <summary>Every method's name, for naming them all in one line.</summary>
     public static readonly string[] Names = [.. All.Select(method => method.Name)];
 
-    /// <summary>The method of this name, or null where no served world answers it.</summary>
+    /// <summary>The names a served world answers, for asking each of them of one.</summary>
+    public static readonly string[] NamesAServedWorldAnswers =
+        [.. OfAServedWorld.Select(method => method.Name)];
+
+    /// <summary>The method of this name, or null where the control API has no such method.</summary>
     public static ServedMethod? Named(string name) =>
         All.FirstOrDefault(method => string.Equals(method.Name, name, StringComparison.Ordinal));
 }

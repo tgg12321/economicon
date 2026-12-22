@@ -73,7 +73,7 @@ internal static class CallCommand
         {
             JsonAnswer.Write(
                 output,
-                JsonSerializer.Serialize(MethodListing.OfAServedWorld(), EconJsonContext.Default.MethodListing));
+                JsonSerializer.Serialize(MethodListing.OfTheControlApi(), EconJsonContext.Default.MethodListing));
             return ExitCode.Ok;
         }
 
