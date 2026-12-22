@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 using NUnit.Framework;
@@ -45,9 +45,13 @@ public class TableLayoutCacheTests
         _rows = new WrittenRows([_names, _stock, _prices]);
         _table = new TableWidget(_rows, ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize);
         _tree = new WidgetTree();
-        _tableWidget = Trees.WithTable(_tree, _table);
+
+        // The footer is a sibling of the table's container, so it is added before the table goes inside it:
+        // all of a widget's children are added together.
+        var body = Trees.BodyUnderTheRoot(_tree);
         _footer = _tree.Add(
             WidgetTree.Root, _tree.KindFor(WidgetTree.Row), new WidgetLayout { Height = RowHeight });
+        _tableWidget = Trees.TableIn(_tree, body, _table);
     }
 
     [Test]
