@@ -226,6 +226,18 @@ namespace Workshop
                     _ => throw new global::System.ArgumentOutOfRangeException(nameof(column), column, "The rows of Readings have no fixed-point column at that index."),
                 };
             }
+
+            /// <inheritdoc/>
+            protected override void MarkRowsThatMoved(global::System.ReadOnlySpan<global::Workshop.Reading> was,
+                global::System.ReadOnlySpan<global::Workshop.Reading> now, global::System.Span<bool> moved)
+            {
+                for (var row = 0; row < moved.Length; row++)
+                {
+                    moved[row] =
+                        was[row].Entity != now[row].Entity
+                        || was[row].Degrees != now[row].Degrees;
+                }
+            }
         }
     }
 }

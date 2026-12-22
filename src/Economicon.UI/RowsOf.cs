@@ -12,6 +12,7 @@ public abstract class RowsOf<TRow> : RowSource
     where TRow : unmanaged
 {
     private TRow[] _rows = [];
+    private bool[] _moved = [];
     private int _rowCount;
 
     /// <inheritdoc/>
@@ -21,22 +22,63 @@ public abstract class RowsOf<TRow> : RowSource
     protected ReadOnlySpan<TRow> Rows => _rows.AsSpan(0, _rowCount);
 
     /// <summary>
-    /// Takes a copy of the rows a screen is to show. The buffer only ever grows, so a screen whose list
-    /// settles at a size stops allocating.
+    /// Takes a copy of the rows a screen is to show and reports the ones whose values moved. The buffer only
+    /// ever grows, so a screen whose list settles at a size stops allocating.
     /// </summary>
     public void Take(ReadOnlySpan<TRow> rows)
     {
         if (rows.Length > _rows.Length)
         {
-            Array.Resize(ref _rows, int.Max(rows.Length, _rows.Length * 2));
+            var room = int.Max(rows.Length, _rows.Length * 2);
+            Array.Resize(ref _rows, room);
+            Array.Resize(ref _moved, room);
         }
+
+        // Rows are reported by position, so only the positions both copies have can be compared; anything
+        // past the old count is new and changed by definition.
+        var held = int.Min(rows.Length, _rowCount);
+        MarkRowsThatMoved(_rows.AsSpan(0, held), rows[..held], _moved.AsSpan(0, held));
 
         rows.CopyTo(_rows);
         _rowCount = rows.Length;
 
-        if (_rowCount > 0)
+        ReportMarkedRows(held);
+
+        if (_rowCount > held)
         {
-            ReportChanged(0, _rowCount);
+            ReportChanged(held, _rowCount - held);
+        }
+    }
+
+    /// <summary>
+    /// Marks every position whose row holds a different value in <paramref name="now"/> than in
+    /// <paramref name="was"/>. The generator writes it as a field-by-field comparison, so padding bytes
+    /// between a row's members are never read and the loop costs no call per row.
+    /// </summary>
+    protected abstract void MarkRowsThatMoved(ReadOnlySpan<TRow> was, ReadOnlySpan<TRow> now, Span<bool> moved);
+
+    /// <summary>Reports the marked positions as runs, so a run of changed rows costs one report.</summary>
+    private void ReportMarkedRows(int marked)
+    {
+        var run = 0;
+        for (var row = 0; row < marked; row++)
+        {
+            if (_moved[row])
+            {
+                run++;
+                continue;
+            }
+
+            if (run > 0)
+            {
+                ReportChanged(row - run, run);
+                run = 0;
+            }
+        }
+
+        if (run > 0)
+        {
+            ReportChanged(marked - run, run);
         }
     }
 }

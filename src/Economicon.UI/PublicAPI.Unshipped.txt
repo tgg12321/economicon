@@ -250,6 +250,7 @@ abstract Economicon.UI.RowSource.KindOfColumn(int column) -> Economicon.UI.Colum
 abstract Economicon.UI.RowSource.RowCount.get -> int
 abstract Economicon.UI.RowSource.TextOf(int row, int column) -> System.ReadOnlySpan<char>
 abstract Economicon.UI.RowSource.WholeOf(int row, int column) -> long
+abstract Economicon.UI.RowsOf<TRow>.MarkRowsThatMoved(System.ReadOnlySpan<TRow> was, System.ReadOnlySpan<TRow> now, System.Span<bool> moved) -> void
 const Economicon.UI.FontLibrary.FontFileExtension = ".ttf" -> string!
 const Economicon.UI.FontLibrary.FontFolder = "fonts" -> string!
 const Economicon.UI.PackFontResult.NoFont = -1 -> int
