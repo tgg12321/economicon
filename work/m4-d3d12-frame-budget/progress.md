@@ -760,3 +760,92 @@ max 2.1, zero hitches, but 1,024 frames finish in about 41 ms and the row needs 
 - The branch is behind main: merge `origin/main` first. CI is now Windows, Linux and ARM Linux on every push, with
   Mac only on main, nightly and by hand.
 - Remove `FenceTrace`, or keep it deliberately with the reason written down, before finishing.
+
+## 2026-12-22 - T6: Pass the default Direct3D 12 acceptance runs
+
+**T6 passes.** All nine rows pass on the default driver with no override, and the before/after pair below was
+taken on the same idle PC in this session, so both halves are comparable for the first time.
+
+**First, a red CI run fixed.** The full check failed on Windows and Linux at `f7d1aeb7` (run 51168894380) on
+`Scenarios_StartedOneAfterAnother_EachGetSdlFromThePassBeforeThem`: `completedFrame` 4 against a `submittedFrame`
+of 5. It reproduced here on the first try (locally 3 against 4). The test asserted that a host pass has retired
+every frame it submitted, which was true before T4 and is exactly what T4 removed: the pass now keeps a frame
+queue (`Renderer.BeginFrame` retires only through `_submitted - FramesInFlight + 1`, `Renderer.cs:170`), and
+`HostLoad.Frame` throws if a pressed frame ever waits for its own submission
+(`src/Economicon.Cli/HostLoad.cs:150`). On the RTX 3090 the GPU usually finished in time, so the stale assertion
+passed by luck; the slower CI renderers made it fail. The test now asserts the invariant the queue actually has:
+`submitted` and `completed` both positive (a pass that took SDL but drew nothing retires none) and
+`submitted - completed` within `0..HostFramesInFlight`. Red before the change, green after
+(`test: bound the host pass's frame queue instead of draining it`). Nothing was loosened: the bound is exact and
+fails if the slot bookkeeping ever lets the queue run deeper than the renderer allows. The two `compare-trails`
+failures in the same run were only the missing trail uploads from those two failed jobs.
+
+**The commands.** `econ` is `src/Economicon.Cli/bin/Release/net10.0/econ.exe`, built with
+`dotnet build -c Release src/Economicon.Cli/Economicon.Cli.csproj`. `SDL_GPU_DRIVER` unset, no command or
+constructor override, run from this worktree:
+
+```
+econ bench presentation --only presentation:host-10 --only presentation:host-20 \
+    --only presentation:host-40 --only presentation:host-paused --json
+econ bench presentation --only presentation:mesh-load --only presentation:mesh-upload \
+    --only presentation:text-load --only presentation:text-load-refill --json
+econ bench engine-render --only engine-render:sprites-load --json
+```
+
+The before half is the same three commands from a detached worktree at `82888504` (the last commit before
+`5205609c fix: stop the host frame path from draining the GPU queue`), built and run the same way, then
+removed. Raw reports: `tmp/t6-final/` (git-ignored).
+
+**Before and after, on an idle PC.** Milliseconds, median / 99th percentile / maximum, zero hitches everywhere.
+AMD Ryzen 9 9950X3D, processors 16-31, RTX 3090, offscreen 2560x1440, every report naming `direct3d12`.
+
+| row | before | after | verdict before / after |
+|---|---|---|---|
+| `presentation:host-10` | 3.211 / 5.011 / 6.738 | **0.047 / 1.897 / 9.442** | fails / **passes** |
+| `presentation:host-20` | 2.446 / 3.985 / 5.810 | **0.042 / 2.072 / 5.008** | fails / **passes** |
+| `presentation:host-40` | 2.482 / 4.043 / 6.061 | **0.048 / 2.217 / 4.914** | fails / **passes** |
+| `presentation:host-paused` | 2.564 / 4.075 / 7.244 | **0.051 / 2.300 / 3.422** | fails / **passes** |
+| `presentation:mesh-load` | 0.980 / 2.028 / 3.420 | 0.980 / 2.072 / 3.131 | passes / passes |
+| `presentation:mesh-upload` | 0.945 / 2.078 / 3.412 | 0.950 / 4.103 / 6.439 | passes / passes |
+| `presentation:text-load` | 1.163 / 1.328 / 1.897 | 1.182 / 1.815 / 2.036 | passes / passes |
+| `presentation:text-load-refill` | 0.842 / 1.235 / 1.974 | 0.848 / 1.245 / 2.019 | passes / passes |
+| `engine-render:sprites-load` | 2.825 / 4.011 / 5.157 | 2.822 / 3.323 / 4.223 | passes / passes |
+
+The four host rows failed before the fix on their median alone (2.446-3.211 ms against the 2 ms budget) even on
+an idle PC, and now sit 50 to 68 times under it. Their budget is `TickBudget(2, 6.9, 13.9)` ms
+(`PresentationSuite.Host.cs:26`), so host-10's 9.442 ms maximum is a frame inside the budget, not a hitch: a
+hitch is a measured frame over the 13.9 ms maximum (`ScenarioMeasurement.cs:134`). The spike that blocked this
+task on a busy PC did not appear in any of the nine rows here.
+
+**Acceptance, item by item.**
+1. Four host rows, 128 warm-up and 1,024 measured frames (`HostLoad.Warmup`, `HostLoad.Measured`), no override:
+   all four pass, zero hitches, zero managed bytes, `presses`/`responses` 64/64, `publicationWaits` and
+   `simWaits` zero, requested rate equal to applied (10/10, 20/20, 40/40, 0/0), and a held tick of 173.168,
+   118.461 and 151.494 ms on the three running rows, all over the 50 ms the item asks for (`host-paused` holds
+   none by definition).
+2. The five drawn rows pass their own workloads and budgets at 1,061 frames each (1,024 measured), zero hitches
+   and zero managed bytes. `presentation:text-load-refill` reported 80,462,112 bytes: that row is
+   `MayAllocate = true` by design because it thrashes the atlas and reads a font file while it draws
+   (`PresentationSuite.TextLoad.cs:100`), and the cached `text-load` row beside it is what holds a frame of that
+   scene to no byte at all.
+3. Every report names the driver: `lastTick.backend` is `direct3d12` on all nine rows (under `frame` on the two
+   text rows, at the top of the row's own report on the others), with `device` `NVIDIA GeForce RTX 3090`, and
+   each drawn row's `produced` line ends `on direct3d12, NVIDIA GeForce RTX 3090`.
+4. The commands and the per-row before/after numbers are the two blocks above.
+
+**What I looked at beyond the tests.** The `--json` reports of all nine rows: `passed`/`failed`, each row's
+`failures` and `againstTheBaseline`, `backend`, `device`, `framesInFlight` (2), `presses`/`responses`,
+`publicationWaits`/`simWaits`, `requestedRate` against `appliedRate`, `slowTickMilliseconds`,
+`maximumLatencyMilliseconds` (2.486-10.289 ms) and `produced` for every drawn row.
+
+**Follow-ups.**
+- The stored baselines predate T4, so the host rows' 99th percentile now reads 389-541 % over them
+  (`host-paused` 2.300 ms against 0.359 ms) and `mesh-upload` +97.6 %, all inside budget and reported as
+  `againstTheBaseline` notes, never failures. That is the intended shape of the change: the medians fell 17-31 %
+  because frames pipeline instead of draining, and a pipelined frame's 99th percentile is the queue's depth, not
+  a stall. Re-recording a baseline is the owner's decision, so nothing was touched; it belongs in the summary he
+  reads before merging.
+- `presentation:text-load`'s median wandering (noted at T5) did not recur: 1.163 ms before and 1.182 ms after,
+  against a 2 ms budget.
+- `FenceTrace` is still temporary and still carries two public API declarations; finish-goal must remove it or
+  keep it with the reason written down.

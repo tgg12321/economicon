@@ -89,7 +89,7 @@
         "progress.md gives the exact commands and, for every row, the median, 99th percentile and maximum before and after the fix."
       ],
       "depends": ["T4", "T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
