@@ -2,7 +2,10 @@
 
 using Economicon.Content;
 using Economicon.Content.Tests;
+using Economicon.Core;
+using Economicon.Core.Jobs;
 using Economicon.Sim;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using static Economicon.Mods.Tests.StandInPacks;
 
@@ -19,7 +22,9 @@ public sealed class PacksBuiltOnPacksTests
 {
     private static readonly string[] TheWiderShelfsModuleIds = ["testshelf:shelf", "testwideshelf:shelf"];
     private static readonly string[] TheBorrowerAndTheLender = ["testwideshelf", "testshelf"];
-    private static readonly string[] TheLibrarysOwnModuleId = ["testlibone:shelf"];
+
+    // The shelf the stand-in mod of the test below registers, as wide as its private library says.
+    private static readonly NamespacedId TheShelf = new("testlatelibrary:shelf-places");
 
     // The proof a dependency's types are one type and not two: the widened shelf is cut from the shelf of the
     // pack it depends on, so a loader that had read that pack's assembly twice would hand the two packs two
@@ -122,13 +127,15 @@ public sealed class PacksBuiltOnPacksTests
         });
     }
 
-    // A host makes its modules and closes the pack set (src/Economicon.Cli/ScenarioCode.cs does exactly
-    // that), and only then runs them. A zip pack's files are unreachable once it is closed, so a private
+    // A host makes its modules, closes the pack set (src/Economicon.Cli/ScenarioCode.cs does exactly that) and
+    // only then builds a world out of them. A zip pack's files are unreachable once it is closed, so a private
     // library first asked for at that point would be read from a pack that is no longer there: the bytes of
-    // everything a pack's code is built on have to be taken while the pack is still open.
+    // everything a pack's code is built on have to be taken while the pack is still open. This module reads
+    // its library nowhere but in its registration, so a world holding its shelf at all is a world whose
+    // modules found the library after the pack was gone.
     [TestCase(false)]
     [TestCase(true)]
-    public void Of_APackCarryingAPrivateLibrary_StillMakesItsModuleAfterTheSetIsClosed(bool zipped)
+    public void Of_APackCarryingAPrivateLibrary_BuildsAWorldOnItsCodeAfterTheSetIsClosed(bool zipped)
     {
         using var folder = TestFolder.Create();
         CodePackAt(folder, "testlatelibrary", LateLibrary);
@@ -146,14 +153,36 @@ public sealed class PacksBuiltOnPacksTests
         Assert.Multiple(() =>
         {
             Assert.That(module.Id.ToString(), Is.EqualTo("testlatelibrary:shelf"));
-            Assert.That(module.Version, Is.EqualTo(new ModuleVersion(3, 0, 0)));
-
-            // What it depends on is the one thing this module reads out of its private library, so an answer
-            // at all says the pack's own build of the library was there to be asked.
-            Assert.That(
-                module.DependsOn.Select(on => on.ToString()),
-                Is.EqualTo(TheLibrarysOwnModuleId));
+            Assert.That(PlacesFilledIn(module, ticks: 3), Is.EqualTo(3));
         });
+    }
+
+    // The last step of a host that closed its packs: a world built out of the modules it made, advanced a few
+    // ticks. The module's shelf is as wide as its private library says and its own system fills a place a
+    // tick, so the number that comes back is one the pack's own build of the library had to be read for.
+    private static long PlacesFilledIn(IModule module, int ticks)
+    {
+        using var jobs = new JobScheduler(threadCount: 1);
+        using var metrics = new MetricSampler(capacity: 4);
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        var world = new WorldBuilder([module])
+        {
+            Seed = new WorldSeed(1),
+            Time = TimeProvider.System,
+            Log = log,
+            Metrics = metrics,
+            Profiler = new Profiler(TimeProvider.System, capacity: 4),
+            Jobs = jobs,
+            ChunkSize = 64,
+            MaximumLiveEntityIds = 1,
+            TimedTickCapacity = 1,
+        }.Build();
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            world.Advance();
+        }
+
+        return ((TableStore)world.GetStore(TheShelf)).Read<long>(0)[0];
     }
 
     private static string Faults(IEnumerable<ContentError> errors) =>

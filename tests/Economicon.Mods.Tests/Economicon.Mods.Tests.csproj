@@ -35,8 +35,8 @@
          whose constructor throws, and one that needs a member the library build its pack ships has dropped. -->
     <ModInAPackFolder Include="../../testmods/TestMod.Throws/TestMod.Throws.csproj" />
     <ModInAPackFolder Include="../../testmods/TestMod.NeedsWithdrawn/TestMod.NeedsWithdrawn.csproj" />
-    <!-- The mod T9 adds: one whose private library nothing touches until a host asks what the module depends
-         on, which is after a host has made its modules and closed the packs. -->
+    <!-- The mod T9 adds: one whose private library nothing touches until its module registers into a world,
+         which is after a host has made its modules and closed the packs. -->
     <ModInAPackFolder Include="../../testmods/TestMod.LateLibrary/TestMod.LateLibrary.csproj" />
     <ProjectReference Include="@(ModInAPackFolder)" ReferenceOutputAssembly="false" />
     <!-- The two builds of one private library, which carry the same assembly name at different

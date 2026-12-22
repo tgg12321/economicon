@@ -30,8 +30,8 @@ internal static class StandInPacks
     public const string NeedsLibrary = "TestMod.NeedsLibrary";
 
     /// <summary>
-    /// A mod whose private library nothing touches until a host asks its module what it depends on, which is
-    /// long after the modules were made and the packs were closed.
+    /// A mod whose private library nothing touches until its module registers into a world, which is long
+    /// after the modules were made and the packs were closed.
     /// </summary>
     public const string LateLibrary = "TestMod.LateLibrary";
 
