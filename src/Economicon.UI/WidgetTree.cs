@@ -52,7 +52,7 @@ public sealed class WidgetTree
         _tables[^1] = table;
 
         var widget = Count++;
-        _widgets[widget] = new Widget { Parent = parent, Table = _tables.Length - 1 };
+        _widgets[widget] = new Widget { Table = _tables.Length - 1 };
         if (_widgets[parent].ChildCount == 0)
         {
             _widgets[parent].FirstChild = widget;
@@ -76,7 +76,7 @@ public sealed class WidgetTree
     public void LayOut(int width, int height)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
-        ArgumentOutOfRangeException.ThrowIfNegative(height);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
 
         _widgets[Root].Rectangle = new LaidOutRect(0, 0, width, height);
         for (var widget = Root; widget < Count; widget++)
@@ -113,7 +113,6 @@ public sealed class WidgetTree
     [StructLayout(LayoutKind.Auto)]
     private struct Widget
     {
-        public int Parent;
         public int FirstChild;
         public int ChildCount;
         public int Table;

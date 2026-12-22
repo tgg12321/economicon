@@ -22,7 +22,7 @@
         "`pwsh scripts/check.ps1` is green and the new public types are in `src/Economicon.UI/PublicAPI.Unshipped.txt` with the reason in progress.md."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

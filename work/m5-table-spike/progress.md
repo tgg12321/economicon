@@ -102,3 +102,56 @@ Changed-row ranges belong to this API and are added in T4, with the change track
 
 **Chosen:** caller-given widths. Column resizing and reordering are out of this goal (goal.md, *Scope*), and
 auto-fit cannot be done without reading rows nothing is drawing.
+
+## 2026-12-21 — T1 done: the test font, the row source and the retained tree
+
+**What changed**
+- `FixedAdvanceFontFace` (test project): every advance is exactly the pixel size and the metrics are whole
+  multiples of it, so a cell's width in a test is a whole number of characters. `BoxFontFace` stays the face
+  for varied widths and real kerning.
+- `RowSource` and `ColumnKind` (`Economicon.UI`): a row count, a column count, a column's kind, and a typed
+  reader per kind (`Text` as a span, `Whole`, `FixedPoint`). Every public read checks the row, the column and
+  the kind, and throws naming the index, the count and the kind it found.
+- `WidgetTree`, `TableWidget`, `LaidOutRect`, `LaidOutCell` (`Economicon.UI`): widgets in one flat array of
+  structs with each parent's children in one span, laid out in a single forward pass (a parent always sits
+  before its children). A table lays out only the rows its area shows, from the scroll offset, into a cell
+  buffer it reuses.
+
+**Evidence**
+- `pwsh scripts/check.ps1`: `GREEN in 71.6s` (build ok, tests (fast) ok, guard scan ok); the UI suite is
+  294 tests, 0 failed.
+- Tests that would catch a wrong layout: `LayOut_ATableAtTheTopOfItsRows_LaysOutEveryCellOfEveryVisibleRow`
+  (the exact rectangle of all nine cells), `LayOut_ScrolledByAWholeRow_StartsAtThatRowAtTheTopOfTheArea`,
+  `LayOut_ScrolledPartOfARow_PutsTheFirstRowAboveTheArea` (y of −5), `LayOut_AnAreaTallerThanTheRows_
+  StopsAtTheLastRow`, `LayOut_ScrolledPastTheLastRow_LaysOutNoCell`, `LayOut_AnAreaOfManyRows_LaysOutAtMost
+  TwoRowsMoreThanItShows`, `LayOut_ARepeatedLayOutOfTheSameArea_AllocatesNothing` (100 scrolled layouts,
+  0 bytes), `MetricsOf_EveryGlyphOfTheFace_AdvancesExactlyThePixelSize`,
+  `Of_TwoDifferentStringsOfTheSameLength_AreTheSameWidth`, and one per read check on `RowSource`.
+- Looked at it, not only the tests: a scratch program (`tmp/look`, not committed) laid out the `table-load`
+  shape — 10,000 rows, 8 columns of 320, row height 24, area 2560×1440 — and printed the cells as JSON. At
+  scroll 0 it lays out 60 rows of 60 visible, at scroll 7 it lays out 61 with the first row's y at −7, at
+  scroll 1200 it starts at row 50 with y 0, and 100 units from the end it lays out the last 5 rows and stops.
+  The text and fixed-point cells read back the values their source holds ("good 50" and its price at row 50,
+  "good 9995" at the end).
+
+**Notes for review**
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` changed: the row source, the tree, the table and the two
+  laid-out values are the goal's public surface (goal.md, *Done when*), so the analyzer requires each member
+  there.
+
+**Decisions**
+- The three decision records above (widget storage, row source API, column widths) were written before the
+  tree was built, as the task required.
+- A widget's children must be added together: `AddTable` throws if another widget's children have started
+  since, because the children of a parent are one span of the flat array. Chose that over keeping a child
+  list per widget, which is the storage the measurement ruled out.
+- A table's cell buffer is grown to the rows an area can show plus two and then reused, so scrolling and
+  resizing within that area allocate nothing.
+- `LayOut` requires a positive width and height: nothing in the goal lays a screen out in an empty area, and
+  a clear refusal beats a silent nothing (boundary rule).
+
+**Follow-ups (not tasks)**
+- The tree holds only tables; T5 adds what a drawer needs and T2 the general descent. The experiment under
+  the storage decision says that descent must not be a method call per widget.
+- `WrittenRows`, the test source, takes its columns as an `object[]` and not a `params` list: a lone
+  `string[]` would otherwise become the list itself and look like one column per character slot.
