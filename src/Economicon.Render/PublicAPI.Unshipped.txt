@@ -317,3 +317,10 @@ Economicon.Render.MaterialDef.Texture.init -> void
 Economicon.Render.PackMaterials.Prepare(Economicon.Render.IRenderer! renderer) -> void
 Economicon.Render.PackMaterials.TryResolve(Economicon.Core.NamespacedId id, out Economicon.Render.MeshMaterial material) -> bool
 Economicon.Render.PackMaterials.Failure(Economicon.Core.NamespacedId id) -> System.Exception?
+Economicon.Render.FenceTrace
+Economicon.Render.FenceTrace.Capacity.get -> int
+Economicon.Render.FenceTrace.FenceTrace(int frames) -> void
+Economicon.Render.FenceTrace.Stamped.get -> int
+Economicon.Render.FenceTrace.ToJson() -> string!
+Economicon.Render.Renderer.Fences.get -> Economicon.Render.FenceTrace?
+Economicon.Render.Renderer.Fences.set -> void

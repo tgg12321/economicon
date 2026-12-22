@@ -30,6 +30,12 @@ public sealed unsafe partial class Renderer
     private TimeSpan _latestTime;
     private long _watcherBytes;
 
+    /// <summary>
+    /// Where each frame's time goes, off unless a diagnostic sets a trace on the renderer before its first
+    /// frame (<see cref="FenceTrace"/>). A traced frame also polls its own fence on the frame thread.
+    /// </summary>
+    public FenceTrace? Fences { get; set; }
+
     internal object WatcherGate => _gate;
 
     internal long WatcherBytes => Volatile.Read(ref _watcherBytes);
@@ -71,6 +77,11 @@ public sealed unsafe partial class Renderer
 
     private void RetireThrough(long required)
     {
+        if (Fences is { } fences)
+        {
+            PollThrough(fences, required);
+        }
+
         long finished;
         lock (_gate)
         {
@@ -85,6 +96,23 @@ public sealed unsafe partial class Renderer
         Retire(finished);
     }
 
+    // When each fence was signalled as the frame thread itself first saw it, which the trace compares with the
+    // watcher's own observation. Only the frame thread releases a fence, so every fence above _retired is live.
+    private void PollThrough(FenceTrace fences, long required)
+    {
+        var last = Math.Min(required, _submitted);
+        for (var frame = _retired + 1; frame <= last; frame++)
+        {
+            ref var slot = ref _slots[Index(frame - 1)];
+            while (!SDL_QueryGPUFence(_app.Device, slot.Fence))
+            {
+                Thread.SpinWait(32);
+            }
+
+            fences.Polled(frame, Stopwatch.GetTimestamp());
+        }
+    }
+
     private void Retire(long finished)
     {
         while (_retired < finished)
@@ -94,6 +122,7 @@ public sealed unsafe partial class Renderer
             _latestTime = Stopwatch.GetElapsedTime(_previousFinish, slot.Finished);
             slot.Elapsed = _latestTime;
             _previousFinish = slot.Finished;
+            Fences?.Finished(_retired + 1, slot.Finished);
             SDL_ReleaseGPUFence(_app.Device, slot.Fence);
             _uploads.FrameFinished(index);
             _retired++;
@@ -140,6 +169,7 @@ public sealed unsafe partial class Renderer
     private TimeSpan Submit(SDL_GPUCommandBuffer* commands, SubmitFrame submit)
     {
         var index = Index(_submitted);
+        var recorded = Stopwatch.GetTimestamp();
         var fence = submit(commands);
         if (fence is null)
         {
@@ -150,6 +180,7 @@ public sealed unsafe partial class Renderer
         }
 
         var submitted = Stopwatch.GetTimestamp();
+        Fences?.Submitted(_submitted + 1, _started, recorded, submitted);
         _slots[index].Fence = fence;
         if (_submitted == 0)
         {
