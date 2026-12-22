@@ -20,7 +20,7 @@
         "A row that exceeds 13.9 ms is repeated once with the PC quiet, and both runs are recorded, including any that passed."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Exposing the device name through GameHost adds a line to a declared public API file (src/Economicon.Host/PublicAPI.Unshipped.txt); give the reason in progress.md. App.SdlVersion and App.GpuDevice already exist (src/Economicon.Platform/App.cs:94,113)."
     },
