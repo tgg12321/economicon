@@ -13,26 +13,18 @@ namespace Economicon.Analyzers.Tests;
 /// </summary>
 public class ViewModelGeneratorCachingTests
 {
-    private const string TwoViewModels = """
-        using Economicon.UI;
+    // The all-kinds view model the golden freezes, and a second one beside it, so a run that says
+    // "cached" says it about every member the generator writes.
+    private const string TwoViewModels = ViewModelSources.OfEveryKind + AndAStockView;
 
-        namespace Workshop;
+    private const string AndAStockView = """
 
-        [ViewModel]
-        internal sealed partial class WarmthView
-        {
-            [Bound]
-            public long Warmth { get; set; }
-
-            [Bound]
-            public void Cool() => Warmth--;
-        }
 
         [ViewModel]
         internal sealed partial class StockView
         {
             [Bound]
-            public long Crates { get; set; }
+            public partial long Crates { get; set; }
         }
         """;
 
@@ -95,7 +87,7 @@ public class ViewModelGeneratorCachingTests
             new ViewModelGenerator(),
             TwoViewModels,
             static first => WithItsSource(
-                first, TwoViewModels.Replace("public long Crates { get; set; }", "public long Crates { get; set; }\n\n    [Bound]\n    public long Pallets { get; set; }")));
+                first, TwoViewModels.Replace("public partial long Crates { get; set; }", "public partial long Crates { get; set; }\n\n    [Bound]\n    public partial long Pallets { get; set; }")));
 
         Assert.That(outputs, Is.EqualTo([IncrementalStepRunReason.Cached, IncrementalStepRunReason.Modified]));
     }

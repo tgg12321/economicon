@@ -278,7 +278,7 @@ internal static class ViewModelSource
             "    return column switch",
             "    {",
             .. property.Columns.Select((column, index) => $"        {index} => {ColumnKind}.{column.Kind},"),
-            $"        _ => throw {ThrownForColumn(property, "column")},",
+            $"        _ => throw {ThrownForColumnCount(property)},",
             "    };",
             "}",
             "",
@@ -330,13 +330,13 @@ internal static class ViewModelSource
         BoundKind.Text => (
             "Text", Characters, "The characters the bound property at <paramref name=\"property\"/> holds right now.", "text"),
         BoundKind.Whole => (
-            "Whole", "long", "The whole number the bound property at <paramref name=\"property\"/> holds right now.", "a whole number"),
+            "Whole", "long", "The whole number the bound property at <paramref name=\"property\"/> holds right now.", "whole-number"),
         BoundKind.FixedPoint => (
-            "FixedPoint", FixedPoint, "The fixed-point number the bound property at <paramref name=\"property\"/> holds right now.", "a fixed-point number"),
+            "FixedPoint", FixedPoint, "The fixed-point number the bound property at <paramref name=\"property\"/> holds right now.", "fixed-point"),
         BoundKind.Truth => (
             "Truth", "bool", "Whether the bound property at <paramref name=\"property\"/> is true right now.", "truth"),
         BoundKind.Rows => (
-            "Rows", Rows, "The rows the bound property at <paramref name=\"property\"/> holds.", "a list"),
+            "Rows", Rows, "The rows the bound property at <paramref name=\"property\"/> holds.", "list"),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "No reader is written for that kind."),
     };
 
@@ -349,6 +349,11 @@ internal static class ViewModelSource
     private static string ThrownForKind(INamedTypeSymbol type, string none) =>
         "new global::System.ArgumentOutOfRangeException(nameof(property), property, "
         + $"\"View model {type.Name} has no {none} property at that index.\")";
+
+    private static string ThrownForColumnCount(BoundProperty property) =>
+        "new global::System.ArgumentOutOfRangeException(nameof(column), column, "
+        + $"\"The rows of {property.Name} have {property.Columns.Length} "
+        + $"{(property.Columns.Length == 1 ? "column" : "columns")}.\")";
 
     private static string ThrownForColumn(BoundProperty property, string none) =>
         "new global::System.ArgumentOutOfRangeException(nameof(column), column, "

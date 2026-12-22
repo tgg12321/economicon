@@ -11,26 +11,10 @@ namespace Economicon.Analyzers.Tests;
 /// </summary>
 public class ViewModelGeneratorTests
 {
-    private const string AWholeNumberAndACommand = """
-        using Economicon.UI;
-
-        namespace Workshop;
-
-        [ViewModel]
-        internal sealed partial class WarmthView
-        {
-            [Bound]
-            public long Warmth { get; set; }
-
-            [Bound]
-            public void Cool() => Warmth--;
-        }
-        """;
-
     [Test]
-    public void Generate_AViewModelOfAWholeNumberAndACommand_WritesAFileThatCompiles()
+    public void Generate_AViewModelOfEveryKind_WritesAFileThatCompiles()
     {
-        var run = Generated(AWholeNumberAndACommand + UsesTheLookup("WarmthView"));
+        var run = Generated(ViewModelSources.OfEveryKind + UsesTheLookup("WarmthView"));
 
         Assert.That(run.Reported, Is.Empty);
         Assert.That(run.Errors, Is.Empty);
@@ -41,9 +25,9 @@ public class ViewModelGeneratorTests
     // a build, and a change to it shows in review. The shape in it is the decision T1 measured: a switch over
     // the names, resolved once, and a switch over the index, read every frame.
     [Test]
-    public void Generate_AViewModelOfAWholeNumberAndACommand_WritesTheCodeOfTheGoldenFile()
+    public void Generate_AViewModelOfEveryKind_WritesTheCodeOfTheGoldenFile()
     {
-        var run = Generated(AWholeNumberAndACommand);
+        var run = Generated(ViewModelSources.OfEveryKind);
 
         Golden.Verify(run.Written[0], "ViewModelGenerator.WarmthView");
     }
@@ -51,9 +35,9 @@ public class ViewModelGeneratorTests
     // Nothing looked up at run time and nothing a native build cannot see: no reflection, no dictionary, and
     // no floating point, so the lookup costs a jump table and the published build keeps it.
     [Test]
-    public void Generate_AViewModelOfAWholeNumberAndACommand_WritesNoReflectionDictionaryOrFloatingPoint()
+    public void Generate_AViewModelOfEveryKind_WritesNoReflectionDictionaryOrFloatingPoint()
     {
-        var run = Generated(AWholeNumberAndACommand);
+        var run = Generated(ViewModelSources.OfEveryKind);
 
         Assert.That(
             string.Concat(run.Written),
@@ -66,7 +50,7 @@ public class ViewModelGeneratorTests
     [Test]
     public void Generate_WhatItWritesInATierLAssembly_BreaksNoneOfTheSixDeterminismRules()
     {
-        var run = Generated(AWholeNumberAndACommand, tier: "L");
+        var run = Generated(ViewModelSources.OfEveryKind, tier: "L");
 
         Assert.That(run.Errors, Is.Empty);
         Assert.That(
@@ -88,7 +72,7 @@ public class ViewModelGeneratorTests
                     internal partial class View
                     {
                         [Bound]
-                        public long Degrees { get; set; }
+                        public partial long Degrees { get; set; }
                     }
                 }
             }
@@ -141,7 +125,7 @@ public class ViewModelGeneratorTests
             {
                 {{type}}.TryCommandNamed(command, out var raised);
                 return {{type}}.TryPropertyNamed(property, out var found)
-                    && {{type}}.KindOf(found) == Economicon.UI.ColumnKind.Whole
+                    && {{type}}.KindOf(found) == Economicon.UI.BoundKind.Whole
                     ? view.Whole(found) + raised
                     : 0;
             }

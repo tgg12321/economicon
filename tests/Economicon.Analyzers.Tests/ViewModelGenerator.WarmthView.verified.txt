@@ -5,12 +5,80 @@ namespace Workshop
 {
     internal sealed partial class WarmthView
     {
+        private string _valueOfPlace = "";
+        private int _versionOfPlace;
+        private long _valueOfWarmth;
+        private int _versionOfWarmth;
+        private global::Economicon.Core.Fixed64 _valueOfMean;
+        private int _versionOfMean;
+        private bool _valueOfFreezing;
+        private int _versionOfFreezing;
+        private readonly ReadingsRows _valueOfReadings = new();
+
+        public partial string Place
+        {
+            get => _valueOfPlace;
+            set
+            {
+                if (!string.Equals(_valueOfPlace, value, global::System.StringComparison.Ordinal))
+                {
+                    _valueOfPlace = value;
+                    _versionOfPlace = unchecked(_versionOfPlace + 1);
+                }
+            }
+        }
+
+        public partial long Warmth
+        {
+            get => _valueOfWarmth;
+            set
+            {
+                if (_valueOfWarmth != value)
+                {
+                    _valueOfWarmth = value;
+                    _versionOfWarmth = unchecked(_versionOfWarmth + 1);
+                }
+            }
+        }
+
+        public partial global::Economicon.Core.Fixed64 Mean
+        {
+            get => _valueOfMean;
+            set
+            {
+                if (_valueOfMean != value)
+                {
+                    _valueOfMean = value;
+                    _versionOfMean = unchecked(_versionOfMean + 1);
+                }
+            }
+        }
+
+        public partial bool Freezing
+        {
+            get => _valueOfFreezing;
+            set
+            {
+                if (_valueOfFreezing != value)
+                {
+                    _valueOfFreezing = value;
+                    _versionOfFreezing = unchecked(_versionOfFreezing + 1);
+                }
+            }
+        }
+
+        public partial global::Economicon.UI.RowsOf<global::Workshop.Reading> Readings => _valueOfReadings;
+
         /// <summary>The index of the bound property called <paramref name="name"/>, or false and -1 for a name none has.</summary>
         public static bool TryPropertyNamed(string name, out int property)
         {
             property = name switch
             {
-                "Warmth" => 0,
+                "Place" => 0,
+                "Warmth" => 1,
+                "average" => 2,
+                "Freezing" => 3,
+                "Readings" => 4,
                 _ => -1,
             };
             return property >= 0;
@@ -18,12 +86,45 @@ namespace Workshop
 
         /// <summary>The kind of value the bound property at <paramref name="property"/> holds.</summary>
         /// <exception cref="global::System.ArgumentOutOfRangeException">No bound property has that index.</exception>
-        public static global::Economicon.UI.ColumnKind KindOf(int property)
+        public static global::Economicon.UI.BoundKind KindOf(int property)
         {
             return property switch
             {
-                0 => global::Economicon.UI.ColumnKind.Whole,
-                _ => throw new global::System.ArgumentOutOfRangeException(nameof(property), property, "View model WarmthView has 1 bound property."),
+                0 => global::Economicon.UI.BoundKind.Text,
+                1 => global::Economicon.UI.BoundKind.Whole,
+                2 => global::Economicon.UI.BoundKind.FixedPoint,
+                3 => global::Economicon.UI.BoundKind.Truth,
+                4 => global::Economicon.UI.BoundKind.Rows,
+                _ => throw new global::System.ArgumentOutOfRangeException(nameof(property), property, "View model WarmthView has 5 bound properties."),
+            };
+        }
+
+        /// <summary>
+        /// How often the bound property at <paramref name="property"/> has been set to a value other than
+        /// the one it held. A widget lays its value out again when this moved.
+        /// </summary>
+        /// <exception cref="global::System.ArgumentOutOfRangeException">No bound property has that index.</exception>
+        public int VersionOf(int property)
+        {
+            return property switch
+            {
+                0 => _versionOfPlace,
+                1 => _versionOfWarmth,
+                2 => _versionOfMean,
+                3 => _versionOfFreezing,
+                4 => 0,
+                _ => throw new global::System.ArgumentOutOfRangeException(nameof(property), property, "View model WarmthView has 5 bound properties."),
+            };
+        }
+
+        /// <summary>The characters the bound property at <paramref name="property"/> holds right now.</summary>
+        /// <exception cref="global::System.ArgumentOutOfRangeException">No bound property has that index.</exception>
+        public global::System.ReadOnlySpan<char> Text(int property)
+        {
+            return property switch
+            {
+                0 => _valueOfPlace,
+                _ => throw new global::System.ArgumentOutOfRangeException(nameof(property), property, "View model WarmthView has no text property at that index."),
             };
         }
 
@@ -33,8 +134,41 @@ namespace Workshop
         {
             return property switch
             {
-                0 => Warmth,
-                _ => throw new global::System.ArgumentOutOfRangeException(nameof(property), property, "View model WarmthView has 1 bound property."),
+                1 => _valueOfWarmth,
+                _ => throw new global::System.ArgumentOutOfRangeException(nameof(property), property, "View model WarmthView has no whole-number property at that index."),
+            };
+        }
+
+        /// <summary>The fixed-point number the bound property at <paramref name="property"/> holds right now.</summary>
+        /// <exception cref="global::System.ArgumentOutOfRangeException">No bound property has that index.</exception>
+        public global::Economicon.Core.Fixed64 FixedPoint(int property)
+        {
+            return property switch
+            {
+                2 => _valueOfMean,
+                _ => throw new global::System.ArgumentOutOfRangeException(nameof(property), property, "View model WarmthView has no fixed-point property at that index."),
+            };
+        }
+
+        /// <summary>Whether the bound property at <paramref name="property"/> is true right now.</summary>
+        /// <exception cref="global::System.ArgumentOutOfRangeException">No bound property has that index.</exception>
+        public bool Truth(int property)
+        {
+            return property switch
+            {
+                3 => _valueOfFreezing,
+                _ => throw new global::System.ArgumentOutOfRangeException(nameof(property), property, "View model WarmthView has no truth property at that index."),
+            };
+        }
+
+        /// <summary>The rows the bound property at <paramref name="property"/> holds.</summary>
+        /// <exception cref="global::System.ArgumentOutOfRangeException">No bound property has that index.</exception>
+        public global::Economicon.UI.RowSource Rows(int property)
+        {
+            return property switch
+            {
+                4 => _valueOfReadings,
+                _ => throw new global::System.ArgumentOutOfRangeException(nameof(property), property, "View model WarmthView has no list property at that index."),
             };
         }
 
@@ -44,9 +178,54 @@ namespace Workshop
             command = name switch
             {
                 "Cool" => 0,
+                "warm" => 1,
                 _ => -1,
             };
             return command >= 0;
+        }
+
+        /// <summary>
+        /// The rows the bound property Readings holds: one column per field of the row, in the order
+        /// they are declared. A row is a plain struct, so no column of it holds text.
+        /// </summary>
+        private sealed class ReadingsRows : global::Economicon.UI.RowsOf<global::Workshop.Reading>
+        {
+            public override int ColumnCount => 2;
+
+            /// <inheritdoc/>
+            protected override global::Economicon.UI.ColumnKind KindOfColumn(int column)
+            {
+                return column switch
+                {
+                    0 => global::Economicon.UI.ColumnKind.Whole,
+                    1 => global::Economicon.UI.ColumnKind.FixedPoint,
+                    _ => throw new global::System.ArgumentOutOfRangeException(nameof(column), column, "The rows of Readings have 2 columns."),
+                };
+            }
+
+            /// <inheritdoc/>
+            protected override global::System.ReadOnlySpan<char> TextOf(int row, int column) =>
+                throw new global::System.ArgumentOutOfRangeException(nameof(column), column, "The rows of Readings have no text column at that index.");
+
+            /// <inheritdoc/>
+            protected override long WholeOf(int row, int column)
+            {
+                return column switch
+                {
+                    0 => Rows[row].Entity,
+                    _ => throw new global::System.ArgumentOutOfRangeException(nameof(column), column, "The rows of Readings have no whole-number column at that index."),
+                };
+            }
+
+            /// <inheritdoc/>
+            protected override global::Economicon.Core.Fixed64 FixedPointOf(int row, int column)
+            {
+                return column switch
+                {
+                    1 => Rows[row].Degrees,
+                    _ => throw new global::System.ArgumentOutOfRangeException(nameof(column), column, "The rows of Readings have no fixed-point column at that index."),
+                };
+            }
         }
     }
 }
