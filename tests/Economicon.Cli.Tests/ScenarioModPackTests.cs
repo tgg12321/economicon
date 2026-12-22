@@ -23,6 +23,9 @@ public class ScenarioModPackTests
 
     private const string ThePackCarryingIt = "testmod";
 
+    // A second code pack of the same run, whose named assembly is not an assembly at all.
+    private const string TheBrokenPack = "brokenmod";
+
     private static readonly DateTimeOffset Now = new(2026, 12, 22, 9, 0, 0, TimeSpan.Zero);
 
     private RunsFolder _runs = null!;
@@ -59,7 +62,7 @@ public class ScenarioModPackTests
         using var packs = PackFolder.Create();
         using var scenarios = ScenarioFolder.Create();
         var fromThePack = scenarios.Write(DispatchScenario(packs.PackCarrying(ThePackCarryingIt, TheModsAssembly)));
-        var compiledIn = scenarios.Write(DispatchScenario(pack: null));
+        var compiledIn = scenarios.Write(DispatchScenario());
 
         var loaded = RunScenario(fromThePack, new ModuleCatalog(), out var loadedSaid, out var loadedError);
         var compiled = RunScenario(
@@ -86,7 +89,7 @@ public class ScenarioModPackTests
         using var packs = PackFolder.Create();
         using var scenarios = ScenarioFolder.Create();
         var fromThePack = scenarios.Write(DispatchScenario(packs.PackCarrying(ThePackCarryingIt, TheModsAssembly)));
-        var compiledIn = scenarios.Write(DispatchScenario(pack: null));
+        var compiledIn = scenarios.Write(DispatchScenario());
 
         var loaded = RunScenario(fromThePack, new ModuleCatalog(), out var loadedSaid, out var loadedError);
         var compiled = RunScenario(
@@ -122,6 +125,34 @@ public class ScenarioModPackTests
         });
     }
 
+    // One broken pack of a run does not take the run down without saying which pack it was: the fault names
+    // the pack whose file is not an assembly and nothing else of the set, and no world is built at all, so a
+    // player who installed two mods is told which one to take out.
+    [Test]
+    public void Run_WithOneBrokenCodePackBesideAGoodOne_IsRefused_NamingTheBrokenPackAndBuildingNoWorld()
+    {
+        using var packs = PackFolder.Create();
+        using var scenarios = ScenarioFolder.Create();
+        var path = scenarios.Write(DispatchScenario(
+            packs.PackCarrying(ThePackCarryingIt, TheModsAssembly),
+            packs.PackCarrying(TheBrokenPack, NotAnAssembly)));
+
+        var exitCode = RunScenario(path, new ModuleCatalog(), out _, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ContentFaults));
+            Assert.That(error, Does.Contain("file-is-not-an-assembly").And.Contains(TheBrokenPack));
+            Assert.That(error, Does.Not.Contain(ThePackCarryingIt));
+            Assert.That(_runs.Runs(), Is.Empty, "a refused pack leaves no run behind");
+        });
+    }
+
+    private static byte[] NotAnAssembly => "the source, under the build's name"u8.ToArray();
+
+    private static string TheList(string[] packs) =>
+        string.Join(", ", packs.Select(pack => $"\"{pack.Replace('\\', '/')}\""));
+
     // The mod's assembly as any pack's bytes: read off the disk beside the tests and written into a pack
     // folder, never loaded from where the test's own reference to it put it.
     private static byte[] TheModsAssembly =>
@@ -129,12 +160,12 @@ public class ScenarioModPackTests
 
     // The dispatch desk's own scenario, whose claims are what says the mod's system ran: a world where
     // nothing registered the module could not take its commands at all, let alone answer for the desk.
-    private static string DispatchScenario(string? pack) =>
+    private static string DispatchScenario(params string[] packs) =>
         $$"""
         {
           "formatVersion": 3,
           "name": "test:dispatch-from-a-pack",
-          {{(pack is null ? "" : $"\"packs\": [\"{pack.Replace('\\', '/')}\"],")}}
+          {{(packs.Length == 0 ? "" : $"\"packs\": [{TheList(packs)}],")}}
           "modules": [{ "id": "{{TheModulesId}}", "version": "1.0.0" }],
           "seed": 7,
           "ticks": 4,
