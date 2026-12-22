@@ -8,7 +8,7 @@
 
 **Before you merge:**
 - One decision is marked for your review: the sample program reads colour and texture settings
-- The two Mac checks never got a machine; they need starting again on GitHub
+- Not yet checked on a Mac; GitHub does that by itself right after the merge
 
 ## Details
 
@@ -215,8 +215,7 @@ orchestrator under the owner's 2026-12-15 rule and is recorded as A1 above, mark
   (MD5 `0e26600cd35ad9bb2e2a67eda9591a6a`, where the main checkout's is `5cf31e66cc811939a7fc1d597de461fc`).
 - CI on the branch head (run 51115174425): six jobs green -- `check (windows-latest)`,
   `check (ubuntu-latest)`, `multi-peer (ubuntu-latest)`, `multi-peer (windows-latest)`, `native-aot` and
-  `full-size-acceptance`. **Needs owner:** `check (macos-latest)` and `multi-peer (macos-latest)` were
-  cancelled by the hosted queue after about nineteen minutes waiting, with no step started, on both runs of
-  this branch; `compare-trails` then failed only for want of the trail the macOS job makes. Neither is a test
-  result. `gh run rerun` is outside the set of `gh` commands an agent may run, so starting them again is
-  yours; the push that finishes this goal starts a fresh run, which may get them a machine.
+  `full-size-acceptance`. `check (macos-latest)` and `multi-peer (macos-latest)` were cancelled by the
+  hosted queue with no step started, and `compare-trails` failed only for want of the macOS trail. Neither is a
+  test result. Since then main's workflow runs the Mac only on main, nightly and by hand, so this goal's first
+  Mac run is the one its merge starts.
