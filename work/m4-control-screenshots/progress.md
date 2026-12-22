@@ -154,3 +154,65 @@ answered, withdrew `control.json` and finished the run with its report, log, com
 **Follow-up (not a task):** `ControlClients` in `Economicon.Session.Tests` duplicates a little of the CLI's
 `ControlClient` framing. Folding the test client onto the shipped one would need `ControlClient` itself to
 move into the library, which T3's `econ screenshot` work may want anyway.
+
+## 2026-12-22 — T2: Serve control from the game host, opt in and off by default
+
+**What changed.** A windowed run can now be driven by a client, and only when asked. `Economicon.Host` may
+reference no project that writes sim state (`PresentationArchitectureTests`), so `GameHost` cannot own a
+`ControlServer`; the wiring lives in `src/Economicon.RenderSmoke`, the repo's existing windowed host program,
+which already references both. `--host [--visible] [--control <run folder>]` is parsed by a new `HostOptions`
+record; with no `--control` nothing is created at all — no server object, so no listener, no token, no
+connection file, no thread, and the folder is not even made. With it, `HostControl.AskedFor` creates the
+folder, opens a `ControlServer` on it and the host draws frames until a client stops it, draining control
+between frames (`HostSmoke.ServeUntilStopped`). The host reaches the sim only through three delegates
+(`Func<long> tick`, `Func<long> framesDrawn`, `Action stop`), in the spirit of `SessionPort`.
+
+`ControlServer` itself gained the bounded handoff the frame thread needs: a required `requestCapacity`
+(`DefaultRequestCapacity = 16`), `RunWhatArrived()` which runs everything waiting on the calling thread and
+allocates nothing when nothing waits, `RequestsWaiting`, and an `EndTheServe()` that takes no thread handle
+and runs once. `OpenTheServe()` now returns void and keeps the listening thread itself, so a caller cannot
+lose it. `HandedOverRequest` moved to its own file (the guard's 400-line limit).
+
+**A real defect fixed on the way.** Disposing a server whose serve had been opened but never ended disposed
+the listener first; `AcceptClients` then threw, saw `!_stopping`, wrote to an already-disposed error writer
+and called `CompleteAdding()` on a disposed collection — killing the test host process from a background
+thread (`Test Run Aborted`). `Dispose()` now ends the serve first, and `EndTheServe()` is once-only through
+`Interlocked.Exchange(ref _listening, null)`.
+
+**Acceptance, criterion by criterion.** 1: `AskedFor_WithNoRunFolderNamed_CreatesNoServeAtAll` (null server
+and no folder) and `Parse_WithNothingAsked_LeavesControlOff`. 2:
+`AskedFor_WithARunFolderNamed_SaysWhereTheHostIsReachedAndWithWhatToken` (endpoint matches, run id is the
+folder name, token 43 characters) over the existing transport and ACL, plus
+`Serve_WhenItHasEnded_LeftTheTokenInNothingButTheConnectionFile`. 3:
+`Serve_WhenAClientCarriesAnotherRunsToken_RunsNothingItAsksFor`,
+`OpenTheServe_ForTwoWorldsInOneProcess_GivesEachItsOwnAddressAndToken`, and the live `econ call` run below.
+4: `RunWhatArrived_RunsTheRequestsThatArrivedOnTheThreadThatCallsIt`,
+`RunWhatArrived_WithNothingWaiting_AllocatesNothing` (exactly 0 bytes over 64 runs) and
+`RunWhatArrived_WhenAsManyRequestsWaitAsItTakes_RefusesTheNextAndStillRunsTheOnesWaiting` (capacity 1: the
+next is refused by message, the waiting one still runs). 5:
+`EndTheServe_WithARequestStillWaiting_TellsTheClientTheWorldHasStopped` and
+`AskedFor_WhenTheHostCloses_WithdrawsWhereItWasReached`; no client waits indefinitely because every late
+request is answered out of the handoff before the workers are joined.
+
+**Evidence.** `scripts/check.ps1` GREEN in 72.9s (build 37.3s, fast tests 32.9s, guard scan 2.6s; the 3s fast
+limit was judged, other programs used 7% of this PC). `ControlServerTests` 10/10, host tests 12/12.
+
+**Looked at it, not only the tests.** Ran `--host --control runs/host-check` and attached with the shipped
+client: `econ call world:tick --run runs/host-check` answered `{"tick":541,"framesDrawn":2319}` and, two
+seconds later, `{"tick":593,"framesDrawn":2539}` — the sim and the frame loop both kept running while control
+answered. `econ call host:stop --run runs/host-check` answered `{"stopping":true}` with exit 0, the run folder
+went empty (connection file withdrawn) and the log ended "Simulation stopped on thread 12 at tick 717" /
+"Host stopped on thread 2". Grepped the run's token across `artifacts/` and `runs/`: 0 files.
+
+**Decisions.** Four assumptions recorded in questions.md: the method name `world:tick` so the shipped client
+reaches a host with no CLI change (A1, after `host:state` was refused by the client's own name list), the run
+folder's name as the run id (A2), the handoff capacity of 16 (A3) and where the tests are split (A4). Chose
+delegates over an interface for the host-to-sim seam: one caller, one seam, and the code-quality rule asks for
+a delegate until there are two implementations.
+
+**Notes for review.** `src/Economicon.Session/PublicAPI.Unshipped.txt`: the `ControlServer` constructor now
+takes a capacity, `OpenTheServe`/`EndTheServe` changed shape, and `RunWhatArrived`, `RequestsWaiting` and
+`DefaultRequestCapacity` are new — the bounded handoff acceptance item 4 asks for.
+
+**Follow-up (not a task).** Still the T1 one: `ControlClients` duplicates the CLI's framing, and a shared test
+client would let the host-side tests make real requests instead of proving the table directly.

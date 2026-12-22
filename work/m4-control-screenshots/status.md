@@ -1,3 +1,3 @@
-**Now:** The shared control server now runs on its own; the game host can serve a world next
+**Now:** A game window can be driven by a client now; next is taking a screenshot on request
 **Health:** on-track
-**Updated:** 2026-12-22T08:01:00Z
+**Updated:** 2026-12-22T08:52:00Z
