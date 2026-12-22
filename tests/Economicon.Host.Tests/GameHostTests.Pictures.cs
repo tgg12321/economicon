@@ -188,17 +188,31 @@ public partial class GameHostTests
         host.WaitForEveryPicture();
         var skippedAtFirst = host.SpritesTheLastViewPictureSkipped;
 
-        host.TryCaptureView(Panel, 4, 4, Backdrop, file, _ => { }, out _, out _);
-        host.WaitForEveryPicture();
+        var skippedInTheEnd = PictureUntilNothingIsSkipped(host, file);
 
         var picture = new PngDecoder().Read(File.ReadAllBytes(file), file);
         Assert.Multiple(() =>
         {
             Assert.That(skippedAtFirst, Is.EqualTo(1), "the sprite the first picture could not draw");
-            Assert.That(host.SpritesTheLastViewPictureSkipped, Is.Zero, "what the second picture skipped");
-            Assert.That(At(picture, 0, 0), Is.EqualTo(Red), "the pixel the second picture painted");
+            Assert.That(skippedInTheEnd, Is.Zero, "what the picture asked for again skipped");
+            Assert.That(At(picture, 0, 0), Is.EqualTo(Red), "the pixel that picture painted");
         });
         white!.Dispose();
+    }
+
+    // What a caller does with a view whose texture is still on its way: ask for the picture again until it
+    // skipped nothing, as a served world does (Economicon.Cli, ServedWorld.Pictures.cs). How many pictures
+    // that takes is the upload thread's and the GPU's to decide - a busy PC takes more than one - so the
+    // count is bounded rather than fixed, and the skip count it ends on is what the test judges.
+    private static int PictureUntilNothingIsSkipped(GameHost host, string file)
+    {
+        for (var taken = 0; taken < 8 && host.SpritesTheLastViewPictureSkipped > 0; taken++)
+        {
+            host.TryCaptureView(Panel, 4, 4, Backdrop, file, _ => { }, out _, out _);
+            host.WaitForEveryPicture();
+        }
+
+        return host.SpritesTheLastViewPictureSkipped;
     }
 
     // A host with no frames of its own - a served world's, which draws only when a client asks for a picture -
