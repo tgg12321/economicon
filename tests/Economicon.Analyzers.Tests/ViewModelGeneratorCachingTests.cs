@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using NUnit.Framework;
+
+namespace Economicon.Analyzers.Tests;
+
+/// <summary>
+/// The view model generator runs on every keystroke in an editor and in every build. What it hands the
+/// compiler for a marked class must compare equal from one run to the next unless that class changed, so an
+/// edit anywhere else costs no new file and no new parse of one.
+/// </summary>
+public class ViewModelGeneratorCachingTests
+{
+    private const string TwoViewModels = """
+        using Economicon.UI;
+
+        namespace Workshop;
+
+        [ViewModel]
+        internal sealed partial class WarmthView
+        {
+            [Bound]
+            public long Warmth { get; set; }
+
+            [Bound]
+            public void Cool() => Warmth--;
+        }
+
+        [ViewModel]
+        internal sealed partial class StockView
+        {
+            [Bound]
+            public long Crates { get; set; }
+        }
+        """;
+
+    // A refused class is an output too: its build error is kept, not made again.
+    private const string AndARefusedViewModel = """
+
+        [ViewModel]
+        internal sealed class PriceView
+        {
+            [Bound]
+            public long Price { get; set; }
+        }
+        """;
+
+    [Test]
+    public void Generate_AgainAfterAnotherFileIsAdded_LeavesEveryOutputCached()
+    {
+        var outputs = GeneratorRun.OutputsOfASecondRun(
+            new ViewModelGenerator(),
+            TwoViewModels + AndARefusedViewModel,
+            static first => first.AddSyntaxTrees(CSharpSyntaxTree.ParseText("internal sealed class Elsewhere { public long Count; }")));
+
+        Assert.That(outputs, Has.Exactly(4).Items);
+        Assert.That(outputs, Is.All.EqualTo(IncrementalStepRunReason.Cached));
+    }
+
+    // The same file edited is a new syntax tree, so anything of the old tree held in what the generator hands
+    // on (a node, a symbol, a location) would compare unequal here and be made again.
+    [Test]
+    public void Generate_AgainAfterAnEditBelowTheViewModelsInTheirFile_LeavesEveryOutputCached()
+    {
+        var outputs = GeneratorRun.OutputsOfASecondRun(
+            new ViewModelGenerator(),
+            TwoViewModels + AndARefusedViewModel,
+            static first => WithItsSource(
+                first, TwoViewModels + AndARefusedViewModel + "\ninternal sealed class Elsewhere { public long Count; }"));
+
+        Assert.That(outputs, Has.Exactly(4).Items);
+        Assert.That(outputs, Is.All.EqualTo(IncrementalStepRunReason.Cached));
+    }
+
+    [Test]
+    public void Generate_AgainAfterACommentIsAddedAboveTheViewModels_LeavesEveryFileCached()
+    {
+        var outputs = GeneratorRun.OutputsOfASecondRun(
+            new ViewModelGenerator(),
+            TwoViewModels,
+            static first => WithItsSource(first, "// A comment, which moves every line below it.\n" + TwoViewModels));
+
+        Assert.That(outputs, Has.Exactly(2).Items);
+        Assert.That(outputs, Is.All.EqualTo(IncrementalStepRunReason.Cached));
+    }
+
+    // The other side of the three tests above: a view model that did change is written again, and it alone,
+    // so "cached" is not what this generator's outputs say whatever happens.
+    [Test]
+    public void Generate_AgainAfterABoundPropertyIsAddedToOneViewModel_WritesThatViewModelAgainAndNoOther()
+    {
+        var outputs = GeneratorRun.OutputsOfASecondRun(
+            new ViewModelGenerator(),
+            TwoViewModels,
+            static first => WithItsSource(
+                first, TwoViewModels.Replace("public long Crates { get; set; }", "public long Crates { get; set; }\n\n    [Bound]\n    public long Pallets { get; set; }")));
+
+        Assert.That(outputs, Is.EqualTo([IncrementalStepRunReason.Cached, IncrementalStepRunReason.Modified]));
+    }
+
+    private static Compilation WithItsSource(Compilation first, string source) =>
+        first.ReplaceSyntaxTree(first.SyntaxTrees.Single(), CSharpSyntaxTree.ParseText(source));
+}

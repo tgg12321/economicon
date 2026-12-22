@@ -6,7 +6,7 @@ using NUnit.Framework;
 namespace Economicon.Analyzers.Tests;
 
 /// <summary>
-/// Runs every rule, and both generators, over a throwaway source before any test does. The costs this pays are the compiler being
+/// Runs every rule, and every generator, over a throwaway source before any test does. The costs this pays are the compiler being
 /// loaded and jitted rather than anything a rule does, and each is paid once per process: creating the first
 /// compilation, reading the engine's metadata to find the tier stamp, starting the compiler's analyzer driver,
 /// and binding a document's semantic model. Measured on the owner's PC they are about 450 ms, 190 ms, 520 ms
@@ -111,8 +111,22 @@ public class CompilerWarmUp
         }
         """;
 
+    // One view model, for the view model generator's own first run: finding Economicon.UI's attribute in
+    // metadata, reading a class's properties and methods, and parsing a file of switch expressions.
+    private const string AViewModel = """
+        [Economicon.UI.ViewModel]
+        internal sealed partial class WarmUpView
+        {
+            [Economicon.UI.Bound]
+            public long Warmth { get; set; }
+
+            [Economicon.UI.Bound]
+            public void Cool() => Warmth--;
+        }
+        """;
+
     [OneTimeSetUp]
-    public void RunEveryRuleAndBothGeneratorsOnce()
+    public void RunEveryRuleAndEveryGeneratorOnce()
     {
         foreach (var rule in EveryDeterminismRule.Instances)
         {
@@ -122,6 +136,7 @@ public class CompilerWarmUp
         // The generator's own first run: starting the compiler's generator driver and parsing what it wrote.
         GeneratedByLogMessages.Over(ALogMethod, tier: "L");
         GeneratorRun.Of(new ByteFormatGenerator(), AMarkedStruct, tier: "L");
+        GeneratorRun.Of(new ViewModelGenerator(), AViewModel, tier: "L");
 
         // A second run over an edited file, with the compiler recording what each step did, as the caching
         // tests ask for it. The first such run costs 150 ms on the owner's PC and took whichever caching test
