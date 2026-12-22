@@ -27,3 +27,29 @@ scattered, and is 2.5 times faster; a list of sixteen ranges is twice as slow as
 10,000 rows is a sixth of what the table's text ring already holds.
 **To change it later:** `ReportChanged` keeps its signature either way, so a game or mod source would not
 change; what would be redone is the array inside `RowSource` and the slot bookkeeping in the table's cell text.
+
+## A3 (T6, 2026-12-22): Text sorts on the characters a cell can show, so values alike that far tie
+**Question:** A text column's sort key has to be copied out before the sort, because the span a source answers
+with is valid only until the next read. How much of each value is copied?
+**Options:** the whole value, which means an array sized by the longest text any source might hold and a copy
+of every character; or the first `CellText.CharactersPerCell` (32) characters, the same cut the cell itself
+shows, which is one fixed slot per row in a buffer the table already sizes that way.
+**Chosen:** the 32 characters a cell shows. Two values that are alike for 32 characters also look alike in the
+table, so a tie there is what the owner would see anyway, and the key buffer stays the one fixed shape the
+table's text ring already uses (no allocation on the frame path). Nothing in the repo puts text that long in a
+table column.
+**To change it later:** the key buffer in `RowOrder` grows to the longest value, which means measuring the
+source's text once before each sort and re-allocating when it grows; the comparison itself is unchanged.
+
+## A4 (T6, 2026-12-22): A reported value change does not re-sort the table by itself
+**Question:** When a source reports that rows changed, should the table re-sort, or keep the order until it is
+asked to sort again?
+**Options:** re-sort on every reported change, so the order is always right for the current values but a frame
+that changes rows pays a sort it may not need (516–1,231 µs at 10,000 rows, measured in this entry's decision
+record); or keep the order and re-sort when the caller asks, so a frame pays only for what it wants.
+**Chosen:** keep the order. The caller knows whether the order matters this frame; a table scrolled away from a
+changed row does not need a new order, and a screen that wants one calls `SortBy` again, which is the fast
+reuse path (69–151 µs) when the column and direction are unchanged. A table that re-sorted itself would also
+make rows jump under the pointer while values tick.
+**To change it later:** the table would sort inside `LayOut` when the source reports a change, which is one
+call added there; nothing in the public surface changes.

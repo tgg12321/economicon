@@ -528,3 +528,137 @@ task requires be declared.
   regression; worth watching if they recur.
 - A glyph run carries its pixel size so a renderer can batch by font atlas, but every run a table writes has
   the same one. A tree that mixes sizes would let the renderer sort by it; nothing does yet.
+
+## 2026-12-22 — T6 done: sort by any column, stably, and right again after rows change
+
+### Decision: How does a table sort ten thousand rows without allocating? (T6, 2026-12-22)
+
+**Question:** Which sort builds the display order, how are ties broken, and is a sort faster from the
+previous order or from the source's own?
+
+**Options**
+
+- *A framework sort of the index array* (`Span.Sort`, `Array.Sort`) with a comparer. Simplest, but every
+  comparer-taking overload allocates: measured on 10,000 ints, 20 warm-up and 100 measured runs, a struct
+  comparer costs 96 B a sort, a boxed `IComparer<int>` 64 B, `Array.Sort` with a boxed comparer 64 B. Only
+  the `Comparison<int>` delegate overloads allocate 0 B, and those are a delegate call per comparison. A
+  sort on the frame path has a 0-byte budget, so the comparer overloads are out from the start.
+- *A hand-written stable merge sort of the index array* with a struct comparer, over keys read into arrays
+  of the table's own before the sort.
+- *A hand-written LSD radix sort* of the number keys (8 passes of 8 bits, the sign bit flipped so signed
+  `long` sorts in unsigned order). Cannot sort text, so the table would carry two sorts.
+- *An insertion sort from the previous order*, on the idea that a re-sort moves few rows.
+
+**Sources:** measured here, no published numbers used. `tmp/t6-alloc` (allocation probe) and `tmp/t6-sort`
+(the four candidates against `OrderBy`), both Release, neither committed.
+
+**Measurements** — 10,000 rows, each of the three column kinds, 20 warm-up and 200 measured sorts, 1,000
+values moved between sorts, on this PC with nothing else running. "same" sorts the column it is already
+sorted by; "switch" sorts a different column from the last. Microseconds, and bytes over the measured runs:
+
+| Kind | Sort | Case | Median | 99th | Max | Bytes |
+|------|------|------|-------:|-----:|----:|------:|
+| whole | merge from source order | same asc | 613 | — | — | 0 |
+| whole | merge reusing the order | same asc | 151 | — | — | 0 |
+| whole | radix from source order | same asc | 145 | — | — | 0 |
+| whole | merge from source order | switch asc | 516 | 554 | 560 | 0 |
+| whole | merge reusing the order | switch asc | 676 | 686 | 687 | 0 |
+| whole | insertion reusing the order | switch asc | 1,677 | 1,727 | 2,420 | 0 |
+| whole | radix from source order | switch asc | 121 | 134 | 194 | 0 |
+| whole | `Array.Sort(Comparison)` | switch asc | 586 | 630 | 633 | 0 |
+| whole | merge from source order | same desc | 676 | 727 | 752 | 0 |
+| whole | merge reusing the order | same desc | 137 | 180 | 201 | 0 |
+| whole | radix from source order | same desc | 130 | 147 | 155 | 0 |
+| whole | `Array.Sort(Comparison)` | same desc | 940 | 1,349 | 1,384 | 0 |
+| whole | merge reusing the order | switch desc | 693 | 821 | 822 | 0 |
+| fixed | merge from source order | same asc | 596 | 615 | 632 | 0 |
+| fixed | merge reusing the order | same asc | 69 | 82 | 86 | 0 |
+| fixed | radix from source order | same asc | 157 | 182 | 228 | 0 |
+| fixed | merge from source order | switch asc | 592 | 661 | 933 | 0 |
+| fixed | merge reusing the order | switch asc | 91 | 138 | 140 | 0 |
+| fixed | merge reusing the order | switch desc | 194 | 263 | 274 | 0 |
+| text | merge from source order | same asc | 1,205 | 5,127 | 5,142 | 0 |
+| text | merge reusing the order | same asc | 113 | 128 | 177 | 0 |
+| text | insertion reusing the order | same asc | 433 | 445 | 451 | 0 |
+| text | merge from source order | switch asc | 1,231 | 1,526 | 1,625 | 0 |
+| text | merge reusing the order | switch asc | 1,391 | 1,817 | 1,855 | 0 |
+| text | insertion reusing the order | switch asc | 2,305 | 2,901 | 3,237 | 0 |
+| text | merge from source order | switch desc | 1,210 | 1,316 | 1,342 | 0 |
+| text | merge reusing the order | switch desc | 1,383 | 1,548 | 1,602 | 0 |
+
+The `fixed` "switch" rows understate a real column switch: the experiment made that column's values from the
+other column's, so its order was partly the one the sort started from. The `whole` and `text` switch rows
+carry the evidence instead.
+
+Every candidate gave the identical order, and every one matched a reference `OrderBy(key).ThenBy(row)` (and
+`OrderByDescending(key).ThenBy(row)` descending, and `OrderBy(text, Ordinal)` for text).
+
+**Chosen:** one hand-written stable merge sort for all three kinds, over the array of source row numbers,
+with a struct comparer and the keys read out before the sort; ties broken on the ascending source row number
+whichever way the column is sorted; and the previous order reused only when the sort column, the direction
+and the row count are all unchanged, otherwise the source's own order.
+
+Why: reuse and a fresh start are each the better half of a clear split — reuse wins 4 to 9 times over when
+the same column is sorted again (69–151 µs against 596–676 for numbers, 113 against 1,205 for text) and loses
+by 1.3 to 2 times on a column switch (676 against 516 for numbers, 1,391 against 1,231 for text), because the
+order a different column left behind is worse than no order at all for the merge's "already in order"
+short-circuit. One `if` buys the better cell of both. Radix is the fastest for numbers (121–157 µs) but
+cannot sort text, so taking it would mean two sorts in the table and a kind-dependent order; merge's worst
+measured median, 1.39 ms for text on a column switch, is a fifth of the 6.9 ms frame and the scenario sorts
+once every 144 frames. Insertion from the previous order is rejected outright: 1.7–3.2 ms on a switch, worse
+than everything. The tie-break is on the row rather than on the starting order because only then is the
+comparison a total order, which is what makes two sorts of the same values give the same answer however the
+table got there.
+
+**What it costs to change later:** `RowOrder` is internal and the public surface is `SortBy`, `SortedColumn`,
+`SortedDirection` and `SortedRows`, so swapping in radix for the two number kinds, or dropping the reuse,
+changes that one file and its own tests and nothing a game or mod touches. The tie-break is the part that
+would be felt outside: a different one changes the order the table shows for tied values, and the tests state
+that order row by row.
+
+**What changed:** `SortDirection` (ascending, descending) and `RowOrder` (the permutation, the keys, the
+merge sort and the two struct comparers) are new. `TableWidget` gained `SortBy`, `SortedColumn`,
+`SortedDirection`, `SortedRows` and `SourceOrder`, and now walks positions in the sorted order instead of
+source rows. `LaidOutCell` gained `Position`, its first field: the cell's place in the order the table shows.
+`CellText` keys its slots on that position instead of on the row, because under a sort two visible rows can
+land on one slot (rows 5 and 67 with 62 slots) while two visible positions never can; the row is still what
+its value and change count are read by.
+
+**Evidence:** `pwsh scripts/check.ps1` — GREEN in 47.3s. 20 tests in `TableSortTests`: the order of a
+reference `OrderBy` for each of the three column kinds in both directions and over 200 generated sources
+(`SortBy_AnyGeneratedSource_GivesTheOrderOfAReferenceSort`), a new table starting in the source's own order,
+the source's own rows untouched by a sort, tied values in row order both ways, the identical order from
+repeated sorts and from a source rebuilt from the same seed, the rows and text a layout shows before and
+after a changed range moved rows across the view
+(`SortBy_AfterAChangedRangeMovedRowsAcrossTheView_ShowsTheRowsAndTextOfASortOverTheNewValues`), a source that
+grew under a sort, an empty source and a source of one row, and a column the source does not have. Two new
+allocation tests prove the 0-byte budget at the `table-load` size:
+`SortBy_AWarmedTableSortedAgainAfterItsValuesMoved_AllocatesNothing` (the reuse path) and
+`SortBy_AWarmedTableSortedByEachColumnKindBothWays_AllocatesNothing` (the fresh-start path, both directions,
+all three kinds). All 360 tests of `Economicon.UI.Tests` pass.
+
+**Looked at it:** `tmp/t6-look` (not committed) printed the real table as JSON at the `table-load` shape
+(2560×1440, 10,000 rows, 8 columns). Unsorted it reports no sort column and the order 0…9. Sorted ascending
+on the whole-number column, whose values fall as the row rises, the order is 9999, 9998, 9997… and the first
+row shown is 9999 reading "-10000"; descending it is 0, 1, 2… again. Sorted ascending on the text column the
+order is 2, 5, 8, 11, 14… — every "Coal" row first, ordinal order before "Grain" and "Iron ore", ties in row
+order. Sorted descending on the fixed-point column it is 9999, 9998, 9997…. Then 2,000 rows' values moved far
+past the rest and were reported: the order and the visible text did not change and no cell text was rebuilt,
+which is what "a reported change does not re-sort by itself" looks like; sorting again brought 1999, 1998,
+1997… to the top and rebuilt all 480 visible cells. Rows laid out stayed 60 (the 60 the area shows) in every
+one of the seven looks.
+
+**Note for review:** `src/Economicon.UI/PublicAPI.Unshipped.txt` — `SortDirection`, the table's four sort
+members and `LaidOutCell.Position`, which the task's public surface requires be declared.
+
+**Test changes:** `WasRebuilt_ACellTheLastLayoutDidNotLayOut_ThrowsNamingTheRow` and
+`TextOf_ACellTheLastLayoutDidNotLayOut_ThrowsNamingTheRow` are renamed to `…ThrowsNamingThePosition`, and the
+first now expects "position 5" instead of "row 5": a cell is found by its position now, so that is what the
+message names. The five existing `LaidOutCell` expectations gained the new first field, which equals the row
+in every one of them because those tables are unsorted.
+
+**Follow-ups (not tasks)**
+- Radix for the two number kinds is 3 to 5 times faster than merge from the source's own order (121–157 µs
+  against 516–676). Worth revisiting only if T7's benchmark shows the sorting frame near its budget; it would
+  mean a second sort in the table, so it is not worth it otherwise.
+- Text sorts on the 32 characters a cell shows (A3). Nothing in the repo has text that long in a table.

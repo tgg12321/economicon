@@ -1,3 +1,3 @@
-**Now:** The table now draws as shapes and text; sorting is next
+**Now:** Sorting works on every column both ways, and the order holds after values move
 **Health:** on-track
-**Updated:** 2026-12-22T02:12:00Z
+**Updated:** 2026-12-22T03:05:00Z
