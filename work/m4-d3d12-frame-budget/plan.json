@@ -35,7 +35,7 @@
         "The same rows are measured on Vulkan for comparison and both drivers' numbers are recorded side by side."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Leads to separate: SDL's D3D12_WaitForFences holds the device submit lock (work/m4-gpu-spike/progress.md, T6 record), and the watcher polls SDL_QueryGPUFence off the frame thread (src/Economicon.Render/Renderer.Frames.cs:41-70) while HostLoad runs one slot and drains every frame (src/Economicon.Cli/HostLoad.cs:51,122). src/Economicon.RenderSmoke accepts --gpu-driver and --clears and already reports per-frame submit and completion times."
     },

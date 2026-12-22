@@ -170,3 +170,121 @@ back off a pass; the device assertion is the one that failed before `GameHost.Gp
 **Notes for review.** `src/Economicon.Host/PublicAPI.Unshipped.txt : changed` — one line,
 `Economicon.Host.GameHost.GpuDevice.get -> string?`, because T1 requires the host row's report to name the GPU
 device and `App.GpuDevice` was reachable only from inside the host.
+
+## T2 (2026-12-22): the delay is the frame thread's own recording, not the GPU and not observation
+
+**What changed.** A temporary per-frame diagnostic, `src/Economicon.Render/FenceTrace.cs`, stamps six
+timestamps for every frame a renderer runs: when the frame began, when SDL handed out its command buffer, when
+recording finished, when `SDL_SubmitGPUCommandBuffer` returned, when the frame thread's own
+`SDL_QueryGPUFence` first saw the fence signalled, and the fence watcher's timestamp for the same fence. It is
+off unless something sets it (`Renderer.Fences`, `GameHost.Fences`); stamping writes into arrays the trace
+already holds, so a traced frame still allocates nothing. `econ bench presentation` takes `--trace-fences` and
+`--frames-in-flight <1-3>`, and prints the trace as a `fenceTrace` object beside the row.
+
+### Decision: where do the host rows' missed frames go? (T2, 2026-12-22)
+
+**Options:** the three the task names - GPU execution (the fence genuinely signals late), submission
+contention (SDL's device `submitLock` held by something else while the frame thread submits), delayed
+observation (the fence watcher sees a completion the GPU reached much earlier).
+
+**Sources:**
+- SDL 3.5.0 at revision `ea7a2da`, read this session:
+  `https://raw.githubusercontent.com/libsdl-org/SDL/ea7a2da/src/gpu/d3d12/SDL_gpu_d3d12.c` and
+  `.../src/gpu/vulkan/SDL_gpu_vulkan.c`. `D3D12_INTERNAL_Submit` takes `submitLock`, closes and executes the
+  command lists, signals the fence and runs a **non-blocking** `GetCompletedValue` cleanup; the offscreen path
+  it uses never waits on the GPU under that lock. The blocking waits (`WaitForSingleObject`,
+  `SetEventOnCompletion`) live in `D3D12_Wait`, `D3D12_WaitForFences` and the swapchain acquire, none of which
+  a headless host row calls. `D3D12_QueryFence` is a single `GetCompletedValue` with no lock at all.
+- This session's measurements, the four traced passes in the table below (1,024 measured frames each, the
+  first quarter of the trace dropped as startup and warm-up).
+
+**Measurements, 2560x1440 offscreen, medians in milliseconds (p99 in brackets).** `acquire` is
+`SDL_AcquireGPUCommandBuffer`, `record` is everything recorded into that buffer, `submit` is the
+`SDL_SubmitGPUCommandBuffer` call alone, `execute` is submit until the frame thread's own query saw the fence,
+`observe` is that sighting until the watcher's stamp.
+
+| row | driver | slots | acquire | record | submit | execute | observe | frame |
+|-----|--------|-------|---------|--------|--------|---------|---------|-------|
+| host-10 | d3d12 | 1 | 0.171 (0.67) | **2.486 (3.99)** | 0.057 (0.47) | 0.155 (7.00) | 0.0001 (0.002) | 3.135 (10.05) |
+| host-40 | d3d12 | 1 | 0.247 (1.02) | **2.898 (6.23)** | 0.083 (0.52) | 0.161 (8.70) | 0.0000 (0.001) | 4.056 (13.15) |
+| host-10 | d3d12 | 2 | 0.227 (0.95) | **2.846 (5.36)** | 0.080 (0.60) | 0.148 (7.17) | 0.0000 (0.001) | 3.805 (11.34) |
+| host-40 | d3d12 | 2 | 0.226 (0.84) | **2.774 (4.67)** | 0.075 (0.48) | 0.153 (6.75) | 0.0001 (0.001) | 3.556 (10.78) |
+| host-10 | vulkan | 1 | 0.003 (0.01) | 0.014 (0.04) | 0.048 (0.09) | 0.011 (1.67) | 0.0003 (0.007) | 0.086 (1.78) |
+| host-40 | vulkan | 1 | 0.003 (0.01) | 0.013 (0.04) | 0.048 (0.09) | 0.010 (1.29) | 0.0003 (0.007) | 0.083 (1.36) |
+| host-10 | vulkan | 2 | 0.003 (0.01) | 0.013 (0.04) | 0.047 (0.09) | 0.012 (1.29) | 0.0003 (0.007) | 0.083 (1.35) |
+| host-40 | vulkan | 2 | 0.003 (0.01) | 0.013 (0.09) | 0.045 (0.09) | 0.016 (1.34) | 0.0001 (0.008) | 0.084 (1.41) |
+
+**Chosen: none of the three. The median miss is CPU time on the frame thread, spent recording the frame's
+commands, and the tail is GPU execution on top of it.**
+- **Delayed observation is ruled out.** The watcher's stamp lands 0.0001 ms after the frame thread's own
+  sighting on Direct3D 12 and 0.0003 ms after it on Vulkan, with a p99 of 2 microseconds. The paused row's bad
+  tail in T1 was not the watcher.
+- **Submission contention is ruled out.** `SDL_SubmitGPUCommandBuffer` itself returns in 0.057-0.083 ms on
+  Direct3D 12 against 0.045-0.048 ms on Vulkan: the same order, and under 3% of the 3.1-4.1 ms frame. This
+  matches the source: the offscreen submit path holds `submitLock` over no blocking wait.
+- **GPU execution explains the tail, not the median.** `execute` has a Direct3D 12 median of 0.148-0.161 ms but
+  a p99 of 6.75-8.70 ms, against Vulkan's 1.29-1.67 ms p99. So about 5-7 ms of each row's p99 is the GPU
+  genuinely running late, which is a real second defect, but a row whose median frame is 3.1-4.1 ms has already
+  missed the 2 ms median budget before the GPU is asked for anything.
+- **The median is `record`:** 2.49-2.90 ms on Direct3D 12 against 0.013-0.014 ms on Vulkan, a factor of about
+  200, on an identical frame (four render passes, one sprite drawn, one draw call, zero uploads after warm-up).
+  Acquire adds another 0.17-0.25 ms against Vulkan's 0.003 ms. Together they are 2.7-3.1 ms of a 3.1-4.1 ms
+  frame.
+
+**What the recording cost is not.** Two bounded experiments this session:
+- Empty render passes are not the cost. `Economicon.RenderSmoke --clears 1|4|16 --gpu-driver direct3d12|vulkan`
+  at 2560x1440 reports a CPU-to-submit median of 0.038/0.043/0.047 ms on Direct3D 12 and 0.032/0.034/0.059 ms
+  on Vulkan: sixteen render passes per frame cost Direct3D 12 nothing like 2.5 ms, and the pass count barely
+  moves either driver. A frame that clears but draws nothing does not pay the cost at all.
+- It does not scale with the draw volume either. One sprite here costs 2.8 ms, while
+  `work/m4-frame-pacing/progress.md` (T7) measured 2.38 ms median CPU submit for `engine-render:sprites-load`
+  with 100,000 sprites on the same driver and two slots. So it reads as a fixed cost paid once per frame as
+  soon as the frame draws anything on Direct3D 12 (pipeline bind, descriptor writes or a buffer acquired from
+  SDL's pool), and T3 compares remedies against that.
+
+**The one-slot CPU submit regression is ruled out on these rows.** One slot and two slots are within noise of
+each other: acquire + record + submit is 2.71 ms (host-10) and 3.23 ms (host-40) at one slot against 3.15 ms
+and 3.07 ms at two, and the frame medians move the same little. `m4-frame-pacing` saw 5.78 ms against 2.38 ms,
+but that was 100,000 sprites; at the host rows' draw volume the depth makes no measurable difference, so the
+host misses are not that regression.
+
+**Looked at, not only tested.** The four passes were run through the built CLI, not a test:
+`econ bench presentation --only presentation:host-40 --only presentation:host-10 --trace-fences
+--frames-in-flight <1|2> --json`, with `SDL_GPU_DRIVER` unset for Direct3D 12 and `SDL_GPU_DRIVER=vulkan` for
+Vulkan, from the worktree root against the Release build. Each pass reported `framesInFlight`, the backend and
+a `fenceTrace` of 1,155 frames beside the row; the artifacts are in git-ignored `tmp/t2/`
+(`d3d12-f1.json`, `d3d12-f2.json`, `vulkan-f1.json`, `vulkan-f2.json`, `smoke-<driver>-<clears>.json`).
+Direct3D 12 failed both rows in both passes and Vulkan passed all four, as T1 found.
+
+**Zero managed bytes with the trace on.** `Frame_AfterFrameOnTheSameTarget_AllocatesNothing` now runs at one,
+two and three slots untraced and at one and two slots traced, and every traced bench pass above reported
+`allocatedBytes: 0` against `bytesAllowed: 0`.
+
+**Gate.** `GREEN in 90.9s` (build 46.7s, fast tests 41.3s, guard scan 2.9s). Test evidence:
+`Frame_WithAFenceTrace_StampsSubmitPollAndWatcherForEveryFrame(1|2)` and
+`Frame_AfterFrameOnTheSameTarget_AllocatesNothing` in `tests/Economicon.Render.Tests/RendererTests.cs`,
+`HostGpu_WithAFenceTrace_StampsEveryFrameItRetiredAtEitherQueueDepth(1|2)` in
+`tests/Economicon.Cli.Rendering.Tests/HostLoadScenarioTests.cs` (slow tier, run by filter: 2 passed), and
+`BenchHostTraceOptionsTests` in `tests/Economicon.Cli.Tests` (8 passed).
+
+**A bug the trace caught in the renderer.** The first run of the host trace test at two slots found a retired
+frame with no sighting of its own: `RetireThrough` polls only up to the frame the gate asked for, while
+`Retire` sweeps every frame the watcher has already observed, so at two slots a frame could be retired without
+the frame thread ever querying its fence. Fixed in the renderer, not in the test: `Retire` now stamps the
+sighting it is itself making, and a frame keeps its first sighting only.
+
+**Decisions.** Chose a command-line option over an environment variable for the switch: no `src/` code reads
+`GetEnvironmentVariable`, so there is no precedent to follow. Chose to make the renderer's queue-depth range
+public (`RendererSettings.FewestFramesInFlight`, `MostFramesInFlight`) rather than repeat 1 and 3 in the bench
+options, and deleted the private copies in `Renderer.cs`. Made `PresentationSuite.FramesInFlight` and
+`TraceFences` public because `Economicon.Cli.Rendering.Tests` cannot see that assembly's internals.
+
+**Notes for review.** `src/Economicon.Render/PublicAPI.Unshipped.txt : changed` - the diagnostic has to be
+reachable from outside the renderer, so `FenceTrace`, `Renderer.Fences` and the two queue-depth constants are
+declared. `src/Economicon.Host/PublicAPI.Unshipped.txt : changed` - `GameHost.Fences` is how the bench pass
+hands the renderer a trace before its first frame.
+
+**Follow-ups noticed (not tasks).** The `execute` p99 of 6.75-8.70 ms says the Direct3D 12 GPU also finishes
+late, five times Vulkan's tail, which the recording fix will not touch; T3 should say whether it is in scope.
+`FenceTrace` is temporary by its own summary: whatever T4 leaves behind, the goal should end with the trace
+either removed or kept deliberately, and the two public API declarations with it.
