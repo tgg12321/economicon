@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using CsCheck;
@@ -30,7 +30,11 @@ public class TableSortTests
     /// <summary>Few enough values over the rows below that every sort meets long runs of ties.</summary>
     private const ulong DistinctValues = 12;
 
+    /// <summary>Enough rows over <see cref="DistinctValues"/> values that every tie group is long.</summary>
+    private const int TiedRows = 200;
+
     private static readonly int[] ColumnWidths = [320, 320, 320];
+    private static readonly int[] TwoColumns = [320, 320];
     private static readonly int[] OneColumn = [320];
 
     private static readonly int[] SixRowsInSourceOrder = [0, 1, 2, 3, 4, 5];
@@ -123,8 +127,9 @@ public class TableSortTests
         table.SortBy(WholeColumn, SortDirection.Descending);
         var again = table.SortedRows.ToArray();
 
-        // Sorting by another column leaves a different order behind to start the next sort from, which is
-        // what would show up if ties were broken by the order the sort began with rather than by the row.
+        // Sorting by another column resets the order to the source's own, so stability alone reproduces the
+        // source order here; the tie-break itself is what the test below, which sorts one column twice over
+        // changed values, is for.
         table.SortBy(TextColumn, SortDirection.Ascending);
         table.SortBy(WholeColumn, SortDirection.Descending);
 
@@ -133,6 +138,33 @@ public class TableSortTests
             Assert.That(again, Is.EqualTo(first));
             Assert.That(table.SortedRows.ToArray(), Is.EqualTo(first));
         });
+    }
+
+    /// <summary>
+    /// Sorting the same column again starts from the order the last sort left behind, so the tie-break has to
+    /// be the row number. Without it the merge is still stable, and every tie group would come out in the
+    /// order the previous sort put it in: that order ranks the rows by the values they held before the
+    /// change, so rows jump about between two sorts of the same column.
+    /// </summary>
+    [TestCase(TextColumn, SortDirection.Ascending)]
+    [TestCase(TextColumn, SortDirection.Descending)]
+    [TestCase(WholeColumn, SortDirection.Ascending)]
+    [TestCase(WholeColumn, SortDirection.Descending)]
+    public void SortBy_TheSameColumnAgainOverChangedValues_BreaksTiesByTheRow(
+        int column, SortDirection direction)
+    {
+        var goods = new string[TiedRows];
+        var wholes = new long[TiedRows];
+        MadeGeneration(1, goods, wholes);
+        var rows = new WrittenRows([goods, wholes]);
+        var table = Table(rows, TwoColumns);
+        table.SortBy(column, direction);
+
+        MadeGeneration(2, goods, wholes);
+        rows.Changed(0, TiedRows);
+        table.SortBy(column, direction);
+
+        Assert.That(table.SortedRows.ToArray(), Is.EqualTo(ReferenceOrder(rows, column, direction)));
     }
 
     [Test]
@@ -212,6 +244,29 @@ public class TableSortTests
         {
             Assert.That(table.SortedRows.Length, Is.EqualTo(200));
             Assert.That(RowsShown(table, OneColumn.Length), Is.EqualTo(TheLastFiveRowsBackwards));
+        });
+    }
+
+    /// <summary>
+    /// Sorting the same column the same way again reuses the order it left behind, which only holds the rows
+    /// the source had then. A source that grew since has to start from its own order instead, or the rows the
+    /// order never covered are sorted as whatever the grown room holds and some rows appear twice while
+    /// others are lost.
+    /// </summary>
+    [Test]
+    public void SortBy_TheSameColumnAfterTheSourceGrew_OrdersEveryRowExactlyOnce()
+    {
+        var rows = new CountedRows(VisibleRows);
+        var table = Table(rows, OneColumn);
+        table.SortBy(0, SortDirection.Descending);
+
+        rows.HeldRows = TiedRows;
+        table.SortBy(0, SortDirection.Descending);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(table.SortedRows.Length, Is.EqualTo(TiedRows));
+            Assert.That(table.SortedRows.ToArray().Order(), Is.EqualTo(Enumerable.Range(0, TiedRows)));
         });
     }
 
@@ -300,6 +355,24 @@ public class TableSortTests
         for (var row = wholes.Length - VisibleRows; row < wholes.Length; row++)
         {
             wholes[row] = row - wholes.Length;
+        }
+    }
+
+    /// <summary>
+    /// Writes one generation of heavily tied values over the same arrays. The row is mixed into the generator
+    /// before the remainder is taken, so two generations put different rows in the same tie group; a key
+    /// linear in the row (the row times a prime, modulo a few values) would give both generations the same
+    /// groups, where sorting by the row and sorting by the previous order agree and the tie-break is free.
+    /// </summary>
+    private static void MadeGeneration(int generation, string[] goods, long[] wholes)
+    {
+        var state = (ulong)generation;
+        for (var row = 0; row < wholes.Length; row++)
+        {
+            state = Stepped(state + (ulong)row);
+            goods[row] = Goods[(int)((state >> 33) % (ulong)Goods.Length)];
+            state = Stepped(state);
+            wholes[row] = (long)((state >> 33) % DistinctValues) - ((long)DistinctValues / 2);
         }
     }
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 using NUnit.Framework;
@@ -55,6 +55,33 @@ public class TableVirtualizationTests
             Assert.That(_table.RowsLaidOut, Is.EqualTo(rowsLaidOut));
             Assert.That(_table.RowsLaidOut, Is.LessThanOrEqualTo(MostRowsLaidOut));
             Assert.That(_table.Cells[0].Row, Is.EqualTo(firstRow));
+            Assert.That(_table.Cells[^1].Row, Is.EqualTo(lastRow));
+        });
+    }
+
+    /// <summary>
+    /// An area that is not a whole number of rows high, scrolled part way into a row, is where both of the
+    /// two rows of slack are spent: the row half out at the top and the row half in at the bottom. Every
+    /// other case here is a whole number of rows high, where one row of slack is enough, so this is what
+    /// holds the cell buffer to the count the layout actually writes.
+    /// </summary>
+    [TestCase(1450, 5061, 62, TestName = "LayOut_InAnAreaSixtyRowsHighAndTen_LaysOutTwoRowsMoreThanTheAreaShows")]
+    [TestCase(143, 5006, 7, TestName = "LayOut_InAnAreaFiveRowsHighAndTwentyThree_LaysOutTwoRowsMoreThanTheAreaShows")]
+    public void LayOut_PartWayIntoARowOfAnAreaThatIsNotAWholeNumberOfRows_LaysOutTwoRowsMoreThanTheAreaShows(
+        int areaHeight,
+        int lastRow,
+        int rowsLaidOut)
+    {
+        // The deepest scroll into a row there is, so the row at the top of the area is at its most cut off.
+        _table.ScrollOffset = 120_000 + RowHeight - 1;
+
+        _tree.LayOut(AreaWidth, areaHeight);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_table.RowsLaidOut, Is.EqualTo(rowsLaidOut));
+            Assert.That(_table.RowsLaidOut, Is.LessThanOrEqualTo((areaHeight / RowHeight) + 2));
+            Assert.That(_table.Cells[0].Row, Is.EqualTo(5000));
             Assert.That(_table.Cells[^1].Row, Is.EqualTo(lastRow));
         });
     }
