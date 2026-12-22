@@ -118,7 +118,7 @@
         "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green and a local NativeAOT publish of `econ` succeeds, with no suppression outside `src/Economicon.Mods` anywhere in the diff."
       ],
       "depends": ["T5", "T6", "T7"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

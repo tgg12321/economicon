@@ -634,3 +634,64 @@ Notes for review, with reasons (this task's additions):
 Follow-ups: the fault for a private library the runtime refuses names the pack and the asking mod's file, not
 the library's own path, because the resolve handler cannot report a fault - only throw; naming the library
 would mean carrying the attempted path out of `PackCodeSet.Lend`.
+
+## 2026-12-22 - T8: one place loads code, a loaded system costs nothing per tick, and the docs say so
+
+Three checks and one document, no engine code changed.
+
+- `tests/Economicon.Quality.Tests/AssemblyLoadingStaysInTheLoaderTests.cs`: scans every `src/<project>` but
+  `Economicon.Mods` for the ten ways the runtime loads assemblies (`AssemblyLoadContext`, `Assembly.Load`,
+  `ReflectionOnlyLoad`, `UnsafeLoadFrom`, `AppDomain.CurrentDomain`, `LoadFromStream(`,
+  `LoadFromAssemblyPath(`, `LoadFromAssemblyName(`, `LoadFromNativeImagePath(`, `LoadUnmanagedDllFromPath(`)
+  and expects none, with a companion test that expects the loader's own sources to match, so the search
+  cannot silently stop finding anything. Acceptance 1.
+- `tests/Economicon.Mods.Tests/LoadedSystemAllocationTests.cs`: builds a pack folder, loads
+  `testmod:workshop-floor` through `LoadedCode.Of` and `PackModules.Of`, puts the loaded system in a real
+  world's schedule and asserts 0 bytes over 10,000 ticks after 100 warm-up ticks. Acceptance 2.
+- `docs/formats/pack-code.md`: what a pack declares to carry code, what the assembly itself must say, what the
+  loader does and in what order, what a host can see before any code runs, and the full table of refusals -
+  opening with "Mod code is not sandboxed": it runs with the game's permissions, with no sandbox, no
+  permission list and no restricted API surface (design section 7.1). Acceptance 3.
+
+Evidence:
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 51.2s (build 10.5s, fast tests 36.6s, guard scan 4.1s).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: GREEN in 2,601.4s (build 52.4s, all tests 2,529.2s, guard
+  scan 19.8s), exit 0. Acceptance 4, first half.
+- `dotnet publish src/Economicon.Cli -c Release -r win-x64 -p:PublishAot=true -o tmp/econ-aot` (the CI recipe
+  at `.github/workflows/ci.yml:261` with this PC's runtime id): exit 0, `econ.exe` produced, no trim or AOT
+  warning. Output folder deleted afterwards. Acceptance 4, second half.
+- `git diff c6429af8~1..HEAD | grep "^+.*\(SuppressMessage\|pragma warning\|NoWarn\)"`: empty. The four
+  `[UnconditionalSuppressMessage]` lines in the repo are all inside `src/Economicon.Mods` and all predate this
+  task. Acceptance 4, third clause.
+- Red-proofs. Acceptance 1: a scratch `src/Economicon.Core/ScratchProbe.cs` using `AssemblyLoadContext.Default`
+  made the first test fail, listing the four real loader lines by file and line; pointing the companion test at
+  `Economicon.FloatMath` made it fail with "Expected: not <empty>". Acceptance 2: `GC.KeepAlive(new long[1]);`
+  inside `FloorModule.Heating.Run` made the allocation test fail with "Expected: 0 / But was: 320000" (32 bytes
+  x 10,000 ticks). All three probes reverted; both fixtures green afterwards (2/2 in 197 ms, 1/1 in 353 ms).
+- Looked at it: a scratch pack set run through `dotnet run --project src/Economicon.Cli -- content code <dir>`
+  printed `1 code pack / 1 testmod 1.0.0 / code/TestMod.dll@simulation L loaded / no faults` for a good pack and
+  `0 code packs / 1 fault / reading brokenmod/code/BrokenMod.dll: file-is-not-an-assembly: ...` for a broken
+  one, with the same shape under `--json`. Both outputs are quoted in the document, which is how a modder
+  checks their own pack.
+
+Decisions (all routine, one line each):
+- The architecture test reads source text rather than IL, because the rule is about which project may name
+  these members at all, and `EngineSourcesNameNoModTests` in the same project already works that way.
+- Chose `FloorModule` (`testmod:workshop-floor`) for the allocation test over the orders, dispatch, catalogue
+  and till modules: it needs no defs, tunables or module dependencies, so the test measures the loaded
+  system's tick and nothing else.
+- Put the allocation test in `Economicon.Mods.Tests` with a small private `WorldUnderTest` rather than in
+  `Economicon.Sim.Tests`, whose `WorldHost` is internal to that project; the loader is what is under test.
+- Used `TimeProvider.System` rather than copying `FakeTime` into a third test project: the test asserts bytes
+  and tick count, not times.
+- Wrote the docs as a new `docs/formats/pack-code.md` rather than extending design section 7.1, which already
+  states the policy: `docs/formats/` is where per-format, modder-facing docs live.
+
+Notes for review, with reasons (this task's additions): none. The two changes to
+`tests/Economicon.Mods.Tests/Economicon.Mods.Tests.csproj` produced no note, and are here for the record:
+`<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>`, because `Allocation.Measure` counts one
+thread's bytes exactly and a background collector moves them (the test refuses to run without it); and a
+project reference to `src/Economicon.Testing`, which is where `Allocation` lives.
+
+Follow-ups: `CommittedPackTests` scans gitignored folders too, so a scratch pack under `tmp/` turns the fast
+check red until it is deleted - it found 13 packs instead of 11 while this task's CLI scratch set existed.
