@@ -1,3 +1,3 @@
-**Now:** Planned in 8 steps; waiting on one answer about the quick check while you game
+**Now:** The sample's moving figures now publish what a picture will draw; 1 of 8 steps done
 **Health:** slowed
-**Updated:** 2026-12-22T01:35:00Z
+**Updated:** 2026-12-22T02:11:17Z

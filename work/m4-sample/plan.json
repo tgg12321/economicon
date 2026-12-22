@@ -21,7 +21,7 @@
         "The addition is additive: the base pack's existing defs, IDs, rules, scenarios, fingerprints and content tests keep their behaviour, with the new module's entity count, fixed-point fields and publication row layout recorded in progress.md."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
