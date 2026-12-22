@@ -44,3 +44,15 @@ Notes the first sessions need:
   would need either is parked for the owner (T3).
 - The gate-only work is left to `finish-goal`, except the cross-repo check in `../tradegame-game`, which takes
   about ten seconds and rides along with T7.
+
+## The fast-test time limit while the owner is playing (2026-12-21)
+Planning changed no code (the branch differs from `main` only by this goal's four files), but the fast gate was
+red on four runs out of four. Every complaint was the 3 s per-test wall-clock limit in `scripts/check.ps1`, never
+an assertion: eleven different tests across five suites overran by 0.1 to 4.1 s, a rotating cast with almost no
+overlap between runs (4, 3, 4 then 2 overruns, falling as the PC quietened). The owner was playing at the time;
+`Scapewatch`, Chrome, Discord and Steam held the cores. Nothing is broken, and nothing here can fix it: raising
+the limit or marking those tests slow is the owner's to allow, and none of them belong to this goal.
+
+This matters to the goal, not just to the gate. The host rows this lane has to bring inside 13.9 ms are measured
+on the same contended PC, so T1's record of "what else was running" is part of the evidence, and a row must be
+repeated quiet before a miss is believed (see the orchestrator note above).
