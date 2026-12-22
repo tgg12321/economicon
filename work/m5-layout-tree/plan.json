@@ -179,7 +179,7 @@
         "`MustLayOutAgain`'s doc comment no longer states the assumption that was wrong (that a widget whose area changed is already marked by the tree), the counters the goal's *Performance* item names still hold - 0 widgets re-laid out when nothing changed, and at most the changed widget, its ancestors and the siblings it moves after one text change - with the existing tests green, and `scripts/check.ps1` is green."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

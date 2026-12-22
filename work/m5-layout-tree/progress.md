@@ -988,3 +988,64 @@ exactly those three fixtures on a quieter machine and got 13 passed, 0 failed. T
 Confirmed in this session: the same three fixtures run alone on the quiet PC give
 `Passed! - Failed: 0, Passed: 13, Skipped: 0, Total: 13, Duration: 11 m 25 s`, exit 0. The red was the two
 Release test runs sharing the machine, not the branch.
+
+## T11 (2026-12-22): Re-lay out a widget whose clip changed, not only one whose box changed
+
+**What changed.** The descent now carries each widget's clip down the explicit stack beside the widgets still
+to visit (`WidgetTree._descentClips`, grown with `_descent`), every widget records the clip it was laid out
+under (`Widget.LaidOutClip`), and a widget is laid out again when its own mark is set *or* the part of its box
+its clip shows (`box ∩ clip`) differs from the part its last clip showed. The descent also continues into a
+widget's children whenever the clip over it moved, even when that widget itself needed no layout, so a table
+deep under an unmoved container is still reached. `Arrange` takes the carried clip instead of calling
+`ClipOf(widget)`; `ClipOf` stays for hit testing and the draw list.
+
+**Decision (the task's first acceptance item).** Chose *keep the clip each widget was laid out at and compare
+it* over *continue the descent into the children of a container whose content box changed and let each
+clip-dependent widget decide*: no kind has to declare itself clip-dependent, so a mod's own kind gets this
+without doing anything, and the clip reaches `Arrange` in one array read instead of `ClipOf`'s walk back up to
+the root. Comparing `box ∩ clip` rather than the raw clip is what keeps the cache: the root rectangle is part
+of every widget's clip, so a raw-clip comparison would mark every widget on the screen whenever the window
+grew, which is exactly what the counter tests in `LayoutCacheTests` forbid.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 170.5s` (build 98.0s, tests (fast) 60.7s,
+guard scan 11.8s). `dotnet test tests/Economicon.UI.Tests`: 543 passed, 0 failed - so T4's counter tests
+(0 widgets re-laid out when nothing changed; one text change touches only the changed widget, its ancestors
+and the siblings it moves) are still green. New fixture `ClippedLayoutCacheTests`, 6 tests, all 6 red before
+the change:
+- `LayOut_AtATallerScreenAtTheSameScale_LaysTheTableOutAgainForTheRowsTheBiggerClipShows`
+- `WriteDrawList_AtATallerScreenAtTheSameScale_PaintsDownToTheNewClipsLowestEdge`
+- `LayOut_AtATallerResolutionAtTheSameScale_ShowsTheRowsThatResolutionHoldsAndNoStaleSweep` (1920x1080 then
+  2560x1440 at one and the same scale: 54 rows then 72, `StaleSweeps` 0 - the window-resize case a scale
+  change used to hide)
+- `SetLayout_PaddingThatShrinksAScrollContainersClip_LaysOutAgainWhatItClips`
+- `LayOut_AtATallerScreen_LaysOutAgainATableBelowAWidgetThatDidNotMove` (the column above the table is *not*
+  laid out again while the table is)
+- `LayOut_TwiceAtTheSameScreenAndScale_LaysNothingOutAgain`
+
+`TableWidget.MustLayOutAgain`'s doc comment no longer claims that a widget whose box changed is already marked
+by the tree; it now says the tree decides the area and the clip and asks this only about the table's own
+contents.
+
+**Looked at, not only tested.** A throwaway probe (deleted after the run) laid the adversary's screen out at
+300x100, then 300x500, then 300x100 again and dumped the tree's own state as JSON: the table's box stays
+`0,0 300x4000` throughout while its clip goes `300x100` -> `300x500` -> `300x100`, `rowsLaidOut` goes
+5 -> 25 -> 5, `lowestPaintedEdge` 100 -> 500 -> 100 over 15 -> 75 -> 15 quads, `staleSweeps` 0 and
+`widgetsLaidOutAgain` 3 (the root, the scroll container and the table) at each size rather than the whole
+screen. Not `econ bench`: the orchestrator note bars heavy performance runs on this PC, and this is the short
+functional run it allows.
+
+**The acceptance item's "27 rows".** The adversary's probe geometry is not reachable: at a row height of 20 a
+500-high clip shows 25 rows and the table lays out at most two beyond its area only when the scroll offset
+splits a row, so the clean fixture gives 5 then 25. What the item is about - the bigger clip's rows instead of
+the small clip's 5 - holds exactly.
+
+**Notes for review.** This task added none. The four lines the check prints (three `AddTable_...` tests renamed
+and four `PublicAPI.Unshipped.txt` files changed) are T6's and T1-T9's, already explained in their entries.
+
+**Follow-ups.**
+- `Economicon.Cli.Rendering.Tests.DrawnTableLoadTests.RunTick_FrameAfterFrameOverSortsAndScrolls_AllocatesNothing`
+  failed once at the start of this session with 24 bytes on the upload and glyph-carrier threads, with other
+  programs using 58% of this PC. It did not reproduce: the test alone passed, and the whole project passed
+  three times in a row (52 of 52 each time). Worth a look if it returns on an idle PC.
+- A screen still cannot be read as a widget tree from the CLI (noted under T5); the probe above had to be
+  written by hand. T12 gives the owner pictures, not JSON.

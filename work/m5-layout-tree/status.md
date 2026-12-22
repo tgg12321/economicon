@@ -1,3 +1,3 @@
-**Now:** Fixing 4 problems the final review found; the speed on your PC is still not measured
+**Now:** Fixed the first of 4 review problems: a table now redraws its rows when the window grows
 **Health:** slowed
-**Updated:** 2026-12-22T16:55:00Z
+**Updated:** 2026-12-22T17:28:00Z
