@@ -36,6 +36,9 @@ internal static class SampleSceneRun
     // A picture read back off the GPU is red, green, blue and the transparency the frame left behind.
     private const int BytesAPixel = 4;
 
+    // The report a capture leaves beside its picture, under the picture's own name.
+    private const string ReportExtension = ".json";
+
     // What the three packs call themselves, which is how a load order names them.
     private const string SamplePackId = "sample";
     private const string SceneLookPackId = "sample.scene";
@@ -78,28 +81,24 @@ internal static class SampleSceneRun
 
     /// <summary>
     /// Runs the sample as <paramref name="arguments"/> asks for and says what it drew. It draws at least
-    /// <paramref name="frames"/> frames and on until the scene has reached the GPU at the tick that was asked
-    /// for or <paramref name="longestWait"/> has passed, so a report of no figures means the picture never
-    /// arrived and not that the frame was early. A windowed run then draws on until the window is closed; a
-    /// capture writes its picture, but only once the whole scene is in it.
+    /// <paramref name="frames"/> frames and on until the scene has every resource it is drawn with and shows
+    /// the tick that was asked for, giving up after <paramref name="longestWait"/>. A windowed run then draws
+    /// on until the window is closed. A capture is given a clock of its own, so the simulation stops on the
+    /// tick it asked for, and keeps the frame drawn after the scene was ready: two runs of the same seed and
+    /// tick therefore write the same picture.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Fewer than one frame.</exception>
-    /// <exception cref="InvalidOperationException">The packs beside the program could not be loaded.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The packs beside the program could not be loaded, the glyphs could not be sent to the GPU, or a
+    /// capture's scene was not ready in time, in which case the message names what was unfinished or failed.
+    /// </exception>
     public static SampleSceneReport Draw(SampleSceneArguments arguments, int frames, TimeSpan longestWait)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentOutOfRangeException.ThrowIfLessThan(frames, 1);
         using var log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
         using var metrics = new MetricSampler(8);
-        var roots = ContentRootsFor(arguments.Modded);
-        using var packs = PackSet.Open(roots, playerOrder: LoadOrderFor(arguments.Modded));
-        if (!packs.Ok)
-        {
-            throw new InvalidOperationException(
-                $"The sample's packs under '{string.Join("', '", roots)}' could not be loaded: "
-                + string.Join("; ", packs.Errors.Select(error => error.Message)));
-        }
-
+        using var packs = OpenPacks(arguments.Modded);
         var view = new SceneView(
             SampleSceneModule.DefaultFigures,
             PublicationHandover<PublishedSceneFigure>.MinimumBufferCount,
@@ -119,28 +118,51 @@ internal static class SampleSceneRun
 
         // After the host, so it stops before the renderer whose atlas pages its passes write to goes.
         using var loading = new SceneLoadingThread(() => view.SendGlyphsToTheGpu());
-        host.StartSimulation(1, 16, 128, jobs => Start(host, view, log, metrics, jobs, arguments.Seed));
-        var frame = DrawUntilDrawn(host, view, loading, frames, arguments.Tick, longestWait);
+        var clock = windowed ? null : new CaptureClock(arguments.Tick);
+        host.StartSimulation(1, 16, 128, jobs => Start(host, view, log, metrics, jobs, arguments.Seed, clock), clock);
+        var frame = DrawUntilTheSceneIsReady(host, view, loading, frames, arguments.Tick, longestWait);
         if (windowed)
         {
             frame = DrawUntilClosed(host, loading, frame);
         }
+        else
+        {
+            frame = TheCapturedFrame(host, view, frame, arguments.Tick, longestWait);
+        }
 
-        var report = ReportOf(arguments, packs, frames, frame, view);
+        var report = ReportOf(arguments, packs, frames, frame, view, host);
         if (arguments.Capture is { } file && report.Complete)
         {
-            Save(host, file, arguments.Width, arguments.Height);
+            Write(host, file, arguments, report);
         }
 
         return report;
     }
 
+    // The packs the run draws from, or a failure naming where they were looked for and what was wrong with
+    // them: nothing else the run does makes sense without its content.
+    private static PackSet OpenPacks(bool modded)
+    {
+        var roots = ContentRootsFor(modded);
+        var packs = PackSet.Open(roots, playerOrder: LoadOrderFor(modded));
+        if (packs.Ok)
+        {
+            return packs;
+        }
+
+        var errors = string.Join("; ", packs.Errors.Select(error => error.Message));
+        packs.Dispose();
+        throw new InvalidOperationException(
+            $"The sample's packs under '{string.Join("', '", roots)}' could not be loaded: {errors}");
+    }
+
     private static SampleSceneReport ReportOf(
-        SampleSceneArguments arguments, PackSet packs, int frames, FrameReport frame, SceneView view) =>
+        SampleSceneArguments arguments, PackSet packs, int frames, FrameReport frame, SceneView view, GameHost host) =>
         new(ContentRoot,
             [.. packs.Packs.Select(pack => pack.Manifest.Id)],
             arguments.Variant,
             arguments.Seed,
+            arguments.Capture,
             arguments.Width,
             arguments.Height,
             frames,
@@ -150,12 +172,20 @@ internal static class SampleSceneRun
             frame.SpritesSkipped,
             FiguresDrawn(frame, view),
             view.TextReport.GlyphsDrawn,
-            view.TextReport.GlyphsPending);
+            view.TextReport.GlyphsPending,
+            host.GpuBackend,
+            host.Report.ToJson());
 
     // The view is opened where the world is built, on the thread that owns it, which is where a module's own
     // connect hook runs: the subscription has to be in place before the world's first publish.
     private static SessionPort Start(
-        GameHost host, SceneView view, JsonLinesLog log, MetricSampler metrics, JobScheduler jobs, int seed)
+        GameHost host,
+        SceneView view,
+        JsonLinesLog log,
+        MetricSampler metrics,
+        JobScheduler jobs,
+        int seed,
+        CaptureClock? clock)
     {
         var world = new WorldBuilder([new SampleSceneModule()])
         {
@@ -179,6 +209,10 @@ internal static class SampleSceneRun
             TurnDelay = 1,
             CommandTypes = [SampleSceneModule.Recolour],
         }.Build();
+        // Here, and not after the simulation has started: this runs on the thread that starts it, before the
+        // thread that reads the clock exists, so the session the clock follows is in place before its first
+        // tick and neither thread shares it with the other.
+        clock?.Follows(() => session.Tick);
         return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick);
     }
 
@@ -222,7 +256,36 @@ internal static class SampleSceneRun
             face);
     }
 
-    private static FrameReport DrawUntilDrawn(
+    // The frame a capture keeps: the one after the scene was ready, not the frame that made it ready. A glyph
+    // added to a settled atlas page is drawn from it straight away, so that page's write can reach the GPU
+    // after the draws that sampled it; this frame's draws are submitted behind every write the frames before
+    // it asked for, which is what makes the picture the same every run.
+    private static FrameReport TheCapturedFrame(
+        GameHost host, SceneView view, FrameReport frame, long tick, TimeSpan longestWait)
+    {
+        if (WhatTheSceneIsMissing(view, frame, tick) is { Length: > 0 } missing)
+        {
+            throw new InvalidOperationException(
+                $"The sample's scene was not ready to be captured within {longestWait}: {missing}.");
+        }
+
+        return host.NextFrame(Background);
+    }
+
+    // The picture, and the report beside it under the picture's own name, so a run leaves the two together
+    // however it was started while stdout still carries the report for whoever watches the program itself.
+    // Both are read off the GPU and written here, after the last frame, and never on the frame path.
+    private static void Write(GameHost host, string file, SampleSceneArguments arguments, SampleSceneReport report)
+    {
+        Save(host, file, arguments.Width, arguments.Height);
+        File.WriteAllText(Path.ChangeExtension(file, ReportExtension), report.ToJson());
+    }
+
+    // Draws until the scene has every resource it is drawn with and shows the tick that was asked for. No
+    // frame waits for a resource: each draws what has arrived and asks the loading thread for the rest, which
+    // is the policy a windowed run keeps too (design section 4.2). The wait is bounded by the clock, and a
+    // resource that failed ends it at once rather than after the whole wait.
+    private static FrameReport DrawUntilTheSceneIsReady(
         GameHost host, SceneView view, SceneLoadingThread loading, int frames, long tick, TimeSpan longestWait)
     {
         var waited = Stopwatch.StartNew();
@@ -241,8 +304,8 @@ internal static class SampleSceneRun
                 || view.ShownTick is not { } shown
                 || shown < tick
                 || FiguresDrawn(report, view) < SampleSceneModule.DefaultFigures
-                || !TheTickIsDrawn(view))
-            && report.TexturesFailed == 0
+                || !view.Readiness.Ready)
+            && view.Readiness.Failure is null
             && loading.Failure is null
             && !host.StopRequested
             && waited.Elapsed < longestWait);
@@ -253,6 +316,35 @@ internal static class SampleSceneRun
         }
 
         return report;
+    }
+
+    // What a capture was still waiting for, in the words its failure prints: the resources the frames have
+    // not got or could not get, the tick the simulation reached against the one asked for, and the figures
+    // that reached the picture. Empty when the scene is there to be captured.
+    private static string WhatTheSceneIsMissing(SceneView view, FrameReport frame, long tick)
+    {
+        var missing = new List<string>(3);
+        if (view.Readiness.Unfinished() is { Length: > 0 } unfinished)
+        {
+            missing.Add(unfinished);
+        }
+
+        if (view.ShownTick is not { } shown)
+        {
+            missing.Add($"no tick had been published, and tick {tick} was asked for");
+        }
+        else if (shown < tick)
+        {
+            missing.Add($"the scene showed tick {shown} and not the tick {tick} that was asked for");
+        }
+
+        var figures = FiguresDrawn(frame, view);
+        if (figures < SampleSceneModule.DefaultFigures)
+        {
+            missing.Add($"{figures} of the scene's {SampleSceneModule.DefaultFigures} figures were drawn");
+        }
+
+        return string.Join("; ", missing);
     }
 
     // A windowed run draws on until the window is closed. NextFrame pumps the events, so closing and resizing
@@ -288,11 +380,4 @@ internal static class SampleSceneRun
     // a frame that drew the tick over a scene whose figures have not arrived is early, not done.
     private static int FiguresDrawn(FrameReport report, SceneView view) =>
         report.SpritesDrawn - view.TextReport.GlyphsDrawn;
-
-    // Every glyph the tick asked for is in the atlas and the pages holding them are on the GPU, so what the
-    // picture shows is the text and not a frame that was early.
-    private static bool TheTickIsDrawn(SceneView view) =>
-        view.TextReport.GlyphsDrawn > 0
-        && view.TextReport.GlyphsPending == 0
-        && view.TextReport.PagesWaitingForTheGpu == 0;
 }

@@ -17,6 +17,7 @@ namespace SampleScene.Run;
 /// <param name="Packs">The packs it loaded, in load order.</param>
 /// <param name="Variant">Whether the sample's data mod was loaded over its base pack, as the line named it.</param>
 /// <param name="Seed">The world seed the run was given, which is what makes two runs draw the same scene.</param>
+/// <param name="Capture">The picture the run wrote, or null for a run that opened a window instead.</param>
 /// <param name="Width">How wide the picture is, in pixels.</param>
 /// <param name="Height">How tall the picture is, in pixels.</param>
 /// <param name="Frames">How many frames the run drew.</param>
@@ -27,11 +28,18 @@ namespace SampleScene.Run;
 /// <param name="FiguresDrawn">How many of those sprites were figures of the scene rather than glyphs.</param>
 /// <param name="GlyphsDrawn">How many glyphs of the shown tick the last frame wrote over the scene.</param>
 /// <param name="GlyphsPending">How many it could not write yet, their pictures not being rasterized.</param>
+/// <param name="GpuBackend">The graphics API the pictures were drawn with, or null without a renderer.</param>
+/// <param name="Host">
+/// The host's own frame report as it wrote it: pass order, submitted frames against completed-frame timing,
+/// draw, instance and glyph counts and the pumped and response frames of injected input. Nested whole so the
+/// run adds nothing to it and nothing of it is lost.
+/// </param>
 internal sealed record SampleSceneReport(
     string ContentRoot,
     IReadOnlyList<string> Packs,
     string Variant,
     int Seed,
+    string? Capture,
     int Width,
     int Height,
     int Frames,
@@ -41,7 +49,9 @@ internal sealed record SampleSceneReport(
     int SpritesSkipped,
     int FiguresDrawn,
     int GlyphsDrawn,
-    int GlyphsPending)
+    int GlyphsPending,
+    string? GpuBackend,
+    string Host)
 {
     /// <summary>How many figures the scene publishes, which is what a run has to draw to show a whole scene.</summary>
     public const int Figures = SampleSceneModule.DefaultFigures;
@@ -74,6 +84,7 @@ internal sealed record SampleSceneReport(
             json.WriteEndArray();
             json.WriteString("variant", this.Variant);
             json.WriteNumber("seed", this.Seed);
+            json.WriteString("capture", this.Capture);
             json.WriteNumber("width", this.Width);
             json.WriteNumber("height", this.Height);
             json.WriteNumber("frames", this.Frames);
@@ -92,6 +103,11 @@ internal sealed record SampleSceneReport(
             json.WriteNumber("figuresDrawn", this.FiguresDrawn);
             json.WriteNumber("glyphsDrawn", this.GlyphsDrawn);
             json.WriteNumber("glyphsPending", this.GlyphsPending);
+            json.WriteString("gpuBackend", this.GpuBackend);
+
+            // The host's report is already JSON: written raw, so the run neither reads it nor reshapes it.
+            json.WritePropertyName("host");
+            json.WriteRawValue(this.Host);
             json.WriteEndObject();
         }
 

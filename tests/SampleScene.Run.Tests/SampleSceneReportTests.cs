@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using NUnit.Framework;
+
+namespace SampleScene.Run.Tests;
+
+/// <summary>
+/// The only thing a run of the sample writes about itself. An agent reads it instead of a window, so what it
+/// carries is checked here: the picture it wrote, what drew it, and the host's own frame report whole.
+/// </summary>
+[TestFixture]
+public sealed class SampleSceneReportTests
+{
+    [Test]
+    public void ToJson_OfACapture_CarriesThePictureThatWasWrittenAndWhatDrewIt()
+    {
+        var json = JsonDocument.Parse(Report("pictures/scene.png", "vulkan").ToJson()).RootElement;
+
+        Assert.That(json.GetProperty("capture").GetString(), Is.EqualTo("pictures/scene.png"));
+        Assert.That(json.GetProperty("gpuBackend").GetString(), Is.EqualTo("vulkan"));
+    }
+
+    [Test]
+    public void ToJson_OfAWindowedRun_HasNoPictureAndNoBackendRatherThanInventingThem()
+    {
+        var json = JsonDocument.Parse(Report(capture: null, backend: null).ToJson()).RootElement;
+
+        Assert.That(json.GetProperty("capture").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(json.GetProperty("gpuBackend").ValueKind, Is.EqualTo(JsonValueKind.Null));
+    }
+
+    [Test]
+    public void ToJson_OfAnyRun_NestsTheHostsOwnFrameReportWhole()
+    {
+        var json = JsonDocument.Parse(Report("scene.png", "vulkan").ToJson()).RootElement;
+
+        var host = json.GetProperty("host");
+        Assert.That(host.GetProperty("hostFrame").GetInt64(), Is.EqualTo(7));
+        Assert.That(host.GetProperty("render").GetProperty("passes").GetInt32(), Is.EqualTo(2));
+    }
+
+    private static SampleSceneReport Report(string? capture, string? backend) =>
+        new(
+            ContentRoot: "packs",
+            Packs: ["sample", "sample.scene"],
+            Variant: "base",
+            Seed: 3,
+            Capture: capture,
+            Width: 320,
+            Height: 192,
+            Frames: 5,
+            RequestedTick: 2,
+            PublicationTick: 2,
+            SpritesDrawn: 9,
+            SpritesSkipped: 0,
+            FiguresDrawn: 8,
+            GlyphsDrawn: 1,
+            GlyphsPending: 0,
+            GpuBackend: backend,
+            Host: """{"hostFrame":7,"render":{"passes":2}}""");
+}
