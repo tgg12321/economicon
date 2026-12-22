@@ -455,3 +455,127 @@ the invariant), and the class was then split into `WidgetTree.cs` (the tree and 
 stamp and two marks); nothing measures the tree's memory yet, and T8's allocation work is where that would be
 seen if it mattered. A screen still cannot be read as a widget tree from the CLI, so the counters are visible
 only through the table-load bench scenario - the follow-up under T2 covers it.
+
+## 2026-12-22 — T5: clip rectangles, scroll containers and hit testing on the CPU
+
+**What changed.** Every draw-list entry now names the clip it is drawn under and the texture it needs, both as
+indices into two spans the list publishes (`Clips`, `Textures`), so a line from `m5-charts` will carry the
+same clip without touching glyph drawing. `StartFrame(area)` makes the frame's area clip 0, `ClipTo(clip)`
+makes a clip current and reuses an equal one, and `AddQuad`/`AddGlyphRun` drop what the current clip does not
+reach, so "nothing outside a clip is written" lives in one place. `LaidOutRect` gained `Contains`, `Overlaps`
+and `IntersectedWith`. A new widget kind `engine:scroll` is a column that moves its children back by its
+offset and clips them to its own content box: `ScrollOffsetOf`, `ScrollTo`, `ScrollByWheel(widget, notches,
+step)` and `ClipOf(widget)`, which intersects every scroll ancestor's content box with the root's rectangle.
+`WidgetUnder(xInPixels, yInPixels)` answers the topmost widget under a point, and `UiScale.PixelInTheWindow`
+turns a position the window reports in its own units into the pixel it falls on.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 83.2 s (build 46.7 s, fast tests 33.6 s,
+guard scan 2.9 s). `dotnet test tests/Economicon.UI.Tests` 529 passed, 0 failed, 0 skipped, 3 s. The tests
+each criterion rests on: `DrawListEntryTests` (the clip and the texture of each entry of a small list),
+`DrawListClipTests` (clips reused, grown past the four-long buffer, entries dropped, a straddling entry
+written whole), `ScrollContainerTests` (offset, wheel notches, the clamp at both ends, a container grown past
+its content, nested clips intersected, and a quad written only where two nested clips meet),
+`LaidOutRectTests` (14 cases over the three rectangle questions), `HitTestingTests` (a leaf, a container's
+padding, outside the tree, content a container scrolled away, the outer of two nested clips, every point on
+both shared edges of a 2x2 grid, and the pixel where two rows meet at scales 1, 4/3 and 2) and
+`UiScaleTests.PixelInTheWindow_*`.
+
+**Looked at.** `dotnet run -c Release --project src/Economicon.Cli -- bench engine --only engine:table-load
+--json`: passed 1, failed 0, `allocatedBytes` 0, `hitches` 0, median 8,600 ns against the 50 us budget, 99th
+68,500 ns against 300 us, slowest frame 1.169 ms against 3 ms. `produced` reads "10288 frames of 10000 rows
+by 8 columns, 60 rows laid out a frame, 1 widgets laid out a frame, 72 sorts", and `lastTick` reports 540
+quads, 480 glyph runs and 3,420 glyphs under the table's own clip, so the real scene writes the same list it
+did before through the clipped writers. There is still no CLI verb that dumps a widget tree, so the scroll
+offset and the clip are visible through this scenario's counters and the tests only (the follow-up under T2
+covers it).
+
+**The scroll clamp (criterion 2).** Content shorter than its container scrolls to its top. The offset is
+clamped at layout, in `FlexibleLayout.Arrange`, to `[0, max(0, -leftOver)]`, where `leftOver` is the space the
+children did not take: what the content runs past the container is that shortfall the other way round. So a
+container grown past its content scrolls back to 0 by itself, and one scrolled past its end stops with the
+last row at the bottom. `ScrollTo` reports the widget changed, so the clamp always runs before the next read.
+This matches `TableWidget.ClampedToTheSource`, which does the same for rows.
+
+**The shared-edge rule (criterion 5).** A rectangle is half open: the units on its left and top edges are
+inside it, those on its right and bottom edges belong to whatever sits beyond them. So the widget that starts
+at a shared edge claims it, and a point is claimed by exactly one widget.
+`WidgetUnder_EveryPointOnAnEdgeTwoLeavesShare_IsClaimedByTheLeafStartingThere` walks all 40 units of both
+shared edges of a 2x2 grid, and the scale cases prove the boundary pixel is the lower row's at 1, 4/3 and 2.
+
+### Decision: how a draw-list entry carries its clip and its texture (T5, 2026-12-22)
+**Options:** A rectangle and an id on every entry, which is 20 more bytes on a quad and reads directly; or an
+index into a per-frame table of clips and of textures, which is 8 more bytes and needs the table to read; or
+a separate list per clip, which is how an immediate-mode UI with command buffers does it but makes one list
+per scroll container and loses the single frame ordering the renderer walks.
+**Sources:** the repo's own renderer, read this session: `src/Economicon.Render/Batched.cs:12` batches
+sprites that "share a texture and a material" and are next to each other in the drawing order, so a batch key
+is already a small value compared per entry, which is what an index is. Measured here: the index form writes
+the scene's 1,020 entries at a median of 8,600 ns with `allocatedBytes` 0.
+**Chosen:** indices into `Clips` and `Textures`, published as spans. A frame carries one entry per distinct
+clip, the structs stay small enough to write 1,020 of them in microseconds, and T7 can batch on the index
+without comparing rectangles. A glyph run names the atlas `engine:glyph-pages` rather than one page, because
+`GlyphSupply.TryGet` resolves the page per glyph at draw time and one run can span pages. The texture table is
+instance state, not static, so one process can draw many worlds.
+
+### Decision: where a clip is enforced on the CPU (T5, 2026-12-22)
+**Options:** Each widget asks whether it is visible before writing, which spreads the rule over every widget
+and every future one; or the draw list drops what its current clip does not reach, which is one place and
+cannot be forgotten; or nothing is dropped and the renderer cuts everything, which writes rows no one sees
+(the table scene would write 10,000 rows instead of 60).
+**Sources:** measured here. With the drop check removed the table scene's median is 6,800 ns; with it, 8,600
+ns, both at `allocatedBytes` 0 (`econ bench engine --only engine:table-load`, Release, the owner's PC, the
+agent job's cores).
+**Chosen:** the draw list drops. The check costs about 1,800 ns of a frame that writes 1,020 entries and the
+budget is 50,000, and it is the only place the goal's "content outside a clip is never written" can be proved
+once. An entry that straddles its clip is written whole: T7 cuts it, since a sprite cut on the CPU needs its
+`TexelRect` cut too and that is the renderer's business.
+
+### Decision: how the clip of a widget is found (T5, 2026-12-22)
+**Options:** Store a clip on every widget as layout runs, which is one read per widget but goes stale exactly
+when the cached layout does not re-lay a subtree out; or walk the parents and intersect each scroll
+ancestor's content box, which is a few reads per ask and cannot go stale.
+**Sources:** measured here. The scenes ask for a clip once per container, not once per entry, and the table
+scene's median did not move when `ClipOf` was added (8,600 ns with it, same scene).
+**Chosen:** walk the parents. Trees are shallow, the answer is always current, and nothing has to be
+invalidated when a container scrolls. Hit testing carries the clip down as it descends instead, because it
+walks one path from the root anyway.
+
+### Decision: what hit testing compares (T5, 2026-12-22)
+**Options:** Compare a point in logical units against logical rectangles, which needs the mouse position
+converted twice (window units to pixels to logical) and can disagree with what was drawn, because a logical
+unit can span two pixels at 4/3; or compare pixels against the pixel rectangles the tree already rounds each
+edge to, which is exactly what the player sees.
+**Sources:** the rounding rule this goal's T3 recorded (each absolute edge rounded once, a size the difference
+of two rounded edges), and the three scale cases in `HitTestingTests`, which put the boundary at pixel 20 at
+1, 4/3 and 2.
+**Chosen:** pixels against pixel rectangles. `WidgetUnder` takes a point in pixels, and turning a window unit
+into a pixel is one separate step, `UiScale.PixelInTheWindow(position, windowSize, windowSizeInPixels)`,
+because a laid-out tree holds only the combined scale and cannot recover the display's own scale from it.
+Children are scanned last first, the order they are drawn in, so a widget drawn over another is the one found,
+and the answer is the deepest widget whose box holds the point: a point in a container's padding is the
+container's.
+
+**Routine choices.** The current clip's four edges are kept as numbers on the list rather than asked of
+`LaidOutRect.Overlaps` per entry: the same scene measured 11,000 ns with the rectangle form, 9,800 with
+`Overlaps` written as direct comparisons, and 8,600 with the edges held as numbers. `Overlaps` itself was
+rewritten to direct comparisons for the same reason, with the 14 rectangle tests unchanged. Chose a scroll
+container that assigns its own payload over one the caller gives an offset slot: the offset is presentation
+state the tree owns, and `Add` now refuses a payload for that kind.
+
+**Notes for review.** `src/Economicon.UI/PublicAPI.Unshipped.txt` changed because this task adds public
+members: the two spans and two consts on `UiDrawList`, the clip and texture on both entry records, the three
+rectangle questions, the scroll kind and its four methods, `ClipOf`, `NoWidget`, `WidgetUnder` and
+`PixelInTheWindow`. The three removed `AddTable_*` tests are T1's and already explained there. No test was
+weakened; `TableDrawListTests`' expectations gained the clip and the texture of each entry because this task
+changes what an entry holds.
+
+**Open against the stored baseline.** The table scene's median is 8,600 ns against a baseline of 6,500 ns
+recorded before clipping existed (+32 %, past the 10 % tolerance; the 99th is +2.2 % and the maximum inside
+its budget). The scenario passes its budget and allocates nothing, so nothing is red, and the number is the
+honest cost of testing every entry against its clip. Re-recording a baseline is the owner's, and every timing
+on his PC is held for T10: it is listed as an open measurement there.
+
+**Follow-ups.** Only vertical scrolling is offered (a scroll container is a column); `FlexibleLayout` already
+moves either axis, so a scrolling row is a kind away. `UiDrawList.ClipTo` searches its clips linearly, which
+is right for the handful a frame has and would want a different shape at hundreds. Nothing yet hands a view
+the display scale, so `PixelInTheWindow` has no caller outside the tests until T7 puts it on `ViewFrame`.

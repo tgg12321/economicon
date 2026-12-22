@@ -78,7 +78,7 @@
         "A point on an edge two widgets share belongs to exactly one of them, by a rule recorded in progress.md, and a test walks every shared edge of a small nested tree proving each such point is claimed once."
       ],
       "depends": ["T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

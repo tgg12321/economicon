@@ -61,3 +61,44 @@ ends (`Of_APlayerMultiplierAtEitherEndOfItsRange_IsAllowed`) and just outside bo
 **To change it later:** two constants and the two test cases that sit just outside them. Nothing else depends
 on the numbers: the conversion itself works for any ratio. A game that wants its own range would clamp before
 calling `Of`.
+
+## A2 (T5, 2026-12-22): Containers scroll up and down only, not sideways
+**Question:** Should a scroll container scroll along both axes, or only vertically?
+**Options:** Both axes, which means a container has two offsets, two clamps and a wheel that can move either,
+and nothing in this goal or the table scene scrolls sideways. One axis, which is what every screen the goal
+names needs: a list of rows that runs past its container.
+**Chosen:** vertical only. A scroll container is a column that moves its children back by one offset. The
+placing code underneath (`FlexibleLayout.MovedBack`) already moves either axis, so a sideways-scrolling kind
+is a kind and a second offset away, with no change to how clips or hit testing work.
+**To change it later:** add the kind and a second offset array; `ClipOf`, the drop check and `WidgetUnder`
+need nothing new, because they already work from a container's content box.
+
+## A3 (T5, 2026-12-22): Wheel scrolling is proved in two halves, each in its own test suite
+**Question:** Where is "injected wheel input moves the content by a wheel step" proved, when the layout tests
+run without a window?
+**Options:** Move the UI tests onto the platform layer so one test can inject a wheel event at the window and
+read a widget's rectangle, which makes every layout test depend on a window and contradicts the goal's own
+decision that layout and hit testing need no window. Or prove it in two halves: the platform suite already
+proves an injected wheel event arrives as a notch count on the input state, and the UI suite feeds that same
+notch count to the container and checks the rows moved.
+**Chosen:** two halves. `MouseInputTests` (platform) covers injection to notches and
+`ScrollContainerTests.ScrollByWheel_*` covers notches to moved rows, in both directions and past the end of
+the content. The step in logical units is the caller's, as the goal says engine numbers are passed in until
+themes supply them.
+**To change it later:** one test in whichever suite ends up owning a screen with a real window; nothing in the
+engine changes, because the notch count is the same number on both sides of the join.
+
+## A4 (T5, 2026-12-22): Owner review: the stored table-scene baseline predates clipping and now reads high
+**Question:** Is a third more time on a typical frame of the table scene the right price for testing every
+entry against its clip?
+**Options:** Keep the test and the honest number: the scene's typical frame goes from 6,800 ns without the
+test to 8,600 ns with it, against a budget of 50,000 ns, 0 bytes allocated and the slowest frame still inside
+its budget. Or let the renderer cut everything and write rows no one sees, which would put 10,000 rows on the
+list instead of 60 and cost far more. Or spread the test over every widget that writes, which is the same work
+in many places and cannot be proved once.
+**Chosen:** keep the test in the draw list. The scenario passes every budget it carries, so nothing is red,
+but its stored baseline of 6,500 ns was recorded before clipping existed and the comparison now reads +32 %,
+past its 10 % tolerance. Re-recording a baseline is the owner's decision and every timing on his PC is held
+for the goal's last task, so the number is recorded and nothing was changed to quiet it.
+**To change it later:** nothing in the code; the baseline is re-recorded with the rest of the held
+measurements, or the owner asks for the clip test to move.
