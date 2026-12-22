@@ -1281,3 +1281,53 @@ call for exactly this reason. The expectation cannot be shown green on `main`, w
   Do not wait for a Mac on the branch and do not raise it with the owner; say so in the summary.
 - After T15 only T10 (held timing) is left. Both review rounds are spent: the finish session writes the summary and
   does not start a third round. A fix made in T15 needs its own reverting proof in the progress entry instead.
+
+## 2026-12-22 — T15: the upload-counting tests wait for every pending upload
+
+**What changed.** Two tests, no engine code.
+
+- `WindowTargetTests.Recovery_RetriesOnlyTheFailedFrameAndCountsAnUnavailableImage` now waits for two staged
+  chunks (`WaitUntilATextureChunkIsStaged(..., chunks: 2)`) before the frame it measures, one for its own 1 by
+  1 texture and one for the rectangle texel T7 gave every renderer. It asserted 8 bytes while waiting for a
+  single chunk, so on a slower machine the frame recorded with only one of the two staged and carried 4.
+  `chunks:` already existed on that wait and `MeshSceneTests.cs:96` already uses it for the same reason.
+- `MeshUploadTests.SharedAllowance_RetriesCancelledUploadsAndAdvancesAtlasTextureAndMeshes` replaces its
+  opening `Pump(); WaitForSubmittedFrames();` with `Uploads.Finish(renderer, target, atlas)`, which runs frames
+  until both the atlas and the texel are ready and carrying no write. One pump carried only one of the two, so
+  the other was charged to the measured frames, the 16,384-byte-per-frame allowance ran out before the atlas's
+  later 64-byte write landed, and `atlas.Dispose()` threw "still being carried to the GPU" out of the `using`,
+  masking the byte-count assertion behind it.
+
+Neither expectation was weakened: both still assert the same byte counts (8, and
+`(count * 32) + 12 + 96 + 12 + budget + 64`). `Pump()` is still used by the measured loops.
+
+**Evidence (red, then green, on the timing CI has).** The ubuntu shape is "the upload thread has not staged
+the second chunk yet when the frame records". It was reproduced locally by busy-waiting 50 ms before each
+chunk in `TextureUploads.Staging.cs` `Stage()` (`Thread.Sleep` is banned there), which serialises staging the
+way a loaded Linux runner does. With that delay and the fixes reverted, the three CI failures reproduced
+exactly:
+
+```
+Failed SharedAllowance_RetriesCancelledUploadsAndAdvancesAtlasTextureAndMeshes
+  System.InvalidOperationException : Pixels of this 16 by 16 texture are still being carried to the GPU...
+Failed Recovery_...(True)   Expected: 8  But was: 4
+Failed Recovery_...(False)  Expected: 8  But was: 4
+Failed! - Failed: 3, Passed: 0, Total: 3
+```
+
+With the fixes and the delay still in place: `Passed! - Failed: 0, Passed: 3, Total: 3`. The delay was then
+reverted (the file is byte-identical to its committed form) and `scripts/check.ps1` came back
+**GREEN in 96.6s** (build 21.0s, tests (fast) 68.9s, guard scan 6.7s). The gate before any change was GREEN in
+216.2s, so neither test was failing on this PC either way: the fix is for the timing, not for this machine.
+
+**Notes for review.** This task added none.
+
+**Follow-ups.**
+- Under that same 50 ms-per-chunk delay the whole `Economicon.Render.Tests` suite reports
+  `Failed: 5, Passed: 218` — the five being `MeshSceneTests.MixedScene_OrdersInstancesAndClearsDepth` and the
+  four `MeshSceneTests.QueuedMesh_SurvivesMidFrameDrain` cases, all of which wait through
+  `Uploads.FinishMesh` / `WaitUntilATextureChunkIsStaged` and then call `Mesh.UpdateAsync` again, getting
+  "A mesh replacement is still pending". They are green on CI today and green locally without the delay, and
+  50 ms a chunk is far harsher than any runner, so this is not the ubuntu failure and not in this goal: it is
+  the same mesh-upload timing already recorded as a T14 follow-up belonging to `m4-render-core`'s T7. Worth
+  fixing there with a wait on the mesh itself rather than on a chunk count.
