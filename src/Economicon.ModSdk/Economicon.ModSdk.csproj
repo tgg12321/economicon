@@ -13,4 +13,22 @@
          Economicon.Core with it (design section 3), so a mod names this one package and has all three. -->
     <ProjectReference Include="../Economicon.Sim/Economicon.Sim.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- Every other project of the solution keeps the banned-API analyzer to itself (quality/Economicon.props
+         sets PrivateAssets="all"). Handing it on is this package's whole job, so here its analyzers flow:
+         that is how a mod gets the rules without naming an analyzer package of its own. -->
+    <PackageReference Update="Microsoft.CodeAnalysis.BannedApiAnalyzers"
+                      PrivateAssets="none" IncludeAssets="analyzers" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The import a mod's build picks up, and the two lists it names. build/ rather than buildTransitive/:
+         a mod references this package itself. The lists are the engine's own files, packed from where the
+         engine reads them, so a mod and the engine can never be held to different ones. -->
+    <None Update="build/Economicon.ModSdk.targets"
+          Pack="true" PackagePath="build/Economicon.ModSdk.targets" />
+    <None Include="$(EconomiconQualityDir)BannedSymbols.txt" Pack="true" PackagePath="build/" />
+    <None Include="$(EconomiconQualityDir)BannedSymbols.Sim.txt" Pack="true" PackagePath="build/" />
+  </ItemGroup>
 </Project>

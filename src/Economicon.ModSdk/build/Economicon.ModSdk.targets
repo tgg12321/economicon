@@ -1,0 +1,26 @@
+<Project>
+  <!--
+    The rules a mod is built under, imported into its build by the package reference. A .targets, so that it
+    is imported after the mod's own project body and the tier the mod declares there is already known: an
+    item group of a .props imported above the body would see no tier at all.
+  -->
+
+  <!-- What nothing built on this engine may call, a mod no more than the engine itself. -->
+  <ItemGroup>
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+  </ItemGroup>
+
+  <!-- A mod the sim ticks (<EconomiconSimTier>L or A</EconomiconSimTier>) gets the determinism bans too. -->
+  <ItemGroup Condition="'$(EconomiconSimTier)' != ''">
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.Sim.txt" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <!--
+      A banned call fails a mod's build rather than printing a warning it can scroll past. The engine reaches
+      the same place through TreatWarningsAsErrors, which is house style and does not travel to a mod: a
+      modder's own warnings stay their own business.
+    -->
+    <WarningsAsErrors>$(WarningsAsErrors);RS0030</WarningsAsErrors>
+  </PropertyGroup>
+</Project>

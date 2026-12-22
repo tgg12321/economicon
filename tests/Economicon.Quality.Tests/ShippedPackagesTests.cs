@@ -2,7 +2,6 @@
 
 using System.IO.Compression;
 using System.Text;
-using System.Xml.Linq;
 using NUnit.Framework;
 
 namespace Economicon.Quality.Tests;
@@ -13,11 +12,6 @@ namespace Economicon.Quality.Tests;
 /// machine that built it (work/m6-mod-sdk/goal.md, *Done when*). Every other project of the solution - the
 /// command line tool, the samples, the benchmarks, the tests - stays out.
 /// </summary>
-/// <remarks>
-/// The pack runs on a copy of the worktree, not in it: the determinism analyzer is the one project whose
-/// output the shared settings pin to the checkout's own artifacts folder, whatever else a build redirects, so
-/// packing here would rewrite the analyzer other fixtures are compiling against. One pack serves every case.
-/// </remarks>
 [Category("Slow")]
 public class ShippedPackagesTests
 {
@@ -30,78 +24,57 @@ public class ShippedPackagesTests
 
     private static readonly string[] Shipped = [.. EngineAssemblies, ModSdk];
 
-    // Packing the solution builds all of it from cold in the copy: about two minutes on the owner's PC, so
-    // ten means something is stuck.
-    private static readonly TimeSpan PackTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(10));
+    /// <summary>What the mod SDK package carries: what a mod's build imports and the lists it reads.</summary>
+    private static readonly string[] TheRulesAModIsHeldTo =
+        ["build/BannedSymbols.Sim.txt", "build/BannedSymbols.txt", "build/Economicon.ModSdk.targets"];
 
     // What NuGet puts in every package itself: the content types, the relationships, and the metadata.
     private static readonly string[] Plumbing = ["_rels/", "package/", "[Content_Types].xml"];
 
-    private RepoCopy _copy = null!;
-    private Dictionary<string, string> _packages = null!;
+    private PackedFeed _feed = null!;
     private string[] _machineFolders = null!;
 
     [OneTimeSetUp]
-    public async Task PackTheSolutionAsync()
+    public async Task ReadThePackAsync()
     {
-        _copy = await RepoCopy.CreateAsync();
-        var output = Path.Combine(_copy.Root, "packages");
-        var pack = await Command.RunAsync(
-            _copy.Root,
-            PackTimeout,
-            "dotnet",
-            "pack",
-            _copy.PathOf("Economicon.slnx"),
-            "--nologo",
-            "--configuration",
-            ConfigurationTheseTestsWereBuiltIn,
-            "--output",
-            output);
+        _feed = await PackedFeed.OfThisCheckoutAsync();
 
-        Assert.That(pack.ExitCode, Is.Zero, pack.Output);
-        _packages = Directory
-            .EnumerateFiles(output, "*.nupkg")
-            .ToDictionary(package => Metadata(package, "id"), package => package, StringComparer.Ordinal);
-
-        // Where the build ran, where everything of this user's is, and the checkout the tests came from: a
+        // Where the pack ran, where everything of this user's is, and the checkout the tests came from: a
         // path out of any of them is a path a package carries off this machine.
         _machineFolders =
         [
             .. new[]
             {
-                _copy.Root,
+                _feed.PackedIn,
                 Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                 Worktree.Root,
             }.SelectMany(folder => new[] { folder, folder.Replace('\\', '/') }),
         ];
     }
 
-    [OneTimeTearDown]
-    public void RemoveTheCopy() => _copy.Dispose();
-
     [Test]
     public void PackOfTheSolution_ProducesTheModSdkAndTheAssembliesAModCompilesAgainst_AndNothingElse()
     {
-        Assert.That(_packages.Keys, Is.EquivalentTo(Shipped));
+        Assert.That(_feed.Packages.Keys, Is.EquivalentTo(Shipped));
     }
 
     [TestCaseSource(nameof(Shipped))]
     public void ShippedPackage_CarriesTheVersionTheSettingsFileDeclares(string id)
     {
-        Assert.That(Metadata(PathOf(id), "version"), Is.EqualTo(ShippedPackageSettings.Version));
+        Assert.That(PackedFeed.Metadata(PathOf(id), "version"), Is.EqualTo(ShippedPackageSettings.Version));
     }
 
     [TestCaseSource(nameof(Shipped))]
     public void ShippedPackage_IsUnderTheEnginesLicence(string id)
     {
-        Assert.That(Metadata(PathOf(id), "license"), Is.EqualTo("AGPL-3.0-only"));
+        Assert.That(PackedFeed.Metadata(PathOf(id), "license"), Is.EqualTo("AGPL-3.0-only"));
     }
 
     [TestCaseSource(nameof(Shipped))]
     public void ShippedPackage_SaysWhatItIsFor(string id)
     {
         // What the SDK leaves in a package that never set one, and what nuget.org shows under its name.
-        Assert.That(Metadata(PathOf(id), "description"), Is.Not.EqualTo("Package Description"));
+        Assert.That(PackedFeed.Metadata(PathOf(id), "description"), Is.Not.EqualTo("Package Description"));
     }
 
     [TestCaseSource(nameof(Shipped))]
@@ -124,10 +97,11 @@ public class ShippedPackagesTests
     }
 
     [Test]
-    public void ModSdkPackage_CarriesNoAssemblyOfItsOwn()
+    public void ModSdkPackage_CarriesTheRulesAModIsHeldTo_AndNoAssemblyOfItsOwn()
     {
-        // A mod's output holds the engine it compiled against and no empty assembly beside it (T6).
-        Assert.That(Contents(ModSdk), Is.Empty);
+        // Nothing under lib/: a mod's output holds the engine it compiled against and no empty assembly
+        // beside it (T6). What the package does carry is what a mod's build imports and the lists it reads.
+        Assert.That(Contents(ModSdk), Is.EqualTo(TheRulesAModIsHeldTo));
     }
 
     /// <summary>The files a package holds of its own, the plumbing NuGet adds left out, in path order.</summary>
@@ -156,10 +130,10 @@ public class ShippedPackagesTests
             || Encoding.Unicode.GetString(content).Contains(folder, StringComparison.OrdinalIgnoreCase));
 
     private string PathOf(string id) =>
-        _packages.TryGetValue(id, out var package)
+        _feed.Packages.TryGetValue(id, out var package)
             ? package
             : throw new InvalidOperationException(
-                $"The pack produced no {id}, only {string.Join(", ", _packages.Keys.Order(StringComparer.Ordinal))}.");
+                $"The pack produced no {id}, only {string.Join(", ", _feed.Packages.Keys.Order(StringComparer.Ordinal))}.");
 
     private static byte[] Content(ZipArchiveEntry entry)
     {
@@ -168,22 +142,4 @@ public class ShippedPackagesTests
         content.CopyTo(copy);
         return copy.ToArray();
     }
-
-    /// <summary>What a package's own metadata says under <paramref name="field"/>.</summary>
-    private static string Metadata(string package, string field)
-    {
-        using var archive = ZipFile.OpenRead(package);
-        var nuspec = archive.Entries.Single(entry => entry.FullName.EndsWith(".nuspec", StringComparison.Ordinal));
-        using var content = nuspec.Open();
-        return XDocument
-            .Load(content)
-            .Descendants()
-            .Single(element => string.Equals(element.Name.LocalName, field, StringComparison.Ordinal))
-            .Value;
-    }
-
-    // Debug while a developer iterates, Release in the full check: packing in the configuration the test host
-    // was built in keeps a pack off work the gate's own build has already done.
-    private static string ConfigurationTheseTestsWereBuiltIn =>
-        new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
 }
