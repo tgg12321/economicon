@@ -79,4 +79,19 @@ fields in `samples/SampleScene.Presentation` and `samples/SampleScene.Run`?
 3. Draw the sample's meshes with `MeshMaterial` values built in code instead of material defs. Nothing to
    decide and no rule touched, but T3 acceptance 1 and the *Done when* item go unmet, and T7's "replace a
    colour" has no def to replace.
-**Answer:** _(owner)_
+**Answer:** Decided by the orchestrator on 2026-12-21, not by the owner: option 1, narrowed. See A1.
+
+## A1 (T3, 2026-12-21): Owner review: The sample program carries the reader for look settings
+**Decided by:** the orchestrator, under the owner's rule of 2026-12-15 (big trade-offs are decided and logged).
+**Question:** Q2, how the sample registers `engine:material` when its generated JSON metadata has a static field.
+**Chosen:** option 1, narrowed. `samples/SampleScene.Run` declares the generated `JsonSerializerContext`, as `econ`
+and the render smoke program do. It stays in `PresentationProjects` and under every presentation rule. In
+`PresentationAssembly_HasNoStaticFieldOfItsOwn`, for that program alone, the static fields a source-generated
+`JsonSerializerContext` declares are allowed; any other static field there still fails, and a test proves it does.
+Libraries, `samples/SampleScene.Presentation` included, get no exception.
+**Why:** on `main` no program is held to this rule; this branch's T2 added the sample's program to it, so no
+existing check is loosened. The generated field is immutable serialization metadata, not the SDL handles or
+mutable state principle 4 is about. Option 2 changes public API outside this goal; option 3 leaves a *Done when* item unmet.
+**Departure to review:** principle 4 says presentation "adds no statics of its own". The doc is left unchanged.
+**Cost to change later:** small: delete the context and the exception once the material def's metadata ships
+with the engine. List that gap (no engine-supplied registration of `engine:material`) as a follow-up in the summary.
