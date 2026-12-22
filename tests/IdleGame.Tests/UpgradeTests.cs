@@ -115,6 +115,27 @@ internal sealed class UpgradeTests
     }
 
     [Test]
+    public void Upgrade_APackAddedWithNoCode_ChangesTheNumbersItsEffectsName()
+    {
+        using var game = new IdleWorld(
+            IdleWorld.Content(IdleWorld.Pack("added-upgrade")), guardsItsStores: false);
+        var added = new NamespacedId("idlegame.added-upgrade:deeper-digging");
+        game.SetCoins(game.UpgradeCost(added));
+        var dug = game.RunOutput(Digsite);
+        var pressed = game.RunOutput(Pressworks);
+
+        game.BuyUpgrade(added);
+        game.Advance(1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(game.Upgraded(added), Is.True);
+            Assert.That(game.RunOutput(Digsite), Is.EqualTo(dug + 3));
+            Assert.That(game.RunOutput(Pressworks), Is.EqualTo(pressed), "the condition let it through anyway");
+        });
+    }
+
+    [Test]
     public void Buy_OfAnUpgradeAlreadyOwned_IsRefusedAndChangesNothing()
     {
         using var game = new IdleWorld(IdleWorld.Content(), guardsItsStores: false);

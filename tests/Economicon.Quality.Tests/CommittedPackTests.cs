@@ -34,14 +34,17 @@ public class CommittedPackTests
     /// pair that showed a data mod changing input bindings (work/m4-platform-input/progress.md, T8), and the
     /// two it gained when a font could be read from a pack (work/m4-text/progress.md, T8). The font pair
     /// sorts between the bindings pair, so testpack.rebind no longer sits right after the pack it depends on
-    /// and the loader gives its place as an ID tie-break rather than as following that dependency. A pack
+    /// and the loader gives its place as an ID tie-break rather than as following that dependency. idlegame.many
+    /// lost its place the same way to idlegame.added-upgrade, which sorts ahead of it and depends on idle
+    /// too (work/m7-idle-rules/progress.md, T4). A pack
     /// committed later belongs in this list, unless it is a sample data mod
     /// (<see cref="TheOrderWithTheSamplesDataMods"/>).
     /// </summary>
     private static readonly string[] TheOrderTheCommittedPacksLoadIn =
     [
         "idle IdTieBreak -",
-        "idlegame.many FollowsDependency idle",
+        "idlegame.added-upgrade FollowsDependency idle",
+        "idlegame.many IdTieBreak -",
         "idlegame.odd-market IdTieBreak -",
         "idlegame.odd-workshops IdTieBreak -",
         "idlegame.quick IdTieBreak -",
