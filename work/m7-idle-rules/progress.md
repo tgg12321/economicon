@@ -253,3 +253,9 @@ the stock by that count.
 show the work split over more than one chunk; an engine goal, and the tests cover the split meanwhile. The
 1,000-workshop allocation test stands in for the 100,000-workshop *Done when* item, which T9 measures on the
 owner's PC.
+
+**The served-world flake again (T2, 2026-12-22).** The check the stop gate ran at the end of this task failed
+the same way T1 saw: `Call_OfAMethodItLists_IsAnsweredByAServedWorld("host:stop")` answered "Unable to read
+beyond the end of the stream" on a PC 56% busy with other work. The 30 tests of that file pass on their own
+and the check that followed was GREEN in 197.8s. Second sighting, same engine code, nothing to do with this
+goal; it belongs to the engine goal the T1 entry already asks for.
