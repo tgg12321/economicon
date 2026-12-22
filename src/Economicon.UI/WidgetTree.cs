@@ -106,12 +106,7 @@ public sealed partial class WidgetTree
     public LaidOutRect PixelRectangleOf(int widget)
     {
         ThrowIfNotAWidget(widget);
-        if (_scale.Denominator == 0)
-        {
-            throw new InvalidOperationException(
-                $"This tree has no pixels yet: it has not been laid out. Call {nameof(LayOut)} first.");
-        }
-
+        ThrowIfThereAreNoPixelsYet();
         return _scale.PixelsOf(_widgets[widget].Rectangle);
     }
 
@@ -241,6 +236,15 @@ public sealed partial class WidgetTree
 
         ArgumentOutOfRangeException.ThrowIfNegative(payload);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(payload, _tables.Length);
+    }
+
+    private void ThrowIfThereAreNoPixelsYet()
+    {
+        if (_scale.Denominator == 0)
+        {
+            throw new InvalidOperationException(
+                $"This tree has no pixels yet: it has not been laid out. Call {nameof(LayOut)} first.");
+        }
     }
 
     private int ScrollPayloadOf(int widget)

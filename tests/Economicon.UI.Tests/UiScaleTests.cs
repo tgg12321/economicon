@@ -165,6 +165,24 @@ public class UiScaleTests
         Assert.That(thrown!.Message, Does.Contain(nameof(UiScale.OfRatio)));
     }
 
+    // A window of 800 units drawn in 1600 pixels is what a display scaled to 200 per cent gives, and one of
+    // 800 in 800 pixels is a display that scales nothing.
+    [TestCase(0f, 800, 1600, 0)]
+    [TestCase(10.75f, 800, 1600, 21)]
+    [TestCase(799.5f, 800, 1600, 1599)]
+    [TestCase(10.75f, 800, 800, 10)]
+    public void PixelInTheWindow_AMousePositionInWindowUnits_IsThePixelItFallsOn(
+        float position, int windowSize, int windowSizeInPixels, int expected) =>
+        Assert.That(UiScale.PixelInTheWindow(position, windowSize, windowSizeInPixels), Is.EqualTo(expected));
+
+    [Test]
+    public void PixelInTheWindow_AMousePositionLeftOfTheWindow_IsLeftOfItsFirstPixel() =>
+        Assert.That(UiScale.PixelInTheWindow(-0.25f, 800, 1600), Is.EqualTo(-1));
+
+    [Test]
+    public void PixelInTheWindow_AWindowOfNoSize_IsRefused() =>
+        Assert.That(() => UiScale.PixelInTheWindow(1f, 0, 1600), Throws.InstanceOf<ArgumentOutOfRangeException>());
+
     [Test]
     public void One_TheScaleOfADisplayThatScalesNothing_LeavesEveryEdgeWhereItWas()
     {

@@ -378,6 +378,7 @@ Economicon.UI.WidgetTree.SetLayout(int widget, Economicon.UI.WidgetLayout layout
 Economicon.UI.WidgetTree.StaleSweeps.get -> int
 Economicon.UI.WidgetTree.WasLaidOutAgain(int widget) -> bool
 Economicon.UI.WidgetTree.WidgetTree() -> void
+Economicon.UI.WidgetTree.WidgetUnder(int xInPixels, int yInPixels) -> int
 Economicon.UI.WidgetTree.WidgetsLaidOutAgain.get -> int
 abstract Economicon.UI.RowSource.ColumnCount.get -> int
 abstract Economicon.UI.RowSource.FixedPointOf(int row, int column) -> Economicon.Core.Fixed64
@@ -394,6 +395,7 @@ const Economicon.UI.UiDrawList.NoTexture = 0 -> int
 const Economicon.UI.UiScale.LargestPlayerMultiplier = 300 -> int
 const Economicon.UI.UiScale.SmallestPlayerMultiplier = 50 -> int
 const Economicon.UI.WidgetTree.NoPayload = -1 -> int
+const Economicon.UI.WidgetTree.NoWidget = -1 -> int
 const Economicon.UI.WidgetTree.Root = 0 -> int
 override Economicon.UI.AtlasGlyph.GetHashCode() -> int
 override Economicon.UI.AtlasStatistics.GetHashCode() -> int
@@ -455,6 +457,7 @@ static Economicon.UI.TrueTypeFonts.Read(System.ReadOnlyMemory<byte> file) -> Eco
 static Economicon.UI.UiScale.Of(float displayScale, int playerMultiplierPercent) -> Economicon.UI.UiScale
 static Economicon.UI.UiScale.OfRatio(int numerator, int denominator) -> Economicon.UI.UiScale
 static Economicon.UI.UiScale.One.get -> Economicon.UI.UiScale
+static Economicon.UI.UiScale.PixelInTheWindow(float position, int windowSize, int windowSizeInPixels) -> int
 static Economicon.UI.UiScale.operator !=(Economicon.UI.UiScale left, Economicon.UI.UiScale right) -> bool
 static Economicon.UI.UiScale.operator ==(Economicon.UI.UiScale left, Economicon.UI.UiScale right) -> bool
 static Economicon.UI.WidgetLayout.operator !=(Economicon.UI.WidgetLayout left, Economicon.UI.WidgetLayout right) -> bool

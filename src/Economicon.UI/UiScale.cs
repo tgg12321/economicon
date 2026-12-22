@@ -116,6 +116,20 @@ public readonly record struct UiScale
     }
 
     /// <summary>
+    /// Which pixel a position the window reported in its own units falls on. A window on a scaled display
+    /// reports mouse positions in window units and is drawn in pixels, so a position is multiplied by the
+    /// one over the other, and the pixel it is over is the one it falls inside: the result rounds down.
+    /// This is the only place the engine turns a window unit into a pixel; everything laid out is in logical
+    /// units, which <see cref="PixelsOf(int)"/> turns into pixels instead.
+    /// </summary>
+    public static int PixelInTheWindow(float position, int windowSize, int windowSizeInPixels)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(windowSize);
+        ArgumentOutOfRangeException.ThrowIfNegative(windowSizeInPixels);
+        return (int)MathF.Floor(position * windowSizeInPixels / windowSize);
+    }
+
+    /// <summary>
     /// Answers how many whole logical units fit in this many pixels, rounding down so that a layout filling
     /// them never reaches past the target.
     /// </summary>

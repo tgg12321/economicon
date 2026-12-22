@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Render;
 using NUnit.Framework;
 
 namespace Economicon.UI.Tests;
@@ -15,6 +16,8 @@ internal sealed class ScrollContainerTests
     private const int RowHeight = 20;
     private const int Rows = 3;
     private const int FurthestOffset = (Rows * RowHeight) - ContainerHeight;
+
+    private static readonly Rgba Ink = new(10, 20, 30, 255);
 
     private WidgetTree _tree = null!;
     private int _scroll;
@@ -151,6 +154,31 @@ internal sealed class ScrollContainerTests
         // off the left and 5 off the bottom, so the clip is that content box and the inner box over it.
         Assert.That(tree.RectangleOf(inner), Is.EqualTo(new LaidOutRect(10, 0, Screen - 10, Screen)));
         Assert.That(tree.ClipOf(row), Is.EqualTo(new LaidOutRect(10, 0, Screen - 10, ContainerHeight - 5)));
+    }
+
+    [Test]
+    public void AddQuad_UnderTheClipOfARowInTwoNestedContainers_WritesOnlyWhatTheIntersectionHolds()
+    {
+        var tree = new WidgetTree();
+        var outer = tree.Add(
+            WidgetTree.Root,
+            tree.KindFor(WidgetTree.Scroll),
+            new WidgetLayout { Height = ContainerHeight, Padding = new Padding { Left = 10, Bottom = 5 } });
+        var inner = tree.Add(outer, tree.KindFor(WidgetTree.Scroll), new WidgetLayout { Height = Screen });
+        var row = tree.Add(inner, tree.KindFor(WidgetTree.Row), new WidgetLayout { Height = RowHeight });
+        tree.LayOut(Screen, Screen);
+        var list = new UiDrawList(new DrawQuad[4], new DrawGlyphRun[1], new LaidOutGlyph[1]);
+        list.StartFrame(tree.RectangleOf(WidgetTree.Root));
+        var inside = new LaidOutRect(10, 0, 20, 20);
+
+        list.ClipTo(tree.ClipOf(row));
+        list.AddQuad(inside, Ink);
+        list.AddQuad(new LaidOutRect(0, 0, 5, 5), Ink);
+        list.AddQuad(new LaidOutRect(10, ContainerHeight, 20, 20), Ink);
+
+        // Only the first quad is in both containers: the second is left of the outer container's padding and
+        // the third is below the part of the inner container the outer one leaves visible.
+        Assert.That(list.Quads.ToArray(), Is.EqualTo(new[] { new DrawQuad(inside, Ink, 1, UiDrawList.NoTexture) }));
     }
 
     [Test]
