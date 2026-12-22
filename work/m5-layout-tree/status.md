@@ -1,3 +1,3 @@
-**Now:** Every check is green on Windows and both Linux machines; only the speed runs are left
+**Now:** Finished and green everywhere; waiting for you to merge
 **Health:** on-track
-**Updated:** 2026-12-22T22:13:35Z
+**Updated:** 2026-12-22T23:20:00Z

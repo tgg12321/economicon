@@ -1351,3 +1351,10 @@ over a copy of the repo, so they were red only because `SharedAllowance_` was re
 Both review rounds are done, and T15 was the CI fix they left. T10 stays held and moves to the acceptance goal. Do not
 run a third review. Merge state is current with main: run the fast check, write summary.md and status.md, commit and
 push, then stop. The orchestrator merges.
+
+## Finish (2026-12-22)
+
+Fast gate on the branch head `d6b61dba`: GREEN in 115.8s (build 60.8s, fast tests 50.9s, guard scan 4.0s),
+with the seven known notes. CI run 51185722966 on `d6b61dba` is green end to end, `compare-trails` included.
+No third review round: both are spent and round 2 said SHIP. T10 stays held and open. summary.md written and
+the pull request opened against main.
