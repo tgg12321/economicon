@@ -19,12 +19,13 @@ public sealed class TableWidget
 
     private readonly int[] _columnWidths;
     private readonly CellText _cellText;
+    private readonly RowOrder _order;
 
     /// <summary>How wide a whole row is: what a row's background quad spans.</summary>
     private readonly int _rowWidth;
     private LaidOutCell[] _cells = [];
     private int _cellCount;
-    private int _firstRowLaidOut;
+    private int _firstPositionLaidOut;
 
     /// <summary>A table of these rows, in these columns, with every row this high, in this face.</summary>
     /// <param name="rows">Where the cells read their values; one width per column of it.</param>
@@ -60,6 +61,7 @@ public sealed class TableWidget
         RowHeight = rowHeight;
         _columnWidths = columnWidths.ToArray();
         _cellText = new CellText(rows, face, pixelSize);
+        _order = new RowOrder(rows);
         foreach (var width in _columnWidths)
         {
             _rowWidth += width;
@@ -68,6 +70,9 @@ public sealed class TableWidget
 
     /// <summary>The characters one cell's text can hold; a longer value is cut to it.</summary>
     public static int CharactersPerCell => CellText.CharactersPerCell;
+
+    /// <summary>The column of an unsorted table, which shows the source's rows in their own order.</summary>
+    public static int SourceOrder => RowOrder.SourceOrder;
 
     /// <summary>The rows the table shows.</summary>
     public RowSource Rows { get; }
@@ -97,10 +102,36 @@ public sealed class TableWidget
     public int CellTextsRebuilt => _cellText.Rebuilt;
 
     /// <summary>
-    /// The cells the last layout produced, in row then column order. The span is the table's own buffer: the
-    /// next layout writes over it.
+    /// The cells the last layout produced, in position then column order. The span is the table's own buffer:
+    /// the next layout writes over it.
     /// </summary>
     public ReadOnlySpan<LaidOutCell> Cells => _cells.AsSpan(0, _cellCount);
+
+    /// <summary>
+    /// The column the table is sorted by, or <see cref="SourceOrder"/> while it has not been sorted.
+    /// </summary>
+    public int SortedColumn => _order.SortedColumn;
+
+    /// <summary>Which way <see cref="SortedColumn"/> is sorted; ascending while the table is unsorted.</summary>
+    public SortDirection SortedDirection => _order.SortedDirection;
+
+    /// <summary>
+    /// The source's row numbers in the order the table shows them, every row of the source and not only the
+    /// visible ones. The span is the table's own buffer: the next sort writes over it.
+    /// </summary>
+    public ReadOnlySpan<int> SortedRows => _order.Current();
+
+    /// <summary>
+    /// Orders the rows the table shows by one of the source's columns. Presentation state: the source keeps
+    /// its own row order, so two tables may sort the same rows differently. Rows tied on the column are left
+    /// in the source's row order, whichever way the column is sorted, so the same values always come out in
+    /// the same order. Values the source reports changed do not re-sort the table by themselves; call this
+    /// again for an order over the new values.
+    /// </summary>
+    /// <param name="column">A column of <see cref="Rows"/>.</param>
+    /// <param name="direction">Which way to sort it.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The source has no such column.</exception>
+    public void SortBy(int column, SortDirection direction) => _order.SortBy(column, direction);
 
     /// <summary>
     /// The text of a cell the last layout laid out, in invariant culture. The span is the table's own buffer:
@@ -111,7 +142,7 @@ public sealed class TableWidget
     public ReadOnlySpan<char> TextOf(LaidOutCell cell)
     {
         ThrowIfNotLaidOut(cell);
-        return _cellText.TextOf(cell.Row, cell.Column);
+        return _cellText.TextOf(cell.Position, cell.Column);
     }
 
     /// <summary>
@@ -124,7 +155,7 @@ public sealed class TableWidget
     public ReadOnlySpan<LaidOutGlyph> GlyphsOf(LaidOutCell cell)
     {
         ThrowIfNotLaidOut(cell);
-        return _cellText.GlyphsOf(cell.Row, cell.Column);
+        return _cellText.GlyphsOf(cell.Position, cell.Column);
     }
 
     /// <summary>
@@ -135,13 +166,13 @@ public sealed class TableWidget
     public bool WasRebuilt(LaidOutCell cell)
     {
         ThrowIfNotLaidOut(cell);
-        return _cellText.WasRebuilt(cell.Row, cell.Column);
+        return _cellText.WasRebuilt(cell.Position, cell.Column);
     }
 
     /// <summary>
     /// Writes what the laid-out table draws into <paramref name="list"/>, after everything already in it: a
     /// background quad and a box quad for every visible cell, then one glyph run per cell that has text, in
-    /// row then column order. Nothing is read from the source and no text is laid out again, so a frame that
+    /// position then column order. Nothing is read from the source and no text is laid out again, so a frame that
     /// draws without laying out costs only the writing.
     /// </summary>
     /// <param name="list">The caller's draw list, with room for what this table needs.</param>
@@ -196,28 +227,34 @@ public sealed class TableWidget
 
         ScrollOffset = ClampedToTheSource(area.Height);
 
+        // Rows are walked in the order the table shows, which a source that gained or lost rows rebuilds.
+        var order = _order.Current();
         var bottom = area.Y + area.Height;
         var cells = 0;
         var rows = 0;
-        var firstRow = ScrollOffset / RowHeight;
-        _firstRowLaidOut = firstRow;
-        for (var row = firstRow; row < Rows.RowCount; row++)
+        var firstPosition = ScrollOffset / RowHeight;
+        _firstPositionLaidOut = firstPosition;
+        for (var position = firstPosition; position < order.Length; position++)
         {
-            var y = area.Y + ((row - firstRow) * RowHeight) - (ScrollOffset % RowHeight);
+            var y = area.Y + ((position - firstPosition) * RowHeight) - (ScrollOffset % RowHeight);
             if (y >= bottom)
             {
                 break;
             }
 
+            var row = order[position];
             var x = area.X;
-            var mustReread = _cellText.MustReread(row);
+            var mustReread = _cellText.MustReread(position, row);
             for (var column = 0; column < columns; column++)
             {
                 _cells[cells++] = new LaidOutCell(
+                    position,
                     row,
                     column,
                     new LaidOutRect(x, y, _columnWidths[column], RowHeight),
-                    mustReread ? _cellText.Reread(row, column) : _cellText.WidthOf(row, column),
+                    mustReread
+                        ? _cellText.Reread(position, row, column)
+                        : _cellText.WidthOf(position, column),
                     y + _cellText.Ascent);
                 x += _columnWidths[column];
             }
@@ -255,7 +292,7 @@ public sealed class TableWidget
         for (var cell = 0; cell < RowsLaidOut * columns; cell++)
         {
             var laidOut = _cells[cell];
-            var glyphs = _cellText.GlyphsOf(laidOut.Row, laidOut.Column);
+            var glyphs = _cellText.GlyphsOf(laidOut.Position, laidOut.Column);
             if (glyphs.Length == 0)
             {
                 continue;
@@ -278,12 +315,12 @@ public sealed class TableWidget
 
     /// <summary>
     /// Refuses a cell the last layout did not produce, whose slot now holds another row's text. Cheap because
-    /// the laid-out rows are one run: the row a cell reads is either inside it or not in the buffers at all.
+    /// the laid-out positions are one run: a cell's position is either inside it or not in the buffers at all.
     /// </summary>
     private void ThrowIfNotLaidOut(LaidOutCell cell)
     {
-        if (cell.Row < _firstRowLaidOut
-            || cell.Row >= _firstRowLaidOut + RowsLaidOut
+        if (cell.Position < _firstPositionLaidOut
+            || cell.Position >= _firstPositionLaidOut + RowsLaidOut
             || cell.Column < 0
             || cell.Column >= _columnWidths.Length)
         {
@@ -291,10 +328,11 @@ public sealed class TableWidget
                 nameof(cell),
                 string.Format(
                     CultureInfo.InvariantCulture,
-                    "The last layout laid out {0} rows from row {1}, so it did not lay out row {2}, column {3}.",
+                    "The last layout laid out {0} rows from position {1}, so it did not lay out position {2}, "
+                        + "column {3}.",
                     RowsLaidOut,
-                    _firstRowLaidOut,
-                    cell.Row,
+                    _firstPositionLaidOut,
+                    cell.Position,
                     cell.Column));
         }
     }

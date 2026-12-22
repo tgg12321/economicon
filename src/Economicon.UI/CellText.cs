@@ -6,8 +6,10 @@ namespace Economicon.UI;
 
 /// <summary>
 /// The text of a table's visible cells, formatted and laid out in buffers of the table's own. One slot of
-/// characters and one of glyphs per visible cell, addressed by the row's place in a ring of slots, so the
-/// buffers are the size of the area and never of the source, and a row keeps its slot as the table scrolls.
+/// characters and one of glyphs per visible cell, addressed by the cell's place in the order the table shows
+/// rather than by its row, so the buffers are the size of the area and never of the source, and a row keeps
+/// its slot as the table scrolls. Positions are keyed on because they are one run and rows under a sort are
+/// not: two visible rows could land on one slot, while two visible positions never can.
 /// </summary>
 internal sealed class CellText
 {
@@ -44,7 +46,7 @@ internal sealed class CellText
     /// <summary>The layout that last wrote each cell's slot, against <see cref="_layoutStamp"/>.</summary>
     private int[] _builtBy = [];
 
-    /// <summary>The row each slot of rows holds the text of, or <c>-1</c> for a slot no row has used.</summary>
+    /// <summary>The row the slot of each position holds the text of, or <c>-1</c> for a slot no row has used.</summary>
     private int[] _slotRows = [];
 
     /// <summary>The source's change count for that row when the slot's text was read, so a report shows up.</summary>
@@ -94,7 +96,7 @@ internal sealed class CellText
 
         if (_rowSlots != rowSlots)
         {
-            // Slots just made read as holding row 0, and a different count of them sends rows to other
+            // Slots just made read as holding row 0, and a different count of them sends positions to other
             // slots, so no slot can be trusted to hold the text of the row that now lands on it.
             _rowSlots = rowSlots;
             _slotRows.AsSpan(0, rowSlots).Fill(NoRow);
@@ -109,13 +111,13 @@ internal sealed class CellText
     }
 
     /// <summary>
-    /// Gives the row its slot and says whether its cells have to be read again: either the slot held another
-    /// row, or the source reported this one changed since its text was read. A caller that is told to read
-    /// calls <see cref="Reread"/> for every one of the row's columns, which is what makes the slot current.
+    /// Says whether the cells of the row shown at a position have to be read again: either the position's
+    /// slot held another row, or the source reported this one changed since its text was read. A caller that
+    /// is told to read calls <see cref="Reread"/> for every one of the row's columns, which makes it current.
     /// </summary>
-    internal bool MustReread(int row)
+    internal bool MustReread(int position, int row)
     {
-        var rowSlot = row % _rowSlots;
+        var rowSlot = position % _rowSlots;
         var changeCount = _rows.ChangeCountOf(row);
 
         // Counts are compared for inequality, not order, so a count that wrapped still reads as changed.
@@ -134,9 +136,9 @@ internal sealed class CellText
     /// there and lays it out again. Returns how wide the cell's text is either way. The glyphs are placed
     /// from the cell's own top left corner, so scrolling the cell does not move them.
     /// </summary>
-    internal int Reread(int row, int column)
+    internal int Reread(int position, int row, int column)
     {
-        var slot = SlotOf(row, column);
+        var slot = SlotOf(position, column);
         var length = Written(row, column, _scratch);
         var characters = _characters.AsSpan(slot * CharactersPerCell, CharactersPerCell);
         if (length == _lengths[slot] && _scratch.AsSpan(0, length).SequenceEqual(characters[..length]))
@@ -161,20 +163,20 @@ internal sealed class CellText
     }
 
     /// <summary>How wide the text a cell's slot already holds came out, without reading the value again.</summary>
-    internal int WidthOf(int row, int column) => _widths[SlotOf(row, column)];
+    internal int WidthOf(int position, int column) => _widths[SlotOf(position, column)];
 
     /// <summary>Whether the layout that is running wrote this cell's text, rather than keeping what it had.</summary>
-    internal bool WasRebuilt(int row, int column) => _builtBy[SlotOf(row, column)] == _layoutStamp;
+    internal bool WasRebuilt(int position, int column) => _builtBy[SlotOf(position, column)] == _layoutStamp;
 
-    internal ReadOnlySpan<char> TextOf(int row, int column)
+    internal ReadOnlySpan<char> TextOf(int position, int column)
     {
-        var slot = SlotOf(row, column);
+        var slot = SlotOf(position, column);
         return _characters.AsSpan(slot * CharactersPerCell, _lengths[slot]);
     }
 
-    internal ReadOnlySpan<LaidOutGlyph> GlyphsOf(int row, int column)
+    internal ReadOnlySpan<LaidOutGlyph> GlyphsOf(int position, int column)
     {
-        var slot = SlotOf(row, column);
+        var slot = SlotOf(position, column);
         return _glyphs.AsSpan(slot * CharactersPerCell, _glyphCounts[slot]);
     }
 
@@ -202,6 +204,6 @@ internal sealed class CellText
         }
     }
 
-    // A layout lays out at most as many rows as there are slots, so no two visible rows ever share one.
-    private int SlotOf(int row, int column) => ((row % _rowSlots) * _columns) + column;
+    // A layout lays out at most as many positions as there are slots, so no two visible ones ever share one.
+    private int SlotOf(int position, int column) => ((position % _rowSlots) * _columns) + column;
 }

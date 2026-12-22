@@ -112,10 +112,12 @@ Economicon.UI.LaidOutCell.Baseline.get -> int
 Economicon.UI.LaidOutCell.Baseline.init -> void
 Economicon.UI.LaidOutCell.Column.get -> int
 Economicon.UI.LaidOutCell.Column.init -> void
-Economicon.UI.LaidOutCell.Deconstruct(out int Row, out int Column, out Economicon.UI.LaidOutRect Rectangle, out int TextWidth, out int Baseline) -> void
+Economicon.UI.LaidOutCell.Deconstruct(out int Position, out int Row, out int Column, out Economicon.UI.LaidOutRect Rectangle, out int TextWidth, out int Baseline) -> void
 Economicon.UI.LaidOutCell.Equals(Economicon.UI.LaidOutCell other) -> bool
 Economicon.UI.LaidOutCell.LaidOutCell() -> void
-Economicon.UI.LaidOutCell.LaidOutCell(int Row, int Column, Economicon.UI.LaidOutRect Rectangle, int TextWidth, int Baseline) -> void
+Economicon.UI.LaidOutCell.LaidOutCell(int Position, int Row, int Column, Economicon.UI.LaidOutRect Rectangle, int TextWidth, int Baseline) -> void
+Economicon.UI.LaidOutCell.Position.get -> int
+Economicon.UI.LaidOutCell.Position.init -> void
 Economicon.UI.LaidOutCell.Rectangle.get -> Economicon.UI.LaidOutRect
 Economicon.UI.LaidOutCell.Rectangle.init -> void
 Economicon.UI.LaidOutCell.Row.get -> int
@@ -203,6 +205,10 @@ Economicon.UI.TableWidget.Rows.get -> Economicon.UI.RowSource!
 Economicon.UI.TableWidget.RowsLaidOut.get -> int
 Economicon.UI.TableWidget.ScrollOffset.get -> int
 Economicon.UI.TableWidget.ScrollOffset.set -> void
+Economicon.UI.TableWidget.SortBy(int column, Economicon.UI.SortDirection direction) -> void
+Economicon.UI.TableWidget.SortedColumn.get -> int
+Economicon.UI.TableWidget.SortedDirection.get -> Economicon.UI.SortDirection
+Economicon.UI.TableWidget.SortedRows.get -> System.ReadOnlySpan<int>
 Economicon.UI.TableWidget.TableWidget(Economicon.UI.RowSource! rows, System.ReadOnlySpan<int> columnWidths, int rowHeight, Economicon.UI.IFontFace! face, int pixelSize) -> void
 Economicon.UI.TableWidget.TextOf(Economicon.UI.LaidOutCell cell) -> System.ReadOnlySpan<char>
 Economicon.UI.TableWidget.WasRebuilt(Economicon.UI.LaidOutCell cell) -> bool
@@ -286,6 +292,7 @@ static Economicon.UI.PackFontResult.operator ==(Economicon.UI.PackFontResult lef
 static Economicon.UI.RegisteredFont.operator !=(Economicon.UI.RegisteredFont left, Economicon.UI.RegisteredFont right) -> bool
 static Economicon.UI.RegisteredFont.operator ==(Economicon.UI.RegisteredFont left, Economicon.UI.RegisteredFont right) -> bool
 static Economicon.UI.TableWidget.CharactersPerCell.get -> int
+static Economicon.UI.TableWidget.SourceOrder.get -> int
 static Economicon.UI.TextFrameReport.operator !=(Economicon.UI.TextFrameReport left, Economicon.UI.TextFrameReport right) -> bool
 static Economicon.UI.TextFrameReport.operator ==(Economicon.UI.TextFrameReport left, Economicon.UI.TextFrameReport right) -> bool
 static Economicon.UI.TextFrameReportJson.Write(Economicon.UI.TextFrameReport report, System.IO.Stream! output) -> void
@@ -352,6 +359,9 @@ Economicon.UI.TableTints.RowBackground.init -> void
 Economicon.UI.TableTints.Text.get -> Economicon.Render.Rgba
 Economicon.UI.TableTints.Text.init -> void
 Economicon.UI.TableWidget.WriteDrawList(Economicon.UI.UiDrawList! list, Economicon.UI.TableTints tints) -> void
+Economicon.UI.SortDirection
+Economicon.UI.SortDirection.Ascending = 0 -> Economicon.UI.SortDirection
+Economicon.UI.SortDirection.Descending = 1 -> Economicon.UI.SortDirection
 Economicon.UI.UiDrawList
 Economicon.UI.UiDrawList.UiDrawList(Economicon.UI.DrawQuad[]! quads, Economicon.UI.DrawGlyphRun[]! glyphRuns, Economicon.UI.LaidOutGlyph[]! glyphs) -> void
 Economicon.UI.UiDrawList.GlyphRuns.get -> System.ReadOnlySpan<Economicon.UI.DrawGlyphRun>

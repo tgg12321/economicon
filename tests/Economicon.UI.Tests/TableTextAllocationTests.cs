@@ -10,8 +10,8 @@ namespace Economicon.UI.Tests;
 /// <summary>
 /// What a frame of the <c>table-load</c> shape costs the heap: ten thousand rows of eight columns in a
 /// 2560×1440 area, scrolled a row a frame, with every visible cell's value formatted and laid out again and
-/// written to a draw list. The budget is 0 bytes a frame, so none of that may touch the heap after the first
-/// frame.
+/// written to a draw list, and the whole ten thousand sorted. The budget is 0 bytes a frame, so none of that
+/// may touch the heap after the first frame.
 /// </summary>
 // Allocation.Measure counts the bytes of one thread, so nothing else may run beside this fixture.
 [NonParallelizable]
@@ -35,6 +35,14 @@ public class TableTextAllocationTests
 
     private const int WarmUpFrames = 20;
     private const int MeasuredFrames = 500;
+
+    private const int TextColumn = 0;
+    private const int WholeColumn = 1;
+
+    // A sort reads all ten thousand rows, so fewer runs keep this a fast test; a sort that allocated at all
+    // would show up on the very first measured one.
+    private const int WarmUpSorts = 3;
+    private const int MeasuredSorts = 30;
 
     private static readonly int[] ColumnWidths = [320, 320, 320, 320, 320, 320, 320, 320];
 
@@ -113,6 +121,60 @@ public class TableTextAllocationTests
             Assert.That(_list.Glyphs.Length, Is.GreaterThan(VisibleRows * Columns));
         });
     }
+
+    [Test]
+    public void SortBy_AWarmedTableSortedAgainAfterItsValuesMoved_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpSorts, MeasuredSorts, ChangeRowsAndSortTheSameColumn);
+        var leadingRow = _table.SortedRows[0];
+        var rowsInTheOrder = _table.SortedRows.Length;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(rowsInTheOrder, Is.EqualTo(Rows));
+
+            // This column's values fall as the row rises, so row 0 holds the largest and an ascending sort
+            // cannot leave it leading: an order that stayed the source's own would.
+            Assert.That(leadingRow, Is.Not.Zero);
+        });
+    }
+
+    [Test]
+    public void SortBy_AWarmedTableSortedByEachColumnKindBothWays_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpSorts, MeasuredSorts, SortByTheNextColumnKind);
+        _table.SortBy(TextColumn, SortDirection.Descending);
+        var leadingRow = _table.SortedRows[0];
+        var rowsInTheOrder = _table.SortedRows.Length;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(rowsInTheOrder, Is.EqualTo(Rows));
+
+            // "Iron ore" is the odd rows' text and the largest of the two, so it leads, and the five thousand
+            // rows holding it tie: the first of them by row number is row 1.
+            Assert.That(leadingRow, Is.EqualTo(1));
+        });
+    }
+
+    /// <summary>
+    /// A frame that re-sorts the column it is already sorted by after the source moved a thousand values:
+    /// the order the last sort left is still there to start from.
+    /// </summary>
+    private void ChangeRowsAndSortTheSameColumn(int sort)
+    {
+        _rows.Change(sort % (Rows - ChangedRowsPerFrame), ChangedRowsPerFrame);
+        _table.SortBy(WholeColumn, SortDirection.Ascending);
+    }
+
+    /// <summary>
+    /// A frame that sorts by a different column from the last, walking the three kinds and both directions,
+    /// so the order is built from scratch and the text keys are read as well as the numbers.
+    /// </summary>
+    private void SortByTheNextColumnKind(int sort) =>
+        _table.SortBy(sort % 3, (sort % 2) == 0 ? SortDirection.Ascending : SortDirection.Descending);
 
     /// <summary>A <c>table-load</c> frame that also draws: the list is emptied and written again.</summary>
     private void ChangeRowsScrollARowAndWriteDrawList(int frame)

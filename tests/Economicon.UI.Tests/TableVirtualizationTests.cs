@@ -93,7 +93,7 @@ public class TableVirtualizationTests
                 table.Cells[0],
                 Is.EqualTo(
                     new LaidOutCell(
-                        0, 0, new LaidOutRect(0, 0, 320, RowHeight), 3 * PixelSize, 2 * PixelSize)));
+                        0, 0, 0, new LaidOutRect(0, 0, 320, RowHeight), 3 * PixelSize, 2 * PixelSize)));
             Assert.That(table.Cells[^1].Row, Is.Zero);
         });
     }

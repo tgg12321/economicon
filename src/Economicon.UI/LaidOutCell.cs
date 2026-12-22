@@ -5,6 +5,10 @@ using System.Runtime.InteropServices;
 namespace Economicon.UI;
 
 /// <summary>A cell of a table, with the row and column it reads, where the table put it and how its text sat.</summary>
+/// <param name="Position">
+/// Where the cell's row sits in the order the table shows, counted from the first row of that order. It is
+/// the row itself only while the table is unsorted.
+/// </param>
 /// <param name="Row">The row of the source the cell reads.</param>
 /// <param name="Column">The column of the source the cell reads.</param>
 /// <param name="Rectangle">Where the table put the cell, in the tree's coordinates.</param>
@@ -18,4 +22,4 @@ namespace Economicon.UI;
 /// </param>
 [StructLayout(LayoutKind.Auto)]
 public readonly record struct LaidOutCell(
-    int Row, int Column, LaidOutRect Rectangle, int TextWidth, int Baseline);
+    int Position, int Row, int Column, LaidOutRect Rectangle, int TextWidth, int Baseline);

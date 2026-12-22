@@ -56,15 +56,15 @@ public class TableWidgetTests
 
         Assert.That(_table.Cells.ToArray(), Is.EqualTo(new LaidOutCell[]
         {
-            new(0, 0, new LaidOutRect(0, 0, 80, 20), 30, 12),
-            new(0, 1, new LaidOutRect(80, 0, 40, 20), 18, 12),
-            new(0, 2, new LaidOutRect(120, 0, 60, 20), 72, 12),
-            new(1, 0, new LaidOutRect(0, 20, 80, 20), 24, 32),
-            new(1, 1, new LaidOutRect(80, 20, 40, 20), 6, 32),
-            new(1, 2, new LaidOutRect(120, 20, 60, 20), 72, 32),
-            new(2, 0, new LaidOutRect(0, 40, 80, 20), 30, 52),
-            new(2, 1, new LaidOutRect(80, 40, 40, 20), 6, 52),
-            new(2, 2, new LaidOutRect(120, 40, 60, 20), 72, 52),
+            new(0, 0, 0, new LaidOutRect(0, 0, 80, 20), 30, 12),
+            new(0, 0, 1, new LaidOutRect(80, 0, 40, 20), 18, 12),
+            new(0, 0, 2, new LaidOutRect(120, 0, 60, 20), 72, 12),
+            new(1, 1, 0, new LaidOutRect(0, 20, 80, 20), 24, 32),
+            new(1, 1, 1, new LaidOutRect(80, 20, 40, 20), 6, 32),
+            new(1, 1, 2, new LaidOutRect(120, 20, 60, 20), 72, 32),
+            new(2, 2, 0, new LaidOutRect(0, 40, 80, 20), 30, 52),
+            new(2, 2, 1, new LaidOutRect(80, 40, 40, 20), 6, 52),
+            new(2, 2, 2, new LaidOutRect(120, 40, 60, 20), 72, 52),
         }));
     }
 
@@ -77,12 +77,12 @@ public class TableWidgetTests
 
         Assert.That(_table.Cells.ToArray(), Is.EqualTo(new LaidOutCell[]
         {
-            new(2, 0, new LaidOutRect(0, 0, 80, 20), 30, 12),
-            new(2, 1, new LaidOutRect(80, 0, 40, 20), 6, 12),
-            new(2, 2, new LaidOutRect(120, 0, 60, 20), 72, 12),
-            new(3, 0, new LaidOutRect(0, 20, 80, 20), 24, 32),
-            new(3, 1, new LaidOutRect(80, 20, 40, 20), 12, 32),
-            new(3, 2, new LaidOutRect(120, 20, 60, 20), 72, 32),
+            new(2, 2, 0, new LaidOutRect(0, 0, 80, 20), 30, 12),
+            new(2, 2, 1, new LaidOutRect(80, 0, 40, 20), 6, 12),
+            new(2, 2, 2, new LaidOutRect(120, 0, 60, 20), 72, 12),
+            new(3, 3, 0, new LaidOutRect(0, 20, 80, 20), 24, 32),
+            new(3, 3, 1, new LaidOutRect(80, 20, 40, 20), 12, 32),
+            new(3, 3, 2, new LaidOutRect(120, 20, 60, 20), 72, 32),
         }));
     }
 
@@ -95,12 +95,12 @@ public class TableWidgetTests
 
         Assert.That(_table.Cells.ToArray(), Is.EqualTo(new LaidOutCell[]
         {
-            new(0, 0, new LaidOutRect(0, -5, 80, 20), 30, 7),
-            new(0, 1, new LaidOutRect(80, -5, 40, 20), 18, 7),
-            new(0, 2, new LaidOutRect(120, -5, 60, 20), 72, 7),
-            new(1, 0, new LaidOutRect(0, 15, 80, 20), 24, 27),
-            new(1, 1, new LaidOutRect(80, 15, 40, 20), 6, 27),
-            new(1, 2, new LaidOutRect(120, 15, 60, 20), 72, 27),
+            new(0, 0, 0, new LaidOutRect(0, -5, 80, 20), 30, 7),
+            new(0, 0, 1, new LaidOutRect(80, -5, 40, 20), 18, 7),
+            new(0, 0, 2, new LaidOutRect(120, -5, 60, 20), 72, 7),
+            new(1, 1, 0, new LaidOutRect(0, 15, 80, 20), 24, 27),
+            new(1, 1, 1, new LaidOutRect(80, 15, 40, 20), 6, 27),
+            new(1, 1, 2, new LaidOutRect(120, 15, 60, 20), 72, 27),
         }));
     }
 
@@ -111,7 +111,7 @@ public class TableWidgetTests
 
         Assert.That(_table.Cells.Length, Is.EqualTo(6 * 3));
         Assert.That(
-            _table.Cells[^1], Is.EqualTo(new LaidOutCell(5, 2, new LaidOutRect(120, 100, 60, 20), 72, 112)));
+            _table.Cells[^1], Is.EqualTo(new LaidOutCell(5, 5, 2, new LaidOutRect(120, 100, 60, 20), 72, 112)));
     }
 
     [Test]
@@ -246,12 +246,12 @@ public class TableWidgetTests
     }
 
     [Test]
-    public void TextOf_ACellTheLastLayoutDidNotLayOut_ThrowsNamingTheRow()
+    public void TextOf_ACellTheLastLayoutDidNotLayOut_ThrowsNamingThePosition()
     {
         _tree.LayOut(180, 40);
 
         Assert.That(
-            () => _table.TextOf(new LaidOutCell(5, 0, new LaidOutRect(0, 0, 80, 20), 0, 0)),
+            () => _table.TextOf(new LaidOutCell(5, 5, 0, new LaidOutRect(0, 0, 80, 20), 0, 0)),
             Throws.InstanceOf<ArgumentOutOfRangeException>().With.Message.Contains("5"));
     }
 

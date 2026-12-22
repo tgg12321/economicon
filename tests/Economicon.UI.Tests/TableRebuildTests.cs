@@ -154,14 +154,14 @@ public class TableRebuildTests
     }
 
     [Test]
-    public void WasRebuilt_ACellTheLastLayoutDidNotLayOut_ThrowsNamingTheRow()
+    public void WasRebuilt_ACellTheLastLayoutDidNotLayOut_ThrowsNamingThePosition()
     {
         LayOut();
 
         var thrown = Assert.Throws<ArgumentOutOfRangeException>(
-            () => _table.WasRebuilt(new LaidOutCell(5, 0, new LaidOutRect(0, 0, 80, 20), 0, 0)));
+            () => _table.WasRebuilt(new LaidOutCell(5, 5, 0, new LaidOutRect(0, 0, 80, 20), 0, 0)));
 
-        Assert.That(thrown.Message, Does.Contain("row 5"));
+        Assert.That(thrown.Message, Does.Contain("position 5"));
     }
 
     [Test]
