@@ -146,3 +146,68 @@ in all of them. Nothing was changed in response: no test marked `[Category("Slow
 setting touched. `Get-Process` during the red stretch showed the owner playing Elden Ring with a browser and
 two more games' launchers up, which is the condition exactly: the planning entry recorded 7 of 7 runs red the
 same way. Q1 is still open and still blocks no task.
+
+## 2026-12-22 - T2: the sample draws its published figures as pack-backed sprites
+
+The scene a player sees now exists: `samples/SampleScene.Presentation` (the reader's side a game writes) and
+`samples/SampleScene.Run` (the small program that composes it), both in `Economicon.slnx` and in the macOS
+gate's solution filter, neither carrying an `EconomiconSimTier`. `PublishedSceneFigure` and
+`PublishedSceneWriter` moved there from `tests/Economicon.Session.Tests`, which is the handover T1's entry
+left open. `SceneView` registers as a host view, caches the one `ArtTexture` it needs on its first frame, and
+draws one sprite per published row at the position that row published, tinted by the colour it published.
+It reads `ViewLease<PublishedSceneFigure>` only; it never touches a store.
+
+**Evidence.** Fast check `GREEN in 51.3s` (build 9.8s, tests 38.5s, guard scan 3.0s). New tests:
+`SampleSceneView_DrawsOneTintedSpritePerPublishedFigure_AndFollowsTheValuesItPublishes`
+(`tests/Economicon.Host.Tests`, offscreen pixel readback: the corner pixel is the published tint's colour;
+after publishing a new position and tint the corner is background again and the figure's colour stands a
+whole unit away, and the view's shown tick moved 0 to 1),
+`SamplePackBesideTheProgram_HoldsTheFileThePackNames` (five cases: manifest, figure picture, font, font
+licence, font notice) and `SampleSceneProgram_StartedOutsideTheCheckout_FindsItsContentAndDrawsEveryFigure`
+(`tests/Economicon.Quality.Tests`, `[Category("Slow")]`: the built program run from a temp folder outside the
+checkout, asserting the content root it found, the one pack, 8 sprites drawn, 0 skipped).
+`PresentationArchitectureTests` now lists both sample projects, so they are held to the tier stamp, static
+field and unreachability rules the engine holds itself to; the 53 architecture and content tests pass.
+
+**What was looked at, not only tested.** The program was run by hand from the checkout and from
+`C:/Users/Trenton`, both printing the same line and exiting 0:
+`{"contentRoot":"...\\samples\\SampleBasePack\\pack","packs":["sample"],"width":256,"height":128,"frames":4,"spritesDrawn":8,"spritesSkipped":0,"publicationTick":0}`.
+Timed from a temp folder: 0.9 s. The macOS entry point was run the way CI runs it
+(`dotnet run --project tests/Economicon.Host.Tests -c Release`): exit 0, no exception in its output.
+
+**Routine choices, each one line.**
+- Project names `SampleScene.Presentation` and `SampleScene.Run` over plain `SampleScene`: the dotted
+  convention `testmods/TestMod.Presentation` already uses, and plain `SampleScene` would shadow the internal
+  `SampleBasePack.SampleScene`.
+- T1's publication tests stay in `tests/Economicon.Session.Tests` and reference the new presentation assembly,
+  rather than moving to a project of their own: moving them would have to share `Plays.cs` (~300 lines, tied
+  to Content, Net, Persistence and two modules) for no gain.
+- The pixel test lives in `tests/Economicon.Host.Tests` over a new GPU project: it is the GPU project all
+  three OS jobs already run, macOS through its hand-written `Main`, which the test was added to.
+- The sample's report JSON is written by hand with `Utf8JsonWriter` (the `HostFrameReport.ToJson()` shape)
+  rather than a source-generated context: a generated context adds static fields, which the presentation rule
+  forbids these assemblies.
+- The font ships linked from `src/Economicon.Cli/fonts/syncopate` rather than committed a second time, as
+  `tests/Economicon.UI.Tests` already does. Consequence: the pack folder in the checkout has no font; only the
+  copy beside a built program is complete. T2 ships it; T3 draws with it.
+- `SceneView.Open` has a second overload taking `subscribe`/`unsubscribe` delegates so the pixel test can
+  publish exact ticks itself; the program uses the `World` overload. Two overloads, two real callers.
+
+**Reasons for the notes for review.**
+- `.github/macos-gate.slnf`: the two new projects must be in the macOS gate's filter, which is what acceptance
+  1 asks for; two inserted lines, nothing reordered.
+- `src/Economicon.Host/PublicAPI.Unshipped.txt`: `GameHost` had no way to take a pack art source, so a view
+  could not draw a picture from a pack. The constructor gained `ArtSource? art = null` as its last parameter,
+  so every existing caller is unchanged; the declared API line follows it.
+- `samples/SampleScene.Presentation/PublicAPI.*.txt` and `samples/SampleScene.Run/PublicAPI.*.txt`: new
+  projects declaring their surface, as acceptance 1 asks. The program's is empty (its three types are
+  `internal`), the presentation assembly's lists the view, the row type and the writer.
+
+**Gate note, again: the fast-tier limit comes and goes with the PC's load.** The first run of the fast check
+after this work was `RED in 62.9s` on the 3 s time rule alone: `ModPosts_ChangeShapeAndUseBothPackMaterials`
+(another lane's passing render test, not one this task touched) took 4.9 s. The next run of the same code was
+`GREEN in 51.3s`. Nothing was changed in response: no test marked slow, no limit raised. Q1 covers this and
+still blocks no task.
+
+**Follow-up.** The sample pack now carries a font and its notices but nothing draws text yet; T3 is where the
+font is read. Nothing else was found.

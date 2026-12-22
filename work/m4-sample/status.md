@@ -1,3 +1,3 @@
-**Now:** The sample's moving figures now publish what a picture will draw; 1 of 8 steps done
+**Now:** The sample now draws its figures on screen from its own pictures; 2 of 8 steps done
 **Health:** slowed
-**Updated:** 2026-12-22T02:11:17Z
+**Updated:** 2026-12-22T03:15:05Z
