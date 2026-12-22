@@ -60,6 +60,61 @@
     <CopyLocalLockFileAssemblies Condition="'$(CopyLocalLockFileAssemblies)' == ''">true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
 
+  <!--
+    Where a mod's pack is written and where the build lays it out. A mod authors its pack exactly as a pack
+    with no code does - a manifest and files under it - in a pack/ folder beside the project, and the build
+    puts a copy of that folder beside the build output with the mod's assemblies added under code/. A project
+    with no pack/ folder lays out nothing: a mod of any size is several projects, and only one of them is the
+    pack.
+  -->
+  <PropertyGroup>
+    <_EconomiconModPackSource>$(MSBuildProjectDirectory)/pack/</_EconomiconModPackSource>
+    <_EconomiconModPackOut>$(OutDir)pack/</_EconomiconModPackOut>
+  </PropertyGroup>
+
+  <!--
+    After Build, so the assemblies the mod's output holds are the ones laid into the pack: the pack carries
+    whatever a game has to load beside the mod, which is the mod and the modder's own libraries and nothing
+    of the engine's (Economicon.ModSdk.csproj). It runs on every build, including one that compiled nothing,
+    because what the pack must no longer hold is as much a part of laying it out as what it must.
+  -->
+  <Target Name="EconomiconLayOutTheModsPack" AfterTargets="Build"
+          Condition="Exists('$(_EconomiconModPackSource)')">
+    <!-- A folder with no manifest is not a pack: nothing in it says which pack it is, and a game refuses it
+         at load. The modder is told here, where the folder they left the file out of is. -->
+    <Error Code="ECON0003"
+           Condition="!Exists('$(_EconomiconModPackSource)pack.json')"
+           Text="$(MSBuildProjectName) has a pack folder with no manifest in it. Write pack.json in '$(_EconomiconModPackSource)': it is the file that says which pack this is, and a game has no way to load a folder without one." />
+
+    <ItemGroup>
+      <_EconomiconModPackFile Include="$(_EconomiconModPackSource)**/*" />
+
+      <!-- The assemblies the build left in the output folder, rather than a list built from the references:
+           whatever a mod's build copies beside itself is what a game has to load beside it. -->
+      <_EconomiconModPackAssembly Include="$(OutDir)*.dll" />
+
+      <_EconomiconModPackLaid Include="@(_EconomiconModPackFile->'$(_EconomiconModPackOut)%(RecursiveDir)%(Filename)%(Extension)')" />
+      <_EconomiconModPackLaid Include="@(_EconomiconModPackAssembly->'$(_EconomiconModPackOut)code/%(Filename)%(Extension)')" />
+
+      <!-- A pack is read as the files it holds, so a copy of a file the modder renamed or deleted is content
+           they removed still loading - and in a pack that overrides by ID, content that can beat what
+           replaced it. The pack folder is therefore mirrored, not added to. -->
+      <_EconomiconModPackStale Include="$(_EconomiconModPackOut)**/*" Exclude="@(_EconomiconModPackLaid)" />
+    </ItemGroup>
+
+    <Delete Files="@(_EconomiconModPackStale)" />
+    <Copy SourceFiles="@(_EconomiconModPackFile)"
+          DestinationFiles="@(_EconomiconModPackFile->'$(_EconomiconModPackOut)%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_EconomiconModPackAssembly)"
+          DestinationFolder="$(_EconomiconModPackOut)code"
+          SkipUnchangedFiles="true" />
+
+    <ItemGroup>
+      <FileWrites Include="@(_EconomiconModPackLaid)" />
+    </ItemGroup>
+  </Target>
+
   <PropertyGroup>
     <!--
       A banned call fails a mod's build rather than printing a warning it can scroll past. The engine reaches

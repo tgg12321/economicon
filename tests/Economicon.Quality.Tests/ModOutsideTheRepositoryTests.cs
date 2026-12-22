@@ -25,6 +25,8 @@ public class ModOutsideTheRepositoryTests
     private const string PresentationProject = "screen/Screen.csproj";
     private const string NoTierProject = "no-tier/NoTier.csproj";
     private const string OddTierProject = "odd-tier/OddTier.csproj";
+    private const string RenamedContentProject = "renamed/Renamed.csproj";
+    private const string PackWithNoManifestProject = "no-manifest/NoManifest.csproj";
 
     // Restoring and compiling one small project against a local feed takes seconds; three minutes is the
     // allowance for a PC the owner is gaming on.
@@ -37,6 +39,22 @@ public class ModOutsideTheRepositoryTests
 
     // A mod that does not say which tier it is built to, whatever else is wrong with it.
     private static readonly string[] OnlyTheMissingTierError = ["ECON0002"];
+
+    // A mod that has a pack folder but no manifest in it, which is a folder no game can load as a pack.
+    private static readonly string[] OnlyTheMissingManifestError = ["ECON0003"];
+
+    // What the mod's pack folder holds once the build has laid it out, in path order: the modder's own
+    // manifest and content file, and under code/ the mod and the modder's library, as the output holds them.
+    private static readonly string[] TheManifestTheContentAndTheAssemblies =
+    [
+        Path.Combine("code", "Harvest.dll"),
+        Path.Combine("code", "Tally.dll"),
+        Path.Combine("data", "harvest.json"),
+        "pack.json",
+    ];
+
+    // The econ built beside these tests, which is the content check a player's game would run on the pack.
+    private static readonly string Econ = Path.Combine(AppContext.BaseDirectory, "econ.dll");
 
     // The modder has to be told what to write and what it may say, in the message itself: a mod's build is
     // the one place a modder meets the tiers at all.
@@ -65,6 +83,7 @@ public class ModOutsideTheRepositoryTests
     private BuildResult _presentation = null!;
     private BuildResult _noTier = null!;
     private BuildResult _oddTier = null!;
+    private BuildResult _packWithNoManifest = null!;
 
     /// <summary>
     /// Writes the modder's folder and builds both projects in it once: every case below reads one of the two
@@ -89,6 +108,8 @@ public class ModOutsideTheRepositoryTests
         _folder.Write("NuGet.config", RestoreOnlyFrom(feed));
         _folder.Write(ModProject, ModProjectFile("L", "../" + PrivateLibraryProject));
         _folder.Write("harvest/HarvestModule.cs", HarvestModuleSource);
+        _folder.Write("harvest/pack/pack.json", ManifestOf("harvest"));
+        _folder.Write("harvest/pack/data/harvest.json", ContentFile);
         _folder.Write(PrivateLibraryProject, ModProjectFile("L"));
         _folder.Write("tally/Tally.cs", TallySource);
         _folder.Write(WallClockProject, ModProjectFile("L"));
@@ -106,6 +127,9 @@ public class ModOutsideTheRepositoryTests
         _folder.Write("no-tier/Share.cs", FloatingPointSource);
         _folder.Write(OddTierProject, ModProjectFile("l"));
         _folder.Write("odd-tier/Share.cs", FloatingPointSource);
+        _folder.Write(PackWithNoManifestProject, ModProjectFile("L"));
+        _folder.Write("no-manifest/Tally.cs", TallySource);
+        _folder.Write("no-manifest/pack/data/harvest.json", ContentFile);
 
         _mod = await DotnetBuild.RunAsync(_folder.PathOf(ModProject), BuildTimeout);
         _wallClock = await DotnetBuild.RunAsync(_folder.PathOf(WallClockProject), BuildTimeout);
@@ -115,6 +139,8 @@ public class ModOutsideTheRepositoryTests
         _presentation = await DotnetBuild.RunAsync(_folder.PathOf(PresentationProject), BuildTimeout);
         _noTier = await DotnetBuild.RunAsync(_folder.PathOf(NoTierProject), BuildTimeout);
         _oddTier = await DotnetBuild.RunAsync(_folder.PathOf(OddTierProject), BuildTimeout);
+        _packWithNoManifest = await DotnetBuild.RunAsync(
+            _folder.PathOf(PackWithNoManifestProject), BuildTimeout);
     }
 
     [OneTimeTearDown]
@@ -286,6 +312,106 @@ public class ModOutsideTheRepositoryTests
             Assert.That(_oddTier.Errors.Select(error => error.Code), Is.EqualTo(OnlyTheMissingTierError), _oddTier.Output);
             Assert.That(_oddTier.Errors.Select(error => error.Message).Single(), NamesThePropertyAndItsValues, _oddTier.Output);
         });
+    }
+
+    [Test]
+    public void ModsPackFolder_HoldsTheManifestUnchanged_TheContentFile_AndTheAssemblies()
+    {
+        // The pack is what a player installs: the manifest the modder wrote, their content files at the
+        // paths they wrote them at, and the code beside them. The manifest is compared byte for byte,
+        // because the fields in it belong to the mod loader and nothing here may write or rewrite one
+        // (work/m6-mod-sdk/questions.md, A1).
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                FilesInThePackLaidOutBy(ModProject),
+                Is.EqualTo(TheManifestTheContentAndTheAssemblies),
+                _mod.Output);
+            Assert.That(
+                File.ReadAllBytes(Path.Combine(PackLaidOutBy(ModProject), "pack.json")),
+                Is.EqualTo(File.ReadAllBytes(_folder.PathOf("harvest/pack/pack.json"))));
+        });
+    }
+
+    [Test]
+    public async Task PackTheBuildLaidOut_IsAcceptedByTheContentCheck()
+    {
+        // The whole point of the layout: what the build produced loads as a pack, with its defs checked and
+        // its fingerprint taken, in the same program a game runs (work/m6-mod-sdk/goal.md, *Done when*).
+        var validate = await Command.RunAsync(
+            Worktree.Root,
+            BuildTimeout,
+            "dotnet",
+            [Econ, "content", "validate", PackLaidOutBy(ModProject), "--json"]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(validate.ExitCode, Is.Zero, validate.Output);
+            Assert.That(validate.StandardOutput, Does.Contain("\"ok\":true"), validate.Output);
+            Assert.That(validate.StandardOutput, Does.Contain("\"defsChecked\":true"), validate.Output);
+            Assert.That(validate.StandardOutput, Does.Contain("\"id\":\"harvest\""), validate.Output);
+        });
+    }
+
+    [Test]
+    public async Task PackFolder_AfterAContentFileIsRenamed_HoldsNoCopyUnderTheOldName()
+    {
+        // A pack is read as the files it holds, so a copy of a renamed file left behind is a def or a text
+        // the modder deleted still loading, and in a pack that overrides by ID it can beat the file that
+        // replaced it. Its own project, because the second build has to follow the first over the same
+        // output folder and no other case may depend on which build ran when.
+        _folder.Write(RenamedContentProject, ModProjectFile("L"));
+        _folder.Write("renamed/Tally.cs", TallySource);
+        _folder.Write("renamed/pack/pack.json", ManifestOf("renamed"));
+        _folder.Write("renamed/pack/data/early.json", ContentFile);
+        var first = await DotnetBuild.RunAsync(_folder.PathOf(RenamedContentProject), BuildTimeout);
+        Assert.That(first.ExitCode, Is.Zero, first.Output);
+
+        File.Delete(_folder.PathOf("renamed/pack/data/early.json"));
+        _folder.Write("renamed/pack/data/late.json", ContentFile);
+        var again = await DotnetBuild.RunAsync(_folder.PathOf(RenamedContentProject), BuildTimeout);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(again.ExitCode, Is.Zero, again.Output);
+            Assert.That(
+                FilesInThePackLaidOutBy(RenamedContentProject),
+                Is.EqualTo(new[] { Path.Combine("code", "Renamed.dll"), Path.Combine("data", "late.json"), "pack.json" }),
+                again.Output);
+        });
+    }
+
+    [Test]
+    public void ModWithAPackFolderAndNoManifest_FailsWithTheMessageNamingTheFileToWrite()
+    {
+        // A folder with no manifest is no pack: nothing in it says which pack it is, so a game refuses it at
+        // load. The modder is told at the build instead, where the folder they forgot the file in is.
+        Assert.Multiple(() =>
+        {
+            Assert.That(_packWithNoManifest.ExitCode, Is.Not.Zero, _packWithNoManifest.Output);
+            Assert.That(
+                _packWithNoManifest.Errors.Select(error => error.Code),
+                Is.EqualTo(OnlyTheMissingManifestError),
+                _packWithNoManifest.Output);
+            Assert.That(
+                _packWithNoManifest.Errors.Select(error => error.Message).Single(),
+                Does.Contain("pack.json"),
+                _packWithNoManifest.Output);
+        });
+    }
+
+    /// <summary>The pack folder a project of this folder laid out beside its build output.</summary>
+    private string PackLaidOutBy(string project) =>
+        Path.Combine(Path.GetDirectoryName(AssemblyBuiltFrom(project))!, "pack");
+
+    /// <summary>What that pack folder holds, as paths within it, in path order.</summary>
+    private IReadOnlyList<string> FilesInThePackLaidOutBy(string project)
+    {
+        var pack = PackLaidOutBy(project);
+        return [.. Directory
+            .EnumerateFiles(pack, "*", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(pack, file))
+            .Order(StringComparer.Ordinal)];
     }
 
     /// <summary>
@@ -499,6 +625,28 @@ public class ModOutsideTheRepositoryTests
                 running_total += amount;
                 return running_total;
             }
+        }
+        """;
+
+    /// <summary>
+    /// A pack's manifest, written by the modder and copied into the pack as it stands: the fields are the
+    /// mod loader's (work/m6-mod-sdk/questions.md, A1), and this says only what makes a folder a pack.
+    /// </summary>
+    private static string ManifestOf(string pack) =>
+        $$"""
+        {
+          "id": "{{pack}}",
+          "version": "1.0.0",
+          "gameVersions": "(,)",
+          "carriesCode": true
+        }
+        """;
+
+    /// <summary>A content file of the modder's own, at a path of their choosing within the pack.</summary>
+    private static string ContentFile =>
+        """
+        {
+          "harvestedBy": "harvest"
         }
         """;
 
