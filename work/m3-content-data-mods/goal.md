@@ -15,6 +15,7 @@
 - Content edits that take effect mid-run in test runs, no restart needed
 **Parts:**
 - `m3-content-packs`: Content packs and their load order
+- `m3-pack-dependency-versions`: Mods that say which versions they need
 - `m3-defs-binding`: Content data files, checked on load
 - `m3-defs-database`: Fast shared lookup of loaded content
 - `m3-inheritance-patching`: Mods that add, change and remove content
