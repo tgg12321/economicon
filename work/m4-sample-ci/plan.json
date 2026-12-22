@@ -21,7 +21,7 @@
         "Tests of the helper run at a small picture size inside the fast-test limit and cover a successful run, a shown tick earlier than requested and a missing picture; repeated full-size captures of each variant on one backend are recorded in progress.md as the evidence the comparison rule is chosen from."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

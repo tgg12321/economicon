@@ -75,3 +75,90 @@ the throwaway branch.
 goal names Windows x64, Linux x64 and macOS ARM64 and exactly six references, and `ubuntu-24.04-arm` is in the
 check matrix for the x64/ARM64 hash comparison, not for pixels. Two more references would be new scope; adding
 them later costs two files and a matrix flag.
+
+## 2026-12-22 — T1: one recorded capture specification per variant, and a helper that checks the run's report
+
+**What changed.** `.github/sample-capture.ps1` runs one named variant of the sample through the built program
+at the recorded specification, keeps everything the run did under names that say which machine and variant it
+came from, and reads the run's own report as data before calling the capture held.
+`tests/Economicon.Quality.Tests/SampleCaptureTests.cs` tests it against the real sample and against a stand-in
+built from a real report, 15 tests, all green.
+
+**The capture specification, for both variants.** The program is `samples/SampleScene.Run` (the merged
+sample's capture path; nothing new composes, renders or runs a simulation). In this checkout, by hand:
+
+```
+SampleScene.Run --capture <picture> --seed 1 --tick 120 --size 2560x1440 --variant base
+SampleScene.Run --capture <picture> --seed 1 --tick 120 --size 2560x1440 --variant modded --press
+```
+
+`--press` is on every modded capture and only on modded ones: the rebound key is what the data mod changes, so
+a modded picture without it would not show the mod at work. It is the sample's existing input schedule, not a
+new one. The run reuses the sample's own bounded readiness preparation (`DrawUntilTheSceneIsReady`) and its
+`CaptureClock`, which has wall-clock interpolation off, so neither is reimplemented here.
+
+**Both variants reproduced locally at that size (owner's PC, Windows 11, Direct3D 12, Release build).**
+Three captures of each variant, straight from the built exe, then two more through the helper:
+
+| Variant | Captures | SHA-256 | Bytes | Shown tick |
+|---------|----------|---------|-------|------------|
+| base | 3 direct + 1 via helper | `21a70e6f7b7af9cc5c856a5a09894d7d73eb9e090b4d770d7876a86dd99c4971` | 18735 | 120 |
+| modded | 3 direct + 1 via helper | `d65cb70da1f43027ed6bb5df5a734101d3b71d8550c16d5f21d3bc9c8e301ecd` | 18704 | 121 |
+
+Every capture of a variant is byte-identical to the others, the two variants differ, and the helper's command
+line reproduces the by-hand one byte for byte. This is the evidence T2 chooses the comparison rule from: on one
+backend, repeated captures of the same specification are exactly equal, so an exact-pixel rule needs no
+tolerance to survive repetition on a machine. What it does not yet say is whether two *different* backends
+agree; T2 settles the rule with the Linux and Mac numbers in hand.
+
+**The shown tick is at or past the requested one, never equal to it.** The base report publishes at tick 120,
+the modded one at 121: the pressed key is a command the simulation runs on a later tick. The helper therefore
+requires `publicationTick >= --tick`, and checks `requestedTick` separately against what it asked for. A helper
+that demanded equality would have failed every modded capture.
+
+**Looked at what was built, not only the tests.** Ran the helper at the full 2560x1440 for both variants and
+read its log and its four files per variant. Base: 2560x1440, seed 1, tick 120 of 120, 4 frames on
+`direct3d12`, 8 figures, 11 sprites, 3 glyphs, 2 packs. Modded: tick 121 of 120, 12 sprites, 4 packs. Opened
+both pictures: the base shows eight figures in two diagonal runs of four with the tick number drawn at the
+bottom left; the modded one shows the same layout recoloured, a different font, the press marker at the top
+right and the next tick number — the mod's effect is visible in the picture, which is what T7's deliberate
+movement will later have to disturb.
+
+**What the helper keeps, and what it refuses to make up.** In the folder it is given, named
+`sample-<system>-<architecture>-<variant>`: `.png` and `.json` written by the sample itself, `.stdout.txt` and
+`.stderr.txt` written by the helper. The two stream files are written on every run including a run that drew
+nothing, because they are what a failure is read from; the report always reaches standard output even when the
+sample writes no file beside the picture, so nothing is lost. The helper never writes a picture or a report of
+its own, so a failed run leaves none to mistake for a good one, and it removes any file of those four names an
+earlier capture left behind before it starts.
+
+**Each failure has its own reason and a red exit.** Covered by a test each, against a stand-in built by
+changing one thing in a real report: this machine cannot render (exit 3), the command line was refused (exit
+2), a run that started and did not finish drawing (exit 1, which is what a resource failure leaves), a bounded
+timeout (killed with its tree and named), a report that cannot be read, no picture written, a shown tick
+earlier than requested, and a report that disagrees with the command line on width, height, seed, variant or
+requested tick. One further test is not in the criteria and catches the bug that would make a whole run of the
+check meaningless: an earlier capture's picture left in the folder must not be read as this run's.
+
+### Decision: how the helper starts the sample and bounds it (T1, 2026-12-22)
+**Options:** (a) `Start-Process -RedirectStandardOutput/-RedirectStandardError` with `WaitForExit(ms)`, the
+usual pwsh way. Its `-ArgumentList` is joined into a single command string without quoting each element, so a
+capture path containing a space would be split, and the streams have to be read back off disk to be parsed.
+(b) `ProcessStartInfo` with `ArgumentList`, which escapes each argument for the platform it runs on, plus
+`ReadToEndAsync` on both streams before `WaitForExit($ms)`. (c) `& $Sample @line` as
+`.github/sample-validation.ps1` does, which cannot bound the run at all.
+**Sources:** measured here — a probe with `Start-Process` and one with `ProcessStartInfo`, both against a pwsh
+stand-in, in `tmp/t1/`; `.github/sample-validation.ps1` for (c)'s shape.
+**Chosen:** (b). The capture path is built from a folder the caller names, which on a hosted runner or the
+owner's PC may hold a space, and the report has to be parsed either way; reading both streams before the wait
+is also what keeps a run from stopping on a full pipe, and a 1440p report is larger than a pipe holds. (c) is
+out because T1's third criterion asks for a bounded timeout. One line in the script says why `Start-Process`
+is not used, so the next reader does not switch it back.
+
+**Notes for review (the reason, as the rules ask).** `.github/sample-capture.ps1` is a new file in `.github/`,
+which `quality/protected-paths.txt` marks `open`: it is the CI step T3 to T7 all call, and CI helpers live
+there beside `sample-validation.ps1` and `compare-trails.ps1`. No workflow file changed in this task.
+
+**Follow-up noticed (not this goal's scope).** The helper names the machine from the system and architecture
+alone, so two Windows x64 machines in one matrix would write to the same names. Nothing in the check matrix
+does that today; T6 renders from the published output into its own folder rather than needing a second label.

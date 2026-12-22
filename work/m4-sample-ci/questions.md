@@ -15,3 +15,20 @@ the hash trail, which this goal leaves untouched. Each of the three named system
 render, and no platform the goal names is skipped.
 **To change it later:** Two reference PNGs with provenance, a repeated-capture measurement on that machine and
 one flag in the check matrix that turns its capture steps on. No comparator or helper change.
+
+## A2 (T1, 2026-12-22): The capture helper's own tests run in the slow tier, not the fast one
+**Question:** T1's last criterion asks that the helper's tests run "at a small picture size inside the fast-test
+limit". Starting pwsh costs about a second before the sample has drawn anything, and these tests start pwsh and
+then a second process inside it. Should they be fast-tier tests?
+**Options:** (a) Keep the small picture size the criterion asks for (320x192, the size `SampleSceneContentTests`
+already uses) and mark the class `[Category("Slow")]`, as every other test of a `.github/*.ps1` helper in this
+repo already is (`SampleValidationTests`, `CompareTrailsTests`, `FullSizeAcceptanceVerdictTests`, whose comment
+is "Starting pwsh takes about a second each time"). (b) Drive the helper's logic from C# instead of running the
+script, so the test fits under a second - which would stop testing the script CI actually runs, and the script
+is the thing that can rot.
+**Chosen:** (a). The intent of the criterion is that the tests do not render 1440p pictures, and they do not:
+the picture is 320x192 and the two processes are what costs the time. Making them fast would mean not running
+the script, and the whole point of these tests is that the step CI runs cannot quietly stop checking something.
+Fifteen tests, 38 s together, in `check.ps1 -Full` and CI.
+**To change it later:** Nothing to redo if the owner is happy; if he wants them fast, the report-reading half
+would move into a C# helper the script shells out to, and the script's own cases would stay slow anyway.

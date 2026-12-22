@@ -1,3 +1,3 @@
-**Now:** Planned in 7 steps; first the picture the sample saves and the check that compares it
+**Now:** The sample now renders both looks to a saved picture on command, with proof of what it drew
 **Health:** on-track
-**Updated:** 2026-12-22T22:40:00Z
+**Updated:** 2026-12-22T23:59:00Z
