@@ -32,7 +32,7 @@ public sealed class UiDrawList
     // draw many worlds, and an array so that a kind of texture a mod brings costs one more entry.
     private readonly NamespacedId[] _textures = [new("engine:no-texture"), new("engine:glyph-pages")];
 
-    private readonly LaidOutRect[] _clips = new LaidOutRect[4];
+    private LaidOutRect[] _clips = new LaidOutRect[4];
     private int _clipCount;
     private int _clip;
     private int _quadCount;
@@ -104,18 +104,60 @@ public sealed class UiDrawList
     /// <summary>How many more glyphs this frame can hold, over all its runs.</summary>
     internal int RoomForGlyphs => _glyphs.Length - _glyphCount;
 
-    internal void AddQuad(LaidOutRect rectangle, Rgba tint) =>
-        _quads[_quadCount++] = new DrawQuad(rectangle, tint, _clip, NoTexture);
+    /// <summary>
+    /// Makes this the clip the entries written next are under, and answers nothing: whoever writes them has
+    /// already worked out the area, which for a container inside another is the two clips intersected. A
+    /// rectangle the list already holds is not added again, so a frame carries one clip per distinct area.
+    /// </summary>
+    internal void ClipTo(LaidOutRect clip)
+    {
+        for (var held = 0; held < _clipCount; held++)
+        {
+            if (_clips[held] == clip)
+            {
+                _clip = held;
+                return;
+            }
+        }
+
+        if (_clipCount == _clips.Length)
+        {
+            Array.Resize(ref _clips, _clips.Length * 2);
+        }
+
+        _clips[_clipCount] = clip;
+        _clip = _clipCount++;
+    }
 
     /// <summary>
-    /// Adds a run of a cell's glyphs, copied into the list so that it holds everything the frame draws and
-    /// no buffer of a widget's own has to outlive the widget's next layout.
+    /// Adds a quad under the current clip, or drops it when the clip does not reach it at all. A quad that
+    /// reaches out of its clip is written whole, for the renderer to cut at the clip's edge.
     /// </summary>
-    internal void AddGlyphRun(int x, int y, int pixelSize, Rgba tint, ReadOnlySpan<LaidOutGlyph> glyphs)
+    internal void AddQuad(LaidOutRect rectangle, Rgba tint)
     {
+        if (!_clips[_clip].Overlaps(rectangle))
+        {
+            return;
+        }
+
+        _quads[_quadCount++] = new DrawQuad(rectangle, tint, _clip, NoTexture);
+    }
+
+    /// <summary>
+    /// Adds a run of a cell's glyphs, placed from the top left of the area it fills, and copied into the list
+    /// so that it holds everything the frame draws and no buffer of a widget's own has to outlive the
+    /// widget's next layout. A run the current clip does not reach is dropped, glyphs and all.
+    /// </summary>
+    internal void AddGlyphRun(LaidOutRect area, int pixelSize, Rgba tint, ReadOnlySpan<LaidOutGlyph> glyphs)
+    {
+        if (!_clips[_clip].Overlaps(area))
+        {
+            return;
+        }
+
         glyphs.CopyTo(_glyphs.AsSpan(_glyphCount));
         _glyphRuns[_glyphRunCount++] =
-            new DrawGlyphRun(x, y, _glyphCount, glyphs.Length, pixelSize, tint, _clip, GlyphPages);
+            new DrawGlyphRun(area.X, area.Y, _glyphCount, glyphs.Length, pixelSize, tint, _clip, GlyphPages);
         _glyphCount += glyphs.Length;
     }
 

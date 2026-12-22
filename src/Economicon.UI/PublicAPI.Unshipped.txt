@@ -175,12 +175,15 @@ Economicon.UI.LaidOutGlyph.X.init -> void
 Economicon.UI.LaidOutGlyph.Y.get -> int
 Economicon.UI.LaidOutGlyph.Y.init -> void
 Economicon.UI.LaidOutRect
+Economicon.UI.LaidOutRect.Contains(int x, int y) -> bool
 Economicon.UI.LaidOutRect.Deconstruct(out int X, out int Y, out int Width, out int Height) -> void
 Economicon.UI.LaidOutRect.Equals(Economicon.UI.LaidOutRect other) -> bool
 Economicon.UI.LaidOutRect.Height.get -> int
 Economicon.UI.LaidOutRect.Height.init -> void
+Economicon.UI.LaidOutRect.IntersectedWith(Economicon.UI.LaidOutRect other) -> Economicon.UI.LaidOutRect
 Economicon.UI.LaidOutRect.LaidOutRect() -> void
 Economicon.UI.LaidOutRect.LaidOutRect(int X, int Y, int Width, int Height) -> void
+Economicon.UI.LaidOutRect.Overlaps(Economicon.UI.LaidOutRect other) -> bool
 Economicon.UI.LaidOutRect.Width.get -> int
 Economicon.UI.LaidOutRect.Width.init -> void
 Economicon.UI.LaidOutRect.X.get -> int

@@ -331,8 +331,7 @@ public sealed class TableWidget
                 continue;
             }
 
-            list.AddGlyphRun(
-                laidOut.Rectangle.X, laidOut.Rectangle.Y, _cellText.PixelSize, tints.Text, glyphs);
+            list.AddGlyphRun(laidOut.Rectangle, _cellText.PixelSize, tints.Text, glyphs);
         }
     }
 
