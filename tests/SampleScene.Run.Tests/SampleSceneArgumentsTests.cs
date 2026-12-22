@@ -24,7 +24,8 @@ public sealed class SampleSceneArgumentsTests
             Tick: 0,
             SampleSceneArguments.DefaultWidth,
             SampleSceneArguments.DefaultHeight,
-            Modded: false)));
+            Modded: false,
+            Press: false)));
     }
 
     [Test]
@@ -34,6 +35,15 @@ public sealed class SampleSceneArgumentsTests
 
         Assert.That(error, Is.Empty);
         Assert.That(arguments?.Capture, Is.Null, "a windowed run writes no picture");
+    }
+
+    [Test]
+    public void Parse_WithAPress_AsksForTheBoundKeyToBePressed()
+    {
+        var arguments = SampleSceneArguments.Parse(["--capture", "scene.png", "--press"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.Press, Is.True);
     }
 
     [Test]
@@ -50,7 +60,8 @@ public sealed class SampleSceneArgumentsTests
             Tick: 12,
             Width: 2560,
             Height: 1440,
-            Modded: true)));
+            Modded: true,
+            Press: false)));
     }
 
     [Test]

@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text.Json;
 using Economicon.Core;
 using NUnit.Framework;
+using SampleScene.Presentation;
 
 namespace Economicon.Quality.Tests;
 
@@ -36,6 +37,15 @@ public class SampleSceneContentTests
 
     // A captured picture is red, green, blue and the transparency the frame left behind.
     private const int BytesAPixel = 4;
+
+    // The press marker's colour as a captured picture holds it, byte for byte.
+    private static readonly byte[] TheMarkersOwnPixel =
+    [
+        SceneView.PressMarkerColour.Red,
+        SceneView.PressMarkerColour.Green,
+        SceneView.PressMarkerColour.Blue,
+        SceneView.PressMarkerColour.Alpha,
+    ];
 
     /// <summary>A run draws a handful of frames in about a second; half a minute means something is stuck.</summary>
     private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
@@ -139,6 +149,68 @@ public class SampleSceneContentTests
         }
     }
 
+    /// <summary>
+    /// The whole way from a key to the pixels that answer it, through the program a player runs: the press
+    /// goes in on the frame the picture is captured from, the scene marks it, and the report beside the
+    /// picture says that frame pumped the press, answered it, and how long the GPU took to finish it. The
+    /// same capture without the press leaves that pixel the background, so the marker is the press's.
+    /// </summary>
+    [Category("Slow")]
+    [Test]
+    public async Task SampleSceneProgram_AskedToPressTheBoundKey_AnswersItInTheCapturedPicture()
+    {
+        var elsewhere = Directory.CreateDirectory(
+            Path.Combine(Path.GetTempPath(), "economicon-sample-scene-tests", Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            var pressed = Path.Combine(elsewhere, "pressed.png");
+            var untouched = Path.Combine(elsewhere, "untouched.png");
+            var run = await CaptureTheScene(elsewhere, pressed, BaseVariant, press: true);
+            var quiet = await CaptureTheScene(elsewhere, untouched, BaseVariant);
+
+            Assert.That(run.StandardError, Is.Empty);
+            Assert.That(run.ExitCode, Is.Zero, run.Output);
+            Assert.That(quiet.ExitCode, Is.Zero, quiet.Output);
+            using var report = JsonDocument.Parse(run.StandardOutput);
+            var host = report.RootElement.GetProperty("host");
+            var frame = host.GetProperty("hostFrame").GetInt64();
+            var marker = new PngDecoder().Read(File.ReadAllBytes(pressed), pressed);
+            var nothing = new PngDecoder().Read(File.ReadAllBytes(untouched), untouched);
+            var at = (X: CaptureWidth - (SceneView.MarkerPixels / 2), Y: SceneView.MarkerPixels / 2);
+            Assert.Multiple(() =>
+            {
+                Assert.That(
+                    host.GetProperty("pumpedFrame").GetInt64(),
+                    Is.EqualTo(frame),
+                    "the captured frame did not pump the press");
+                Assert.That(
+                    host.GetProperty("responseFrame").GetInt64(),
+                    Is.EqualTo(frame),
+                    "the captured frame did not answer the press");
+                Assert.That(
+                    host.GetProperty("responseLatencyMilliseconds").GetDouble(),
+                    Is.GreaterThan(0),
+                    "the report does not say how long the answer took");
+                Assert.That(
+                    host.GetProperty("refusedOrders").GetInt32(),
+                    Is.Zero,
+                    "the command the press sent was refused");
+                Assert.That(
+                    PixelAt(marker, at.X, at.Y),
+                    Is.EqualTo(TheMarkersOwnPixel),
+                    "the captured picture carries no marker where the press puts one");
+                Assert.That(
+                    PixelAt(nothing, at.X, at.Y),
+                    Is.Not.EqualTo(TheMarkersOwnPixel),
+                    "a capture nobody pressed a key in carries the marker anyway");
+            });
+        }
+        finally
+        {
+            FolderRemoval.Delete(elsewhere);
+        }
+    }
+
     [Category("Slow")]
     [Test]
     public async Task SampleSceneProgram_RunTwiceAtTheSameSeedAndTick_WritesTheSamePicture()
@@ -167,11 +239,11 @@ public class SampleSceneContentTests
 
     // One capture of the scene, as a player's own machine would run it: the program from beside these tests,
     // started in a folder of its own outside the checkout.
-    private static Task<CommandResult> CaptureTheScene(string elsewhere, string picture, string variant) =>
-        Command.RunAsync(
-            elsewhere,
-            RunTimeout,
-            "dotnet",
+    private static Task<CommandResult> CaptureTheScene(
+        string elsewhere, string picture, string variant, bool press = false)
+    {
+        string[] line =
+        [
             Path.Combine(AppContext.BaseDirectory, "SampleScene.Run.dll"),
             "--capture",
             picture,
@@ -182,7 +254,16 @@ public class SampleSceneContentTests
             "--size",
             $"{CaptureWidth}x{CaptureHeight}",
             "--variant",
-            variant);
+            variant,
+            .. press ? (string[])["--press"] : [],
+        ];
+
+        return Command.RunAsync(elsewhere, RunTimeout, "dotnet", line);
+    }
+
+    // The pixel the press marker's own colour fills, as the bytes a captured picture holds it in.
+    private static byte[] PixelAt(PngImage picture, int x, int y) =>
+        picture.Pixels.Span.Slice((((y * picture.Width) + x) * BytesAPixel), BytesAPixel).ToArray();
 
     // A picture of one colour is what a run that rendered nothing would leave behind, so a scene with figures
     // and a tick over them has to differ from its own first pixel somewhere.

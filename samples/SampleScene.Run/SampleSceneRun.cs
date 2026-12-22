@@ -101,18 +101,7 @@ internal static class SampleSceneRun
         using var metrics = new MetricSampler(8);
         using var packs = OpenPacks(arguments.Modded);
         var windowed = arguments.Capture is null;
-        using var host = new GameHost(
-            log,
-            new RendererSettings(
-                FramesInFlight: 2,
-                SpritesPerFrame:
-                    SampleSceneModule.DefaultFigures + SceneView.MostTickCharacters + SceneView.MostMarkers,
-                RendererSettings.DefaultUploadBytesPerFrame),
-            arguments.Width,
-            arguments.Height,
-            windowTitle: windowed ? WindowTitle : null,
-            visible: windowed,
-            art: new PackArt(packs.Lookup).Open);
+        using var host = TheHost(log, arguments, packs, windowed);
 
         // After the host, whose bindings the packs' binding defs are read into: which key and which button
         // the scene answers is the packs' business, so the content load is what tells the host.
@@ -125,6 +114,10 @@ internal static class SampleSceneRun
         using var loading = new SceneLoadingThread(() => view.SendGlyphsToTheGpu());
         var clock = windowed ? null : new CaptureClock(arguments.Tick);
         host.StartSimulation(1, 16, 128, jobs => Start(host, view, log, metrics, jobs, arguments.Seed, clock), clock);
+
+        // The scene's recolour goes on the action the packs bound, so pressing that key plays the sample
+        // the way a game would, in a window or on the one frame a capture presses it for.
+        SceneView.MapTheRecolour(host.Commands);
         var frame = DrawUntilTheSceneIsReady(host, view, loading, frames, arguments.Tick, longestWait);
         if (windowed)
         {
@@ -132,7 +125,7 @@ internal static class SampleSceneRun
         }
         else
         {
-            frame = TheCapturedFrame(host, view, frame, arguments.Tick, longestWait);
+            frame = TheCapturedFrame(host, view, frame, arguments, longestWait);
         }
 
         var report = ReportOf(arguments, packs, frames, frame, view, host);
@@ -143,6 +136,23 @@ internal static class SampleSceneRun
 
         return report;
     }
+
+    // The host a run draws through: a window of the size that was asked for when one was, and an invisible
+    // one of that size when a picture was, so both draw the same frame through the same renderer.
+    private static GameHost TheHost(
+        JsonLinesLog log, SampleSceneArguments arguments, PackSet packs, bool windowed) =>
+        new(
+            log,
+            new RendererSettings(
+                FramesInFlight: 2,
+                SpritesPerFrame:
+                    SampleSceneModule.DefaultFigures + SceneView.MostTickCharacters + SceneView.MostMarkers,
+                RendererSettings.DefaultUploadBytesPerFrame),
+            arguments.Width,
+            arguments.Height,
+            windowTitle: windowed ? WindowTitle : null,
+            visible: windowed,
+            art: new PackArt(packs.Lookup).Open);
 
     // The packs the run draws from, or a failure naming where they were looked for and what was wrong with
     // them: nothing else the run does makes sense without its content.
@@ -267,15 +277,40 @@ internal static class SampleSceneRun
     // after the draws that sampled it; this frame's draws are submitted behind every write the frames before
     // it asked for, which is what makes the picture the same every run.
     private static FrameReport TheCapturedFrame(
-        GameHost host, SceneView view, FrameReport frame, long tick, TimeSpan longestWait)
+        GameHost host, SceneView view, FrameReport frame, SampleSceneArguments arguments, TimeSpan longestWait)
     {
-        if (WhatTheSceneIsMissing(view, frame, tick) is { Length: > 0 } missing)
+        if (WhatTheSceneIsMissing(view, frame, arguments.Tick) is { Length: > 0 } missing)
         {
             throw new InvalidOperationException(
                 $"The sample's scene was not ready to be captured within {longestWait}: {missing}.");
         }
 
-        return host.NextFrame(Background);
+        if (arguments.Press)
+        {
+            PressTheBoundKey(host);
+        }
+
+        var captured = host.NextFrame(Background);
+
+        // The picture is read off the GPU after this frame, so the capture waits for that frame to finish
+        // and its report describes a finished frame: the same frame the picture came from, and, when a press
+        // was answered in it, how long the whole answer from the key to the finished picture took.
+        host.WaitForFrame();
+        return captured;
+    }
+
+    // The key the packs bound, pressed just before the captured frame is begun, so that frame pumps the
+    // press, marks it and answers it in the picture. Asking the bindings rather than naming a key here keeps
+    // the program following the data: a mod that rebinds the recolour moves this press with it.
+    private static void PressTheBoundKey(GameHost host)
+    {
+        if (!host.Bindings.TryKey(SampleSceneModule.Recolour, out var key))
+        {
+            throw new InvalidOperationException(
+                $"No loaded pack binds a key to {SampleSceneModule.Recolour}, so there is none to press.");
+        }
+
+        host.Injection.PressKey(key);
     }
 
     // The picture, and the report beside it under the picture's own name, so a run leaves the two together

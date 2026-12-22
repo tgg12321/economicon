@@ -14,13 +14,14 @@ namespace SampleScene.Run;
 /// <param name="Width">How wide the picture is, in pixels.</param>
 /// <param name="Height">How tall the picture is, in pixels.</param>
 /// <param name="Modded">Whether the sample's data mod is loaded over its base pack.</param>
+/// <param name="Press">Whether the key the packs bind to the scene's recolour is pressed on the last frame.</param>
 internal sealed record SampleSceneArguments(
-    string? Capture, int Seed, long Tick, int Width, int Height, bool Modded)
+    string? Capture, int Seed, long Tick, int Width, int Height, bool Modded, bool Press)
 {
     /// <summary>How the program is called, printed with every refusal.</summary>
     public const string Usage =
         "Usage: SampleScene.Run (--window | --capture <file.png>) [--seed <whole number>]"
-        + " [--tick <whole number>] [--size <width>x<height>] [--variant base|modded]";
+        + " [--tick <whole number>] [--size <width>x<height>] [--variant base|modded] [--press]";
 
     /// <summary>The seed a run takes when the line does not name one.</summary>
     public const int DefaultSeed = 1;
@@ -56,13 +57,20 @@ internal sealed record SampleSceneArguments(
     public static SampleSceneArguments? Parse(ReadOnlySpan<string> args, out string error)
     {
         var arguments = new SampleSceneArguments(
-            Capture: null, DefaultSeed, Tick: 0, DefaultWidth, DefaultHeight, Modded: false);
+            Capture: null, DefaultSeed, Tick: 0, DefaultWidth, DefaultHeight, Modded: false, Press: false);
         var window = false;
         while (args.Length > 0)
         {
             if (string.Equals(args[0], "--window", StringComparison.Ordinal))
             {
                 window = true;
+                args = args[1..];
+                continue;
+            }
+
+            if (string.Equals(args[0], "--press", StringComparison.Ordinal))
+            {
+                arguments = arguments with { Press = true };
                 args = args[1..];
                 continue;
             }
