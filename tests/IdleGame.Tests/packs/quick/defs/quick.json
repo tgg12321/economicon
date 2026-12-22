@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// A recipe that is done in the tick it starts, which a workshop finishes without ever standing part way
+// through it.
+[
+  {
+    "type": "idle:recipe",
+    "id": "idle:dig",
+    "patch": {
+      "ticks": 1,
+    },
+  },
+]

@@ -29,6 +29,18 @@ internal sealed class WorkshopTests
     }
 
     [Test]
+    public void Workshop_WhoseRecipeTakesOneTick_AddsItsOutputEveryTick()
+    {
+        using var game = new IdleWorld(IdleWorld.Content(IdleWorld.Pack("quick")));
+
+        // The founding tick and two worked ones. The three ore a pressworks takes are not in stock until the
+        // third worked tick, so none of this ore has been pressed yet.
+        game.Advance(3);
+
+        Assert.That(game.Stock(Ore), Is.EqualTo(2));
+    }
+
+    [Test]
     public void Workshop_PartWayThroughItsRecipe_HasAddedNothingYet()
     {
         using var game = new IdleWorld(IdleWorld.Content());

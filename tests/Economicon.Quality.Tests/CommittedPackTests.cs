@@ -42,6 +42,7 @@ public class CommittedPackTests
     [
         "idle IdTieBreak -",
         "idlegame.many FollowsDependency idle",
+        "idlegame.quick IdTieBreak -",
         "sample IdTieBreak -",
         "testpack.base IdTieBreak -",
         "testpack.a-mod FollowsDependency testpack.base",
