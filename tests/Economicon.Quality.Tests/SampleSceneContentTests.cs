@@ -39,6 +39,10 @@ public class SampleSceneContentTests
     private const int CaptureWidth = 320;
     private const int CaptureHeight = 192;
 
+    // A line of text is the font's ascent, descent and line gap together, and no font puts those at more
+    // than twice the size it is asked for, so this many rows of the picture's own height hold the tick.
+    private const int RowsATickLineCanReach = 2;
+
     // A captured picture is red, green, blue and the transparency the frame left behind.
     private const int BytesAPixel = 4;
 
@@ -231,6 +235,10 @@ public class SampleSceneContentTests
                     WhereTheColourIs(marker, SceneView.ColourOf(Untinted + SceneView.RecolourStep)),
                     Is.EqualTo(WhereTheColourIs(nothing, SceneView.ColourOf(Untinted))),
                     "the untinted figures are not the ones a step further on after the press");
+                Assert.That(
+                    WhereTheTickIsInked(marker),
+                    Is.Not.Empty.And.EqualTo(WhereTheTickIsInked(nothing)),
+                    "the pressed picture does not ink the tick the quiet picture of that tick inks");
             });
         }
         finally
@@ -305,6 +313,30 @@ public class SampleSceneContentTests
         for (var at = 0; at < pixels.Length; at += BytesAPixel)
         {
             if (pixels.Slice(at, BytesAPixel).SequenceEqual(wanted))
+            {
+                found.Add(at / BytesAPixel);
+            }
+        }
+
+        return found;
+    }
+
+    // The tick's digits, by pixel. The scene writes the tick along the bottom, so only the rows a line of
+    // its text can reach are looked at, and there the digits are the only thing brighter than the background:
+    // a figure is drawn in its tint, which is grey for one tint alone, and a picture a pack replaces may be
+    // darker than the background but never lighter. Reading the font's own white instead would make this a
+    // check of how heavy a pack's font is.
+    private static List<int> WhereTheTickIsInked(PngImage picture)
+    {
+        var background = picture.Pixels.Span[0];
+        var unlit = SceneView.ColourOf(Untinted).Red;
+        var firstRow = picture.Height - (SceneView.TickPixels * RowsATickLineCanReach);
+        var pixels = picture.Pixels.Span;
+        var found = new List<int>();
+        for (var at = firstRow * picture.Width * BytesAPixel; at < pixels.Length; at += BytesAPixel)
+        {
+            var grey = pixels[at];
+            if (grey == pixels[at + 1] && grey == pixels[at + 2] && grey > background && grey != unlit)
             {
                 found.Add(at / BytesAPixel);
             }
