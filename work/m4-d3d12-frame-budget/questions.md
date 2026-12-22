@@ -54,7 +54,7 @@ busy PC", so changing it is his, and `scripts/` is a process file in any case.
 - **Mark the overrunning tests `[Category("Slow")]`**: moves eleven useful fast tests out of the fast tier for
   an environmental reason, and the cast rotates, so the next busy run names different tests. This is the
   "weaken a check to get green" the workflow forbids; listed only to be rejected.
-**Answer:** _(owner)_
+**Answer:** Judge speed only when the machine is quiet (owner, 2026-12-21: "yes make that change"). The change is on `main`.
 
 ## A2 (T3, 2026-12-21): Owner review: the delay is in the Windows driver, so no engine setting was changed
 
@@ -111,7 +111,9 @@ The same rows on Vulkan in the same windows peak at 1.51-8.39 ms. It is not a re
 pre-fix commit `82888504` `mesh-load` already peaked at 43.30 ms. No in-scope engine change was found for it,
 so the options above are still the whole set, and T6's acceptance cannot pass without an answer.
 
-**Answer:** _(owner)_
+**Answer:** Keep Direct3D 12 as the Windows default for now (owner, 2026-12-21: "if direct3D seems fine lets roll
+with that"), with Vulkan as the automatic backup and a player setting. The 2026-12-22 pause numbers are with the owner; the
+budget is unchanged and is NOT met. T6 and T7 stay blocked until the owner lifts the 2026-12-22 pause on heavy performance runs.
 
 ## A3 (T4, 2026-12-22): Owner review: the speed rows now measure the frame queue a real game keeps
 
