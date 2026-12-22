@@ -167,6 +167,40 @@ public partial class GameHostTests
         });
     }
 
+    // A view that makes its texture in its own first draw - as a view opened behind a serve does, since no
+    // frame runs before the first request - paints nothing into that first picture: the pixels are still on
+    // their way to the GPU, so the sprite is skipped and the picture is the clear colour. Whoever asked for it
+    // can only know to ask again if the capture says what it could not draw; without this a served world
+    // would answer with a black picture and call it a success.
+    [Test]
+    public void TryCaptureView_OfAViewStillCarryingItsTextureToTheGpu_SaysWhatThePictureSkipped()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var host = new GameHost(log, new RendererSettings(2, 2, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
+        Texture? white = null;
+        host.OpenView(Panel, frame =>
+        {
+            white ??= frame.Renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
+            Fill(frame, white, Red);
+        });
+        var file = Path.Combine(_pictures, "pending.png");
+        host.TryCaptureView(Panel, 4, 4, Backdrop, file, _ => { }, out _, out _);
+        host.WaitForEveryPicture();
+        var skippedAtFirst = host.SpritesTheLastViewPictureSkipped;
+
+        host.TryCaptureView(Panel, 4, 4, Backdrop, file, _ => { }, out _, out _);
+        host.WaitForEveryPicture();
+
+        var picture = new PngDecoder().Read(File.ReadAllBytes(file), file);
+        Assert.Multiple(() =>
+        {
+            Assert.That(skippedAtFirst, Is.EqualTo(1), "the sprite the first picture could not draw");
+            Assert.That(host.SpritesTheLastViewPictureSkipped, Is.Zero, "what the second picture skipped");
+            Assert.That(At(picture, 0, 0), Is.EqualTo(Red), "the pixel the second picture painted");
+        });
+        white!.Dispose();
+    }
+
     // A host with no frames of its own - a served world's, which draws only when a client asks for a picture -
     // has nothing to carry a capture along, so whoever asked for the picture must be able to wait for the file
     // itself. Without this, an answer naming the file would name one not written yet, or not there at all.

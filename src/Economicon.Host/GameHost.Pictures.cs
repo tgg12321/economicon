@@ -15,6 +15,13 @@ public sealed partial class GameHost
     // is never asked for one starts no capture thread at all.
     private FrameCaptures? _captures;
 
+    /// <summary>
+    /// Sprites the last <see cref="TryCaptureView"/> left out of its picture, because a texture the view made
+    /// had not finished reaching the GPU (a frame never waits for an upload). A host whose frames go on draws
+    /// the next one; a host that draws only when it is asked to - a served world's - takes the picture again.
+    /// </summary>
+    public int SpritesTheLastViewPictureSkipped { get; private set; }
+
     /// <summary>Downloads the last picture into an exactly sized RGBA buffer.</summary>
     public void ReadPixels(Span<byte> pixels)
     {
@@ -117,6 +124,7 @@ public sealed partial class GameHost
         }
 
         frame = report.SubmittedFrame;
+        SpritesTheLastViewPictureSkipped = report.SpritesSkipped;
         _captures ??= new FrameCaptures(_app, capacity: 1);
         return _captures.TryCapture(_viewPicture, path, captured);
     }
