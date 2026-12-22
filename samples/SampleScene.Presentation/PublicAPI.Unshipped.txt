@@ -62,12 +62,14 @@ static SampleScene.Presentation.SceneView.FigureArt.get -> Economicon.Core.Names
 static SampleScene.Presentation.SceneView.FigurePixels.get -> int
 static SampleScene.Presentation.SceneView.FigureTexels.get -> int
 static SampleScene.Presentation.SceneView.GroundMaterial.get -> Economicon.Core.NamespacedId
+static SampleScene.Presentation.SceneView.MapTheRecolour(Economicon.Platform.ActionCommands! commands) -> void
 static SampleScene.Presentation.SceneView.MarkerPixels.get -> int
 static SampleScene.Presentation.SceneView.MostMarkers.get -> int
+static SampleScene.Presentation.SceneView.MostTickCharacters.get -> int
 static SampleScene.Presentation.SceneView.PointAction.get -> Economicon.Core.NamespacedId
 static SampleScene.Presentation.SceneView.PointMarkerColour.get -> Economicon.Render.Rgba
 static SampleScene.Presentation.SceneView.PressMarkerColour.get -> Economicon.Render.Rgba
-static SampleScene.Presentation.SceneView.MostTickCharacters.get -> int
+static SampleScene.Presentation.SceneView.RecolourStep.get -> long
 static SampleScene.Presentation.SceneView.TickFont.get -> Economicon.Core.NamespacedId
 static SampleScene.Presentation.SceneView.TickPixels.get -> int
 ~override SampleScene.Presentation.SceneReadiness.Equals(object obj) -> bool

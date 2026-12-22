@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Numerics;
 using Economicon.Core;
 using Economicon.Host;
+using Economicon.Platform;
 using Economicon.Render;
 using Economicon.Sim;
 using Economicon.UI;
@@ -116,6 +117,23 @@ public sealed class SceneView
     /// of the figures and the tick.
     /// </summary>
     public static int MostMarkers => 2;
+
+    /// <summary>How far along the pack's colours one press of the bound key moves every figure.</summary>
+    public static long RecolourStep => 1;
+
+    /// <summary>
+    /// Sends the scene's recolour command when the action bound to it is pressed, once per press however
+    /// long the key is held. Which key that is stays the binding def's business, and the command is the one
+    /// the scene's own module registered, so a mod can rebind or re-aim either end without touching code.
+    /// </summary>
+    public static void MapTheRecolour(ActionCommands commands)
+    {
+        ArgumentNullException.ThrowIfNull(commands);
+        commands.Add(
+            SampleSceneModule.Recolour,
+            SampleSceneModule.Recolour,
+            static payload => SceneRecolour.Write(payload, new SceneRecolour(RecolourStep)));
+    }
 
     /// <summary>
     /// What the last frame's text did: how many glyphs it drew, how many it is still waiting for and how
