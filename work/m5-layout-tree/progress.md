@@ -1272,3 +1272,12 @@ pump frames and then disposes a texture whose upload has not finished. Both are 
 and *Done when* 8 asks for CI green on all three systems, so they become a task (T15) rather than a follow-up.
 The shape of the fix already exists in the repo: `Uploads.Finish(...)`, which three `TextureUploadTests` cases
 call for exactly this reason. The expectation cannot be shown green on `main`, where it is still 4.
+
+## Orchestrator note (2026-12-22, after review round 2)
+
+- `main` is merged in with the new CI layout: engine and quality tests are separate jobs, ARM Linux runs on every
+  push, and the Mac runs only on `main`, nightly and by hand (`.github/ci-machines.ps1`). For T15's last criterion and
+  *Done when* 8, the branch run covers Windows, Linux and ARM Linux; the Mac result comes from the run the merge starts.
+  Do not wait for a Mac on the branch and do not raise it with the owner; say so in the summary.
+- After T15 only T10 (held timing) is left. Both review rounds are spent: the finish session writes the summary and
+  does not start a third round. A fix made in T15 needs its own reverting proof in the progress entry instead.
