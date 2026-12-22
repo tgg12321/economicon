@@ -22,6 +22,9 @@ namespace Economicon.Cli.Rendering.Tests;
 public class ServedScreenshotTests
 {
     private const int Ok = 0;
+
+    // Design section 9: 3 is an engine error, which is what a refused request leaves a shell.
+    private const int EngineError = 3;
     private const string OneThread = "1";
 
     // Not square, so a picture laid out for the host's own size or for the other side cannot pass for this one.
@@ -85,6 +88,32 @@ public class ServedScreenshotTests
         });
     }
 
+    // A client naming a view nobody opened must be told what is open and leave a failing exit code behind,
+    // rather than a picture of nothing; and the serve must go on answering, because a mistyped view ID is the
+    // client's mistake and not the world's (T7, criterion 4).
+    [Test]
+    public void Screenshot_OfAViewNobodyOpened_RefusesWithWhatIsOpenAndLeavesAnEngineError()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        using var serving = StartServing(scenarios.Write(FloorWorld), APanelPaintedRed());
+
+        var refused = TheRefusalOf(
+            "call", "world:screenshot", "--view", "test:no-such-view", "--width", Pixels(PictureWidth),
+            "--height", Pixels(PictureHeight), "--runs", _runs.Path);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused, Does.Contain("test:no-such-view").And.Contain(Panel.ToString()));
+            Assert.That(refused, Does.Not.Contain("Parameter"), "the refusal reads as a sentence");
+            Assert.That(
+                TheAnswerTo("call", "world:tick", "--runs", _runs.Path),
+                Does.Contain("tick"),
+                "the serve answers on");
+            Assert.That(StopAndWaitFor(serving), Is.EqualTo(Ok), serving.Problems);
+            Assert.That(Directory.GetFiles(serving.Folder, "*.png"), Is.Empty, "pictures written");
+        });
+    }
+
     // A view registered as a mod's is - through the host's own public API, closing over nothing of the
     // engine's insides - which paints every pixel of whatever picture it is given. Laid out from the frame's
     // own size, so a capture that drew it for another size leaves pixels unpainted.
@@ -126,6 +155,17 @@ public class ServedScreenshotTests
         var exitCode = Program.Run(options, written, problems, new FakeClock(Now), TheMod);
         Assert.That(exitCode, Is.EqualTo(Ok), problems.ToString());
         return written.ToString();
+    }
+
+    // What the shell is told when the world refuses, and the code it leaves behind: a refusal is an answer,
+    // so the JSON goes to output and the sentence to error (CallCommand).
+    private static string TheRefusalOf(params string[] options)
+    {
+        using var written = new StringWriter();
+        using var problems = new StringWriter();
+        var exitCode = Program.Run(options, written, problems, new FakeClock(Now), TheMod);
+        Assert.That(exitCode, Is.EqualTo(EngineError), written.ToString());
+        return problems.ToString();
     }
 
     private int StopAndWaitFor(Serving serving)
