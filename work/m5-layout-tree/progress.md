@@ -21,3 +21,49 @@ Lanes run in parallel. To keep merges clean:
 - `m4-control-screenshots` owns the control server and works in `src/Economicon.Host`; `m4-sample` owns its sample folder
   and draws text through `src/Economicon.UI`. Keep edits to `GameHost` small.
 - `m5-table-spike` is already in this branch: it was finished and green when this goal started.
+
+## 2026-12-22 — Planned 10 tasks
+
+The eight *Done when* items are the outcomes, copied verbatim. The order follows goal.md's *Approach*, and
+every risk under *Risks and unknowns* is settled inside the first task that uses its answer:
+
+| Task | Approach item | Outcomes it proves |
+|------|---------------|--------------------|
+| T1 kinds, rows and columns, explicit-stack descent | 1 | nested layout |
+| T2 grow, shrink, minimum and maximum, alignment | 1 | nested layout |
+| T3 logical units to pixels, three resolutions | 2 | three resolutions agree |
+| T4 cached layout and invalidation with counters | 3 | only what changed |
+| T5 clip, scroll containers, hit testing | 4 | scrolling, clipping and hit testing |
+| T6 the table on the general tree | 5 | the table lives in the tree |
+| T7 the Ui pass drawn, clipped and batched | 6 | the table is drawn |
+| T8 both scenes at reduced size, allocation tests | 7 | the frame path allocates nothing |
+| T9 the mod's table, the game repo's full gate | 7 | a mod lays out its own table; the gates |
+| T10 held: bench registration and owner-PC timings | 8 | the budgets (deferred, never passed) |
+
+**Why ten tasks and not eight** (the skill asks for a reason above eight). *Done when* item 1 alone is the
+whole of measure and arrange — fixed sizes, padding, gaps, grow, shrink, both alignment axes, minimum and
+maximum, three error cases and a 1,000-deep tree — which is two sessions of work, not one, so it is T1 and T2.
+The other extra is T9: the mod's table and the other repo's gate are small and sit outside `src/`, and
+`finish-goal` covers only this repo's full check and CI, so the `tradegame-game` run in *Done when* item 8
+needs a task. T10 is the held task goal.md's *Performance* asks for.
+
+**Risks, each inside the task that uses the answer.** Rounding at 4/3 is T3's first criterion (a decision
+record with worked numbers) and is settled before anything is drawn. Re-layout spread is T4's second and third
+criteria, with the counters arriving with the first cached layout. Clips breaking batches is T7's first
+criterion, with draw calls counted in a many-clip scene before the mechanism is chosen — the same record says
+whether the compiled shaders under `src/Economicon.Render/Shaders/Compiled` must be regenerated, which is the
+compiled-shader risk. Glyph page refills are T7's last criterion, as a second picture. Real monitors stay a
+follow-up, as goal.md says. No risk could stop the goal before it starts, so none earns a spike of its own.
+
+**Files outside `src/` and `tests/` the plan expects to change**, each the agent's to make with a one-line
+reason (workflow doc, *Settings and test changes are yours, with a reason*):
+`src/Economicon.UI/PublicAPI.Unshipped.txt` (T1, T2, T3, T5, T6), the same file for `Economicon.Host` and
+`Economicon.Render` (T7), `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt` (T9), the `presentation`
+suite's scenario list and `benchmarks/baselines.jsonl` by appending (T10). No process file is touched and no
+project is added, so the shared solution filters stay as they are. Public API files conflict with the
+`m5-data-binding` lane by text only: keep both sides.
+
+**Nothing is parked.** No *Done when* item needs a creative decision or crosses a guardrail. Two open choices
+are the agent's and are logged as `Owner review:` assumptions when they are made: the player multiplier's
+range (T3, goal.md asks for it by name) and the clip mechanism if it would mean regenerating compiled shaders
+(T7).
