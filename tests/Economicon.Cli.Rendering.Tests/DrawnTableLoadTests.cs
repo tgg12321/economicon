@@ -67,6 +67,9 @@ public sealed class DrawnTableLoadTests
         using var json = JsonDocument.Parse(_load.LastFrameJson);
         var frame = json.RootElement;
 
+        // The scene's own report, so a detailed test run shows what it laid out and drew.
+        TestContext.Out.WriteLine(_load.LastFrameJson);
+
         Assert.Multiple(() =>
         {
             // A table lays out the rows its area shows and up to two beyond it, and draws what it laid out.

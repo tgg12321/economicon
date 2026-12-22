@@ -794,3 +794,64 @@ a draw list, and that project links `WrittenRows.cs` from the UI test project fo
   looks to have a race when the PC is loaded; worth a look of its own, not this goal's.
 - T6's follow-up still stands: `WidgetTree.WriteDrawList` walks the table widgets rather than descending the
   tree, which is all the tree holds that writes today.
+
+## 2026-12-22 - T8: both load scenes at reduced size, allocating nothing
+
+**What changed.** `src/Economicon.Cli/LayoutLoad.cs` is the new `layout-load` scene: a root column holding a
+small table and a nested column, under which 5,000 widgets are added breadth-first with a fan-out of 4,
+alternating row and column by the parent's kind. Every frame it changes one visible row's text, and every
+`scaleEveryFrames` frames it flips the tree's scale between 1 and 3/2, then lays out, writes the draw list and
+draws it through `UiScene`. `Full()` is the shape the budget was measured on (5,000 widgets, 2,560x1,440);
+`AtSize()` is the reduced size the tests use (200 widgets, 320x192). `TableLoad.Tints` became `internal` so
+both scenes draw with the same tints rather than carrying a second copy.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 71.7s (build 34.8s, fast tests 33.7s, guard
+scan 3.3s). `dotnet test tests/Economicon.Cli.Rendering.Tests`: 52 passed, 0 failed, 38s. The tests that carry
+the criteria:
+
+- `LayoutLoadTests.RunTick_FrameAfterFrameOverScaleChanges_AllocatesNothing` - 0 bytes on the frame thread and
+  0 on every other thread over 8 measured frames that include scale changes, with
+  `DrawnTableLoadTests.RunTick_FrameAfterFrameOverSortsAndScrolls_AllocatesNothing` doing the same for the
+  frames that scroll and sort (criterion 3).
+- `LayoutLoadCountTests.RunTick_OverTheFramesOfAPass_LaysOutOnlyWhatChanged` - 1 widget laid out again after
+  one changed text, 0 when nothing changed, all 200 after a scale change (criterion 4).
+- `LayoutLoadTests.LastFrameJson_AfterAFrame_ReportsWhatItLaidOutAndDrew` and
+  `DrawnTableLoadTests.LastFrameJson_AfterAFrame_ReportsWhatItLaidOutAndDrew` - the JSON of each scene
+  (criterion 5); both also prove rows laid out stay inside visible rows + 2.
+- `LayoutLoadTests.TheScenesShape_IsTheOneTheBudgetWasMeasuredOn` keeps `Full()` at the goal's 5,000 widgets
+  and 2,560x1,440, and `AtSize_WithFewerWidgetsThanTheSceneNeeds_IsRefused` covers the boundary.
+
+**Looked at, not only tested.** Each scene's JSON test now prints the scene's own report, so a detailed run
+shows it: `dotnet test tests/Economicon.Cli.Rendering.Tests --filter
+"FullyQualifiedName~ReportsWhatItLaidOutAndDrew" --logger "console;verbosity=detailed"` gives
+`{"frame":0,"widgets":200,"widgetsLaidOut":1,"rowsLaidOut":4,"glyphRunsRebuilt":2,"uiDrawCalls":2,"scaleNumerator":1,"scaleDenominator":1,"scaleChangesRun":0,"staleSweeps":11,"glyphsDrawn":108,"quads":20,"glyphRuns":16,"glyphs":108}`
+for `layout-load` and
+`{"frame":1,"widgetsLaidOut":1,"rowsLaidOut":8,"glyphRunsRebuilt":43,"uiDrawCalls":2,"sortsRun":1,"scrollOffset":24,"glyphsDrawn":385,"quads":72,"glyphRuns":64,"glyphs":385}`
+for the drawn `table-load`: one widget laid out again a frame, the rows the area shows, one UI pass of 2 draw
+calls, and the glyphs really drawn.
+
+**Decisions.**
+
+- Chose one changed table cell over a changed label for the scene's "one widget's text": only tables write
+  glyphs today, so a cell is the only text the scene can change through the real path.
+- Chose a breadth-first fill walking widget indices upward over a queue: the flat tree appends each parent's
+  children in one contiguous span, so walking indices from the nested root *is* breadth-first and needs no
+  queue or allocation.
+- `FillTheAtlas` changes every visible row and flips the scale on each warm-up frame, rather than one row a
+  frame as the drawn table load's does. The first version allocated 7,808 bytes on an upload thread at pass
+  frame 4: a one-row warm-up rebuilt only 2 glyph runs a frame, so a character first met on the pass's first
+  full sweep arrived mid-pass and its page was uploaded the next frame. With every cell's text rebuilt at both
+  scales during warm-up, a 60-frame trace showed 0 other-thread bytes, 20 glyphs cached, 0 rasterized and 0
+  pending on every frame.
+
+**Reasons for the notes the check lists.** Unchanged from T7: the three renamed `AddTable_*` tests are T6's,
+and the four `PublicAPI.Unshipped.txt` files are T7's new public surface. This task added no new notes.
+
+**Follow-ups.**
+
+- `layout-load` does not time its own layout and draw-list pass, so goal.md's 0.3 ms median budget is not
+  measured anywhere yet. That measurement, and both scenes' place in the `presentation` suite, is T10, which
+  is held until the owner lifts the pause on performance work.
+- The drawn `table-load`'s warm-up still explores characters one tenth of its rows a frame. It held over this
+  task's frame counts, but a 10,000-frame pass could still meet a new character mid-pass; worth giving it the
+  same full-sweep warm-up when T10 runs it at full size.

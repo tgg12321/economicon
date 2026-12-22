@@ -119,7 +119,7 @@
         "Both scenes report as JSON the widgets laid out, the rows laid out and drawn, the glyph runs rebuilt and the draw calls in the UI pass, with a test on the JSON of each."
       ],
       "depends": ["T7"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
