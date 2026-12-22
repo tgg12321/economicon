@@ -593,3 +593,119 @@ explained in their entries.)
   touches that program should move it to `ViewFrame.Size` so a resize mid-run cannot leave it stale.
 - A hosted run with control opens no view, so the view-capture path has no live exercise from the CLI. T7
   registers presentation views in `econ serve` and is where that becomes possible.
+
+## 2026-12-22 — T7: Render presentation views from `econ serve`
+
+**The gate was red on arrival.** `Pause_WhileTheWorldRuns_HoldsTheTickItAnswersWhileFramesGoOn` took 4.4 s
+against the 3 s fast-test limit: it was the first test in the assembly to build a GPU device, so it paid the
+process's one-time graphics cost. Measured on this PC: 2.5 s for the first hosted run, 1.3 s warm. A new
+`[SetUpFixture]`, `tests/Economicon.RenderSmoke.Tests/GraphicsWarmUp.cs`, does one hosted run before the
+fixtures, so the cost lands where no test's clock is running (`3bc74594`).
+
+**What changed.** A caller hands presentation registrations to `Program.Run` beside the world's modules as
+`params ReadOnlySpan<OpenViews>`, a new delegate (`src/Economicon.Cli/OpenViews.cs`) given the host and the
+world; `ServeCommand` passes them to `ServedWorld`, which registers `world:screenshot` only when there is at
+least one (`ServedWorld.Methods.cs`). The picture itself lives in the new `ServedWorld.Pictures.cs`: the first
+request builds the offscreen `GameHost` on the serve's own thread, runs every registration against it, then
+captures the named view at the named size into the run folder (`RunFiles.ScreenshotOf`). No reflection, no mod
+loader, no discovery: the views are the ones the caller passed.
+
+- Criterion 1 (views handed in-process, captured by ID offscreen at the requested size):
+  `Screenshot_OfARegisteredView_WritesThePictureAndAnswersWhatItDrew` in the new
+  `tests/Economicon.Cli.Rendering.Tests/ServedScreenshotTests.cs`, which drives a real `econ serve` and a real
+  `econ call` and decodes the PNG it gets back.
+- Criterion 2 (presentation optional and lazy): the host is built on the first picture request, not at serve
+  time. `Serve_WithNoViews_RunsAndAnswersWithSdlUnloadable` in the new
+  `tests/Economicon.Cli.WithoutSdl.Tests/ServedWithoutSdlTests.cs` serves and queries a world in a process
+  where SDL cannot load at all.
+- Criterion 3 (starting-thread ownership): the host is constructed and drawn only from the thread that runs
+  the serve loop; the listener runs on its own thread and only hands requests over. `App`'s owning-thread check
+  (`RequireOwningThread`) is what proves it, and the hosted tests exercise it on every OS CI runs.
+- Criterion 4 (clear structured failure, exit 3, no empty PNG):
+  `Screenshot_OfAViewNobodyOpened_RefusesWithWhatIsOpenAndLeavesAnEngineError` covers the unregistered ID and
+  `Screenshot_OnAMachineThatCannotRender_RefusesAndEndsTheServeWithAnEngineError` the machine that cannot
+  render, with no broken GPU needed: a `[SetUpFixture]` makes SDL unloadable for that assembly
+  (`SdlMadeUnloadable.cs`), so building the host throws `DllNotFoundException`.
+- Criterion 5 (an AOT-published `econ` exercises the server and the screenshot serialization): three steps in
+  the `native-aot` CI job, below.
+
+**Decision: how a serve answers when the machine cannot render (T7, 2026-12-22).**
+**Options:** (a) let the `PlatformException`/`DllNotFoundException` out as an ordinary method failure, leaving
+the serve listening — the caller gets exit 3 but every later picture request repeats the same multi-second
+failed graphics initialization, and a scripted run that waits for the serve to end hangs; (b) catch the two
+graphics failures once, keep the message as the serve's `Failed` reason and stop the serve, so the refusal
+goes out (`ControlServer.Stop` only sets `_stopping`, so the answer in flight still reaches the client) and
+the serve then exits 3 itself.
+**Sources:** the run loops in `ServeCommand` and `ControlServer.Stop`, read this session; the experiment is the
+red test above, which first failed with `TimeoutException: econ serve did not end` under option (a).
+**Chosen:** (b). A machine with no graphics libraries does not acquire them mid-run, so the second attempt
+cannot succeed; ending the serve turns an unanswerable request into one clear exit code for whatever started
+it. Reversing it is a one-line change in `ServedWorld.Pictures.cs`.
+
+**Decision: how the shipping build exercises the control API (T7, 2026-12-22).**
+**Options:** (a) register `world:screenshot` unconditionally so a plain native `econ serve` can be asked for a
+picture — rejected: `CallCommandTests.Call_OfAMethodItLists_IsAnsweredByAServedWorld` asks every listed method
+of a real serve, which would build a GPU device in that test process, and the shipped `econ` hands in no views
+anyway, so the method would exist only to fail; (b) cover the two halves with the two native binaries the job
+already publishes — a native `econ serve scenarios/diag-load.json` driven by the native `econ call` for the
+extracted server, its transport and the JSON over it, and the native `Economicon.RenderSmoke --host --control`
+asked for a picture by the native `econ call` for the screenshot request and answer; (c) a new CI job for a
+native serve that draws, which would need a presentation-carrying executable this repo does not ship.
+**Sources:** the `native-aot` job in `.github/workflows/ci.yml` and the `check` job's Xvfb steps beside it,
+both read this session; `HostSmoke.Run`, which always builds a windowed host and so needs a display server.
+**Chosen:** (b). It reaches both halves with no new job and no production change, and the trimmer is really
+tested: the client finds the serve through the connection file by itself, so a transport NativeAOT took away
+fails the step. Xvfb was added to the job because the hosted run wants a display server; Mesa was already
+there. The native sample's own screenshot stays with `m4-sample-ci` (T9), which goal.md says to preserve.
+
+**Routine choices.** Chose `params ReadOnlySpan<OpenViews>` on `Program.Run` as an overload over changing the
+existing signature: every current caller passes modules only. Chose writing pictures through `RunFiles` with
+the run's other outputs over a folder of their own: a picture is part of what a run produced.
+
+**Looked at it.** Ran both CI command sequences by hand on this PC against the regular-runtime build.
+`econ serve scenarios/diag-load.json --runs tmp/t7-serve --json` wrote `control.json` into its run folder;
+`econ call world:run-to --tick 5` answered `{"jsonrpc":"2.0","id":1,"result":{"tick":5}}`, `world:state-hash`
+gave `{"tick":5,"stateHash":"e4f564b215f1ab88"}`, `host:stop` ended it with `"pass":true,"ticksRun":5` and exit
+0. Then `Economicon.RenderSmoke --host --control tmp/t7-host`, and `econ call world:screenshot --run
+tmp/t7-host` answered `{"tick":71,"view":null,...,"path":"...screenshot-1-tick71.png","width":320,"height":180,
+"bytes":649}` with a real 649-byte PNG on disk, which is where the `.result.path` and `.result.bytes` the CI
+step reads were confirmed. The view-capture path over the real CLI (T6's open follow-up) is now exercised by
+`ServedScreenshotTests`, which runs the shipped verbs end to end.
+
+**Found while building.** The first picture of a view came back blank: `TextureUploads` stages texture rows on
+a background thread and they become usable only after a frame the GPU has run, so the sprite was skipped. The
+host now reports `SpritesTheLastViewPictureSkipped` (`0f167cc6`) and `WaitForEveryPicture` lets a host with no
+frame loop wait for its captures (`ad28a2d9`); the serve asks again, up to `PicturesOfAViewBeforeGivingUp = 8`,
+while sprites are still skipped.
+
+**Found while verifying.** `TryCaptureView_OfAViewStillCarryingItsTextureToTheGpu_SaysWhatThePictureSkipped`
+asserted that the *second* picture skipped nothing, which held on an idle PC and failed in the gate at 21 %
+load (1 sprite skipped, the backdrop colour where the red pixel belonged). How many frames an upload takes is
+the upload thread's and the GPU's to decide, so the test now asks again up to the same bound the serve uses
+and judges the count it ends on (`PictureUntilNothingIsSkipped`). It still fails with the production change
+reverted, where the first picture reports 0 skipped instead of 1.
+
+**Evidence.** `GREEN in 50.9s` — build 8.8 s, fast tests 38.6 s (the 3 s limit judged; other programs used 7 %
+of this PC), guard scan 3.6 s.
+
+**Notes for review.**
+
+- `.github/workflows/ci.yml`: the three `native-aot` steps above are criterion 5; the job is where the build
+  games ship as is exercised, and it had no serve step at all before.
+- `src/Economicon.Host/PublicAPI.Unshipped.txt`: `GameHost.WaitForEveryPicture` and
+  `GameHost.SpritesTheLastViewPictureSkipped` are new public API the analyzer requires declared; both exist
+  because a view's texture is not on the GPU when the first picture is taken (above). (The `Economicon.Render`
+  and `Economicon.Session` lines are earlier tasks', explained in their entries.)
+- `src/Economicon.Cli/Economicon.Cli.csproj`: two `InternalsVisibleTo` lines, for the new
+  `Economicon.Cli.Rendering.Tests` and for `Economicon.Cli.WithoutSdl.Tests`, which now drives a serve too.
+- `tests/Economicon.Cli.WithoutSdl.Tests/WithoutSdlTests.cs`: its `[OneTimeSetUp]` that made SDL unloadable
+  moved into an assembly-level `[SetUpFixture]`, because `NativeLibrary.SetDllImportResolver` may be called
+  only once per assembly and a second fixture now needs the same resolver. Its own cases are unchanged.
+- `tests/Economicon.Cli.Tests/Serving.cs` takes the views to hand in, and `RunsFolder.IsARunsFileName` accepts
+  `screenshot-*.png`: both are shared helpers the new pictures pass through.
+- Both test projects link the serve helpers from `tests/Economicon.Cli.Tests` rather than copying them.
+
+**Follow-ups** (not tasks):
+
+- `HostControl` names its pictures `screenshot-<n>-tick<t>.png` and `RunFiles` names view pictures its own way;
+  one naming for both would spare a reader the question. A T6 follow-up this task did not widen.
