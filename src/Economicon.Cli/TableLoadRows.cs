@@ -7,13 +7,16 @@ namespace Economicon.Cli;
 
 /// <summary>
 /// The rows the <c>table-load</c> scenario shows: eight columns of the three kinds a table can format, whose
-/// values are made from the row and from how often that row's values have moved, so scrolling gives the table
-/// different text to format every frame and a moved row formats text it did not hold before.
+/// numbers are made from the row and from how often that row's values have moved, so scrolling gives the table
+/// different numbers to format every frame and a moved row formats numbers it did not hold before.
 /// </summary>
 /// <remarks>
 /// A live source would read a world's stores here. This one reads nothing, because the scenario measures the
-/// table and not whatever feeds it: the numbers come from the row so that no two rows share a value and no
-/// frame can be fast for having read the same text twice.
+/// table and not whatever feeds it: the numbers come from the row, so no two rows share a number and no frame
+/// can be fast for having formatted the same number twice. The three text columns are the exception: they
+/// hold one of two goods' names by the row's parity and never move, so a reported change rebuilds no text
+/// cell and a text sort is nearly all ties. That understates a real screen's text work; see the follow-up in
+/// progress.md.
 /// </remarks>
 internal sealed class TableLoadRows : RowSource
 {
@@ -55,6 +58,8 @@ internal sealed class TableLoadRows : RowSource
         _ => ColumnKind.FixedPoint,
     };
 
+    // Two names by the row's parity: enough that a column of text is laid out and sorted every frame, but a
+    // value that never moves, so the text columns measure laying out and sorting text rather than rebuilding it.
     protected override ReadOnlySpan<char> TextOf(int row, int column) =>
         (row % 2) == 0 ? "Grain" : "Iron ore";
 

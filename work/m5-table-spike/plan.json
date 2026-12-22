@@ -137,6 +137,34 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Grow the sort and change-count arrays geometrically so a source that grows allocates nothing a frame",
+      "acceptance": [
+        "A failing allocation test comes first: `TableVirtualizationTests` gains a growing case beside `LayOut_ARepeatedLayOutWhileTheSourceChangesSize_AllocatesNothing` (which only shrinks today), with the source's row count raised by one each frame, as `[TestCase]`s for an unsorted and a sorted table; it asserts 0 bytes and fails on the current code (the review measured 7,964,752 bytes unsorted and 15,926,728 bytes sorted over 100 growing frames).",
+        "`RowOrder`'s `_order`, `_merging`, `_numbers`, `_texts` and `_textLengths`, and `RowSource`'s `_changeCounts`, grow geometrically with a separate used length, the way `WidgetTree._widgets` already doubles, so one added row a frame reallocates nothing after the first growth; every array the frame path can grow is checked, including `CellText`'s slot and length arrays and `TableWidget._cells`, and progress.md says which grow with the row count and which with the visible cells.",
+        "The new allocation tests are green, the existing allocation tests (`Allocation.Measure`, the `table-load` 0-bytes test and the sorting-frame test) stay green, and the table-load bench still reports 0 bytes a frame with its counts unchanged (`econ bench engine --only engine:table-load --json`).",
+        "progress.md records the bug the review found, the fix and the measured before and after bytes for a growing source, sorted and unsorted.",
+        "`pwsh scripts/check.ps1` is green."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Pin the sort tie-break, the grown-source guard and the visible-rows slack with tests that fail when each is reverted",
+      "acceptance": [
+        "`TableSortTests` gains a test that sorting the same column again after a changed-row range is reported keeps the row tie-break, for a number column and a text column in both directions: a source of many tied values whose tie groups differ between generations (mix the row with a per-generation constant, then take a remainder; a linear generator such as `(row * 7919) % 50` gives both generations the same tie groups and hides the bug), sorted, changed, reported and sorted again, compared with a reference `OrderBy(...).ThenBy(row => row)`. It fails when the `left.CompareTo(right)` tie-break is removed from either comparer in `RowOrder` (today all 362 UI tests stay green when both are removed) and passes on the current code.",
+        "`TableSortTests` gains a test that sorting the same column after the source grew orders every row exactly once (length and `Order()` against `Enumerable.Range`), which fails when the `_rowCount == _rows.RowCount` guard on the reuse fast path is dropped.",
+        "`TableVirtualizationTests` covers at least two area heights that are not a whole number of rows (for example 1450 and 143) with a partial scroll offset, asserting rows laid out is at most the visible rows + 2; today setting `RowsBeyondTheArea` to 1 leaves all 362 tests green while the layout writes past `_cells`, so the test must fail under that change.",
+        "The comment at `TableSortTests` that says a switched column starts from a non-identity order is corrected: switching column resets the order to identity, so stability alone reproduces the source order there.",
+        "progress.md records each test with the mutation it kills; `pwsh scripts/check.ps1` is green."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

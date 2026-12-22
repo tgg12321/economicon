@@ -894,3 +894,85 @@ this branch does not change.
   wrong versions. One line in that file would fix it, and it is the owner's repo to change.
 - The run leaves `tradegame-game`'s `obj/` restored against this worktree. The owner's next build there
   without `EngineRoot` set restores again on its own; nothing to undo.
+
+
+## Adversary round 1 (2026-12-22)
+
+**Verdict: FIX FIRST.** Reviewed commit `f0d50e8f` on `goal/m5-table-spike`. The reviewer swept the whole
+goal, wrote probe tests in its own worktree and ran mutations against the committed suite. Its probes that
+held are worth recording: the visible-rows + 2 bound never broke over row heights 1/7/20/24/37/1000 x area
+heights 1/19/24/25/100/143/1440/1450 x row counts 0/1/2/61/10,000 x offsets including `int.MinValue`,
+`int.MaxValue` and partial-row offsets; a 4,000-step random walk of scroll, change, sort and resize matched a
+freshly built table in `SortedRows`, `RowsLaidOut`, every `LaidOutCell` and every cell's text, so no cell went
+stale; three bench runs gave byte-identical counts (1,151,710 cell texts over 10,288 frames, 72 sorts, 60 rows
+laid out, 540 quads / 480 glyph runs / 3,420 glyphs) with only the timings moving; scaled shapes stayed at 0
+bytes with the median tracking visible cells, not row count (50,000x8 -> 7.9 us, 200,000x8 -> 7.9 us,
+50,000x32 -> 32.9 us); and a modder reached the table through the public API alone. It confirmed A5: the
+budget was tightened, nothing loosened, and `baselines.jsonl` gained exactly one appended line.
+
+**Findings and what each became**
+
+1. *A source that grows allocates on the frame path* (bug, `RowOrder.EnsureRoomFor` / `ReadTheNumberKeys`,
+   `RowSource.ReportChanged`). The arrays are reallocated at exact size on every growth instead of doubling,
+   so one added row a frame reallocates all three every frame: 7,964,752 bytes over 100 growing frames
+   unsorted, 15,926,728 sorted, against the engine's "nothing allocates per frame". The committed guard
+   `LayOut_ARepeatedLayOutWhileTheSourceChangesSize_AllocatesNothing` is named for size changes but only
+   shrinks, so the growing half was never measured. Confirmed by reading the code this session.
+   -> **task T9**.
+2. *The sort's row tie-break is unguarded on the reuse path* (untested, *Done when* "ties broken the same way
+   every time, before and after changed rows are reported"). Removing `left.CompareTo(right)` from both
+   comparers leaves all 362 UI tests green, because every committed sort that starts from a non-identity order
+   either switches column (which resets the order to identity) or uses all-distinct values. -> **task T10**.
+3. *The grown-source guard on the reuse fast path is unguarded* (untested). Dropping
+   `&& _rowCount == _rows.RowCount` leaves all 362 tests green while a sort after the source grew returns an
+   order missing the new rows. -> **task T10**.
+4. *The visible-rows + 2 slack is unguarded for area heights that are not a whole number of rows* (untested).
+   Every committed virtualization test lays out 1440 at row height 24, so `RowsBeyondTheArea = 1` leaves all
+   362 tests green although the layout then writes past `_cells`. The bound itself holds on this code (the
+   sweep above). -> **task T10**.
+5. *The full gate and CI* (goal item). Half of this is answered and half is open:
+   - **Engine full gate: green.** `pwsh -NoProfile -File scripts/check.ps1 -Full` run here this session at
+     2026-12-22T04:20Z: `[ok] build 45.5s`, `[ok] tests (all) 1,658.5s`, `[ok] guard scan 7.9s`, **GREEN in
+     1,712.0s**, with only the two declared-public-API notes T7 already explains. The reviewer's own red run
+     was its interference (nested `dotnet build` timeouts on the busy PC, plus leftovers of its killed run
+     under `tmp/quality-tests/` tripping `CommittedPackTests`'s duplicate-pack-id check); its goal-side tests
+     were green in Release. So the engine half of the item is met and now has its evidence.
+   - **CI: one job red, not this goal's code.** Run 50970723521 on `f0d50e8f`: seven jobs green (both
+     `multi-peer` sets, `native-aot`, `full-size-acceptance`, `check (ubuntu-latest)`, `check (macos-latest)`),
+     `check (windows-latest)` red on
+     `ServedRoundTripTests.Step_OverAThousandRequests_WaitsNoLongerThanTheBudgetOnceItsTickIsTakenOut`
+     (`Expected: less than or equal to 5000000 But was: 108503296`). Nothing in this diff touches the control
+     path, that test passes in the green local full run, and `main`'s recent failures were runner acquisition,
+     so this reads as an environment-sensitive budget test on a hosted runner. `gh run rerun` is outside the
+     allowed command set, so no re-run was forced: T9 and T10 push fresh commits, which start a fresh run, and
+     the next `finish-goal` session checks it at step 1. If it reproduces there it becomes a task of its own
+     rather than a loosened budget.
+
+**Fixed in this session (a NOTE, no second review owed).** `TableLoadRows`'s doc comment claimed every row's
+values are made from the row and from how often it moved; the three text columns actually hold one of two
+goods' names by row parity and never move, so a reported change rebuilds no text cell and a text sort is
+nearly all ties. The comment now says so. The behaviour is unchanged on purpose: changing the text values
+would move the numbers the first baseline records.
+
+**Follow-ups (not tasks)**
+- The `table-load` text columns never change, so the scenario understates a real screen's text-rebuild work
+  by up to three columns in eight. Changing them re-records the baseline, which is the owner's call.
+- A3's 32-character clip has no boundary test (31/32/33 characters, and two values differing only past
+  character 32).
+- The bench's scroll offset is always a whole number of rows, so `table-load` never reaches the partial-row
+  case its tests cover.
+- `UiDrawList.AddQuad`, `AddGlyphRun` and the `RoomFor` members are internal, so a mod can read a draw list
+  but not write one. Fine under this goal's *Moddability* ("not applicable"); `m5-layout-tree` should decide
+  whether a mod writes its own list.
+- `Maximum: 3 ms` in `EngineSuite.Budgets.cs` sits about twice the slowest frame measured on a PC the owner
+  games on; a busier machine could brush it.
+- The merge sort's "already in order" early exit is a pure optimisation no test pins.
+- `CommittedPackTests.PackFolders()` scans `tmp/`, so leftovers of an interrupted test run turn the whole
+  gate red with a confusing duplicate-pack-id failure. Pre-existing and not this goal's, but it cost the
+  reviewer a gate run and would cost the owner one.
+- A sorting frame grows with row count (15.5 ms maximum at 200,000 rows against 0.74 ms at 10,000). Fine at
+  this goal's 10,000-row shape; a later screen that sorts a far bigger table in one frame misses 6.9 ms, and
+  the handover record does not mention splitting a sort across frames. `m5-layout-tree` should.
+
+**No disagreements.** Every finding above is accepted as stated, except that finding 5's engine half is
+answered by the green full run recorded here rather than by a change.
