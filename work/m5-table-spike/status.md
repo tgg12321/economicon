@@ -1,3 +1,3 @@
-**Now:** Fixing 2 problems the final review found before it comes to you
+**Now:** Fixed the first review problem; pinning the second with tests
 **Health:** slowed
-**Updated:** 2026-12-22T05:40:00Z
+**Updated:** 2026-12-22T06:40:00Z

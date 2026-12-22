@@ -985,3 +985,73 @@ FullyQualifiedName~QueuedMesh_SurvivesMidFrameDrain` -> 4 passed in 1s), so this
 agent job's cores, not a regression: no test this goal touches was ever among them, and the Release full gate
 was green. Worth a follow-up for the owner: those few tests spawn processes or a device and are the ones that
 brush the cap on a busy PC.
+
+## 2026-12-22 — T9: the table's per-row arrays grow geometrically
+
+**The bug the review found.** Every array a table keeps one entry per row in was sized to the row count
+exactly, so a source that gains a row between frames reallocated all of them on every frame: `RowOrder`'s
+`_order` and `_merging` (`EnsureRoomFor`), its `_numbers` (`ReadTheNumberKeys`), its `_texts` and
+`_textLengths` (`ReadTheTextKeys`), and `RowSource`'s `_changeCounts` (`ReportChanged`). The committed
+allocation test only ever shrank its source (`LayOut_ARepeatedLayOutWhileTheSourceChangesSize_AllocatesNothing`
+counts down from 10,000), and shrinking never trips a `Length < rowCount` guard, so the whole growing
+direction was unmeasured. A growing source is the ordinary case for a sim-fed table, so this broke the
+per-frame zero-allocation rule on the path the goal exists for.
+
+**The fix.** Each of those arrays now doubles instead, the way `WidgetTree._widgets` already does
+(`int.Max(rowCount, length * 2)`, in `RowOrder.RoomFor` and inline in `RowSource.ReportChanged`). A separate
+used length was already in place and did not change: `RowOrder._rowCount` bounds every span it hands out
+(`Current()` returns `_order.AsSpan(0, _rowCount)`), `_merging` and `_numbers` are only read over
+`[0, rowCount)`, and `_textLengths[row]` bounds each text key, so room past the row count is never read.
+`Array.Resize` zero-fills the room it adds to `_changeCounts`, which is exactly what `ChangeCountOf` already
+answered for a row no report had covered, so the counting semantics are unchanged.
+
+**Which arrays grow with what (the audit acceptance asked for).**
+- *With the row count* (now geometric): `RowOrder._order`, `_merging`, `_numbers`, `_texts`, `_textLengths`;
+  `RowSource._changeCounts`.
+- *With the visible cells* (already bounded by the area, so a growing source never touches them):
+  `TableWidget._cells` (`rowSlots * columns`), and `CellText`'s `_characters`, `_glyphs`, `_lengths`,
+  `_glyphCounts`, `_widths`, `_builtBy`, `_slotRows` and `_slotChangeCounts` (all `rowSlots`-sized). These
+  grow only when the area gets taller, which is not a per-frame event.
+- *Not on the frame path at all*: `WidgetTree._widgets` and `_tables` grow in `AddTable` (setup);
+  `UiDrawList`'s three arrays are `readonly` and the caller's, and `WriteDrawList` checks room rather than
+  growing.
+
+**Measured, over 100 frames that each add one row to a 10,000-row source** (the new
+`LayOut_ARepeatedLayOutWhileTheSourceGrows_AllocatesNothing` cases, which report the new row changed each
+frame so the change counts grow too, and take the one doubling frame before the measurement starts):
+
+| Case | Before | After |
+|------|--------|-------|
+| Unsorted | 12,069,600 bytes | 0 |
+| Sorted by a number column | 20,113,200 bytes | 0 |
+| Sorted by a text column | 80,424,800 bytes | 0 |
+
+**Evidence.** `dotnet test tests/Economicon.UI.Tests` -> 365 passed (362 before, +3 cases), including the
+existing `...ChangesSize_AllocatesNothing`, `TableTextAllocationTests` and the sorting-frame test.
+`pwsh -NoProfile -File scripts/check.ps1` -> **GREEN in 45.9s** (`build 9.3s`, `tests (fast) 32.7s`,
+`guard scan 3.9s`), with only the two declared-public-API notes T7 already explains and this task adds none.
+The bench is unchanged in every count and still allocates nothing:
+`econ bench engine --only engine:table-load --json` -> `passes true`, median 6,800 ns (+4.6 % on the 6,500 ns
+baseline), 99th 75,700 ns (+13.0 %), maximum 808,800 ns, **0 bytes**, and `produced 10288 frames of 10000 rows
+by 8 columns, 60 rows laid out a frame, 72 sorts, 1151710 cell texts read again` — byte-identical to the three
+runs T7 recorded. I looked at that JSON, not only at the tests.
+
+**Two runs on a busy PC, as before.** The first gate run of this session went red on the 3-second fast-test cap
+alone, on `FaultedWorldDeterminismTests.Advance_AfterRestoringAWorldThatFaulted_HashesEveryTickLikeAWorld
+ThatNeverFailed(8)` (3.4s), and the first bench run reported a 3,581,900 ns maximum. Both are the contention
+already recorded above: that test file runs in 196 ms on its own (`dotnet test
+tests/Economicon.Persistence.Tests --filter FullyQualifiedName~FaultedWorldDeterminismTests` -> 4 passed in
+196 ms), and the second bench run passed at a 808,800 ns maximum with identical counts. Nothing was loosened.
+
+**Routine choice.** Chose `int.Max(rowCount, length * 2)` over a shared growth helper: five other places in the
+repo (`WidgetTree`, `ValueTable`, `DefBinding`, `SnapshotChunkIndex`, `SnapshotChunkReader`) already write that
+expression inline, and a helper for one line used in two files would be the abstraction the code-quality rule
+tells us not to add.
+
+**CI.** Run 50989511789 on `e1534ab1` was still queued when this task started, so the older red
+`check (windows-latest)` was not acted on (a newer run is in progress). This task's push starts another.
+
+**Follow-up noticed.** A source that shrinks and then grows again keeps the change counts its old rows had, so
+a row number reused for a different thing reads as changed once rather than as new. Unchanged by this task and
+harmless for a table (it rebuilds the text either way); worth saying out loud if a later screen ever treats a
+change count as news about a particular thing rather than about a row number.
