@@ -20,16 +20,31 @@ internal sealed class IdleDeterminismTests
         Assert.That(second, Is.EqualTo(first));
     }
 
-    [Test]
-    public void Run_OverEightThreads_EndsOnTheHashOfOne()
+    [TestCase(2)]
+    [TestCase(8)]
+    [TestCase(32)]
+    public void Run_OverSeveralThreads_EndsOnTheHashOfOne(int threads)
     {
-        Assert.That(HashAfter(threads: 8), Is.EqualTo(HashAfter(threads: 1)));
+        Assert.That(HashAfter(threads), Is.EqualTo(HashAfter(threads: 1)));
+    }
+
+    [Test]
+    public void World_OfTheManyWorkshopsPack_StandsAThousandWorkshops()
+    {
+        using var game = ManyWorkshops(threads: 1);
+
+        game.Advance(1);
+
+        Assert.That(game.World.Entities.LiveCount, Is.EqualTo(1_000));
     }
 
     private static ulong HashAfter(int threads)
     {
-        using var game = new IdleWorld(IdleWorld.Content(IdleWorld.Pack("chain")), threads: threads);
+        using var game = ManyWorkshops(threads);
         game.Advance(64);
         return game.World.FinalStateHash();
     }
+
+    private static IdleWorld ManyWorkshops(int threads) =>
+        new(IdleWorld.Content(IdleWorld.Pack("many")), threads: threads, mostLiveEntityIds: 1_024);
 }

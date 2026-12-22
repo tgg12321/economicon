@@ -16,15 +16,15 @@ internal sealed class IdlePackTests
     private static readonly NamespacedId Digsite = new("idle:digsite");
 
     [Test]
-    public void Pack_OfTheGame_HoldsOneGoodOneRecipeAndOneWorkshopKind()
+    public void Pack_OfTheGame_HoldsTheThreeLinksOfItsChain()
     {
         var defs = IdleWorld.Content();
 
         Assert.Multiple(() =>
         {
-            Assert.That(defs.AllOf<GoodDef>(), Has.Length.EqualTo(1));
-            Assert.That(defs.AllOf<RecipeDef>(), Has.Length.EqualTo(1));
-            Assert.That(defs.AllOf<WorkshopKindDef>(), Has.Length.EqualTo(1));
+            Assert.That(defs.AllOf<GoodDef>(), Has.Length.EqualTo(3));
+            Assert.That(defs.AllOf<RecipeDef>(), Has.Length.EqualTo(3));
+            Assert.That(defs.AllOf<WorkshopKindDef>(), Has.Length.EqualTo(3));
         });
     }
 

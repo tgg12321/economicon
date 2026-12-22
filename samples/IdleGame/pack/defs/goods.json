@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The goods the game trades. The three prices are the market's floor, its resting point and its ceiling: the
-// price of a good never leaves that band, which is what keeps the coins a long run earns inside a whole
-// number (work/m7-idle-rules/progress.md, T1, the game's numbers).
+// The goods the game trades: ore is dug, pressed into plates, and plates are assembled into tools. The three
+// prices are the market's floor, its resting point and its ceiling: the price of a good never leaves that
+// band, which is what keeps the coins a long run earns inside a whole number
+// (work/m7-idle-rules/progress.md, T1, the game's numbers).
 [
   {
     "type": "idle:good",
@@ -10,5 +11,21 @@
     "floorPrice": 1.0,
     "restingPrice": 2.0,
     "ceilingPrice": 4.0
+  },
+  {
+    "type": "idle:good",
+    "id": "idle:plate",
+    "label": "plate",
+    "floorPrice": 6.0,
+    "restingPrice": 12.0,
+    "ceilingPrice": 24.0
+  },
+  {
+    "type": "idle:good",
+    "id": "idle:tool",
+    "label": "tool",
+    "floorPrice": 20.0,
+    "restingPrice": 40.0,
+    "ceilingPrice": 80.0
   },
 ]

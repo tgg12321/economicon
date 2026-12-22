@@ -13,4 +13,24 @@
     "costGrowth": 1.15,
     "mostOwned": 120
   },
+  {
+    "type": "idle:workshop-kind",
+    "id": "idle:pressworks",
+    "label": "pressworks",
+    "recipe": "idle:press",
+    "startingCount": 1,
+    "costBase": 150,
+    "costGrowth": 1.15,
+    "mostOwned": 120
+  },
+  {
+    "type": "idle:workshop-kind",
+    "id": "idle:toolworks",
+    "label": "toolworks",
+    "recipe": "idle:assemble",
+    "startingCount": 1,
+    "costBase": 1500,
+    "costGrowth": 1.15,
+    "mostOwned": 120
+  },
 ]

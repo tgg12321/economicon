@@ -41,7 +41,7 @@ public class CommittedPackTests
     private static readonly string[] TheOrderTheCommittedPacksLoadIn =
     [
         "idle IdTieBreak -",
-        "idlegame.chain FollowsDependency idle",
+        "idlegame.many FollowsDependency idle",
         "sample IdTieBreak -",
         "testpack.base IdTieBreak -",
         "testpack.a-mod FollowsDependency testpack.base",

@@ -20,7 +20,11 @@ internal sealed class IdleWorld : IDisposable
     private readonly MetricSampler _metrics;
     private readonly JobScheduler _jobs;
 
-    internal IdleWorld(DefDatabase defs, ulong seed = 20_261_222, int threads = 1)
+    internal IdleWorld(
+        DefDatabase defs,
+        ulong seed = 20_261_222,
+        int threads = 1,
+        int mostLiveEntityIds = 256)
     {
         _log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
         _metrics = new MetricSampler(capacity: 8, ticksPerSample: 1);
@@ -36,7 +40,7 @@ internal sealed class IdleWorld : IDisposable
             Jobs = _jobs,
             Defs = defs,
             ChunkSize = 16,
-            MaximumLiveEntityIds = 256,
+            MaximumLiveEntityIds = mostLiveEntityIds,
             TimedTickCapacity = 8,
         }.Build();
     }

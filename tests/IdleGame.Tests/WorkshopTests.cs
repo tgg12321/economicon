@@ -15,7 +15,8 @@ namespace IdleGame.Tests;
 internal sealed class WorkshopTests
 {
     private static readonly NamespacedId Ore = new("idle:ore");
-    private static readonly NamespacedId Plate = new("idlegame.chain:plate");
+    private static readonly NamespacedId Plate = new("idle:plate");
+    private static readonly NamespacedId Tool = new("idle:tool");
 
     [Test]
     public void Workshop_WhoseRecipeTakesNothing_AddsItsOutputEveryRecipeLength()
@@ -42,15 +43,17 @@ internal sealed class WorkshopTests
     {
         using var game = new IdleWorld(IdleWorld.Content());
 
-        game.Advance(13);
+        // Two digs finish in the eight ticks after the founding one, and the pressworks is still a third ore
+        // short of pressing, so the stock holds both.
+        game.Advance(9);
 
-        Assert.That(game.Stock(Ore), Is.EqualTo(3));
+        Assert.That(game.Stock(Ore), Is.EqualTo(2));
     }
 
     [Test]
     public void Workshop_ShortOfAnInput_TakesNothingAndMakesNothing()
     {
-        using var game = new IdleWorld(IdleWorld.Content(IdleWorld.Pack("chain")));
+        using var game = new IdleWorld(IdleWorld.Content());
 
         // Twelve ticks give the digsite two ore, one short of the three a plate takes.
         game.Advance(12);
@@ -65,11 +68,26 @@ internal sealed class WorkshopTests
     [Test]
     public void Workshop_WithItsInputsInStock_TakesThemAndAddsItsOutput()
     {
-        using var game = new IdleWorld(IdleWorld.Content(IdleWorld.Pack("chain")));
+        using var game = new IdleWorld(IdleWorld.Content());
 
         // The third ore arrives on tick 13, and the pressing it pays for takes eight ticks more.
         game.Advance(25);
 
         Assert.That(game.Stock(Plate), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void Chain_OfThreeWorkshopKinds_TurnsRawMaterialIntoTheFinishedItem()
+    {
+        using var game = new IdleWorld(IdleWorld.Content());
+
+        // The second plate is pressed on tick 31, and the tool it pays for takes eleven ticks more.
+        game.Advance(43);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(game.Stock(Tool), Is.EqualTo(1), "the chain did not reach its finished item");
+            Assert.That(game.Stock(Plate), Is.Zero, "the toolworks left the plates it should have taken");
+        });
     }
 }

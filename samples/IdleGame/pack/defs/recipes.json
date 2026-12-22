@@ -10,4 +10,26 @@
     "output": "idle:ore",
     "outputCount": 1
   },
+  {
+    "type": "idle:recipe",
+    "id": "idle:press",
+    "label": "press a plate",
+    "ticks": 8,
+    "inputs": [
+      { "good": "idle:ore", "count": 3 }
+    ],
+    "output": "idle:plate",
+    "outputCount": 1
+  },
+  {
+    "type": "idle:recipe",
+    "id": "idle:assemble",
+    "label": "assemble a tool",
+    "ticks": 12,
+    "inputs": [
+      { "good": "idle:plate", "count": 2 }
+    ],
+    "output": "idle:tool",
+    "outputCount": 1
+  },
 ]

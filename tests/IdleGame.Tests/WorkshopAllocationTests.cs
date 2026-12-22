@@ -16,7 +16,9 @@ internal sealed class WorkshopAllocationTests
     [Test]
     public void Tick_OverAWorldOfWorkshops_AllocatesNothing()
     {
-        using var game = new IdleWorld(IdleWorld.Content(IdleWorld.Pack("chain")));
+        using var game = new IdleWorld(
+            IdleWorld.Content(IdleWorld.Pack("many")),
+            mostLiveEntityIds: 1_024);
 
         var bytes = Allocation.Measure(warmUpRuns: 16, measuredRuns: 64, _ => game.World.Advance());
 
