@@ -4,23 +4,18 @@ using Economicon.Content;
 using Economicon.Content.Tests;
 using Economicon.Core;
 using NUnit.Framework;
+using static Economicon.Mods.Tests.StandInPacks;
 
 namespace Economicon.Mods.Tests;
 
 /// <summary>
-/// The modules a resolved pack set brings: the one call a host makes to turn the packs of a run into the
-/// modules its worlds are built from. The assemblies are the stand-in mods, copied into pack folders and
-/// never referenced, so a module's identity is only ever what the loaded code itself reports.
+/// The modules a resolved pack set brings: the step a host takes once its player has seen what the packs
+/// carry (<see cref="LoadedCode"/>). The assemblies are the stand-in mods, copied into pack folders and never
+/// referenced, so a module's identity is only ever what the loaded code itself reports.
 /// </summary>
 [TestFixture]
 public sealed class PackModulesTests
 {
-    private const string Lockstep = "TestMod";
-
-    private const string Authority = "TestMod.Authority";
-
-    private const string NoDeclaration = "TestMod.NoDeclaration";
-
     // The modules the two stand-in mods declare, in declaration order, as the load order of the packs below
     // puts them: the authority pack loads before the lockstep one, because the lockstep pack depends on it.
     private static readonly NamespacedId[] LockstepModules =
@@ -51,7 +46,7 @@ public sealed class PackModulesTests
         var last = CodePackAt(folder, "last", Lockstep, dependencies: "middle");
 
         using var packs = PackSet.Open([last, middle, first]);
-        var modules = PackModules.Of(packs);
+        var modules = PackModules.Of(LoadedCode.Of(packs));
 
         Assert.Multiple(() =>
         {
@@ -74,8 +69,8 @@ public sealed class PackModulesTests
 
         using var once = PackSet.Open([last, middle, first]);
         using var again = PackSet.Open([first, last, middle]);
-        var modules = PackModules.Of(once);
-        var repeated = PackModules.Of(again);
+        var modules = PackModules.Of(LoadedCode.Of(once));
+        var repeated = PackModules.Of(LoadedCode.Of(again));
 
         Assert.That(
             repeated.Modules.Select(module => (module.Pack, module.Id)),
@@ -89,7 +84,7 @@ public sealed class PackModulesTests
         var only = ContentPackAt(folder, "only");
 
         using var packs = PackSet.Open([only]);
-        var modules = PackModules.Of(packs);
+        var modules = PackModules.Of(LoadedCode.Of(packs));
 
         Assert.Multiple(() =>
         {
@@ -109,7 +104,7 @@ public sealed class PackModulesTests
         var other = CodePackAt(folder, "other", Lockstep, dependencies: "one");
 
         using var packs = PackSet.Open([one, other]);
-        var modules = PackModules.Of(packs);
+        var modules = PackModules.Of(LoadedCode.Of(packs));
 
         Assert.Multiple(() =>
         {
@@ -126,8 +121,8 @@ public sealed class PackModulesTests
         });
     }
 
-    // A pack whose assembly cannot be loaded refuses the whole set: its fault is the one PackCode reports,
-    // named by the pack and the path inside it, and no module of any pack comes back.
+    // A pack whose assembly declares nothing refuses the whole set: the code loaded and was listed, so the
+    // fault is the declaration's, named by the pack and the path inside it, and no module of any pack comes back.
     [Test]
     public void Of_APackWhoseAssemblyDeclaresNoModule_RefusesTheSetWithThatFault()
     {
@@ -136,7 +131,7 @@ public sealed class PackModulesTests
         var bare = CodePackAt(folder, "bare", NoDeclaration, dependencies: "good");
 
         using var packs = PackSet.Open([good, bare]);
-        var modules = PackModules.Of(packs);
+        var modules = PackModules.Of(LoadedCode.Of(packs));
 
         Assert.Multiple(() =>
         {
@@ -146,7 +141,27 @@ public sealed class PackModulesTests
                 modules.Errors.Select(fault => fault.Kind),
                 Is.EqualTo(new[] { ContentErrorKind.AssemblyDeclaresNoModule }));
             Assert.That(modules.Errors[0].Where.Pack, Is.EqualTo("bare"));
-            Assert.That(modules.Errors[0].Where.Path, Is.EqualTo($"code/{NoDeclaration}.dll"));
+            Assert.That(modules.Errors[0].Where.Path, Is.EqualTo(FileOf(NoDeclaration)));
+        });
+    }
+
+    // A load that was refused brings no module and reports the load's own fault, rather than a follow-on one
+    // about a declaration that was never read.
+    [Test]
+    public void Of_ALoadThatWasRefused_GivesNoModuleAndRepeatsItsFault()
+    {
+        using var folder = TestFolder.Create();
+        var only = CodePackAt(folder, "only", Presentation);
+
+        using var packs = PackSet.Open([only]);
+        var code = LoadedCode.Of(packs);
+        var modules = PackModules.Of(code);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(modules.Ok, Is.False);
+            Assert.That(modules.Modules, Is.Empty);
+            Assert.That(modules.Errors, Is.EqualTo(code.Errors));
         });
     }
 
@@ -159,7 +174,7 @@ public sealed class PackModulesTests
         var only = CodePackAt(folder, "only", Authority);
 
         using var packs = PackSet.Open([only]);
-        var modules = PackModules.Of(packs);
+        var modules = PackModules.Of(LoadedCode.Of(packs));
 
         var made = modules.Modules[0].New();
         Assert.Multiple(() =>
@@ -168,39 +183,6 @@ public sealed class PackModulesTests
             Assert.That(made, Is.Not.SameAs(modules.Modules[0].New()));
         });
     }
-
-    /// <summary>A pack folder carrying the stand-in mod named <paramref name="mod"/> under <c>code/</c>.</summary>
-    private static string CodePackAt(
-        TestFolder folder, string id, string mod, string? dependencies = null)
-    {
-        var path = $"code/{mod}.dll";
-        folder.Write($"{id}/{PackManifest.FileName}", Manifest(id, path, dependencies));
-        folder.WriteBytes($"{id}/{path}", File.ReadAllBytes(TheStandInMod(mod)));
-        return folder.PathOf(id);
-    }
-
-    private static string ContentPackAt(TestFolder folder, string id, string? dependencies = null)
-    {
-        folder.Write($"{id}/{PackManifest.FileName}", Manifest(id, assembly: null, dependencies));
-        return folder.PathOf(id);
-    }
-
-    // Built by the solution and copied into a pack folder beside the tests, never referenced: this reads the
-    // bytes the way any other file would, so no test ever has the mod's types at compile time.
-    private static string TheStandInMod(string mod) =>
-        Path.Combine(AppContext.BaseDirectory, "packs", mod, "code", $"{mod}.dll");
-
-    private static string Manifest(string id, string? assembly, string? dependencies) =>
-        $$"""
-        {
-          "id": "{{id}}",
-          "version": "1.0.0",
-          "gameVersions": "(,)",
-          "dependencies": [{{(dependencies is null ? string.Empty : $"\"{dependencies}\"")}}],
-          "carriesCode": {{(assembly is null ? "false" : "true")}},
-          "assemblies": [{{(assembly is null ? string.Empty : $$"""{ "path": "{{assembly}}", "runs": "simulation" }""")}}]
-        }
-        """;
 
     private static string Faults(PackSet packs) =>
         string.Join("; ", packs.Errors.Select(fault => fault.ToString()));

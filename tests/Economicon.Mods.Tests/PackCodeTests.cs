@@ -9,9 +9,9 @@ using NUnit.Framework;
 namespace Economicon.Mods.Tests;
 
 /// <summary>
-/// Loading the code a pack carries. The assemblies these tests load are the stand-in mods, built by the
-/// solution and copied into pack folders, never referenced: nothing here knows one of their types at compile
-/// time, so a module's identity is only ever what the loaded code itself reports.
+/// Loading the code a pack carries, and reading what it declares. The assemblies these tests load are the
+/// stand-in mods, built by the solution and copied into pack folders, never referenced: nothing here knows one
+/// of their types at compile time, so a module's identity is only ever what the loaded code itself reports.
 /// </summary>
 [TestFixture]
 public sealed class PackCodeTests
@@ -58,15 +58,16 @@ public sealed class PackCodeTests
     ];
 
     [Test]
-    public void Load_AssemblyInThePack_GivesBackTheModulesItDeclaresAsTheyAreCompiled()
+    public void Declared_AssemblyInThePack_GivesBackTheModulesItDeclaresAsTheyAreCompiled()
     {
-        var loaded = CodeIn(StandInMod).Load(FileOf(StandInMod));
+        var code = CodeIn(StandInMod);
+        var declared = code.Declared(code.Load(FileOf(StandInMod)));
 
-        var made = loaded.Modules.Select(make => make()).ToArray();
+        var made = declared.Modules.Select(make => make()).ToArray();
 
         Assert.Multiple(() =>
         {
-            Assert.That(loaded.Error, Is.Null);
+            Assert.That(declared.Error, Is.Null);
             Assert.That(made.Select(module => module.Id), Is.EqualTo(DeclaredIds));
             Assert.That(made.Select(module => module.Version), Is.EqualTo(DeclaredVersions));
             Assert.That(made.Select(module => module.DependsOn), Is.EqualTo(DeclaredDependsOn));
@@ -74,14 +75,15 @@ public sealed class PackCodeTests
     }
 
     [Test]
-    public void Load_ATypeTheDeclarationLeavesOut_IsNeverMade()
+    public void Declared_ATypeTheDeclarationLeavesOut_IsNeverMade()
     {
         // UndeclaredModule is a public module of the same assembly whose constructor throws, so a loader that
         // scanned for modules instead of reading the declaration would fail this test rather than pass it
         // quietly with one module too many.
-        var loaded = CodeIn(StandInMod).Load(FileOf(StandInMod));
+        var code = CodeIn(StandInMod);
+        var declared = code.Declared(code.Load(FileOf(StandInMod)));
 
-        var made = loaded.Modules.Select(make => make()).ToArray();
+        var made = declared.Modules.Select(make => make()).ToArray();
 
         Assert.That(made.Select(module => module.Id), Has.No.Member(new NamespacedId("testmod:undeclared")));
     }
@@ -92,6 +94,14 @@ public sealed class PackCodeTests
         var loaded = CodeIn(StandInMod).Load(FileOf(StandInMod));
 
         Assert.That(loaded.Bytes.ToArray(), Is.EqualTo(File.ReadAllBytes(FilePathOf(StandInMod))));
+    }
+
+    [Test]
+    public void Load_AssemblyInThePack_NamesThePathInsideThePackItCameFrom()
+    {
+        var loaded = CodeIn(StandInMod).Load(FileOf(StandInMod));
+
+        Assert.That(loaded.Path, Is.EqualTo(FileOf(StandInMod)));
     }
 
     [TestCase(StandInMod, SimTier.L)]
@@ -118,7 +128,6 @@ public sealed class PackCodeTests
         {
             Assert.That(loaded.Assembly, Is.Null);
             Assert.That(loaded.Tier, Is.Null);
-            Assert.That(loaded.Modules, Is.Empty);
             Assert.That(loaded.Error!.Kind, Is.EqualTo(ContentErrorKind.AssemblyNotStampedWithTier));
             Assert.That(loaded.Error.Where.Pack, Is.EqualTo("testmod-presentation"));
             Assert.That(loaded.Error.Where.Path, Is.EqualTo(FileOf("TestMod.Presentation")));
@@ -126,47 +135,65 @@ public sealed class PackCodeTests
         });
     }
 
+    // An assembly whose declaration is unusable still loads and still reports its tier: a host lists what the
+    // pack carries before anything resolves a type the mod named, so the fault can only come from this step.
     [Test]
-    public void Load_AnAssemblyThatDeclaresNoModule_RefusesNamingThePackAndTheFile()
+    public void Declared_AnAssemblyThatDeclaresNoModule_RefusesNamingThePackAndTheFile()
     {
-        var loaded = CodeIn("TestMod.NoDeclaration").Load(FileOf("TestMod.NoDeclaration"));
+        var code = CodeIn("TestMod.NoDeclaration");
+        var loaded = code.Load(FileOf("TestMod.NoDeclaration"));
+
+        var declared = code.Declared(loaded);
 
         Assert.Multiple(() =>
         {
-            Assert.That(loaded.Assembly, Is.Null);
-            Assert.That(loaded.Modules, Is.Empty);
-            Assert.That(loaded.Error!.Kind, Is.EqualTo(ContentErrorKind.AssemblyDeclaresNoModule));
-            Assert.That(loaded.Error.Where.Pack, Is.EqualTo("testmod-nodeclaration"));
-            Assert.That(loaded.Error.Where.Path, Is.EqualTo(FileOf("TestMod.NoDeclaration")));
-            Assert.That(loaded.Error.Message, Does.Contain("declares no module"));
+            Assert.That(loaded.Error, Is.Null);
+            Assert.That(declared.Modules, Is.Empty);
+            Assert.That(declared.Error!.Kind, Is.EqualTo(ContentErrorKind.AssemblyDeclaresNoModule));
+            Assert.That(declared.Error.Where.Pack, Is.EqualTo("testmod-nodeclaration"));
+            Assert.That(declared.Error.Where.Path, Is.EqualTo(FileOf("TestMod.NoDeclaration")));
+            Assert.That(declared.Error.Message, Does.Contain("declares no module"));
         });
     }
 
     [Test]
-    public void Load_ADeclarationNamingTypesThatCannotBeModules_RefusesSayingWhatIsWrongWithEach()
+    public void Declared_ADeclarationNamingTypesThatCannotBeModules_RefusesSayingWhatIsWrongWithEach()
     {
-        var loaded = CodeIn("TestMod.BadDeclaration").Load(FileOf("TestMod.BadDeclaration"));
+        var code = CodeIn("TestMod.BadDeclaration");
+        var loaded = code.Load(FileOf("TestMod.BadDeclaration"));
+
+        var declared = code.Declared(loaded);
 
         Assert.Multiple(() =>
         {
-            Assert.That(loaded.Assembly, Is.Null);
-            Assert.That(loaded.Modules, Is.Empty);
-            Assert.That(loaded.Error!.Kind, Is.EqualTo(ContentErrorKind.DeclaredModuleUnusable));
-            Assert.That(loaded.Error.Where.Pack, Is.EqualTo("testmod-baddeclaration"));
-            Assert.That(loaded.Error.Message, Does.Contain("System.String is not a module"));
-            Assert.That(loaded.Error.Message, Does.Contain("the type at position 2 of the declaration is missing"));
+            Assert.That(loaded.Error, Is.Null);
+            Assert.That(declared.Modules, Is.Empty);
+            Assert.That(declared.Error!.Kind, Is.EqualTo(ContentErrorKind.DeclaredModuleUnusable));
+            Assert.That(declared.Error.Where.Pack, Is.EqualTo("testmod-baddeclaration"));
+            Assert.That(declared.Error.Message, Does.Contain("System.String is not a module"));
+            Assert.That(declared.Error.Message, Does.Contain("the type at position 2 of the declaration is missing"));
             Assert.That(
-                loaded.Error.Message,
+                declared.Error.Message,
                 Does.Contain("TestMod.BadDeclaration.SizedFloorModule cannot be made without arguments"));
         });
     }
 
     [Test]
-    public void Load_AModBuiltAgainstTheEngine_BindsToTheHostsOwnTypes()
+    public void Declared_AnAssemblyThatWasRefused_SaysToReadTheRefusalInstead()
     {
-        var loaded = CodeIn(StandInMod).Load(FileOf(StandInMod));
+        var code = CodeIn("TestMod.Presentation");
+        var refused = code.Load(FileOf("TestMod.Presentation"));
 
-        var first = loaded.Modules[0]();
+        Assert.That(() => code.Declared(refused), Throws.ArgumentException);
+    }
+
+    [Test]
+    public void Declared_AModBuiltAgainstTheEngine_BindsToTheHostsOwnTypes()
+    {
+        var code = CodeIn(StandInMod);
+        var declared = code.Declared(code.Load(FileOf(StandInMod)));
+
+        var first = declared.Modules[0]();
 
         // The mod's module arrives as the host's own IModule, and the ID it reports is the host's own
         // NamespacedId: against a second copy of the engine neither the cast nor this comparison would hold.
@@ -189,9 +216,9 @@ public sealed class PackCodeTests
             FileShare.None);
         var code = new PackCode(OpenPack("beside", folder.Path));
 
-        var loaded = code.Load(FileOf(StandInMod));
+        var declared = code.Declared(code.Load(FileOf(StandInMod)));
 
-        Assert.That(loaded.Modules[0]().Id, Is.EqualTo(new NamespacedId("testmod:widgets")));
+        Assert.That(declared.Modules[0]().Id, Is.EqualTo(new NamespacedId("testmod:widgets")));
     }
 
     [Test]

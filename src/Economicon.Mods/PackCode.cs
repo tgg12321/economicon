@@ -57,31 +57,44 @@ public sealed class PackCode
         var file = _pack.Read(path);
         if (file.Error is { } unread)
         {
-            return new PackAssemblyResult(null, default, null, [], unread);
+            return new PackAssemblyResult(path, null, default, null, unread);
         }
 
-        return WhatItBrings(LoadFrom(_assemblies, file.Bytes), path, file.Bytes);
-    }
+        var assembly = LoadFrom(_assemblies, file.Bytes);
 
-    private PackAssemblyResult WhatItBrings(Assembly assembly, string path, ReadOnlyMemory<byte> bytes)
-    {
         // The tier comes from the stamp the build wrote and from nowhere else: a manifest saying "simulation"
         // is a claim, a stamp is what the assembly was compiled under (design section 5). An assembly with no
         // stamp is not a simulation assembly at all, so it is refused before its modules matter.
-        if (assembly.GetCustomAttribute<SimAssemblyAttribute>() is not { } stamp)
-        {
-            return Refused(
+        return assembly.GetCustomAttribute<SimAssemblyAttribute>() is { } stamp
+            ? new PackAssemblyResult(path, assembly, file.Bytes, stamp.Tier, null)
+            : Refused(
                 path,
                 ContentErrorKind.AssemblyNotStampedWithTier,
                 "this assembly carries no tier stamp, so nothing says which determinism rules it was built "
                     + "under; build it from a project that sets a simulation tier");
+    }
+
+    /// <summary>
+    /// Reads what <paramref name="loaded"/> declares it brings, and gives back a way to make each module.
+    /// This is where the types a mod named are resolved: everything before it is file bytes and an assembly's
+    /// own metadata, so a host can list what it loaded and ask its player before a line of mod code runs.
+    /// </summary>
+    /// <param name="loaded">An assembly this loader loaded, which must be one that loaded without a fault.</param>
+    /// <exception cref="ArgumentException"><paramref name="loaded"/> carries no assembly.</exception>
+    public PackModuleDeclaration Declared(PackAssemblyResult loaded)
+    {
+        if (loaded.Assembly is not { } assembly)
+        {
+            throw new ArgumentException(
+                "an assembly that was refused declares nothing; read its Error instead",
+                nameof(loaded));
         }
 
         var declared = assembly.GetCustomAttribute<DeclaredModulesAttribute>()?.Modules ?? [];
         if (declared.Count == 0)
         {
-            return Refused(
-                path,
+            return Declares(
+                loaded.Path,
                 ContentErrorKind.AssemblyDeclaresNoModule,
                 "this assembly declares no module, so loading it would add nothing to a run; declare the "
                     + "modules it brings with [assembly: DeclaredModules(typeof(YourModule))]");
@@ -89,7 +102,7 @@ public sealed class PackCode
 
         if (WhatCannotBeAModule(declared) is { } unusable)
         {
-            return Refused(path, ContentErrorKind.DeclaredModuleUnusable, unusable);
+            return Declares(loaded.Path, ContentErrorKind.DeclaredModuleUnusable, unusable);
         }
 
         var modules = new Func<IModule>[declared.Count];
@@ -98,7 +111,7 @@ public sealed class PackCode
             modules[i] = MakerOf(declared[i]);
         }
 
-        return new PackAssemblyResult(assembly, bytes, stamp.Tier, modules, null);
+        return new PackModuleDeclaration(modules, null);
     }
 
     // Every fault in one message rather than one load per fault: a modder who declared two wrong types sees
@@ -164,11 +177,16 @@ public sealed class PackCode
         return assemblies.LoadFromStream(stream);
     }
 
-    private PackAssemblyResult Refused(string path, ContentErrorKind kind, string message)
+    private PackAssemblyResult Refused(string path, ContentErrorKind kind, string message) =>
+        new(path, null, default, null, Fault(path, kind, message));
+
+    private PackModuleDeclaration Declares(string path, ContentErrorKind kind, string message) =>
+        new([], Fault(path, kind, message));
+
+    private ContentError Fault(string path, ContentErrorKind kind, string message)
     {
         var where = new ContentLocation(_pack.Pack, path, 0, 0);
-        var fault = new ContentError(kind, ContentStage.Reading, where, message) { Ids = [_pack.Pack] };
-        return new PackAssemblyResult(null, default, null, [], fault);
+        return new ContentError(kind, ContentStage.Reading, where, message) { Ids = [_pack.Pack] };
     }
 
     /// <summary>One pack's assemblies, kept apart from every other pack's.</summary>

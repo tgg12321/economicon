@@ -7,10 +7,10 @@ using Economicon.Core;
 namespace Economicon.Mods;
 
 /// <summary>
-/// The modules a run's packs bring: the one call a host makes between resolving its packs and building a
-/// world from them. Every pack that carries code is loaded in the resolved load order (see
+/// The modules a run's packs bring: the step between loading the packs' code (<see cref="LoadedCode"/>) and
+/// building a world from it. The modules come back in the resolved load order (see
 /// <see cref="PackSet.Packs"/>), so the same packs give the same modules in the same order on every machine,
-/// whatever order the host handed them in. A set with a fault brings no module at all, the way a pack set
+/// whatever order the host handed them in. A load with a fault brings no module at all, the way a pack set
 /// with a fault has no load order: half a mod's code is never loaded into a world.
 /// </summary>
 public sealed class PackModules
@@ -28,77 +28,55 @@ public sealed class PackModules
     public ImmutableArray<PackModule> Modules { get; }
 
     /// <summary>
-    /// Every fault: from loading the assemblies when loading found any, and from the module identities they
-    /// report otherwise, so no fault is a follow-on of another.
+    /// Every fault: the load's own when it had any, and otherwise what the declarations and the module
+    /// identities they report turned out to be, so no fault is a follow-on of another.
     /// </summary>
     public ImmutableArray<ContentError> Errors { get; }
 
-    /// <summary>Whether the packs' code could be loaded and the modules it brings told apart.</summary>
+    /// <summary>Whether the packs' code could be read and the modules it brings told apart.</summary>
     public bool Ok => Errors.IsEmpty;
 
     /// <summary>
-    /// Loads the code of every pack in <paramref name="packs"/> that carries any, and gives back the modules
-    /// it brings. Only the assemblies the manifest says run in the simulation are loaded; a presentation
-    /// assembly brings no module to a world and is left to the host that draws one.
+    /// Reads what every assembly <paramref name="code"/> loaded declares, and gives back the modules it
+    /// brings. This is the step that resolves a pack's own types, so a host that wants to show its player
+    /// what the packs carry asks for that list first and calls this only once the player has agreed.
     /// </summary>
-    /// <param name="packs">
-    /// The packs of the run, read and ordered. A set that is not <see cref="PackSet.Ok"/> holds no pack open
-    /// and so brings no module.
+    /// <param name="code">
+    /// The code the run's packs carry, already loaded. A load that is not <see cref="LoadedCode.Ok"/> took no
+    /// assembly and so brings no module.
     /// </param>
-    public static PackModules Of(PackSet packs)
+    public static PackModules Of(LoadedCode code)
     {
-        ArgumentNullException.ThrowIfNull(packs);
+        ArgumentNullException.ThrowIfNull(code);
 
-        var modules = ImmutableArray.CreateBuilder<PackModule>();
-        var faults = ImmutableArray.CreateBuilder<ContentError>();
-        for (var i = 0; i < packs.Opened.Length; i++)
+        if (!code.Ok)
         {
-            Loaded(packs.Opened[i], packs.Packs[i].Manifest, modules, faults);
+            return new PackModules([], code.Errors);
         }
 
-        if (faults.Count > 0)
+        var modules = ImmutableArray.CreateBuilder<PackModule>();
+        foreach (var loaded in code.Assemblies)
         {
-            return new PackModules([], faults.DrainToImmutable());
+            // A declaration that cannot be used says nothing about the next assembly's, so the first one
+            // refuses the whole set rather than gathering faults a modder would read as separate problems.
+            var declared = loaded.Code.Declared(loaded.Assembly);
+            if (declared.Error is { } refused)
+            {
+                return new PackModules([], [refused]);
+            }
+
+            foreach (var make in declared.Modules)
+            {
+                // Made once here for the identity it reports, which is the only place a module's ID can come
+                // from: the manifest's word for it would be a claim the code could contradict.
+                modules.Add(new PackModule(loaded.Pack, make().Id, make));
+            }
         }
 
         var claimed = TwiceClaimedModules(modules);
         return claimed.IsEmpty
             ? new PackModules(modules.DrainToImmutable(), [])
             : new PackModules([], claimed);
-    }
-
-    /// <summary>
-    /// One pack's simulation assemblies loaded, each adding the modules it declares, or the fault of the
-    /// first one that could not be loaded: an assembly that is refused says nothing about the next.
-    /// </summary>
-    private static void Loaded(
-        ContentPack pack,
-        PackManifest manifest,
-        ImmutableArray<PackModule>.Builder modules,
-        ImmutableArray<ContentError>.Builder faults)
-    {
-        PackCode? code = null;
-        foreach (var assembly in manifest.Assemblies)
-        {
-            if (assembly.Runs is not PackAssemblyRuns.Simulation)
-            {
-                continue;
-            }
-
-            var loaded = (code ??= new PackCode(pack)).Load(assembly.Path);
-            if (loaded.Error is { } refused)
-            {
-                faults.Add(refused);
-                return;
-            }
-
-            foreach (var make in loaded.Modules)
-            {
-                // Made once here for the identity it reports, which is the only place a module's ID can come
-                // from: the manifest's word for it would be a claim the code could contradict.
-                modules.Add(new PackModule(pack.Pack, make().Id, make));
-            }
-        }
     }
 
     /// <summary>

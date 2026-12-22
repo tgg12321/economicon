@@ -1,21 +1,51 @@
 #nullable enable
+Economicon.Mods.CodeAssembly
+Economicon.Mods.CodeAssembly.CodeAssembly() -> void
+Economicon.Mods.CodeAssembly.CodeAssembly(string! Path, Economicon.Content.PackAssemblyRuns Runs, Economicon.Core.SimTier? Tier, string? Skipped) -> void
+Economicon.Mods.CodeAssembly.Deconstruct(out string! Path, out Economicon.Content.PackAssemblyRuns Runs, out Economicon.Core.SimTier? Tier, out string? Skipped) -> void
+Economicon.Mods.CodeAssembly.Equals(Economicon.Mods.CodeAssembly other) -> bool
+Economicon.Mods.CodeAssembly.Loaded.get -> bool
+Economicon.Mods.CodeAssembly.Path.get -> string!
+Economicon.Mods.CodeAssembly.Path.init -> void
+Economicon.Mods.CodeAssembly.Runs.get -> Economicon.Content.PackAssemblyRuns
+Economicon.Mods.CodeAssembly.Runs.init -> void
+Economicon.Mods.CodeAssembly.Skipped.get -> string?
+Economicon.Mods.CodeAssembly.Skipped.init -> void
+Economicon.Mods.CodeAssembly.Tier.get -> Economicon.Core.SimTier?
+Economicon.Mods.CodeAssembly.Tier.init -> void
+Economicon.Mods.CodePack
+Economicon.Mods.CodePack.Assemblies.get -> System.Collections.Immutable.ImmutableArray<Economicon.Mods.CodeAssembly>
+Economicon.Mods.CodePack.Assemblies.init -> void
+Economicon.Mods.CodePack.CodePack() -> void
+Economicon.Mods.CodePack.CodePack(string! Id, Economicon.Content.PackVersion Version, System.Collections.Immutable.ImmutableArray<Economicon.Mods.CodeAssembly> Assemblies) -> void
+Economicon.Mods.CodePack.Deconstruct(out string! Id, out Economicon.Content.PackVersion Version, out System.Collections.Immutable.ImmutableArray<Economicon.Mods.CodeAssembly> Assemblies) -> void
+Economicon.Mods.CodePack.Equals(Economicon.Mods.CodePack other) -> bool
+Economicon.Mods.CodePack.Id.get -> string!
+Economicon.Mods.CodePack.Id.init -> void
+Economicon.Mods.CodePack.Version.get -> Economicon.Content.PackVersion
+Economicon.Mods.CodePack.Version.init -> void
+Economicon.Mods.LoadedCode
+Economicon.Mods.LoadedCode.Errors.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentError!>
+Economicon.Mods.LoadedCode.Ok.get -> bool
+Economicon.Mods.LoadedCode.Packs.get -> System.Collections.Immutable.ImmutableArray<Economicon.Mods.CodePack>
 Economicon.Mods.PackAssemblyResult
 Economicon.Mods.PackAssemblyResult.Assembly.get -> System.Reflection.Assembly?
 Economicon.Mods.PackAssemblyResult.Assembly.init -> void
 Economicon.Mods.PackAssemblyResult.Bytes.get -> System.ReadOnlyMemory<byte>
 Economicon.Mods.PackAssemblyResult.Bytes.init -> void
-Economicon.Mods.PackAssemblyResult.Deconstruct(out System.Reflection.Assembly? Assembly, out System.ReadOnlyMemory<byte> Bytes, out Economicon.Core.SimTier? Tier, out System.Collections.Generic.IReadOnlyList<System.Func<Economicon.Sim.IModule!>!>! Modules, out Economicon.Content.ContentError? Error) -> void
+Economicon.Mods.PackAssemblyResult.Deconstruct(out string! Path, out System.Reflection.Assembly? Assembly, out System.ReadOnlyMemory<byte> Bytes, out Economicon.Core.SimTier? Tier, out Economicon.Content.ContentError? Error) -> void
 Economicon.Mods.PackAssemblyResult.Equals(Economicon.Mods.PackAssemblyResult other) -> bool
 Economicon.Mods.PackAssemblyResult.Error.get -> Economicon.Content.ContentError?
 Economicon.Mods.PackAssemblyResult.Error.init -> void
-Economicon.Mods.PackAssemblyResult.Modules.get -> System.Collections.Generic.IReadOnlyList<System.Func<Economicon.Sim.IModule!>!>!
-Economicon.Mods.PackAssemblyResult.Modules.init -> void
 Economicon.Mods.PackAssemblyResult.Ok.get -> bool
 Economicon.Mods.PackAssemblyResult.PackAssemblyResult() -> void
-Economicon.Mods.PackAssemblyResult.PackAssemblyResult(System.Reflection.Assembly? Assembly, System.ReadOnlyMemory<byte> Bytes, Economicon.Core.SimTier? Tier, System.Collections.Generic.IReadOnlyList<System.Func<Economicon.Sim.IModule!>!>! Modules, Economicon.Content.ContentError? Error) -> void
+Economicon.Mods.PackAssemblyResult.PackAssemblyResult(string! Path, System.Reflection.Assembly? Assembly, System.ReadOnlyMemory<byte> Bytes, Economicon.Core.SimTier? Tier, Economicon.Content.ContentError? Error) -> void
+Economicon.Mods.PackAssemblyResult.Path.get -> string!
+Economicon.Mods.PackAssemblyResult.Path.init -> void
 Economicon.Mods.PackAssemblyResult.Tier.get -> Economicon.Core.SimTier?
 Economicon.Mods.PackAssemblyResult.Tier.init -> void
 Economicon.Mods.PackCode
+Economicon.Mods.PackCode.Declared(Economicon.Mods.PackAssemblyResult loaded) -> Economicon.Mods.PackModuleDeclaration
 Economicon.Mods.PackCode.Load(string! path) -> Economicon.Mods.PackAssemblyResult
 Economicon.Mods.PackCode.PackCode(Economicon.Content.ContentPack! pack) -> void
 Economicon.Mods.PackModule
@@ -29,18 +59,44 @@ Economicon.Mods.PackModule.Pack.get -> string!
 Economicon.Mods.PackModule.Pack.init -> void
 Economicon.Mods.PackModule.PackModule() -> void
 Economicon.Mods.PackModule.PackModule(string! Pack, Economicon.Core.NamespacedId Id, System.Func<Economicon.Sim.IModule!>! New) -> void
+Economicon.Mods.PackModuleDeclaration
+Economicon.Mods.PackModuleDeclaration.Deconstruct(out System.Collections.Generic.IReadOnlyList<System.Func<Economicon.Sim.IModule!>!>! Modules, out Economicon.Content.ContentError? Error) -> void
+Economicon.Mods.PackModuleDeclaration.Equals(Economicon.Mods.PackModuleDeclaration other) -> bool
+Economicon.Mods.PackModuleDeclaration.Error.get -> Economicon.Content.ContentError?
+Economicon.Mods.PackModuleDeclaration.Error.init -> void
+Economicon.Mods.PackModuleDeclaration.Modules.get -> System.Collections.Generic.IReadOnlyList<System.Func<Economicon.Sim.IModule!>!>!
+Economicon.Mods.PackModuleDeclaration.Modules.init -> void
+Economicon.Mods.PackModuleDeclaration.Ok.get -> bool
+Economicon.Mods.PackModuleDeclaration.PackModuleDeclaration() -> void
+Economicon.Mods.PackModuleDeclaration.PackModuleDeclaration(System.Collections.Generic.IReadOnlyList<System.Func<Economicon.Sim.IModule!>!>! Modules, Economicon.Content.ContentError? Error) -> void
 Economicon.Mods.PackModules
 Economicon.Mods.PackModules.Errors.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentError!>
 Economicon.Mods.PackModules.Modules.get -> System.Collections.Immutable.ImmutableArray<Economicon.Mods.PackModule>
 Economicon.Mods.PackModules.Ok.get -> bool
+override Economicon.Mods.CodeAssembly.GetHashCode() -> int
+override Economicon.Mods.CodePack.GetHashCode() -> int
 override Economicon.Mods.PackAssemblyResult.GetHashCode() -> int
 override Economicon.Mods.PackModule.GetHashCode() -> int
+override Economicon.Mods.PackModuleDeclaration.GetHashCode() -> int
+static Economicon.Mods.CodeAssembly.operator !=(Economicon.Mods.CodeAssembly left, Economicon.Mods.CodeAssembly right) -> bool
+static Economicon.Mods.CodeAssembly.operator ==(Economicon.Mods.CodeAssembly left, Economicon.Mods.CodeAssembly right) -> bool
+static Economicon.Mods.CodePack.operator !=(Economicon.Mods.CodePack left, Economicon.Mods.CodePack right) -> bool
+static Economicon.Mods.CodePack.operator ==(Economicon.Mods.CodePack left, Economicon.Mods.CodePack right) -> bool
+static Economicon.Mods.LoadedCode.Of(Economicon.Content.PackSet! packs, System.Collections.Immutable.ImmutableArray<string!> without = default(System.Collections.Immutable.ImmutableArray<string!>)) -> Economicon.Mods.LoadedCode!
 static Economicon.Mods.PackAssemblyResult.operator !=(Economicon.Mods.PackAssemblyResult left, Economicon.Mods.PackAssemblyResult right) -> bool
 static Economicon.Mods.PackAssemblyResult.operator ==(Economicon.Mods.PackAssemblyResult left, Economicon.Mods.PackAssemblyResult right) -> bool
 static Economicon.Mods.PackModule.operator !=(Economicon.Mods.PackModule left, Economicon.Mods.PackModule right) -> bool
 static Economicon.Mods.PackModule.operator ==(Economicon.Mods.PackModule left, Economicon.Mods.PackModule right) -> bool
-static Economicon.Mods.PackModules.Of(Economicon.Content.PackSet! packs) -> Economicon.Mods.PackModules!
+static Economicon.Mods.PackModuleDeclaration.operator !=(Economicon.Mods.PackModuleDeclaration left, Economicon.Mods.PackModuleDeclaration right) -> bool
+static Economicon.Mods.PackModuleDeclaration.operator ==(Economicon.Mods.PackModuleDeclaration left, Economicon.Mods.PackModuleDeclaration right) -> bool
+static Economicon.Mods.PackModules.Of(Economicon.Mods.LoadedCode! code) -> Economicon.Mods.PackModules!
+~override Economicon.Mods.CodeAssembly.Equals(object obj) -> bool
+~override Economicon.Mods.CodeAssembly.ToString() -> string
+~override Economicon.Mods.CodePack.Equals(object obj) -> bool
+~override Economicon.Mods.CodePack.ToString() -> string
 ~override Economicon.Mods.PackAssemblyResult.Equals(object obj) -> bool
 ~override Economicon.Mods.PackAssemblyResult.ToString() -> string
 ~override Economicon.Mods.PackModule.Equals(object obj) -> bool
 ~override Economicon.Mods.PackModule.ToString() -> string
+~override Economicon.Mods.PackModuleDeclaration.Equals(object obj) -> bool
+~override Economicon.Mods.PackModuleDeclaration.ToString() -> string

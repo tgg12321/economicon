@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Content;
+using Economicon.Content.Tests;
+
+namespace Economicon.Mods.Tests;
+
+/// <summary>
+/// Pack folders built out of the stand-in mods for a test to load. The assemblies are built by the solution
+/// and copied into pack folders beside the tests, never referenced, so a test reads their bytes the way any
+/// other file's and never knows one of their types at compile time.
+/// </summary>
+internal static class StandInPacks
+{
+    public const string Lockstep = "TestMod";
+
+    public const string Authority = "TestMod.Authority";
+
+    public const string NoDeclaration = "TestMod.NoDeclaration";
+
+    public const string BadDeclaration = "TestMod.BadDeclaration";
+
+    public const string Presentation = "TestMod.Presentation";
+
+    /// <summary>A pack folder carrying one stand-in mod, which the manifest says runs in the simulation.</summary>
+    public static string CodePackAt(TestFolder folder, string id, string mod, string? dependencies = null) =>
+        CodePackAt(folder, id, [(mod, PackAssemblyRuns.Simulation)], dependencies);
+
+    /// <summary>A pack folder carrying each of <paramref name="mods"/>, in the order the manifest names them.</summary>
+    public static string CodePackAt(
+        TestFolder folder,
+        string id,
+        (string Mod, PackAssemblyRuns Runs)[] mods,
+        string? dependencies = null)
+    {
+        foreach (var (mod, _) in mods)
+        {
+            folder.WriteBytes($"{id}/{FileOf(mod)}", File.ReadAllBytes(TheStandInMod(mod)));
+        }
+
+        folder.Write($"{id}/{PackManifest.FileName}", Manifest(id, mods, dependencies));
+        return folder.PathOf(id);
+    }
+
+    /// <summary>A pack folder with a manifest and nothing else: a pack that says it carries no code.</summary>
+    public static string ContentPackAt(TestFolder folder, string id, string? dependencies = null)
+    {
+        folder.Write($"{id}/{PackManifest.FileName}", Manifest(id, [], dependencies));
+        return folder.PathOf(id);
+    }
+
+    /// <summary>Where a stand-in mod sits inside its pack: the path its manifest carries.</summary>
+    public static string FileOf(string mod) => $"code/{mod}.dll";
+
+    /// <summary>The file a test deletes to show the loader never opened it.</summary>
+    public static string PathInsidePackOf(TestFolder folder, string id, string mod) =>
+        folder.PathOf($"{id}/{FileOf(mod)}");
+
+    private static string TheStandInMod(string mod) =>
+        Path.Combine(AppContext.BaseDirectory, "packs", mod, "code", $"{mod}.dll");
+
+    private static string Manifest(string id, (string Mod, PackAssemblyRuns Runs)[] mods, string? dependencies)
+    {
+        var named = mods.Select(assembly =>
+            $$"""{ "path": "{{FileOf(assembly.Mod)}}", "runs": "{{NameOf(assembly.Runs)}}" }""");
+        return $$"""
+        {
+          "id": "{{id}}",
+          "version": "1.0.0",
+          "gameVersions": "(,)",
+          "dependencies": [{{(dependencies is null ? string.Empty : $"\"{dependencies}\"")}}],
+          "carriesCode": {{(mods.Length == 0 ? "false" : "true")}},
+          "assemblies": [{{string.Join(", ", named)}}]
+        }
+        """;
+    }
+
+    private static string NameOf(PackAssemblyRuns runs) =>
+        runs == PackAssemblyRuns.Presentation ? "presentation" : "simulation";
+}

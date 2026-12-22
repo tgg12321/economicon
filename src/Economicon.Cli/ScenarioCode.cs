@@ -33,7 +33,7 @@ internal static class ScenarioCode
         // come from the modules, and the modules come from the code in these packs. Load time only, and
         // nothing of a run exists yet (work/m6-mod-loader/progress.md, T4).
         using var packs = PackSet.Open([.. scenario.Packs]);
-        var brought = PackModules.Of(packs);
+        var brought = PackModules.Of(LoadedCode.Of(packs));
         if (!brought.Ok)
         {
             throw ScenarioContentException.Of(scenario.Path, brought.Errors);
