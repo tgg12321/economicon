@@ -79,6 +79,7 @@ internal sealed class TableLoad
     private long _sortsRun;
     private long _cellTextsRebuilt;
     private long _rowsLaidOut;
+    private long _widgetsLaidOutAgain;
 
     internal TableLoad(TimeProvider time, int warmUpFrames, int measuredFrames, int sortEveryFrames)
     {
@@ -113,12 +114,12 @@ internal sealed class TableLoad
 
     /// <summary>What a pass did, in one line, for whoever reads a report of it.</summary>
     internal string Produced => FormattableString.Invariant(
-        $"{_framesRun} frames of {Rows} rows by {Columns} columns, {_rowsLaidOut} rows laid out a frame, {_sortsRun} sorts, {_cellTextsRebuilt} cell texts read again");
+        $"{_framesRun} frames of {Rows} rows by {Columns} columns, {_rowsLaidOut} rows laid out a frame, {_widgetsLaidOutAgain} widgets laid out a frame, {_sortsRun} sorts, {_cellTextsRebuilt} cell texts read again");
 
     /// <summary>
     /// What the last frame laid out and drew, as one JSON object, or the JSON <c>null</c> before the first
     /// frame: the frame's number, whether it sorted and by what, where the view was, the rows it laid out, the
-    /// cell texts it read again and the quads, runs and glyphs it wrote (goal.md, <c>Visibility</c>). Built
+    /// cell texts it read again, the widgets it laid out again and the quads, runs and glyphs it wrote (goal.md, <c>Visibility</c>). Built
     /// here and nowhere else, so a measured frame never pays for it; the table and the draw list still hold
     /// that frame's work when it is read.
     /// </summary>
@@ -142,6 +143,7 @@ internal sealed class TableLoad
                 writer.WriteNumber("scrollOffset", _table.ScrollOffset);
                 writer.WriteNumber("rowsLaidOut", _table.RowsLaidOut);
                 writer.WriteNumber("cellTextsRebuilt", _table.CellTextsRebuilt);
+                writer.WriteNumber("widgetsLaidOutAgain", _tree.WidgetsLaidOutAgain);
                 writer.WriteNumber("quads", _list.Quads.Length);
                 writer.WriteNumber("glyphRuns", _list.GlyphRuns.Length);
                 writer.WriteNumber("glyphs", _list.Glyphs.Length);
@@ -154,8 +156,8 @@ internal sealed class TableLoad
 
     /// <summary>
     /// The whole numbers a pass leaves behind: the frames and sorts it ran, the rows the area shows, the most
-    /// rows any frame laid out, the cell texts its frames read again, and what a frame that sorts cost beside
-    /// one that did not (goal.md, <c>Visibility</c>). Read after a pass, never by a frame.
+    /// rows any frame laid out, the cell texts its frames read again, the most widgets any frame after the
+    /// first laid out again, and what a frame that sorts cost beside one that did not (goal.md, <c>Visibility</c>). Read after a pass, never by a frame.
     /// </summary>
     internal IReadOnlyDictionary<string, long> Counts()
     {
@@ -176,6 +178,7 @@ internal sealed class TableLoad
             ["visibleRows"] = VisibleRows,
             ["rowsLaidOut"] = _rowsLaidOut,
             ["cellTextsRebuilt"] = _cellTextsRebuilt,
+            ["widgetsLaidOutAgain"] = _widgetsLaidOutAgain,
             ["sortingFrameMedianNanoseconds"] = sorting.Median,
             ["sortingFrameMaximumNanoseconds"] = sorting.Maximum,
             ["otherFrameMedianNanoseconds"] = others.Median,
@@ -220,6 +223,13 @@ internal sealed class TableLoad
         if (_table.RowsLaidOut > _rowsLaidOut)
         {
             _rowsLaidOut = _table.RowsLaidOut;
+        }
+
+        // Past the first frame, which lays the screen out from nothing: what a frame of the load really costs
+        // is what it has to lay out again, and a cache that worked leaves only the table.
+        if (frame > 0 && _tree.WidgetsLaidOutAgain > _widgetsLaidOutAgain)
+        {
+            _widgetsLaidOutAgain = _tree.WidgetsLaidOutAgain;
         }
     }
 

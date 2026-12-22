@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using Economicon.Core;
@@ -73,6 +73,9 @@ public class BenchTableLoadReportTests
                 Is.InRange(TableLoad.VisibleRows, TableLoad.VisibleRows + 2));
             Assert.That(NumberIn(counts, "cellTextsRebuilt"), Is.Positive);
 
+            // Only the table is laid out again a frame: the screen holding it has not moved since the first.
+            Assert.That(NumberIn(counts, "widgetsLaidOutAgain"), Is.EqualTo(1));
+
             // A sorting frame is reported apart from the rest, and costs more: it orders ten thousand rows
             // over again, where another frame only lays out the sixty the area shows.
             Assert.That(NumberIn(counts, "sortingFrameMedianNanoseconds"), Is.Positive);
@@ -104,6 +107,7 @@ public class BenchTableLoadReportTests
             Assert.That(lastFrame.GetProperty("frame").GetInt64(), Is.EqualTo(WarmUpFrames + MeasuredFrames - 1));
             Assert.That(lastFrame.GetProperty("sorted").GetBoolean(), Is.False);
             Assert.That(NumberIn(lastFrame, "rowsLaidOut"), Is.EqualTo(TableLoad.VisibleRows));
+            Assert.That(NumberIn(lastFrame, "widgetsLaidOutAgain"), Is.EqualTo(1));
 
             // It drew the whole table it laid out: a row background and a box a cell, a run a cell and the
             // glyphs of their text.

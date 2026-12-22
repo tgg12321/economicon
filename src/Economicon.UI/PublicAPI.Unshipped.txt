@@ -358,6 +358,7 @@ Economicon.UI.WidgetTree.PixelRectangleOf(int widget) -> Economicon.UI.LaidOutRe
 Economicon.UI.WidgetTree.RectangleOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.ReportChanged(int widget) -> void
 Economicon.UI.WidgetTree.SetLayout(int widget, Economicon.UI.WidgetLayout layout) -> void
+Economicon.UI.WidgetTree.StaleSweeps.get -> int
 Economicon.UI.WidgetTree.WasLaidOutAgain(int widget) -> bool
 Economicon.UI.WidgetTree.WidgetTree() -> void
 Economicon.UI.WidgetTree.WidgetsLaidOutAgain.get -> int

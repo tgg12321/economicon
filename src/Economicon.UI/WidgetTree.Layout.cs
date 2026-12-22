@@ -1,0 +1,239 @@
+﻿// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Economicon.UI;
+
+// Laying a screen out, and what a layout keeps from the last one: every widget carries the mark of whether it
+// must be laid out again, so a descent walks only into the subtrees something moved in.
+public sealed partial class WidgetTree
+{
+    /// <summary>
+    /// How many widgets the last layout laid out again. A layout of a tree nothing changed in answers zero;
+    /// a scene or the CLI reports this to show that only what changed was worked on.
+    /// </summary>
+    public int WidgetsLaidOutAgain { get; private set; }
+
+    /// <summary>
+    /// How many times a change of display scale has made the whole screen stale. A scene reports this to
+    /// show that a scale is swept once and then laid out from the cache like any other screen.
+    /// </summary>
+    public int StaleSweeps { get; private set; }
+
+    /// <summary>Whether the last layout laid this widget out again, which names the widgets the counter counted.</summary>
+    public bool WasLaidOutAgain(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+
+        // Stamps are compared for equality, not order, so a stamp that wrapped still reads as another layout.
+        return _layoutStamp != 0 && _widgets[widget].LaidOutAt == _layoutStamp;
+    }
+
+    /// <summary>
+    /// Says that what a widget shows changed while the size it asks for did not, so the next layout lays out
+    /// that widget alone: nothing around it has to be placed again.
+    /// </summary>
+    public void ReportChanged(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        _widgets[widget].Changed = true;
+        MarkTheWayDownTo(widget);
+    }
+
+    /// <summary>
+    /// Gives a widget another layout to ask for. The next layout lays that widget out again, and the
+    /// container holding it too when the new layout would have the container give it another box.
+    /// </summary>
+    public void SetLayout(int widget, WidgetLayout layout)
+    {
+        ThrowIfNotAWidget(widget);
+        layout.ThrowIfNotALayout();
+
+        var asked = _widgets[widget].Layout;
+        _widgets[widget].Layout = layout;
+        ReportChanged(widget);
+
+        var parent = _widgets[widget].Parent;
+        if (parent != NoParent && AsksForAnotherBox(asked, layout))
+        {
+            ReportChanged(parent);
+        }
+    }
+
+    /// <summary>Lays the screen out for a target of this many pixels on a display that scales nothing.</summary>
+    public void LayOut(int widthInPixels, int heightInPixels) =>
+        LayOut(widthInPixels, heightInPixels, UiScale.One);
+
+    /// <summary>
+    /// Gives every widget its rectangle for a target of this many pixels at this scale. The screen is laid
+    /// out in whole logical units, as many as fit the target, so that the same screen comes out the same at
+    /// every resolution; <see cref="PixelRectangleOf"/> turns a rectangle into pixels afterwards. The root
+    /// takes the whole screen; each container places its children along its own axis. The walk carries the
+    /// widgets still to do on an explicit stack rather than calling itself, so a screen nested a thousand
+    /// deep costs no call stack.
+    /// </summary>
+    public void LayOut(int widthInPixels, int heightInPixels, UiScale scale)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(widthInPixels);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(heightInPixels);
+
+        unchecked
+        {
+            _layoutStamp++;
+        }
+
+        WidgetsLaidOutAgain = 0;
+
+        // A tree laid out at another scale keeps its logical rectangles, so nothing below can tell that the
+        // pixels they come out as, and the glyphs drawn in them, are all of the last scale.
+        if (_scale.Denominator != 0 && scale != _scale)
+        {
+            MakeEverythingStale();
+        }
+
+        _scale = scale;
+
+        var screen = new LaidOutRect(0, 0, scale.LogicalOf(widthInPixels), scale.LogicalOf(heightInPixels));
+        if (_widgets[Root].Rectangle != screen)
+        {
+            _widgets[Root].Rectangle = screen;
+            _widgets[Root].Changed = true;
+        }
+
+        StartTheTables();
+        Descend();
+    }
+
+    // The descent walks into a widget only when it or something below it must be laid out again, so a
+    // subtree nothing changed in costs one read of its top widget.
+    private void Descend()
+    {
+        var waiting = 0;
+        _descent[waiting++] = Root;
+        while (waiting > 0)
+        {
+            var widget = _descent[--waiting];
+            var changed = _widgets[widget].Changed;
+            var changedBelow = _widgets[widget].ChangedBelow;
+            _widgets[widget].Changed = false;
+            _widgets[widget].ChangedBelow = false;
+
+            if (changed)
+            {
+                _widgets[widget].LaidOutAt = _layoutStamp;
+                WidgetsLaidOutAgain++;
+                Arrange(widget);
+            }
+            else if (!changedBelow)
+            {
+                continue;
+            }
+
+            waiting = WithTheChildrenOf(widget, waiting);
+        }
+    }
+
+    // Every widget and every table, because a scale reaches all of them and no mark below the root can say so.
+    private void MakeEverythingStale()
+    {
+        for (var widget = 0; widget < Count; widget++)
+        {
+            _widgets[widget].Changed = true;
+        }
+
+        foreach (var table in _tables)
+        {
+            table.MakeEverythingStale();
+        }
+
+        StaleSweeps++;
+    }
+
+    // Every table starts the layout, so that one it skips reports nothing rebuilt rather than last layout's
+    // numbers, and a table whose rows, order or scroll moved asks for its widget to be laid out again.
+    private void StartTheTables()
+    {
+        foreach (var widget in _tableWidgets)
+        {
+            var table = _tables[_widgets[widget].Payload];
+            table.StartLayout();
+            if (table.MustLayOutAgain())
+            {
+                ReportChanged(widget);
+            }
+        }
+    }
+
+    // A descent only walks into a widget whose subtree holds something to lay out, so a change leaves that
+    // mark from the root down to it. The walk stops at the first ancestor already marked: the way down to
+    // that one was marked when its mark was set.
+    private void MarkTheWayDownTo(int widget)
+    {
+        for (var parent = _widgets[widget].Parent; parent != NoParent; parent = _widgets[parent].Parent)
+        {
+            if (_widgets[parent].ChangedBelow)
+            {
+                return;
+            }
+
+            _widgets[parent].ChangedBelow = true;
+        }
+    }
+
+    // Only these say what box a container gives a widget; the rest say what the widget does inside its own.
+    private static bool AsksForAnotherBox(WidgetLayout asked, WidgetLayout now) =>
+        asked.Width != now.Width
+        || asked.Height != now.Height
+        || asked.MinimumWidth != now.MinimumWidth
+        || asked.MinimumHeight != now.MinimumHeight
+        || asked.MaximumWidth != now.MaximumWidth
+        || asked.MaximumHeight != now.MaximumHeight
+        || asked.Grow != now.Grow
+        || asked.Shrink != now.Shrink;
+
+    private void Arrange(int widget)
+    {
+        var holder = _widgets[widget];
+        if (holder.Kind == TableKind)
+        {
+            _tables[holder.Payload].LayOut(holder.Rectangle);
+        }
+
+        if (holder.ChildCount == 0)
+        {
+            return;
+        }
+
+        if (holder.Kind != RowKind && holder.Kind != ColumnKind)
+        {
+            throw new InvalidOperationException(
+                $"Widget {widget} is of kind {_kinds.IdOf(holder.Kind)}, which lays no children out. "
+                + $"Only {Row} and {Column} do.");
+        }
+
+        var padding = holder.Layout.Padding;
+        var inside = new LaidOutRect(
+            holder.Rectangle.X + padding.Left,
+            holder.Rectangle.Y + padding.Top,
+            AtLeastNothing(holder.Rectangle.Width - padding.Left - padding.Right),
+            AtLeastNothing(holder.Rectangle.Height - padding.Top - padding.Bottom));
+        _layout.Arrange(_widgets, holder, inside, holder.Kind == RowKind);
+    }
+
+    private int WithTheChildrenOf(int widget, int waiting)
+    {
+        var first = _widgets[widget].FirstChild;
+        var children = _widgets[widget].ChildCount;
+        if (waiting + children > _descent.Length)
+        {
+            Array.Resize(ref _descent, (waiting + children) * 2);
+        }
+
+        for (var child = 0; child < children; child++)
+        {
+            _descent[waiting++] = first + child;
+        }
+
+        return waiting;
+    }
+
+    private static int AtLeastNothing(int size) => size > 0 ? size : 0;
+}

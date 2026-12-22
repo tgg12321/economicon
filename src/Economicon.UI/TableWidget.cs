@@ -226,6 +226,12 @@ public sealed class TableWidget
     internal void StartLayout() => _cellText.StartLayout();
 
     /// <summary>
+    /// Says that nothing this table built can be kept, however little its rows moved, so the next layout
+    /// reads and lays out the text of every cell again.
+    /// </summary>
+    internal void MakeEverythingStale() => _cellText.MakeEverythingStale();
+
+    /// <summary>
     /// Whether anything the table shows has moved since it was last laid out: its rows, the order they show
     /// in, or where it is scrolled to. The area it sits in is not asked about here, because a widget whose
     /// box changed is already marked for another layout by the tree.

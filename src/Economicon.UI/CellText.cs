@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 
@@ -101,6 +101,19 @@ internal sealed class CellText
             _rowSlots = rowSlots;
             _slotRows.AsSpan(0, rowSlots).Fill(NoRow);
         }
+    }
+
+    /// <summary>
+    /// Forgets what every slot holds, so the next layout reads and lays out the text of every cell it draws.
+    /// A change of display scale needs this: the characters are the same, but the glyphs are laid out at
+    /// another pixel size, and no count the source keeps per row can see that.
+    /// </summary>
+    internal void MakeEverythingStale()
+    {
+        _slotRows.AsSpan().Fill(NoRow);
+
+        // No run of characters is of a length below zero, so every cell's text comes out other than its slot's.
+        _lengths.AsSpan().Fill(-1);
     }
 
     /// <summary>Starts a layout: what it rebuilt is counted and stamped from here.</summary>
