@@ -1,3 +1,3 @@
-**Now:** The sample's world is now played on two and four machines at once, and they agree
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-22T13:08:00Z
+**Updated:** 2026-12-22T13:20:00Z
