@@ -26,6 +26,7 @@ internal sealed class IdleWorld : IDisposable
         DefDatabase defs,
         ulong seed = 20_261_222,
         int threads = 1,
+        int chunkSize = 16,
         int mostLiveEntityIds = 256,
         bool guardsItsStores = true)
     {
@@ -42,7 +43,7 @@ internal sealed class IdleWorld : IDisposable
             Profiler = new Profiler(TimeProvider.System, capacity: 8),
             Jobs = _jobs,
             Defs = defs,
-            ChunkSize = 16,
+            ChunkSize = chunkSize,
             MaximumLiveEntityIds = mostLiveEntityIds,
             ChecksStoreAccess = guardsItsStores,
             CheckInterval = 1,
@@ -89,6 +90,23 @@ internal sealed class IdleWorld : IDisposable
         var stock = (TableStore)World.GetStore(IdleModule.Stock);
         stock.Write<long>(IdleModule.StockCount)[RowOf(Defs, good)] = count;
     }
+
+    /// <summary>What a unit of <paramref name="good"/> sells for right now.</summary>
+    internal Fixed64 Price(NamespacedId good)
+    {
+        var market = (TableStore)World.GetStore(IdleModule.Prices);
+        return market.Read<Fixed64>(IdleModule.GoodPrice)[RowOf(Defs, good)];
+    }
+
+    /// <summary>Puts the price of <paramref name="good"/> at <paramref name="price"/>.</summary>
+    internal void SetPrice(NamespacedId good, Fixed64 price)
+    {
+        var market = (TableStore)World.GetStore(IdleModule.Prices);
+        market.Write<Fixed64>(IdleModule.GoodPrice)[RowOf(Defs, good)] = price;
+    }
+
+    /// <summary>The def of <paramref name="good"/>, for the numbers a test checks a price against.</summary>
+    internal GoodDef Good(NamespacedId good) => Defs.AllOf<GoodDef>()[RowOf(Defs, good)].Def;
 
     /// <summary>Puts the game's coins at <paramref name="coins"/>.</summary>
     internal void SetCoins(long coins)

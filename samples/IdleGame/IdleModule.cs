@@ -16,6 +16,9 @@ public sealed class IdleModule : IModule
     /// <summary>The column of <see cref="Stock"/> holding how many units of that good the game has.</summary>
     public const int StockCount = 0;
 
+    /// <summary>The column of <see cref="Prices"/> holding what a unit of that good sells for.</summary>
+    public const int GoodPrice = 0;
+
     /// <summary>The column of <see cref="Coins"/> holding how many coins the game has to spend.</summary>
     public const int CoinCount = 0;
 
@@ -24,6 +27,9 @@ public sealed class IdleModule : IModule
 
     /// <summary>The store holding the game's coins, in its one row.</summary>
     public static readonly NamespacedId Coins = new("idle:coins");
+
+    /// <summary>The store holding what each good sells for, one row per good, numbered as the stock is.</summary>
+    public static readonly NamespacedId Prices = new("idle:prices");
 
     /// <summary>Which kind of workshop an entity is, as the number the load gives that kind.</summary>
     public static readonly NamespacedId WorkshopKind = new("idle:workshop-kind");
@@ -36,6 +42,12 @@ public sealed class IdleModule : IModule
 
     /// <summary>The system that works every standing workshop for a tick.</summary>
     public static readonly NamespacedId Working = new("idle:working");
+
+    /// <summary>The system that opens the market and moves every price for a tick.</summary>
+    public static readonly NamespacedId Trading = new("idle:trading");
+
+    /// <summary>The rule that no price ever leaves the band its good's def gives it.</summary>
+    public static readonly NamespacedId PricesInBand = new("idle:prices-in-band");
 
     /// <summary>The rule that the game never holds less than nothing of a good or in coins.</summary>
     public static readonly NamespacedId NothingOwed = new("idle:nothing-owed");
@@ -62,6 +74,7 @@ public sealed class IdleModule : IModule
         var goods = builder.Defs.AllOf<GoodDef>();
         var stock = builder.AddTableStore(Stock, goods.Length, typeof(long));
         var coins = builder.AddTableStore(Coins, 1, typeof(long));
+        var market = new Market(builder.AddTableStore(Prices, goods.Length, typeof(Fixed64)), goods);
         var workshops = new Workshops(builder, stock, StockRowOfEachDef(builder.Defs, goods));
         builder.AddSystem(
             new SystemDeclaration(Founding, SystemPhase.PreUpdate, new FoundingSystem(workshops))
@@ -74,6 +87,16 @@ public sealed class IdleModule : IModule
                 After = [Founding],
                 Reads = [WorkshopKind],
                 Writes = [WorkshopProgress, Stock],
+            });
+        builder.AddSystem(
+            new SystemDeclaration(Trading, SystemPhase.PostUpdate, new TradingSystem(market))
+            {
+                Writes = [Prices],
+            });
+        builder.AddInvariant(
+            new InvariantDeclaration(PricesInBand, new PricesInBandInvariant(market, GoodIds(goods)))
+            {
+                Reads = [Prices],
             });
         builder.AddInvariant(
             new InvariantDeclaration(NothingOwed, new NothingOwedInvariant(stock, coins, GoodIds(goods)))
@@ -126,6 +149,33 @@ public sealed class IdleModule : IModule
     private sealed class WorkingSystem(Workshops workshops) : ISystem
     {
         public void Run(in SystemContext context) => workshops.Work(in context);
+    }
+
+    // The system that opens the market and moves every price for a tick.
+    private sealed class TradingSystem(Market market) : ISystem
+    {
+        public void Run(in SystemContext context) => market.Trade(in context);
+    }
+
+    // The rule that a price stays inside the band its good's def gives. Everything that moves a price clamps
+    // it to that band, so a price outside it is a sale or a drift that got past the clamp, and the world is
+    // stopped rather than left paying coins the game's own content says the good is not worth.
+    private sealed class PricesInBandInvariant(Market market, NamespacedId[] goods) : IInvariant
+    {
+        public void Check(in InvariantContext context)
+        {
+            var prices = market.Prices;
+            for (var row = 0; row < prices.Length; row++)
+            {
+                var (floor, ceiling) = market.Band(row);
+                if (prices[row] < floor || prices[row] > ceiling)
+                {
+                    context.Fail(
+                        FormattableString.Invariant(
+                            $"A unit of the good '{goods[row]}' sells for {prices[row]}, outside {floor} to {ceiling}."));
+                }
+            }
+        }
     }
 
     // The rule that nothing the game holds ever falls below nothing. A count only goes negative where the

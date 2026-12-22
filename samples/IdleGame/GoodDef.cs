@@ -22,4 +22,10 @@ public sealed record GoodDef
 
     /// <summary>The most coins a unit of it ever sells for.</summary>
     public required Fixed64 CeilingPrice { get; init; }
+
+    /// <summary>How much of the way back to the resting price it recovers each tick, from none to all.</summary>
+    public required Fixed64 RecoveryRate { get; init; }
+
+    /// <summary>The most a tick's drift moves its price, either way.</summary>
+    public required Fixed64 DriftSize { get; init; }
 }

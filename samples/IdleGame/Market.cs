@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+using Economicon.Core.Jobs;
+using Economicon.Sim;
+
+namespace IdleGame;
+
+/// <summary>
+/// The market the game sells into: one price per good, which opens at the good's resting price, recovers
+/// towards it over the ticks after a sale pushed it down, and drifts by a little on every tick. Every number
+/// of a price comes from the good's def, read once while the world is built into flat arrays a tick walks, so
+/// no tick asks the content database anything and no tick allocates.
+/// </summary>
+internal sealed class Market
+{
+    private readonly TableStore _market;
+    private readonly PriceDrift _drift;
+
+    // One entry per good, in the order the load numbers the goods.
+    private readonly Fixed64[] _floor;
+    private readonly Fixed64[] _resting;
+    private readonly Fixed64[] _ceiling;
+    private readonly Fixed64[] _recovery;
+    private readonly Fixed64[] _driftSize;
+
+    /// <summary>Reads the market numbers of every good the content holds.</summary>
+    /// <param name="market">The store holding the price of each good, one row per good.</param>
+    /// <param name="goods">The goods of the load, in the order the market store numbers its rows.</param>
+    /// <exception cref="ArgumentException">
+    /// A good's prices are not a band a price can sit in (a floor below nothing, or a resting price outside
+    /// the floor and the ceiling), it recovers by less than none or more than all of the way towards rest, or
+    /// it drifts by less than nothing. The message names the good at fault.
+    /// </exception>
+    internal Market(TableStore market, IReadOnlyList<(NamespacedId Id, GoodDef Def)> goods)
+    {
+        _market = market;
+        _drift = new PriceDrift(this);
+        _floor = new Fixed64[goods.Count];
+        _resting = new Fixed64[goods.Count];
+        _ceiling = new Fixed64[goods.Count];
+        _recovery = new Fixed64[goods.Count];
+        _driftSize = new Fixed64[goods.Count];
+        for (var row = 0; row < goods.Count; row++)
+        {
+            var (id, good) = goods[row];
+            _floor[row] = Read(good.FloorPrice, id, "lowest price", Fixed64.Zero, Fixed64.MaxValue);
+            _ceiling[row] = Read(good.CeilingPrice, id, "highest price", good.FloorPrice, Fixed64.MaxValue);
+            _resting[row] = Read(good.RestingPrice, id, "resting price", good.FloorPrice, good.CeilingPrice);
+            _recovery[row] = Read(good.RecoveryRate, id, "recovery rate", Fixed64.Zero, Fixed64.One);
+            _driftSize[row] = Read(good.DriftSize, id, "drift", Fixed64.Zero, Fixed64.MaxValue);
+        }
+    }
+
+    /// <summary>
+    /// Moves every price for a tick: the game's first tick opens the market at every good's resting price,
+    /// and each tick after it draws the prices a little closer to rest and then off it again.
+    /// </summary>
+    internal void Trade(in SystemContext context)
+    {
+        if (context.Tick == 0)
+        {
+            Open();
+            return;
+        }
+
+        _drift.Context = context;
+        context.Jobs.Run(_drift, _market.RowCount, context.ChunkSize);
+    }
+
+    /// <summary>What a unit of each good sells for, in the order the store numbers its rows.</summary>
+    internal ReadOnlySpan<Fixed64> Prices => _market.Read<Fixed64>(IdleModule.GoodPrice);
+
+    /// <summary>The band the good in <paramref name="row"/> keeps its price inside.</summary>
+    internal (Fixed64 Floor, Fixed64 Ceiling) Band(int row) => (_floor[row], _ceiling[row]);
+
+    // A market nobody has sold into yet: every good at the price an untouched market pays for it.
+    private void Open()
+    {
+        var prices = _market.Write<Fixed64>(IdleModule.GoodPrice);
+        for (var row = 0; row < prices.Length; row++)
+        {
+            prices[row] = _resting[row];
+        }
+    }
+
+    // One chunk's share of a tick: each price moves the share of the way to rest its good recovers by, and
+    // then by a drift of up to its good's drift either way, taken from the chunk's own stream in row order.
+    // Both steps are bounded by the good's band, so the band holds whatever the draws are.
+    private void Drift(in Chunk chunk, ref RandomSource draws)
+    {
+        // Taken inside the chunk: a span cannot wait in a field for the threads that run the chunks.
+        var prices = _market.Write<Fixed64>(IdleModule.GoodPrice);
+        for (var row = chunk.Start; row < chunk.End; row++)
+        {
+            var price = prices[row] + (_recovery[row] * (_resting[row] - prices[row]));
+            price += _driftSize[row] * ((draws.NextFraction() * (Fixed64)2) - Fixed64.One);
+            prices[row] = DMath.Clamp(price, _floor[row], _ceiling[row]);
+        }
+    }
+
+    private static Fixed64 Read(Fixed64 number, NamespacedId good, string what, Fixed64 least, Fixed64 most) =>
+        number >= least && number <= most
+            ? number
+            : throw new ArgumentException(
+                FormattableString.Invariant(
+                    $"The {what} of the good '{good}' is {number}, and it must be at least {least} and at most {most}."),
+                nameof(good));
+
+    // A tick's drift, chunk by chunk: each chunk writes only the prices of its own rows and draws only from
+    // its own stream, so the prices of a tick are the same however many threads ran its chunks.
+    private sealed class PriceDrift(Market market) : ChunkJob
+    {
+        public SystemContext Context { get; set; }
+
+        public override void RunChunk(in Chunk chunk)
+        {
+            var draws = Context.ChunkStream(chunk);
+            market.Drift(in chunk, ref draws);
+        }
+    }
+}
