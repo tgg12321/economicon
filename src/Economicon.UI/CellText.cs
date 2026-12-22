@@ -65,6 +65,9 @@ internal sealed class CellText
     /// <summary>How far the face reaches above the baseline, which is how far text hangs below a row's top.</summary>
     internal int Ascent { get; }
 
+    /// <summary>The pixel size the glyphs were laid out at, which whoever draws them looks them up by.</summary>
+    internal int PixelSize => _pixelSize;
+
     /// <summary>How many cells' text the layout that is running read and wrote again.</summary>
     internal int Rebuilt { get; private set; }
 

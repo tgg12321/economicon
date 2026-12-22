@@ -19,6 +19,9 @@ public sealed class TableWidget
 
     private readonly int[] _columnWidths;
     private readonly CellText _cellText;
+
+    /// <summary>How wide a whole row is: what a row's background quad spans.</summary>
+    private readonly int _rowWidth;
     private LaidOutCell[] _cells = [];
     private int _cellCount;
     private int _firstRowLaidOut;
@@ -57,6 +60,10 @@ public sealed class TableWidget
         RowHeight = rowHeight;
         _columnWidths = columnWidths.ToArray();
         _cellText = new CellText(rows, face, pixelSize);
+        foreach (var width in _columnWidths)
+        {
+            _rowWidth += width;
+        }
     }
 
     /// <summary>The characters one cell's text can hold; a longer value is cut to it.</summary>
@@ -132,6 +139,50 @@ public sealed class TableWidget
     }
 
     /// <summary>
+    /// Writes what the laid-out table draws into <paramref name="list"/>, after everything already in it: a
+    /// background quad and a box quad for every visible cell, then one glyph run per cell that has text, in
+    /// row then column order. Nothing is read from the source and no text is laid out again, so a frame that
+    /// draws without laying out costs only the writing.
+    /// </summary>
+    /// <param name="list">The caller's draw list, with room for what this table needs.</param>
+    /// <param name="tints">The colours to draw in; a table has none of its own.</param>
+    /// <exception cref="ArgumentException">The list has too little room left for what the table draws.</exception>
+    public void WriteDrawList(UiDrawList list, TableTints tints)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        var columns = _columnWidths.Length;
+        if (columns == 0)
+        {
+            return;
+        }
+
+        // Room for every kind is checked before anything is written, so a list too small for a table leaves
+        // no half-written frame behind. Glyphs are counted at the most a cell can hold, which is what the
+        // table's own buffers are sized at, so the check needs no look at the text.
+        var quads = RowsLaidOut * (1 + columns);
+        var runs = RowsLaidOut * columns;
+        var glyphs = runs * CellText.CharactersPerCell;
+        if (list.RoomForQuads < quads || list.RoomForGlyphRuns < runs || list.RoomForGlyphs < glyphs)
+        {
+            throw new ArgumentException(
+                string.Format(
+                    CultureInfo.InvariantCulture,
+                    "The draw list has room for {0} more quads, {1} more glyph runs and {2} more glyphs, "
+                        + "and this table needs {3}, {4} and {5}.",
+                    list.RoomForQuads,
+                    list.RoomForGlyphRuns,
+                    list.RoomForGlyphs,
+                    quads,
+                    runs,
+                    glyphs),
+                nameof(list));
+        }
+
+        WriteQuads(list, tints, columns);
+        WriteGlyphRuns(list, tints, columns);
+    }
+
+    /// <summary>
     /// Lays the visible rows out in <paramref name="area"/>, which is where the tree put the table. Cell
     /// rectangles are in the tree's coordinates, so a drawer needs nothing but the cell.
     /// </summary>
@@ -176,6 +227,43 @@ public sealed class TableWidget
 
         _cellCount = cells;
         RowsLaidOut = rows;
+    }
+
+    /// <summary>
+    /// Every row's background, then that row's cell boxes: the boxes are drawn over the background, and the
+    /// quads of one row are together so that a drawer can batch them.
+    /// </summary>
+    private void WriteQuads(UiDrawList list, TableTints tints, int columns)
+    {
+        for (var row = 0; row < RowsLaidOut; row++)
+        {
+            var first = _cells[row * columns].Rectangle;
+            list.AddQuad(new LaidOutRect(first.X, first.Y, _rowWidth, RowHeight), tints.RowBackground);
+            for (var column = 0; column < columns; column++)
+            {
+                list.AddQuad(_cells[(row * columns) + column].Rectangle, tints.CellBox);
+            }
+        }
+    }
+
+    /// <summary>
+    /// One run per cell that has glyphs, placed from the cell's top left corner, because a glyph's own y
+    /// already holds the baseline it sits on inside its cell.
+    /// </summary>
+    private void WriteGlyphRuns(UiDrawList list, TableTints tints, int columns)
+    {
+        for (var cell = 0; cell < RowsLaidOut * columns; cell++)
+        {
+            var laidOut = _cells[cell];
+            var glyphs = _cellText.GlyphsOf(laidOut.Row, laidOut.Column);
+            if (glyphs.Length == 0)
+            {
+                continue;
+            }
+
+            list.AddGlyphRun(
+                laidOut.Rectangle.X, laidOut.Rectangle.Y, _cellText.PixelSize, tints.Text, glyphs);
+        }
     }
 
     /// <summary>

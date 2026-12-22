@@ -314,3 +314,62 @@ virtual Economicon.UI.FontFileReader.Invoke(System.ReadOnlyMemory<byte> file) ->
 ~override Economicon.UI.RegisteredFont.ToString() -> string
 ~override Economicon.UI.TextFrameReport.Equals(object obj) -> bool
 ~override Economicon.UI.TextFrameReport.ToString() -> string
+Economicon.UI.DrawGlyphRun
+Economicon.UI.DrawGlyphRun.DrawGlyphRun() -> void
+Economicon.UI.DrawGlyphRun.DrawGlyphRun(int X, int Y, int FirstGlyph, int GlyphCount, int PixelSize, Economicon.Render.Rgba Tint) -> void
+Economicon.UI.DrawGlyphRun.Deconstruct(out int X, out int Y, out int FirstGlyph, out int GlyphCount, out int PixelSize, out Economicon.Render.Rgba Tint) -> void
+Economicon.UI.DrawGlyphRun.Equals(Economicon.UI.DrawGlyphRun other) -> bool
+Economicon.UI.DrawGlyphRun.FirstGlyph.get -> int
+Economicon.UI.DrawGlyphRun.FirstGlyph.init -> void
+Economicon.UI.DrawGlyphRun.GlyphCount.get -> int
+Economicon.UI.DrawGlyphRun.GlyphCount.init -> void
+Economicon.UI.DrawGlyphRun.PixelSize.get -> int
+Economicon.UI.DrawGlyphRun.PixelSize.init -> void
+Economicon.UI.DrawGlyphRun.Tint.get -> Economicon.Render.Rgba
+Economicon.UI.DrawGlyphRun.Tint.init -> void
+Economicon.UI.DrawGlyphRun.X.get -> int
+Economicon.UI.DrawGlyphRun.X.init -> void
+Economicon.UI.DrawGlyphRun.Y.get -> int
+Economicon.UI.DrawGlyphRun.Y.init -> void
+Economicon.UI.DrawQuad
+Economicon.UI.DrawQuad.DrawQuad() -> void
+Economicon.UI.DrawQuad.DrawQuad(Economicon.UI.LaidOutRect Rectangle, Economicon.Render.Rgba Tint) -> void
+Economicon.UI.DrawQuad.Deconstruct(out Economicon.UI.LaidOutRect Rectangle, out Economicon.Render.Rgba Tint) -> void
+Economicon.UI.DrawQuad.Equals(Economicon.UI.DrawQuad other) -> bool
+Economicon.UI.DrawQuad.Rectangle.get -> Economicon.UI.LaidOutRect
+Economicon.UI.DrawQuad.Rectangle.init -> void
+Economicon.UI.DrawQuad.Tint.get -> Economicon.Render.Rgba
+Economicon.UI.DrawQuad.Tint.init -> void
+Economicon.UI.TableTints
+Economicon.UI.TableTints.TableTints() -> void
+Economicon.UI.TableTints.TableTints(Economicon.Render.Rgba RowBackground, Economicon.Render.Rgba CellBox, Economicon.Render.Rgba Text) -> void
+Economicon.UI.TableTints.CellBox.get -> Economicon.Render.Rgba
+Economicon.UI.TableTints.CellBox.init -> void
+Economicon.UI.TableTints.Deconstruct(out Economicon.Render.Rgba RowBackground, out Economicon.Render.Rgba CellBox, out Economicon.Render.Rgba Text) -> void
+Economicon.UI.TableTints.Equals(Economicon.UI.TableTints other) -> bool
+Economicon.UI.TableTints.RowBackground.get -> Economicon.Render.Rgba
+Economicon.UI.TableTints.RowBackground.init -> void
+Economicon.UI.TableTints.Text.get -> Economicon.Render.Rgba
+Economicon.UI.TableTints.Text.init -> void
+Economicon.UI.TableWidget.WriteDrawList(Economicon.UI.UiDrawList! list, Economicon.UI.TableTints tints) -> void
+Economicon.UI.UiDrawList
+Economicon.UI.UiDrawList.UiDrawList(Economicon.UI.DrawQuad[]! quads, Economicon.UI.DrawGlyphRun[]! glyphRuns, Economicon.UI.LaidOutGlyph[]! glyphs) -> void
+Economicon.UI.UiDrawList.GlyphRuns.get -> System.ReadOnlySpan<Economicon.UI.DrawGlyphRun>
+Economicon.UI.UiDrawList.Glyphs.get -> System.ReadOnlySpan<Economicon.UI.LaidOutGlyph>
+Economicon.UI.UiDrawList.Quads.get -> System.ReadOnlySpan<Economicon.UI.DrawQuad>
+Economicon.UI.UiDrawList.StartFrame() -> void
+~override Economicon.UI.DrawGlyphRun.Equals(object obj) -> bool
+override Economicon.UI.DrawGlyphRun.GetHashCode() -> int
+~override Economicon.UI.DrawGlyphRun.ToString() -> string
+static Economicon.UI.DrawGlyphRun.operator !=(Economicon.UI.DrawGlyphRun left, Economicon.UI.DrawGlyphRun right) -> bool
+static Economicon.UI.DrawGlyphRun.operator ==(Economicon.UI.DrawGlyphRun left, Economicon.UI.DrawGlyphRun right) -> bool
+~override Economicon.UI.DrawQuad.Equals(object obj) -> bool
+override Economicon.UI.DrawQuad.GetHashCode() -> int
+~override Economicon.UI.DrawQuad.ToString() -> string
+static Economicon.UI.DrawQuad.operator !=(Economicon.UI.DrawQuad left, Economicon.UI.DrawQuad right) -> bool
+static Economicon.UI.DrawQuad.operator ==(Economicon.UI.DrawQuad left, Economicon.UI.DrawQuad right) -> bool
+~override Economicon.UI.TableTints.Equals(object obj) -> bool
+override Economicon.UI.TableTints.GetHashCode() -> int
+~override Economicon.UI.TableTints.ToString() -> string
+static Economicon.UI.TableTints.operator !=(Economicon.UI.TableTints left, Economicon.UI.TableTints right) -> bool
+static Economicon.UI.TableTints.operator ==(Economicon.UI.TableTints left, Economicon.UI.TableTints right) -> bool

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Render;
 using Economicon.Testing;
 using NUnit.Framework;
 
@@ -8,8 +9,9 @@ namespace Economicon.UI.Tests;
 
 /// <summary>
 /// What a frame of the <c>table-load</c> shape costs the heap: ten thousand rows of eight columns in a
-/// 2560×1440 area, scrolled a row a frame, with every visible cell's value formatted and laid out again.
-/// The budget is 0 bytes a frame, so none of that may touch the heap after the first frame.
+/// 2560×1440 area, scrolled a row a frame, with every visible cell's value formatted and laid out again and
+/// written to a draw list. The budget is 0 bytes a frame, so none of that may touch the heap after the first
+/// frame.
 /// </summary>
 // Allocation.Measure counts the bytes of one thread, so nothing else may run beside this fixture.
 [NonParallelizable]
@@ -22,6 +24,9 @@ public class TableTextAllocationTests
     private const int AreaHeight = 1440;
     private const int VisibleRows = AreaHeight / RowHeight;
 
+    /// <summary>The rows a layout of this area can reach: its own, and the one part way out at each end.</summary>
+    private const int RowSlots = VisibleRows + 2;
+
     // Three pixel sizes is the face's line height, so 8 is the largest text a 24-high row holds whole.
     private const int PixelSize = 8;
 
@@ -33,9 +38,13 @@ public class TableTextAllocationTests
 
     private static readonly int[] ColumnWidths = [320, 320, 320, 320, 320, 320, 320, 320];
 
+    private static readonly TableTints Tints = new(
+        new Rgba(16, 16, 16, 255), new Rgba(32, 32, 32, 255), new Rgba(224, 224, 224, 255));
+
     private TableLoadRows _rows = null!;
     private TableWidget _table = null!;
     private WidgetTree _tree = null!;
+    private UiDrawList _list = null!;
 
     [SetUp]
     public void SetUp()
@@ -44,6 +53,13 @@ public class TableTextAllocationTests
         _table = new TableWidget(_rows, ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize);
         _tree = new WidgetTree();
         _tree.AddTable(WidgetTree.Root, _table);
+
+        // The buffers are the caller's, sized once for the most the area can show: one background quad and
+        // one box quad per visible cell, a run per cell and the most glyphs a cell's text can hold.
+        _list = new UiDrawList(
+            new DrawQuad[RowSlots * (1 + Columns)],
+            new DrawGlyphRun[RowSlots * Columns],
+            new LaidOutGlyph[RowSlots * Columns * TableWidget.CharactersPerCell]);
     }
 
     [Test]
@@ -80,6 +96,30 @@ public class TableTextAllocationTests
             // The window of changed rows sweeps past the view, so the last frame did rebuild text.
             Assert.That(rebuiltInTheLastFrame, Is.GreaterThan(0));
         });
+    }
+
+    [Test]
+    public void WriteDrawList_AWarmedFrameOfTenThousandRowsWrittenToADrawList_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, ChangeRowsScrollARowAndWriteDrawList);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+
+            // The last frame really did write a whole screen of the table, not an empty list.
+            Assert.That(_list.Quads.Length, Is.EqualTo(VisibleRows * (1 + Columns)));
+            Assert.That(_list.GlyphRuns.Length, Is.EqualTo(VisibleRows * Columns));
+            Assert.That(_list.Glyphs.Length, Is.GreaterThan(VisibleRows * Columns));
+        });
+    }
+
+    /// <summary>A <c>table-load</c> frame that also draws: the list is emptied and written again.</summary>
+    private void ChangeRowsScrollARowAndWriteDrawList(int frame)
+    {
+        ChangeRowsScrollARowAndLayOut(frame);
+        _list.StartFrame();
+        _table.WriteDrawList(_list, Tints);
     }
 
     /// <summary>
