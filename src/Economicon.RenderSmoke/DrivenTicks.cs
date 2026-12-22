@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
+using Economicon.Core;
 using Economicon.Host;
 using Economicon.Render;
 
@@ -106,25 +107,37 @@ internal sealed class DrivenTicks
     /// </summary>
     public (CapturedFrame Picture, long Frame, long? ShownTick) Screenshot(string path)
     {
-        var taken = default(CapturedFrame);
-        var written = false;
-        if (!_host.TryCaptureFrame(
-            path,
-            picture =>
-            {
-                taken = picture;
-                Volatile.Write(ref written, true);
-            },
-            out var frame))
+        var capture = new Capture();
+        if (!_host.TryCaptureFrame(path, capture.Took, out var frame))
         {
-            throw new InvalidOperationException("a screenshot of this run is still being written.");
+            throw StillBeingWritten();
         }
 
         // Read before another frame is drawn: the host keeps one report and writes each frame into it, so the
         // tick the captured frame showed is only there until the next frame submits.
         var shownTick = _host.Report.PublicationTick;
+        return (WaitForTheFile(capture, path), frame, shownTick);
+    }
+
+    /// <summary>
+    /// Writes a picture of one open view, drawn on its own at the size asked for, into
+    /// <paramref name="path"/>, and answers it with the frame it submitted and the tick that view drew.
+    /// The run's frames go on while the file is written; the window's views are left as they were.
+    /// </summary>
+    public (CapturedFrame Picture, long Frame, long? ShownTick) Screenshot(
+        string path, NamespacedId view, int width, int height)
+    {
+        var capture = new Capture();
+        return !_host.TryCaptureView(view, width, height, _clear, path, capture.Took, out var frame, out var shownTick)
+            ? throw StillBeingWritten()
+            : (WaitForTheFile(capture, path), frame, shownTick);
+    }
+
+    // The frames that carry a capture's download along are drawn here, so the one wait serves either kind.
+    private CapturedFrame WaitForTheFile(Capture capture, string path)
+    {
         var waited = Stopwatch.StartNew();
-        while (!Volatile.Read(ref written))
+        while (!capture.Written)
         {
             if (waited.Elapsed > Patience)
             {
@@ -135,9 +148,30 @@ internal sealed class DrivenTicks
             Draw(_clear);
         }
 
-        return taken.Failure is null
-            ? (taken, frame, shownTick)
-            : throw new IOException($"the screenshot at {path} could not be written.", taken.Failure);
+        return capture.Picture.Failure is null
+            ? capture.Picture
+            : throw new IOException($"the screenshot at {path} could not be written.", capture.Picture.Failure);
+    }
+
+    private static InvalidOperationException StillBeingWritten() =>
+        new("a screenshot of this run is still being written.");
+
+    // The capture thread hands the picture over here; a field of its own rather than a local, so both kinds
+    // of screenshot wait the same way.
+    private sealed class Capture
+    {
+        private CapturedFrame _picture;
+        private volatile bool _written;
+
+        internal void Took(CapturedFrame picture)
+        {
+            _picture = picture;
+            _written = true;
+        }
+
+        internal bool Written => _written;
+
+        internal CapturedFrame Picture => _picture;
     }
 
     private void HeldAtABoundary(string what)

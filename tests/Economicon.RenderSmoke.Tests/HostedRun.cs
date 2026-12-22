@@ -20,9 +20,12 @@ internal sealed class HostedRun : IDisposable
     internal HostedRun()
     {
         Host = new GameHost(_log, new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
-        Ticks = new DrivenTicks(Host, new Rgba(32, 64, 128, 255));
+        Ticks = new DrivenTicks(Host, Clear);
         Host.StartSimulation(1, 16, 128, jobs => HostSmoke.OneWorldOnItsOwn(_log, _metrics, jobs));
     }
+
+    /// <summary>What every frame of this run starts as, and so what a picture of a view starts as.</summary>
+    internal static Rgba Clear { get; } = new(32, 64, 128, 255);
 
     internal GameHost Host { get; }
 

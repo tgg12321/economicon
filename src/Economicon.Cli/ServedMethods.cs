@@ -164,12 +164,37 @@ internal static class ServedMethods
         "Runs the world on until it is at the tick asked for and answers that tick; a tick it is already past "
             + "is refused and nothing runs.");
 
+    /// <summary>Which view <c>world:screenshot</c> pictures on its own.</summary>
+    public static readonly ServedArgument ViewToPicture = new(
+        "view",
+        ServedArgumentKind.Text,
+        "Which open view to draw on its own, as 'pack:name'; left out, the picture is of the window as it "
+            + "stands and no frame is drawn for it.",
+        Optional: true);
+
+    /// <summary>How wide that view's picture is.</summary>
+    public static readonly ServedArgument PictureWidth = new(
+        "width",
+        ServedArgumentKind.WholeNumber,
+        "How wide the view's picture is in pixels, up to the renderer's limit on a side; needed with 'view' "
+            + "and refused without it.",
+        Optional: true);
+
+    /// <summary>How tall that view's picture is.</summary>
+    public static readonly ServedArgument PictureHeight = new(
+        "height",
+        ServedArgumentKind.WholeNumber,
+        "How tall the view's picture is in pixels, up to the renderer's limit on a side; needed with 'view' "
+            + "and refused without it.",
+        Optional: true);
+
     public static readonly ServedMethod Screenshot = new(
         "world:screenshot",
-        [],
+        [ViewToPicture, PictureWidth, PictureHeight],
         "Saves the picture a game host is showing into this run's folder, drawing no frame for it, and "
-            + "answers where that picture is, how big it is and which frame and tick it holds. A served "
-            + "world draws nothing and so has no picture to save.");
+            + "answers where that picture is, how big it is, which view it is of and which frame and tick it "
+            + "holds. Named a view and a size, it draws that one view alone at that size instead, leaving "
+            + "the window's own views as they were. A served world draws nothing and so has no picture to save.");
 
     public static readonly ServedMethod SetTunable = new(
         "world:set-tunable",

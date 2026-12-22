@@ -27,6 +27,10 @@ public sealed class HostControlTests
         "host:stop",
     ];
 
+    // A view of this run's own, opened by the test that captures it: the run opens none, so a picture of the
+    // window holds nothing but the colour its frame was drawn in.
+    private static readonly NamespacedId Panel = new("test:panel");
+
     private string _folder = null!;
 
     [SetUp]
@@ -199,6 +203,113 @@ public sealed class HostControlTests
             Assert.That(answer.GetProperty("bytes").GetInt64(), Is.EqualTo(new FileInfo(path).Length));
             Assert.That(
                 PixelsOtherThan(written.Pixels.Span, ColourOfTick(tick)), Is.Zero, "pixels of the tick's colour");
+        });
+    }
+
+    // A picture of one view is the view's own, not the window's: the run is held at a tick and one frame is
+    // drawn in that tick's colour, so a picture that merely copied the window would hold that colour instead
+    // of the fresh surface this capture draws into, and the view must be handed the size that was asked for.
+    [Test]
+    public void MethodsFor_Screenshot_OfAView_DrawsThatViewAtTheSizeAsked()
+    {
+        using var run = new HostedRun();
+        Directory.CreateDirectory(_folder);
+        var drawnAt = new List<(int Width, int Height)>();
+        run.Host.OpenView(Panel, frame => drawnAt.Add(frame.Size));
+        var paused = run.Ticks.Pause();
+        run.Ticks.Draw(ColourOfTick(paused));
+        var answer = JsonDocument.Parse(
+            Answer(run, "world:screenshot", $$"""{"view":"{{Panel}}","width":6,"height":3}""")).RootElement;
+
+        var path = answer.GetProperty("path").GetString()!;
+        var written = new PngDecoder().Read(File.ReadAllBytes(path), path);
+        TestContext.Out.WriteLine(answer.ToString());
+        Assert.Multiple(() =>
+        {
+            Assert.That(answer.GetProperty("view").GetString(), Is.EqualTo(Panel.ToString()));
+            Assert.That(answer.GetProperty("tick").GetInt64(), Is.EqualTo(paused));
+            Assert.That((answer.GetProperty("width").GetInt32(), answer.GetProperty("height").GetInt32()),
+                Is.EqualTo((6, 3)));
+            Assert.That((written.Width, written.Height), Is.EqualTo((6, 3)), "the picture written");
+            Assert.That(answer.GetProperty("bytes").GetInt64(), Is.EqualTo(new FileInfo(path).Length));
+            // Ordinary frames go on being drawn while the file is written, each at the window's own size.
+            Assert.That(
+                drawnAt.Where(at => at != run.Host.Size), Is.EqualTo(new[] { (6, 3) }), "what the view drew at");
+            Assert.That(
+                PixelsOtherThan(written.Pixels.Span, HostedRun.Clear), Is.Zero, "pixels of the run's colour");
+        });
+    }
+
+    // The window's own picture is still the host's, and an answer about it says which view it is of: none.
+    [Test]
+    public void MethodsFor_Screenshot_OfTheWindow_NamesNoView()
+    {
+        using var run = new HostedRun();
+        Directory.CreateDirectory(_folder);
+        run.Ticks.Draw(HostedRun.Clear);
+
+        var answer = JsonDocument.Parse(Answer(run, "world:screenshot")).RootElement;
+
+        Assert.That(answer.GetProperty("view").ValueKind, Is.EqualTo(JsonValueKind.Null), answer.ToString());
+    }
+
+    [Test]
+    public void MethodsFor_Screenshot_OfAViewTheHostHasNotOpened_IsRefusedNamingIt()
+    {
+        using var run = new HostedRun();
+        Directory.CreateDirectory(_folder);
+        run.Ticks.Draw(HostedRun.Clear);
+
+        var refusal = Assert.Throws<ArgumentException>(() =>
+            Answer(run, "world:screenshot", $$"""{"view":"{{Panel}}","width":6,"height":3}"""))!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal.Message, Does.Contain(Panel.ToString()));
+            Assert.That(Directory.GetFiles(_folder), Is.Empty, "nothing written");
+        });
+    }
+
+    [TestCase("""{"view":"test:panel"}""", "width")]
+    [TestCase("""{"view":"test:panel","width":6}""", "height")]
+    [TestCase("""{"width":6,"height":3}""", "view")]
+    public void MethodsFor_Screenshot_WithHalfOfAViewAsked_IsRefusedSayingWhatIsMissing(
+        string arguments, string missing)
+    {
+        using var run = new HostedRun();
+        Directory.CreateDirectory(_folder);
+        run.Ticks.Draw(HostedRun.Clear);
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => Answer(run, "world:screenshot", arguments))!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal.Message, Does.Contain(missing));
+            Assert.That(Directory.GetFiles(_folder), Is.Empty, "nothing written");
+        });
+    }
+
+    // The size a game runs at: the fast tests above capture small pictures, so nothing else proves a capture
+    // of the full window size is within the renderer's limits and really written.
+    [Test]
+    [Category("Slow")]
+    public void MethodsFor_Screenshot_OfAViewAtTheSizeAGameRunsAt_WritesEveryPixel()
+    {
+        using var run = new HostedRun();
+        Directory.CreateDirectory(_folder);
+        run.Host.OpenView(Panel, _ => { });
+        run.Ticks.Draw(HostedRun.Clear);
+
+        var answer = JsonDocument.Parse(
+            Answer(run, "world:screenshot", $$"""{"view":"{{Panel}}","width":2560,"height":1440}""")).RootElement;
+
+        var path = answer.GetProperty("path").GetString()!;
+        var written = new PngDecoder().Read(File.ReadAllBytes(path), path);
+        Assert.Multiple(() =>
+        {
+            Assert.That((written.Width, written.Height), Is.EqualTo((2560, 1440)));
+            Assert.That(
+                PixelsOtherThan(written.Pixels.Span, HostedRun.Clear), Is.Zero, "pixels of the run's colour");
         });
     }
 

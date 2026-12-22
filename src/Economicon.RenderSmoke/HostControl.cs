@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using System.Text.Json;
+using Economicon.Core;
 using Economicon.Session;
 
 namespace Economicon.RenderSmoke;
@@ -101,15 +102,27 @@ internal static class HostControl
     private static ControlMethod ScreenshotsOf(DrivenTicks ticks, string runFolder)
     {
         var taken = 0;
-        return (in ControlRequest _, Utf8JsonWriter result) =>
+        return (in ControlRequest request, Utf8JsonWriter result) =>
         {
+            var asked = ViewAsked(request);
             var tick = ticks.Tick;
             taken++;
             var file = Path.Combine(
                 runFolder, string.Create(CultureInfo.InvariantCulture, $"screenshot-{taken}-tick{tick}.png"));
-            var (picture, frame, shownTick) = ticks.Screenshot(file);
+            var (picture, frame, shownTick) = asked is { } wanted
+                ? ticks.Screenshot(file, wanted.View, wanted.Width, wanted.Height)
+                : ticks.Screenshot(file);
             result.WriteStartObject();
             result.WriteNumber("tick", tick);
+            if (asked is { } named)
+            {
+                result.WriteString("view", named.View.ToString());
+            }
+            else
+            {
+                result.WriteNull("view");
+            }
+
             if (shownTick is { } published)
             {
                 result.WriteNumber("shownTick", published);
@@ -179,4 +192,86 @@ internal static class HostControl
 
     private static InvalidOperationException NeedsATick() =>
         new("this run needs the tick to run to, named 'tick'.");
+
+    // A screenshot of a view needs all three or none of them: a size without a view has nothing to draw, and
+    // a view without a size has nowhere to draw into, so neither is read as a picture of the window.
+    private static (NamespacedId View, int Width, int Height)? ViewAsked(in ControlRequest request)
+    {
+        var (view, width, height) = PictureAsked(request);
+        if (view is null && width is null && height is null)
+        {
+            return null;
+        }
+
+        if (view is null)
+        {
+            throw new InvalidOperationException("a screenshot of a size needs the view it is of, named 'view'.");
+        }
+
+        if (width is null)
+        {
+            throw new InvalidOperationException("a screenshot of a view needs its width in pixels, named 'width'.");
+        }
+
+        if (height is null)
+        {
+            throw new InvalidOperationException("a screenshot of a view needs its height in pixels, named 'height'.");
+        }
+
+        return (new NamespacedId(view), (int)width.Value, (int)height.Value);
+    }
+
+    private static (string? View, long? Width, long? Height) PictureAsked(in ControlRequest request)
+    {
+        // A client that names no arguments at all sends none, and a reader over no bytes throws rather than
+        // reading nothing, so the empty case is answered before one is made.
+        if (request.Arguments.IsEmpty)
+        {
+            return (null, null, null);
+        }
+
+        var reader = new Utf8JsonReader(request.Arguments.Span);
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+        {
+            return (null, null, null);
+        }
+
+        string? view = null;
+        long? width = null;
+        long? height = null;
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            var named = reader.ValueTextEquals("view"u8);
+            var wide = reader.ValueTextEquals("width"u8);
+            var tall = reader.ValueTextEquals("height"u8);
+            if (!reader.Read())
+            {
+                break;
+            }
+
+            if (named)
+            {
+                view = reader.GetString();
+            }
+            else if (wide)
+            {
+                width = PixelsRead(ref reader, "width");
+            }
+            else if (tall)
+            {
+                height = PixelsRead(ref reader, "height");
+            }
+            else
+            {
+                reader.Skip();
+            }
+        }
+
+        return (view, width, height);
+    }
+
+    private static long PixelsRead(ref Utf8JsonReader reader, string what) =>
+        reader.TokenType == JsonTokenType.Number && reader.TryGetInt64(out var pixels)
+            ? pixels
+            : throw new InvalidOperationException($"the {what} of a screenshot must be a whole number.");
 }
