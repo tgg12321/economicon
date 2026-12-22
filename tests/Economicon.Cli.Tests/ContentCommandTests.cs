@@ -52,7 +52,10 @@ public class ContentCommandTests
     {
         using var folder = PackFolder.Create();
         var basePack = folder.Pack("base-folder", PackFolder.Manifest("base"));
-        var mod = folder.Zip("mod", PackFolder.Manifest("alpha.mod", dependencies: "base", carriesCode: true));
+        var mod = folder.Zip(
+            "mod",
+            PackFolder.Manifest("alpha.mod", dependencies: "base", carriesCode: true),
+            (PackFolder.CodePath, "not really an assembly, but a file the pack holds"));
 
         var run = Run(["content", "validate", mod, basePack, "--json", "--game", "1.2.0"]);
 

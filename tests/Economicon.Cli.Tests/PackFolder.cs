@@ -27,6 +27,18 @@ internal sealed class PackFolder : IDisposable
     }
 
     /// <summary>
+    /// The one assembly a pack that carries code names. A pack that says it carries code has to say which
+    /// file that is, so a pack built with <c>carriesCode</c> has to hold this path too.
+    /// </summary>
+    public const string CodePath = "code/mod.dll";
+
+    // What naming CodePath looks like in a manifest, as the tail of the field before it.
+    private const string Carries = $$"""
+        ,
+          "assemblies": [{ "path": "{{CodePath}}", "runs": "simulation" }]
+        """;
+
+    /// <summary>
     /// A manifest declaring a pack, as a modder would write one. <paramref name="dependencies"/> holds the
     /// packs it needs separated by <c>;</c> (not <c>,</c>, which a version range itself writes), each either
     /// a pack ID alone or a pack ID and a range with a space between them.
@@ -46,7 +58,7 @@ internal sealed class PackFolder : IDisposable
               "version": "{{version}}",
               "gameVersions": "{{gameVersions}}",
               "dependencies": [{{needs}}],
-              "carriesCode": {{(carriesCode ? "true" : "false")}}
+              "carriesCode": {{(carriesCode ? "true" : "false")}}{{(carriesCode ? Carries : string.Empty)}}
             }
             """;
     }
