@@ -911,3 +911,14 @@ unchanged.
 
 - `ReadItsFont` can be called twice and would add a second table widget to the tree. Nothing in the repo calls
   it twice and `Paint` fails clearly before the table exists, so this is a boundary, not a bug to fix here.
+
+## Orchestrator note (2026-12-22): review and merge now, T10 stays open
+`m5-widgets`, `m5-themes-text` and `m5-charts` need this tree on `main`, and T10 waits only on the owner's PC being
+free. So `finish-goal` runs now with T10 open:
+- Step 1's "every task passes" means T1 to T9. Leave T10 `passes: false` and blocked; run no timing suite for it.
+- The adversary reviews everything built. T10's missing numbers are known and are not a new finding, but nothing may
+  claim a budget that only T10 measures is met: tell the adversary that, and check the summary for it.
+- The summary's `Before you merge` and Details, status.md and the pull request say in plain words that the speed on
+  the owner's PC is not measured yet, that the goal is not finished until it is, and what the numbers must be.
+- The stored table-scene baseline (A4, reads about a third high) stays as it is and is listed in the summary.
+- Problems the review finds become tasks as usual; the next sessions do them and then run `finish-goal` again.
