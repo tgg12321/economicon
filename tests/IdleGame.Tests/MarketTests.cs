@@ -20,9 +20,9 @@ internal sealed class MarketTests
     [Test]
     public void Market_WhenTheGameOpens_PricesAGoodAtRest()
     {
+        // Before the first tick: the market is open as soon as the content is loaded, so a sale on tick zero
+        // is paid at the resting price rather than at nothing.
         using var game = new IdleWorld(IdleWorld.Content());
-
-        game.Advance(1);
 
         Assert.That(game.Price(Ore), Is.EqualTo(game.Good(Ore).RestingPrice));
     }

@@ -60,20 +60,18 @@ internal sealed class Market
             _saleImpact[row] = Read(good.SaleImpact, id, "sale impact", Fixed64.Zero, Fixed64.MaxValue);
             _unitsToTheFloor[row] = UnitsToTheFloor(_floor[row], _ceiling[row], _saleImpact[row]);
         }
+
+        // Opened here and not on the first tick: commands are applied before the market's own system runs, so
+        // a sale on the very first tick would be paid at a price of nothing.
+        Open();
     }
 
     /// <summary>
-    /// Moves every price for a tick: the game's first tick opens the market at every good's resting price,
-    /// and each tick after it draws the prices a little closer to rest and then off it again.
+    /// Moves every price for a tick: each price is drawn a little closer to its good's resting price and then
+    /// off it again by a drift of the good's own size.
     /// </summary>
     internal void Trade(in SystemContext context)
     {
-        if (context.Tick == 0)
-        {
-            Open();
-            return;
-        }
-
         _drift.Context = context;
         context.Jobs.Run(_drift, _market.RowCount, context.ChunkSize);
     }

@@ -18,6 +18,18 @@ internal sealed class SellingTests
     private static readonly NamespacedId Tool = new("idle:tool");
 
     [Test]
+    public void Sell_OnTheVeryFirstTickOfARun_PaysTheRestingPrice()
+    {
+        using var game = new IdleWorld(IdleWorld.Content(), guardsItsStores: false);
+        game.SetStock(Tool, 10);
+
+        game.Sell(Tool, 10);
+        game.Advance(1);
+
+        Assert.That(game.Coins, Is.EqualTo(DMath.Scale(10, game.Good(Tool).RestingPrice)));
+    }
+
+    [Test]
     public void Sell_OfStockTheGameHolds_PaysTheCurrentPriceAndTakesTheStock()
     {
         using var game = new IdleWorld(IdleWorld.Content(), guardsItsStores: false);
