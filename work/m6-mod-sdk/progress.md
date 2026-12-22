@@ -271,3 +271,64 @@ the second fixture adds nothing but its own restores and builds.
 while the first one is running.
 
 **Follow-ups noticed.** None for T2; T3 adds the test that a packaged list matches the engine's own file.
+
+## 2026-12-22 - T3: travel the determinism rules from the engine's own rule files
+
+**What changed.** A mod's build now loads the very analyzer assembly the engine compiles with, and is stamped
+with its tier, so the determinism rules judge mod code exactly as they judge engine code.
+
+- `src/Economicon.ModSdk/Economicon.ModSdk.csproj`: packs `$(EconomiconAnalyzersDir)Economicon.Analyzers.dll`
+  into `analyzers/dotnet/cs/`, where NuGet looks for a C# compiler extension to load. That directory is where
+  `quality/Economicon.props` sends the analyzer project's output and where it reads it from for every engine
+  project, so the packed file is the engine's own, not a copy.
+- `src/Economicon.ModSdk/build/Economicon.ModSdk.targets`: writes the tier stamp
+  `[assembly: SimAssembly(SimTier.$(EconomiconSimTier))]` as an `AssemblyAttribute`, the same four lines
+  `quality/Economicon.props` uses for the engine's own projects. Without it no determinism rule fires: each of
+  them reads the tier off the compilation it is given. The tier goes in as an enum member, so a value the
+  engine does not know fails the compile rather than silently meaning nothing.
+- `tests/Economicon.Quality.Tests/ModOutsideTheRepositoryTests.cs`: two more projects in the modder's folder -
+  a tier L one breaking all four rules at once, and a tier A one with the same float - built in the existing
+  `[OneTimeSetUp]`. `ModProjectFile` takes the tier now, since the fixture writes both.
+- `tests/Economicon.Quality.Tests/ShippedPackagesTests.cs`: `ModSdkPackage_CarriesTheVeryFileTheEnginesOwnBuildUses`
+  compares each of the three rule files in the package byte for byte with the file at that path in the
+  checkout the pack ran in.
+
+**Evidence.** `check.ps1` GREEN in 164.4 s (build 43.6 s, fast tests 108.8 s, guard scan 11.7 s); the baseline
+before the change was GREEN in 140.5 s. `ModOutsideTheRepositoryTests` and `ShippedPackagesTests`: 29 passed,
+0 failed, 33 s wall (the red run before the two `src/` changes: 3 failed, 26 passed).
+
+Acceptance, each against the test that proves it:
+1. the four rules fail an out-of-repo build with the engine's own diagnostic IDs -
+   `ModBreakingTheDeterminismRules_FailsWithTheRuleIdsTheEngineIsHeldTo` asserts the build failed and that the
+   distinct error codes are exactly `ECON0100`, `ECON0101`, `ECON0102`, `ECON0103`;
+2. the same float builds clean at tier A - `FloatingPointInATierAMod_BuildsWithNoError`;
+3. the package carries the analyzer and both lists, taken from the engine's own build -
+   `ModSdkPackage_CarriesTheVeryFileTheEnginesOwnBuildUses` (byte for byte, one case per file) and
+   `ModSdkPackage_CarriesTheRulesAModIsHeldTo_AndNoAssemblyOfItsOwn` (the package's full contents list).
+
+**Added gate time.** Two more builds in the shared fixture, about 3 s: 29 assertions over 33 s wall where T2
+left 24 over 30 s. One project breaking all four rules rather than four projects keeps it to one restore;
+the rules are independent of one another, so one failing build proves each of them travelled.
+
+**Looked at what was built, not only the tests.** Ran the drift build through the fixture with the expected
+code list replaced by a sentinel (reverted straight after, not committed) so the build output printed, and
+read the four real messages a modder would see. Each is the engine's own text with the mod's own file and
+line, e.g. `drift/Share.cs(5,18): error ECON0100: The property 'Of' is a float, which tier L state must not
+be: a floating-point result is not the same on every machine. Use long for counts and money, Fixed64 for
+prices, rates and ratios, and DMath for the rest`, and `ECON0101` naming `A Dictionary<string, long> is
+enumerated`. Nothing in them points into the engine's checkout. Unpacking the nupkg by hand into a scratch
+folder was not possible: writes outside the repo are blocked, and packing inside the live worktree would
+overwrite the analyzer assembly other fixtures compile against. The byte-for-byte test covers what that
+would have shown.
+
+Chose `analyzers/dotnet/cs/` over a roslyn-version-specific folder: the analyzer targets netstandard2.0 and
+the engine loads it unversioned itself, and a version folder is cheap to add if a future Roslyn needs one.
+Chose to repeat the four-line stamp in the packed targets rather than share one file with
+`quality/Economicon.props`: the props file is the engine's build and never ships, and the out-of-repo fixture
+is what catches drift - renaming the attribute makes the `ECON0100`-`ECON0103` assertions fail.
+
+**Notes for review.** This task added none: the eight lines `check.ps1` lists are T1's and T2's, unchanged
+apart from one line number moving in `Economicon.ModSdk.targets`.
+
+**Follow-ups noticed.** The stamp lands in a mod's build whatever `$(EconomiconSimTier)` says; refusing a mod
+that sets no tier, with a message, is T5.
