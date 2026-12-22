@@ -67,10 +67,10 @@ public class BenchTableLoadReportTests
             // rows the area shows laid out, which a table may overshoot by the two rows of its edges.
             Assert.That(NumberIn(counts, "framesRun"), Is.EqualTo(WarmUpFrames + MeasuredFrames));
             Assert.That(NumberIn(counts, "sortsRun"), Is.EqualTo(SortingFrames));
-            Assert.That(NumberIn(counts, "visibleRows"), Is.EqualTo(TableLoad.VisibleRows));
+            Assert.That(NumberIn(counts, "visibleRows"), Is.EqualTo(TableLoadSize.Full.VisibleRows));
             Assert.That(
                 NumberIn(counts, "rowsLaidOut"),
-                Is.InRange(TableLoad.VisibleRows, TableLoad.VisibleRows + 2));
+                Is.InRange(TableLoadSize.Full.VisibleRows, TableLoadSize.Full.VisibleRows + 2));
             Assert.That(NumberIn(counts, "cellTextsRebuilt"), Is.Positive);
 
             // Only the table is laid out again a frame: the screen holding it has not moved since the first.
@@ -106,20 +106,20 @@ public class BenchTableLoadReportTests
             // The last frame of the pass, which is the last of the measured window and not a sorting frame.
             Assert.That(lastFrame.GetProperty("frame").GetInt64(), Is.EqualTo(WarmUpFrames + MeasuredFrames - 1));
             Assert.That(lastFrame.GetProperty("sorted").GetBoolean(), Is.False);
-            Assert.That(NumberIn(lastFrame, "rowsLaidOut"), Is.EqualTo(TableLoad.VisibleRows));
+            Assert.That(NumberIn(lastFrame, "rowsLaidOut"), Is.EqualTo(TableLoadSize.Full.VisibleRows));
             Assert.That(NumberIn(lastFrame, "widgetsLaidOutAgain"), Is.EqualTo(1));
 
             // It drew the whole table it laid out: a row background and a box a cell, a run a cell and the
             // glyphs of their text.
             Assert.That(
                 NumberIn(lastFrame, "quads"),
-                Is.EqualTo(TableLoad.VisibleRows * (1 + TableLoad.Columns)));
+                Is.EqualTo(TableLoadSize.Full.VisibleRows * (1 + TableLoad.Columns)));
             Assert.That(
                 NumberIn(lastFrame, "glyphRuns"),
-                Is.EqualTo(TableLoad.VisibleRows * TableLoad.Columns));
+                Is.EqualTo(TableLoadSize.Full.VisibleRows * TableLoad.Columns));
             Assert.That(
                 NumberIn(lastFrame, "glyphs"),
-                Is.GreaterThan(TableLoad.VisibleRows * TableLoad.Columns));
+                Is.GreaterThan(TableLoadSize.Full.VisibleRows * TableLoad.Columns));
         });
     }
 
