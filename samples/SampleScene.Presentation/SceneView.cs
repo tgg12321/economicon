@@ -143,9 +143,11 @@ public sealed class SceneView
         var (width, height) = host.Size;
         var camera = OrthographicCamera.OverPixels(width, height);
 
-        // The pen sits at the left edge on a baseline just off the bottom, so the tick is written under the
-        // scene whatever size the picture is.
-        var tick = new Vector2(1, height - 2);
+        // The pen sits at the left edge, one line above the bottom: a text drawing takes the top of its
+        // first line, not its baseline, so a pen on the edge itself would push the digits out of the
+        // picture. A whole line of room writes the tick under the scene whatever size the picture is.
+        var line = _look.Face.Metrics(TickPixels);
+        var tick = new Vector2(1, height - (line.Ascent + line.Descent + line.LineGap));
         host.OpenView(
             SampleSceneModule.Figures, this.Handover, subscribe, unsubscribe,
             (frame, lease) => this.Draw(frame, lease, camera, tick));

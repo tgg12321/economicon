@@ -150,6 +150,39 @@ public partial class GameHostTests
     }
 
     /// <summary>
+    /// The tick is written whole, inside the picture. A text drawing takes the top of its first line as the
+    /// origin, not its baseline, so a pen put on the bottom edge pushes the digits out of the frame and
+    /// leaves a sliver of their top rows behind. Every row the font gives a digit is counted in the picture.
+    /// </summary>
+    [Test]
+    public void SampleSceneView_WritingTheTickUnderTheScene_DrawsEveryRowOfTheDigitsInsideThePicture()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var packs = PackSet.Open(SampleScenePacks);
+        Assert.That(packs.Errors, Is.Empty);
+        var look = TheSampleLook(packs, log);
+        var view = new SceneView(
+            figures: 2, PublicationHandover<PublishedSceneFigure>.MinimumBufferCount, look);
+        using var host = new GameHost(
+            log,
+            new RendererSettings(2, 2 + SceneView.MostTickCharacters, RendererSettings.DefaultUploadBytesPerFrame),
+            32,
+            TallEnoughForTheTick,
+            art: new PackArt(packs.Lookup).Open);
+        view.Open(host, () => { }, () => { });
+
+        Publish(view.Handover, tick: 7, east: 0, north: 0, tint: 1);
+        var pixels = DrawUntilTheTickIsOnScreen(host, view);
+
+        // A 7 has no part below the baseline, so the rows it covers are the rows the picture must hold.
+        var seven = look.Face.MetricsOf(look.Face.GlyphFor('7'), SceneView.TickPixels);
+        Assert.That(
+            RowsTheTickInks(pixels),
+            Is.EqualTo(seven.Height),
+            "the digit is drawn over its whole height and none of it fell off the bottom edge");
+    }
+
+    /// <summary>
     /// A resource the frame asked for and has not been given yet costs the frame nothing: with no thread
     /// rasterizing its glyphs, the scene and its ground are still drawn in full, the tick's band stays
     /// empty, and the glyphs stay pending. The empty band is also what proves the frame thread rasterized
@@ -371,10 +404,30 @@ public partial class GameHostTests
         var ink = 0;
         for (var y = FirstRowOfTheTick; y < TallEnoughForTheTick; y++)
         {
-            for (var x = 0; x < 32; x++)
-            {
-                ink += PixelAt(pixels, x, y) == SampleSceneBackground ? 0 : 1;
-            }
+            ink += InkOfRow(pixels, y);
+        }
+
+        return ink;
+    }
+
+    /// <summary>How many rows of the tick's band the text reached, which is how tall what a reader sees is.</summary>
+    private static int RowsTheTickInks(byte[] pixels)
+    {
+        var rows = 0;
+        for (var y = FirstRowOfTheTick; y < TallEnoughForTheTick; y++)
+        {
+            rows += InkOfRow(pixels, y) > 0 ? 1 : 0;
+        }
+
+        return rows;
+    }
+
+    private static int InkOfRow(byte[] pixels, int y)
+    {
+        var ink = 0;
+        for (var x = 0; x < 32; x++)
+        {
+            ink += PixelAt(pixels, x, y) == SampleSceneBackground ? 0 : 1;
         }
 
         return ink;
