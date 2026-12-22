@@ -38,6 +38,7 @@ public sealed class WidgetTree
     private Widget[] _widgets = new Widget[8];
     private TableWidget[] _tables = [];
     private int[] _descent = new int[16];
+    private UiScale _scale;
     private readonly FlexibleLayout _layout = new();
 
     public WidgetTree()
@@ -97,10 +98,27 @@ public sealed class WidgetTree
         return _widgets[widget].FirstChild + child;
     }
 
+    /// <summary>Where a widget sits in logical units, the same at every resolution.</summary>
     public LaidOutRect RectangleOf(int widget)
     {
         ThrowIfNotAWidget(widget);
         return _widgets[widget].Rectangle;
+    }
+
+    /// <summary>
+    /// Where a widget sits in the pixels of the target it was last laid out for: each edge of its logical
+    /// rectangle rounded once, so that widgets sharing a logical edge share its pixel too.
+    /// </summary>
+    public LaidOutRect PixelRectangleOf(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        if (_scale.Denominator == 0)
+        {
+            throw new InvalidOperationException(
+                $"This tree has no pixels yet: it has not been laid out. Call {nameof(LayOut)} first.");
+        }
+
+        return _scale.PixelsOf(_widgets[widget].Rectangle);
     }
 
     /// <summary>Takes a table into the tree and answers the payload a widget of the table kind shows it by.</summary>
@@ -142,17 +160,26 @@ public sealed class WidgetTree
         return widget;
     }
 
-    /// <summary>
-    /// Gives every widget its rectangle for a screen of this size. The root takes the whole screen; each
-    /// container places its children along its own axis. The walk carries the widgets still to do on an
-    /// explicit stack rather than calling itself, so a screen nested a thousand deep costs no call stack.
-    /// </summary>
-    public void LayOut(int width, int height)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+    /// <summary>Lays the screen out for a target of this many pixels on a display that scales nothing.</summary>
+    public void LayOut(int widthInPixels, int heightInPixels) =>
+        LayOut(widthInPixels, heightInPixels, UiScale.One);
 
-        _widgets[Root].Rectangle = new LaidOutRect(0, 0, width, height);
+    /// <summary>
+    /// Gives every widget its rectangle for a target of this many pixels at this scale. The screen is laid
+    /// out in whole logical units, as many as fit the target, so that the same screen comes out the same at
+    /// every resolution; <see cref="PixelRectangleOf"/> turns a rectangle into pixels afterwards. The root
+    /// takes the whole screen; each container places its children along its own axis. The walk carries the
+    /// widgets still to do on an explicit stack rather than calling itself, so a screen nested a thousand
+    /// deep costs no call stack.
+    /// </summary>
+    public void LayOut(int widthInPixels, int heightInPixels, UiScale scale)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(widthInPixels);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(heightInPixels);
+
+        _scale = scale;
+        _widgets[Root].Rectangle =
+            new LaidOutRect(0, 0, scale.LogicalOf(widthInPixels), scale.LogicalOf(heightInPixels));
 
         var waiting = 0;
         _descent[waiting++] = Root;

@@ -307,6 +307,14 @@ Economicon.UI.UiDrawList.Glyphs.get -> System.ReadOnlySpan<Economicon.UI.LaidOut
 Economicon.UI.UiDrawList.Quads.get -> System.ReadOnlySpan<Economicon.UI.DrawQuad>
 Economicon.UI.UiDrawList.StartFrame() -> void
 Economicon.UI.UiDrawList.UiDrawList(Economicon.UI.DrawQuad[]! quads, Economicon.UI.DrawGlyphRun[]! glyphRuns, Economicon.UI.LaidOutGlyph[]! glyphs) -> void
+Economicon.UI.UiScale
+Economicon.UI.UiScale.Denominator.get -> int
+Economicon.UI.UiScale.Equals(Economicon.UI.UiScale other) -> bool
+Economicon.UI.UiScale.LogicalOf(int pixels) -> int
+Economicon.UI.UiScale.Numerator.get -> int
+Economicon.UI.UiScale.PixelsOf(Economicon.UI.LaidOutRect logical) -> Economicon.UI.LaidOutRect
+Economicon.UI.UiScale.PixelsOf(int logical) -> int
+Economicon.UI.UiScale.UiScale() -> void
 Economicon.UI.WidgetLayout
 Economicon.UI.WidgetLayout.CrossAlignment.get -> Economicon.UI.CrossAlignment
 Economicon.UI.WidgetLayout.CrossAlignment.init -> void
@@ -342,9 +350,11 @@ Economicon.UI.WidgetTree.Count.get -> int
 Economicon.UI.WidgetTree.IdOfKind(int kind) -> Economicon.Core.NamespacedId
 Economicon.UI.WidgetTree.KindFor(Economicon.Core.NamespacedId id) -> int
 Economicon.UI.WidgetTree.KindOf(int widget) -> int
-Economicon.UI.WidgetTree.LayOut(int width, int height) -> void
+Economicon.UI.WidgetTree.LayOut(int widthInPixels, int heightInPixels) -> void
+Economicon.UI.WidgetTree.LayOut(int widthInPixels, int heightInPixels, Economicon.UI.UiScale scale) -> void
 Economicon.UI.WidgetTree.PayloadForTable(Economicon.UI.TableWidget! table) -> int
 Economicon.UI.WidgetTree.PayloadOf(int widget) -> int
+Economicon.UI.WidgetTree.PixelRectangleOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.RectangleOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.WidgetTree() -> void
 abstract Economicon.UI.RowSource.ColumnCount.get -> int
@@ -357,6 +367,8 @@ const Economicon.UI.FontLibrary.FontFileExtension = ".ttf" -> string!
 const Economicon.UI.FontLibrary.FontFolder = "fonts" -> string!
 const Economicon.UI.PackFontResult.NoFont = -1 -> int
 const Economicon.UI.TextLayout.LargestPixelSize = 512 -> int
+const Economicon.UI.UiScale.LargestPlayerMultiplier = 300 -> int
+const Economicon.UI.UiScale.SmallestPlayerMultiplier = 50 -> int
 const Economicon.UI.WidgetTree.NoPayload = -1 -> int
 const Economicon.UI.WidgetTree.Root = 0 -> int
 override Economicon.UI.AtlasGlyph.GetHashCode() -> int
@@ -374,6 +386,7 @@ override Economicon.UI.Padding.GetHashCode() -> int
 override Economicon.UI.RegisteredFont.GetHashCode() -> int
 override Economicon.UI.TableTints.GetHashCode() -> int
 override Economicon.UI.TextFrameReport.GetHashCode() -> int
+override Economicon.UI.UiScale.GetHashCode() -> int
 override Economicon.UI.WidgetLayout.GetHashCode() -> int
 static Economicon.UI.AtlasGlyph.operator !=(Economicon.UI.AtlasGlyph left, Economicon.UI.AtlasGlyph right) -> bool
 static Economicon.UI.AtlasGlyph.operator ==(Economicon.UI.AtlasGlyph left, Economicon.UI.AtlasGlyph right) -> bool
@@ -415,6 +428,11 @@ static Economicon.UI.TextFrameReport.operator ==(Economicon.UI.TextFrameReport l
 static Economicon.UI.TextFrameReportJson.Write(Economicon.UI.TextFrameReport report, System.IO.Stream! output) -> void
 static Economicon.UI.TextLayout.Of(System.ReadOnlySpan<char> text, Economicon.UI.IFontFace! face, int pixelSize, int wrapWidth, System.Span<Economicon.UI.LaidOutGlyph> glyphs, int? lineHeight = null) -> Economicon.UI.LaidOutText
 static Economicon.UI.TrueTypeFonts.Read(System.ReadOnlyMemory<byte> file) -> Economicon.UI.IFontFace!
+static Economicon.UI.UiScale.Of(float displayScale, int playerMultiplierPercent) -> Economicon.UI.UiScale
+static Economicon.UI.UiScale.OfRatio(int numerator, int denominator) -> Economicon.UI.UiScale
+static Economicon.UI.UiScale.One.get -> Economicon.UI.UiScale
+static Economicon.UI.UiScale.operator !=(Economicon.UI.UiScale left, Economicon.UI.UiScale right) -> bool
+static Economicon.UI.UiScale.operator ==(Economicon.UI.UiScale left, Economicon.UI.UiScale right) -> bool
 static Economicon.UI.WidgetLayout.operator !=(Economicon.UI.WidgetLayout left, Economicon.UI.WidgetLayout right) -> bool
 static Economicon.UI.WidgetLayout.operator ==(Economicon.UI.WidgetLayout left, Economicon.UI.WidgetLayout right) -> bool
 static Economicon.UI.WidgetTree.Column.get -> Economicon.Core.NamespacedId
@@ -451,5 +469,7 @@ virtual Economicon.UI.FontFileReader.Invoke(System.ReadOnlyMemory<byte> file) ->
 ~override Economicon.UI.TableTints.ToString() -> string
 ~override Economicon.UI.TextFrameReport.Equals(object obj) -> bool
 ~override Economicon.UI.TextFrameReport.ToString() -> string
+~override Economicon.UI.UiScale.Equals(object obj) -> bool
+~override Economicon.UI.UiScale.ToString() -> string
 ~override Economicon.UI.WidgetLayout.Equals(object obj) -> bool
 ~override Economicon.UI.WidgetLayout.ToString() -> string
