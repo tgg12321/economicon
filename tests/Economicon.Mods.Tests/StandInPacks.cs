@@ -22,6 +22,15 @@ internal static class StandInPacks
 
     public const string Presentation = "TestMod.Presentation";
 
+    public const string Shelf = "TestMod.Shelf";
+
+    public const string WideShelf = "TestMod.WideShelf";
+
+    public const string NeedsLibrary = "TestMod.NeedsLibrary";
+
+    /// <summary>The file name both builds of the stand-in private library carry.</summary>
+    public const string LibraryFile = "TestLibrary.dll";
+
     /// <summary>A pack folder carrying one stand-in mod, which the manifest says runs in the simulation.</summary>
     public static string CodePackAt(TestFolder folder, string id, string mod, string? dependencies = null) =>
         CodePackAt(folder, id, [(mod, PackAssemblyRuns.Simulation)], dependencies);
@@ -49,6 +58,14 @@ internal static class StandInPacks
         return folder.PathOf(id);
     }
 
+    /// <summary>
+    /// Puts one build of the stand-in private library inside a pack folder, beside the mod that was
+    /// built against it. The manifest never names it: a private library is not an assembly a run starts,
+    /// it is one the pack's own code asks for.
+    /// </summary>
+    public static void LibraryInPackAt(TestFolder folder, string id, string build) =>
+        folder.WriteBytes($"{id}/code/{LibraryFile}", File.ReadAllBytes(TheStandInLibrary(build)));
+
     /// <summary>Where a stand-in mod sits inside its pack: the path its manifest carries.</summary>
     public static string FileOf(string mod) => $"code/{mod}.dll";
 
@@ -58,6 +75,9 @@ internal static class StandInPacks
 
     private static string TheStandInMod(string mod) =>
         Path.Combine(AppContext.BaseDirectory, "packs", mod, "code", $"{mod}.dll");
+
+    private static string TheStandInLibrary(string build) =>
+        Path.Combine(AppContext.BaseDirectory, "libraries", build, LibraryFile);
 
     private static string Manifest(string id, (string Mod, PackAssemblyRuns Runs)[] mods, string? dependencies)
     {

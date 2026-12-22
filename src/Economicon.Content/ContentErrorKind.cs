@@ -233,4 +233,8 @@ public enum ContentErrorKind
     /// <summary>Two packs' assemblies declare a module of one ID, which no world could tell apart, so neither
     /// pack's code can be part of a run.</summary>
     DuplicateModuleId = 67,
+
+    /// <summary>A pack's code is built on an assembly another pack carries, and the manifest never named that
+    /// pack as a dependency, so a run could start with the code and without the pack it needs.</summary>
+    CodeFromAnUndeclaredPack = 68,
 }

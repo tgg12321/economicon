@@ -14,7 +14,7 @@
     <!-- Built before these tests, but deliberately not referenced: a reference would put a mod's assembly
          beside the tests, where the default context would find it by name, and would let a test name its
          types at compile time. The target below puts each one inside a pack folder of its own, which is the
-         only way a test may reach it. The five are the shapes a loaded assembly comes in: a lockstep mod with
+         only way a test may reach it. The shapes a loaded assembly comes in: a lockstep mod with
          modules, an authority-tier mod, a simulation assembly that declares no module, one whose declaration
          names types that cannot be modules, and a presentation assembly, which carries no tier stamp. -->
     <ModInAPackFolder Include="../../testmods/TestMod/TestMod.csproj" />
@@ -22,7 +22,17 @@
     <ModInAPackFolder Include="../../testmods/TestMod.NoDeclaration/TestMod.NoDeclaration.csproj" />
     <ModInAPackFolder Include="../../testmods/TestMod.BadDeclaration/TestMod.BadDeclaration.csproj" />
     <ModInAPackFolder Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
+    <!-- The three mods T6 adds: a mod other packs build on, the mod that names its types and declares
+         it as a dependency, and a mod built against a private library its pack carries. -->
+    <ModInAPackFolder Include="../../testmods/TestMod.Shelf/TestMod.Shelf.csproj" />
+    <ModInAPackFolder Include="../../testmods/TestMod.WideShelf/TestMod.WideShelf.csproj" />
+    <ModInAPackFolder Include="../../testmods/TestMod.NeedsLibrary/TestMod.NeedsLibrary.csproj" />
     <ProjectReference Include="@(ModInAPackFolder)" ReferenceOutputAssembly="false" />
+    <!-- The two builds of one private library, which carry the same assembly name at different
+         versions. They are not mods and get no pack folder: which pack carries which build is what a
+         test decides, so the target below only puts each build somewhere a test can read it. -->
+    <ProjectReference Include="../../testmods/TestLibrary.One/TestLibrary.One.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../testmods/TestLibrary.Two/TestLibrary.Two.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <!-- A new folder per test for the pack a test builds; the same helper Economicon.Content.Tests uses. -->
@@ -37,5 +47,23 @@
          layout PackCodeTests.PackFolderFor reads. -->
     <Copy SourceFiles="@(TheStandInMods)"
           DestinationFiles="@(TheStandInMods->'$(OutDir)packs/%(Filename)/code/%(Filename)%(Extension)')" />
+  </Target>
+  <!-- The two builds of the private library, each in a folder of its own. They cannot go through the target
+       above: both carry the same assembly name, so a destination named after the file would have the second
+       build overwrite the first. One call per build, because the task's outputs carry no metadata saying
+       which project they came from. The layout is the one StandInPacks.TheStandInLibrary reads. -->
+  <Target Name="PutTheStandInLibraryBuildsInFoldersOfTheirOwn" AfterTargets="Build">
+    <MSBuild Projects="../../testmods/TestLibrary.One/TestLibrary.One.csproj" Targets="GetTargetPath"
+             Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework)">
+      <Output TaskParameter="TargetOutputs" ItemName="TheFirstLibraryBuild" />
+    </MSBuild>
+    <MSBuild Projects="../../testmods/TestLibrary.Two/TestLibrary.Two.csproj" Targets="GetTargetPath"
+             Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework)">
+      <Output TaskParameter="TargetOutputs" ItemName="TheSecondLibraryBuild" />
+    </MSBuild>
+    <Copy SourceFiles="@(TheFirstLibraryBuild)"
+          DestinationFiles="@(TheFirstLibraryBuild->'$(OutDir)libraries/one/%(Filename)%(Extension)')" />
+    <Copy SourceFiles="@(TheSecondLibraryBuild)"
+          DestinationFiles="@(TheSecondLibraryBuild->'$(OutDir)libraries/two/%(Filename)%(Extension)')" />
   </Target>
 </Project>

@@ -85,6 +85,7 @@ public sealed record ContentError
         "code-with-no-assembly-named",
         "assembly-named-without-code",
         "duplicate-module-id",
+        "code-from-an-undeclared-pack",
     ];
 
     // Indexed by ContentStage, for the same reason: by the stage's value, which is not the order the stages

@@ -97,6 +97,7 @@ Economicon.Content.ContentErrorKind.ArchiveTooLarge = 35 -> Economicon.Content.C
 Economicon.Content.ContentErrorKind.AssemblyDeclaresNoModule = 63 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.AssemblyNamedWithoutCode = 66 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.DuplicateModuleId = 67 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.CodeFromAnUndeclaredPack = 68 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.AssemblyNotStampedWithTier = 62 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.CodeWithNoAssemblyNamed = 65 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.CompressesTooWell = 37 -> Economicon.Content.ContentErrorKind

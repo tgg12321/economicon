@@ -60,17 +60,20 @@ public sealed class LoadedCode
     {
         ArgumentNullException.ThrowIfNull(packs);
 
+        // One set of contexts for the whole run, built before any file is read: a pack may be built on a pack
+        // it declared a dependency on, which only holds if every pack's code is in reach of every other's.
+        var set = PackCodeSet.Of(packs, without);
         var listed = ImmutableArray.CreateBuilder<CodePack>();
         var loaded = ImmutableArray.CreateBuilder<LoadedAssembly>();
         for (var i = 0; i < packs.Opened.Length; i++)
         {
             var manifest = packs.Packs[i].Manifest;
-            if (!manifest.CarriesCode || LeftOut(without, manifest.Id))
+            if (!set.Carries(manifest.Id))
             {
                 continue;
             }
 
-            if (Loaded(packs.Opened[i], manifest, loaded) is { } assemblies)
+            if (Loaded(packs.Opened[i], manifest, set, loaded) is { } assemblies)
             {
                 listed.Add(new CodePack(manifest.Id, manifest.Version, assemblies));
                 continue;
@@ -94,6 +97,7 @@ public sealed class LoadedCode
     private static ImmutableArray<CodeAssembly>? Loaded(
         ContentPack pack,
         PackManifest manifest,
+        PackCodeSet set,
         ImmutableArray<LoadedAssembly>.Builder loaded)
     {
         PackCode? code = null;
@@ -106,7 +110,7 @@ public sealed class LoadedCode
                 continue;
             }
 
-            code ??= new PackCode(pack);
+            code ??= new PackCode(pack, set);
             var result = code.Load(assembly.Path);
             loaded.Add(new LoadedAssembly(pack.Pack, code, result));
             if (!result.Ok)
@@ -118,24 +122,6 @@ public sealed class LoadedCode
         }
 
         return listed.DrainToImmutable();
-    }
-
-    private static bool LeftOut(ImmutableArray<string> without, string id)
-    {
-        if (without.IsDefaultOrEmpty)
-        {
-            return false;
-        }
-
-        foreach (var left in without)
-        {
-            if (string.Equals(left, id, StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /// <summary>One assembly a load took, with the loader that took it, so its declaration can be read next.</summary>

@@ -4,7 +4,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using System.Runtime.Loader;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
@@ -20,9 +19,7 @@ public sealed class PackCode
 {
     private readonly ContentPack _pack;
 
-    // Null on a host that cannot load code at all: a native build, where the refusal below is the answer to
-    // every load and no context is worth making.
-    private readonly PackAssemblies? _assemblies;
+    private readonly PackCodeSet _set;
 
     /// <summary>Prepares to load the assemblies <paramref name="pack"/> carries.</summary>
     public PackCode(ContentPack pack)
@@ -36,7 +33,14 @@ public sealed class PackCode
     {
         ArgumentNullException.ThrowIfNull(pack);
         _pack = pack;
-        _assemblies = dynamicCodeSupported ? new PackAssemblies(pack.Pack) : null;
+        _set = PackCodeSet.Of(pack, dynamicCodeSupported);
+    }
+
+    // One pack of a run, which can be built on the other packs of that run.
+    internal PackCode(ContentPack pack, PackCodeSet set)
+    {
+        _pack = pack;
+        _set = set;
     }
 
     /// <summary>
@@ -46,7 +50,7 @@ public sealed class PackCode
     {
         ArgumentNullException.ThrowIfNull(path);
 
-        if (_assemblies is null)
+        if (_set.ContextOf(_pack.Pack) is not { } context)
         {
             return Refused(
                 path,
@@ -60,18 +64,25 @@ public sealed class PackCode
             return new PackAssemblyResult(path, null, default, null, unread);
         }
 
-        var assembly = LoadFrom(_assemblies, file.Bytes);
+        var assembly = context.Take(path, file.Bytes);
 
         // The tier comes from the stamp the build wrote and from nowhere else: a manifest saying "simulation"
         // is a claim, a stamp is what the assembly was compiled under (design section 5). An assembly with no
         // stamp is not a simulation assembly at all, so it is refused before its modules matter.
-        return assembly.GetCustomAttribute<SimAssemblyAttribute>() is { } stamp
-            ? new PackAssemblyResult(path, assembly, file.Bytes, stamp.Tier, null)
-            : Refused(
+        if (assembly.GetCustomAttribute<SimAssemblyAttribute>() is not { } stamp)
+        {
+            return Refused(
                 path,
                 ContentErrorKind.AssemblyNotStampedWithTier,
                 "this assembly carries no tier stamp, so nothing says which determinism rules it was built "
                     + "under; build it from a project that sets a simulation tier");
+        }
+
+        // What the assembly is built on, read from its own metadata before a line of it runs: a pack may be
+        // built on a pack it declared, and on nothing else of the run.
+        return _set.Undeclared(_pack.Pack, assembly) is { } lender
+            ? Borrows(path, lender)
+            : new PackAssemblyResult(path, assembly, file.Bytes, stamp.Tier, null);
     }
 
     /// <summary>
@@ -163,18 +174,25 @@ public sealed class PackCode
     private static Func<IModule> MakerOf(Type type) =>
         () => (IModule)Activator.CreateInstance(type)!;
 
-    // The bytes are the pack's own, read through ContentPack.Read: the pack's folder is never searched for a
-    // file, so an assembly sitting beside the mod can never be loaded in place of the host's.
-    [UnconditionalSuppressMessage(
-        "Trimming",
-        "IL2026:RequiresUnreferencedCode",
-        Justification = "The only trimmed build the engine ships is the native one, and that build refuses a "
-            + "pack carrying code before this is reached (RuntimeFeature.IsDynamicCodeSupported, above). A "
-            + "trimmed build with a JIT would reach it; none exists. See work/m6-mod-loader/progress.md, T1.")]
-    private static Assembly LoadFrom(PackAssemblies assemblies, ReadOnlyMemory<byte> bytes)
+    // Both packs and the file, because fixing it means editing one pack's manifest to name the other: the
+    // pack at fault is where the fault is reported, the pack it leans on is the second place.
+    private PackAssemblyResult Borrows(string path, (string Pack, string Path) lender)
     {
-        using var stream = new MemoryStream(bytes.ToArray(), writable: false);
-        return assemblies.LoadFromStream(stream);
+        var fault = Fault(
+            path,
+            ContentErrorKind.CodeFromAnUndeclaredPack,
+            $"this assembly is built on {lender.Pack}'s {lender.Path}, which {_pack.Pack} may only use by "
+                + $"naming {lender.Pack} among its dependencies");
+        return new PackAssemblyResult(
+            path,
+            null,
+            default,
+            null,
+            fault with
+            {
+                Also = new ContentLocation(lender.Pack, lender.Path, 0, 0),
+                Ids = [_pack.Pack, lender.Pack],
+            });
     }
 
     private PackAssemblyResult Refused(string path, ContentErrorKind kind, string message) =>
@@ -187,14 +205,5 @@ public sealed class PackCode
     {
         var where = new ContentLocation(_pack.Pack, path, 0, 0);
         return new ContentError(kind, ContentStage.Reading, where, message) { Ids = [_pack.Pack] };
-    }
-
-    /// <summary>One pack's assemblies, kept apart from every other pack's.</summary>
-    private sealed class PackAssemblies(string pack) : AssemblyLoadContext($"pack {pack}", isCollectible: false)
-    {
-        // Null sends the load on to the default context, where the host's own engine assemblies already are:
-        // the types a mod names are the host's types, not copies. Anything the default context does not have
-        // is the pack's own, and a later goal resolves it from the pack (goal m6-mod-loader, T6).
-        protected override Assembly? Load(AssemblyName assemblyName) => null;
     }
 }
