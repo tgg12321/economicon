@@ -134,3 +134,18 @@ project either, for the same reason as option 3. It needs the same shape as this
 **Chosen:** option 1, so the caller hands the view its look loaded but unprepared and nothing new is added to
 the host's API. The frames before the geometry arrives draw the figures alone, which a test covers.
 **To change it later:** small: the two calls move to wherever the renderer is handed over.
+
+## A4 (T5, 2026-12-22): A capture leaves its report beside the picture, under the picture's name
+**Question:** Where does a capture's machine-readable report go, now that it carries the picture's path?
+**Options:**
+1. (chosen) Beside the picture, under the same name with a `.json` ending, and still printed to stdout. A
+   reviewer who is handed the two files has everything the run knew; a program that starts the run reads
+   stdout as before. No new option on the command line.
+2. A `--report <file>` option. More control, but every caller (the content test, the goal's own checks, a
+   future gate) has to pass it, and a run started by hand leaves nothing beside its picture.
+3. Stdout only, as before. Smallest, but the picture is then the only artefact a reviewer has, and nothing
+   says which seed, tick or backend drew it.
+**Chosen:** option 1. The goal asks the capture output to carry the picture's path, its dimensions, the seed,
+the ticks, the variant and the backend; keeping the report with the picture is what makes that readable later
+without re-running the program. Writing both happens after the last frame, never on the frame path.
+**To change it later:** small: one line in the run writes the file, and an option would be added to name it.

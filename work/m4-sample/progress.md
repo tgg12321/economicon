@@ -626,3 +626,58 @@ pending or failed, `Failure` names it), `ArtTexture.cs` and `Mesh.cs:33-45` (`Is
 (`SceneReadiness`) that names the figure art, the ground mesh and material, and the tick's glyphs. It is the
 only option that both fixes the picture the experiment caught and keeps every frame non-blocking; reading it
 allocates nothing, so the allocation test can read it inside its measured region.
+
+## 2026-12-22 - T5: Capture a repeatable picture and frame report at a requested tick
+
+A capture run now stops the simulation on the tick it was asked for, proves every resource it draws with has
+arrived before the picture is kept, and writes the picture together with a report of what drew it.
+
+- `samples/SampleScene.Run/CaptureClock.cs`: the clock a capture hands the simulation. Time runs freely while
+  the next tick to run is at or before the target and stands still afterwards, so the session stops on the
+  target's publication however long the frames take. It follows the session's own tick, taken inside the
+  builder that runs before the simulation thread starts; the host's tick cannot be used, because it reads zero
+  until the driver's constructor has returned, by which time ticks have run.
+- `samples/SampleScene.Presentation/SceneReadiness.cs` and `SceneView.Readiness`: a value naming whether the
+  figures' picture, the ground they stand on and the tick's text are there, with the failure of whichever
+  resource failed. `Unfinished()` is what the capture's error message prints.
+- `samples/SampleScene.Run/SampleSceneRun.cs`: the draw loop runs until the scene is ready and shows the tick
+  asked for (bounded by the existing 30 s wait, and ended at once by a failed resource); a capture then throws
+  with what was missing, or draws **one further frame** as the picture. The report gained the picture's path,
+  the GPU backend and the host's own frame report nested whole; the report is written beside the picture under
+  the picture's name (assumption A4) as well as to stdout.
+- Both decision records for this task were written before the code (see the two entries above).
+
+**Evidence**
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 134.8s (build 59.7s, fast tests 65.7s, guard scan 9.3s).
+- `dotnet test tests/SampleScene.Run.Tests`: 39 passed, including `CaptureClockTests` (time moves on at the
+  target, stops past it, moves before a session is followed) and `SampleSceneReportTests` (the capture's path
+  and backend, their absence on a windowed run, and the host's report nested whole).
+- `dotnet test tests/Economicon.Quality.Tests --filter SampleSceneContentTests`: 8 passed, with the slow
+  capture tests now asserting `publicationTick == requestedTick`, a non-empty backend, and the report beside
+  the picture agreeing with it on path, variant, dimensions and shown tick; plus a new
+  `SampleSceneProgram_RunTwiceAtTheSameSeedAndTick_WritesTheSamePicture`.
+- `GameHostTests.SampleScene`: readiness names the picture, the ground and the tick before any frame and
+  nothing once the scene is drawn; a failed resource names itself and why; the per-frame allocation test now
+  reads `Readiness` inside its measured region and still allocates nothing.
+- Three captures at `--tick 0 --size 320x192 --seed 3` wrote byte-identical pictures, matching the five good
+  pictures of the six-run experiment rather than the one that lost the tick's digit.
+- Looked at the output: base and modded at `2560x1440 --tick 1 --seed 3` both exit 0, both report
+  `publicationTick` 1, backend `direct3d12`, 9 sprites, 8 figures, 1 glyph, 3 draw calls over the pass order
+  shadows/scene/overlays/ui, submitted frame 13 against completed frame 12. Decoding both pictures gives the
+  same bytes and the same content: eight 16x16 figures in four tints stepping down to the right from the top
+  left corner, the blue ground band behind them, and the tick's digit in light grey at the bottom left. Base
+  and modded stay identical until T7, as T4 recorded; the content sits in the corner because the scene draws
+  at a fixed pixel size (T4 follow-up).
+- The failure path was seen for real: a run whose report file was held open by another program exited 1 and
+  said which file it could not write.
+
+**Notes for review**
+- `samples/SampleScene.Presentation/PublicAPI.Unshipped.txt`: the new `SceneReadiness` value and
+  `SceneView.Readiness`, which is how a capture asks whether the scene it is about to keep is complete. The
+  other notes (the macOS gate slnf and the four other API files) are T4's and have their reason there.
+
+**Follow-ups**
+- The report's `frames` field still carries the number of frames the run was asked for, not the number it
+  drew; the nested host report's `hostFrame` now carries the true count.
+- `CaptureClock` steps a whole second per read, which is longer than the slowest tick interval the driver
+  waits out. If a slower speed is ever added the constant has to grow with it.
