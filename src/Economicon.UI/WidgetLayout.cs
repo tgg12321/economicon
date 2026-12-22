@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Runtime.InteropServices;
 
@@ -52,4 +52,31 @@ public readonly record struct WidgetLayout
 
     /// <summary>Where this widget puts each of its children across its own axis.</summary>
     public CrossAlignment CrossAlignment { get; init; }
+
+    /// <summary>Refuses a layout no screen can be laid out from: a size, a gap or a weight below zero.</summary>
+    internal void ThrowIfNotALayout()
+    {
+        ThrowIfBelowZero(Width, nameof(Width));
+        ThrowIfBelowZero(Height, nameof(Height));
+        ThrowIfBelowZero(Gap, nameof(Gap));
+        ThrowIfBelowZero(Grow, nameof(Grow));
+        ThrowIfBelowZero(Shrink, nameof(Shrink));
+        ThrowIfBelowZero(MinimumWidth, nameof(MinimumWidth));
+        ThrowIfBelowZero(MinimumHeight, nameof(MinimumHeight));
+        ThrowIfBelowZero(MaximumWidth, nameof(MaximumWidth));
+        ThrowIfBelowZero(MaximumHeight, nameof(MaximumHeight));
+        ThrowIfBelowZero(Padding.Left, "Padding.Left");
+        ThrowIfBelowZero(Padding.Top, "Padding.Top");
+        ThrowIfBelowZero(Padding.Right, "Padding.Right");
+        ThrowIfBelowZero(Padding.Bottom, "Padding.Bottom");
+    }
+
+    private static void ThrowIfBelowZero(int size, string property)
+    {
+        if (size < 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(size), size, $"A widget's {property} cannot be below zero.");
+        }
+    }
 }

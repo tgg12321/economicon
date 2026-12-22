@@ -356,7 +356,11 @@ Economicon.UI.WidgetTree.PayloadForTable(Economicon.UI.TableWidget! table) -> in
 Economicon.UI.WidgetTree.PayloadOf(int widget) -> int
 Economicon.UI.WidgetTree.PixelRectangleOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.RectangleOf(int widget) -> Economicon.UI.LaidOutRect
+Economicon.UI.WidgetTree.ReportChanged(int widget) -> void
+Economicon.UI.WidgetTree.SetLayout(int widget, Economicon.UI.WidgetLayout layout) -> void
+Economicon.UI.WidgetTree.WasLaidOutAgain(int widget) -> bool
 Economicon.UI.WidgetTree.WidgetTree() -> void
+Economicon.UI.WidgetTree.WidgetsLaidOutAgain.get -> int
 abstract Economicon.UI.RowSource.ColumnCount.get -> int
 abstract Economicon.UI.RowSource.FixedPointOf(int row, int column) -> Economicon.Core.Fixed64
 abstract Economicon.UI.RowSource.KindOfColumn(int column) -> Economicon.UI.ColumnKind

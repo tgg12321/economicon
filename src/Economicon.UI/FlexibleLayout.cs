@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace Economicon.UI;
 
@@ -168,9 +168,18 @@ internal sealed class FlexibleLayout
                 _ => 0,
             };
 
-            widgets[child].Rectangle = alongX
+            var box = alongX
                 ? new LaidOutRect(along, crossAt, _sized[place], crossSize)
                 : new LaidOutRect(crossAt, along, crossSize, _sized[place]);
+            if (widgets[child].Rectangle != box)
+            {
+                widgets[child].Rectangle = box;
+
+                // A child this placing moved or resized has to place its own children again. The mark is
+                // only ever set here, never cleared: the child may carry a change of its own already.
+                widgets[child].Changed = true;
+            }
+
             along += _sized[place] + holder.Layout.Gap;
         }
     }

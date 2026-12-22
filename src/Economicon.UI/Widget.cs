@@ -15,6 +15,19 @@ internal struct Widget
     public int ChildCount;
     public int Kind;
     public int Payload;
+
+    /// <summary>The widget holding this one, so a change can be marked from here up to the root.</summary>
+    public int Parent;
+
+    /// <summary>The layout in which this widget was last laid out, which is how a counter can name it.</summary>
+    public int LaidOutAt;
+
     public WidgetLayout Layout;
     public LaidOutRect Rectangle;
+
+    /// <summary>This widget must be laid out again.</summary>
+    public bool Changed;
+
+    /// <summary>Something below this widget must be laid out again, so the descent walks into it.</summary>
+    public bool ChangedBelow;
 }

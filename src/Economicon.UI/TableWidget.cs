@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 
@@ -26,6 +26,12 @@ public sealed class TableWidget
     private LaidOutCell[] _cells = [];
     private int _cellCount;
     private int _firstPositionLaidOut;
+
+    // What the table showed when it was last laid out, so that a layout in which none of it moved is skipped.
+    private int _laidOutAtScrollOffset = -1;
+    private int _laidOutAtRowCount = -1;
+    private int _laidOutAtReports = -1;
+    private int _laidOutAtOrderings = -1;
 
     /// <summary>A table of these rows, in these columns, with every row this high, in this face.</summary>
     /// <param name="rows">Where the cells read their values; one width per column of it.</param>
@@ -214,6 +220,23 @@ public sealed class TableWidget
     }
 
     /// <summary>
+    /// Starts a layout of the screen this table is on, whether or not the table itself is laid out in it, so
+    /// that the counts of what was built report this layout and not the last one the table took part in.
+    /// </summary>
+    internal void StartLayout() => _cellText.StartLayout();
+
+    /// <summary>
+    /// Whether anything the table shows has moved since it was last laid out: its rows, the order they show
+    /// in, or where it is scrolled to. The area it sits in is not asked about here, because a widget whose
+    /// box changed is already marked for another layout by the tree.
+    /// </summary>
+    internal bool MustLayOutAgain() =>
+        _laidOutAtScrollOffset != ScrollOffset
+        || _laidOutAtRowCount != Rows.RowCount
+        || _laidOutAtReports != Rows.Reports
+        || _laidOutAtOrderings != _order.Orderings;
+
+    /// <summary>
     /// Lays the visible rows out in <paramref name="area"/>, which is where the tree put the table. Cell
     /// rectangles are in the tree's coordinates, so a drawer needs nothing but the cell.
     /// </summary>
@@ -223,7 +246,6 @@ public sealed class TableWidget
         var rowSlots = (area.Height / RowHeight) + RowsBeyondTheArea;
         EnsureRoomFor(rowSlots * columns);
         _cellText.EnsureRoomFor(rowSlots);
-        _cellText.StartLayout();
 
         ScrollOffset = ClampedToTheSource(area.Height);
 
@@ -263,6 +285,10 @@ public sealed class TableWidget
         }
 
         _cellCount = cells;
+        _laidOutAtScrollOffset = ScrollOffset;
+        _laidOutAtRowCount = Rows.RowCount;
+        _laidOutAtReports = Rows.Reports;
+        _laidOutAtOrderings = _order.Orderings;
         RowsLaidOut = rows;
     }
 

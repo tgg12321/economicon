@@ -30,47 +30,79 @@ public sealed class WidgetTree
     /// <summary>A widget showing one of the tables the tree holds.</summary>
     public static NamespacedId Table => new("engine:table");
 
+    private const int NoParent = -1;
     private const int RowKind = 0;
     private const int ColumnKind = 1;
     private const int TableKind = 2;
 
-    private NamespacedId[] _kinds = [Row, Column, Table];
+    private readonly WidgetKinds _kinds = new(Row, Column, Table);
     private Widget[] _widgets = new Widget[8];
     private TableWidget[] _tables = [];
+    private int[] _tableWidgets = [];
     private int[] _descent = new int[16];
     private UiScale _scale;
+    private int _layoutStamp;
     private readonly FlexibleLayout _layout = new();
 
     public WidgetTree()
     {
-        _widgets[Root] = new Widget { Kind = ColumnKind, Payload = NoPayload };
+        _widgets[Root] = new Widget { Kind = ColumnKind, Payload = NoPayload, Parent = NoParent, Changed = true };
         Count = 1;
     }
 
     public int Count { get; private set; }
 
-    /// <summary>Answers the index this tree knows a kind by, registering the kind the first time it is asked.</summary>
-    public int KindFor(NamespacedId id)
-    {
-        for (var kind = 0; kind < _kinds.Length; kind++)
-        {
-            if (_kinds[kind].Equals(id))
-            {
-                return kind;
-            }
-        }
+    /// <summary>
+    /// How many widgets the last layout laid out again. A layout of a tree nothing changed in answers zero;
+    /// a scene or the CLI reports this to show that only what changed was worked on.
+    /// </summary>
+    public int WidgetsLaidOutAgain { get; private set; }
 
-        Array.Resize(ref _kinds, _kinds.Length + 1);
-        _kinds[^1] = id;
-        return _kinds.Length - 1;
+    /// <summary>Whether the last layout laid this widget out again, which names the widgets the counter counted.</summary>
+    public bool WasLaidOutAgain(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+
+        // Stamps are compared for equality, not order, so a stamp that wrapped still reads as another layout.
+        return _layoutStamp != 0 && _widgets[widget].LaidOutAt == _layoutStamp;
     }
+
+    /// <summary>
+    /// Says that what a widget shows changed while the size it asks for did not, so the next layout lays out
+    /// that widget alone: nothing around it has to be placed again.
+    /// </summary>
+    public void ReportChanged(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        _widgets[widget].Changed = true;
+        MarkTheWayDownTo(widget);
+    }
+
+    /// <summary>
+    /// Gives a widget another layout to ask for. The next layout lays that widget out again, and the
+    /// container holding it too when the new layout would have the container give it another box.
+    /// </summary>
+    public void SetLayout(int widget, WidgetLayout layout)
+    {
+        ThrowIfNotAWidget(widget);
+        layout.ThrowIfNotALayout();
+
+        var asked = _widgets[widget].Layout;
+        _widgets[widget].Layout = layout;
+        ReportChanged(widget);
+
+        var parent = _widgets[widget].Parent;
+        if (parent != NoParent && AsksForAnotherBox(asked, layout))
+        {
+            ReportChanged(parent);
+        }
+    }
+
+    /// <summary>Answers the index this tree knows a kind by, registering the kind the first time it is asked.</summary>
+    public int KindFor(NamespacedId id) => _kinds.For(id);
 
     /// <summary>Answers the id a kind index stands for, which is what anything outside this run reads.</summary>
-    public NamespacedId IdOfKind(int kind)
-    {
-        ThrowIfNotAKind(kind);
-        return _kinds[kind];
-    }
+    public NamespacedId IdOfKind(int kind) => _kinds.IdOf(kind);
 
     public int KindOf(int widget)
     {
@@ -137,8 +169,8 @@ public sealed class WidgetTree
     public int Add(int parent, int kind, WidgetLayout layout, int payload = NoPayload)
     {
         ThrowIfNotAWidget(parent);
-        ThrowIfNotAKind(kind);
-        ThrowIfNotALayout(layout);
+        _kinds.ThrowIfNotAKind(kind);
+        layout.ThrowIfNotALayout();
         ThrowIfNotThePayloadOf(kind, payload);
         ThrowIfTheChildrenWouldNotBeOneSpan(parent);
 
@@ -148,7 +180,7 @@ public sealed class WidgetTree
         }
 
         var widget = Count++;
-        _widgets[widget] = new Widget { Kind = kind, Payload = payload, Layout = layout };
+        _widgets[widget] = new Widget { Kind = kind, Payload = payload, Layout = layout, Parent = parent };
 
         ref var holder = ref _widgets[parent];
         if (holder.ChildCount == 0)
@@ -157,6 +189,16 @@ public sealed class WidgetTree
         }
 
         holder.ChildCount++;
+
+        if (kind == TableKind)
+        {
+            Array.Resize(ref _tableWidgets, _tableWidgets.Length + 1);
+            _tableWidgets[^1] = widget;
+        }
+
+        // The widget has never been laid out, and its parent has one more child to place.
+        ReportChanged(widget);
+        ReportChanged(parent);
         return widget;
     }
 
@@ -177,19 +219,95 @@ public sealed class WidgetTree
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(widthInPixels);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(heightInPixels);
 
-        _scale = scale;
-        _widgets[Root].Rectangle =
-            new LaidOutRect(0, 0, scale.LogicalOf(widthInPixels), scale.LogicalOf(heightInPixels));
+        unchecked
+        {
+            _layoutStamp++;
+        }
 
+        WidgetsLaidOutAgain = 0;
+        _scale = scale;
+
+        var screen = new LaidOutRect(0, 0, scale.LogicalOf(widthInPixels), scale.LogicalOf(heightInPixels));
+        if (_widgets[Root].Rectangle != screen)
+        {
+            _widgets[Root].Rectangle = screen;
+            _widgets[Root].Changed = true;
+        }
+
+        StartTheTables();
+        Descend();
+    }
+
+    // The descent walks into a widget only when it or something below it must be laid out again, so a
+    // subtree nothing changed in costs one read of its top widget.
+    private void Descend()
+    {
         var waiting = 0;
         _descent[waiting++] = Root;
         while (waiting > 0)
         {
             var widget = _descent[--waiting];
-            Arrange(widget);
+            var changed = _widgets[widget].Changed;
+            var changedBelow = _widgets[widget].ChangedBelow;
+            _widgets[widget].Changed = false;
+            _widgets[widget].ChangedBelow = false;
+
+            if (changed)
+            {
+                _widgets[widget].LaidOutAt = _layoutStamp;
+                WidgetsLaidOutAgain++;
+                Arrange(widget);
+            }
+            else if (!changedBelow)
+            {
+                continue;
+            }
+
             waiting = WithTheChildrenOf(widget, waiting);
         }
     }
+
+    // Every table starts the layout, so that one it skips reports nothing rebuilt rather than last layout's
+    // numbers, and a table whose rows, order or scroll moved asks for its widget to be laid out again.
+    private void StartTheTables()
+    {
+        foreach (var widget in _tableWidgets)
+        {
+            var table = _tables[_widgets[widget].Payload];
+            table.StartLayout();
+            if (table.MustLayOutAgain())
+            {
+                ReportChanged(widget);
+            }
+        }
+    }
+
+    // A descent only walks into a widget whose subtree holds something to lay out, so a change leaves that
+    // mark from the root down to it. The walk stops at the first ancestor already marked: the way down to
+    // that one was marked when its mark was set.
+    private void MarkTheWayDownTo(int widget)
+    {
+        for (var parent = _widgets[widget].Parent; parent != NoParent; parent = _widgets[parent].Parent)
+        {
+            if (_widgets[parent].ChangedBelow)
+            {
+                return;
+            }
+
+            _widgets[parent].ChangedBelow = true;
+        }
+    }
+
+    // Only these say what box a container gives a widget; the rest say what the widget does inside its own.
+    private static bool AsksForAnotherBox(WidgetLayout asked, WidgetLayout now) =>
+        asked.Width != now.Width
+        || asked.Height != now.Height
+        || asked.MinimumWidth != now.MinimumWidth
+        || asked.MinimumHeight != now.MinimumHeight
+        || asked.MaximumWidth != now.MaximumWidth
+        || asked.MaximumHeight != now.MaximumHeight
+        || asked.Grow != now.Grow
+        || asked.Shrink != now.Shrink;
 
     private void Arrange(int widget)
     {
@@ -207,7 +325,7 @@ public sealed class WidgetTree
         if (holder.Kind != RowKind && holder.Kind != ColumnKind)
         {
             throw new InvalidOperationException(
-                $"Widget {widget} is of kind {_kinds[holder.Kind]}, which lays no children out. "
+                $"Widget {widget} is of kind {_kinds.IdOf(holder.Kind)}, which lays no children out. "
                 + $"Only {Row} and {Column} do.");
         }
 
@@ -239,32 +357,6 @@ public sealed class WidgetTree
 
     private static int AtLeastNothing(int size) => size > 0 ? size : 0;
 
-    private static void ThrowIfNotALayout(WidgetLayout layout)
-    {
-        ThrowIfBelowZero(layout.Width, nameof(layout.Width));
-        ThrowIfBelowZero(layout.Height, nameof(layout.Height));
-        ThrowIfBelowZero(layout.Gap, nameof(layout.Gap));
-        ThrowIfBelowZero(layout.Grow, nameof(layout.Grow));
-        ThrowIfBelowZero(layout.Shrink, nameof(layout.Shrink));
-        ThrowIfBelowZero(layout.MinimumWidth, nameof(layout.MinimumWidth));
-        ThrowIfBelowZero(layout.MinimumHeight, nameof(layout.MinimumHeight));
-        ThrowIfBelowZero(layout.MaximumWidth, nameof(layout.MaximumWidth));
-        ThrowIfBelowZero(layout.MaximumHeight, nameof(layout.MaximumHeight));
-        ThrowIfBelowZero(layout.Padding.Left, "Padding.Left");
-        ThrowIfBelowZero(layout.Padding.Top, "Padding.Top");
-        ThrowIfBelowZero(layout.Padding.Right, "Padding.Right");
-        ThrowIfBelowZero(layout.Padding.Bottom, "Padding.Bottom");
-    }
-
-    private static void ThrowIfBelowZero(int size, string property)
-    {
-        if (size < 0)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(size), size, $"A widget's {property} cannot be below zero.");
-        }
-    }
-
     private void ThrowIfNotThePayloadOf(int kind, int payload)
     {
         if (kind != TableKind)
@@ -293,12 +385,6 @@ public sealed class WidgetTree
                 $"Widget {parent} already has children before widget {Count}, so its children would not be "
                 + "one span. Add all of a widget's children together.");
         }
-    }
-
-    private void ThrowIfNotAKind(int kind)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(kind);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(kind, _kinds.Length);
     }
 
     private void ThrowIfNotAWidget(int widget)
