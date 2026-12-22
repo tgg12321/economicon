@@ -88,6 +88,37 @@ public partial class GameHostTests
         Assert.That(probe.Count, Is.EqualTo(3));
     }
 
+    // A query and a step asked together while a tick is still running: both wait for that tick, and the
+    // query then answers the boundary the step starts from rather than the one it ends at.
+    [Test]
+    public void StateHashAskedWithAStepAnswersTheBoundaryTheStepStartedFrom()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var metrics = new MetricSampler(8);
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var host = new GameHost(log, new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
+        var clock = new Clock();
+        var probe = new Probe(entered, release);
+        host.StartSimulation(1, 2, 1, jobs => Build(log, metrics, jobs, new Gate { Hold = false }, probe), clock);
+        clock.Settle();
+        clock.Add(50);
+        Assert.That(entered.Wait(2000), Is.True);
+
+        host.QueueStateHash();
+        host.QueueStep(2);
+        release.Set();
+
+        long asked = -1;
+        Assert.That(SpinWait.SpinUntil(() => host.TryReadStateHash(out asked, out _), 2000), Is.True);
+        Assert.That(asked, Is.EqualTo(1));
+        Stepped(host, 3);
+        host.QueueSpeed(0);
+        Applied(host, 0, 3);
+        host.Dispose();
+        Assert.That(probe.Count, Is.EqualTo(3));
+    }
+
     [TestCase(0)]
     [TestCase(-1)]
     public void StepOfNoTicksIsRefused(long ticks)
