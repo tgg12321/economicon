@@ -535,3 +535,11 @@ and their change counts should be readable from it, so an agent can see a screen
 **Follow-ups:** none blocking. `src/Economicon.Analyzers/ViewModelSource.cs` reached the 400-line limit and was
 split into `ViewModelSource.Rows.cs` (the nested row source: columns, cells, the comparison); nothing else
 moved.
+
+- The `econ serve` flake found in T1 struck again at the end of T5, this time at
+  `InspectContentQueryTests.Inspect_OfADefOfTheWorldsPacks_PrintsEveryFieldOfItWithItsSlot` in
+  `StopAndWaitFor` (`host:stop` exited 3, "Unable to read beyond the end of the stream"), on a PC 43% used by
+  other programs. Same cause and same narrow fix as recorded under T1: `ServedWorld.EndTheConnections` cuts
+  off the very connection whose request stopped the world after 250 ms. The six tests of that fixture pass in
+  isolation and the gate is green on this commit (GREEN in 112.6s). Still not fixed here: no *Done when* item
+  of this goal needs it. It has now bitten four goals, so it is worth a goal of its own.
