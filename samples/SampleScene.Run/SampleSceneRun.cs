@@ -184,7 +184,7 @@ internal static class SampleSceneRun
             view.ShownTick,
             frame.SpritesDrawn,
             frame.SpritesSkipped,
-            FiguresDrawn(frame, view),
+            FiguresDrawn(frame),
             view.TextReport.GlyphsDrawn,
             view.TextReport.GlyphsPending,
             host.GpuBackend,
@@ -386,7 +386,7 @@ internal static class SampleSceneRun
         while ((drawn < frames
                 || view.ShownTick is not { } shown
                 || shown < tick
-                || FiguresDrawn(report, view) < SampleSceneModule.DefaultFigures
+                || FiguresDrawn(report) < SampleSceneModule.DefaultFigures
                 || !view.Readiness.Ready)
             && view.Readiness.Failure is null
             && loading.Failure is null
@@ -421,7 +421,7 @@ internal static class SampleSceneRun
             missing.Add($"the scene showed tick {shown} and not the tick {tick} that was asked for");
         }
 
-        var figures = FiguresDrawn(frame, view);
+        var figures = FiguresDrawn(frame);
         if (figures < SampleSceneModule.DefaultFigures)
         {
             missing.Add($"{figures} of the scene's {SampleSceneModule.DefaultFigures} figures were drawn");
@@ -459,8 +459,8 @@ internal static class SampleSceneRun
         new PngEncoder().WriteRgba(destination, width, height, pixels);
     }
 
-    // The glyphs of the tick go through the same sprite pass as the figures, so one frame count holds both:
-    // a frame that drew the tick over a scene whose figures have not arrived is early, not done.
-    private static int FiguresDrawn(FrameReport report, SceneView view) =>
-        report.SpritesDrawn - view.TextReport.GlyphsDrawn;
+    // The figures are the scene pass's own sprites. The tick's glyphs and the press and click markers are
+    // drawn in the interface pass, so none of them can stand in for a figure the frame has not drawn yet: a
+    // frame that drew the tick over a scene whose figures have not arrived is early, not done.
+    private static int FiguresDrawn(FrameReport report) => report.Passes[(int)RenderPass.Scene].SpritesDrawn;
 }

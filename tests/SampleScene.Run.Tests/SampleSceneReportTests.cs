@@ -40,6 +40,23 @@ public sealed class SampleSceneReportTests
         Assert.That(host.GetProperty("render").GetProperty("passes").GetInt32(), Is.EqualTo(2));
     }
 
+    [Test]
+    public void Complete_OfARunThatDrewTheWholeSceneAndItsTick_IsTrue()
+    {
+        Assert.That(Report("scene.png", "vulkan").Complete, Is.True);
+    }
+
+    [Test]
+    public void Complete_OfARunShortAFigureWhoseMarkerMakesUpItsSprites_IsFalse()
+    {
+        // The press marker is a sprite of the frame too. A run that drew seven figures and one marker has
+        // the nine sprites a whole pressed scene has, and is still a scene with a figure missing.
+        var whole = Report("scene.png", "vulkan");
+        var missing = whole with { SpritesDrawn = 9, FiguresDrawn = SampleSceneReport.Figures - 1 };
+
+        Assert.That(missing.Complete, Is.False);
+    }
+
     private static SampleSceneReport Report(string? capture, string? backend) =>
         new(
             ContentRoot: "packs",

@@ -1010,3 +1010,45 @@ assumption and goes in the summary.
 - `ContentRootsFor` and `LoadOrderFor` hard-code the pack roots; mod discovery (Scope *Out*) will rewrite them.
 - The capture report has no frame-time distribution, only the last frame.
 - `SampleScenePublicationTests.PlaceOn` and `SampleSceneModule.PlaceOf` can drift apart with nothing to catch it.
+
+## 2026-12-22 - T9: the capture report counts only the scene's figures
+
+Adversary finding 1. `SampleSceneRun.FiguresDrawn` was `frame.SpritesDrawn - view.TextReport.GlyphsDrawn`, so
+every sprite that was neither a figure nor a glyph counted as a figure. The press and click markers are sprites
+of the interface pass, so a pressed run reported `figuresDrawn: 9` for an eight-figure scene, and worse, a run
+that drew 7 figures and 1 marker passed `SampleSceneReport.Complete` and wrote its picture.
+
+**What changed.** `FiguresDrawn(FrameReport)` is now `report.Passes[(int)RenderPass.Scene].SpritesDrawn`: the
+scene pass holds the figures' sprites and nothing else (`SceneView.Draw` draws the figures into
+`RenderPass.Scene`, the ground as mesh instances, and the tick's glyphs and both markers into `RenderPass.Ui`).
+The view is no longer passed to it. The same count still gates the readiness loop
+(`DrawUntilTheSceneIsReady`), the missing-scene message (`WhatTheSceneIsMissing`) and `Complete`, and skipped
+sprites are still excluded, so an early frame is still early. Chose the pass row over subtracting the markers
+as well: the pass row is what the renderer already reports per pass, and a count built from subtractions has to
+learn every new kind of sprite the view draws, while the pass row does not.
+
+**Evidence.**
+- Red first: the pressed capture test failed `Expected: 8 But was: 9` before the fix.
+- `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~SampleSceneProgram_AskedToPress|
+  FullyQualifiedName~SampleSceneProgram_StartedOutsideTheCheckout"` -> `Failed: 0, Passed: 4` (4 s): the
+  pressed capture now asserts `figuresDrawn` on both the pressed and the quiet report, and fails again if the
+  marker is counted.
+- `dotnet test tests/SampleScene.Run.Tests --filter "FullyQualifiedName~SampleSceneReportTests"` ->
+  `Failed: 0, Passed: 5` (76 ms). `Complete` has two tests of its own now:
+  `Complete_OfARunThatDrewTheWholeSceneAndItsTick_IsTrue` and
+  `Complete_OfARunShortAFigureWhoseMarkerMakesUpItsSprites_IsFalse`, the second a report of 9 sprites, 7
+  figures and 1 glyph, which is what a pressed run short a figure looks like.
+- `pwsh -NoProfile -File scripts/check.ps1` -> `GREEN in 60.3s`.
+
+**Looked at it.** Release build of the program, pressed, at 2560x1440 in both variants
+(`--capture ... --size 2560x1440 --press --variant base|modded`). Both exit 0 and write their picture, and both
+report `figuresDrawn: 8`, `spritesDrawn: 10`, `glyphsDrawn: 1`, `spritesSkipped: 0`, with pass rows `shadows` 0
+sprites, `scene` 8 sprites (8 mesh instances, 1 mesh batch), `overlays` 0 and `ui` 2 sprites (the one tick glyph
+and the press marker), `drawCalls` 4 over 4 batches. Before the fix the same runs said `figuresDrawn: 9`. The
+pass rows, sprite, instance and glyph counts and their order are untouched.
+
+**Notes for review**
+- No new ones. The seven the check prints are T3's, T4's and T5's and have their reasons in those entries.
+
+**Follow-ups**
+- None new.

@@ -146,7 +146,7 @@
         "The comment above the figure count says what is actually true of the passes the glyphs and markers are drawn in, and progress.md records the corrected counts from a pressed 2560x1440 capture in both variants."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

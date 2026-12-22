@@ -116,7 +116,8 @@ public class SampleSceneContentTests
                 Assert.That(scene.GetProperty("seed").GetInt32(), Is.EqualTo(CaptureSeed));
                 Assert.That(scene.GetProperty("width").GetInt32(), Is.EqualTo(CaptureWidth));
                 Assert.That(scene.GetProperty("height").GetInt32(), Is.EqualTo(CaptureHeight));
-                // The glyphs of the tick are sprites of the same pass, so the figures are counted apart.
+                // The figures are the scene's own sprites, counted apart from the glyphs and markers the
+                // interface pass draws.
                 Assert.That(
                     scene.GetProperty("figuresDrawn").GetInt32(),
                     Is.EqualTo(SampleBasePack.SampleSceneModule.DefaultFigures));
@@ -194,6 +195,7 @@ public class SampleSceneContentTests
             var recoloured = report.RootElement.GetProperty("publicationTick").GetInt64();
             var quiet = await CaptureTheScene(elsewhere, untouched, variant, tick: recoloured);
             Assert.That(quiet.ExitCode, Is.Zero, quiet.Output);
+            using var without = JsonDocument.Parse(quiet.StandardOutput);
             var marker = new PngDecoder().Read(File.ReadAllBytes(pressed), pressed);
             var nothing = new PngDecoder().Read(File.ReadAllBytes(untouched), untouched);
             var at = (X: CaptureWidth - (SceneView.MarkerPixels / 2), Y: SceneView.MarkerPixels / 2);
@@ -239,6 +241,17 @@ public class SampleSceneContentTests
                     WhereTheTickIsInked(marker),
                     Is.Not.Empty.And.EqualTo(WhereTheTickIsInked(nothing)),
                     "the pressed picture does not ink the tick the quiet picture of that tick inks");
+
+                // The marker is a sprite of the interface pass, where the tick's glyphs are drawn too, so a
+                // pressed capture counts the scene's own figures and no more than a quiet one does.
+                Assert.That(
+                    report.RootElement.GetProperty("figuresDrawn").GetInt32(),
+                    Is.EqualTo(SampleBasePack.SampleSceneModule.DefaultFigures),
+                    "the press marker was counted as a figure of the scene");
+                Assert.That(
+                    without.RootElement.GetProperty("figuresDrawn").GetInt32(),
+                    Is.EqualTo(SampleBasePack.SampleSceneModule.DefaultFigures),
+                    "the quiet capture of the same tick counted something other than the scene's figures");
             });
         }
         finally
