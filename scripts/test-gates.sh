@@ -129,7 +129,7 @@ reset
 sed -i 's|  <ItemGroup>|  <PropertyGroup>\n    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>\n    <NoWarn>$(NoWarn);CA1062</NoWarn>\n  </PropertyGroup>\n  <ItemGroup>|' quality/Packages.props
 gate GREEN "a quality file that switches analysis off is a note" "changes analysis settings: +<TreatWarningsAsErrors>false"
 reset
-sed -i 's|Include="CsCheck" Version="5.0.2"|Include="CsCheck" Version="5.0.3"|' quality/Packages.props
+sed -i 's|Include="CsCheck" Version="5.0.2"|Include="CsCheck" Version="5.0.1"|' quality/Packages.props
 gate GREEN "a changed package version is a note" "changes package versions: -<PackageVersion Include=\"CsCheck\" Version=\"5.0.2\" />"
 reset
 printf '\ndotnet_diagnostic.CA1062.severity = none\n' >> quality/Economicon.globalconfig
@@ -146,10 +146,11 @@ git diff --quiet -- .github/workflows/ci.yml && echo 'FAIL  setup: the CI workfl
 gate GREEN "a CI workflow losing a line is a note" "removes a line from a CI workflow"
 reset
 printf '        continue-on-error: true\n' >> .github/workflows/ci.yml
-gate GREEN "a CI step allowed to fail is a note" "lets a CI step fail"
+# CiWorkflowTests also fails on this one, so the check is red and still lists the note.
+gate RED "a CI step allowed to fail is a note, and fails the workflow test" "lets a CI step fail" "Workflows_LetNoStepOrJobFailWithoutFailingTheRun"
 reset
-sed -i 's|  <PropertyGroup>|  <!--\n++ b/quality/not-a-real-file\n-->\n  <PropertyGroup>\n    <NoWarn>$(NoWarn);CA1062</NoWarn>|' src/Economicon.Core/Economicon.Core.csproj
-gate GREEN "a forged diff header does not hide a csproj note" "src/Economicon.Core/Economicon.Core.csproj:" "changes analysis settings: +<NoWarn>"
+sed -i 's|  <PropertyGroup>|  <!--\n++ b/quality/not-a-real-file\n-->\n  <PropertyGroup>\n    <NoWarn>$(NoWarn);CA1062</NoWarn>|' src/Economicon.Persistence/Economicon.Persistence.csproj
+gate GREEN "a forged diff header does not hide a csproj note" "src/Economicon.Persistence/Economicon.Persistence.csproj:" "changes analysis settings: +<NoWarn>"
 reset
 sed -i '0,/<PropertyGroup>/s||<PropertyGroup>\n    <IsAotCompatible>false</IsAotCompatible>|' src/Economicon.Core/Economicon.Core.csproj
 gate GREEN "a project switching AOT analysis off is a note" "changes analysis settings: +<IsAotCompatible>false"
@@ -170,7 +171,7 @@ sed -i 's/ErrorInUlps_ForTheValueNearestTheReference_IsZero/ErrorInUlps_ForTheNe
 gate GREEN "a renamed test is a note" "tests : test removed or renamed: ErrorInUlps_ForTheValueNearestTheReference_IsZero"
 reset
 
-echo "== gate: the fast-test time limit, judged directly and not when nested"
+echo "== gate: the fast-test time limit, judged directly and not when nested or when the PC is busy"
 # One test over the limit, and one that passes only when the gate marks the tests it runs as nested.
 cat > tests/Economicon.Core.Tests/TimeLimitProbeTests.cs <<'EOF'
 // SPDX-License-Identifier: AGPL-3.0-only
@@ -187,9 +188,9 @@ public class TimeLimitProbeTests
     public async Task Probe_OverTheTimeLimit_StillPasses()
     {
         var timer = Stopwatch.StartNew();
-        await Task.Delay(TimeSpan.FromSeconds(1.5));
+        await Task.Delay(TimeSpan.FromSeconds(3.5));
 
-        Assert.That(timer.Elapsed, Is.GreaterThan(TimeSpan.FromSeconds(1)));
+        Assert.That(timer.Elapsed, Is.GreaterThan(TimeSpan.FromSeconds(3)));
     }
 
     [Test]
@@ -197,11 +198,24 @@ public class TimeLimitProbeTests
         Assert.That(Environment.GetEnvironmentVariable("ECON_GATE_NESTED"), Is.EqualTo("1"));
 }
 EOF
-gate RED "a direct fast check fails a fast test over 1 s, and marks its tests as nested" \
-  "Probe_OverTheTimeLimit_StillPasses: took" "fast tests must take <= 1s" \
-  "!Probe_RunByTheGate_IsToldAGateItStartsIsNested" "!not judged"
+# The copy counts no load as busy, so this case holds whatever else the PC is doing.
+sed -i 's/^\$BusyPcShare = .*/$BusyPcShare = 1.0/' scripts/check.ps1
+gate RED "a direct fast check on a quiet PC fails a fast test over 3 s, and marks its tests as nested" \
+  "Probe_OverTheTimeLimit_StillPasses: took" "fast tests must take <= 3s" \
+  "time limit is judged: other programs used" "!Probe_RunByTheGate_IsToldAGateItStartsIsNested" "!not judged"
+git checkout -q -- scripts/check.ps1
 ECON_GATE_NESTED=1 gate GREEN "a nested fast check does not judge the time limit" \
   "time limit is not judged: this gate runs nested inside another gate" "!fast tests must take"
+# Load from outside the gate: a third of the processors, below normal priority, for as long as the gate runs.
+if [ "${OS:-}" = Windows_NT ]; then
+  busy=()
+  for _ in $(seq $(( $(nproc) / 3 + 1 ))); do
+    pwsh -NoProfile -Command '(Get-Process -Id $PID).PriorityClass = "BelowNormal"; $t = [Diagnostics.Stopwatch]::StartNew(); while ($t.Elapsed.TotalMinutes -lt 10) { }' & busy+=($!)
+  done
+  gate GREEN "a fast check on a busy PC does not judge the time limit" \
+    "time limit is not judged: other programs used" "!fast tests must take"
+  kill "${busy[@]}" 2>/dev/null; wait "${busy[@]}" 2>/dev/null
+fi
 reset
 
 echo "== gate: hard blocks"

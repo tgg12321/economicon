@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The look of the sample's scene, as a pack over the base pack: the tile material a frame draws the ground
+// with is a def like any other, so a mod patches it by ID.
+//
+// This folder is itself the pack root, with no inner folder named for a pack. The engine's command line loads
+// every pack folder it finds under the samples folder beside itself with the simulation modules alone, and
+// those cannot register a material def type, which lives in the render assembly
+// (work/m4-sample/questions.md, A2).
+{
+  "id": "sample.scene",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["sample"]
+}

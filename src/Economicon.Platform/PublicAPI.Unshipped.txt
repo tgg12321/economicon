@@ -352,6 +352,7 @@ Economicon.Platform.InputBindings.ActionCount.get -> int
 Economicon.Platform.InputBindings.InputBindings() -> void
 Economicon.Platform.InputBindings.Load(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
 Economicon.Platform.InputBindings.Resolve(Economicon.Platform.InputState! input) -> void
+Economicon.Platform.InputBindings.TryKey(Economicon.Core.NamespacedId action, out Economicon.Platform.Key key) -> bool
 override Economicon.Platform.InputBindingDef.Equals(object? obj) -> bool
 override Economicon.Platform.InputBindingDef.GetHashCode() -> int
 override Economicon.Platform.InputBindingDef.ToString() -> string!

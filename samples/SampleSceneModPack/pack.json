@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The half of the sample's data mod that changes defs the renderer registers: the tile material the ground is
+// drawn with and the key the scene's recolour is bound to. It carries no code either.
+//
+// Like the look pack it changes, this folder is itself the pack root, with no inner folder named for a pack.
+// The engine's command line loads every pack folder it finds under an inner pack folder of the samples folder
+// beside itself with the simulation modules alone, and those cannot register a material or a binding def type
+// (work/m4-sample/questions.md, A2 and A6).
+{
+  "id": "sample.scene.mod",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["sample.scene"],
+  "carriesCode": false
+}

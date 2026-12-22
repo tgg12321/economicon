@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// How the ground under a figure looks. Nothing in code says this colour: a mod patches the def and the
+// picture changes.
+[
+  {
+    "type": "engine:material",
+    "id": "sample.scene:tile",
+    "shader": "engine:mesh",
+    "colour": [40, 90, 200, 255],
+    "opacity": 1,
+  },
+]

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.X86;
 
 namespace Economicon.Cli;
@@ -16,21 +17,30 @@ public sealed record Machine(string Cpu, string Architecture, string Os, int Log
     /// <exception cref="InvalidOperationException">A fact cannot be read here.</exception>
     public static Machine OfThisProcess()
     {
-        // CPUID is the processor's own answer and reads the same under every OS; sysctl is for the one machine
-        // that has no CPUID, an ARM64 Mac. Each read is written out where its guard is: the platform analyzer
+        // CPUID is the processor's own answer and reads the same under every OS; an ARM64 Mac has no CPUID
+        // and answers sysctl, and Linux on ARM64 publishes the processor's ID register. Each read is written out where its guard is: the platform analyzer
         // does not follow a guard into a lambda made outside it (T8).
         Func<int, (int Eax, int Ebx, int Ecx, int Edx)>? cpuIdLeaf =
             X86Base.IsSupported ? static leaf => X86Base.CpuId(leaf, 0) : null;
         Func<string?>? macOsCpuBrandString = OperatingSystem.IsMacOS() ? CpuModel.PrintedBySysctl : null;
+        Func<string?>? linuxArmIdRegister =
+            OperatingSystem.IsLinux() && ArmBase.IsSupported ? CpuModel.PublishedByLinuxOnArm : null;
 
-        return Of(ArchitectureName(), OsFamily(), Environment.ProcessorCount, cpuIdLeaf, macOsCpuBrandString);
+        return Of(
+            ArchitectureName(),
+            OsFamily(),
+            Environment.ProcessorCount,
+            cpuIdLeaf,
+            macOsCpuBrandString,
+            linuxArmIdRegister);
     }
 
     /// <summary>
     /// The machine the facts handed in describe. <paramref name="os"/> is none when the runtime reports an
     /// operating system no baseline is kept for; <paramref name="cpuIdLeaf"/> answers a CPUID leaf with its
-    /// four registers, and <paramref name="macOsCpuBrandString"/> the line <c>sysctl</c> printed, each none on
-    /// a machine that cannot answer it.
+    /// four registers, <paramref name="macOsCpuBrandString"/> the line <c>sysctl</c> printed, and
+    /// <paramref name="linuxArmIdRegister"/> the ID register Linux publishes on ARM64, each none on a machine
+    /// that cannot answer it.
     /// </summary>
     /// <exception cref="InvalidOperationException">A fact cannot be read from what the machine answered.</exception>
     public static Machine Of(
@@ -38,7 +48,8 @@ public sealed record Machine(string Cpu, string Architecture, string Os, int Log
         string? os,
         int logicalProcessors,
         Func<int, (int Eax, int Ebx, int Ecx, int Edx)>? cpuIdLeaf,
-        Func<string?>? macOsCpuBrandString)
+        Func<string?>? macOsCpuBrandString,
+        Func<string?>? linuxArmIdRegister)
     {
         if (os is null)
         {
@@ -47,7 +58,7 @@ public sealed record Machine(string Cpu, string Architecture, string Os, int Log
                 + "linux or macos, and the runtime reports none of them.");
         }
 
-        var (model, cameBack) = Model(cpuIdLeaf, macOsCpuBrandString);
+        var (model, cameBack) = Model(cpuIdLeaf, macOsCpuBrandString, linuxArmIdRegister);
         if (model is null)
         {
             throw new InvalidOperationException($"Cannot read the CPU model on {os} {architecture}: {cameBack}.");
@@ -60,16 +71,24 @@ public sealed record Machine(string Cpu, string Architecture, string Os, int Log
     public override string ToString() => $"{Cpu}, {Architecture}, {Os}, {LogicalProcessors} logical processors";
 
     private static (string? Model, string CameBack) Model(
-        Func<int, (int Eax, int Ebx, int Ecx, int Edx)>? cpuIdLeaf, Func<string?>? macOsCpuBrandString)
+        Func<int, (int Eax, int Ebx, int Ecx, int Edx)>? cpuIdLeaf,
+        Func<string?>? macOsCpuBrandString,
+        Func<string?>? linuxArmIdRegister)
     {
         if (cpuIdLeaf is not null)
         {
             return CpuModel.FromCpuId(cpuIdLeaf);
         }
 
-        return macOsCpuBrandString is not null
-            ? CpuModel.FromSysctlLine(macOsCpuBrandString())
-            : (null, "an x86 processor answers CPUID and macOS answers sysctl, and this machine is neither");
+        if (macOsCpuBrandString is not null)
+        {
+            return CpuModel.FromSysctlLine(macOsCpuBrandString());
+        }
+
+        return linuxArmIdRegister is not null
+            ? CpuModel.FromLinuxArmIdRegister(linuxArmIdRegister())
+            : (null, "an x86 processor answers CPUID, macOS answers sysctl and Linux on ARM64 publishes an ID "
+                + "register, and this machine is none of them");
     }
 
     // The name T8's record writes the architecture under: the runtime's own, in the lower case the identity
