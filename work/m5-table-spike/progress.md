@@ -756,3 +756,141 @@ second the scenarios that report counts, and the task adds one of each.
   than once a second, or the radix sort of T6's follow-up is ever wanted, this is the number to watch.
 - The 99th percentile is ten times the median because 0.7 % of frames sort. A game that wants a steadier
   frame would spread a sort over frames; nothing in this goal asks for that.
+
+## 2026-12-22 — T8 done: the handover to `m5-layout-tree`, and the game repo's full gate
+
+### What `m5-layout-tree` keeps or replaces
+
+**Widget storage — keep the flat array of structs with child spans; replace the descent, not the storage.**
+`WidgetTree` (src/Economicon.UI/WidgetTree.cs:12) is one `Widget[]` of `(FirstChild, ChildCount, Table,
+Rectangle)` with the root at index 0, children contiguous, and widgets addressed by `int`. The measurement
+that says so is T1's (progress.md, *How does the retained widget tree hold its widgets?*): at the
+`table-load` shape, 551 widgets, it builds in 4.1 µs against 18.9 for reference nodes and rebuilds in **0
+bytes** against 54,032 — and 54 KB a frame fails this goal's zero-bytes budget whatever the time, so the
+general tree cannot be nodes with child lists either. The same table says what to replace: the *recursive
+call per widget* is the slow walk (33.4 µs at 4,511 widgets, worse than reference nodes' 11.3 µs), while an
+explicit stack over the same array is 10.0 µs. A general tree descends parent-to-child for real, where this
+goal's single table only needed the linear sweep (1.8 µs at 551), so `m5-layout-tree` writes the explicit-stack
+descent and must not write a `LayOut()` that calls itself per widget. What it replaces outright is
+`WidgetTree.AddTable` and the `Table` field: one `int` naming a table is a one-widget-kind stand-in, and a
+general tree needs a kind tag and a per-kind payload index in its place. `RectangleOf` and the
+build-then-lay-out shape stay.
+
+**Change tracking — keep the per-row change count in the source and the fixed-stride ring; replace nothing,
+add the eviction sweep.** The source owns a count a row, bumped by `ReportChanged` (`RowSource`,
+src/Economicon.UI/RowSource.cs:13, `ChangeCountOf` at :59), and the consumer stores the count it read beside
+the built output and compares for inequality (`CellText.MustReread`, src/Economicon.UI/CellText.cs:118). T4's
+measurement is the evidence (progress.md, *How does a table know which cell texts to build again?*): with
+1,000 rows changing scattered through 10,000, per-row marking formats 58–66 cells a frame instead of all 504
+and runs 2.5× faster (8.1 µs median against 20.6), while a *list of sixteen ranges* is the worst of every
+option measured (40.3 µs, twice the cost of rebuilding everything) because a range list is searched per row.
+So `m5-layout-tree` keeps counts and must not replace them with changed-range lists however many widgets
+read the source. The count, not a bit, is what lets two widgets read one source without clearing each
+other's news, which is exactly the case a general tree creates (a table and a chart over the same rows). The
+holding side also stays: T3's ring of fixed-stride slots addressed by `position % rowSlots`
+(src/Economicon.UI/CellText.cs:208) is 9.04 µs a frame at 0 bytes against 33.47 µs and 3,250 bytes for the
+dictionary-of-strings shape every mainstream toolkit uses, and holds the same 162,688 bytes for ten thousand
+rows as for fifty. What must be *added* rather than replaced: today the ring is cleared whole when its slot
+count changes (CellText.cs:97) and a row that changed off screen is caught because its count is compared the
+moment layout reaches it; a tree whose widgets come and go needs the same comparison at the point a widget is
+realized, or stale output will be drawn from a slot a different item now owns.
+
+**Sorting — keep all of it; it is already behind a seam that costs one file to change.** One hand-written
+stable merge sort over the array of source row numbers, keys read out first, ties broken on the ascending
+source row number, and the previous order reused only when column, direction and row count are all unchanged
+(`RowOrder`, src/Economicon.UI/RowOrder.cs:11). T6's measurement is the evidence: every comparer-taking
+framework overload allocates (96 B for a struct comparer, 64 B boxed), which rules them out on a frame path
+outright; reuse wins 4–9× when the same column is sorted again (69–151 µs against 596–676 for numbers, 113
+against 1,205 for text) and loses 1.3–2× on a column switch, so the one `if` buys the better half of both;
+radix is fastest for numbers (121–157 µs) but cannot sort text. `m5-layout-tree` should not generalize
+sorting at all — it is per-source-order state, not per-widget state, and `RowOrder` is internal behind
+`SortBy`/`SortedRows`, so swapping in radix for the two number kinds later touches one file and its tests.
+The one thing a general tree must preserve is the tie-break on the source row rather than on the order the
+sort started from: only that makes the comparison a total order, which is what makes two widgets sorting the
+same values agree.
+
+### What changes when rows differ in height, a scale factor arrives, and the list is drawn on the GPU
+
+**Rows of different heights.** Four places assume one `RowHeight`: the first visible row is
+`ScrollOffset / RowHeight` (src/Economicon.UI/TableWidget.cs:235), the slot count is
+`(area.Height / RowHeight) + 2` (:223), the scroll clamp is `RowCount * RowHeight - areaHeight` (:313), and
+the first row's partial offset is `ScrollOffset % RowHeight` (:239).
+T2's decision record chose the divide over a running sum knowing this, and recorded that both were far inside
+the frame so the numbers did not decide it. With variable heights all three become a prefix sum over heights:
+the clamp and the first visible row need a cumulative-height array (O(rows) to build, binary search per
+frame) or an estimate plus correction, which is the one piece of this goal's layout that a general tree
+genuinely replaces rather than keeps. The ring itself survives untouched — `position % rowSlots` does not
+care what a row's height is, as long as the slot count covers the tallest run the area can show, so the slot
+count becomes `area.Height / smallestRowHeight + 2` and the held bytes grow with the ratio of tallest to
+shortest row, not with the row count.
+
+**A scale factor.** Every coordinate here is an `int` in one logical unit that is also one device pixel:
+`LaidOutRect(int X, int Y, int Width, int Height)` and `DrawQuad` carry no scale, and `CellText` is built for
+exactly one `_pixelSize` fixed at construction (CellText.cs:34), with each cell's cached width measured by
+the face at that size. So a scale change is not a transform at draw time: it changes the glyphs and every
+cached width, which means the whole ring is rebuilt — which the existing `EnsureRoomFor` path already does
+when the slot count changes, and which the per-row change counts cannot detect, because nothing about the
+rows moved. `m5-layout-tree` therefore needs an explicit "the scale changed, everything built is stale"
+invalidation beside the per-row comparison, and must decide whether widths round per column (columns stay
+aligned, total width drifts) or by running sum (total exact, column widths vary by a pixel). Nothing in this
+goal forces that choice; it is a real one and belongs with the general tree.
+
+**Drawn on the GPU.** The draw list was already shaped for it, which is why T5 chose split arrays over a
+tagged command array: quads in one contiguous span and glyph runs in another hand a vertex pass and a text
+pass each a span with no filtering, and a glyph run carries its `PixelSize` so a renderer can batch by atlas
+(src/Economicon.UI/DrawGlyphRun.cs:22). The measurement behind that is T5's: the split array and the tagged
+array are within noise (about 8.5–9.2 µs to build and walk, ~1 % of the frame), so the shape was chosen for
+what the GPU side needs, not for CPU speed. Three things change at the GPU. First, the glyph *copy* becomes
+the question it was already measured as: copying costs 1.3–2 µs a frame against pointing into the text
+layout's own buffer, and it was taken so the list is a complete description of a frame; if the renderer
+uploads glyph positions straight from the ring instead, that 1.5 µs comes back and the list stops being
+self-contained. Second, the items carry no clip rectangle and no texture or atlas id — a table clipped to a
+scroll container, which this goal's *Scope* excludes, needs one or the other, either per quad or as a scissor
+command the split arrays currently have nowhere to put. Third, `UiDrawList` writes into caller-owned arrays
+with `StartFrame`; drawing on the GPU means those arrays are, or feed, a mapped upload buffer, so the array
+the list writes into becomes the renderer's, and the "whole list rebuilt every frame" shape this goal measured
+(0 bytes, identical lists from an unchanged tree) is what makes that safe.
+
+### The game repo's full gate
+
+Run at 2026-12-22T04:11Z from `C:\Users\Trenton\source\repos\tradegame-game` (clean, on `main` at `ea0ed96`):
+
+```
+$env:EngineRoot = 'C:/Users/Trenton/source/repos/economicon--m5-table-spike/'
+pwsh -NoProfile -File scripts/check.ps1 -Full
+```
+
+`[ok] build 7.2s`, `[ok] tests (all) 3.4s`, `[ok] guard scan 0.1s`, **GREEN in 10.7s**, no "Notes for review".
+The machine is the owner's PC: AMD Ryzen 9 9950X3D, Windows 11 (10.0.26300), x64, inside the agent job's 16
+logical processors, with the owner's desktop running as usual.
+
+The engine really was this worktree: `src/Game/obj/Game.csproj.nuget.dgspec.json` resolves to
+`economicon--m5-table-spike`, and the `Economicon.Core.dll` in `src/Game/bin/Release/net10.0/` is from this
+run and contains `TryFormat`, the `Fixed64` member T3 added on this branch. `git status --porcelain` in
+`tradegame-game` is empty before and after, so no file in that repo changed; only ignored `bin/` and `obj/`
+were written. The game repo's `scripts/check.ps1` forwards to the engine checkout it finds by walking up, so
+the gate script and `quality/` came from `../economicon` (clean, on `main` at `deb38a0c`) — `diff -r` says
+that checkout's `quality/` and `scripts/check.ps1` are byte-identical to this worktree's, and this branch
+changes neither, so the run is the same gate either way.
+
+**No failure to attribute.** The run was green, so no new task and no follow-up is owed under this task's
+third criterion.
+
+**Routine choice.** Pointed the engine with the `EngineRoot` environment variable rather than `-p:EngineRoot=`
+on a hand-written `dotnet build`: `Directory.Build.props` documents the property as the override,
+environment variables reach MSBuild as properties, and this way the repo's own `scripts/check.ps1 -Full` is
+what ran, which is what the task asks for. The limit is recorded above: `Directory.Packages.props` finds the
+engine by walking up rather than through `EngineRoot`, so package versions came from `../economicon`, which
+this branch does not change.
+
+**Evidence here:** `pwsh -NoProfile -File scripts/check.ps1` — GREEN in 38.5s, with the two
+`PublicAPI.Unshipped.txt` notes earlier tasks explained. This task changes no code.
+
+**Follow-ups (not tasks)**
+- `Directory.Packages.props` in `tradegame-game` imports the engine's `quality/Packages.props` through its own
+  walk-up expression instead of `$(EngineRoot)`, so `-p:EngineRoot=` or `$env:EngineRoot` points the *code* at
+  a worktree but leaves package versions coming from `../economicon`. Harmless whenever a branch does not
+  change package versions, and this one does not; a branch that bumps a package would be gated against the
+  wrong versions. One line in that file would fix it, and it is the owner's repo to change.
+- The run leaves `tradegame-game`'s `obj/` restored against this worktree. The owner's next build there
+  without `EngineRoot` set restores again on its own; nothing to undo.
