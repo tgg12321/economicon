@@ -50,3 +50,36 @@ itself (nothing created with control off), the connection file a host writes and
 entry).
 **To change it later:** nothing to undo; a shared test client (the T1 follow-up) would let the host-side tests
 make real requests too.
+
+## A5 (T3, 2026-12-22): Pausing is asking for speed zero, and stepping is a new simulation control
+**Question:** Should pause, step and run-to each be a new control on the simulation owner, or built from the
+scheduled speed the host already applies?
+**Options:** Pause as a new control would duplicate `ApplyPending`'s acknowledgement, which already names the
+completed tick boundary a client sees in `world:tick`; speed 0 already holds the run and is already tested.
+Stepping, on the other hand, cannot be a speed: only the driver knows when a tick is between boundaries, and a
+step must ignore the schedule's timer and reset it on completion so the held-back ticks never burst.
+**Chosen:** pause and resume reuse `QueueSpeed`/`TryReadSpeed`; step is a new driver primitive
+(`QueueStep`/`TryReadStep`) with one outstanding request at a time; run-to is a step of `target - paused`
+ticks, refusing a target behind the run before anything mutates.
+**To change it later:** the controls are separate methods already, so a dedicated pause control would be a new
+primitive beside the others, not a rewrite of the client-facing names.
+
+## A6 (T3, 2026-12-22): Stepping requires a pause, and the session enforces it, not the driver
+**Question:** Where is "you cannot step a running world" decided?
+**Options:** In the driver, where it would have to interpret the schedule it is in the middle of applying and
+refuse requests on behalf of callers that may not care; or in the session that holds the run, which knows
+whether it asked for the pause and already tracks the tick it was acknowledged at.
+**Chosen:** `DrivenTicks` refuses "the run is not paused; pause it before stepping."; the driver runs exactly
+the ticks it is asked for, from wherever the run stands.
+**To change it later:** one guard in the session; no driver or protocol change.
+
+## A7 (T3, 2026-12-22): State queries run on the simulation thread through a new port seam
+**Question:** How does a control request read the world's state hash without the frame thread touching live
+stores?
+**Options:** Hand the control thread a reference to the world (the goal forbids reading live stores from the
+frame thread, and a hash read while a tick writes is not a state anything reached), or queue the query for the
+simulation thread and have it answer between ticks, as speed and step answers already are.
+**Chosen:** `SessionPort` takes a `Func<ulong> stateHash`, the driver answers it between ticks, and the
+answer carries the tick it belongs to, so a client can tell which state it was given.
+**To change it later:** the seam is one constructor argument; another query would follow the same pattern
+rather than replace it.

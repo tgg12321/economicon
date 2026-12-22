@@ -216,3 +216,81 @@ takes a capacity, `OpenTheServe`/`EndTheServe` changed shape, and `RunWhatArrive
 
 **Follow-up (not a task).** Still the T1 one: `ControlClients` duplicates the CLI's framing, and a shared test
 client would let the host-side tests make real requests instead of proving the table directly.
+
+## 2026-12-22 — T3: Pause, step exactly, run to a tick and query the live session
+
+**What changed.** The simulation owner grew the primitives a client needs and the smoke host grew the
+controls on top of them.
+
+- `SimulationDriver` (+ `SimulationDriver.Steps.cs`): `QueueStep(ticks)`/`TryReadStep`, with one outstanding
+  step at a time (`Interlocked.CompareExchange`, "Already stepping. Collect the step result."), a step of
+  fewer than one tick refused, and `QueueStateHash`/`TryReadStateHash` answered between ticks. The loop body
+  is now `ApplyPending` → `AnswerStateHash` → step, or wait, or run on schedule: a query asked with a step
+  therefore names the boundary the step starts from, and `RunAStep` resets the schedule's `start` so leaving a
+  step never bursts the ticks the pause held back.
+- `SessionPort` takes a fourth seam, `Func<ulong> stateHash`, so `World.StateHashNow()` runs on the
+  simulation thread and no control or frame thread reads a store a tick is changing. `GameHost` exposes the
+  four calls (`GameHost.Steps.cs`), each owner-checked like the rest.
+- `src/Economicon.RenderSmoke/DrivenTicks.cs` (new) holds the control state machine: pause (speed 0,
+  acknowledged at a completed tick), resume, step, run-to (`Step(target - paused)`, a past target refused
+  before anything mutates), state-hash, and `PumpUntil`, which keeps drawing frames and pumping events while
+  an answer is awaited and gives up after 5 s with no new tick. `HostControl.MethodsFor` now serves seven
+  methods: `world:tick`, `world:pause`, `world:resume`, `world:step`, `world:run-to`, `world:state-hash`,
+  `host:stop`.
+- The CLI's vocabulary splits into `ServedMethods.OfAServedWorld` (13) and `ServedMethods.All` (15, with
+  `world:pause` and `world:resume` in name order), so `econ call world:pause --run <folder>` reaches a game
+  host and is not a usage error.
+
+**Acceptance, criterion by criterion.** 1: `DrivenTicksTests.Pause_HoldsTheTickWhileFramesGoOn` and
+`GameHostTests.StepFromAPausedBoundaryAdvancesExactlyAndStaysPaused` (a 5 s clock jump after ten steps still
+acknowledges tick 10). 2: the same test for ten steps and `probe.Count == 10`,
+`DrivenTicksTests.RunTo_AFutureTick_ReachesItExactlyAndStaysPaused`,
+`RunTo_ATickBehindTheRun_IsRefused` (world unchanged). 3:
+`StateHashAnswersTheBoundaryItWasAskedAtWithoutAdvancing` (the hash equals `world.StateHashNow()`, the answer
+reads once, no tick ran) and `StateHash_AsksTwiceAtTheSameBoundary_AnswersTheSame`; the only `World.Advance`
+call is still the driver's. 4: `StepAskedDuringATickRunsAtTheNextBoundaryOnce` (neither control is
+acknowledged while tick 0 runs; a second step is refused, not queued) and
+`StateHashAskedWithAStepAnswersTheBoundaryTheStepStartedFrom`. 5: the 33 existing `GameHostTests` pass
+unchanged.
+
+**Evidence.** `scripts/check.ps1` GREEN in 77.3s (build 36.0s, fast tests 37.2s, guard scan 4.0s; the 3s fast
+limit was not judged, other programs used 16% of this PC). `GameHostTests` 33/33 before the task and 39/39
+after, `Economicon.RenderSmoke.Tests` 68/68 in 6s, `CallCommandTests` 32/32.
+
+The ordering test earns its place: with `AnswerStateHash()` moved into the non-stepping branches (a query that
+waits for the step to finish, the obvious wrong implementation) it fails, `Expected: 1, But was: 3` — a client
+would have been told the hash of a state three ticks past the one it asked about. The driver was restored with
+`git checkout` straight after.
+
+**Looked at it, not only the tests.** Ran `--host --control <run folder>` and drove the live window with
+`econ call`: `world:tick` → `{"tick":117,"framesDrawn":511}`; `world:pause` → `{"tick":131,"paused":true}`;
+two later `world:tick` calls both named tick 131 with framesDrawn 1098 then 1326, so frames went on while the
+tick stood still; `world:state-hash` twice → `{"tick":131,"stateHash":"e4f564b215f1ab88"}` both times; two
+`world:step` → 132 then 133, still paused; `world:run-to --tick 200` → `{"tick":200,"paused":true}`;
+`world:run-to --tick 50` → refused, exit code 3, "tick 50 is behind the run, which is at tick 200; a world only
+runs forward."; `world:resume` → `{"tick":200,"paused":false}` and tick 252 shortly after; `host:stop` →
+`{"stopping":true}`, the log reading "Applied speed 0 at scheduled tick 131", "Applied speed 20 at scheduled
+tick 200", "Simulation stopped on thread 12 at tick 375", and the connection file withdrawn.
+
+**Decisions.** Pause reuses `QueueSpeed(0)`/`TryReadSpeed` rather than a new control: `ApplyPending` runs at
+the top of the loop after an advance, so the tick it acknowledges is the next one to run, which is the tick
+`world:tick` reports. Step is a driver primitive instead of a speed trick because only the driver knows when a
+tick is between boundaries. Run-to is a step, so the two share one acknowledgement path. Stepping requires a
+pause, enforced in `DrivenTicks`, not in the driver: the driver's job is to run exactly what was asked, the
+session's is to know whether the run is held. The state machine lives in `Economicon.RenderSmoke` because
+`PresentationArchitectureTests` forbids `Economicon.Host` referencing a project that writes sim state, and it
+takes the concrete `GameHost` rather than nine delegate seams. Assumptions A5 to A7 in questions.md.
+
+**Notes for review.** `src/Economicon.Host/PublicAPI.Unshipped.txt`: the four `GameHost` step and state-hash
+calls and the `SessionPort` constructor's new `stateHash` seam, both of which criterion 3 asks for.
+`src/Economicon.Session/PublicAPI.Unshipped.txt`: unchanged since T2, where its reason is recorded.
+`CallCommandTests.Call_OfAMethodItLists_IsAnsweredByAServedWorld` now takes its cases from
+`ServedMethods.NamesAServedWorldAnswers` instead of `ServedMethods.Names`: the task adds two methods only a
+game host answers, and the new
+`Call_OfAMethodOnlyAGameHostAnswers_ReachesForARun_AndIsNoUsageError` covers them.
+
+**Follow-ups (not tasks).** `ReportJson.Hash` is CLI-internal, so `HostControl` formats the 16 hex digits of a
+state hash itself; one shared formatter would do. `ControlArguments` stayed in the CLI (it is bound to the
+command-line `ServedArgument`), so RenderSmoke reads its one `tick` argument with its own small reader. Both
+`DrivenTicksTests` and `HostControlTests` are `[NonParallelizable]` because SDL allows one `App` per process;
+a test host that could be shared would cut their 6 s.
