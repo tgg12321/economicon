@@ -588,9 +588,18 @@ unit-level fault for a response attributed to another submission.
 - `src/Economicon.Cli/Economicon.Cli.csproj`: `InternalsVisibleTo Economicon.Cli.Rendering.Tests`, so the host
   row's test asserts the same press count the pass faults on rather than a copy of it.
 
+`scripts/check.ps1`: `GREEN in 50.8s` (build 8.5s, fast tests 38.5s, guard scan 3.5s).
+
 **Follow-ups.**
 - `presentation:host-10` broke its 13.9 ms maximum (37.6 ms, one hitch) in the four-row Direct3D 12 run while
   the owner's game was running, with the median and p99 well inside budget; the same row passed on its own and
   on Vulkan. T6's acceptance runs decide whether that is machine load or a real tail.
 - `FenceTrace` is still temporary (T4's follow-up stands): the goal must end with it removed or kept
   deliberately.
+- The fast gate is red on its own 3 s per-test limit whenever another agent session runs tests on this machine
+  at the same time: 12 runs of `check.ps1` reported a rotating set of 5 to 23 unrelated tests over the limit
+  with no failing assertion, then `GREEN in 50.8s` once the machine was quiet. Measured cause, not a guess: the
+  same filter and build over 11,073 fast tests had 1 test over 3 s without `--blame-hang-timeout` and 10 with
+  it (the gate always passes it), and 66 `dotnet` plus 17 `testhost` processes that this session did not start
+  appeared 90 seconds after its own run exited, with the machine at 48 per cent. Nothing was loosened or
+  skipped for it; the owner may want the gate to say so rather than name the tests.
