@@ -27,6 +27,9 @@ public class InputBindingTests
 
     private static readonly NamespacedId[] TheActionsOfEveryKind = [Fire, Select, Steer, Walk];
 
+    // A mouse button binds one, a gamepad button another, and nothing at all binds the third.
+    private static readonly NamespacedId[] TheActionsNoKeyBinds = [Select, Fire, NothingBindsIt];
+
     private App _app;
     private Window _window;
     private EventPump _pump;
@@ -172,6 +175,38 @@ public class InputBindingTests
         var actions = Enumerable.Range(0, bindings.ActionCount).Select(bindings.ActionAt);
 
         Assert.That(actions, Is.EqualTo(TheActionsOfEveryKind));
+    }
+
+    [Test]
+    public void TryKey_AnActionAKeyBinds_NamesThatKey()
+    {
+        var bindings = Loaded(
+            Binding("walk-on-w", Walk, "keyboard", "W"),
+            Binding("select-on-click", Select, "mouse", "Left"));
+
+        var bound = bindings.TryKey(Walk, out var key);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(bound, Is.True);
+            Assert.That(key, Is.EqualTo(Key.W));
+        });
+    }
+
+    [TestCaseSource(nameof(TheActionsNoKeyBinds))]
+    public void TryKey_AnActionNoKeyBinds_SaysSoAndNamesNoKey(NamespacedId action)
+    {
+        var bindings = Loaded(
+            Binding("select-on-click", Select, "mouse", "Left"),
+            Binding("fire-on-south", Fire, "gamepad", "South"));
+
+        var bound = bindings.TryKey(action, out var key);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(bound, Is.False);
+            Assert.That(key, Is.EqualTo(Key.Unknown));
+        });
     }
 
     [Test]

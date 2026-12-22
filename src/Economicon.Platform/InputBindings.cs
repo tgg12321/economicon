@@ -162,6 +162,30 @@ public sealed class InputBindings
         return new ActionState(resolved.Held, resolved.Pressed, resolved.Released, resolved.Value);
     }
 
+    /// <summary>
+    /// Which key a pack bound the action to, false when no loaded binding names it with a key. A program
+    /// that has to name the key itself, to show a player which one acts or to press it for a test capture,
+    /// asks here instead of hard-coding it, so a mod rebinding the action moves that program with it.
+    /// </summary>
+    public bool TryKey(NamespacedId action, out Key key)
+    {
+        var at = Array.BinarySearch(_actions, action);
+        if (at >= 0)
+        {
+            foreach (var binding in _bindings)
+            {
+                if (binding.Action == at && binding.Kind == BoundInput.Key)
+                {
+                    key = (Key)binding.Code;
+                    return true;
+                }
+            }
+        }
+
+        key = Key.Unknown;
+        return false;
+    }
+
     // Every name of an input enum but the one standing for an input the engine does not name, as the name
     // the frame's input state writes for it.
     private static Dictionary<string, int> Named<TInput>(Func<TInput, int> number)
