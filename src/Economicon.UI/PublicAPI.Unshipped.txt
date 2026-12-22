@@ -190,6 +190,7 @@ Economicon.UI.RegisteredFont.RegisteredFont(Economicon.Core.NamespacedId Id, Eco
 Economicon.UI.RegisteredFont.State.get -> Economicon.UI.FontState
 Economicon.UI.RegisteredFont.State.init -> void
 Economicon.UI.RowSource
+Economicon.UI.RowSource.ChangeCountOf(int row) -> int
 Economicon.UI.RowSource.FixedPoint(int row, int column) -> Economicon.Core.Fixed64
 Economicon.UI.RowSource.KindOf(int column) -> Economicon.UI.ColumnKind
 Economicon.UI.RowSource.ReportChanged(int firstRow, int rows) -> void
