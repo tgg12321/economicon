@@ -259,3 +259,102 @@ the same way T1 saw: `Call_OfAMethodItLists_IsAnsweredByAServedWorld("host:stop"
 beyond the end of the stream" on a PC 56% busy with other work. The 30 tests of that file pass on their own
 and the check that followed was GREEN in 197.8s. Second sighting, same engine code, nothing to do with this
 goal; it belongs to the engine goal the T1 entry already asks for.
+
+## 2026-12-22 — T3: the market, selling, and what a run reports
+
+**What changed.** Every good now carries a price that moves. `samples/IdleGame/Market.cs` holds the market: the
+prices live in the `idle:prices` store, one row per good in load order, and a `Trading` system in `PostUpdate`
+runs a chunk job over them each tick. A price is drawn towards its good's resting price by its recovery rate
+and then pushed off it again by a drift of up to the good's drift size either way, and is clamped into the
+good's band. Selling is a command (`idle:sell`, payload `Sale(int Good, long Count)`): it is refused by name
+for an unknown good, a count under one, or more than the stock on hand, and otherwise pays coins at the price
+of the moment, takes exactly the stock sold, sinks the price by the count sold times the good's sale impact,
+and tallies the sale in the new `idle:sales` store. Three rules check a tick: `idle:prices-in-band`,
+`idle:sales-add-up` and `idle:nothing-owed`. `samples/IdleGame/Reporting.cs` registers a gauge for the coins
+the game holds, one for the stock of every good the content holds and one for the workshops standing, recorded
+by a `Reports` system in `Publish`. Floor, resting price, ceiling, recovery rate, drift size and sale impact
+are all def fields on `GoodDef`, read and range-checked at load with the failing good named; no number of the
+market is in C#.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 264.0s` (build 133.0s, fast tests 107.6s,
+guard scan 23.2s). 40 tests in `tests/IdleGame.Tests`, all passing in about 1s. The criteria, test by test:
+prices move and stay in band (`Market_WhenTheGameOpens_PricesAGoodAtRest`,
+`Market_OverTheTicksAfterAPriceFalls_RecoversTowardsRest`, `Market_OverManyTicks_KeepsEveryPriceInItsBand`);
+the drift is the engine's RNG keyed by chunk and tick (`Market_OverTheSameSeed_DrawsTheSamePricesOnAnyThreadCount`
+at 8 versus 1 thread with a chunk size of 1, and `Market_OverAnotherSeed_DrawsAnotherPriceSeries`); selling
+accounts for both sides (`Sell_OfStockTheGameHolds_PaysTheCurrentPriceAndTakesTheStock`,
+`Sell_OfTheWholeStock_SinksThePriceToTheFloor`, and the four refusal cases); the numbers are content
+(`Market_OfAPackWhoseGoodCannotRestInItsBand_RefusesToBuildTheWorld` plus the `odd-market` fixture pack, which
+patches ore's resting price); and the series are registered (`Run_OfAGameThatSoldSomething_ReportsTheCoinsItHolds`,
+`Run_OfAGame_ReportsTheStockOfEveryGood`, `Run_OfAGame_ReportsHowManyWorkshopsStand`). No new allocation test:
+`WorkshopAllocationTests.Tick_OverAWorldOfWorkshops_AllocatesNothing` already measures a whole tick, and it now
+covers the drift job and the reporting system too — checked by inserting an allocation into `Reporting.Report`,
+which made it fail, and then restoring the line.
+
+**What I looked at.** `econ run tmp/m7-t3/idle-market.json --json --snapshot` over 64 ticks: `"pass": true`,
+5 systems, no broken rule, the three new rules listed. Its `report.json` carries `idle:coins`,
+`idle:stock.idle.ore`, `idle:stock.idle.plate`, `idle:stock.idle.tool` and `idle:workshops.standing`, each with
+least, last and greatest. `econ inspect <snapshot> idle:prices --pack samples/IdleGame/pack --json` showed the
+three prices at 1.987, 11.959 and 40.642 — ore rests at 2.0, so the drift is visibly working and every price
+sits inside its band.
+
+### Decision: how a price moves between ticks (T3, 2026-12-22)
+**Options:** A mean-reverting step with a bounded random shock (`price += recovery * (rest - price)`, then a
+drift of up to the good's drift size either way, then a clamp) is what the idle and trading genre uses for a
+price that wanders but comes home; it is three fixed-point operations per good per tick, every number of it a
+def field, and it cannot run away because the clamp and the pull both hold it. A random walk with no pull
+needs no resting price but drifts to a band edge and stays there, which makes the band do the work the
+recovery should. A scripted price curve per good would be exactly repeatable but is content no mod could
+vary beyond the curve the engine understands.
+**Sources:** `src/Economicon.Core/Fixed64.cs` and `DMath` for what fixed-point arithmetic costs here; the
+engine's own `ChunkStream` contract in `src/Economicon.Sim` for how a per-chunk draw is keyed; the measurement
+in this session: 64 ticks of the three-good scenario stay in band with prices off rest, and the allocation
+test reports zero bytes per tick.
+**Chosen:** The mean-reverting step. It satisfies "falls as sold, recovers and drifts" with one rule, keeps
+every number in the def, and the clamp makes the band an invariant rather than a hope.
+
+### Decision: where the drift's randomness comes from (T3, 2026-12-22)
+**Options:** A chunk job over the price rows drawing `Context.ChunkStream(chunk).NextFraction()` per row in
+row order is keyed by chunk and tick, so the series is the same whatever thread runs it, and it is the path
+the rest of the game's systems already take. One stream for the whole tick, drawn in a single-threaded
+system, would also be repeatable but gives up the chunking the engine's job system is built around and would
+have to be undone when the goal's world grows. A per-good stream keyed by the good's row would survive a
+reordering of the goods, but the engine offers no entity stream for a store row that is not an entity.
+**Sources:** `src/Economicon.Sim/SystemContext.cs` (`ChunkStream`), `src/Economicon.Core/RandomSource.cs`
+(`NextFraction`), and the determinism rule in `.claude/rules/determinism.md`; the measurement:
+`Market_OverTheSameSeed_DrawsTheSamePricesOnAnyThreadCount` compares a run at 8 threads with a chunk size of 1
+against a run at 1 thread and the price series match to the raw fixed-point value.
+**Chosen:** The chunk job. It is the engine's own answer to "the same result on every machine at any thread
+count", and the test proves it at the chunk size that splits the work the most.
+
+**Routine choices.** The sales tally went into a new `idle:sales` store rather than two more columns on
+`idle:prices`, because a store named for prices that also holds sales is a store nobody can name. T3 registers
+the `idle:sell` command type as well as the action, since nothing else could reach the action from a test and
+T4 reuses it unchanged. The `idle:sales-add-up` rule bounds what a sale may earn (`Earned <= Scale(Sold,
+ceiling) + Sold`) rather than comparing coins with earnings: T4 and T5 give the game coins from other sources,
+and an exact lower bound is false under the half-to-even rounding `DMath.Scale` does. The reporting series are
+gauges, not counters, so least, last and greatest read as what the game was worth rather than as a sum of a
+tick's doings, and the per-good series writes the good's own pack and name (`idle:stock.idle.ore`) so a mod's
+good gets a series nobody can confuse with another's. `Workshops.StandingCount()` became `internal` rather
+than growing a second copy of that query in the reporting code. Deep sales are handled by a per-good
+"units to the floor" count worked out at load, so a sale of a trillion units lands on the floor instead of
+overflowing the drop.
+
+**A bug this task found and fixed.** The market used to open at every good's resting price on tick 0, inside
+its own system. Commands are applied earlier in that same tick, so a sale submitted for tick 0 was paid from
+an all-zero price store: it took the stock and paid nothing, and no rule caught it, because the prices were
+in band again by the time the rules ran. The market now opens when the content is loaded, before any tick,
+and the tick system only drifts. `Sell_OnTheVeryFirstTickOfARun_PaysTheRestingPrice` fails on the old code.
+
+**Reasons for the changes outside `samples/`:**
+- `tests/Economicon.Quality.Tests/CommittedPackTests.cs`: the `idlegame.odd-market` fixture pack this task
+  commits appended to the load-order list that test holds, as a new committed pack has to be.
+- `tests/IdleGame.Tests/MarketTests.cs`: `Market_WhenTheGameOpens_PricesAGoodAtRest` no longer advances a tick
+  before it asserts. The task changed when the market opens, and after the first tick the price has drifted.
+- The two notes the check still lists (`.github/macos-gate.slnf`, `src/Economicon.Content/PublicAPI.Unshipped.txt`)
+  are from earlier tasks and are explained in their entries; this task changed neither.
+
+**Follow-ups (not tasks).** A sale is paid at one price for the whole batch and the price falls afterwards
+(assumption A5); a per-unit sum would be a different feel and is cheap to revisit while the rule lives in one
+method. The sale payload names the good by its load row (A6), which the game's own code resolves from the
+good's name at load; nothing outside the game can write a sale by name yet.

@@ -66,3 +66,25 @@ would each drop by one.
 tick, only on how many do, and that is the same under all three rules.
 **To change it later:** the grant per kind would become a grant per workshop, which pass two would read; the
 chunk fold and the per-chunk slices stay as they are.
+
+## A5 (T3, 2026-12-22): A sale is paid at one price, and the price falls once the sale is done
+**Question:** When a batch is sold at once, is every unit paid at the price before the sale, or does the
+price fall unit by unit as the batch goes out?
+**Options:** One price for the whole batch is how the game shows the price to a player at the moment he
+sells, costs one multiply and keeps the sum easy to predict. Falling unit by unit is a sum over the batch:
+it needs a loop whose length is the count sold (millions of units a tick once the chain runs), or a closed
+form whose rounding is hard to keep the same on every machine.
+**Chosen:** One price for the whole sale, after which the price drops by the count sold times the good's
+sale impact and is clamped into its band. A second sale in the same tick is paid at the lowered price, so
+selling in pieces is already worth less than selling at once.
+**To change it later:** The rule lives in one method of the market; a change would need a closed form with a
+fixed-point rounding rule and new expectations in the selling tests.
+
+## A6 (T3, 2026-12-22): A sale names the good by its number in the loaded content
+**Question:** Does the sale command carry the good's name or the row the load gave it?
+**Options:** The engine's own payloads carry numbers, not names: a name is a string in a payload that must
+hash the same on every machine, and the row is what every store in the game is indexed by. A name would let
+a command be written without knowing the load order, at the cost of a lookup per command.
+**Chosen:** The row, with the command refused by name when the row is outside the goods the content holds.
+**To change it later:** The payload, the action that reads it and the tests that submit it; the game's own
+code already turns a good's name into its row at load.

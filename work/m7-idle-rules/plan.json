@@ -51,7 +51,7 @@
         "Metric series for coins, stock per good and workshop count are registered, so `econ run --json` reports least, last and greatest for each over the run (outcome 1)."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
