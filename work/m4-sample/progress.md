@@ -1098,3 +1098,50 @@ read-only file untouched; the third keeps the code and the wording it had before
 **Notes for review:** No new ones.
 
 **Follow-ups:** None new.
+
+## 2026-12-22 - Adversary round 2
+
+**Verdict: SHIP.** Reviewed at `36c2a7b4` (the T9 fix `00c685ff`, the T10 fix `b40eece9` and the status
+commit). A confirming round only: it re-probed round 1's two findings and the behaviour the two tasks had to
+leave alone, and raised nothing new. Both fixes hold against the concrete case round 1 broke them on, and each
+is guarded by a test that goes red when the fix is reverted.
+
+**Finding 1 (T9, the press marker counted as a figure): confirmed fixed.** A pressed capture at 320x192,
+seed 3, tick 2 reports `spritesDrawn: 10, figuresDrawn: 8, glyphsDrawn: 1, glyphsPending: 0`, exit 0, pass rows
+`shadows 0 / scene 8 / overlays 0 / ui 2` in that order; round 1 saw `figuresDrawn: 9`. Checked at the source
+that the scene pass holds the figures' sprites alone (`SceneView.Draw` into `RenderPass.Scene`, `Mark` and the
+tick's glyphs into `RenderPass.Ui`) and that the pass index is in range. Reverting `FiguresDrawn` to the old
+subtraction turns both pressed-capture tests red with the round-1 symptom (`Expected: 8 But was: 9`); mutating
+`SampleSceneReport.Complete` to count all sprites turns
+`Complete_OfARunShortAFigureWhoseMarkerMakesUpItsSprites_IsFalse` red.
+
+**Finding 2 (T10, an unwritable destination threw): confirmed fixed.** `--capture <a folder>` prints
+`The sample cannot write its picture to '<path>': that path is a folder.` and exits 1, no stack trace, no
+report on standard output; round 1 saw an unhandled exception and exit 127. Removing both halves of the fix
+turns `Run_CapturingToAFolder_SaysSoAndDrawsNothing` and
+`Run_CapturingOverAFileItMayNotWrite_SaysSoAndLeavesTheFileAlone` red with the `UnauthorizedAccessException`.
+The new catch is reached in practice beyond the tests: a capture to `C:/Windows/System32` gives
+`...could not write '<path>': Access to the path ... is denied.` and exit 1.
+
+**Neighbouring behaviour intact.** The quiet capture's counts (`spritesDrawn: 9, figuresDrawn: 8,
+glyphsDrawn: 1`), the pass rows and their order, and the existing failure cases (rendering unavailable, bad
+arguments, content failures, a destination another process holds open) keep their codes and wording.
+`tests/SampleScene.Run.Tests` 44/44 and `SampleSceneContentTests` 10/10. No test was removed, skipped, renamed
+or loosened in `5c66391c..HEAD`, no budget raised, no suppression added; the seven check notes are the same
+seven round 1 saw. Round 1's recorded non-task findings and the `A1` exception stand as they were.
+
+**The full gate at the head, green.** `pwsh -NoProfile -File scripts/check.ps1 -Full` run alone on `36c2a7b4`:
+`GREEN in 1,099.6s` (build 53.0s, tests 1,033.5s, guard scan 13.1s), with the seven known notes for review.
+Round 1's red was two full gates on one PC, as that entry said; nothing in this goal was at fault.
+
+**Follow-ups from this round** (non-blocking notes, none a task)
+- `catch (UnauthorizedAccessException)` in `Program.Run` has no test of its own: with the pre-run refusal left
+  in, reverting the catch alone keeps all four failure tests green. The T10 entry records why (an ACL-denied
+  target cannot be set up portably and a skipped test fails the check); a future refactor could drop it silently.
+- A capture path with a character the file system refuses (`ba|d.png`) draws the whole scene before failing at
+  the write. The code and message are right; the pre-run refusal simply cannot see it.
+- A capture path whose folder does not exist still succeeds, `Save` creating the parent. Pre-existing and
+  deliberate, untouched by T10.
+- `Economicon.Cli.Tests/HelpAgreesWithTheBinaryTests.Help_AdvertisesOneFormatForEveryWriterTheEngineHas` took
+  5.5s against the 3s fast-test limit on a cold build in a fresh worktree and well under on a warm one. It
+  belongs to no task here, but it can make a fresh clone red by itself.
