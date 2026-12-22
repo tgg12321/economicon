@@ -222,6 +222,22 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T15",
+      "title": "Make the upload-counting tests wait for the renderer’s own texel, so CI is green on Linux",
+      "acceptance": [
+        "`WindowTargetTests.Recovery_RetriesOnlyTheFailedFrameAndCountsAnUnavailableImage` waits for every pending upload - the test’s own texture *and* the rectangle texel T7 gave every renderer - before asserting `UploadedBytes`, instead of waiting for one chunk and expecting two; on CI’s ubuntu runner it failed `Expected: 8 But was: 4` for both cases (progress.md, Adversary round 2).",
+        "`MeshUploadTests.SharedAllowance_RetriesCancelledUploadsAndAdvancesAtlasTextureAndMeshes` no longer disposes a texture whose pixels are still being carried to the GPU: the texel is finished (`Uploads.Finish`) or pumped for before the dispose, so the shared 16,384-byte allowance is spent on what the test measures.",
+        "The three `PublicApiGateTests.Check_WithAPublicApiChange…` cases pass again: their nested gates were red only for the `SharedAllowance_` failure.",
+        "Each fix is proved the TDD way: the test fails on the ubuntu-shaped timing it is fixed for (e.g. staging one chunk at a time) and passes after, and `scripts/check.ps1` is green.",
+        "CI is green on windows, ubuntu and macOS on the branch head, with `compare-trails` green because all four trails arrive (goal.md, *Done when* 8)."
+      ],
+      "depends": [
+        "T14"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
