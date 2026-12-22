@@ -373,3 +373,85 @@ cannot be read as a widget tree from the CLI, so pixel rectangles are visible on
 the follow-up noted under T2 covers it. `TableWidget.LayOut` takes a logical rectangle and the cells it lays
 out are converted by whoever draws them; when T7 writes the draw list through the Ui pass, that conversion
 belongs in one place rather than at each call.
+
+## 2026-12-22 - T4: Cache the layout and re-lay out only what changed, with counters that prove it
+
+**What changed.** A layout now keeps what the last one built. Every widget carries two marks, `Changed` ("this
+widget must be laid out again") and `ChangedBelow` ("something under it must be, so walk in here"), plus the
+stamp of the layout it was last laid out in. `ReportChanged(widget)` sets the first and walks the parent chain
+setting the second, stopping at the first parent already marked. `LayOut` bumps the stamp, resets
+`WidgetsLaidOutAgain` to 0, and descends only into subtrees one of the marks points at; a widget it lays out is
+stamped and counted. `SetLayout(widget, layout)` replaces a widget's asked-for sizes, marks it, and marks its
+parent as well when the new layout asks for another box (width, height, minimum, maximum, grow or shrink -
+padding and alignment move only the widget's own children). `FlexibleLayout.Place` marks a child whose computed
+box differs from the one it already had, which is how a container that moved carries its children. Three
+counters are public so a scene and the CLI can report them: `WidgetsLaidOutAgain`, `WasLaidOutAgain(widget)`
+and `StaleSweeps`. Tables join the same scheme: `TableWidget.MustLayOutAgain()` compares the scroll offset,
+the row count, the row source's change reports and the ordering count recorded at its last layout, and the
+tree reports the table widget changed when any of them moved. A display scale the tree has not seen before
+makes everything stale once: every widget marked, every table's cell text forgotten, `StaleSweeps` bumped.
+`CellText.MakeEverythingStale` clears both the slot rows and the stored lengths, because the characters at a
+new scale are identical and only the glyph size changed - without the lengths, `Reread`'s early-out would keep
+every run. `CellText.MustReread` already compared the row *and* that row's change count at the moment a slot
+is realized, so a slot another row now owns never draws the text of the row that left; the behaviour was
+untested and now has a test.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` **GREEN in 66.8s** (`[ok] build 25.2s`,
+`[ok] tests (fast) 37.0s`, `[ok] guard scan 4.6s`); the whole UI suite is 466 tests. 15 new tests plus one in
+the table's rebuild fixture:
+- `LayoutCacheTests` (9, criteria 1 to 3) over a four-level tree whose nine widgets are all named:
+  `LayOut_ATreeNothingChangedIn_LaysNothingOutAgain` (counter 0, every rectangle kept),
+  `SetLayout_ATallerRowInTheSidebar_LaysOutOnlyThatRowItsContainerAndTheRowBelow` (the exact set, and all nine
+  untouched widgets named and asserted not laid out), `SetLayout_AContainerThatMoved_CarriesTheChildrenItStretches`,
+  `ReportChanged_AWidgetWhoseBoxDidNotChange_StopsAtTheWidget` (counter 1, criterion 3),
+  `SetLayout_ALayoutDifferingOnlyInPadding_StopsAtTheWidget`,
+  `LayOut_AWiderTarget_LaysOutOnlyTheWidgetsItMoves` (the exact six), and
+  `Add_AWidgetAfterALayout_LaysOutItAndItsContainer`.
+- `TableLayoutCacheTests` (6, criterion 4): `LayOut_ATreeHoldingATableNothingChangedIn_LaysNothingOutAgain`,
+  `LayOut_AfterARowWasReportedChanged_LaysOutTheTableAndNothingElse`,
+  `LayOut_AfterTheTableScrolled_LaysOutTheTableAndNothingElse`,
+  `LayOut_TheFirstLayoutAtAScale_MakesNothingStale`,
+  `LayOut_AtAnotherScaleOverTheSameScreen_MakesEveryRectangleAndEveryCellTextStaleOnce` (one sweep, every
+  widget laid out again, every cell text rebuilt, no cell kept - and the table's *logical* rectangle unchanged,
+  so nothing but the scale asked for the work), and
+  `LayOut_TwiceAtTheSameOtherScale_MakesNothingStaleAgain` (still one sweep, counter 0, nothing rebuilt).
+- `TableRebuildTests.LayOut_AnotherRowTakingTheSlotOfOneThatChangedWhileItLeft_BuildsTheTextOfTheRowThatArrived`
+  (criterion 5). Mutation-checked: dropping the row comparison from `MustReread` makes it fail with
+  `Expected: "Wool" But was: <string.Empty>`.
+
+**Looked at, not only tested.** `dotnet run -c Release --project src/Economicon.Cli -- bench engine --only
+engine:table-load --json`: passed 1, failed 0, `allocatedBytes` 0, `hitches` 0, median 6,700 ns against a
+6,500 ns baseline (+3.1 %, inside budget; the PC was busy), 99th 68,900 ns against 67,000 ns. `produced`
+reads "10288 frames of 10000 rows by 8 columns, 60 rows laid out a frame, 1 widgets laid out a frame, 72
+sorts, 1151710 cell texts read again", `counts.widgetsLaidOutAgain` is 1 and `lastTick` ends
+`"cellTextsRebuilt":5,"widgetsLaidOutAgain":1`. That is the cache working where it matters: over ten thousand
+frames of a ten-thousand-row table, a frame lays out the table and nothing else, not the screen holding it.
+
+**Decision: how far up a leaf's change reaches (T4, 2026-12-22).** T1's experiment predicted "7 measured =
+leaf plus six ancestors" for a four-level tree, from the usual measure-then-arrange model where a parent's
+size is asked of its children. This tree has no measure pass: a container's size comes from its own
+`WidgetLayout`, never from what is inside it (T1 and T2 built it that way). So a leaf whose asked-for size
+changes reaches one level up - its parent re-places that parent's children - and stops, unless the parent's
+own box changed too. The counters therefore read lower than T1's note led one to expect, and
+`SetLayout_ATallerRowInTheSidebar_...` asserts the real set (the row, its container, the row below) rather
+than a chain to the root. Changing this would mean adding a measure pass, which the goal does not ask for.
+
+**Routine choices.** Two marks per widget over a dirty list: a list needs deduplication and ordering before a
+descent can use it, and the descent already visits parents before children. Stamps compared for equality, not
+order, so a stamp that wrapped (`unchecked`) still reads as another layout. The per-pass
+`widgetsLaidOutAgain` the CLI reports is the most any frame *after the first* laid out again, because the
+first frame lays the screen out from nothing and would hide what a steady frame costs.
+
+**Notes for review.** `src/Economicon.UI/PublicAPI.Unshipped.txt`: the five new public members above
+(`ReportChanged`, `SetLayout`, `StaleSweeps`, `WasLaidOutAgain`, `WidgetsLaidOutAgain`) - goal.md asks for the
+counters to be public so a scene and the CLI can report them. No test was removed, skipped or loosened; the
+three `AddTable_*` renames the scan still lists are T1's, with the reason in that entry.
+
+**Follow-ups.** `WidgetTree` passed the 400-line guard twice while this task ran: the kind registry moved to
+`WidgetKinds.cs` and a layout's field validation onto `WidgetLayout.ThrowIfNotALayout()` (the type that owns
+the invariant), and the class was then split into `WidgetTree.cs` (the tree and its widgets, 194 lines) and
+`WidgetTree.Layout.cs` (laying it out and what it keeps, 239 lines), the partial-file pattern the CLI's
+`BenchCommand` already uses. The `Widget` struct grew past the 40 bytes T1's note estimated (a parent, a
+stamp and two marks); nothing measures the tree's memory yet, and T8's allocation work is where that would be
+seen if it mattered. A screen still cannot be read as a widget tree from the CLI, so the counters are visible
+only through the table-load bench scenario - the follow-up under T2 covers it.

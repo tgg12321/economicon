@@ -64,7 +64,7 @@
         "A widget that starts showing another item compares that item's change count at the moment it is realized, so no stale text is drawn from a slot another item now owns; a test scrolls one row out of a slot and a different row into it after the row that left changed, and `scripts/check.ps1` is green."
       ],
       "depends": ["T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
