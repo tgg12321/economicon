@@ -1145,3 +1145,54 @@ Round 1's red was two full gates on one PC, as that entry said; nothing in this 
 - `Economicon.Cli.Tests/HelpAgreesWithTheBinaryTests.Help_AdvertisesOneFormatForEveryWriterTheEngineHas` took
   5.5s against the 3s fast-test limit on a cold build in a fresh worktree and well under on a warm one. It
   belongs to no task here, but it can make a fresh clone red by itself.
+
+## 2026-12-22 - Finishing: the merge with main, and the full gate on a PC running a game
+
+CI on `264790b0` failed one job, `check (ubuntu-latest)`:
+`ArtLoadScenario_OnceEveryTextureHasReachedTheGpu_DrawsThemAllAndSaysWhatEachCost` reported "Only 92 of 100
+textures reached the GPU in 1000 frames" (`tests/Economicon.Cli.Rendering.Tests/ArtLoadScenarioTests.cs:140`),
+and `compare-trails` then failed for want of the trail that job produces. That test is not this goal's:
+`git diff --stat origin/main...HEAD -- tests/Economicon.Cli.Rendering.Tests/` is empty. `main` already carried
+the fix (`3e481f34 test: wait for the art load by arrivals, not a frame count`) and this branch forked before
+it (merge base `fb10b2a1`). Merged `origin/main` into the branch rather than cherry-picking, as
+`c5d32241` did for `goal/m5-table-spike`: clean, no conflicts. `check (ubuntu-latest)` is green on the merged
+head, so the merge was the fix.
+
+**The macOS jobs never got a runner.** `check (macos-latest)` and `multi-peer (macos-latest)` were cancelled by
+the hosted queue on both runs (51091616831 and 51115174425) after ~19 minutes queued, with an empty step list:
+they never started a step, so neither is a test result. `compare-trails` fails downstream of that, wanting four
+trail files and getting the three that arrived. `gh run rerun` is outside the set of `gh` commands an agent may
+run, so re-running them is the owner's; the push that finishes this goal starts a fresh run, which is the other
+way they get a runner.
+
+**The full gate locally.** Green on `36c2a7b4` before the merge: `GREEN in 1,099.6s` (build 53.0s, tests
+1,033.5s, guard scan 13.1s). After the merge it went red three times on this PC, and no run shares a failure
+with the goal's own code:
+
+- Run 1, `RED in 1,385.4s`: five `OneTimeSetUp` failures, all `System.TimeoutException` on a child
+  `dotnet build --configuration Release` capped at 00:02:00.
+- Run 2, `RED in 1,569.7s`: three, the same `EconsReleaseBuild_*` child-build timeout.
+- Run 3, `RED in 1,500.1s`: the two `CommittedPackTests` and the nested gate in `PublicApiGateTests`.
+  `CommittedPackTests` was my own doing: `Manifests()` scans the whole worktree for `pack.json`, excluding only
+  `/bin/` and `/obj/`, and the throwaway build output I had made at `tmp/timecheck` while timing a child build
+  held copies of the sample packs, so two packs called themselves `sample`. Removing that folder fixed it; the
+  pack tests pass. The scan's reach is pre-existing and untouched here (`Manifests()` is not in this branch's
+  diff), but it is worth knowing that any build output left inside the worktree turns those tests red.
+- Run 4, `RED in 1,170.4s`: three left, all the cap family -- two `BaseBuildCacheTests` on the 00:02:00 child
+  build and `PublicApiGateTests` on its nested gate's 00:05:00.
+
+Those three fail the same way when run alone (Failed 3, Passed 8, 15m52s for eleven tests), so it is not other
+tests in the gate competing with them. The machine is: the owner is playing, with the CPU at 62% across
+Jagex Launcher, Steam, Discord and Chrome, and `agent-job.ps1` holds this session below normal priority and off
+the game's cores. Each of these tests spawns a cold Release build of a fresh clone in a temp folder, or a whole
+nested gate, against a fixed cap; under that load the caps are unreachable. Raising a cap to get green is the
+owner's call (workflow doc, *Stop for the owner*), so they stay as they are and nothing was changed.
+
+The evidence that the merged tree passes the full gate is CI: `.github/workflows/ci.yml:101` runs the gate with
+`Full = $true`, and `check (windows-latest)` and `check (ubuntu-latest)` are both green on the merged head.
+This branch touches none of the caps (`BaseBuildCache.cs`, `RunningCommand.cs`, `BaseBuildCacheTests.cs` and
+`PublicApiGateTests.cs` are all absent from `origin/main...HEAD`).
+
+Follow-up (not a task): `CommittedPackTests.Manifests()` scanning the whole worktree makes those tests red for
+anything that leaves a pack under it -- a build output, a scratch copy, an unpacked archive. Excluding paths
+the repo ignores, rather than only `/bin/` and `/obj/`, would make them say what they mean.
