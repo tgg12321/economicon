@@ -36,7 +36,9 @@
         "An assembly that declares no module at all is refused with a message naming the pack and the file, and nothing of a world is built.",
         "The tier of a loaded assembly is read from its `[SimAssembly]` stamp and never from the manifest (design section 5): a test shows the tier the loader reports for the tier L and the tier A test mods, and an assembly the manifest marks as simulation with no stamp is refused, naming the pack and the file."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -64,7 +66,10 @@
         "No engine file names the mod: the existing architecture test that searches `src/` and the sample base pack for the stand-in mod stays green, and a test shows the loader's own sources name no mod either.",
         "Two packs whose code gives one module ID are refused, naming both packs, and nothing of a world is built."
       ],
-      "depends": ["T2", "T3"],
+      "depends": [
+        "T2",
+        "T3"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -78,7 +83,9 @@
         "`econ content` prints the same listing as JSON, with each code pack's assemblies, tier and loaded-or-skipped state, bounded and paged the way the pack listing already is, and the printed shape is covered by a test.",
         "The run report's JSON says how long loading the pack's code took, with a test; there is no budget on it (goal.md, *Performance*)."
       ],
-      "depends": ["T4"],
+      "depends": [
+        "T4"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -91,7 +98,9 @@
         "Two packs that each ship a different version of one private library both work: two test mod packs each carrying its own build of a small library of the same name at different versions load together, each sees its own version, and a test reads a value from each that only that version gives.",
         "The test mods and library builds this needs live under `testmods/`, are reached from pack folders rather than by reference (goal.md, *Moddability*), and no engine file names them."
       ],
-      "depends": ["T4"],
+      "depends": [
+        "T4"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -104,7 +113,9 @@
         "Every refusal of the loader is one kind of fault reported the way content faults already are (pack, file, line where there is one), so a host and `econ` report a code fault beside a content fault without a second shape; a test enumerates the refusal kinds and shows each carries a pack and a file.",
         "A refusal of one pack does not take the run down silently: a test over a set with one broken code pack and one good one shows the fault names the broken pack alone and nothing of a world was built."
       ],
-      "depends": ["T4"],
+      "depends": [
+        "T4"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -117,8 +128,50 @@
         "The docs say plainly that mod code is not sandboxed and runs with the game's permissions (design section 7.1), beside what a pack has to declare to carry code and what the loader refuses.",
         "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green and a local NativeAOT publish of `econ` succeeds, with no suppression outside `src/Economicon.Mods` anywhere in the diff."
       ],
-      "depends": ["T5", "T6", "T7"],
+      "depends": [
+        "T5",
+        "T6",
+        "T7"
+      ],
       "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Keep a pack's bytes reachable for the life of its code, so a zip pack's private library loads",
+      "acceptance": [
+        "A mod shipped as a zip pack that carries its own private library works end to end: a test opens a zip pack through `PackSet.Open`, makes the modules through `LoadedCode.Of` and `PackModules.Of`, disposes the pack set the way `src/Economicon.Cli/ScenarioCode.cs` does, and then makes the module and reads its `Version`, `DependsOn` and a value the private library gives, with no exception. The same test shaped as a folder pack stays green.",
+        "`econ run` on a scenario whose `packs` name a zip pack carrying code and a private library runs that pack's module, and the final state hash equals the same scenario over the same pack as a folder, with a test asserting the two hashes are equal.",
+        "progress.md records the choice between keeping the pack set open for the life of the loaded code (the loaded code owns the set, the host disposes it when the world is gone) and reading every assembly the pack carries while the pack is open and resolving from the kept bytes, with what each costs for the later goal that hashes the bytes, and why the chosen one was taken.",
+        "A read of a pack after it is closed can no longer escape as an unhandled exception: `ContentPack.Read` (or the loader's resolve handler) turns it into a named fault that carries the pack and the file, with a test.",
+        "`PackAssemblies`'s record of what it has taken is safe for two of one pack's systems first touching two different private libraries on two worker threads, or the design makes that unreachable; a test or the recorded reason says which."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Prove with a real engine assembly that a mod gets the host's own copy",
+      "acceptance": [
+        "A test stages a real, readable copy of an engine assembly (`Economicon.Sim.dll`) in a code pack beside the mod, loads the mod, makes its declared module, and asserts the module's `IModule` interface comes from `typeof(IModule).Assembly`; the same for `Economicon.Core.NamespacedId`.",
+        "The test fails when `PackAssemblies.Load` is changed to prefer the pack's own file over the host's (record the mutation and the failure it produced in progress.md); the existing 4-byte-stub test is replaced or kept beside it with its narrower claim stated.",
+        "The run still proves the pack's engine file was never opened, asserted on the file rather than on a flag the loader sets."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Bound the assemblies a code pack listing prints",
+      "acceptance": [
+        "`econ content code` pages the `assemblies` array inside each code pack the way a def's `fields` is paged (`total`, `skipped`, `limit`, `shown` or whatever the existing nested lists use), so `--limit` bounds the whole output; a test over a manifest naming many assemblies shows the printed shape and that the output is bounded.",
+        "The `packs` block of `econ run --json` bounds the same array the same way, with a test.",
+        "The committed golden files of the printed shape record the change, with the reason in progress.md."
+      ],
+      "depends": [],
+      "passes": false,
       "blocked_by": null
     }
   ]

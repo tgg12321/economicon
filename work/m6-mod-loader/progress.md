@@ -695,3 +695,71 @@ project reference to `src/Economicon.Testing`, which is where `Allocation` lives
 
 Follow-ups: `CommittedPackTests` scans gitignored folders too, so a scratch pack under `tmp/` turns the fast
 check red until it is deleted - it found 13 packs instead of 11 while this task's CLI scratch set existed.
+
+## Adversary round 1 (2026-12-22, commit 6efff247)
+
+Verdict: **FIX FIRST**. Three findings, all accepted; no disagreements.
+
+Findings and how each is routed:
+
+1. **Bug, a task (T9).** A mod shipped as a **zip** pack that carries its own private library crashes instead
+   of giving a named fault. `PackCodeSet.Undeclared` skips references the pack carries itself, so a private
+   library is never read eagerly: it is resolved lazily through the `Resolving` handler, which calls
+   `PackAssemblies.Take` -> `ContentPack.Read` at whatever later moment the mod's code first touches it. But
+   `ScenarioCode.WithTheCodeOf` (`src/Economicon.Cli/ScenarioCode.cs:44`) disposes the pack set as soon as the
+   modules are made; only `PackModule.Id` is read while the pack is open. `FolderPack` survives by accident
+   (empty `Dispose`, a `FileStream` per read); `ZipPack` disposes its archive, so the late read throws
+   `ObjectDisposedException`, which `ContentPack.Read` does not catch, and it escapes the handler as
+   `FileLoadException` mid-`Register` or mid-tick. Zip packs are first-class everywhere else
+   (`PackSet.OpenAs`, `econ content --help`, `docs/formats/scenario-file.md:49,59`) and no test loads code
+   from one. This makes goal.md's "a clear message instead of a crash" untrue for an input the goal's own use
+   reaches, and breaks *Precise refusals*' "no world built" (the throw lands after the world exists).
+2. **Untested behavior a *Done when* item depends on, a task (T10).** *Done when* item 6 ("one engine") is
+   right in the code but no test protects it. The only test that stages an engine assembly in a pack writes a
+   4-byte stub and locks it with `FileShare.None`, so a loader that *did* prefer the pack's copy still falls
+   back to the host's when that read fails. The adversary mutated `PackAssemblies.Load` to prefer the pack's
+   own file and the suite stayed green, 52/52.
+3. **Goal gap, a task (T11).** T5's acceptance says `econ content` prints the code-pack listing "bounded and
+   paged the way the pack listing already is". The pack list is paged, but the `assemblies` array inside each
+   pack is not, in `econ content code` and in `econ run --json`'s `packs` block alike. A manifest with 400
+   assemblies printed 403 lines / 77,037 JSON bytes under `--limit 1`.
+
+Probes that held (recorded so a later round does not redo them): determinism of module order and of the final
+hash across 1, 2 and 8 threads and across a folder and a zip pack of the same scenario; the zero-allocation
+tick test (mutation caught, 320,000 bytes); "no scanning" (five mutations each caught); two packs each with
+their own version of one private library; both architecture tests non-vacuous; "file never opened" asserted on
+the file (the file is deleted after the set opens); suppressions confined to `src/Economicon.Mods`; twelve
+staged refusals each naming pack and path.
+
+Notes for review: the adversary judged every line and found none that hides a failure and no process file
+touched - the four `[UnconditionalSuppressMessage]` lines (T1/T6), the `PublicAPI` files (T4/T5/T7), the
+`macos-gate.slnf` additions (T6/T7) and the two goldens (the new `carriesCode` and `assemblies` fields) each
+have their reason above.
+
+Follow-ups this round added (not tasks, nothing in the repo reaches them):
+- `PackAssemblies` uses `isCollectible: false` while plan.json T1 says "collectible"; unloading is out of
+  scope, so only the plan text is stale. Hot reload would need that flag to become a parameter.
+- Only *direct* references are checked for undeclared cross-pack use (assumption A3): a lent private library
+  that itself references a third pack goes unchecked.
+- `docs/formats/pack-code.md` says the listing shows "every assembly each one brings", but a pack's private
+  libraries are not listed; the wording overstates it.
+- Duplicate paths in `assemblies` are not refused by the manifest reader; they surface later as
+  `duplicate-module-id` faults worded "the code of 'x' and the code of 'x'", naming one pack twice.
+- `econ content code` has no `--without`, so the leave-a-pack-out path (A2) is visible through the module API
+  only.
+- `PackCodeSet.At`/`LenderOf` and `PackAssemblies.FileNamed` are linear scans; 100 code packs listed in 3.7s.
+- `PackCode.Declared` would throw `AmbiguousMatchException` on an assembly with two `DeclaredModules`
+  attributes (reachable by IL weaving only).
+- `samples/SampleBasePack` still compiles its module in, so the shipped sample does not walk the new path.
+- `PackAssemblies._taken` is an unsynchronized `Dictionary` mutated from the `Resolving` callback; two systems
+  of one pack first touching two private libraries on different worker threads could race. Same root cause as
+  finding 1; T9's eager read removes it.
+
+Full gate this session: `pwsh -NoProfile -File scripts/check.ps1 -Full` came back **RED in 1,715.8s** (build
+ok 101.0s, all tests FAIL 1,608.5s, guard scan ok 6.3s). Every failure is the same pre-existing 2-minute cap
+on a nested `dotnet build --configuration Release` in `Economicon.Cli.BaseBuildCache` and in
+`Economicon.Quality.Tests`, hit because the owner's game and the adversary's own build were on the machine at
+once; neither `BaseBuildCache.cs` nor its tests are touched by this goal, and the adversary ran
+`BaseBuildCacheTests` in isolation in Release to 8/8 green. The fast check on a clean worktree at this head is
+GREEN in 110.1s. The same gate was GREEN in 2,601.4s at T8 on a quieter machine. CI on the branch head is the
+tiebreak and is still running.
