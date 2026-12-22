@@ -159,3 +159,14 @@ and `src/Economicon.Cli` + `src/Economicon.Host` as listed above, so the red is 
 on `main`. Raising the limit, marking tests slow or judging speed only on a quiet machine all change
 `scripts/check.ps1` or the fast-tier rule, which are the owner's, so it is parked rather than decided. It
 blocks no task in this goal.
+
+**Gate.** `GREEN in 49.3s` (build 9.3s, fast tests 37.2s, guard scan 2.9s) after one red run on the same commit
+whose only failure was `Help_AdvertisesOneFormatForEveryWriterTheEngineHas: took 4.2s` — the same test took
+13.5s earlier in the session, which is the variance `Q1` is about. Test evidence for the new reporting:
+`HostGpu(0)`, `HostGpu(10)`, `HostGpu(20)`, `HostGpu(40)` in
+`tests/Economicon.Cli.Rendering.Tests/HostLoadScenarioTests.cs` now read `backend`, `device` and `sdlVersion`
+back off a pass; the device assertion is the one that failed before `GameHost.GpuDevice` existed.
+
+**Notes for review.** `src/Economicon.Host/PublicAPI.Unshipped.txt : changed` — one line,
+`Economicon.Host.GameHost.GpuDevice.get -> string?`, because T1 requires the host row's report to name the GPU
+device and `App.GpuDevice` was reachable only from inside the host.
