@@ -24,6 +24,12 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
     /// <summary>The frames a measured pass runs, which a fence trace must keep room for.</summary>
     internal const int Measured = 1024;
 
+    // One frame in every PressEvery is pressed, so a measured pass makes this many presses and must answer
+    // every one of them: a measured press that went uncounted or was taken for a warm-up one is a fault.
+    internal const int MeasuredPresses = Measured / PressEvery;
+
+    private const int PressEvery = 16;
+
     // The frames Start() spends carrying the white pixel to the GPU, so the trace covers the whole pass.
     private const int Startup = 64;
     private const int Workers = 2;
@@ -35,6 +41,7 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
     private readonly NamespacedId _jump = new("bench-input:jump");
     private readonly ManualResetEventSlim _entered = new();
     private readonly ManualResetEventSlim _release = new();
+    private readonly PressResponses _responses = new();
     private GameHost _host = null!;
     private FenceTrace? _fences;
     private Texture? _white;
@@ -45,12 +52,6 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
     private long _start;
     private long _tick;
     private int _frames;
-    private int _responses;
-    private int _presses;
-    private long _awaited;
-    private bool _awaitedIsMeasured;
-    private TimeSpan _maximum;
-    private long _maximumFrame;
     private long _slowStart;
     private TimeSpan _duration;
 
@@ -131,13 +132,13 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
 
     private void Frame()
     {
-        var press = ++_frames % 16 == 0;
+        var press = ++_frames % PressEvery == 0;
         if (press)
         {
             _host.Injection.PressKey(Key.Space);
         }
 
-        if (_frames % 16 == 1 && _frames > 1)
+        if (_frames % PressEvery == 1 && _frames > 1)
         {
             _host.Injection.ReleaseKey(Key.Space);
         }
@@ -156,17 +157,7 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
                 throw new InvalidOperationException("A pressed frame drew no response.");
             }
 
-            if (_awaited != 0)
-            {
-                throw new InvalidOperationException("A response was still unattributed when the next arrived.");
-            }
-
-            _awaited = _render.SubmittedFrame;
-            _awaitedIsMeasured = _frames > Warmup;
-            if (_awaitedIsMeasured)
-            {
-                _presses++;
-            }
+            _responses.Pressed(_render.SubmittedFrame, measured: _frames > Warmup);
         }
 
         if (_frames == Warmup)
@@ -189,22 +180,7 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
             return;
         }
 
-        if (submission != _awaited)
-        {
-            throw new InvalidOperationException("A response latency was attributed to another submission.");
-        }
-
-        _awaited = 0;
-        var latency = _host.Report.ResponseLatency!.Value;
-        if (_awaitedIsMeasured)
-        {
-            _responses++;
-            if (latency > _maximum)
-            {
-                _maximum = latency;
-                _maximumFrame = submission;
-            }
-        }
+        _responses.Answered(submission, _host.Report.ResponseLatency!.Value);
     }
 
     // The pass ends with frames still in flight; draining them attributes the last press too.
@@ -271,13 +247,14 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
     internal IReadOnlyList<string> Faults()
     {
         var faults = new List<string>();
-        if (_maximum > TimeSpan.FromMilliseconds(13.9))
+        if (_responses.Maximum > TimeSpan.FromMilliseconds(13.9))
         {
             faults.Add("Input to GPU completion exceeded 13.9 ms.");
         }
 
         if (_buffer.ReaderWaits + _buffer.SimWaits != 0 || _applied != rate || _tick != _host.Tick ||
-            _responses == 0 || _responses != _presses || (rate != 0 && _duration < TimeSpan.FromMilliseconds(50)))
+            _responses.Responses != MeasuredPresses || _responses.Presses != MeasuredPresses ||
+            (rate != 0 && _duration < TimeSpan.FromMilliseconds(50)))
         {
             faults.Add("The host pass missed its publication, speed, input or slow tick requirements.");
         }
@@ -306,9 +283,10 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
             json.WriteNumber("measuredMilliseconds", _duration.TotalMilliseconds);
             json.WriteNumber("publicationWaits", _buffer.ReaderWaits);
             json.WriteNumber("simWaits", _buffer.SimWaits);
-            json.WriteNumber("responses", _responses);
-            json.WriteNumber("maximumLatencyFrame", _maximumFrame);
-            json.WriteNumber("maximumLatencyMilliseconds", _maximum.TotalMilliseconds);
+            json.WriteNumber("presses", _responses.Presses);
+            json.WriteNumber("responses", _responses.Responses);
+            json.WriteNumber("maximumLatencyFrame", _responses.MaximumFrame);
+            json.WriteNumber("maximumLatencyMilliseconds", _responses.Maximum.TotalMilliseconds);
             json.WritePropertyName("frame");
             json.WriteRawValue(_host.Report.ToJson());
             if (_fences is { } fences)
