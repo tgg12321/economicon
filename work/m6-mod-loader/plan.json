@@ -37,7 +37,7 @@
         "The tier of a loaded assembly is read from its `[SimAssembly]` stamp and never from the manifest (design section 5): a test shows the tier the loader reports for the tier L and the tier A test mods, and an assembly the manifest marks as simulation with no stamp is refused, naming the pack and the file."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

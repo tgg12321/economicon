@@ -184,3 +184,91 @@ list, so no type of it is known at compile time.
 Follow-ups: a corrupt or non-.NET file in a pack still throws `BadImageFormatException` out of `Load`; T7
 turns it into a refusal naming the pack and the file. `TypeNamed` may be redundant once T2 gives the modules
 an assembly declares, and should be deleted then if nothing else uses it.
+
+## 2026-12-22 — T2: the modules an assembly declares, with the tier from its stamp
+
+A pack's assembly now says what it brings. `[assembly: DeclaredModules(typeof(WidgetModule), ...)]`
+(`src/Economicon.Sim/DeclaredModulesAttribute.cs`) lists the module types; `PackCode.Load` reads that one
+attribute, resolves exactly those types and hands back a `Func<IModule>` factory each, in declaration order.
+It also reads the assembly's `[SimAssembly]` stamp and reports its tier. `PackAssemblyResult` grew `Tier`
+(nullable: `SimTier`'s default is `L`, which must never be what a refusal reports) and `Modules`, and lost
+`TypeNamed` — the T1 follow-up said to delete it once the declaration existed, and nothing else used it.
+`Economicon.Mods` now references `Economicon.Sim` (no cycle: Sim references Core and Content only).
+
+Three refusals, each naming the pack and the file and building nothing:
+`AssemblyNotStampedWithTier` (62), `AssemblyDeclaresNoModule` (63), `DeclaredModuleUnusable` (64). The order
+inside `Load` is stamp, then declaration, then the declared types: an assembly with no stamp is not a
+simulation assembly at all, so it is refused before its modules matter. Every unusable declared type goes into
+one message rather than one load per fault, so a modder sees all of them at once.
+
+### Decision: how an assembly declares its modules (T2, 2026-12-22)
+**Options:**
+- *Type scanning* — enumerate the assembly's types and keep those implementing `IModule`. The .NET plugin
+  tutorial is exactly this (`assembly.GetTypes().Where(t => typeof(ICommand).IsAssignableFrom(t))`, throwing
+  when none is found). Design section 4.6 rules out reflection scanning at startup; it also costs a walk of
+  every type, cannot tell an abstract or half-finished type apart from one a mod meant to register, and gives
+  a modder no way to keep a public `IModule` out of the run.
+- *A well-known entry type* looked up by name (`YourMod.Modules`). One lookup, no walk, but the name is magic,
+  a typo fails with "no such type" rather than with what was wrong, and a mod must add a type purely to point
+  at its other types.
+- *An assembly attribute* — chosen. ASP.NET Core's `HostingStartup` does the same for the same reason: the
+  host reads one attribute off the assembly rather than looking for a type. One line for a modder, no extra
+  type, no magic name, and the loader never holds anything but the types the line named.
+
+**Sources:** <https://learn.microsoft.com/en-us/dotnet/core/tutorials/creating-app-with-plugin-support> (the
+scanning option verbatim); <https://learn.microsoft.com/en-us/aspnet/core/fundamentals/host/platform-specific-configuration>
+(`[assembly: HostingStartup]`, the attribute option as prior art).
+
+**Chosen:** the assembly attribute. It is the only option that gives a precise message for every mistake a
+declaration can carry (not a module, no parameterless constructor, a hole where a type should be) while
+reading no type the declaration did not name.
+
+**Evidence.** Fast check GREEN in 121.3s (build 66.2s, fast tests 51.5s, guard scan 3.5s). New and rewritten
+tests in `tests/Economicon.Mods.Tests`: `Load_AssemblyInThePack_GivesBackTheModulesItDeclaresAsTheyAreCompiled`
+(all eight modules of the stand-in mod, each `Id`, `Version` and `DependsOn` as the compiled code reports
+them), `Load_ATypeTheDeclarationLeavesOut_IsNeverMade` (`UndeclaredModule`, a public `IModule` of the same
+assembly whose constructor throws), `Load_AStampedAssembly_ReportsTheTierOfItsStamp` (tier L and tier A test
+mods), `Load_AnAssemblyWithNoTierStamp_RefusesNamingThePackAndTheFile`,
+`Load_AnAssemblyThatDeclaresNoModule_RefusesNamingThePackAndTheFile`,
+`Load_ADeclarationNamingTypesThatCannotBeModules_RefusesSayingWhatIsWrongWithEach`, and
+`PackCodeReachTests.TheLoader_CanCallNothingThatWalksTheTypesOfAnAssembly`, which reads the loader
+assembly's own member references and shows it cannot call `Assembly.GetTypes`, `GetExportedTypes`,
+`DefinedTypes`, `GetType`, `GetModules` or `Module.FindTypes` at all — a behavioural test alone would pass
+for a loader that enumerated every type and then filtered.
+
+**Looked at.** The loader is not reachable from `econ` yet (T4 builds the run's modules from the packs and T5
+prints the code packs), so the look was through the public loader API over all five stand-in pack folders,
+printing what each load produced: the stand-in mod tier=L with its eight modules and their versions and
+dependencies (`testmod:widgets 1.0.0`, `testmod:mod 2.1.0 depends=[diag:load]`, `testmod:nights 4.2.0
+depends=[engine:core-load]`, …); the authority mod tier=A with `authority:climate` and `authority:thaw`; the
+no-declaration mod refused `AssemblyDeclaresNoModule`; the bad-declaration mod refused
+`DeclaredModuleUnusable` with all three faults in one message; the presentation mod refused
+`AssemblyNotStampedWithTier`. Each refusal carried its pack ID and the assembly's path inside the pack.
+
+**Fixtures.** The stand-in mod gained a declaration and `UndeclaredModule`; nothing else about it changed.
+`testmods/TestMod.NoDeclaration` and `testmods/TestMod.BadDeclaration` are new one-fault fixtures.
+`TestMod.Presentation` is the no-stamp fixture rather than a sixth project: it is the genuine case, a
+presentation assembly a manifest might call simulation, and the solution builds it anyway. The test project
+copies all five into a pack folder each through one `ModInAPackFolder` item list; none is referenced, so no
+test knows a mod's type at compile time.
+
+Notes for review, with reasons:
+- `src/Economicon.Mods/PackCode.cs` three `UnconditionalSuppressMessage` lines (IL2026 on the load, IL2070 on
+  reading a declared type's constructor, IL2067 on `Activator.CreateInstance`): a type declared by an assembly
+  loaded at run time was never seen by a trimmer, and the one trimmed build the engine ships refuses mod code
+  before any of this (T1's record has the full reasoning).
+- `.github/macos-gate.slnf`: the two new fixture projects must build on the macOS lane like every other test
+  mod; appended, nothing removed.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: declares `DeclaredModulesAttribute`, the new public surface a
+  mod writes against.
+- `src/Economicon.Content/PublicAPI.Unshipped.txt`: declares the three new `ContentErrorKind` members.
+- `src/Economicon.Mods/PublicAPI.Unshipped.txt`: `PackAssemblyResult` gained `Tier` and `Modules` and lost
+  `TypeNamed`.
+- `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs`: the list of simulation assemblies held
+  apart from presentation gained the two new fixtures; that test exists so a simulation assembly added later
+  cannot go unchecked, and these two are simulation assemblies.
+
+Follow-ups: a declared module type that is nested or generic is caught only if it happens to have no
+parameterless constructor; nothing in the repo declares one, and T7 is where the refusal kinds are enumerated.
+`DeclaredModulesAttribute` lives in `Economicon.Sim` beside `IModule`; if a later goal splits the module API
+out, it moves with it.
