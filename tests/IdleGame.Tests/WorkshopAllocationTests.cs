@@ -24,4 +24,20 @@ internal sealed class WorkshopAllocationTests
 
         Assert.That(bytes, Is.Zero);
     }
+
+    [Test]
+    public void Tick_WithEveryUpgradeOwned_AllocatesNothing()
+    {
+        using var game = new IdleWorld(
+            IdleWorld.Content(IdleWorld.Pack("many")),
+            mostLiveEntityIds: 1_024,
+            guardsItsStores: false);
+        game.SetCoins(long.MaxValue / 2);
+        game.BuyEveryUpgrade();
+        game.Advance(1);
+
+        var bytes = Allocation.Measure(warmUpRuns: 16, measuredRuns: 64, _ => game.World.Advance());
+
+        Assert.That(bytes, Is.Zero);
+    }
 }

@@ -18,7 +18,7 @@ internal sealed class IdlePackTests
     [Test]
     public void Pack_OfTheGame_HoldsTheThreeLinksOfItsChain()
     {
-        var defs = IdleWorld.Content();
+        var defs = IdleWorld.Content().Defs;
 
         Assert.Multiple(() =>
         {
@@ -31,7 +31,7 @@ internal sealed class IdlePackTests
     [Test]
     public void WorkshopKind_OfTheGame_CostsWhatTheHeadroomWasWorkedOutFrom()
     {
-        var kind = IdleWorld.Content().Get<WorkshopKindDef>(SlotOf(Digsite));
+        var kind = IdleWorld.Content().Defs.Get<WorkshopKindDef>(SlotOf(Digsite));
 
         Assert.Multiple(() =>
         {
@@ -42,7 +42,7 @@ internal sealed class IdlePackTests
     }
 
     private static int SlotOf(NamespacedId id) =>
-        IdleWorld.Content().TryGetSlot(id, out var slot)
+        IdleWorld.Content().Defs.TryGetSlot(id, out var slot)
             ? slot
             : throw new InvalidOperationException($"The game's pack holds no def called '{id}'.");
 }

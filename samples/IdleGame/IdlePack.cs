@@ -21,15 +21,19 @@ public static class IdlePack
     /// <summary>The def type of a kind of workshop: which recipe it runs and what it costs to buy.</summary>
     public static readonly NamespacedId WorkshopKindType = new("idle:workshop-kind");
 
+    /// <summary>The def type of an upgrade: what buying it costs and what owning it changes.</summary>
+    public static readonly NamespacedId UpgradeType = new("idle:upgrade");
+
     /// <summary>The folder the pack's files are copied to beside the binaries.</summary>
     public static string Folder => Path.Combine(AppContext.BaseDirectory, "samples", "IdleGame", "pack");
 
-    /// <summary>Declares the three def types the pack's files are read against.</summary>
+    /// <summary>Declares the def types the pack's files are read against.</summary>
     public static void Register(DefTypeRegistry registry)
     {
         ArgumentNullException.ThrowIfNull(registry);
         registry.Add<GoodDef>(GoodType, IdleDefs.Default);
         registry.Add<RecipeDef>(RecipeType, IdleDefs.Default);
         registry.Add<WorkshopKindDef>(WorkshopKindType, IdleDefs.Default);
+        registry.Add<UpgradeDef>(UpgradeType, IdleDefs.Default);
     }
 }

@@ -18,17 +18,17 @@ internal sealed class BuyWorkshopAction(Workshops workshops, TableStore coins) :
 
     public ActionVerdict Validate(in SystemContext context, in Purchase input)
     {
-        if (input.Kind < 0 || input.Kind >= workshops.KindCount)
+        if (input.Row < 0 || input.Row >= workshops.KindCount)
         {
             return _noSuchWorkshop;
         }
 
-        if (workshops.Owned(input.Kind) >= workshops.MostOwned(input.Kind))
+        if (workshops.Owned(input.Row) >= workshops.MostOwned(input.Row))
         {
             return _noRoomForMore;
         }
 
-        return coins.Read<long>(IdleModule.CoinCount)[0] >= workshops.NextCost(input.Kind)
+        return coins.Read<long>(IdleModule.CoinCount)[0] >= workshops.NextCost(input.Row)
             ? ActionVerdict.Accepted
             : _tooFewCoins;
     }
@@ -36,7 +36,7 @@ internal sealed class BuyWorkshopAction(Workshops workshops, TableStore coins) :
     public void Apply(in SystemContext context, in Purchase input)
     {
         var purse = coins.Write<long>(IdleModule.CoinCount);
-        purse[0] = DMath.Subtract(purse[0], workshops.NextCost(input.Kind));
-        workshops.Buy(in context, input.Kind);
+        purse[0] = DMath.Subtract(purse[0], workshops.NextCost(input.Row));
+        workshops.Buy(in context, input.Row);
     }
 }

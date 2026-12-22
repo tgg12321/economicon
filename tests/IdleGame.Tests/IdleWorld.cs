@@ -26,7 +26,7 @@ internal sealed class IdleWorld : IDisposable
     private long _orders;
 
     internal IdleWorld(
-        DefDatabase defs,
+        GameContent content,
         ulong seed = 20_261_222,
         int threads = 1,
         int chunkSize = 16,
@@ -36,7 +36,7 @@ internal sealed class IdleWorld : IDisposable
         _log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
         _metrics = new MetricSampler(capacity: 8, ticksPerSample: 1);
         _jobs = new JobScheduler(threads);
-        Defs = defs;
+        Defs = content.Defs;
         World = new WorldBuilder([new IdleModule()])
         {
             Seed = new WorldSeed(seed),
@@ -45,7 +45,8 @@ internal sealed class IdleWorld : IDisposable
             Metrics = _metrics,
             Profiler = new Profiler(TimeProvider.System, capacity: 8),
             Jobs = _jobs,
-            Defs = defs,
+            Defs = content.Defs,
+            Rules = content.Rules,
             ChunkSize = chunkSize,
             MaximumLiveEntityIds = mostLiveEntityIds,
             ChecksStoreAccess = guardsItsStores,
@@ -59,14 +60,16 @@ internal sealed class IdleWorld : IDisposable
     internal DefDatabase Defs { get; }
 
     /// <summary>The game's own pack, with whatever packs a test loads after it, each named by its folder.</summary>
-    internal static DefDatabase Content(params string[] folders)
+    internal static GameContent Content(params string[] folders)
     {
         IModule[] modules = [new IdleModule()];
         using var packs = PackSet.Open([IdlePack.Folder, .. folders]);
         var load = ContentLoad.Of(packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules));
-        return load.Database
-            ?? throw new InvalidOperationException(
-                "The idle game's content did not load: " + string.Join("; ", load.Errors));
+        return new GameContent(
+            load.Database
+                ?? throw new InvalidOperationException(
+                    "The idle game's content did not load: " + string.Join("; ", load.Errors)),
+            load.Rules);
     }
 
     /// <summary>A fixture pack of this test project, copied beside the binaries.</summary>
@@ -186,6 +189,53 @@ internal sealed class IdleWorld : IDisposable
             World.Tick,
             sequence: _purchases++,
             new Purchase(kind),
+            Purchase.Write);
+
+    /// <summary>How many ticks a run of <paramref name="kind"/>'s recipe takes, upgrades counted.</summary>
+    internal long WorkTicks(NamespacedId kind)
+    {
+        var kinds = (TableStore)World.GetStore(IdleModule.Kinds);
+        return kinds.Read<long>(IdleModule.WorkTicks)[RowOf<WorkshopKindDef>(Defs, kind)];
+    }
+
+    /// <summary>How much a run of <paramref name="kind"/>'s recipe makes, upgrades counted.</summary>
+    internal long RunOutput(NamespacedId kind)
+    {
+        var kinds = (TableStore)World.GetStore(IdleModule.Kinds);
+        return kinds.Read<long>(IdleModule.RunOutput)[RowOf<WorkshopKindDef>(Defs, kind)];
+    }
+
+    /// <summary>Whether the game owns <paramref name="upgrade"/>.</summary>
+    internal bool Upgraded(NamespacedId upgrade)
+    {
+        var upgrades = (TableStore)World.GetStore(IdleModule.Owned);
+        return upgrades.Read<long>(IdleModule.UpgradeOwned)[RowOf<UpgradeDef>(Defs, upgrade)] != 0;
+    }
+
+    /// <summary>What <paramref name="upgrade"/> costs, as its def says.</summary>
+    internal long UpgradeCost(NamespacedId upgrade) =>
+        Defs.AllOf<UpgradeDef>()[RowOf<UpgradeDef>(Defs, upgrade)].Def.Cost;
+
+    /// <summary>Asks the next tick to buy <paramref name="upgrade"/>.</summary>
+    internal void BuyUpgrade(NamespacedId upgrade) => BuyUpgradeRow(RowOf<UpgradeDef>(Defs, upgrade));
+
+    /// <summary>Asks the next tick to buy every upgrade the loaded content holds.</summary>
+    internal void BuyEveryUpgrade()
+    {
+        for (var upgrade = 0; upgrade < Defs.AllOf<UpgradeDef>().Length; upgrade++)
+        {
+            BuyUpgradeRow(upgrade);
+        }
+    }
+
+    /// <summary>Asks the next tick to buy a row of the upgrades, whether an upgrade holds that row or not.</summary>
+    internal void BuyUpgradeRow(int upgrade) =>
+        World.Submit(
+            IdleModule.BuyUpgrade,
+            playerSlot: 0,
+            World.Tick,
+            sequence: _purchases++,
+            new Purchase(upgrade),
             Purchase.Write);
 
     /// <summary>Why the last tick that ran refused the one command it refused.</summary>

@@ -11,4 +11,5 @@ namespace IdleGame;
 [JsonSerializable(typeof(GoodDef))]
 [JsonSerializable(typeof(RecipeDef))]
 [JsonSerializable(typeof(WorkshopKindDef))]
+[JsonSerializable(typeof(UpgradeDef))]
 public sealed partial class IdleDefs : JsonSerializerContext;

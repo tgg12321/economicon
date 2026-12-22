@@ -19,6 +19,12 @@ public sealed class IdleModule : IModule
     /// <summary>The column of <see cref="Prices"/> holding what a unit of that good sells for.</summary>
     public const int GoodPrice = 0;
 
+    /// <summary>
+    /// The column of <see cref="Prices"/> holding what a sale of that good is paid over its price, one by
+    /// default and more or less where an upgrade says so.
+    /// </summary>
+    public const int SaleBonus = 1;
+
     /// <summary>The column of <see cref="Coins"/> holding how many coins the game has to spend.</summary>
     public const int CoinCount = 0;
 
@@ -38,6 +44,24 @@ public sealed class IdleModule : IModule
 
     /// <summary>The column of <see cref="Kinds"/> holding what the next workshop of that kind costs.</summary>
     public const int NextCost = 1;
+
+    /// <summary>The column of <see cref="Kinds"/> holding how many ticks a run of that kind's recipe takes.</summary>
+    public const int WorkTicks = 2;
+
+    /// <summary>The column of <see cref="Kinds"/> holding how many units a run of that kind's recipe makes.</summary>
+    public const int RunOutput = 3;
+
+    /// <summary>The column of <see cref="Owned"/> holding whether the player has bought that upgrade.</summary>
+    public const int UpgradeOwned = 0;
+
+    /// <summary>The number of ticks a run of a workshop kind's recipe takes, which an upgrade may change.</summary>
+    public const string WorkTicksValue = "idle.work.ticks";
+
+    /// <summary>The number of units a run of a workshop kind's recipe makes, which an upgrade may change.</summary>
+    public const string RunOutputValue = "idle.run.output";
+
+    /// <summary>What a sale of a good is paid over its price, which an upgrade may change.</summary>
+    public const string SaleBonusValue = "idle.sale.bonus";
 
     /// <summary>The store holding the game's stock, one row per good in the order the load numbers them.</summary>
     public static readonly NamespacedId Stock = new("idle:stock");
@@ -62,11 +86,20 @@ public sealed class IdleModule : IModule
     /// </summary>
     public static readonly NamespacedId Kinds = new("idle:kinds");
 
+    /// <summary>
+    /// The store holding which upgrades the player has bought, one row per upgrade in the order the load
+    /// numbers them.
+    /// </summary>
+    public static readonly NamespacedId Owned = new("idle:upgrades");
+
     /// <summary>The action, and the command, that sells stock into the market at its price of the moment.</summary>
     public static readonly NamespacedId Sell = new("idle:sell");
 
     /// <summary>The action, and the command, that stands another workshop of a kind for its cost in coins.</summary>
     public static readonly NamespacedId BuyWorkshop = new("idle:buy-workshop");
+
+    /// <summary>The action, and the command, that buys an upgrade for its cost in coins, once per run.</summary>
+    public static readonly NamespacedId BuyUpgrade = new("idle:buy-upgrade");
 
     /// <summary>The action, and the command, that switches a good's auto-sell on or off.</summary>
     public static readonly NamespacedId SwitchAutoSell = new("idle:switch-auto-sell");
@@ -89,6 +122,12 @@ public sealed class IdleModule : IModule
     /// <summary>Why buying a workshop of a kind that already stands as often as it may is refused.</summary>
     public static readonly NamespacedId NoRoomForMore = new("idle:no-room-for-more");
 
+    /// <summary>Why buying an upgrade the loaded content does not hold is refused.</summary>
+    public static readonly NamespacedId NoSuchUpgrade = new("idle:no-such-upgrade");
+
+    /// <summary>Why buying an upgrade the player already owns is refused.</summary>
+    public static readonly NamespacedId AlreadyUpgraded = new("idle:already-upgraded");
+
     /// <summary>Which kind of workshop an entity is, as the number the load gives that kind.</summary>
     public static readonly NamespacedId WorkshopKind = new("idle:workshop-kind");
 
@@ -97,6 +136,9 @@ public sealed class IdleModule : IModule
 
     /// <summary>The system that records the workshops a new game starts with.</summary>
     public static readonly NamespacedId Founding = new("idle:founding");
+
+    /// <summary>The system that lays every owned upgrade over the numbers the content gives.</summary>
+    public static readonly NamespacedId Upgrading = new("idle:upgrading");
 
     /// <summary>The system that works every standing workshop for a tick.</summary>
     public static readonly NamespacedId Working = new("idle:working");
@@ -141,12 +183,19 @@ public sealed class IdleModule : IModule
         var goods = builder.Defs.AllOf<GoodDef>();
         var stock = builder.AddTableStore(Stock, goods.Length, typeof(long));
         var coins = builder.AddTableStore(Coins, 1, typeof(long));
-        var market = new Market(builder.AddTableStore(Prices, goods.Length, typeof(Fixed64)), goods);
+        var prices = builder.AddTableStore(Prices, goods.Length, typeof(Fixed64), typeof(Fixed64));
+        var market = new Market(prices, goods);
         var sales = builder.AddTableStore(Sales, goods.Length, typeof(long), typeof(long));
         var orders = builder.AddTableStore(AutoSell, goods.Length, typeof(long));
         var kinds = builder.AddTableStore(
-            Kinds, builder.Defs.AllOf<WorkshopKindDef>().Length, typeof(long), typeof(long));
+            Kinds,
+            builder.Defs.AllOf<WorkshopKindDef>().Length,
+            typeof(long),
+            typeof(long),
+            typeof(long),
+            typeof(long));
         var workshops = new Workshops(builder, stock, kinds, StockRowOfEachDef(builder.Defs, goods));
+        var upgrades = AddUpgrades(builder, workshops, market, kinds, prices, goods.Length);
         var selling = new SellAction(market, stock, coins, sales);
         AddSystems(
             builder,
@@ -154,8 +203,47 @@ public sealed class IdleModule : IModule
             market,
             new AutoSelling(selling, orders, stock),
             new Reporting(builder, stock, coins, workshops, goods));
-        AddCommands(builder, selling, workshops, coins, orders);
+        AddCommands(builder, selling, workshops, upgrades, coins, orders);
         AddRules(builder, market, stock, coins, sales, goods);
+    }
+
+    /// <summary>
+    /// Registers the numbers of the game an upgrade may change, so a pack can write effects on them without
+    /// a line of code.
+    /// </summary>
+    public void RegisterRuleValues(RuleValueRegistry values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        values.Add(new RuleValue(WorkTicksValue, RuleValueType.Whole) { Readable = true, Writable = true });
+        values.Add(new RuleValue(RunOutputValue, RuleValueType.Whole) { Readable = true, Writable = true });
+        values.Add(new RuleValue(SaleBonusValue, RuleValueType.Fixed64) { Readable = true, Writable = true });
+    }
+
+    // The numbers an upgrade may change, bound to the columns they live in so the content's own effects reach
+    // them, and the system that lays every owned upgrade over those numbers before a tick's work reads them.
+    private static Upgrades AddUpgrades(
+        ModuleBuilder builder,
+        Workshops workshops,
+        Market market,
+        TableStore kinds,
+        TableStore prices,
+        int goods)
+    {
+        builder.BindRuleValue(WorkTicksValue, kinds, WorkTicks);
+        builder.BindRuleValue(RunOutputValue, kinds, RunOutput);
+        builder.BindRuleValue(SaleBonusValue, prices, SaleBonus);
+        var upgrades = new Upgrades(
+            builder,
+            builder.AddTableStore(Owned, builder.Defs.AllOf<UpgradeDef>().Length, typeof(long)),
+            [(WorkTicksValue, kinds.RowCount), (RunOutputValue, kinds.RowCount), (SaleBonusValue, goods)]);
+        builder.AddSystem(
+            new SystemDeclaration(
+                Upgrading, SystemPhase.PreUpdate, new UpgradingSystem(upgrades, workshops, market))
+            {
+                Reads = [Owned],
+                Writes = [Kinds, Prices],
+            });
+        return upgrades;
     }
 
     // The systems of a tick, in the order they run: the workshops a new game starts with, a tick's work in
@@ -205,6 +293,7 @@ public sealed class IdleModule : IModule
         ModuleBuilder builder,
         SellAction selling,
         Workshops workshops,
+        Upgrades upgrades,
         TableStore coins,
         TableStore orders)
     {
@@ -222,6 +311,13 @@ public sealed class IdleModule : IModule
                 Writes = [Kinds, Coins, WorkshopKind, WorkshopProgress],
             });
         builder.AddCommandType(BuyWorkshop, buy, ReadPurchase);
+        var upgrade = builder.AddAction(
+            new ActionDeclaration<Purchase>(BuyUpgrade, new BuyUpgradeAction(upgrades, coins))
+            {
+                Reads = [Owned, Coins],
+                Writes = [Owned, Coins],
+            });
+        builder.AddCommandType(BuyUpgrade, upgrade, ReadPurchase);
         var switchAutoSell = builder.AddAction(
             new ActionDeclaration<StandingOrder>(SwitchAutoSell, new SwitchAutoSellAction(orders))
             {
@@ -304,6 +400,20 @@ public sealed class IdleModule : IModule
     private sealed class FoundingSystem(Workshops workshops) : ISystem
     {
         public void Run(in SystemContext context) => workshops.Found(in context);
+    }
+
+    // The system that lays every owned upgrade over the numbers the content gives, so a tick's work and the
+    // tick's sales read the numbers the player has bought rather than the ones the packs wrote.
+    private sealed class UpgradingSystem(Upgrades upgrades, Workshops workshops, Market market) : ISystem
+    {
+        public void Run(in SystemContext context)
+        {
+            workshops.WriteBaseWork();
+            market.WriteBaseBonus();
+            upgrades.Apply(in context);
+            workshops.SettleWork();
+            market.SettleBonus();
+        }
     }
 
     // The system that works every standing workshop for a tick.

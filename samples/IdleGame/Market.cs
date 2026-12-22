@@ -14,6 +14,12 @@ namespace IdleGame;
 /// </summary>
 internal sealed class Market
 {
+    /// <summary>
+    /// The sweetest a sale may be made by upgrades. What a sale pays is held to the good's ceiling anyway, so
+    /// this only keeps the number itself one a price can be multiplied by.
+    /// </summary>
+    private static readonly Fixed64 MostBonus = (Fixed64)1024;
+
     private readonly TableStore _market;
     private readonly PriceDrift _drift;
 
@@ -87,8 +93,9 @@ internal sealed class Market
     /// <returns>The coins the sale pays, rounded to the whole coin the game's purse holds.</returns>
     internal long Sell(int row, long count)
     {
+        var bonus = _market.Read<Fixed64>(IdleModule.SaleBonus)[row];
         var prices = _market.Write<Fixed64>(IdleModule.GoodPrice);
-        var earned = DMath.Scale(count, prices[row]);
+        var earned = DMath.Scale(count, Paid(prices[row], row, bonus));
         var sunk = count >= _unitsToTheFloor[row]
             ? _floor[row]
             : prices[row] - Fixed64.FromRaw(DMath.Multiply(count, _saleImpact[row].Raw));
@@ -96,12 +103,40 @@ internal sealed class Market
         return earned;
     }
 
+    /// <summary>
+    /// Writes the sale bonus every good is sold at before any upgrade is laid over it, which is the price
+    /// itself: the number the upgrades of the tick start from.
+    /// </summary>
+    internal void WriteBaseBonus() => _market.Write<Fixed64>(IdleModule.SaleBonus).Fill(Fixed64.One);
+
+    /// <summary>
+    /// Holds the bonus the upgrades left to a number a sale can be made at: no sale ever pays the seller
+    /// less than nothing, however a pack writes its upgrades.
+    /// </summary>
+    internal void SettleBonus()
+    {
+        var bonus = _market.Write<Fixed64>(IdleModule.SaleBonus);
+        for (var row = 0; row < bonus.Length; row++)
+        {
+            bonus[row] = DMath.Clamp(bonus[row], Fixed64.Zero, MostBonus);
+        }
+    }
+
     /// <summary>The band the good in <paramref name="row"/> keeps its price inside.</summary>
     internal (Fixed64 Floor, Fixed64 Ceiling) Band(int row) => (_floor[row], _ceiling[row]);
 
-    // A market nobody has sold into yet: every good at the price an untouched market pays for it.
+    // What a unit of a good pays a seller who holds the upgrades the bonus comes from: the price sweetened by
+    // that bonus, and never more than what the good's def says a unit can fetch. The ceiling is what keeps a
+    // sweetened sale inside the sales invariant, and what a bonus too big to multiply a price by falls back
+    // to: a pack's ceiling may sit anywhere in the range a price can hold.
+    private Fixed64 Paid(Fixed64 price, int row, Fixed64 bonus) =>
+        Fixed64.TryMultiply(price, bonus, out var paid) ? DMath.Min(paid, _ceiling[row]) : _ceiling[row];
+
+    // A market nobody has sold into yet: every good at the price an untouched market pays for it, and no
+    // sale sweetened until a tick has laid the upgrades over it.
     private void Open()
     {
+        WriteBaseBonus();
         var prices = _market.Write<Fixed64>(IdleModule.GoodPrice);
         for (var row = 0; row < prices.Length; row++)
         {

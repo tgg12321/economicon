@@ -52,8 +52,14 @@ internal sealed class Workshops
     private readonly long[] _mostOwned;
     private readonly long[] _costBase;
     private readonly Fixed64[] _costGrowth;
-    private readonly long[] _ticks;
+    private readonly long[] _recipeTicks;
     private readonly int[] _outputRow;
+    private readonly long[] _recipeOutput;
+
+    // What a run of each kind takes and makes once its upgrades have been laid over the recipe: the numbers
+    // the tick works from, copied here from the store the upgrades write so that a chunk running on another
+    // thread reads an array and no store.
+    private readonly long[] _ticks;
     private readonly long[] _outputCount;
 
     // The inputs of every kind's recipe, laid end to end: a kind's own run from _inputFirst to _inputLast.
@@ -101,8 +107,10 @@ internal sealed class Workshops
         _mostOwned = new long[defs.Length];
         _costBase = new long[defs.Length];
         _costGrowth = new Fixed64[defs.Length];
-        _ticks = new long[defs.Length];
+        _recipeTicks = new long[defs.Length];
         _outputRow = new int[defs.Length];
+        _recipeOutput = new long[defs.Length];
+        _ticks = new long[defs.Length];
         _outputCount = new long[defs.Length];
         _inputFirst = new int[defs.Length];
         _inputLast = new int[defs.Length];
@@ -149,6 +157,39 @@ internal sealed class Workshops
 
     /// <summary>What the next workshop of <paramref name="kind"/> costs, where its cost curve has reached.</summary>
     internal long NextCost(int kind) => _kinds.Read<long>(IdleModule.NextCost)[kind];
+
+    /// <summary>
+    /// Writes what every kind's recipe says a run takes and makes, before any upgrade is laid over it: the
+    /// numbers the upgrades of the tick start from, so an upgrade sold or a condition that stops holding
+    /// leaves the game back where the content put it.
+    /// </summary>
+    internal void WriteBaseWork()
+    {
+        var ticks = _kinds.Write<long>(IdleModule.WorkTicks);
+        var output = _kinds.Write<long>(IdleModule.RunOutput);
+        for (var kind = 0; kind < ticks.Length; kind++)
+        {
+            ticks[kind] = _recipeTicks[kind];
+            output[kind] = _recipeOutput[kind];
+        }
+    }
+
+    /// <summary>
+    /// Takes the numbers the upgrades left as the ones a tick works from, held to what a run can mean: a run
+    /// takes at least a tick however much an upgrade quickens it, and makes no less than nothing.
+    /// </summary>
+    internal void SettleWork()
+    {
+        var ticks = _kinds.Write<long>(IdleModule.WorkTicks);
+        var output = _kinds.Write<long>(IdleModule.RunOutput);
+        for (var kind = 0; kind < ticks.Length; kind++)
+        {
+            ticks[kind] = DMath.Max(ticks[kind], 1);
+            output[kind] = DMath.Max(output[kind], 0);
+            _ticks[kind] = ticks[kind];
+            _outputCount[kind] = output[kind];
+        }
+    }
 
     /// <summary>
     /// Stands another workshop of <paramref name="kind"/> and moves its cost curve on a step, so the one
@@ -205,6 +246,8 @@ internal sealed class Workshops
     {
         var owned = _kinds.Write<long>(IdleModule.WorkshopsOwned);
         var cost = _kinds.Write<long>(IdleModule.NextCost);
+        WriteBaseWork();
+        SettleWork();
         for (var kind = 0; kind < owned.Length; kind++)
         {
             owned[kind] = _startingCount[kind];
@@ -394,9 +437,9 @@ internal sealed class Workshops
         _mostOwned[row] = kind.Def.MostOwned;
         _costBase[row] = kind.Def.CostBase;
         _costGrowth[row] = kind.Def.CostGrowth;
-        _ticks[row] = recipe.Ticks;
+        _recipeTicks[row] = recipe.Ticks;
         _outputRow[row] = StockRowOf(recipe.Output, kind.Id, stockRowOfGood);
-        _outputCount[row] = recipe.OutputCount;
+        _recipeOutput[row] = recipe.OutputCount;
         _inputFirst[row] = inputRows.Count;
         foreach (var input in recipe.Inputs ?? [])
         {
