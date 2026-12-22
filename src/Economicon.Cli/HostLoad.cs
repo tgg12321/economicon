@@ -46,6 +46,9 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
     private long _tick;
     private int _frames;
     private int _responses;
+    private int _presses;
+    private long _awaited;
+    private bool _awaitedIsMeasured;
     private TimeSpan _maximum;
     private long _maximumFrame;
     private long _slowStart;
@@ -90,8 +93,7 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
 
         _tick = _host.Tick;
         return new FramePass(Frame, () => _render.SubmittedFrame, () => _render.CompletedFrame,
-            id => id == _render.CompletedFrame ? _render.FrameTime : throw new InvalidOperationException("Expired host frame."),
-            _host.WaitForFrame).Tick;
+            _host.CompletedFrameTime, Drain).Tick;
     }
 
     // The frames this spends carrying the white pixel to the GPU are the Startup the trace keeps room for.
@@ -141,23 +143,29 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
         }
 
         _render = _host.NextFrame(default);
-        _host.WaitForFrame();
+        CollectResponse();
         if (press)
         {
-            var latency = _host.Report.ResponseLatency ?? throw new InvalidOperationException("Missing response.");
-            if (_render.CompletedFrame != _host.Report.ResponseFrame || _render.CompletedFrame != _render.SubmittedFrame)
+            if (_render.CompletedFrame == _render.SubmittedFrame)
             {
-                throw new InvalidOperationException("Response and GPU frame differ.");
+                throw new InvalidOperationException("A pressed frame waited for its own submission.");
             }
 
-            if (_frames > Warmup)
+            if (_host.Report.ResponseFrame != _host.Report.HostFrame)
             {
-                _responses++;
-                if (latency > _maximum)
-                {
-                    _maximum = latency;
-                    _maximumFrame = _render.CompletedFrame;
-                }
+                throw new InvalidOperationException("A pressed frame drew no response.");
+            }
+
+            if (_awaited != 0)
+            {
+                throw new InvalidOperationException("A response was still unattributed when the next arrived.");
+            }
+
+            _awaited = _render.SubmittedFrame;
+            _awaitedIsMeasured = _frames > Warmup;
+            if (_awaitedIsMeasured)
+            {
+                _presses++;
             }
         }
 
@@ -170,6 +178,40 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
         {
             _duration = Stopwatch.GetElapsedTime(_start);
         }
+    }
+
+    // Frames are pipelined, so a press is answered some frames later, on the frame that sees its submission
+    // complete. Each latency must belong to the press still outstanding, or the attribution is wrong.
+    private void CollectResponse()
+    {
+        if (_host.Report.ResponseSubmission is not { } submission)
+        {
+            return;
+        }
+
+        if (submission != _awaited)
+        {
+            throw new InvalidOperationException("A response latency was attributed to another submission.");
+        }
+
+        _awaited = 0;
+        var latency = _host.Report.ResponseLatency!.Value;
+        if (_awaitedIsMeasured)
+        {
+            _responses++;
+            if (latency > _maximum)
+            {
+                _maximum = latency;
+                _maximumFrame = submission;
+            }
+        }
+    }
+
+    // The pass ends with frames still in flight; draining them attributes the last press too.
+    private void Drain()
+    {
+        _host.WaitForFrame();
+        CollectResponse();
     }
 
     private void Draw(ViewFrame frame, ViewLease<long> lease)
@@ -235,7 +277,7 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
         }
 
         if (_buffer.ReaderWaits + _buffer.SimWaits != 0 || _applied != rate || _tick != _host.Tick ||
-            _responses == 0 || (rate != 0 && _duration < TimeSpan.FromMilliseconds(50)))
+            _responses == 0 || _responses != _presses || (rate != 0 && _duration < TimeSpan.FromMilliseconds(50)))
         {
             faults.Add("The host pass missed its publication, speed, input or slow tick requirements.");
         }

@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Diagnostics;
+using Economicon.Render;
+
+namespace Economicon.Host;
+
+/// <summary>The frame path: one pump, one picture, and the completions it attributes.</summary>
+public sealed partial class GameHost
+{
+    /// <summary>Pumps events and submits a picture. The report is reused on the next frame.</summary>
+    public FrameReport NextFrame(Rgba clear)
+    {
+        RequireOwner();
+        _driver?.CheckFault();
+        Report.ResponseLatency = null;
+        Report.ResponseSubmission = null;
+        Report.RefusedOrders = 0;
+        _pumpStart = Stopwatch.GetTimestamp();
+        _events.NextFrame();
+        Bindings.Resolve(_events.Input);
+        Report.HostFrame = _events.Input.Frame;
+        Report.PumpedFrame = _events.Input.HasPress ? Report.HostFrame : null;
+        Report.ResponseFrame = null;
+        Report.Shown.Clear();
+        if (_events.Input.WindowCloseRequested)
+        {
+            RequestStop();
+        }
+
+        if (!StopRequested)
+        {
+            _commands?.SubmitWhatWasPressed(Bindings);
+        }
+
+        BeginPicture(clear);
+        _drawing = true;
+        FrameReport report;
+        try
+        {
+            var frame = new ViewFrame(_renderer, _events.Input, Bindings, Report);
+            foreach (var view in _views)
+            {
+                view.Draw(frame);
+            }
+        }
+        finally
+        {
+            _drawing = false;
+            // Finish even a partial picture so a failed draw never strands an open command buffer.
+            report = _renderer.EndFrame();
+            Report.Render = report;
+            RecordSubmission(report);
+        }
+
+        AttributeCompletedResponse(report);
+        return report;
+    }
+
+    private void BeginPicture(Rgba clear)
+    {
+        if (_screen is null)
+        {
+            _renderer.BeginFrame(_offscreen!, clear, clears: 1);
+        }
+        else
+        {
+            _renderer.BeginFrame(_screen, clear, clears: 1);
+        }
+    }
+
+    // Hold each submission's pump start and whether it carried a response until its completion is attributed.
+    private void RecordSubmission(FrameReport report)
+    {
+        var slot = (int)(report.SubmittedFrame % _pumpStarts.Length);
+        _pumpStarts[slot] = _pumpStart;
+        _carriedResponse[slot] = Report.ResponseFrame == Report.HostFrame;
+    }
+
+    // The GPU finishes a frame well after the CPU has moved on, and an ordinary frame never waits for its own
+    // submission. A response's latency therefore ends at the completion of the submission that carried it, and
+    // is published on the first later frame that sees that submission complete.
+    private void AttributeCompletedResponse(FrameReport report)
+    {
+        while (_attributed < report.CompletedFrame)
+        {
+            _attributed++;
+            var slot = (int)(_attributed % _pumpStarts.Length);
+            if (_carriedResponse[slot])
+            {
+                Report.ResponseSubmission = _attributed;
+                Report.ResponseLatency = Stopwatch.GetElapsedTime(
+                    _pumpStarts[slot], _renderer.CompletedTimestamp(_attributed));
+                return;
+            }
+        }
+    }
+
+    private long _pumpStart;
+
+    /// <summary>Drain GPU work between frames and attribute the responses it completes. For measurement only.</summary>
+    public void WaitForFrame()
+    {
+        RequireOwner();
+        _renderer.WaitForSubmittedFrames();
+        if (Report.Render is { } render)
+        {
+            AttributeCompletedResponse(render);
+        }
+    }
+
+    /// <summary>Reads one of the last completed frame intervals, by the frame number the render report gives.</summary>
+    public TimeSpan CompletedFrameTime(long frame) => _renderer.CompletedFrameTime(frame);
+
+    /// <summary>Downloads the last picture into an exactly sized RGBA buffer.</summary>
+    public void ReadPixels(Span<byte> pixels)
+    {
+        RequireOwner();
+        if (_screen is null)
+        {
+            _offscreen!.ReadPixels(pixels);
+        }
+        else
+        {
+            _screen.ReadPixels(pixels);
+        }
+    }
+}

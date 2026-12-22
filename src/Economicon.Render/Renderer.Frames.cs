@@ -157,8 +157,18 @@ public sealed unsafe partial class Renderer
         _report.Completion(_retired, _latestTime);
     }
 
-    /// <summary>Stopwatch timestamp observed by the fence watcher for the latest retired frame, zero before the first.</summary>
-    public long CompletedTimestamp => _retired == 0 ? 0 : _previousFinish;
+    /// <summary>
+    /// Reads the stopwatch timestamp the fence watcher observed for one of the last FramesInFlight completed
+    /// frames, by the one-based frame number in <see cref="FrameReport.CompletedFrame"/>. A latency that ends
+    /// at a GPU completion belongs to the submission that carried it, which is not always the latest one.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The frame has not completed or has expired.</exception>
+    public long CompletedTimestamp(long frame)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(frame, Math.Max(0, _retired - _slots.Length));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(frame, _retired);
+        return _slots[Index(frame - 1)].Finished;
+    }
 
     internal delegate SDL_GPUFence* SubmitFrame(SDL_GPUCommandBuffer* commands);
 

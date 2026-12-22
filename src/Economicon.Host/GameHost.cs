@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Diagnostics;
 using Economicon.Core;
 using Economicon.Platform;
 using Economicon.Render;
@@ -9,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace Economicon.Host;
 
 /// <summary>Construct, run and dispose on the program's main thread. The caller owns the log.</summary>
-public sealed class GameHost : IDisposable
+public sealed partial class GameHost : IDisposable
 {
     private readonly int _owner = Environment.CurrentManagedThreadId;
     private readonly JsonLinesLogger _logger;
@@ -25,6 +24,9 @@ public sealed class GameHost : IDisposable
 
     /// <summary>Map bound actions after starting the simulation. Collect targets as for QueueOrder.</summary>
     public ActionCommands Commands => _commands ?? throw new InvalidOperationException("Start a simulation first.");
+    private readonly long[] _pumpStarts;
+    private readonly bool[] _carriedResponse;
+    private long _attributed;
     private bool _drawing;
     private bool _disposed;
 
@@ -60,6 +62,10 @@ public sealed class GameHost : IDisposable
                 _screen = _renderer.CreateWindowTarget(_window);
             }
 
+            // One slot more than the frames in flight: the renderer retires a submission before that many newer
+            // ones exist, so a pump start is never overwritten before its completion has been attributed.
+            _pumpStarts = new long[settings.FramesInFlight + 1];
+            _carriedResponse = new bool[settings.FramesInFlight + 1];
             Injection = _window is null ? new InjectedInput() : new InjectedInput(_window);
             _logger.Write(LogLevel.Information, "Host started on thread {Thread}", _owner);
         }
@@ -231,62 +237,6 @@ public sealed class GameHost : IDisposable
         (_window ?? throw new InvalidOperationException("An offscreen host has no window.")).Resize(width, height);
     }
 
-    /// <summary>Pumps events and submits a picture. The report is reused on the next frame.</summary>
-    public FrameReport NextFrame(Rgba clear)
-    {
-        RequireOwner();
-        _driver?.CheckFault();
-        Report.ResponseLatency = null;
-        Report.RefusedOrders = 0;
-        _pumpStart = Stopwatch.GetTimestamp();
-        _events.NextFrame();
-        Bindings.Resolve(_events.Input);
-        Report.HostFrame = _events.Input.Frame;
-        Report.PumpedFrame = _events.Input.HasPress ? Report.HostFrame : null;
-        Report.ResponseFrame = null;
-        Report.Shown.Clear();
-        if (_events.Input.WindowCloseRequested)
-        {
-            RequestStop();
-        }
-
-        if (!StopRequested)
-        {
-            _commands?.SubmitWhatWasPressed(Bindings);
-        }
-
-        if (_screen is null)
-        {
-            _renderer.BeginFrame(_offscreen!, clear, clears: 1);
-        }
-        else
-        {
-            _renderer.BeginFrame(_screen, clear, clears: 1);
-        }
-
-        _drawing = true;
-        FrameReport report;
-        try
-        {
-            var frame = new ViewFrame(_renderer, _events.Input, Bindings, Report);
-            foreach (var view in _views)
-            {
-                view.Draw(frame);
-            }
-        }
-        finally
-        {
-            _drawing = false;
-            // Finish even a partial picture so a failed draw never strands an open command buffer.
-            report = _renderer.EndFrame();
-            Report.Render = report;
-        }
-
-        return report;
-    }
-
-    private long _pumpStart;
-
     /// <summary>The graphics driver selected by SDL.</summary>
     public string? GpuBackend => _app.GpuBackend;
 
@@ -298,32 +248,6 @@ public sealed class GameHost : IDisposable
     {
         get => _renderer.Fences;
         set => _renderer.Fences = value;
-    }
-
-    /// <summary>Drain GPU work between frames and attribute the last submission's response. For measurement only.</summary>
-    public void WaitForFrame()
-    {
-        RequireOwner();
-        _renderer.WaitForSubmittedFrames();
-        if (Report.Render is { } render && render.CompletedFrame == render.SubmittedFrame &&
-            Report.ResponseFrame == Report.HostFrame && Report.PumpedFrame == Report.HostFrame)
-        {
-            Report.ResponseLatency = Stopwatch.GetElapsedTime(_pumpStart, _renderer.CompletedTimestamp);
-        }
-    }
-
-    /// <summary>Downloads the last picture into an exactly sized RGBA buffer.</summary>
-    public void ReadPixels(Span<byte> pixels)
-    {
-        RequireOwner();
-        if (_screen is null)
-        {
-            _offscreen!.ReadPixels(pixels);
-        }
-        else
-        {
-            _screen.ReadPixels(pixels);
-        }
     }
 
     /// <inheritdoc/>

@@ -76,6 +76,82 @@ public partial class GameHostTests
     }
 
     [Test]
+    public void PipelinedFramesAttributeEachResponseToItsOwnSubmission()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        var settings = new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame);
+        using var host = new GameHost(log, settings, 8, 8);
+        host.OpenView(new NamespacedId("test:pipelined"), frame =>
+        {
+            if (frame.Input.WasKeyPressed(Key.Space))
+            {
+                frame.Respond();
+            }
+        });
+        host.Injection.PressKey(Key.Space);
+        var press = host.NextFrame(default);
+        // The render report is reused in place, so the press frame's numbers are read before the next frame.
+        var submission = press.SubmittedFrame;
+        Assert.That(host.Report.ResponseFrame, Is.EqualTo(host.Report.HostFrame));
+        Assert.That(press.CompletedFrame, Is.LessThan(submission));
+        Assert.That(host.Report.ResponseSubmission, Is.Null);
+        Assert.That(host.Report.ResponseLatency, Is.Null);
+        var publishing = AttributingFrame(host, submission);
+        Assert.That(host.Report.ResponseSubmission, Is.EqualTo(submission));
+        Assert.That(host.Report.ResponseLatency, Is.GreaterThan(TimeSpan.Zero));
+        Assert.That(publishing, Is.GreaterThan(submission));
+        using var document = JsonDocument.Parse(host.Report.ToJson());
+        Assert.That(document.RootElement.GetProperty("responseSubmission").GetInt64(), Is.EqualTo(submission));
+    }
+
+    [Test]
+    public void PipelinedResponsesAllocateNothingAtEveryQueueDepth(
+        [Values(RendererSettings.FewestFramesInFlight, RendererSettings.DefaultFramesInFlight,
+            RendererSettings.MostFramesInFlight)] int framesInFlight)
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        var settings = new RendererSettings(framesInFlight, 1, RendererSettings.DefaultUploadBytesPerFrame);
+        using var host = new GameHost(log, settings, 8, 8);
+        var attributed = 0;
+        host.OpenView(new NamespacedId("test:depth"), frame =>
+        {
+            if (frame.Input.WasKeyPressed(Key.Space))
+            {
+                frame.Respond();
+            }
+        });
+        var bytes = Allocation.Measure(16, 64, _ =>
+        {
+            host.Injection.ReleaseKey(Key.Space);
+            host.Injection.PressKey(Key.Space);
+            host.NextFrame(default);
+            if (host.Report.ResponseSubmission is not null)
+            {
+                attributed++;
+            }
+        });
+        Assert.That(bytes, Is.Zero);
+        Assert.That(attributed, Is.Positive);
+    }
+
+    // An ordinary frame never waits for its own submission, so the response it drew is published a few frames
+    // later, on the frame that first sees that submission complete. Drive undrained frames until it appears.
+    private static long AttributingFrame(GameHost host, long submission)
+    {
+        for (var frame = 0; frame < 64; frame++)
+        {
+            host.Injection.ReleaseKey(Key.Space);
+            host.NextFrame(default);
+            if (host.Report.ResponseSubmission == submission)
+            {
+                return host.Report.HostFrame;
+            }
+        }
+
+        throw new InvalidOperationException("No host frame attributed the response.");
+    }
+
+    [Test]
     public void FirstDrawFailureStillReportsItsSubmission()
     {
         using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);

@@ -39,8 +39,15 @@ public class HostLoadScenarioTests
         Assert.That(frame.GetProperty("publicationTicks").GetProperty("bench:host").GetInt64(), Is.GreaterThanOrEqualTo(0));
         Assert.That(frame.GetProperty("responseFrame").GetInt64(), Is.EqualTo(id));
         Assert.That(frame.GetProperty("pumpedFrame").GetInt64(), Is.EqualTo(id));
-        Assert.That(frame.GetProperty("responseLatencyMilliseconds").GetDouble(), Is.Positive);
-        Assert.That(frame.GetProperty("render").GetProperty("completedFrame").GetInt64(), Is.EqualTo(id));
+        // The pass no longer drains the queue per frame, so the last press is still in flight: its latency is
+        // attributed on a later frame, against its own submission number (the pass throws if it is not), and
+        // the measured presses are reported as responses with the slowest one's submission.
+        Assert.That(frame.GetProperty("responseSubmission").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        var render = frame.GetProperty("render");
+        Assert.That(render.GetProperty("completedFrame").GetInt64(),
+            Is.LessThan(render.GetProperty("submittedFrame").GetInt64()));
+        Assert.That(report.GetProperty("maximumLatencyFrame").GetInt64(), Is.Positive);
+        Assert.That(report.GetProperty("maximumLatencyMilliseconds").GetDouble(), Is.Positive);
     }
 
     /// <summary>
