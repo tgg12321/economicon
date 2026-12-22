@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
 using Economicon.Platform;
-using SDL;
-using static SDL.SDL3;
 
 namespace Economicon.Render;
 
@@ -18,14 +15,13 @@ namespace Economicon.Render;
 /// and the frame goes on. Slots are released only after the capture thread has stopped, so no buffer is ever
 /// freed while that thread holds its mapped pixels.
 /// </remarks>
-public sealed unsafe class FrameCaptures : IDisposable
+public sealed class FrameCaptures : IDisposable
 {
     private readonly App _app;
-    private readonly PngEncoder _encoder = new();
-    private readonly PictureDestination _destination;
+    private readonly CaptureWriter _writer;
     private readonly DownloadWait _wait;
     private readonly Action _waitForTheCopy;
-    private readonly Slot[] _slots;
+    private readonly CaptureSlot[] _slots;
 
     // The ring of slots the capture thread has still to read, oldest first, so captures finish in the order
     // they were begun.
@@ -53,7 +49,7 @@ public sealed unsafe class FrameCaptures : IDisposable
 
     // The slot the capture thread is reading now. Only that thread touches it, between taking the slot off
     // the queue and finishing with it, so the wait seam can reach the fence without allocating a closure.
-    private Slot? _reading;
+    private CaptureSlot? _reading;
 
     private bool _disposed;
 
@@ -74,13 +70,13 @@ public sealed unsafe class FrameCaptures : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
 
         _app = app;
-        _destination = destination ?? OpenTheFileAt;
+        _writer = new CaptureWriter(app, destination ?? CaptureWriter.OpenTheFileAt);
         _wait = wait ?? (copy => copy());
         _waitForTheCopy = WaitForTheCopy;
-        _slots = new Slot[capacity];
+        _slots = new CaptureSlot[capacity];
         for (var i = 0; i < capacity; i++)
         {
-            _slots[i] = new Slot();
+            _slots[i] = new CaptureSlot();
         }
 
         _queue = new int[capacity];
@@ -161,11 +157,9 @@ public sealed unsafe class FrameCaptures : IDisposable
         // Outside the lock: creating a buffer and recording a copy pass are the frame thread's own work, and
         // the capture thread needs the gate meanwhile to finish the captures before this one.
         var slot = _slots[index];
-        SDL_GPUFence* fence;
         try
         {
-            GrowTheBuffer(slot, (uint)bytes);
-            fence = Download(target, slot);
+            slot.Download(target, (uint)bytes);
         }
         catch
         {
@@ -173,7 +167,7 @@ public sealed unsafe class FrameCaptures : IDisposable
             throw;
         }
 
-        HandOver(index, slot, fence, target, path, captured);
+        HandOver(index, slot, target, path, captured);
         return true;
     }
 
@@ -198,7 +192,7 @@ public sealed unsafe class FrameCaptures : IDisposable
         }
     }
 
-    private void GiveUpTheSlot(Slot slot)
+    private void GiveUpTheSlot(CaptureSlot slot)
     {
         lock (_gate)
         {
@@ -212,11 +206,10 @@ public sealed unsafe class FrameCaptures : IDisposable
     // with the pixels the copy was recorded from: a window target resized after this point replaces the
     // target this capture read, and must not be able to give it new dimensions for old pixels.
     private void HandOver(
-        int index, Slot slot, SDL_GPUFence* fence, OffscreenTarget target, string path, FrameCaptured? captured)
+        int index, CaptureSlot slot, OffscreenTarget target, string path, FrameCaptured? captured)
     {
         lock (_gate)
         {
-            slot.Fence = fence;
             slot.Path = path;
             slot.Width = target.Width;
             slot.Height = target.Height;
@@ -270,11 +263,7 @@ public sealed unsafe class FrameCaptures : IDisposable
         _thread.Join();
         foreach (var slot in _slots)
         {
-            if (slot.Buffer is not null)
-            {
-                SDL_ReleaseGPUTransferBuffer(_app.Device, slot.Buffer);
-                slot.Buffer = null;
-            }
+            slot.Release(_app);
         }
     }
 
@@ -336,9 +325,11 @@ public sealed unsafe class FrameCaptures : IDisposable
     // The capture thread cannot throw: an exception on it would take the process down, so what SDL or the
     // file system said is left for the next wait to throw on the thread that asked for the capture. A failure
     // stops this capture only; the thread goes on to the next, and the slots can still be freed.
-    private Exception? FinishOneCapture(Slot slot)
+    private Exception? FinishOneCapture(CaptureSlot slot)
     {
-        var failure = WriteOneCapture(slot);
+        // The seam a test holds to keep the download unfinished while frames go on.
+        _wait(_waitForTheCopy);
+        var failure = _writer.Write(slot);
         try
         {
             slot.Captured?.Invoke(new CapturedFrame(slot.Path, slot.Width, slot.Height, failure));
@@ -355,111 +346,9 @@ public sealed unsafe class FrameCaptures : IDisposable
         return failure;
     }
 
-    private Exception? WriteOneCapture(Slot slot)
-    {
-        try
-        {
-            // The seam a test holds to keep the download unfinished while frames go on.
-            _wait(_waitForTheCopy);
-
-            // Never cycling: with cycle set every backend rotates the buffer's own ring, which belongs to the
-            // thread that records copies, not to this one (SDL_gpu_d3d12.c:5873 and the other two backends).
-            var downloaded = SDL_MapGPUTransferBuffer(_app.Device, slot.Buffer, cycle: false);
-            if (downloaded == 0)
-            {
-                return GpuCommands.Failure("map a capture's download buffer");
-            }
-
-            try
-            {
-                var bytes = slot.Width * slot.Height * OffscreenTarget.BytesPerPixel;
-                using var picture = _destination(slot.Path);
-                _encoder.WriteRgba(
-                    picture, slot.Width, slot.Height, new ReadOnlySpan<byte>((void*)downloaded, bytes));
-            }
-            finally
-            {
-                SDL_UnmapGPUTransferBuffer(_app.Device, slot.Buffer);
-            }
-
-            return null;
-        }
-        catch (IOException failed)
-        {
-            return failed;
-        }
-        catch (UnauthorizedAccessException failed)
-        {
-            return failed;
-        }
-        catch (PlatformException failed)
-        {
-            return failed;
-        }
-    }
-
-    // Waits for the GPU to finish the copy of the capture being read. The fence is let go of first: the wait
-    // releases it however it ends, so nothing must be able to release it twice.
-    private void WaitForTheCopy()
-    {
-        var slot = _reading!;
-        var fence = slot.Fence;
-        slot.Fence = null;
-        GpuCommands.WaitForAndRelease(_app, fence, "a capture's download");
-    }
-
-    // Records the copy from the target into the slot's buffer and hands it to the GPU with the fence the
-    // capture thread waits. Both calls must be on the thread that acquired the command buffer (SDL_gpu.h:541).
-    private static SDL_GPUFence* Download(OffscreenTarget target, Slot slot)
-    {
-        var commands = GpuCommands.Acquire(target.Device);
-        var copy = SDL_BeginGPUCopyPass(commands);
-        var source = new SDL_GPUTextureRegion
-        {
-            texture = target.Texture,
-            w = (uint)target.Width,
-            h = (uint)target.Height,
-            d = 1,
-        };
-        var destination = new SDL_GPUTextureTransferInfo { transfer_buffer = slot.Buffer };
-        SDL_DownloadFromGPUTexture(copy, &source, &destination);
-        SDL_EndGPUCopyPass(copy);
-        return GpuCommands.SubmitWithFence(commands, "a capture's download");
-    }
-
-    // A slot keeps the buffer its last capture used, so capturing the same size again creates nothing. The
-    // slot is not busy here, so nothing is reading the buffer being replaced.
-    private void GrowTheBuffer(Slot slot, uint bytes)
-    {
-        if (slot.Bytes >= bytes)
-        {
-            return;
-        }
-
-        if (slot.Buffer is not null)
-        {
-            SDL_ReleaseGPUTransferBuffer(_app.Device, slot.Buffer);
-            slot.Buffer = null;
-            slot.Bytes = 0;
-        }
-
-        var download = new SDL_GPUTransferBufferCreateInfo
-        {
-            usage = SDL_GPUTransferBufferUsage.SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,
-            size = bytes,
-        };
-        slot.Buffer = SDL_CreateGPUTransferBuffer(_app.Device, &download);
-        if (slot.Buffer is null)
-        {
-            throw GpuCommands.Failure($"create a download buffer of {bytes} bytes");
-        }
-
-        slot.Bytes = bytes;
-    }
-
-    // The default destination: the file at the path the capture was given, created or overwritten.
-    private static FileStream OpenTheFileAt(string path) =>
-        new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+    // The capture thread's wait for the copy of the capture it is reading, bound once at construction so
+    // holding it costs no closure per capture.
+    private void WaitForTheCopy() => _reading!.WaitForTheCopy(_app);
 
     // Read where no capture is being finished on this thread, so an allocation test's two readings differ by
     // what the captures between them allocated and by nothing else.
@@ -481,17 +370,4 @@ public sealed unsafe class FrameCaptures : IDisposable
         throw new IOException($"Could not capture {path}: {failed.Message}", failed);
     }
 
-    // One capture's place: the download buffer it reads through, kept between captures, and what its capture
-    // in flight is.
-    private sealed class Slot
-    {
-        internal SDL_GPUTransferBuffer* Buffer;
-        internal uint Bytes;
-        internal SDL_GPUFence* Fence;
-        internal string Path = string.Empty;
-        internal int Width;
-        internal int Height;
-        internal FrameCaptured? Captured;
-        internal bool Busy;
-    }
 }
