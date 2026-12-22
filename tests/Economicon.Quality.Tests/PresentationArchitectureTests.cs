@@ -92,7 +92,8 @@ public class PresentationArchitectureTests
                 "Economicon.FloatMath", "Economicon.HotReload", "Economicon.Persistence",
                 "Economicon.Session", "Economicon.Sim", "Economicon.Testing", "SampleBasePack", "TestMod",
                 "TestMod.Authority", "TestMod.BadDeclaration", "TestMod.NeedsLibrary",
-                "TestMod.NoDeclaration", "TestMod.Shelf", "TestMod.WideShelf",
+                "TestMod.NeedsWithdrawn", "TestMod.NoDeclaration", "TestMod.Shelf", "TestMod.Throws",
+                "TestMod.WideShelf",
             ]));
     }
 

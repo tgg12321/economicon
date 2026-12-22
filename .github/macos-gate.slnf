@@ -29,6 +29,8 @@
       "testmods/TestMod.Shelf/TestMod.Shelf.csproj",
       "testmods/TestMod.WideShelf/TestMod.WideShelf.csproj",
       "testmods/TestMod.NeedsLibrary/TestMod.NeedsLibrary.csproj",
+      "testmods/TestMod.Throws/TestMod.Throws.csproj",
+      "testmods/TestMod.NeedsWithdrawn/TestMod.NeedsWithdrawn.csproj",
       "testmods/TestLibrary.One/TestLibrary.One.csproj",
       "testmods/TestLibrary.Two/TestLibrary.Two.csproj",
       "tests/Economicon.Analyzers.Tests/Economicon.Analyzers.Tests.csproj",
