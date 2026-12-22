@@ -102,3 +102,25 @@ green — it is the only remedy measured to work); keep Direct3D 12 and report t
 stays until someone else fixes it); keep Direct3D 12 and loosen its budget (only the owner may, and it would
 make the budget mean something different).
 **Answer:** _(owner)_
+
+## A3 (T4, 2026-12-22): Owner review: the speed rows now measure the frame queue a real game keeps
+
+**Question:** Should the host benchmark rows keep one frame in flight, when one frame in flight is by
+definition a drained queue and the drain is what costs Direct3D 12 its milliseconds?
+**Options:** Keep one frame in flight (measured after the frame-path fix: all four rows still miss, median
+2.326-2.919 ms against 2.0, maxima 13.5-27.0 ms, a hitch in three of the four — `Renderer.BeginFrame`'s gate
+at one slot, `src/Economicon.Render/Renderer.cs:169`, waits for the previous completion before recording the
+next, so no frame-path change can avoid it); measure at `RendererSettings.DefaultFramesInFlight` (two), the
+depth a game gets (all four rows pass: median 0.035-0.040 ms, maxima 2.87-3.28 ms, zero hitches, zero managed
+bytes); or prefer Vulkan on Windows (parked as Q2 above, and no longer needed).
+**Chosen:** measure at two frames in flight. The rows were calling `GameHost.WaitForFrame()` — documented for
+measurement only — on every frame, so they measured a wait no game performs. The cost is that a response is no
+longer answered on the frame that drew it, which goal.md allows only with an equally strong correlation proof:
+`HostFrameReport.ResponseSubmission` names the submission each latency belongs to, `HostLoad` faults when a
+latency arrives against any other submission, when a press frame waits for its own submission, or when the
+measured responses do not equal the measured presses, and
+`PipelinedFramesAttributeEachResponseToItsOwnSubmission` fails when the attribution is removed. Flagged for
+owner review because it changes what the four speed rows measure, not only how fast they are.
+**To change it later:** one constant (`PresentationSuite.HostFramesInFlight`) and a benchmark run; the
+attribution work stands either way, since it is what a game already relied on. Reverting it would put the rows
+back to failing on the default driver.

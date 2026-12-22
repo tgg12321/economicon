@@ -63,7 +63,7 @@
         "The four host rows on the default driver are inside 13.9 ms with zero hitches in at least one recorded run, with the numbers in progress.md."
       ],
       "depends": ["T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

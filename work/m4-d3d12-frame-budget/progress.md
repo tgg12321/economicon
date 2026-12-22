@@ -398,3 +398,107 @@ later is one driver-preference change plus re-running the rows.
   deliberately, together with its two public API declarations.
 - `Renderer.cs` reached the 400-line guard limit while instrumenting, so `RecordAndSubmit` and `Fill` moved to
   `Renderer.Frames.cs`. No guard list was touched.
+
+## 2026-12-22 - T4: the engine fix and its regression check
+
+**What changed.** The host frame path no longer drains the GPU queue, and the bench host rows no longer
+measure a drained one.
+
+- `GameHost` keeps each submission's pump start and whether it carried a response (`GameHost.Frames.cs`,
+  `RecordSubmission`), and publishes a response's latency on the first later frame that sees that submission
+  complete (`AttributeCompletedResponse`). `HostFrameReport.ResponseSubmission` names the submission the
+  latency belongs to, in the report and in its JSON.
+- `Renderer.CompletedTimestamp` became `CompletedTimestamp(long frame)`, beside the existing
+  `CompletedFrameTime(long frame)`: a latency that ends at a GPU completion belongs to the submission that
+  carried it, which is not always the latest one.
+- `HostLoad` no longer calls `GameHost.WaitForFrame()` per frame. It records which submission each press went
+  out on, collects the latency when the report names that submission, and throws if a latency is attributed to
+  another submission, if a press frame waited for its own submission, or if a press is still unattributed when
+  the next arrives. `Faults()` now also fails when the measured responses do not equal the measured presses,
+  so a silently dropped attribution cannot pass. The pass drains once at the end, which attributes the last
+  press.
+- `GameHost.WaitForFrame()` stays, documented for measurement only, and attributes whatever the drain completes.
+- `PresentationSuite.HostFramesInFlight` is now `RendererSettings.DefaultFramesInFlight` (2).
+
+**Why the depth had to change too.** With the frame path fixed, the four rows still missed at one frame in
+flight: `Renderer.BeginFrame` calls `RetireThrough(_submitted - _slots.Length + 1)`, which at one slot is
+`RetireThrough(_submitted)` - a wait for the previous frame's completion before the next is recorded. One frame
+in flight *is* a drained queue, so Direct3D 12 kept paying its per-command-buffer draw cost. See the decision
+record below.
+
+**Measurements (this machine: Ryzen 9 9950X3D, RTX 3090, SDL 3.5.0, backend `direct3d12`, offscreen 2560x1440,
+cores 16-31 under the agent job, owner's PC in use).** Four rows, 128 warm-up and 1024 measured frames each,
+budget median 2.0 / p99 6.9 / max 13.9 ms:
+
+| Row | Depth | Median | p99 | Max | Hitches | Bytes | Verdict |
+|-----|-------|--------|-----|-----|---------|-------|---------|
+| `presentation:host-10` | 1 | 2.919 | 7.756 | 16.694 | 1 | 0 | fails |
+| `presentation:host-20` | 1 | 2.326 | 6.146 | 27.038 | 1 | 0 | fails |
+| `presentation:host-40` | 1 | 2.354 | 3.461 | 16.212 | 1 | 0 | fails |
+| `presentation:host-paused` | 1 | 2.379 | 4.080 | 13.545 | 0 | 0 | fails |
+| `presentation:host-10` | 2 | **0.040** | 1.951 | 3.283 | **0** | 0 | **passes** |
+| `presentation:host-20` | 2 | **0.037** | 1.978 | 3.284 | **0** | 0 | **passes** |
+| `presentation:host-40` | 2 | **0.035** | 1.923 | 3.284 | **0** | 0 | **passes** |
+| `presentation:host-paused` | 2 | **0.039** | 1.944 | 3.076 | **0** | 0 | **passes** |
+
+All four exit 0 at the default depth, every row inside the 13.9 ms maximum with zero hitches and zero managed
+bytes, and each beats its stored baseline (median 0.061 ms); no baseline or budget was re-recorded. Earlier in
+the task, with the per-frame drain still in place at depth 2, `presentation:host-10` measured median 2.945, p99
+4.898, max 15.678 with 3 hitches, of which `record` was 2.2919 ms and the single `SDL_DrawGPUPrimitives` call
+inside it 1.7549 ms (p99 3.6227, max 11.1138); with the drain removed the same span fell to **0.0004 ms**.
+
+**What I looked at besides the tests.** The row report from `econ bench presentation --only
+presentation:host-10 --json`: `backend direct3d12`, `device NVIDIA GeForce RTX 3090`, `framesInFlight 2`,
+`responses 64` (one per measured press, none dropped), `maximumLatencyMilliseconds 2.016`, and in the last
+frame `responseSubmission 1154` matching `render.submittedFrame`. The traced `primitive` span across runs is
+what the table above reports.
+
+**Evidence.** `scripts/check.ps1`: `GREEN in 83.0s` (build 44.2s, fast tests 36.1s, guard scan 2.7s).
+`dotnet test tests/Economicon.Cli.Rendering.Tests --filter "FullyQualifiedName~HostGpu"`: 6 passed.
+New tests: `PipelinedFramesAttributeEachResponseToItsOwnSubmission` (the press frame's completed frame is
+behind its submission, nothing is published that frame, and a later frame publishes the latency against that
+submission number, in the report and its JSON) and
+`PipelinedResponsesAllocateNothingAtEveryQueueDepth(1,2,3)` (zero managed bytes with responses attributed at
+one, two and three frames in flight). Reverting the fix - removing `AttributeCompletedResponse(report)` from
+`NextFrame` - fails the first with `No host frame attributed the response.`
+
+**Notes for review.**
+- `src/Economicon.Render/PublicAPI.Unshipped.txt`: `CompletedTimestamp` became a method taking the frame
+  number, because a latency ends at the completion of the submission that carried it.
+- `src/Economicon.Host/PublicAPI.Unshipped.txt`: declares `HostFrameReport.ResponseSubmission` and
+  `GameHost.CompletedFrameTime(long)`, the two members the pipelined attribution needs.
+- `tests/Economicon.Cli.Rendering.Tests/HostLoadScenarioTests.cs`: the host GPU scenario asserted drained
+  attribution (a latency on the last frame, `completedFrame == id`); it now asserts the pipelined attribution
+  this task replaces it with (the last press still in flight, `completedFrame < submittedFrame`, and the
+  measured presses reported as responses).
+
+### Decision: can the host rows keep one frame in flight? (T4, 2026-12-22)
+**Options:**
+- *Keep one frame in flight.* Measured above: all four rows still miss (median 2.33-2.92 ms against a 2.0 ms
+  budget, maxima 13.5-27.0 ms, a hitch in three of them). `Renderer.BeginFrame`'s gate
+  (`src/Economicon.Render/Renderer.cs:169`) waits for the previous completion at one slot, so the next command
+  buffer is always recorded on a drained queue and pays Direct3D 12's ~1.8 ms first-draw cost measured in T3.
+  No change to the frame path can avoid this: at depth one the wait is the definition of the depth.
+- *Measure at the renderer's own default of two frames in flight.* All four rows pass with a median of
+  0.035-0.040 ms and no hitches. This is the depth `RendererSettings.DefaultFramesInFlight` gives a game, so the
+  rows measure what a game does. The cost is that a response is no longer answered on the frame that drew it,
+  which the goal allows only with an equally strong correlation proof - built here as
+  `HostFrameReport.ResponseSubmission` plus `HostLoad`'s per-press correlation and the two new tests.
+- *Prefer Vulkan on Windows.* Parked with the owner as Q2 and not needed: the default driver now passes.
+
+**Sources:** the measurements in the table above, taken this session with `econ bench presentation --only
+<row> --json` at both depths on the default driver; the T3 reproducer and `FenceTrace` spans recorded in this
+file; `src/Economicon.Render/Renderer.cs:169` and `Renderer.Frames.cs:79` for the gate.
+
+**Chosen:** measure at two frames in flight, the renderer's default. The frame-path fix is what makes it
+honest: an ordinary frame never waits for its own submission, so a drained row was measuring something no game
+does. The one-frame attribution proof is replaced by a per-submission one, not dropped.
+
+**Follow-ups.**
+- `execute` still shows a long tail on Direct3D 12 (a maximum of 257 ms in the depth-2 drained run and 81 ms
+  in the undrained one), with the medians fine. It does not break a budget now that the rows pass; T6 should
+  confirm it stays out of the maxima across the acceptance runs.
+- `FenceTrace` is still temporary and still carries two public API declarations; the goal must end with it
+  removed or kept deliberately.
+- `GameHost.cs` reached the 400-line guard limit, so the frame path moved to `GameHost.Frames.cs`. No guard
+  list was touched.
