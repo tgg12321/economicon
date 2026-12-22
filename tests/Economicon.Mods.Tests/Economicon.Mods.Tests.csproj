@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Economicon.Mods.Tests</RootNamespace>
+    <!-- Allocation.Measure counts one thread's bytes exactly, which a collector running in the background
+         would move; the allocation test here refuses to run without this. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Mods/Economicon.Mods.csproj" />
@@ -9,6 +12,7 @@
          gets. Nothing in these tests names a type of the mod's. -->
     <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
     <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Built before these tests, but deliberately not referenced: a reference would put a mod's assembly
