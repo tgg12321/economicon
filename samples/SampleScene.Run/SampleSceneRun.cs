@@ -123,14 +123,9 @@ internal static class SampleSceneRun
         // the way a game would, in a window or on the one frame a capture presses it for.
         SceneView.MapTheRecolour(host.Commands);
         var frame = DrawUntilTheSceneIsReady(host, view, loading, frames, arguments.Tick, longestWait);
-        if (windowed)
-        {
-            frame = DrawUntilClosed(host, loading, frame);
-        }
-        else
-        {
-            frame = TheCapturedFrame(host, view, frame, arguments, longestWait);
-        }
+        frame = clock is null
+            ? DrawUntilClosed(host, loading, frame)
+            : TheCapturedFrame(host, view, loading, clock, frame, arguments, longestWait);
 
         var report = ReportOf(arguments, packs, frames, frame, view, host);
         if (arguments.Capture is { } file && report.Complete)
@@ -281,7 +276,13 @@ internal static class SampleSceneRun
     // after the draws that sampled it; this frame's draws are submitted behind every write the frames before
     // it asked for, which is what makes the picture the same every run.
     private static FrameReport TheCapturedFrame(
-        GameHost host, SceneView view, FrameReport frame, SampleSceneArguments arguments, TimeSpan longestWait)
+        GameHost host,
+        SceneView view,
+        SceneLoadingThread loading,
+        CaptureClock clock,
+        FrameReport frame,
+        SampleSceneArguments arguments,
+        TimeSpan longestWait)
     {
         if (WhatTheSceneIsMissing(view, frame, arguments.Tick) is { Length: > 0 } missing)
         {
@@ -291,6 +292,7 @@ internal static class SampleSceneRun
 
         if (arguments.Press)
         {
+            DrawUntilTheBoundKeysCommandHasRun(host, view, loading, clock, longestWait);
             PressTheBoundKey(host);
         }
 
@@ -303,19 +305,55 @@ internal static class SampleSceneRun
         return captured;
     }
 
+    // Presses the bound key, lets the simulation run on to the tick its command was scheduled for, and draws
+    // the scene that tick published, so the picture a press is asked for shows what the press did and not
+    // only the mark of the press. Which tick that is can be known only after a frame has pumped the press,
+    // because the view turns the action into the command there and the simulation answers with the tick it
+    // scheduled it for. The key is then pressed again for the captured frame: an action is pressed for the
+    // one frame its key arrived in, so one press cannot both be marked and have been ticked in the same
+    // picture.
+    private static void DrawUntilTheBoundKeysCommandHasRun(
+        GameHost host, SceneView view, SceneLoadingThread loading, CaptureClock clock, TimeSpan longestWait)
+    {
+        var key = TheBoundKey(host);
+        host.Injection.PressKey(key);
+        var waited = Stopwatch.StartNew();
+        long scheduled;
+        while (!host.TryReadTarget(out scheduled) && waited.Elapsed < longestWait && !host.StopRequested)
+        {
+            host.NextFrame(Background);
+            loading.Wake();
+        }
+
+        if (scheduled < 0)
+        {
+            throw new InvalidOperationException(
+                $"The key the packs bound was pressed, but no tick was scheduled for its command within {longestWait}.");
+        }
+
+        // Let go of the key, and let the frames below pump that: the press the captured frame makes has to be
+        // a key arriving again, and an action is not pressed by a key the scene has held down all along.
+        host.Injection.ReleaseKey(key);
+        clock.RunOnTo(scheduled);
+        var frame = DrawUntilTheSceneIsReady(host, view, loading, frames: 1, scheduled, longestWait);
+        if (WhatTheSceneIsMissing(view, frame, scheduled) is { Length: > 0 } missing)
+        {
+            throw new InvalidOperationException(
+                $"The scene never reached tick {scheduled}, which the pressed key's command was scheduled for, "
+                + $"within {longestWait}: {missing}.");
+        }
+    }
+
     // The key the packs bound, pressed just before the captured frame is begun, so that frame pumps the
     // press, marks it and answers it in the picture. Asking the bindings rather than naming a key here keeps
     // the program following the data: a mod that rebinds the recolour moves this press with it.
-    private static void PressTheBoundKey(GameHost host)
-    {
-        if (!host.Bindings.TryKey(SampleSceneModule.Recolour, out var key))
-        {
-            throw new InvalidOperationException(
-                $"No loaded pack binds a key to {SampleSceneModule.Recolour}, so there is none to press.");
-        }
+    private static void PressTheBoundKey(GameHost host) => host.Injection.PressKey(TheBoundKey(host));
 
-        host.Injection.PressKey(key);
-    }
+    private static Key TheBoundKey(GameHost host) =>
+        host.Bindings.TryKey(SampleSceneModule.Recolour, out var key)
+            ? key
+            : throw new InvalidOperationException(
+                $"No loaded pack binds a key to {SampleSceneModule.Recolour}, so there is none to press.");
 
     // The picture, and the report beside it under the picture's own name, so a run leaves the two together
     // however it was started while stdout still carries the report for whoever watches the program itself.

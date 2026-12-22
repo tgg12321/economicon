@@ -8,10 +8,11 @@ namespace SampleScene.Run;
 /// passed it, which leaves the simulation stopped on the target's publication however long the frames take.
 /// </summary>
 /// <remarks>
-/// Only the simulation's own thread reads this (<c>SimulationDriver</c> keeps its clock to that thread), and
-/// it is given the session's tick from inside the builder that runs before that thread starts, so neither
-/// field is shared. The host's own tick cannot be used instead: it reads zero until the driver's constructor
-/// has returned, by which time the thread has already run ticks.
+/// Only the simulation's own thread reads the time (<c>SimulationDriver</c> keeps its clock to that thread),
+/// and it is given the session's tick from inside the builder that runs before that thread starts, so the
+/// only field two threads touch is the target a capture may move on, which is written and read as a volatile.
+/// The host's own tick cannot be used instead: it reads zero until the driver's constructor has returned, by
+/// which time the thread has already run ticks.
 /// </remarks>
 internal sealed class CaptureClock(long target) : TimeProvider
 {
@@ -21,12 +22,19 @@ internal sealed class CaptureClock(long target) : TimeProvider
 
     private Func<long>? _nextTick;
     private long _now;
+    private long _target = target;
 
     public override long TimestampFrequency => 1000;
 
     /// <summary>Follows the session's own next tick, which is what decides when time stops.</summary>
     internal void Follows(Func<long> nextTick) => _nextTick = nextTick;
 
+    /// <summary>
+    /// Lets time run on to a later tick, so a capture that has to see what a command it submitted did can
+    /// stop on that command's own tick instead of the one it asked for.
+    /// </summary>
+    internal void RunOnTo(long tick) => Volatile.Write(ref _target, tick);
+
     public override long GetTimestamp() =>
-        _nextTick is { } next && next() > target ? _now : _now += StepMilliseconds;
+        _nextTick is { } next && next() > Volatile.Read(ref _target) ? _now : _now += StepMilliseconds;
 }

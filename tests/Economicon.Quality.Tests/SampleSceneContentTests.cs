@@ -3,6 +3,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.Render;
 using NUnit.Framework;
 using SampleScene.Presentation;
 
@@ -27,6 +28,9 @@ public class SampleSceneContentTests
     // modder's pack as far as the engine and its tests are concerned, so nothing here names it: the modded
     // run is known by the one further pack it loads after these, which is what "loads last" means.
     private static readonly string[] TheScenesOwnPacks = ["sample", "sample.scene"];
+
+    // The tint a figure the simulation has not recoloured carries, which the press moves one step on.
+    private const long Untinted = 0;
 
     // A capture asked for in sizes and a tick none of the program's defaults would give, so a report that
     // agrees with them is a report of what this command line asked for.
@@ -69,7 +73,7 @@ public class SampleSceneContentTests
         TestName = "SampleSceneProgram_StartedOutsideTheCheckout_FindsItsContentAndCapturesTheBaseScene")]
     [TestCase(
         SampleSceneContentTests.ModdedVariant,
-        1,
+        2,
         TestName = "SampleSceneProgram_StartedOutsideTheCheckout_FindsItsContentAndCapturesTheModdedScene")]
     [Category("Slow")]
     public async Task SampleSceneProgram_StartedOutsideTheCheckout_FindsItsContentAndCapturesTheScene(
@@ -154,10 +158,17 @@ public class SampleSceneContentTests
     /// goes in on the frame the picture is captured from, the scene marks it, and the report beside the
     /// picture says that frame pumped the press, answered it, and how long the GPU took to finish it. The
     /// same capture without the press leaves that pixel the background, so the marker is the press's.
+    /// Each variant is pressed the key its own packs bind, which is a different key where a pack rebinds it,
+    /// and the program is given the same command line either way.
     /// </summary>
+    [TestCase(
+        SampleSceneContentTests.BaseVariant,
+        TestName = "SampleSceneProgram_AskedToPressTheKeyTheBasePacksBind_AnswersItInTheCapturedPicture")]
+    [TestCase(
+        SampleSceneContentTests.ModdedVariant,
+        TestName = "SampleSceneProgram_AskedToPressTheKeyTheModdedPacksBind_AnswersItInTheCapturedPicture")]
     [Category("Slow")]
-    [Test]
-    public async Task SampleSceneProgram_AskedToPressTheBoundKey_AnswersItInTheCapturedPicture()
+    public async Task SampleSceneProgram_AskedToPressTheBoundKey_AnswersItInTheCapturedPicture(string variant)
     {
         var elsewhere = Directory.CreateDirectory(
             Path.Combine(Path.GetTempPath(), "economicon-sample-scene-tests", Guid.NewGuid().ToString("N"))).FullName;
@@ -165,15 +176,20 @@ public class SampleSceneContentTests
         {
             var pressed = Path.Combine(elsewhere, "pressed.png");
             var untouched = Path.Combine(elsewhere, "untouched.png");
-            var run = await CaptureTheScene(elsewhere, pressed, BaseVariant, press: true);
-            var quiet = await CaptureTheScene(elsewhere, untouched, BaseVariant);
+            var run = await CaptureTheScene(elsewhere, pressed, variant, press: true);
 
             Assert.That(run.StandardError, Is.Empty);
             Assert.That(run.ExitCode, Is.Zero, run.Output);
-            Assert.That(quiet.ExitCode, Is.Zero, quiet.Output);
             using var report = JsonDocument.Parse(run.StandardOutput);
             var host = report.RootElement.GetProperty("host");
             var frame = host.GetProperty("hostFrame").GetInt64();
+
+            // The tick the press's own command ran in, which the capture nobody pressed a key in is then
+            // asked for too: the figures walk every tick, so two pictures of the same tick differ by what
+            // the press did and nothing else.
+            var recoloured = report.RootElement.GetProperty("publicationTick").GetInt64();
+            var quiet = await CaptureTheScene(elsewhere, untouched, variant, tick: recoloured);
+            Assert.That(quiet.ExitCode, Is.Zero, quiet.Output);
             var marker = new PngDecoder().Read(File.ReadAllBytes(pressed), pressed);
             var nothing = new PngDecoder().Read(File.ReadAllBytes(untouched), untouched);
             var at = (X: CaptureWidth - (SceneView.MarkerPixels / 2), Y: SceneView.MarkerPixels / 2);
@@ -203,6 +219,18 @@ public class SampleSceneContentTests
                     PixelAt(nothing, at.X, at.Y),
                     Is.Not.EqualTo(TheMarkersOwnPixel),
                     "a capture nobody pressed a key in carries the marker anyway");
+                Assert.That(
+                    recoloured,
+                    Is.GreaterThan(CaptureTick),
+                    "the capture stopped before the tick the press's own command was scheduled for");
+                Assert.That(
+                    WhereTheColourIs(nothing, SceneView.ColourOf(Untinted)),
+                    Is.Not.Empty,
+                    "the scene the simulation left alone drew no untinted figure for the press to recolour");
+                Assert.That(
+                    WhereTheColourIs(marker, SceneView.ColourOf(Untinted + SceneView.RecolourStep)),
+                    Is.EqualTo(WhereTheColourIs(nothing, SceneView.ColourOf(Untinted))),
+                    "the untinted figures are not the ones a step further on after the press");
             });
         }
         finally
@@ -240,7 +268,7 @@ public class SampleSceneContentTests
     // One capture of the scene, as a player's own machine would run it: the program from beside these tests,
     // started in a folder of its own outside the checkout.
     private static Task<CommandResult> CaptureTheScene(
-        string elsewhere, string picture, string variant, bool press = false)
+        string elsewhere, string picture, string variant, bool press = false, long tick = CaptureTick)
     {
         string[] line =
         [
@@ -250,7 +278,7 @@ public class SampleSceneContentTests
             "--seed",
             CaptureSeed.ToString(CultureInfo.InvariantCulture),
             "--tick",
-            CaptureTick.ToString(CultureInfo.InvariantCulture),
+            tick.ToString(CultureInfo.InvariantCulture),
             "--size",
             $"{CaptureWidth}x{CaptureHeight}",
             "--variant",
@@ -264,6 +292,26 @@ public class SampleSceneContentTests
     // The pixel the press marker's own colour fills, as the bytes a captured picture holds it in.
     private static byte[] PixelAt(PngImage picture, int x, int y) =>
         picture.Pixels.Span.Slice((((y * picture.Width) + x) * BytesAPixel), BytesAPixel).ToArray();
+
+    // Where a picture holds exactly one colour, by pixel. A recolour moves every figure one colour on and
+    // leaves it where it stands, so in two pictures of the same tick the figures one colour covers in the
+    // quiet one are exactly the ones the next colour covers in the pressed one. Comparing those two places
+    // says the recolour reached the picture, without the test having to know where the seed put a figure.
+    private static List<int> WhereTheColourIs(PngImage picture, Rgba colour)
+    {
+        byte[] wanted = [colour.Red, colour.Green, colour.Blue, colour.Alpha];
+        var pixels = picture.Pixels.Span;
+        var found = new List<int>();
+        for (var at = 0; at < pixels.Length; at += BytesAPixel)
+        {
+            if (pixels.Slice(at, BytesAPixel).SequenceEqual(wanted))
+            {
+                found.Add(at / BytesAPixel);
+            }
+        }
+
+        return found;
+    }
 
     // A picture of one colour is what a run that rendered nothing would leave behind, so a scene with figures
     // and a tick over them has to differ from its own first pixel somewhere.
