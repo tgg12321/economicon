@@ -78,8 +78,8 @@ question turns on.
 ## Q2 (T3, 2026-12-21): Which fallback do you want if the default Windows driver can't hit the limit?
 
 **Decision:** If no engine change fixes the default Windows driver, should the game ship on the other driver?
-**Why it matters:** The delay sits inside Windows' own graphics driver, not in our code. The other driver holds
-every limit with no pauses; the default one is tens of times slower at the very same work.
+**Why it matters:** The fix made the four game-loop speed checks pass on the default driver. The drawing
+checks still pause for one frame now and then on it, where the other driver does not.
 **Choices:**
 - **Switch to the other driver on Windows** (recommended): Your game picks the driver that holds the limit. It
   is well supported on current cards, but older or unusual cards need their own testing.
@@ -87,8 +87,8 @@ every limit with no pauses; the default one is tens of times slower at the very 
   graphics library fixes it. No date, and nothing we can do meanwhile.
 - **Keep the default driver and allow it a longer limit**: The limit stops meaning what you agreed it means,
   and pauses become something players are expected to see.
-**Recommendation:** Measured on your PC, the other driver holds every limit with no pauses, while the default
-one misses all four by two to three times, and the cause is in code we do not own.
+**Recommendation:** On your PC the other driver draws these scenes with no pause, while the default one still
+stalls one frame in about half the runs, and the cause is in code we do not own.
 **Question:** If no in-scope engine change makes Direct3D 12 pass the host rows, should the engine prefer
 Vulkan on Windows?
 **Context:** The median miss is 2.1-2.2 ms of CPU inside one `SDL_DrawGPUPrimitives` call
@@ -101,6 +101,16 @@ Full numbers, sources and the reproducer are in progress.md under the T3 decisio
 green — it is the only remedy measured to work); keep Direct3D 12 and report the reproducer upstream (the miss
 stays until someone else fixes it); keep Direct3D 12 and loosen its budget (only the owner may, and it would
 make the budget mean something different).
+**Update (T6, 2026-12-22):** The frame-path fix settled the host half of this question: all four host rows
+now pass on Direct3D 12 (medians 0.041-0.049 ms, maxima 3.27-4.24 ms, zero hitches) where they missed by two
+to three times before. What is left is the `execute` tail T2 to T4 deferred. One drawn row per run breaks the
+13.9 ms maximum with a single-frame spike, rotating between `presentation:mesh-load`, `mesh-upload` and
+`text-load`: 6 of 10 solo `mesh-load` runs and 1 of 2 quiet four-row runs. The fence watcher is proven awake
+in those runs (longest sighting delay 0.0005-0.008 ms), so the gap is real GPU completion, not observation.
+The same rows on Vulkan in the same windows peak at 1.51-8.39 ms. It is not a regression of this goal: at the
+pre-fix commit `82888504` `mesh-load` already peaked at 43.30 ms. No in-scope engine change was found for it,
+so the options above are still the whole set, and T6's acceptance cannot pass without an answer.
+
 **Answer:** _(owner)_
 
 ## A3 (T4, 2026-12-22): Owner review: the speed rows now measure the frame queue a real game keeps

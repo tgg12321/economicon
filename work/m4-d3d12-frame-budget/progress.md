@@ -603,3 +603,116 @@ unit-level fault for a response attributed to another submission.
   it (the gate always passes it), and 66 `dotnet` plus 17 `testhost` processes that this session did not start
   appeared 90 seconds after its own run exited, with the machine at 48 per cent. Nothing was loosened or
   skipped for it; the owner may want the gate to say so rather than name the tests.
+
+## 2026-12-22 — T6: Pass the default Direct3D 12 acceptance runs
+
+Ran the whole acceptance set on the default driver before and after the frame-path fix, made every drawn row's
+report name the driver that drew it, and found one acceptance item that no in-scope change reaches. Nothing was
+loosened, skipped or re-recorded. **T6 does not pass: `presentation:mesh-upload` (and in other runs `mesh-load`
+or `text-load`) breaks the 13.9 ms maximum with a single-frame spike on Direct3D 12, which is the `execute`
+tail T2 to T4 deferred and the subject of the open Q2.** `blocked_by` is Q2.
+
+**The commands.** `econ` is `src/Economicon.Cli/bin/Release/net10.0/econ.exe`, built with
+`dotnet build -c Release src/Economicon.Cli/Economicon.Cli.csproj`; `SDL_GPU_DRIVER` unset throughout, so SDL
+picked Direct3D 12 itself, and every report below says so.
+
+```
+econ bench presentation --only presentation:host-10 --only presentation:host-20 \
+    --only presentation:host-40 --only presentation:host-paused --json
+econ bench presentation --only presentation:mesh-load --only presentation:mesh-upload \
+    --only presentation:text-load --only presentation:text-load-refill --json
+econ bench engine-render --only engine-render:sprites-load --json
+```
+
+The before numbers come from a detached worktree at `82888504`, the last commit before
+`5205609c fix: stop the host frame path from draining the GPU queue`:
+`git worktree add --detach ../economicon--t6-before 82888504`, the same Release build and the same three
+commands, then `git worktree remove`.
+
+**Before and after, on the default driver.** Milliseconds, median / 99th percentile / maximum, with hitches.
+Both halves are from quiet windows on this machine (AMD Ryzen 9 9950X3D, bench pinned to processors 16-31,
+NVIDIA RTX 3090, driver 621.40, SDL 3.5.0, offscreen 2560x1440). `text-load-refill` is `MayAllocate` by design
+(it thrashes the atlas); every other row allocated zero bytes in both halves.
+
+| row | before | after | hitches before / after |
+|---|---|---|---|
+| `presentation:host-10` | 3.968 / 27.285 / 76.848 | **0.041 / 2.188 / 3.273** | 29 / 0 |
+| `presentation:host-20` | 3.679 / 19.445 / 52.003 | **0.043 / 2.237 / 3.300** | 18 / 0 |
+| `presentation:host-40` | 5.634 / 64.901 / 223.058 | **0.041 / 2.381 / 3.476** | 83 / 0 |
+| `presentation:host-paused` | 3.661 / 6.622 / 156.536 | **0.049 / 0.339 / 4.237** | 4 / 0 |
+| `presentation:mesh-load` | 0.980 / 3.644 / 43.298 | 0.981 / 3.765 / 5.024 | 1 / 0 |
+| `presentation:mesh-upload` | 0.946 / 3.218 / 4.979 | 0.946 / 3.877 / **15.890** | 0 / 1 |
+| `presentation:text-load` | 1.329 / 1.944 / 2.960 | 1.839 / 2.311 / 2.650 | 0 / 0 |
+| `presentation:text-load-refill` | 0.930 / 1.653 / 1.912 | 1.386 / 2.111 / 3.671 | 0 / 0 |
+| `engine-render:sprites-load` | 3.079 / 4.562 / 5.216 | 3.111 / 5.193 / 5.708 | 0 / 0 |
+
+**Acceptance 1 is met.** With no override the four host rows pass at 128 warm-up and 1,024 measured frames:
+zero hitches, zero managed bytes, `presses`/`responses` 64/64 on every row, `publicationWaits` and `simWaits`
+zero, the applied rate equal to the requested one, and a held tick of 146.241, 112.136 and 113.560 ms on the
+three running rows (`presentation:host-paused` holds no tick by definition). The same four rows passed again in
+a second window earlier in the session (medians 0.038-0.040 ms, maxima 3.385-3.981 ms), so this is not one
+lucky run. T5's busy-PC `host-10` miss (37.556 ms, one hitch) did not reproduce in either window: it was
+machine load, which answers T5's follow-up.
+
+**Acceptance 3 is met, and needed a change.** Before this session only the host rows named the driver: the
+drawn rows' only report is the frame report, which carried no backend at all, so a `mesh-load` or `text-load`
+run could not show what drew it. `FrameReport` now carries `Backend` and `Device`, read from
+`App.GpuBackend`/`App.GpuDevice` once in the `Renderer` constructor (fixed for the renderer's life, so a frame
+pays nothing) and written into `ToJson`. Every row in the table above reports
+`"backend": "direct3d12", "device": "NVIDIA GeForce RTX 3090"`, and `produced` now reads e.g.
+`10610000 instances over 1061 frames on direct3d12, NVIDIA GeForce RTX 3090`.
+
+**Acceptance 2 is not met: one drawn row per run breaks its maximum.** Measured, not guessed:
+
+- Ten solo `presentation:mesh-load` runs: six failed the 13.9 ms maximum (14.810, 17.478, 197.477, 13.943,
+  85.915, 43.293) and four passed (8.160, 12.421, 9.594, 12.483). The median never moved: 0.980-0.984 ms.
+- Five runs of the four drawn rows alternating with Vulkan, and three more pairs in quiet windows: in the calm
+  pairs Direct3D 12 peaks at 5.02-16.95 ms on the mesh rows where Vulkan peaks at 1.51-8.39 ms. Vulkan's three
+  solo `mesh-load` runs: 7.721, 8.394, 8.341 ms, zero hitches.
+- The spike rotates between rows rather than belonging to one scene: `mesh-load` in one run, `mesh-upload`
+  (15.890 ms) in the quiet acceptance run above, `text-load` (46.094 ms) in a loaded one.
+- It is not the fence watcher. In the failing quiet runs `fenceObservation.longestDelayMilliseconds` is
+  0.0005-0.0074 ms, so the engine saw each completion at once and the gap is real GPU completion. CPU time to
+  submit is the same on both drivers (0.50-0.83 ms).
+- It is not a regression of this goal. At `82888504` `mesh-load` already peaked at 43.298 ms with one hitch on
+  a quiet machine. The fix improved the row (43.298 -> 5.024-17.478 ms) without removing the spike.
+
+This is the `execute` tail T2 recorded, T3 left to T4 and T4 asked T6 to confirm: it does not stay out of the
+maxima. The remedies are the three Q2 already lists (prefer Vulkan on Windows, keep Direct3D 12 and report
+upstream, or change the budget), all of them the owner's. Q2 is updated with these numbers instead of a new
+question, because it is the same decision. T6 stays open behind it.
+
+**On machine load.** The PC was never idle: other agent sessions ran test bursts throughout (1 to 25
+`testhost` processes), and the owner's game holds a GPU context. Under a burst both drivers collapse equally
+(Direct3D 12 maxima 40-200 ms, Vulkan 27-83 ms, with `fenceObservation.longestDelayMilliseconds` up to 38.467
+ms, i.e. the watcher thread itself starved), so loaded runs say nothing about either driver. Every number above
+comes from a window with at most one other `testhost` alive; all runs, including the collapses, are in
+`tmp/t6/` (git-ignored).
+
+**What I looked at beyond the tests.** The `--json` report of all nine rows: `backend`, `device`,
+`framesInFlight`, `presses`/`responses`, `publicationWaits`/`simWaits`, `requestedRate` against `appliedRate`,
+`fenceObservation` (frames, mean and longest sighting delay), `unfinishedFrames`, `drawCalls`, `batches`,
+`meshInstancesDrawn` and the per-pass breakdown, plus `produced` for every drawn row. That is how the
+backend gap, the watcher-starvation signature and the rotating spike were all found.
+
+**Notes for review.** `src/Economicon.Render/PublicAPI.Unshipped.txt : changed` - the drawn rows' only report
+is the frame report, and acceptance 3 requires every report to name its backend, so `FrameReport.Backend` and
+`FrameReport.Device` are declared and the implicit public parameterless constructor (which cannot set them) is
+gone.
+
+**Evidence.** `scripts/check.ps1`: `GREEN in 69.8s` (build 28.2s, fast tests 38.5s, guard scan 3.1s).
+`dotnet test tests/Economicon.Render.Tests --filter "FullyQualifiedName~ToJson_OfAFrameReport"`: 2 passed. The
+new test `ToJson_OfAFrameReport_NamesTheBackendAndTheDeviceTheFrameWasDrawnOn` was red before the change
+(`GetProperty("backend")` threw) and asserts the report's backend equals the app's and is not empty, so it
+fails if the renderer ever stops passing the device through.
+
+**Follow-ups.**
+- The host report now names the backend twice: `HostLoad.Report()` writes a top-level `backend`/`device`/
+  `sdlVersion` trio and the nested frame report writes its own pair. Left as it is, because the top-level trio
+  also carries `sdlVersion`, which the frame report has no business knowing.
+- `presentation:text-load`'s median on Direct3D 12 sits close to its 2 ms budget and wanders: 1.290, 1.345,
+  1.374, 1.839 and 2.104 ms over the five after-runs here, failing the median once at 2.104 ms, against 1.329
+  ms in the one before-run. The spread is wider than the fix could explain, so it is run-to-run variance on
+  this machine rather than a regression; worth a look when Q2 is answered.
+- `FenceTrace` is still temporary and still carries two public API declarations; the goal must end with it
+  removed or kept deliberately.
