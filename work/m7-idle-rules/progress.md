@@ -358,3 +358,64 @@ and the tick system only drifts. `Sell_OnTheVeryFirstTickOfARun_PaysTheRestingPr
 (assumption A5); a per-unit sum would be a different feel and is cheap to revisit while the rule lives in one
 method. The sale payload names the good by its load row (A6), which the game's own code resolves from the
 good's name at load; nothing outside the game can write a sale by name yet.
+
+## 2026-12-22 — T4: the player's spending commands
+
+**What changed.** The game now takes four orders from the player, each an action with declared reads and
+writes and an instance payload reader: `idle:buy-workshop` and `idle:buy-upgrade` (both carrying `Purchase`,
+whose field was renamed `Kind` to `Row` so one payload serves both), `idle:sell` (from T3) and
+`idle:switch-auto-sell` (carrying `StandingOrder`). Each workshop costs `costBase * costGrowth^standing`,
+saturating at a ceiling (A7). Upgrades are a new def type whose effects are pack-written rules over three
+registered rule values bound to the game's stores — `idle.work.ticks` and `idle.run.output` on the workshop
+kinds, `idle.sale.bonus` on the goods — applied per owned upgrade by an `idle:upgrading` system in PreUpdate
+(A8). Auto-selling is a standing order per good, sold each tick by `idle:auto-selling`. The base pack ships
+three upgrades (A9) and the `added-upgrade` fixture pack adds a fourth with no C# at all.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 141.9s (build 51.3s, fast tests 79.9s, guard
+scan 10.7s). The whole idle suite is 62 tests. Criterion by criterion: the four commands and their refusals
+(`BuyingTests`, six tests, including `Buy_WithTooFewCoins_IsRefusedAndChangesNothing` and
+`Buy_OfAWorkshopNoPackHolds_IsRefused`; `UpgradeTests.Buy_OfAnUpgradeAlreadyOwned_IsRefusedAndChangesNothing`,
+`Buy_OfAnUpgradeNoPackHolds_IsRefused`, `Buy_OfAnUpgradeWithTooFewCoins_IsRefusedAndChangesNothing`; T3's
+selling tests cover nothing in stock); the rising cost and a pack that changes the curve
+(`Buy_OfASecondWorkshop_CostsMoreThanTheFirst` and the `odd-workshops` fixture, which sets a different base
+and growth); the three kinds of upgrade effect as rules
+(`Upgrade_ThatQuickensWork_FinishesARunInFewerTicks`, `Upgrade_ThatRaisesOutput_AddsMorePerRun`,
+`Upgrade_ThatSweetensPrices_EarnsMoreForTheSameSale`, plus
+`Upgrade_WithACondition_ChangesOnlyTheKindsItHoldsFor` and
+`Upgrade_APackAddedWithNoCode_ChangesTheNumbersItsEffectsName`); and auto-sell on and off
+(`AutoSellTests`, five tests). The hot path is still allocation-free with every upgrade owned:
+`WorkshopAllocationTests.Tick_WithEveryUpgradeOwned_AllocatesNothing` measures zero bytes over 64 ticks (the
+existing allocation test owns no upgrade, so it skipped the effect loop entirely).
+
+**What I looked at.** `econ run tmp/m7-t4/idle-upgrades.json --json --snapshot`: 200 ticks over the sample
+pack plus the `many` fixture, six orders submitted — three auto-sell switches and three upgrade purchases —
+all six applied, no broken rule, `"pass": true`. `econ inspect <snapshot> idle:upgrades --json` shows the new
+store with its three rows all 1; `idle:kinds` shows work ticks 4, 6 and 10 (the base 4, 8 and 12 with "better
+tools" taking two off everything over four ticks, which leaves the shortest run alone) and run output 2 for
+every kind; `idle:prices` shows the sale bonus column at 1.25 for all three goods. An earlier run of the same
+scenario over the sample pack alone ended with 198 coins and all three purchases refused, which is the
+too-few-coins path seen from the CLI.
+
+**Decisions.** The three real ones are written up as assumptions A7 (the cost ceiling), A8 (upgrades as pack
+rules, driven per owned upgrade by the game — marked for owner review) and A9 (the upgrades the pack ships).
+Routine choices: rule value names are dotted, not dashed, because the rules scanner's names take letters,
+digits and underscores only; the sale bonus multiplies with `Fixed64.TryMultiply` and then takes the lesser of
+the result and the price ceiling, rather than dividing to test for overflow first, because the truncating
+division would let a price just above the quotient overpay; the upgrade store's id field is called `Owned`
+because a static `Upgrades` would shadow the `Upgrades` class inside the module, which is how `Kinds` already
+stands beside `Workshops`; the test host hands the world its compiled rules through a small `GameContent`
+record, the same wiring the CLI's inspect command does, because a world built without them refuses the
+module's rule value bindings.
+
+**Notes for review.** The two standing notes are unchanged and both predate this task: `.github/macos-gate.slnf`
+(T1 added the sample game's projects to the macOS gate's filter) and
+`src/Economicon.Content/PublicAPI.Unshipped.txt` (T2 declared the content API the game needs). This task added
+none. `tests/Economicon.Quality.Tests/CommittedPackTests.cs` changed twice for a reason its own comment now
+records: a committed fixture pack belongs in the recorded load order, and `idlegame.added-upgrade` sorts ahead
+of `idlegame.many` and depends on `idle` too, so it takes the "follows its dependency" place and `many` becomes
+an ID tie-break.
+
+**Follow-ups (not tasks).** The cost curve's load-time refusal of a growth factor outside 1.0 to 1024 has no
+test, matching the untested refusals beside it; the throw for an upgrade whose effect names a value the game
+does not bind cannot be reached from any pack the repo loads, since the only values a pack may name are the
+ones the module registers.

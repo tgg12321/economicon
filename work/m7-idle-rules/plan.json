@@ -65,7 +65,7 @@
         "Auto-sell sells a good's stock each tick while it is on for that good and nothing while it is off (outcome 1)."
       ],
       "depends": ["T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

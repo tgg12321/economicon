@@ -88,3 +88,46 @@ a command be written without knowing the load order, at the cost of a lookup per
 **Chosen:** The row, with the command refused by name when the row is outside the goods the content holds.
 **To change it later:** The payload, the action that reads it and the tests that submit it; the game's own
 code already turns a good's name into its row at load.
+
+## A7 (T4, 2026-12-22): A workshop's price stops climbing at a ceiling instead of overflowing
+**Question:** What should happen when a pack's cost curve takes the next workshop's price past what a whole
+number can hold?
+**Options:** Refusing such a pack at load would reject content this repo already commits (the `many` fixture
+stands 500 workshops, and `costBase * costGrowth^500` is far past `long.MaxValue` for any growth over one), so
+load-time validation of the whole curve is not open. Saturating the price at a ceiling keeps every pack
+loadable, keeps the price rising with each purchase until the ceiling, and makes "too expensive" the reason a
+purchase is refused rather than an exception. Letting it overflow is not an option: `DMath` throws, which would
+be an unhandled exception inside a command.
+**Chosen:** The price saturates at `long.MaxValue / 1024` and a pack's growth factor is bounded to 1.0 to 1024
+at load, with the pack and field named when it is outside that. A purchase at the ceiling is refused for too
+few coins like any other unaffordable purchase.
+**To change it later:** The ceiling constant and the growth bound in the workshop code, and the load-time check
+with its test. Nothing in a pack's own format changes.
+
+## A8 (T4, 2026-12-22): Owner review: An upgrade's effects are written as pack rules, driven per upgrade by the game
+**Question:** How should an upgrade change the game's numbers: through the engine's rules layer, or through
+game code that reads the upgrade's def?
+**Options:** The engine's `ValueEffects` applies every effect a load declares on a value to every row of that
+value's store, gating only by each effect's own condition over the *same* store's rows. An upgrade's ownership
+lives in its own store (one row per upgrade) while its target is a different store (one row per workshop kind
+or per good), so "only while owned" cannot be written as a condition, and `ValueEffects` cannot be built per
+upgrade. The alternatives were: (a) a field on `UpgradeDef` per thing an upgrade may change, read by game code,
+which closes the set of what an upgrade can do and takes it out of the rules layer; (b) the game walks the
+compiled rules itself and applies each owned upgrade's effects through the public rules surface each tick.
+**Chosen:** (b). An upgrade's effects stay data in the pack, written in the same effect and condition language
+every other rule uses, against rule values bound to the game's stores; a pack can add an upgrade with no C#
+(the `added-upgrade` fixture does). Each tick the game writes the base numbers, lets the owned upgrades' effects
+lay over them, clamps the result and copies it to the arrays the parallel work reads.
+**To change it later:** The upgrade code and the system that drives it, roughly 250 lines, plus the pack's
+effect JSON if the language changed. If the engine later gates an effect by another store's row, this game code
+becomes a call into the engine instead.
+
+## A9 (T4, 2026-12-22): The three upgrades the base pack ships, their costs and what they do
+**Question:** Which upgrades should the sample game ship, at what cost, and with what effect?
+**Options:** The goal lets agents decide the numbers and plain names, and asks for three kinds of effect
+(faster work, more output, a better price) so each path through the upgrade code is content, not code.
+**Chosen:** "better tools" (500 coins) takes two ticks off any workshop whose run is longer than four ticks,
+"bigger batches" (200 coins) adds one to every run's output, and "better prices" (1200 coins) pays a quarter
+more for every sale. Their prices sit where a player who has sold for a while can afford the first and has to
+choose; a condition on one of them shows conditions working.
+**To change it later:** The pack's upgrade file alone, and the test expectations that name those numbers.
