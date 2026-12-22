@@ -465,5 +465,10 @@ a second mesh would only repeat the batch the ground already proves.
 Failed: 0, Total: 5, 1 s. The sample program still reports what it drew without a window:
 `{"contentRoot":"...SampleBasePack\\pack","packs":["sample","sample.scene"],"width":256,"height":128,"frames":4,"spritesDrawn":2,"spritesSkipped":0,"publicationTick":-1,"glyphsDrawn":2,"glyphsPending":0}`, exit 0.
 
+**The gate.** Three runs at the close of T3 were red on fast-test durations alone (160.7s, 204.5s and 340.0s),
+each naming a different set of unrelated tests over the 3s limit and no failed assertion, with the owner's game
+and its launcher the busiest processes on the PC throughout. Nothing was loosened for it; that is the already
+parked Q1. The sample's own tests are green in every run.
+
 **Not in T3.** The windowed and offscreen runs, the command line and the report's mesh and ground fields are
 T4's; the program here is only what the tests and an agent need to see the three paths working.
