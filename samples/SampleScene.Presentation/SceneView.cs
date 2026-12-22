@@ -108,6 +108,24 @@ public sealed class SceneView
     public long? ShownTick { get; private set; }
 
     /// <summary>
+    /// Whether the frames have every resource the scene draws with. Reading it costs nothing and waits for
+    /// nothing, so a run may ask it on each frame it draws; a capture keeps its picture once it is ready,
+    /// and prints what is unfinished when it gives up.
+    /// </summary>
+    public SceneReadiness Readiness
+    {
+        get
+        {
+            var text = this.TextReport;
+            return new SceneReadiness(
+                _figure is { IsReady: true },
+                _ground is { IsReady: true } && _look.Materials.TryResolve(_groundMaterial, out _),
+                text.GlyphsDrawn > 0 && text.GlyphsPending == 0 && text.PagesWaitingForTheGpu == 0,
+                _figure?.Failure ?? _look.Materials.Failure(_groundMaterial));
+        }
+    }
+
+    /// <summary>
     /// The colour a figure of this tint is drawn in. The three low bits of the tint drive the three
     /// channels, so every colour is distinct and none of them is chosen here: what the scene looks like is
     /// the pack's and a mod's business and not this assembly's.

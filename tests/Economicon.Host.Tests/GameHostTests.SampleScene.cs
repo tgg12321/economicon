@@ -221,6 +221,57 @@ public partial class GameHostTests
     }
 
     /// <summary>
+    /// What a capture asks the scene before it keeps a picture: every resource the scene draws with, named
+    /// while it is unfinished and reported ready once the frames have it all. The names are what a failed
+    /// capture prints, so they are read back here rather than trusted.
+    /// </summary>
+    [Test]
+    public void SampleSceneReadiness_FromTheFirstFrameToTheDrawnScene_NamesWhatIsMissingUntilNothingIs()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var packs = PackSet.Open(SampleScenePacks);
+        Assert.That(packs.Errors, Is.Empty);
+        var view = new SceneView(
+            figures: 2, PublicationHandover<PublishedSceneFigure>.MinimumBufferCount, TheSampleLook(packs, log));
+        using var host = new GameHost(
+            log,
+            new RendererSettings(2, 2 + SceneView.MostTickCharacters, RendererSettings.DefaultUploadBytesPerFrame),
+            32,
+            TallEnoughForTheTick,
+            art: new PackArt(packs.Lookup).Open);
+        view.Open(host, () => { }, () => { });
+        Publish(view.Handover, tick: 7, east: 0, north: 0, tint: 1);
+
+        var waiting = view.Readiness;
+        DrawUntilUploaded(host, sprites: 2, ground: 2);
+        DrawUntilTheTickIsOnScreen(host, view);
+        var ready = view.Readiness;
+
+        Assert.That(waiting.Ready, Is.False, "no frame had drawn the scene yet");
+        Assert.That(
+            waiting.Unfinished(),
+            Does.Contain("picture").And.Contain("ground").And.Contain("tick"),
+            "so every resource it waits for is named");
+        Assert.That(ready.Ready, Is.True, "the drawn scene has its picture, its ground and its tick's glyphs");
+        Assert.That(ready.Unfinished(), Is.Empty, "and nothing left to name");
+    }
+
+    /// <summary>
+    /// A resource that failed, rather than one still arriving: the reason has to reach the message, because
+    /// a capture that cannot draw the scene prints it and nothing else is watching.
+    /// </summary>
+    [Test]
+    public void SceneReadiness_WithAFailedResource_NamesItAndWhyItFailed()
+    {
+        var readiness = new SceneReadiness(
+            FigurePicture: false, Ground: true, TickText: true, Failure: new IOException("the file is not there"));
+
+        Assert.That(readiness.Ready, Is.False);
+        Assert.That(readiness.Unfinished(), Does.Contain("picture").And.Contain("the file is not there"));
+        Assert.That(readiness.Unfinished(), Does.Not.Contain("ground"), "what is ready is not named");
+    }
+
+    /// <summary>
     /// What a frame of the drawn scene costs in managed memory once it is running: nothing. Laying the tick
     /// out again, submitting the ground, the figures and the text, reading the published figures and
     /// collecting both reports allocate no bytes at all on the thread that draws.
@@ -258,6 +309,7 @@ public partial class GameHostTests
         var glyphs = 0;
         var pumped = 0L;
         var shown = 0L;
+        var ready = false;
         Assert.That(
             Allocation.Measure(10, 32, run =>
             {
@@ -271,6 +323,7 @@ public partial class GameHostTests
                 glyphs = view.TextReport.GlyphsDrawn;
                 pumped = host.Report.HostFrame;
                 shown = view.ShownTick ?? -1;
+                ready = view.Readiness.Ready;
             }),
             Is.Zero);
 
@@ -280,6 +333,7 @@ public partial class GameHostTests
         Assert.That(glyphs, Is.EqualTo(10), "and the digits of the tick it had laid out again");
         Assert.That(pumped, Is.GreaterThan(0), "and the host's own report was collected on each of them");
         Assert.That(shown, Is.EqualTo(FirstMeasuredTick + 41), "and reading what the world published");
+        Assert.That(ready, Is.True, "and answering what a capture asks of them without allocating for it");
     }
 
     /// <summary>
