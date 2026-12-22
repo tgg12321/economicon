@@ -31,6 +31,13 @@ public sealed class HostFrameReport
     /// <summary>Mapped orders refused because the queue was full during this frame.</summary>
     public int RefusedOrders { get; internal set; }
 
+    /// <summary>
+    /// Outbound events dropped by a full buffer since the simulation started, over every type. It counts up,
+    /// unlike the per-frame numbers: a frame that drops events is a frame that fell behind, and the total is
+    /// what says how much a run lost.
+    /// </summary>
+    public long DroppedEvents { get; internal set; }
+
     /// <summary>Pump to observed GPU completion, only after WaitForFrame on a response.</summary>
     public TimeSpan? ResponseLatency { get; internal set; }
 
@@ -43,6 +50,7 @@ public sealed class HostFrameReport
             json.WriteStartObject();
             json.WriteNumber("hostFrame", HostFrame);
             json.WriteNumber("refusedOrders", RefusedOrders);
+            json.WriteNumber("droppedEvents", DroppedEvents);
             long? common = Shown.Count == 0 ? null : Shown[0].Tick;
             json.WriteStartObject("publicationTicks");
             foreach (var view in Shown)

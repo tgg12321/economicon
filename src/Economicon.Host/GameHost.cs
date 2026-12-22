@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 namespace Economicon.Host;
 
 /// <summary>Construct, run and dispose on the program's main thread. The caller owns the log.</summary>
-public sealed class GameHost : IDisposable
+public sealed partial class GameHost : IDisposable
 {
     private readonly int _owner = Environment.CurrentManagedThreadId;
     private readonly JsonLinesLogger _logger;
@@ -238,13 +238,10 @@ public sealed class GameHost : IDisposable
         _driver?.CheckFault();
         Report.ResponseLatency = null;
         Report.RefusedOrders = 0;
-        _pumpStart = Stopwatch.GetTimestamp();
-        _events.NextFrame();
-        Bindings.Resolve(_events.Input);
-        Report.HostFrame = _events.Input.Frame;
-        Report.PumpedFrame = _events.Input.HasPress ? Report.HostFrame : null;
+        PumpInput();
         Report.ResponseFrame = null;
         Report.Shown.Clear();
+        CountDroppedEvents();
         if (_events.Input.WindowCloseRequested)
         {
             RequestStop();
@@ -283,6 +280,15 @@ public sealed class GameHost : IDisposable
         }
 
         return report;
+    }
+
+    private void PumpInput()
+    {
+        _pumpStart = Stopwatch.GetTimestamp();
+        _events.NextFrame();
+        Bindings.Resolve(_events.Input);
+        Report.HostFrame = _events.Input.Frame;
+        Report.PumpedFrame = _events.Input.HasPress ? Report.HostFrame : null;
     }
 
     private long _pumpStart;
