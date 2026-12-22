@@ -42,7 +42,7 @@ blocked with "waits on `<goal>` reaching main" and go on with the others. That i
 The *Decisions already made* of `work/m5-game-ui-tools/goal.md` hold. The ones that shape this goal:
 - `Economicon.DevTools` references the UI, renderer, platform and game host; the host never references it. The game's program adds the tools. This is the epic's section 3 proposal: log it as "Owner review:".
 - Anything that changes the world is a command, so replays stay faithful.
-- The tools are screens in an engine pack, with a plain theme.
+- The tools are screens in a pack the engine ships, with a plain theme. The pack has its own ID (for example `economicon.devtools`): `engine` is reserved, so no pack can use it.
 
 ## Approach
 Registry first, headless, with the control API moved onto it; then the overlay and console screen, tunables, time controls, and the mod proofs.
