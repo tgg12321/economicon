@@ -238,3 +238,115 @@ here for a case nothing reaches.
   invalidation that keeps it right; `m5-layout-tree` is where that belongs.
 - The clamp needs the area, so `ScrollOffset` is only right after a layout. If a later child wants to scroll
   and read the offset back without laying out, the table will need to remember its last area.
+
+## 2026-12-21 — T3 decision records (written before the cell text)
+
+### Decision: Where does a table keep the text of its cells? (T3, 2026-12-21)
+**Options:**
+- **A, a ring of fixed-stride slots.** One slot of 32 characters and 32 glyphs per visible cell, addressed by
+  `row % rowSlots`, so a row keeps its slot while the table scrolls and only the rows that came into view are
+  rebuilt. Held bytes are fixed by the area, not by the row count. A value longer than the stride is cut to it.
+- **B, a `Dictionary<(row, column), string>` cache.** The usual UI-toolkit shape (WPF's and Avalonia's item
+  containers hold a string per realized cell). Every miss allocates a string, so a scrolling frame allocates.
+- **C, a `Dictionary<(row, column), slot>` over one arena.** No string per miss, but a dictionary lookup per
+  cell per frame and eviction to write by hand; held bytes are the arena plus the dictionary.
+**Sources:** an experiment in `tmp/t3-cell-text` (not committed), all three options over the same source: the
+`table-load` shape (10,000 rows × 8 columns, 2560×1440 area, row height 24, 496 visible cells), Release,
+500 warm-up and 10,000 measured frames scrolling a row a frame, on this PC (the owner's, busy with the usual
+background work). All three produced checksum 378464464, so they format the same text.
+
+| Option | Per frame | Bytes a frame | Bytes held |
+|--------|-----------|---------------|------------|
+| A, ring of fixed-stride slots | **9.04 µs** | **0** | **162,688, whatever the row count** |
+| B, dictionary of strings | 33.47 µs | 3,250 | 271,912 on the GC heap |
+| C, dictionary over an arena | 29.03 µs | 0 | 162,688 arena plus a 568-entry dictionary |
+
+**Chosen:** A. It is 3.2× faster than the next option, allocates nothing, holds the fewest bytes, and holds
+the same bytes for ten thousand rows as for fifty, which is what the goal's budget is written against. B
+fails the zero-allocation rule outright. The cost of A is the fixed stride: 32 characters a cell, which
+covers every `long` (20) and every `Fixed64` (22) and cuts longer text. A row keeping its slot across a
+scroll is also exactly what T4 needs to rebuild only the cells that changed or came into view.
+`m5-layout-tree` keeps the same arrangement: a retained tree that lays out only what is visible needs one
+reused buffer per visible slot however the tree is shaped, and nothing here depends on the table being the
+only widget.
+
+### Decision: Where is a `Fixed64` formatted into a buffer? (T3, 2026-12-21)
+**Options:**
+- **`TryFormat` on `Fixed64` in `Economicon.Core`**, next to `ToString`, which then calls it. A declared
+  public API change (two lines in `PublicAPI.Unshipped.txt`).
+- **Formatting from `Fixed64.Raw` inside `Economicon.UI`.** No public API change, but the ten-place
+  round-half-to-even rule and its constants (`TenthPowerOfFive`, `ShiftFromTenthPowerOfFive`) are private to
+  `Fixed64`, so the UI would hold a second copy of them.
+**Sources:** `src/Economicon.Core/Fixed64.Display.cs` (the existing `ToString` and `TenPlacesOf`); .NET's own
+answer to the same question is `ISpanFormattable.TryFormat` on every value type it formats, with `ToString`
+delegating to it (`System.Int64`, `System.Decimal`), which is the shape adopted here.
+**Chosen:** `TryFormat` on `Fixed64`. A table and a log must print the same value the same way, and a second
+copy of the rounding rule is the one way they stop doing so. It also removes the allocation from `ToString`'s
+path for every other caller. `TryFormat` writes into a buffer of its own first and copies only when the
+destination fits, so a short destination is left untouched rather than half filled.
+
+## 2026-12-21 — T3 done: every visible cell's text, built without allocating
+
+**What changed**
+- `Fixed64.TryFormat(Span<char>, out int)` and `Fixed64.LongestText` (22) in `Economicon.Core`: the ten-place
+  invariant text written into a caller's buffer, with `ToString` now delegating to it over a `stackalloc`. A
+  destination shorter than the text is left untouched and the call answers false.
+- `CellText` (internal, `Economicon.UI`): the ring of slots the record above chose. 32 characters and 32
+  glyphs a cell, `row % rowSlots` for the slot, one `TextLayout.Of` per cell at a wrap width no run can reach
+  (a cell is one line). Text, `long` (invariant `TryFormat`) and `Fixed64` all go into the table's own buffers.
+- `LaidOutCell` gained `TextWidth` (the value's whole width, whether or not it fits the column) and `Baseline`
+  (the row's top plus the face's ascent). `TableWidget` takes a face and a pixel size, exposes
+  `TextOf(cell)`, `GlyphsOf(cell)` and `CharactersPerCell`, and refuses a cell the last layout did not lay out.
+  Glyph x and y are the cell's own, measured from its top left corner, so scrolling a cell does not move them.
+
+**Evidence**
+- `pwsh scripts/check.ps1`: GREEN in 68.1s (build 38.8s, fast tests 26.1s, guard scan 3.1s).
+- `Fixed64DisplayTests`: `TryFormat_AValue_WritesTheSameTextAsToString` over the generated values and the
+  exact halves, `TryFormat_TheLongestValueIntoABufferOfLongestText_FillsItExactly`,
+  `TryFormat_ABufferOneShortOfTheText_WritesNothingAndAnswersFalse`,
+  `TryFormat_UnderACultureThatWritesADecimalCommaAndItsOwnSign_IsTheSameText` (56 tests green).
+- `Fixed64AllocationTests.TryFormat_AfterWarmUp_AllocatesNothing`: 0 bytes.
+- `TableWidgetTests`: `TextOf_EveryVisibleCellOfTheTable_IsTheValueInInvariantText` asserts the text and width
+  of all 18 cells of the six-row table, including `-12`, `long.MinValue`, a negative `Fixed64` and a
+  `Fixed64` of raw 3 that prints `0.0000000007` only if the tenth place rounds half to even;
+  `TextOf_EveryVisibleCellOfTheTable_HangsItsTextFromTheTopOfItsRow` the baselines;
+  `GlyphsOf_ACellOfText_PutsEveryGlyphWhereItSitsInTheCell`,
+  `GlyphsOf_ACellWhoseValueIsAnEmptyString_LaysOutNoGlyph`,
+  `TextOf_AValueWiderThanItsColumn_KeepsTheWholeTextAndItsFullWidth`,
+  `TextOf_TextLongerThanACellHolds_KeepsOnlyTheCharactersACellHolds`,
+  `TextOf_ACellTheLastLayoutDidNotLayOut_ThrowsNamingTheRow` (51 table tests green).
+- `TableTextAllocationTests.LayOut_AWarmedFrameThatFormatsEveryVisibleCellOfTenThousandRows_AllocatesNothing`:
+  the `table-load` shape, 20 warm-up and 500 measured frames each scrolling a row and formatting all 480
+  visible cells, 0 bytes.
+- Looked at it, not only the tests: a scratch program (`tmp/t3-look`, not committed) laid the `table-load`
+  shape out and printed the cells as JSON. 60 rows, 480 cells; the hard row reads `""` with no glyph,
+  `-9223372036854775808` at width 160 in a column of 320 and of 40 alike, `-0.0000000007` for raw −3, and a
+  51-character name cut to 32 (`"a name far longer than any cell "`, 25 glyphs, no glyph for a space); every
+  baseline 88 (row top 72 plus ascent 16) and every glyph y 16, from the cell's own top. Scrolled 120,007
+  units in, the top cell is row 5000 at y −7 with baseline 9, the bottom row 5060 at y 1433; asking for a row
+  the layout did not lay out answers "The last layout laid out 61 rows from row 5000, so it did not lay out
+  row 42, column 0."
+
+**Notes for review**
+- `src/Economicon.Core/PublicAPI.Unshipped.txt` changed: `Fixed64.TryFormat` and `Fixed64.LongestText` are the
+  public members the decision record above chose, and the analyzer requires a line for each.
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` changed: `LaidOutCell` gained two members (so its generated
+  constructor and `Deconstruct` lines changed with it) and `TableWidget` gained a face and a pixel size,
+  `TextOf`, `GlyphsOf` and `CharactersPerCell`. The three changed lines are edits of existing ones, not
+  appends, because a record's constructor line cannot be duplicated; the seven new members are appended.
+
+**Decisions**
+- The two decision records above (where the text is kept, where a `Fixed64` is formatted).
+- A1 in questions.md: a value too wide for its column is clipped, not shortened.
+- Glyph positions are the cell's own (from its top left corner) rather than the tree's: a scrolled cell then
+  keeps the glyphs it already had, which is what T4 rebuilds around, and a drawer adds the cell's corner once.
+  `Baseline` on the cell stays in the tree's coordinates, since that is where the drawer puts the pen.
+- `CellText` is its own class rather than fields on `TableWidget`: the ring's four buffers and their stride
+  are one idea, and T4 adds the "has this cell changed" bookkeeping to the same place.
+
+**Follow-ups (not tasks)**
+- `CharactersPerCell` is one number for every column. A column that wants more (a long description) would
+  need a stride per column; nothing in this goal's use reaches it.
+- `Fixed64` does not implement `ISpanFormattable`; `TryFormat` is the signature that interface wants, so
+  adding it later is a declaration, not a rewrite. Nothing in the repo formats a `Fixed64` through an
+  interface yet.
