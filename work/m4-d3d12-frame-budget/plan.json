@@ -49,7 +49,7 @@
         "No budget is loosened and no existing baseline re-recorded: a remedy that would need either is parked for the owner instead, and the task says so."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

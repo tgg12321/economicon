@@ -288,3 +288,113 @@ hands the renderer a trace before its first frame.
 late, five times Vulkan's tail, which the recording fix will not touch; T3 should say whether it is in scope.
 `FenceTrace` is temporary by its own summary: whatever T4 leaves behind, the goal should end with the trace
 either removed or kept deliberately, and the two public API declarations with it.
+
+## 2026-12-21 — T3: Compare remedies and choose the smallest the evidence supports
+
+Split the traced frame all the way down to the individual SDL calls, measured three remedies against the host
+rows on Direct3D 12, built a minimal reproducer outside the host, and read SDL's Direct3D 12 driver where the
+time is spent. The cost is one native call. No budget was loosened and no baseline re-recorded.
+
+**Where the time is.** T2 placed the median miss in `record`. T3 split `record` into `queue`, `upload`,
+`sprite` and `pass`, then `pass` into `passBegin` and `passDraw`, then `passDraw` into `bind` and `drawCall`,
+and `drawCall` into the one `SDL_DrawGPUPrimitives` call. Three red-green cycles added the spans to
+`FenceTrace` (`Frame_WithAFenceTrace_SplitsTheRecordSpanAcrossQueueingUploadsSpritesAndPasses`,
+`..._SplitsThePassSpanAcrossBeginningPassesAndDrawing`, `..._SplitsTheDrawSpanAcrossBindingAndDrawCalls`).
+
+Host rows, Release, 2560x1440, two slots, 1,155 traced frames per row (`tmp/t3/d3d12-draw.json`, exit 1 —
+both rows miss, as expected at this point):
+
+| span (ms) | host-10 med | host-10 p99 | host-10 max | host-40 med | host-40 p99 | host-40 max |
+|---|---|---|---|---|---|---|
+| frame | 3.897 | 10.726 | 17.518 | 3.761 | 15.169 | 18.002 |
+| record | 2.9211 | 5.1921 | 12.1478 | 2.7907 | 4.4360 | 16.7113 |
+| pass | 2.4474 | 4.5109 | 11.6578 | 2.3074 | 3.9335 | 16.1583 |
+| passBegin | 0.0070 | 0.0417 | 1.6213 | 0.0062 | 0.0422 | 0.7437 |
+| bind | 0.1867 | 0.3883 | 0.9013 | 0.1779 | 0.4144 | 0.8649 |
+| drawCall | 2.2306 | 4.2390 | 11.4400 | 2.0964 | 3.7500 | 15.9495 |
+| **primitive** | **2.2303** | 4.2386 | 11.4396 | **2.0960** | 3.7496 | 15.9491 |
+| submit | 0.0675 | 0.5838 | 5.4310 | 0.0616 | 0.5326 | 0.9882 |
+| execute | 0.1711 | 6.9081 | 443.4914 | 0.2069 | 11.2649 | 84.2887 |
+
+`primitive` equals `drawCall` to four decimals: the whole 2.1-2.2 ms median sits inside the single
+`SDL_DrawGPUPrimitives` call, on the CPU, before anything is submitted. Hitches were 5 and 36. The same run on
+Vulkan spends 0.0006-0.0007 ms in that call. Per-decile the span is flat across all 1,155 frames
+(host-10 1.61 -> 2.18 -> 2.44 -> 2.35), so nothing is growing or churning.
+
+**Not the cause** (each measured, not reasoned): sprite count — `presentation:text-load` draws 20,000 sprites
+in one draw call for 1.46 ms of CPU-to-submit, less than the host's one sprite; the render pass the sprite is
+drawn in — moving the host sprite from Overlays to Scene gave 1.8397 ms against 2.0606 (`tmp/t3/d3d12-scene.json`,
+still exit 1); pass begin/end and uploads (0.007 and 0.0001 ms); GPU clocks — `nvidia-smi -lms 200` through a
+traced host run held 1695 MHz, the card's full boost, for all 40 samples at 12% median utilisation
+(`tmp/t3/clocks-host.csv`); CPU contention — eight normal-priority busy loops against the below-normal bench
+moved the reproducer's median from 0.0195 to 0.0348 ms and its p99 from 2.11 to 2.35, i.e. not the amplifier
+(`tmp/t3/hog-direct3d12.json`); machine conditions — re-running T2's smoke now reproduces T2's numbers.
+
+### Decision: What remedy for the Direct3D 12 host-row misses does the evidence support? (T3, 2026-12-21)
+
+**Options:**
+- *Three frames in flight.* Measured on the host rows (`tmp/t3/rem-flight3.json`, exit 1): host-10 median
+  4.891 ms, p99 183.386, max 381.796, 49 hitches, `primitive` 2.9492; host-40 median 3.216, p99 5.003, max
+  16.445, 3 hitches, `primitive` 1.9829. Worse than two slots on every number. Rejected, and it would need the
+  owner anyway (goal.md fixes the default at two).
+- *One frame in flight.* Measured in T2: host-10 frame median 3.135 ms p99 10.05, host-40 4.056 p99 13.15,
+  with `record` 2.486 and 2.898. Also fails; the per-draw cost is independent of slot count.
+- *Prefer Vulkan on Windows.* Measured on the host rows (`tmp/t3/rem-vulkan.json`, exit 0): host-10 median
+  0.074 ms, p99 0.376, max 1.847, 0 hitches, `primitive` 0.0007; host-40 median 0.073, p99 0.319, max 1.929,
+  0 hitches, `primitive` 0.0006. It passes every budget, but goal.md puts changes to the default backend under
+  *Owner decides* and its acceptance requires the reports to confirm Direct3D 12, so this is not T3's to take.
+  Parked as Q2 with these numbers so the owner has the fallback in hand early.
+- *Keep two slots on Direct3D 12 and look for the fix in the frame path.* No configuration change; T4 keeps its
+  brief. Costs nothing to reverse.
+
+**Sources:** SDL 3.5.0 at revision `ea7a2da`, `src/gpu/d3d12/SDL_gpu_d3d12.c` and `src/gpu/vulkan/SDL_gpu_vulkan.c`,
+fetched this session from
+`https://raw.githubusercontent.com/libsdl-org/SDL/ea7a2da/src/gpu/d3d12/SDL_gpu_d3d12.c` and the matching
+Vulkan path (copies in `tmp/t3/`). `D3D12_DrawPrimitives` (5261) is `D3D12_INTERNAL_BindGraphicsResources`
+followed by `ID3D12GraphicsCommandList_DrawInstanced`; the bind helper (5029) takes GPU descriptor heaps from
+the pool only on a command buffer's first draw (4970, 2425), writes descriptors with
+`CopyDescriptorsSimple` (4991) and sets root arguments. Descriptor heaps and uniform buffers return to their
+pools in `D3D12_INTERNAL_CleanCommandBuffer` (7799), which `D3D12_Submit`'s cleanup loop (8089-8100) runs for
+every submitted buffer whose fence has signalled; since `execute` median is 0.17-0.21 ms, the previous frame has
+always signalled by the next submit, so the pools cannot starve. `D3D12_WaitForFences` (8203) runs the
+identical conditional cleanup loop, and `SDL_QueryGPUFence` cleans nothing, so which wait the engine uses
+changes no cleanup. Measurements: the tables above and the reproducer below.
+
+**Chosen:** the fourth option. The evidence places the median miss inside one native
+`ID3D12GraphicsCommandList::DrawInstanced` call in SDL's Direct3D 12 driver on this GPU and driver, not in any
+engine configuration: no slot count, pass, sprite count, clock state or CPU load moves it, and the pool
+starvation that would explain it is ruled out in SDL's own source. Both configuration remedies are measured
+failures; the one remedy that passes is the owner's to approve, so it is parked rather than taken. Keeping two
+slots costs nothing to reverse and leaves T4 free to attempt the frame-path fix the reproducer points at.
+
+**Minimal reproducer** (`Economicon.RenderSmoke --size 2560x1440 --clears 1 --gpu-driver <driver>`, one sprite,
+128 warm-up and 1,024 measured frames, no window, no host, no sim). The only variable is what the frame does
+after `EndFrame`; CPU time to submit, in ms:
+
+| driver | after EndFrame | median | p99 | max |
+|---|---|---|---|---|
+| direct3d12 | wait for the frame's fence | **2.8785** | 16.2314 | 55.9941 |
+| direct3d12 | read the target back, then wait | 0.0285 | 0.0862 | 3.6700 |
+| direct3d12 | neither | 0.0195 | 2.1116 | 3.3597 |
+| vulkan | wait for the frame's fence | 0.0816 | 0.4439 | 2.8348 |
+| vulkan | read the target back, then wait | 0.0822 | 0.2004 | 3.1697 |
+| vulkan | neither | 0.0253 | 0.2238 | 2.1660 |
+
+A single sprite into a 2560x1440 offscreen target costs 2.88 ms of CPU inside the draw call on Direct3D 12
+when the frame lets the GPU queue drain, and 0.02 ms when it does not; Vulkan is unaffected either way. That
+reproduces the host rows' median in 1,024 frames with no engine host involved, which is what an upstream report
+needs. The reproducer was run with temporary edits to `SmokeRun.cs` (frame counts and a drain switch); those
+were reverted and are not in the branch.
+
+**What reversing the choice would cost:** nothing but a run. No code, setting, budget or baseline changed in
+T3; the only committed changes are the three new `FenceTrace` spans and their tests. Taking the Vulkan option
+later is one driver-preference change plus re-running the rows.
+
+**Follow-ups.**
+- The `execute` p99 of 6.9-11.3 ms on Direct3D 12 (against Vulkan's 1.3-1.7) is a second, smaller defect in
+  late GPU completion. It is the tail, not the median miss, and T4 should re-measure it after the median is
+  dealt with rather than chase it now.
+- `FenceTrace` is still temporary, now with three more spans. The goal must end with it either removed or kept
+  deliberately, together with its two public API declarations.
+- `Renderer.cs` reached the 400-line guard limit while instrumenting, so `RecordAndSubmit` and `Fill` moved to
+  `Renderer.Frames.cs`. No guard list was touched.

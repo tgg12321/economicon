@@ -55,3 +55,50 @@ busy PC", so changing it is his, and `scripts/` is a process file in any case.
   an environmental reason, and the cast rotates, so the next busy run names different tests. This is the
   "weaken a check to get green" the workflow forbids; listed only to be rejected.
 **Answer:** _(owner)_
+
+## A2 (T3, 2026-12-21): Owner review: the delay is in the Windows driver, so no engine setting was changed
+
+**Question:** Which remedy for the Direct3D 12 host-row misses does the measured evidence support?
+**Options:** Three frames in flight (host-10 median 4.891 ms, p99 183.386, 49 hitches; host-40 median 3.216,
+p99 5.003, 3 hitches — worse on every number, and the default slot count is goal.md's to change);
+one frame in flight (T2: host-10 3.135 ms, host-40 4.056 — also fails); preferring Vulkan on Windows (host-10
+median 0.074 ms, host-40 0.073, zero hitches, every budget met — but the acceptance requires Direct3D 12 and
+goal.md lists the default backend under *Owner decides*); or keeping two slots on Direct3D 12 and looking for
+the fix in the frame path.
+**Chosen:** keep two slots and Direct3D 12. The whole 2.1-2.2 ms median miss is CPU time inside one
+`SDL_DrawGPUPrimitives` call, reproducible in 1,024 frames with one sprite and no host
+(`Economicon.RenderSmoke --size 2560x1440 --clears 1 --gpu-driver direct3d12`), unmoved by slot count, pass,
+sprite count, GPU clocks or CPU load, and SDL's own source rules out the descriptor-heap and uniform-buffer
+pool starvation that would explain it. Both configuration remedies are measured failures and the remedy that
+passes is the owner's call, parked as Q2 below. Flagged for owner review because it concedes that the cause
+sits in SDL's Direct3D 12 driver on this GPU rather than in engine configuration, which is what the fallback
+question turns on.
+**To change it later:** nothing but a benchmark run; T3 changed no code, setting, budget or baseline.
+
+## Q2 (T3, 2026-12-21): Which fallback do you want if the default Windows driver can't hit the limit?
+
+**Decision:** If no engine change fixes the default Windows driver, should the game ship on the other driver?
+**Why it matters:** The delay sits inside Windows' own graphics driver, not in our code. The other driver holds
+every limit with no pauses; the default one is tens of times slower at the very same work.
+**Choices:**
+- **Switch to the other driver on Windows** (recommended): Your game picks the driver that holds the limit. It
+  is well supported on current cards, but older or unusual cards need their own testing.
+- **Keep the default driver and wait for a fix from outside**: The pauses stay until the card vendor or the
+  graphics library fixes it. No date, and nothing we can do meanwhile.
+- **Keep the default driver and allow it a longer limit**: The limit stops meaning what you agreed it means,
+  and pauses become something players are expected to see.
+**Recommendation:** Measured on your PC, the other driver holds every limit with no pauses, while the default
+one misses all four by two to three times, and the cause is in code we do not own.
+**Question:** If no in-scope engine change makes Direct3D 12 pass the host rows, should the engine prefer
+Vulkan on Windows?
+**Context:** The median miss is 2.1-2.2 ms of CPU inside one `SDL_DrawGPUPrimitives` call
+(`src/Economicon.Render/SpriteQueue.cs:DrawBatch`, measured per frame through `FenceTrace`), reproduced
+minimally in `src/Economicon.RenderSmoke` at 2.8785 ms median against 0.0195 ms when the frame does not let the
+GPU queue drain. Vulkan spends 0.0006-0.0007 ms in the same call. goal.md lists changes to the default backend
+under *Owner decides* and its acceptance requires the reports to confirm Direct3D 12, so T3 cannot take this.
+Full numbers, sources and the reproducer are in progress.md under the T3 decision record.
+**Options:** Prefer Vulkan on Windows (measured: all four host rows pass, zero hitches, every presentation row
+green — it is the only remedy measured to work); keep Direct3D 12 and report the reproducer upstream (the miss
+stays until someone else fixes it); keep Direct3D 12 and loosen its budget (only the owner may, and it would
+make the budget mean something different).
+**Answer:** _(owner)_
