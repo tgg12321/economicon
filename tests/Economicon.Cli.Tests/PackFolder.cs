@@ -94,6 +94,38 @@ internal sealed class PackFolder : IDisposable
     }
 
     /// <summary>
+    /// The private library a pack carries for its own mod. A library is found by the file named after its
+    /// assembly, so this path is the library's own assembly name and not a name of the test's choosing.
+    /// </summary>
+    public const string LibraryPath = "code/TestLibrary.dll";
+
+    /// <summary>
+    /// A folder pack of this name carrying a mod and the private library that mod is built on, which is what
+    /// a mod shipped with a library of its own looks like. The library is written as a plain file beside the
+    /// mod: nothing of the test's own build puts it where the run's own loader would find it.
+    /// </summary>
+    public string PackCarryingItsOwnLibrary(string folderName, byte[] code, byte[] library)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+
+        PackCarrying(folderName, code);
+        WriteBytes($"{folderName}/{LibraryPath}", library);
+        return PathOf(folderName);
+    }
+
+    /// <summary>
+    /// The folder pack of this name as an archive beside it, entry for entry. A pack built file by file and
+    /// then zipped up is the one way to have a folder pack and a zip pack of exactly the same content, which
+    /// is what a test comparing the two shapes of one pack needs.
+    /// </summary>
+    public string ZippedUp(string folderName)
+    {
+        var full = PathOf($"{folderName}.zip");
+        ZipFile.CreateFromDirectory(PathOf(folderName), full);
+        return full;
+    }
+
+    /// <summary>
     /// The presentation assembly a pack carrying both halves of a mod names. A headless host skips it, so
     /// nothing ever reads the bytes written there.
     /// </summary>

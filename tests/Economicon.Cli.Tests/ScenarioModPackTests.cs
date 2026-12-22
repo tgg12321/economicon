@@ -104,6 +104,34 @@ public class ScenarioModPackTests
         });
     }
 
+    // T9: a pack carrying a mod and the private library that mod is built on plays the same run as a folder
+    // and as an archive. The mod reads its library only when it registers into a world, which a host does
+    // after it has made its modules and closed the packs, so an archive's files are gone by then unless the
+    // bytes of everything the pack's code is built on were taken while the pack was open. The shelf the run
+    // asserts on is as wide as the library says, so the run only reaches its last tick if the library was read.
+    [Test]
+    public void Run_WithAZipPackCarryingTheLibraryItsModIsBuiltOn_EndsAtTheStateHashOfTheSamePackAsAFolder()
+    {
+        using var packs = PackFolder.Create();
+        using var scenarios = ScenarioFolder.Create();
+        var asAFolder = scenarios.Write(ShelfScenario(
+            packs.PackCarryingItsOwnLibrary(ThePackWithALibrary, TheLateLibraryMod, TheLibraryItIsBuiltOn)));
+        var asAZip = scenarios.Write(ShelfScenario(packs.ZippedUp(ThePackWithALibrary)));
+
+        var folder = RunScenario(asAFolder, new ModuleCatalog(), out var folderSaid, out var folderError);
+        var zipped = RunScenario(asAZip, new ModuleCatalog(), out var zippedSaid, out var zippedError);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((folder, folderError), Is.EqualTo((Ok, string.Empty)));
+            Assert.That((zipped, zippedError), Is.EqualTo((Ok, string.Empty)));
+            Assert.That(TheModulesOf(TheReportOfTheRunIn(zippedSaid)), Is.EqualTo(new[] { TheShelfModulesId }));
+            Assert.That(
+                TheLastHashOf(TheReportOfTheRunIn(zippedSaid)),
+                Is.EqualTo(TheLastHashOf(TheReportOfTheRunIn(folderSaid))));
+        });
+    }
+
     // A pack that brings a module the binary was already built with: the run would hold two modules of one
     // ID, which no world can tell apart, and the pack's is not the host's to replace. Refused at load, with
     // the pack named, the way any other content fault of a pack is.
@@ -147,6 +175,39 @@ public class ScenarioModPackTests
             Assert.That(_runs.Runs(), Is.Empty, "a refused pack leaves no run behind");
         });
     }
+
+    // The pack of the test above, carrying a mod and its own library.
+    private const string ThePackWithALibrary = "testlatelibrary";
+
+    // The module that pack brings, and the shelf it registers: as many places as its private library says.
+    private const string TheShelfModulesId = "testlatelibrary:shelf";
+    private const string TheShelf = "testlatelibrary:shelf-places";
+
+    // The mod and the library it is built on, read from the folder the build staged them in. Neither lies
+    // beside the tests, so the only copy a run can reach is the one the pack carries.
+    private static byte[] TheLateLibraryMod =>
+        File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "latelibrary", "TestMod.LateLibrary.dll"));
+
+    private static byte[] TheLibraryItIsBuiltOn =>
+        File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "latelibrary", "TestLibrary.dll"));
+
+    // A run of the shelf module over one pack: its own system fills a place a tick, so the shelf's count is
+    // what the run got through and the assertion fails on any tick the run did not reach.
+    private static string ShelfScenario(string pack) =>
+        $$"""
+        {
+          "formatVersion": 3,
+          "name": "test:a-shelf-from-a-pack",
+          "packs": [{{TheList([pack])}}],
+          "modules": [{ "id": "{{TheShelfModulesId}}", "version": "1.0.0" }],
+          "seed": 7,
+          "ticks": 4,
+          "settings": { "checkpointInterval": 1 },
+          "assertions": [
+            { "select": "{{TheShelf}}/0/0", "expected": 4, "tick": 3 }
+          ]
+        }
+        """;
 
     private static byte[] NotAnAssembly => "the source, under the build's name"u8.ToArray();
 
