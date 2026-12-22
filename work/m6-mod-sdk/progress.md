@@ -63,3 +63,93 @@ What the reading of the repo found, and what the plan rests on:
   scratch folder outside the checkout, which is new machinery and part of that task.
 - **`econ content validate <pack>...`** already exists (`src/Economicon.Cli/ContentCommand.cs`), so T7 proves
   the pack folder with the tool the owner would use.
+
+## 2026-12-22 — T1: pack the SDK and the engine assemblies a mod compiles against
+
+`dotnet pack Economicon.slnx` now produces exactly four packages — `Economicon.Core`, `Economicon.Content`,
+`Economicon.Sim` and the new `Economicon.ModSdk` — all at `0.1.0-alpha` under `AGPL-3.0-only`, and nothing
+else in the solution packs.
+
+**What changed**
+
+- `Directory.Build.props` holds the whole packaging decision: the licence expression, the authors, the version
+  (`EconomiconPackageVersion`), the list of projects that pack (`EconomiconPackedProjects`, which drives
+  `IsPackable` through one `Contains` test on `MSBuildProjectName`), and `ContinuousIntegrationBuild` while
+  `_IsPacking` is true.
+- New `src/Economicon.ModSdk/Economicon.ModSdk.csproj`: no sources, `IncludeBuildOutput=false`, one
+  `ProjectReference` to `Economicon.Sim`, so a mod names one package and gets all three engine assemblies.
+  Added to `Economicon.slnx` and to `.github/macos-gate.slnf`.
+- A `<Description>` on each of the three engine projects, so no package ships NuGet's placeholder.
+- `tests/Economicon.Quality.Tests/ShippedPackageSettings.cs` reads the version out of the settings file;
+  `ShippedPackageSettingsTests` (fast) proves the version is a form NuGet accepts, that no other build file
+  declares it, and that no `.csproj` declares a package id or version of its own;
+  `ShippedPackagesTests` (`Slow`) packs the solution in a `RepoCopy` once and asserts the produced set, each
+  package's version, licence and description, each engine package's contents (its own dll and documentation
+  and nothing more), that the SDK carries no assembly, and that no entry of any package holds a path from the
+  build machine.
+
+**Evidence**
+
+- `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~ShippedPackagesTests"` →
+  `Failed: 0, Passed: 21`, 46s wall including the copy and the solution pack, so the full gate grows by under
+  a minute (orchestrator note: keep added CI time small; one pack is shared by all 21 assertions).
+- Red first: with no `EconomiconPackageVersion` in the settings file, `ShippedPackageSettingsTests` was
+  `Failed: 2, Passed: 1`.
+- `pwsh -NoProfile -File scripts/check.ps1` → `GREEN in 83.2s`.
+- Looked at the packages themselves, not only the tests: unzipped `Economicon.Core` and `Economicon.ModSdk`
+  from a throwaway pack and read their nuspec and file list. Core carries `lib/net10.0/Economicon.Core.dll`
+  and `.xml` plus NuGet's own plumbing, one dependency (`Microsoft.Extensions.Logging.Abstractions`), and a
+  `<repository>` element with the commit. ModSdk carries no `lib/` at all and one dependency group naming
+  `Economicon.Sim 0.1.0-alpha`. Neither holds a `C:\Users` path in any form.
+
+**Reasons for the "Notes for review" lines this change adds**
+
+- `Directory.Build.props:14,17` (package version): T1's whole point is to introduce a version; it lives in one
+  file so the coming rename stays mechanical.
+- `src/Economicon.ModSdk/Economicon.ModSdk.csproj:9` (`NoWarn NU5128`): NU5128 fires on a package that
+  declares a target framework in its dependencies and ships no assembly for it. That is exactly what a
+  build-only SDK package is, and the dependency group is how a mod gets the engine; nothing is hidden.
+- `.github/macos-gate.slnf` and `Directory.Build.props` (changed settings/CI files, both `open`): the filter
+  must list every non-GPU project of the solution, which a gate test asserts, and the settings file is where
+  the packaging properties were decided to live.
+
+Chose to set only `PackageVersion`, not `Version`: nothing in the repo reads an assembly version (grep for
+`AssemblyVersion|InformationalVersion|FileVersion|GetName()`), and a stable assembly identity keeps a mod
+built against one alpha loading beside the next. One line to reverse.
+
+### Decision: how many packages, their ids, the version scheme, and where the settings live (T1, 2026-12-22)
+**Options:**
+- *Ids and shape.* One fat package carrying every engine assembly, versus one package per assembly plus an SDK
+  package that depends on the top of the chain. NuGet's own model is one package per assembly with dependency
+  groups; the per-assembly shape lets a tool or a game repo reference `Economicon.Core` alone, and keeps the
+  package id equal to the assembly id, which is what the coming rename will mechanically change. The fat
+  package would need `IncludeBuildOutput` tricks and hand-written `lib/` items, and would hide which assembly
+  a mod actually uses.
+- *Version scheme.* A hand-set pre-release version in one property, versus deriving it from git tags with
+  MinVer. MinVer (Apache-2.0, so AGPL-compatible) sets `PackageVersion`, `Version` and the assembly versions
+  from the nearest tag, but it needs a tag on the commit or an ancestor and non-shallow clones
+  (`fetch-depth: 0`); this repo has no tags at all, and goal.md leaves publishing out of scope, so there is
+  nothing yet for a tag to mean. A new third-party package is also the owner's call. `0.1.0-alpha` is the
+  form the versioning page documents (`Major.Minor.Patch[-Suffix]`, any suffix making it pre-release, `alpha`
+  one of the three conventional labels) and avoids the dot-separated labels that only SemVer 2.0 clients see.
+- *Where the settings live.* The root `Directory.Build.props` versus `quality/Economicon.props` (which it
+  imports). `quality/` is shared with game repos through the engine's quality settings; a game repo must not
+  inherit the engine's package ids or version, so the packaging block belongs to the repo root.
+- *Machine paths.* `PathMap` by hand versus `ContinuousIntegrationBuild`. The documented property is the one
+  the SDK wires to SourceLink and path normalization; a hand-written `PathMap` only matches when the
+  separator form happens to match the OS (it silently did nothing on the first attempt here). Scoping it to
+  `_IsPacking` keeps ordinary local builds debuggable, which is precisely the trade-off the SDK docs name.
+**Sources:**
+- https://learn.microsoft.com/en-us/nuget/concepts/package-versioning — version form, pre-release suffixes,
+  SemVer 2.0-only labels, normalization.
+- https://learn.microsoft.com/en-us/dotnet/core/project-sdk/msbuild-props — `ContinuousIntegrationBuild`
+  "enables settings that only apply to official builds"; paths are normalized for official builds, and on a
+  local machine the debugger cannot find sources when they are.
+- https://github.com/adamralph/minver — what MinVer derives and what it requires (a tag, `fetch-depth: 0`).
+- Experiment: packing the solution produced 21 packages at 1.0.0 and failed `NU5118` (duplicate
+  `changes.json` from `Economicon.Cli`) before this change; four packages at `0.1.0-alpha` with no NuGet
+  error after it.
+**Chosen:** four packages, id = project name, one hand-set `0.1.0-alpha` in the root `Directory.Build.props`
+alongside the licence, `IsPackable` derived from one list there, and `ContinuousIntegrationBuild` only while
+packing. A tag-derived version stays open until the owner decides on publishing, and would then be one
+property to replace.

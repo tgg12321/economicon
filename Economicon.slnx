@@ -17,6 +17,7 @@
     <Project Path="src/Economicon.UI/Economicon.UI.csproj" />
     <Project Path="src/Economicon.Authority/Economicon.Authority.csproj" />
     <Project Path="src/Economicon.HotReload/Economicon.HotReload.csproj" />
+    <Project Path="src/Economicon.ModSdk/Economicon.ModSdk.csproj" />
   </Folder>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj" />

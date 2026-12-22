@@ -22,7 +22,7 @@
         "No produced package holds a path from the build machine or any file from outside the build's own output (test)."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

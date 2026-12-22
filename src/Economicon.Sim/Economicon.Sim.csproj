@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <Description>The world of the Economicon engine: entity tables, the tick loop, and the module API a mod's game logic is written against.</Description>
     <RootNamespace>Economicon.Sim</RootNamespace>
     <EconomiconSimTier>L</EconomiconSimTier>
   </PropertyGroup>

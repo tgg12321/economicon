@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Everything a mod for Economicon is built with: the engine assemblies it compiles against and the rules its code is held to.</Description>
+    <!-- The SDK ships what a mod's build needs, not an assembly of its own: an empty Economicon.ModSdk.dll
+         beside a mod would be one more file the loader has to know is not a mod. -->
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <!-- NU5128, for a package that declares a framework in its dependencies and carries no assembly for it.
+         That is what a build-only package is; the dependency group is how a mod gets the engine. -->
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The engine a mod compiles against, from its top: Economicon.Sim brings Economicon.Content and
+         Economicon.Core with it (design section 3), so a mod names this one package and has all three. -->
+    <ProjectReference Include="../Economicon.Sim/Economicon.Sim.csproj" />
+  </ItemGroup>
+</Project>
