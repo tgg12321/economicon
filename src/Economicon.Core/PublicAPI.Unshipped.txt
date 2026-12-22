@@ -703,3 +703,5 @@ virtual Economicon.Core.DecimalNumberText.Invoke(Economicon.Core.StoredValueKind
 ~override Economicon.Core.TickBudget.ToString() -> string
 ~override Economicon.Core.ZoneRecord.Equals(object obj) -> bool
 ~override Economicon.Core.ZoneRecord.ToString() -> string
+const Economicon.Core.Fixed64.LongestText = 22 -> int
+Economicon.Core.Fixed64.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
