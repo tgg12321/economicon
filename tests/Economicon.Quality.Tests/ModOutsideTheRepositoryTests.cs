@@ -15,12 +15,18 @@ public class ModOutsideTheRepositoryTests
 {
     private const string ModProject = "harvest/Harvest.csproj";
     private const string WallClockProject = "wall-clock/WallClock.csproj";
+    private const string DriftProject = "drift/Drift.csproj";
+    private const string TierAProject = "tier-a/TierA.csproj";
 
     // Restoring and compiling one small project against a local feed takes seconds; three minutes is the
     // allowance for a PC the owner is gaming on.
     private static readonly TimeSpan BuildTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(3));
 
     private static readonly string[] OnlyTheBannedSymbolError = ["RS0030"];
+
+    // The determinism rules goal.md asks a mod's build to be held to, in the order a build reports them:
+    // floating point in tier L state, enumerating a Dictionary, mutable static state, and async sim code.
+    private static readonly string[] TheDeterminismRules = ["ECON0100", "ECON0101", "ECON0102", "ECON0103"];
 
     // What a build of this folder reads or writes as text: the project, the restore settings, the sources,
     // and the props, targets and asset files the restore generates from them.
@@ -30,6 +36,8 @@ public class ModOutsideTheRepositoryTests
     private ScratchFolder _folder = null!;
     private BuildResult _mod = null!;
     private BuildResult _wallClock = null!;
+    private BuildResult _drift = null!;
+    private BuildResult _tierA = null!;
 
     /// <summary>
     /// Writes the modder's folder and builds both projects in it once: every case below reads one of the two
@@ -41,13 +49,20 @@ public class ModOutsideTheRepositoryTests
         var feed = await PackedFeed.OfThisCheckoutAsync();
         _folder = ScratchFolder.CreateOutsideTheRepository();
         _folder.Write("NuGet.config", RestoreOnlyFrom(feed));
-        _folder.Write(ModProject, ModProjectFile);
+        _folder.Write(ModProject, ModProjectFile("L"));
         _folder.Write("harvest/HarvestModule.cs", HarvestModuleSource);
-        _folder.Write(WallClockProject, ModProjectFile);
+        _folder.Write(WallClockProject, ModProjectFile("L"));
         _folder.Write("wall-clock/WallClock.cs", WallClockSource);
+        _folder.Write(DriftProject, ModProjectFile("L"));
+        _folder.Write("drift/Drift.cs", DriftSource);
+        _folder.Write("drift/Share.cs", FloatingPointSource);
+        _folder.Write(TierAProject, ModProjectFile("A"));
+        _folder.Write("tier-a/Share.cs", FloatingPointSource);
 
         _mod = await DotnetBuild.RunAsync(_folder.PathOf(ModProject), BuildTimeout);
         _wallClock = await DotnetBuild.RunAsync(_folder.PathOf(WallClockProject), BuildTimeout);
+        _drift = await DotnetBuild.RunAsync(_folder.PathOf(DriftProject), BuildTimeout);
+        _tierA = await DotnetBuild.RunAsync(_folder.PathOf(TierAProject), BuildTimeout);
     }
 
     [OneTimeTearDown]
@@ -99,6 +114,33 @@ public class ModOutsideTheRepositoryTests
         });
     }
 
+    [Test]
+    public void ModBreakingTheDeterminismRules_FailsWithTheRuleIdsTheEngineIsHeldTo()
+    {
+        // One build per rule would cost a restore each; the four rules are independent of one another, so
+        // one project breaking all four proves each of them travelled.
+        Assert.Multiple(() =>
+        {
+            Assert.That(_drift.ExitCode, Is.Not.Zero, _drift.Output);
+            Assert.That(
+                _drift.Errors.Select(error => error.Code).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal),
+                Is.EqualTo(TheDeterminismRules),
+                _drift.Output);
+        });
+    }
+
+    [Test]
+    public void FloatingPointInATierAMod_BuildsWithNoError()
+    {
+        // The same file as the tier L mod holds, in a project that asks for tier A: the one rule scoped to
+        // tier L is off, and a mod that simulates in floating point is a mod the engine allows.
+        Assert.Multiple(() =>
+        {
+            Assert.That(_tierA.Errors, Is.Empty, _tierA.Output);
+            Assert.That(_tierA.ExitCode, Is.Zero, _tierA.Output);
+        });
+    }
+
     /// <summary>
     /// The modder's restore settings: the two feed folders and nothing else. No package comes off the
     /// network, the package folder is this folder's own, and the machine's package cache is out of the way
@@ -127,12 +169,12 @@ public class ModOutsideTheRepositoryTests
     /// A mod's whole project file: the tier it simulates in and the one package it installs. Nothing about
     /// the engine's own build is repeated here.
     /// </summary>
-    private static string ModProjectFile =>
+    private static string ModProjectFile(string tier) =>
         $"""
         <Project Sdk="Microsoft.NET.Sdk">
           <PropertyGroup>
             <TargetFramework>net10.0</TargetFramework>
-            <EconomiconSimTier>L</EconomiconSimTier>
+            <EconomiconSimTier>{tier}</EconomiconSimTier>
           </PropertyGroup>
           <ItemGroup>
             <PackageReference Include="Economicon.ModSdk" Version="{ShippedPackageSettings.Version}" />
@@ -178,6 +220,51 @@ public class ModOutsideTheRepositoryTests
         public sealed class GatherSystem(TableStore harvested) : ISystem
         {
             public void Run(in SystemContext context) => harvested.Write<long>(0)[0] += 1;
+        }
+        """;
+
+    /// <summary>
+    /// A mod breaking three of the determinism rules at once: it enumerates a <c>Dictionary</c> to produce
+    /// state, keeps that state in a static field it reassigns, and waits on a task.
+    /// </summary>
+    private static string DriftSource =>
+        """
+        using System.Collections.Generic;
+        using System.Threading.Tasks;
+
+        namespace Harvest;
+
+        public sealed class Drift
+        {
+            private static long _counted;
+
+            public static long Count(Dictionary<string, long> holdings)
+            {
+                long total = 0;
+                foreach (var holding in holdings)
+                {
+                    total += holding.Value;
+                }
+
+                _counted = total;
+                return total;
+            }
+
+            public static async Task SettleAsync() => await Task.Yield();
+        }
+        """;
+
+    /// <summary>
+    /// State a mod holds in floating point: refused in tier L, where every machine must reach the same
+    /// number, and allowed in tier A, which simulates in floating point by design.
+    /// </summary>
+    private static string FloatingPointSource =>
+        """
+        namespace Harvest;
+
+        public sealed class Share
+        {
+            public float Of { get; set; }
         }
         """;
 

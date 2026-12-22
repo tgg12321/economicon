@@ -30,5 +30,11 @@
           Pack="true" PackagePath="build/Economicon.ModSdk.targets" />
     <None Include="$(EconomiconQualityDir)BannedSymbols.txt" Pack="true" PackagePath="build/" />
     <None Include="$(EconomiconQualityDir)BannedSymbols.Sim.txt" Pack="true" PackagePath="build/" />
+    <!-- The determinism rules themselves, as the one assembly every project of the engine compiles with:
+         quality/Economicon.props sends this project's output to $(EconomiconAnalyzersDir) and hands the
+         compiler the very file packed here, so the rules a mod is held to cannot drift from the engine's.
+         analyzers/dotnet/cs/ is where NuGet looks for a C# compiler extension to load. -->
+    <None Include="$(EconomiconAnalyzersDir)Economicon.Analyzers.dll"
+          Pack="true" PackagePath="analyzers/dotnet/cs/" />
   </ItemGroup>
 </Project>

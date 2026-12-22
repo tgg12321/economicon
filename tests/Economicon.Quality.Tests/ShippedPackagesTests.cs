@@ -24,9 +24,29 @@ public class ShippedPackagesTests
 
     private static readonly string[] Shipped = [.. EngineAssemblies, ModSdk];
 
-    /// <summary>What the mod SDK package carries: what a mod's build imports and the lists it reads.</summary>
+    /// <summary>
+    /// What the mod SDK package carries: what a mod's build imports, the lists it reads, and the determinism
+    /// rules the compiler loads.
+    /// </summary>
     private static readonly string[] TheRulesAModIsHeldTo =
-        ["build/BannedSymbols.Sim.txt", "build/BannedSymbols.txt", "build/Economicon.ModSdk.targets"];
+    [
+        "analyzers/dotnet/cs/Economicon.Analyzers.dll",
+        "build/BannedSymbols.Sim.txt",
+        "build/BannedSymbols.txt",
+        "build/Economicon.ModSdk.targets",
+    ];
+
+    /// <summary>
+    /// Each file the package carries that the engine's own build reads or produces, as the package entry and
+    /// the path it is taken from. One source: a mod and the engine can never be held to different rules
+    /// (work/m6-mod-sdk/goal.md, *Done when*).
+    /// </summary>
+    private static readonly (string Entry, string File)[] TakenFromTheEnginesOwnBuild =
+    [
+        ("analyzers/dotnet/cs/Economicon.Analyzers.dll", "artifacts/Economicon.Analyzers.dll"),
+        ("build/BannedSymbols.Sim.txt", "quality/BannedSymbols.Sim.txt"),
+        ("build/BannedSymbols.txt", "quality/BannedSymbols.txt"),
+    ];
 
     // What NuGet puts in every package itself: the content types, the relationships, and the metadata.
     private static readonly string[] Plumbing = ["_rels/", "package/", "[Content_Types].xml"];
@@ -102,6 +122,23 @@ public class ShippedPackagesTests
         // Nothing under lib/: a mod's output holds the engine it compiled against and no empty assembly
         // beside it (T6). What the package does carry is what a mod's build imports and the lists it reads.
         Assert.That(Contents(ModSdk), Is.EqualTo(TheRulesAModIsHeldTo));
+    }
+
+    [TestCaseSource(nameof(TakenFromTheEnginesOwnBuild))]
+    public void ModSdkPackage_CarriesTheVeryFileTheEnginesOwnBuildUses((string Entry, string File) taken)
+    {
+        // Byte for byte against the checkout the pack ran in: the two lists as the engine's own projects
+        // read them, and the analyzer assembly as the engine's own compilations loaded it. A copy of either
+        // kept in the package project would drift from the engine, and this is what fails when it does.
+        using var package = ZipFile.OpenRead(PathOf(ModSdk));
+        var entry = package.Entries.SingleOrDefault(
+            file => string.Equals(file.FullName, taken.Entry, StringComparison.Ordinal))
+            ?? throw new InvalidOperationException($"{ModSdk} carries no {taken.Entry}.");
+
+        Assert.That(
+            Content(entry),
+            Is.EqualTo(File.ReadAllBytes(Path.Combine(_feed.PackedIn, taken.File))),
+            $"{taken.Entry} is not the {taken.File} the engine builds with.");
     }
 
     /// <summary>The files a package holds of its own, the plumbing NuGet adds left out, in path order.</summary>

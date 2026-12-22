@@ -13,6 +13,17 @@
   <!-- A mod the sim ticks (<EconomiconSimTier>L or A</EconomiconSimTier>) gets the determinism bans too. -->
   <ItemGroup Condition="'$(EconomiconSimTier)' != ''">
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.Sim.txt" />
+    <!--
+      The tier stamp, written exactly as quality/Economicon.props writes it for the engine's own projects:
+      [assembly: SimAssembly(SimTier.L)] in the generated assembly info. It is what tells the determinism
+      rules which tier they are judging - each of them reads it off the compilation it is given - and what
+      the engine reads at run time, so a mod cannot be simulation code to one and not to the other. The tier
+      is emitted as an enum member, so a value the engine does not know fails the compile.
+    -->
+    <AssemblyAttribute Include="Economicon.Core.SimAssemblyAttribute">
+      <_Parameter1>Economicon.Core.SimTier.$(EconomiconSimTier)</_Parameter1>
+      <_Parameter1_IsLiteral>true</_Parameter1_IsLiteral>
+    </AssemblyAttribute>
   </ItemGroup>
 
   <PropertyGroup>
