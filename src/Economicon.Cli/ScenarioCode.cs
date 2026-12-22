@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Collections.Immutable;
+using Economicon.Content;
+using Economicon.Mods;
+
+namespace Economicon.Cli;
+
+/// <summary>
+/// The code a scenario's packs carry, read into the catalog its run is built from: the one place <c>econ</c>
+/// loads a pack's own assembly. A scenario whose packs carry the module it names runs on the module the pack
+/// brought, with nothing of that mod compiled into the binary (work/m6-mod-loader/goal.md, Done when, item 1).
+/// </summary>
+internal static class ScenarioCode
+{
+    /// <summary>
+    /// A catalog of the host's modules and the ones the scenario's packs bring, in the packs' resolved load
+    /// order. The catalog handed in comes back where the scenario names no pack, where its packs carry no
+    /// code, and where its packs hold a fault - that fault belongs to the content read, which tells it once.
+    /// </summary>
+    /// <exception cref="ScenarioContentException">
+    /// A pack's code could not be loaded, two packs' code declares one module ID, or a pack's code declares a
+    /// module the host already has.
+    /// </exception>
+    public static ModuleCatalog AddedTo(ModuleCatalog catalog, ScenarioFile scenario)
+    {
+        if (scenario.Packs.Count == 0)
+        {
+            return catalog;
+        }
+
+        // Opened a second time, after the content read opens the same folders: the def types that read needs
+        // come from the modules, and the modules come from the code in these packs. Load time only, and
+        // nothing of a run exists yet (work/m6-mod-loader/progress.md, T4).
+        using var packs = PackSet.Open([.. scenario.Packs]);
+        var brought = PackModules.Of(packs);
+        if (!brought.Ok)
+        {
+            throw ScenarioContentException.Of(scenario.Path, brought.Errors);
+        }
+
+        if (brought.Modules.IsEmpty)
+        {
+            return catalog;
+        }
+
+        var alreadyHeld = AlreadyHeldBy(catalog, brought.Modules);
+        return alreadyHeld.IsEmpty
+            ? catalog.With([.. brought.Modules.Select(module => module.New)])
+            : throw ScenarioContentException.Of(scenario.Path, alreadyHeld);
+    }
+
+    /// <summary>
+    /// A fault for every module a pack declares that the host's catalog already has. The two would be modules
+    /// of one ID in one run, which no world can tell apart, and the host's one is not the pack's to replace.
+    /// </summary>
+    private static ImmutableArray<ContentError> AlreadyHeldBy(
+        ModuleCatalog catalog, ImmutableArray<PackModule> brought)
+    {
+        var held = catalog.Ids;
+        var faults = ImmutableArray.CreateBuilder<ContentError>();
+        foreach (var module in brought)
+        {
+            for (var i = 0; i < held.Count; i++)
+            {
+                if (held[i] == module.Id)
+                {
+                    faults.Add(AlreadyHeld(module));
+                    break;
+                }
+            }
+        }
+
+        return faults.DrainToImmutable();
+    }
+
+    private static ContentError AlreadyHeld(PackModule module) =>
+        new(
+            ContentErrorKind.DuplicateModuleId,
+            ContentStage.Reading,
+            new ContentLocation(module.Pack, PackManifest.FileName, 0, 0),
+            $"the code of '{module.Pack}' declares the module '{module.Id}', which this program already has, "
+                + "and no world can tell two modules of one ID apart");
+}

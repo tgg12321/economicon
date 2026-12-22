@@ -157,6 +157,21 @@ public sealed class ModuleCatalog
     internal IModule? New(NamespacedId id) => Array.Find(_modules, module => module.Id == id)?.New();
 
     /// <summary>
+    /// A catalog of this one's modules and these as well, which is how a pack's own code takes part in a run.
+    /// This catalog's modules stay first, so the order a pack was loaded in decides nothing a scenario's own
+    /// module list does not: a module is looked up by ID either way.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// One of them makes a module of an ID this catalog already has. A caller reading a pack's code refuses
+    /// that as a content fault naming the pack, before it reaches here (see <see cref="ScenarioCode"/>).
+    /// </exception>
+    internal ModuleCatalog With(IReadOnlyList<Func<IModule>> more)
+    {
+        ArgumentNullException.ThrowIfNull(more);
+        return new([.. _modules.Select(module => module.New), .. more]);
+    }
+
+    /// <summary>
     /// Makes one module for each the scenario names, in the order the scenario names them. A world is built
     /// from modules of its own, so a module is made again for every world and two worlds never share one.
     /// </summary>

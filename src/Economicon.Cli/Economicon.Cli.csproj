@@ -64,6 +64,9 @@
          Machines). -->
     <ProjectReference Include="../Economicon.FloatMath/Economicon.FloatMath.csproj" />
     <ProjectReference Include="../Economicon.Content/Economicon.Content.csproj" />
+    <!-- The mod loader, so econ run builds the modules a scenario's packs carry: the loader is the one place
+         a pack's own assembly is read (work/m6-mod-loader/goal.md, Done when, item 1). -->
+    <ProjectReference Include="../Economicon.Mods/Economicon.Mods.csproj" />
     <!-- The engine suite's reload-under-load scenario watches a pack folder and prepares a reload in the
          background, which is what the hot-reload assembly does (work/m3-hot-reload/goal.md, Performance). -->
     <ProjectReference Include="../Economicon.HotReload/Economicon.HotReload.csproj" />

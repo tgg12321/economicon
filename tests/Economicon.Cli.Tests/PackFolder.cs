@@ -79,6 +79,22 @@ internal sealed class PackFolder : IDisposable
         return PathOf(folderName);
     }
 
+    /// <summary>
+    /// A folder pack of this name carrying <paramref name="code"/> as the one assembly its manifest names,
+    /// which is what a pack with a mod in it looks like: the bytes are written here as any other file would
+    /// be, so nothing of the test's own build decides how the loader reaches them.
+    /// </summary>
+    public string PackCarrying(string folderName, byte[] code)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+
+        Write($"{folderName}/pack.json", Manifest(folderName, carriesCode: true));
+        var full = PathOf($"{folderName}/{CodePath}");
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full)!);
+        File.WriteAllBytes(full, code);
+        return PathOf(folderName);
+    }
+
     /// <summary>The same pack as a zip archive, which loading must read exactly as it reads a folder.</summary>
     public string Zip(string name, string manifest, params (string Path, string Text)[] files)
     {

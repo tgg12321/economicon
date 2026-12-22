@@ -33,32 +33,45 @@ internal static partial class RunCommand
             return ExitCode.UsageError;
         }
 
-        if (line.Peers is not null && line.Options.WritesTrace)
+        if (WhatAPeeredRunCannotAlsoBeAskedFor(line) is { } cannot)
         {
-            error.WriteLine("Cannot run as peers with --trace: a peered run writes no run folder to hold a trace.");
+            error.WriteLine($"Cannot run as peers with {cannot}");
             return ExitCode.UsageError;
         }
 
-        if (line.Peers is not null && (line.KeepsSnapshot || line.Watches.Count > 0))
-        {
-            error.WriteLine("Cannot run as peers with --snapshot or --watch: a peered run writes no run folder to hold them.");
-            return ExitCode.UsageError;
-        }
+        return TheRunOf(line, catalog, output, error, time);
+    }
 
-        if (line.Peers is not null && (line.LoadFrom is not null || line.SaveTo is not null))
-        {
-            error.WriteLine("Cannot run as peers with --load or --save: peers each play the world their own packs build.");
-            return ExitCode.UsageError;
-        }
-
+    // The scenario read, the code its packs carry loaded, and then the run itself - or what stopped it
+    // before a run folder existed, which is the scenario's own file or the code in its packs.
+    private static int TheRunOf(
+        RunCommandLine line, ModuleCatalog catalog, TextWriter output, TextWriter error, TimeProvider time)
+    {
         ScenarioFile scenario;
         try
         {
             scenario = ScenarioFile.ReadFrom(line.Options.Scenario);
+        }
+        catch (InvalidOperationException cannotBeRead)
+        {
+            error.WriteLine(cannotBeRead.Message);
+            return ExitCode.UsageError;
+        }
+
+        ModuleCatalog modules;
+        try
+        {
+            // The code its packs carry first: a scenario names a module a pack brings the same way it names
+            // one the binary was built with, so both are in the catalog it is looked up against.
+            modules = ScenarioCode.AddedTo(catalog, scenario);
 
             // Looked up and not made: a scenario naming a module the catalog has not is refused before a
             // run folder exists, and the run then builds a module of its own for every world it plays.
-            catalog.RefuseWhatItHasNot(scenario);
+            modules.RefuseWhatItHasNot(scenario);
+        }
+        catch (ScenarioContentException cannotLoadTheCode)
+        {
+            return TheContentFaultsOf(cannotLoadTheCode, scenario, line.Options, output, error);
         }
         catch (InvalidOperationException refused)
         {
@@ -67,8 +80,32 @@ internal static partial class RunCommand
         }
 
         return line.Peers is { } peerCount
-            ? RunTheScenarioAsPeers(scenario, catalog, peerCount, line.Options, output, error, time)
-            : RunTheScenario(scenario, catalog, line, output, error, time);
+            ? RunTheScenarioAsPeers(scenario, modules, peerCount, line.Options, output, error, time)
+            : RunTheScenario(scenario, modules, line, output, error, time);
+    }
+
+    // What the command line asks for that a peered run cannot give, or null when it asks for none of it: peers
+    // play against each other and write no run folder, so nothing that needs one belongs in the same command.
+    private static string? WhatAPeeredRunCannotAlsoBeAskedFor(RunCommandLine line)
+    {
+        if (line.Peers is null)
+        {
+            return null;
+        }
+
+        if (line.Options.WritesTrace)
+        {
+            return "--trace: a peered run writes no run folder to hold a trace.";
+        }
+
+        if (line.KeepsSnapshot || line.Watches.Count > 0)
+        {
+            return "--snapshot or --watch: a peered run writes no run folder to hold them.";
+        }
+
+        return line.LoadFrom is not null || line.SaveTo is not null
+            ? "--load or --save: peers each play the world their own packs build."
+            : null;
     }
 
     private static int RunTheScenario(

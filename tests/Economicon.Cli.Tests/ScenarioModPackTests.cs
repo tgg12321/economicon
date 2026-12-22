@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using NUnit.Framework;
+
+namespace Economicon.Cli.Tests;
+
+/// <summary>
+/// A scenario whose packs carry the code of the module it names (work/m6-mod-loader/goal.md, Done when, item
+/// 1): <c>econ run</c> loads that pack's assembly, builds the module out of it and runs the world on it, with
+/// no module of the mod in the catalog the host handed in. The run it plays is the run the same module
+/// compiled into the catalog plays, which its state hash is what says.
+/// </summary>
+public class ScenarioModPackTests
+{
+    private const int Ok = 0;
+
+    private const int ContentFaults = 1;
+
+    // The module of the stand-in mod this plays, which the pack's assembly declares and the catalog below
+    // deliberately has not: it reaches the world through the loader or not at all.
+    private const string TheModulesId = "testmod:dispatch-desk";
+
+    private const string ThePackCarryingIt = "carrier";
+
+    private static readonly DateTimeOffset Now = new(2026, 12, 22, 9, 0, 0, TimeSpan.Zero);
+
+    private RunsFolder _runs = null!;
+
+    [SetUp]
+    public void MakeTheRunsFolder() => _runs = RunsFolder.Create();
+
+    [TearDown]
+    public void RemoveTheRunsFolder() => _runs.Dispose();
+
+    [Test]
+    public void Run_WithAScenarioWhosePackCarriesItsModule_ExitsZero_AndTheRunsModuleListNamesThatModule()
+    {
+        using var packs = PackFolder.Create();
+        using var scenarios = ScenarioFolder.Create();
+        var path = scenarios.Write(DispatchScenario(packs.PackCarrying(ThePackCarryingIt, TheModsAssembly)));
+
+        var exitCode = RunScenario(path, new ModuleCatalog(), out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, error), Is.EqualTo((Ok, string.Empty)));
+            Assert.That(output, Does.Contain($"1 pack: {ThePackCarryingIt} 1.0.0"));
+            Assert.That(TheModulesOf(TheReportOfTheRunIn(output)), Is.EqualTo(new[] { TheModulesId }));
+        });
+    }
+
+    // Done when, item 1: the module a pack brings plays the run the same module compiled into the catalog
+    // plays. The hash is of the world's whole state after the last tick, so nothing the loader did to get
+    // the module there - another load context, another copy of the assembly - may show up in it.
+    [Test]
+    public void Run_WithItsModuleFromAPack_EndsAtTheStateHashOfTheSameModuleCompiledIn()
+    {
+        using var packs = PackFolder.Create();
+        using var scenarios = ScenarioFolder.Create();
+        var fromThePack = scenarios.Write(DispatchScenario(packs.PackCarrying(ThePackCarryingIt, TheModsAssembly)));
+        var compiledIn = scenarios.Write(DispatchScenario(pack: null));
+
+        var loaded = RunScenario(fromThePack, new ModuleCatalog(), out var loadedSaid, out var loadedError);
+        var compiled = RunScenario(
+            compiledIn, new ModuleCatalog(() => new TestMod.DispatchModule()), out var compiledSaid,
+            out var compiledError);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((loaded, loadedError), Is.EqualTo((Ok, string.Empty)));
+            Assert.That((compiled, compiledError), Is.EqualTo((Ok, string.Empty)));
+            Assert.That(
+                TheLastHashOf(TheReportOfTheRunIn(loadedSaid)),
+                Is.EqualTo(TheLastHashOf(TheReportOfTheRunIn(compiledSaid))));
+        });
+    }
+
+    // A pack that brings a module the binary was already built with: the run would hold two modules of one
+    // ID, which no world can tell apart, and the pack's is not the host's to replace. Refused at load, with
+    // the pack named, the way any other content fault of a pack is.
+    [Test]
+    public void Run_WithAPackBringingAModuleTheProgramAlreadyHas_IsRefused_NamingThePack()
+    {
+        using var packs = PackFolder.Create();
+        using var scenarios = ScenarioFolder.Create();
+        var path = scenarios.Write(DispatchScenario(packs.PackCarrying(ThePackCarryingIt, TheModsAssembly)));
+
+        var exitCode = RunScenario(
+            path, new ModuleCatalog(() => new TestMod.DispatchModule()), out _, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ContentFaults));
+            Assert.That(error, Does.Contain("duplicate-module-id").And.Contains(ThePackCarryingIt));
+            Assert.That(error, Does.Contain($"declares the module '{TheModulesId}', which this program already has"));
+        });
+    }
+
+    // The mod's assembly as any pack's bytes: read off the disk beside the tests and written into a pack
+    // folder, never loaded from where the test's own reference to it put it.
+    private static byte[] TheModsAssembly =>
+        File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestMod.dll"));
+
+    // The dispatch desk's own scenario, whose claims are what says the mod's system ran: a world where
+    // nothing registered the module could not take its commands at all, let alone answer for the desk.
+    private static string DispatchScenario(string? pack) =>
+        $$"""
+        {
+          "formatVersion": 3,
+          "name": "test:dispatch-from-a-pack",
+          {{(pack is null ? "" : $"\"packs\": [\"{pack.Replace('\\', '/')}\"],")}}
+          "modules": [{ "id": "{{TheModulesId}}", "version": "1.0.0" }],
+          "seed": 7,
+          "ticks": 4,
+          "slots": 2,
+          "settings": { "checkpointInterval": 1 },
+          "commands": [
+            { "slot": 0, "afterTick": 0, "type": "testmod:dispatch", "payload": "010000000400000000000000" },
+            { "slot": 1, "afterTick": 1, "type": "testmod:dispatch", "payload": "010000000700000000000000" }
+          ],
+          "assertions": [
+            { "select": "testmod:desk/1/0", "expected": 4, "tick": 1 },
+            { "select": "testmod:desk/0/0", "expected": 4, "tick": 3 }
+          ]
+        }
+        """;
+
+    private static string[] TheModulesOf(JsonElement report) =>
+    [
+        .. report.GetProperty("scenario").GetProperty("modules").EnumerateArray()
+            .Select(module => module.GetProperty("id").GetString()!),
+    ];
+
+    private static string TheLastHashOf(JsonElement report) =>
+        report.GetProperty("hashTrail").EnumerateArray().Last().GetProperty("hash").GetString()!;
+
+    // The run folder the verb says it wrote, which is the only thing that tells two runs of one tests
+    // folder apart: a run ID carries random digits, so neither the name nor the order says which is which.
+    private static JsonElement TheReportOfTheRunIn(string output)
+    {
+        const string WrittenTo = " written to ";
+        var said = output.Split(Environment.NewLine).First(line => line.Contains(WrittenTo, StringComparison.Ordinal));
+        var folder = said[(said.IndexOf(WrittenTo, StringComparison.Ordinal) + WrittenTo.Length)..];
+        return JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, "report.json"))).RootElement;
+    }
+
+    private int RunScenario(string path, ModuleCatalog catalog, out string output, out string error)
+    {
+        using var written = new StringWriter();
+        using var problems = new StringWriter();
+        var exitCode = Program.Run(
+            ["run", path, "--runs", _runs.Path, "--threads", "1"], written, problems, new FakeClock(Now), catalog);
+        output = written.ToString();
+        error = problems.ToString();
+        return exitCode;
+    }
+}
