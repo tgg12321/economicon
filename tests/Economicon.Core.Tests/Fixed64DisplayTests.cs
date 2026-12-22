@@ -75,6 +75,63 @@ public class Fixed64DisplayTests
         Assert.That(Fixed64.FromRaw(raw).ToString(), Is.EqualTo(expected));
     }
 
+    [TestCaseSource(nameof(Values))]
+    [TestCaseSource(nameof(ExactHalves))]
+    public void TryFormat_AValue_WritesTheSameTextAsToString(long raw, string expected)
+    {
+        Span<char> text = stackalloc char[Fixed64.LongestText];
+
+        var fitted = Fixed64.FromRaw(raw).TryFormat(text, out var written);
+
+        Assert.That(fitted, Is.True);
+        Assert.That(text[..written].ToString(), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void TryFormat_TheLongestValueIntoABufferOfLongestText_FillsItExactly()
+    {
+        // The lowest value is the longest text there is: a sign, ten whole digits, the point and ten places.
+        Span<char> text = stackalloc char[Fixed64.LongestText];
+
+        var fitted = Fixed64.MinValue.TryFormat(text, out var written);
+
+        Assert.That(fitted, Is.True);
+        Assert.That(written, Is.EqualTo(Fixed64.LongestText));
+    }
+
+    [Test]
+    public void TryFormat_ABufferOneShortOfTheText_WritesNothingAndAnswersFalse()
+    {
+        Span<char> text = stackalloc char[Fixed64.LongestText - 1];
+        text.Fill('#');
+
+        var fitted = Fixed64.MinValue.TryFormat(text, out var written);
+
+        Assert.That(fitted, Is.False);
+        Assert.That(written, Is.Zero);
+        Assert.That(text.ToString(), Is.EqualTo(new string('#', Fixed64.LongestText - 1)));
+    }
+
+    [Test]
+    public void TryFormat_UnderACultureThatWritesADecimalCommaAndItsOwnSign_IsTheSameText()
+    {
+        var was = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = ACultureThatWritesADecimalComma();
+            Span<char> text = stackalloc char[Fixed64.LongestText];
+
+            var fitted = Fixed64.FromRaw(-0x0FED_CBA9_8765_4321).TryFormat(text, out var written);
+
+            Assert.That(fitted, Is.True);
+            Assert.That(text[..written].ToString(), Is.EqualTo("-267242409.5288888889"));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = was;
+        }
+    }
+
     [Test]
     public void ToString_OverTheGeneratedValues_IsTheExactValueRoundedToTenPlaces()
     {
