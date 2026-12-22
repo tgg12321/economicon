@@ -7,7 +7,7 @@ using System.Text;
 namespace Economicon.Cli;
 
 /// <summary>
-/// The CPU's model, as the processor itself reports it on x86 and as the system reports it on an ARM64 Mac
+/// The CPU's model, as the processor itself reports it on x86 and as the system reports it on ARM64
 /// (work/m1-measurement/progress.md, T8). Everything past the raw read is a pure function of what came back,
 /// so a test on any machine can feed it what another machine answered.
 /// </summary>
@@ -22,6 +22,9 @@ internal static class CpuModel
     private const int BytesPerLeaf = 16;
 
     private const string SysctlKey = "machdep.cpu.brand_string";
+
+    // MIDR_EL1, which Linux gives every program to read (kernel documentation, "ARM64 CPU Feature Registers").
+    private const string LinuxArmIdRegister = "/sys/devices/system/cpu/cpu0/regs/identification/midr_el1";
 
     /// <summary>
     /// The model from the processor's own brand string, and what came back for a message when it reports no
@@ -82,6 +85,20 @@ internal static class CpuModel
         sysctl.WaitForExit();
         return sysctl.ExitCode == 0 ? line : null;
     }
+
+    /// <summary>
+    /// The model from the ID register Linux published, and what came back for a message when it published none.
+    /// </summary>
+    // An ARM processor has no name to report: the register's implementer, part and revision are its identity,
+    // so the number is written as it is, never looked up in a list that would need every new part added.
+    public static (string? Model, string CameBack) FromLinuxArmIdRegister(string? register) =>
+        string.IsNullOrWhiteSpace(register)
+            ? (null, $"{LinuxArmIdRegister} holds no ID register")
+            : ($"ARM processor {register.Trim()}", $"{LinuxArmIdRegister} holds '{register}'");
+
+    /// <summary>What Linux on ARM64 publishes of the first core's ID register, or none.</summary>
+    public static string? PublishedByLinuxOnArm() =>
+        File.Exists(LinuxArmIdRegister) ? File.ReadAllText(LinuxArmIdRegister) : null;
 
     // Each source pads the name its own way, and the brand string itself "frequently contains multiple
     // leading, trailing or middle spaces" (CPUID, in T8's record): with those gone, every source of the same
