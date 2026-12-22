@@ -12,53 +12,84 @@ namespace Economicon.RenderSmoke;
 
 internal static class HostSmoke
 {
-    public static int Run(bool visible)
+    private static readonly Rgba FirstClear = new(32, 64, 128, 255);
+
+    public static int Run(HostOptions options)
     {
+        ArgumentNullException.ThrowIfNull(options);
         using var log = new JsonLinesLog(Console.OpenStandardOutput(), 0, LogLevel.Information);
         using var metrics = new MetricSampler(8);
         var settings = new RendererSettings(1, 1, RendererSettings.DefaultUploadBytesPerFrame);
-        using var host = new GameHost(log, settings, 320, 180, "Economicon host check", visible, focusable: false);
-        host.StartSimulation(4, 16, 128, jobs =>
-        {
-            var world = new WorldBuilder([])
-            {
-                Seed = new WorldSeed(1),
-                Time = TimeProvider.System,
-                Log = log,
-                Metrics = metrics,
-                Profiler = new Profiler(TimeProvider.System, 8),
-                Jobs = jobs,
-                ChunkSize = 16,
-                MaximumLiveEntityIds = 16,
-                TimedTickCapacity = 1,
-            }.Build();
-            var network = new LoopbackNetwork(1, PlaySessionBuilder.DefaultMessageByteLimit,
-                LoopbackNetwork.DefaultInboxByteCapacity);
-            var session = new PlaySessionBuilder(world, network.PeerAt(0))
-            {
-                SlotCount = 1,
-                TurnDelay = 1,
-                CommandTypes = [],
-            }.Build();
-            return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick);
-        });
-        var frames = visible ? 45 : 1;
-        if (!CheckPicture(host, new Rgba(32, 64, 128, 255), frames))
+        using var host = new GameHost(
+            log, settings, 320, 180, "Economicon host check", options.Visible, focusable: false);
+        // Counted by the frame thread alone, and read by control only between frames: a client that gets an
+        // answer has had its request run on the thread that draws, not beside it.
+        var drawn = 0L;
+        using var control = HostControl.AskedFor(
+            options.ControlFolder, () => host.Tick, () => drawn, host.RequestStop, Console.Error);
+        host.StartSimulation(4, 16, 128, jobs => OneWorldOnItsOwn(log, metrics, jobs));
+        var frames = options.Visible ? 45 : 1;
+        if (!CheckPicture(host, FirstClear, frames, ref drawn))
         {
             return ExitCode.CheckFailed;
         }
 
-        if (visible)
+        if (options.Visible)
         {
             var before = host.Size;
             host.Resize(640, 360);
-            if (!CheckPicture(host, new Rgba(32, 160, 112, 255), frames) || host.Size == before)
+            if (!CheckPicture(host, new Rgba(32, 160, 112, 255), frames, ref drawn) || host.Size == before)
             {
                 return ExitCode.CheckFailed;
             }
         }
 
-        return CheckInputAndClose(host);
+        // A controlled host keeps drawing until a client stops it: the picture checks above have already
+        // shown the frame path works, and from here the run is the client's to drive.
+        return control is null ? CheckInputAndClose(host) : ServeUntilStopped(host, control, ref drawn);
+    }
+
+    private static SessionPort OneWorldOnItsOwn(JsonLinesLog log, MetricSampler metrics, Core.Jobs.JobScheduler jobs)
+    {
+        var world = new WorldBuilder([])
+        {
+            Seed = new WorldSeed(1),
+            Time = TimeProvider.System,
+            Log = log,
+            Metrics = metrics,
+            Profiler = new Profiler(TimeProvider.System, 8),
+            Jobs = jobs,
+            ChunkSize = 16,
+            MaximumLiveEntityIds = 16,
+            TimedTickCapacity = 1,
+        }.Build();
+        var network = new LoopbackNetwork(1, PlaySessionBuilder.DefaultMessageByteLimit,
+            LoopbackNetwork.DefaultInboxByteCapacity);
+        var session = new PlaySessionBuilder(world, network.PeerAt(0))
+        {
+            SlotCount = 1,
+            TurnDelay = 1,
+            CommandTypes = [],
+        }.Build();
+        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick);
+    }
+
+    private static int ServeUntilStopped(GameHost host, ControlServer control, ref long drawn)
+    {
+        while (!host.StopRequested && control.Failed is null)
+        {
+            host.NextFrame(FirstClear);
+            drawn++;
+            control.RunWhatArrived();
+        }
+
+        if (control.Failed is null)
+        {
+            return ExitCode.Ok;
+        }
+
+        Console.Error.WriteLine(control.Failed);
+        return ExitCode.CheckFailed;
     }
 
     private static int CheckInputAndClose(GameHost host)
@@ -76,11 +107,12 @@ internal static class HostSmoke
         return host.StopRequested ? ExitCode.Ok : ExitCode.CheckFailed;
     }
 
-    private static bool CheckPicture(GameHost host, Rgba colour, int frames)
+    private static bool CheckPicture(GameHost host, Rgba colour, int frames, ref long drawn)
     {
         for (var i = 0; i < frames; i++)
         {
             host.NextFrame(colour);
+            drawn++;
         }
 
         var (width, height) = host.Size;

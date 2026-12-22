@@ -7,6 +7,10 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The hosted run's command line and its control serve are internal; their tests drive them directly. -->
+    <InternalsVisibleTo Include="Economicon.RenderSmoke.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Economicon.Session/Economicon.Session.csproj" />
     <ProjectReference Include="../Economicon.Host/Economicon.Host.csproj" />
     <ProjectReference Include="../Economicon.Render/Economicon.Render.csproj" />
