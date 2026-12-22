@@ -187,7 +187,7 @@ public sealed unsafe partial class Renderer
         }
 
         var submitted = Stopwatch.GetTimestamp();
-        Fences?.Submitted(_submitted + 1, _started, recorded, submitted);
+        Fences?.Submitted(_submitted + 1, _started, _acquired, recorded, submitted);
         _slots[index].Fence = fence;
         if (_submitted == 0)
         {

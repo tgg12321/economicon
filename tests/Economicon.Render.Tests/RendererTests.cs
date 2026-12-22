@@ -311,6 +311,7 @@ public class RendererTests
         Assert.That(rows.Select(row => row.GetProperty("frame").GetInt32()), Is.EqualTo(Enumerable.Range(1, Frames)));
         Assert.That(rows.Select(row => row.GetProperty("startMilliseconds").GetDouble()), Is.Ordered);
         Assert.That(rows.Select(row => row.GetProperty("completeMilliseconds").GetDouble()), Is.Ordered);
+        Assert.That(rows.Select(row => row.GetProperty("acquireMilliseconds").GetDouble()), Is.All.GreaterThanOrEqualTo(0));
         Assert.That(rows.Select(row => row.GetProperty("recordMilliseconds").GetDouble()), Is.All.GreaterThanOrEqualTo(0));
         Assert.That(rows.Select(row => row.GetProperty("submitMilliseconds").GetDouble()), Is.All.GreaterThanOrEqualTo(0));
         Assert.That(rows.Select(row => row.GetProperty("executeMilliseconds").GetDouble()), Is.All.GreaterThanOrEqualTo(0));

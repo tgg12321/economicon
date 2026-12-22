@@ -47,6 +47,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     private OffscreenTarget? _target;
     private WindowTarget? _presentTo;
     private long _started;
+    private long _acquired;
     private int _spritesSkipped;
 
     internal SDL_GPUCommandBuffer* FrameCommands => _commands;
@@ -168,6 +169,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         RetireThrough(_submitted - _slots.Length + 1);
         var started = Stopwatch.GetTimestamp();
         var commands = GpuCommands.Acquire(_app);
+        var acquired = Stopwatch.GetTimestamp();
         try
         {
             // A render pass with nothing drawn in it: the clear is what the pass does when it begins. Each
@@ -188,6 +190,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         _target = target;
         _presentTo = null;
         _started = started;
+        _acquired = acquired;
         _spritesSkipped = 0;
         _meshesSkipped = 0;
 

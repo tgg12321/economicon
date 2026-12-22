@@ -9,10 +9,11 @@ namespace Economicon.Render;
 
 /// <summary>
 /// Where each frame's time went between the frame thread starting it and the engine seeing the GPU finish it:
-/// how long the frame took to record, how long the hand-over itself took, how long the GPU then ran, and how
-/// much later the fence watcher saw what the frame thread could already see. A temporary diagnostic for the
+/// how long SDL took to hand out a command buffer, how long the frame took to record into it, how long the
+/// hand-over itself took, how long the GPU then ran, and how much later the fence watcher saw what the frame
+/// thread could already see. A temporary diagnostic for the
 /// Direct3D 12 frame budget: give a renderer one through <see cref="Renderer.Fences"/> and read
-/// <see cref="ToJson"/> once the run is over. Stamping a frame writes five timestamps into arrays the trace
+/// <see cref="ToJson"/> once the run is over. Stamping a frame writes six timestamps into arrays the trace
 /// already holds and allocates nothing; frames past the room it was given are not kept.
 /// </summary>
 public sealed class FenceTrace
@@ -20,6 +21,7 @@ public sealed class FenceTrace
     // Only the frame thread stamps a trace: it takes the watcher's timestamp from the slot as it retires the
     // frame, so the two threads still meet nowhere but the gate.
     private readonly long[] _begun;
+    private readonly long[] _acquired;
     private readonly long[] _recorded;
     private readonly long[] _submitted;
     private readonly long[] _polled;
@@ -31,6 +33,7 @@ public sealed class FenceTrace
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(frames, 1);
         _begun = new long[frames];
+        _acquired = new long[frames];
         _recorded = new long[frames];
         _submitted = new long[frames];
         _polled = new long[frames];
@@ -43,7 +46,7 @@ public sealed class FenceTrace
     /// <summary>Frames handed over so far, at most <see cref="Capacity"/>.</summary>
     public int Stamped { get; private set; }
 
-    internal void Submitted(long frame, long begun, long recorded, long submitted)
+    internal void Submitted(long frame, long begun, long acquired, long recorded, long submitted)
     {
         if (!Keeps(frame))
         {
@@ -52,6 +55,7 @@ public sealed class FenceTrace
 
         var index = (int)(frame - 1);
         _begun[index] = begun;
+        _acquired[index] = acquired;
         _recorded[index] = recorded;
         _submitted[index] = submitted;
         Stamped = index + 1;
@@ -83,7 +87,7 @@ public sealed class FenceTrace
     /// <summary>
     /// Every frame kept, in order, as one JSON object. The times a frame reports are milliseconds: where it
     /// started and where the GPU finished it, both measured from the first frame's start, then the frame's
-    /// own three spans. A frame the frame thread never polled itself reports no execution or observation span.
+    /// own four spans. A frame the frame thread never polled itself reports no execution or observation span.
     /// </summary>
     public string ToJson()
     {
@@ -111,7 +115,8 @@ public sealed class FenceTrace
         json.WriteStartObject();
         json.WriteNumber("frame", index + 1);
         json.WriteNumber("startMilliseconds", Span(_begun[0], _begun[index]));
-        json.WriteNumber("recordMilliseconds", Span(_begun[index], _recorded[index]));
+        json.WriteNumber("acquireMilliseconds", Span(_begun[index], _acquired[index]));
+        json.WriteNumber("recordMilliseconds", Span(_acquired[index], _recorded[index]));
         json.WriteNumber("submitMilliseconds", Span(_recorded[index], _submitted[index]));
         WriteSpan(json, "executeMilliseconds", _submitted[index], _polled[index]);
         WriteSpan(json, "observeMilliseconds", _polled[index], _finished[index]);
