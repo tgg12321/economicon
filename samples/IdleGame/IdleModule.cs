@@ -22,6 +22,12 @@ public sealed class IdleModule : IModule
     /// <summary>The column of <see cref="Coins"/> holding how many coins the game has to spend.</summary>
     public const int CoinCount = 0;
 
+    /// <summary>The column of <see cref="Sales"/> holding how many units of that good the run has sold.</summary>
+    public const int SoldCount = 0;
+
+    /// <summary>The column of <see cref="Sales"/> holding what selling that good has earned the run.</summary>
+    public const int EarnedCoins = 1;
+
     /// <summary>The store holding the game's stock, one row per good in the order the load numbers them.</summary>
     public static readonly NamespacedId Stock = new("idle:stock");
 
@@ -30,6 +36,21 @@ public sealed class IdleModule : IModule
 
     /// <summary>The store holding what each good sells for, one row per good, numbered as the stock is.</summary>
     public static readonly NamespacedId Prices = new("idle:prices");
+
+    /// <summary>The store tallying what each good has sold over the run, one row per good, numbered as the stock is.</summary>
+    public static readonly NamespacedId Sales = new("idle:sales");
+
+    /// <summary>The action, and the command, that sells stock into the market at its price of the moment.</summary>
+    public static readonly NamespacedId Sell = new("idle:sell");
+
+    /// <summary>Why a sale of a good the loaded content does not hold is refused.</summary>
+    public static readonly NamespacedId NoSuchGood = new("idle:no-such-good");
+
+    /// <summary>Why a sale of under one unit is refused.</summary>
+    public static readonly NamespacedId NoUnitsSold = new("idle:no-units-sold");
+
+    /// <summary>Why a sale of more than the game holds is refused.</summary>
+    public static readonly NamespacedId NotInStock = new("idle:not-in-stock");
 
     /// <summary>Which kind of workshop an entity is, as the number the load gives that kind.</summary>
     public static readonly NamespacedId WorkshopKind = new("idle:workshop-kind");
@@ -48,6 +69,9 @@ public sealed class IdleModule : IModule
 
     /// <summary>The rule that no price ever leaves the band its good's def gives it.</summary>
     public static readonly NamespacedId PricesInBand = new("idle:prices-in-band");
+
+    /// <summary>The rule that what the game earned selling a good is what its sales could have paid.</summary>
+    public static readonly NamespacedId SalesAddUp = new("idle:sales-add-up");
 
     /// <summary>The rule that the game never holds less than nothing of a good or in coins.</summary>
     public static readonly NamespacedId NothingOwed = new("idle:nothing-owed");
@@ -75,6 +99,7 @@ public sealed class IdleModule : IModule
         var stock = builder.AddTableStore(Stock, goods.Length, typeof(long));
         var coins = builder.AddTableStore(Coins, 1, typeof(long));
         var market = new Market(builder.AddTableStore(Prices, goods.Length, typeof(Fixed64)), goods);
+        var sales = builder.AddTableStore(Sales, goods.Length, typeof(long), typeof(long));
         var workshops = new Workshops(builder, stock, StockRowOfEachDef(builder.Defs, goods));
         builder.AddSystem(
             new SystemDeclaration(Founding, SystemPhase.PreUpdate, new FoundingSystem(workshops))
@@ -93,6 +118,18 @@ public sealed class IdleModule : IModule
             {
                 Writes = [Prices],
             });
+        var sell = builder.AddAction(
+            new ActionDeclaration<Sale>(Sell, new SellAction(market, stock, coins, sales))
+            {
+                Reads = [Prices],
+                Writes = [Prices, Stock, Coins, Sales],
+            });
+        builder.AddCommandType(Sell, sell, ReadSale);
+        builder.AddInvariant(
+            new InvariantDeclaration(SalesAddUp, new SalesAddUpInvariant(market, sales, GoodIds(goods)))
+            {
+                Reads = [Sales],
+            });
         builder.AddInvariant(
             new InvariantDeclaration(PricesInBand, new PricesInBandInvariant(market, GoodIds(goods)))
             {
@@ -104,6 +141,12 @@ public sealed class IdleModule : IModule
                 Reads = [Stock, Coins],
             });
     }
+
+    // The payload reader of the module's command type, as a method of the module rather than the struct's
+    // generated static one: Roslyn keeps the delegate it makes of a static method in a static field of the
+    // assembly the conversion is written in, and a simulation assembly holds no static state a world could
+    // reach (the determinism rule).
+    private Sale ReadSale(ref ByteReader reader) => Sale.Read(ref reader);
 
     /// <inheritdoc />
     public void RegisterDefTypes(DefTypeRegistry defTypes) => IdlePack.Register(defTypes);
@@ -173,6 +216,29 @@ public sealed class IdleModule : IModule
                     context.Fail(
                         FormattableString.Invariant(
                             $"A unit of the good '{goods[row]}' sells for {prices[row]}, outside {floor} to {ceiling}."));
+                }
+            }
+        }
+    }
+
+    // The rule that the coins a good has earned are coins its own sales could have paid: every unit sold at
+    // no more than the ceiling of its band, and nothing earned on a good nothing was sold of. A sale rounds
+    // to the whole coin the purse holds, which can round up by half a coin, and only a sale of a unit or
+    // more is accepted, so the units sold cover every rounding the run can have done.
+    private sealed class SalesAddUpInvariant(Market market, TableStore sales, NamespacedId[] goods) : IInvariant
+    {
+        public void Check(in InvariantContext context)
+        {
+            var sold = sales.Read<long>(SoldCount);
+            var earned = sales.Read<long>(EarnedCoins);
+            for (var row = 0; row < sold.Length; row++)
+            {
+                var most = DMath.Add(DMath.Scale(sold[row], market.Band(row).Ceiling), sold[row]);
+                if (sold[row] < 0 || earned[row] < 0 || earned[row] > most)
+                {
+                    context.Fail(
+                        FormattableString.Invariant(
+                            $"Selling {sold[row]} of the good '{goods[row]}' earned {earned[row]}, over {most}."));
                 }
             }
         }

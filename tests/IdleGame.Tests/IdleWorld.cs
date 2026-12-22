@@ -21,6 +21,7 @@ internal sealed class IdleWorld : IDisposable
     private readonly JsonLinesLog _log;
     private readonly MetricSampler _metrics;
     private readonly JobScheduler _jobs;
+    private long _sales;
 
     internal IdleWorld(
         DefDatabase defs,
@@ -107,6 +108,50 @@ internal sealed class IdleWorld : IDisposable
 
     /// <summary>The def of <paramref name="good"/>, for the numbers a test checks a price against.</summary>
     internal GoodDef Good(NamespacedId good) => Defs.AllOf<GoodDef>()[RowOf(Defs, good)].Def;
+
+    /// <summary>How many coins the game has.</summary>
+    internal long Coins => ((TableStore)World.GetStore(IdleModule.Coins)).Read<long>(IdleModule.CoinCount)[0];
+
+    /// <summary>How many units of <paramref name="good"/> the game has sold over the whole run.</summary>
+    internal long Sold(NamespacedId good)
+    {
+        var sales = (TableStore)World.GetStore(IdleModule.Sales);
+        return sales.Read<long>(IdleModule.SoldCount)[RowOf(Defs, good)];
+    }
+
+    /// <summary>What selling <paramref name="good"/> has earned over the whole run.</summary>
+    internal long Earned(NamespacedId good)
+    {
+        var sales = (TableStore)World.GetStore(IdleModule.Sales);
+        return sales.Read<long>(IdleModule.EarnedCoins)[RowOf(Defs, good)];
+    }
+
+    /// <summary>Puts what selling <paramref name="good"/> has earned at <paramref name="coins"/>.</summary>
+    internal void SetEarned(NamespacedId good, long coins)
+    {
+        var sales = (TableStore)World.GetStore(IdleModule.Sales);
+        sales.Write<long>(IdleModule.EarnedCoins)[RowOf(Defs, good)] = coins;
+    }
+
+    /// <summary>Asks the next tick to sell <paramref name="count"/> units of <paramref name="good"/>.</summary>
+    internal void Sell(NamespacedId good, long count) => SellRow(RowOf(Defs, good), count);
+
+    /// <summary>Asks the next tick to sell from a row of the market, whether a good holds that row or not.</summary>
+    internal void SellRow(int good, long count) =>
+        World.Submit(
+            IdleModule.Sell,
+            playerSlot: 0,
+            World.Tick,
+            sequence: _sales++,
+            new Sale(good, count),
+            Sale.Write);
+
+    /// <summary>Why the last tick that ran refused the one command it refused.</summary>
+    internal NamespacedId Refusal() =>
+        World.RejectedCommandCount == 1
+            ? World.GetRejectedCommand(0).Reason
+            : throw new InvalidOperationException(
+                $"The last tick refused {World.RejectedCommandCount} commands, not one.");
 
     /// <summary>Puts the game's coins at <paramref name="coins"/>.</summary>
     internal void SetCoins(long coins)

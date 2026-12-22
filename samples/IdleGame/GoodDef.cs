@@ -28,4 +28,7 @@ public sealed record GoodDef
 
     /// <summary>The most a tick's drift moves its price, either way.</summary>
     public required Fixed64 DriftSize { get; init; }
+
+    /// <summary>How far one unit sold pushes its price down.</summary>
+    public required Fixed64 SaleImpact { get; init; }
 }

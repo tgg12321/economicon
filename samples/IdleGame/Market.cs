@@ -23,6 +23,12 @@ internal sealed class Market
     private readonly Fixed64[] _ceiling;
     private readonly Fixed64[] _recovery;
     private readonly Fixed64[] _driftSize;
+    private readonly Fixed64[] _saleImpact;
+
+    // How many units sold at once put the price of a good on its floor from anywhere in its band. A sale of
+    // more moves the price no further, and stops at a count whose impact a price can still hold: an idle
+    // game's stock runs to numbers that a count times an impact would leave the range of outright.
+    private readonly long[] _unitsToTheFloor;
 
     /// <summary>Reads the market numbers of every good the content holds.</summary>
     /// <param name="market">The store holding the price of each good, one row per good.</param>
@@ -41,6 +47,8 @@ internal sealed class Market
         _ceiling = new Fixed64[goods.Count];
         _recovery = new Fixed64[goods.Count];
         _driftSize = new Fixed64[goods.Count];
+        _saleImpact = new Fixed64[goods.Count];
+        _unitsToTheFloor = new long[goods.Count];
         for (var row = 0; row < goods.Count; row++)
         {
             var (id, good) = goods[row];
@@ -49,6 +57,8 @@ internal sealed class Market
             _resting[row] = Read(good.RestingPrice, id, "resting price", good.FloorPrice, good.CeilingPrice);
             _recovery[row] = Read(good.RecoveryRate, id, "recovery rate", Fixed64.Zero, Fixed64.One);
             _driftSize[row] = Read(good.DriftSize, id, "drift", Fixed64.Zero, Fixed64.MaxValue);
+            _saleImpact[row] = Read(good.SaleImpact, id, "sale impact", Fixed64.Zero, Fixed64.MaxValue);
+            _unitsToTheFloor[row] = UnitsToTheFloor(_floor[row], _ceiling[row], _saleImpact[row]);
         }
     }
 
@@ -70,6 +80,23 @@ internal sealed class Market
 
     /// <summary>What a unit of each good sells for, in the order the store numbers its rows.</summary>
     internal ReadOnlySpan<Fixed64> Prices => _market.Read<Fixed64>(IdleModule.GoodPrice);
+
+    /// <summary>
+    /// Sells <paramref name="count"/> units of the good in <paramref name="row"/>, which pays the price of
+    /// the moment for every one of them and pushes that price down by what the good's def says a unit sold
+    /// moves it. The caller takes the stock and holds the coins; the market only prices the sale.
+    /// </summary>
+    /// <returns>The coins the sale pays, rounded to the whole coin the game's purse holds.</returns>
+    internal long Sell(int row, long count)
+    {
+        var prices = _market.Write<Fixed64>(IdleModule.GoodPrice);
+        var earned = DMath.Scale(count, prices[row]);
+        var sunk = count >= _unitsToTheFloor[row]
+            ? _floor[row]
+            : prices[row] - Fixed64.FromRaw(DMath.Multiply(count, _saleImpact[row].Raw));
+        prices[row] = DMath.Clamp(sunk, _floor[row], _ceiling[row]);
+        return earned;
+    }
 
     /// <summary>The band the good in <paramref name="row"/> keeps its price inside.</summary>
     internal (Fixed64 Floor, Fixed64 Ceiling) Band(int row) => (_floor[row], _ceiling[row]);
@@ -98,6 +125,11 @@ internal sealed class Market
             prices[row] = DMath.Clamp(price, _floor[row], _ceiling[row]);
         }
     }
+
+    // Counted in raw fixed-point, because a count of units times a price per unit is exactly a raw product:
+    // casting the count to Fixed64 first would refuse the millions of units an idle game's stock reaches.
+    private static long UnitsToTheFloor(Fixed64 floor, Fixed64 ceiling, Fixed64 impact) =>
+        impact == Fixed64.Zero ? long.MaxValue : ((ceiling - floor).Raw / impact.Raw) + 1;
 
     private static Fixed64 Read(Fixed64 number, NamespacedId good, string what, Fixed64 least, Fixed64 most) =>
         number >= least && number <= most
