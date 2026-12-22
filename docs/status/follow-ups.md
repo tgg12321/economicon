@@ -97,3 +97,6 @@ goal owns it yet. Items already fixed on `main` are left out. Where things stand
     settled by fixes on `main` but are not marked answered in their files.
 37. The engine is large for what has been exercised end to end (audit 8): new machinery should show a current
     consumer need. Guidance, not a task.
+38. **Speed readings depend on what ran before them**: a benchmark can take up to twice as long late in the full
+    suite as on its own (`benchmarks/README.md`). Running each scenario in its own process would fix it, and
+    needs every baseline recorded again. Owner decision. Untracked.
