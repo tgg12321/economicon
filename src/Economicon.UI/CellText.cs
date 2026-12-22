@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+
+namespace Economicon.UI;
+
+/// <summary>
+/// The text of a table's visible cells, formatted and laid out in buffers of the table's own. One slot of
+/// characters and one of glyphs per visible cell, addressed by the cell's place in the order the table shows
+/// rather than by its row, so the buffers are the size of the area and never of the source, and a row keeps
+/// its slot as the table scrolls. Positions are keyed on because they are one run and rows under a sort are
+/// not: two visible rows could land on one slot, while two visible positions never can.
+/// </summary>
+internal sealed class CellText
+{
+    /// <summary>
+    /// The characters a cell's slot holds. Every <c>long</c> (20 characters) and every
+    /// <see cref="Economicon.Core.Fixed64"/> (<see cref="Economicon.Core.Fixed64.LongestText"/>) fits with
+    /// room to spare; longer text is cut to it, because a fixed stride is what makes the slots a ring.
+    /// </summary>
+    internal const int CharactersPerCell = 32;
+
+    /// <summary>
+    /// A cell is one line, so it is laid out at a width no run of its characters can reach; a value wider
+    /// than its column keeps its width and whoever draws it clips (<see cref="LaidOutCell.TextWidth"/>).
+    /// </summary>
+    private const int NeverWraps = int.MaxValue;
+
+    /// <summary>What a slot of rows holds before any row has been read into it.</summary>
+    private const int NoRow = -1;
+
+    private readonly RowSource _rows;
+    private readonly IFontFace _face;
+    private readonly int _pixelSize;
+    private readonly int _columns;
+
+    /// <summary>Where a cell's value is formatted before it is compared with the text the slot already holds.</summary>
+    private readonly char[] _scratch = new char[CharactersPerCell];
+
+    private char[] _characters = [];
+    private LaidOutGlyph[] _glyphs = [];
+    private int[] _lengths = [];
+    private int[] _glyphCounts = [];
+    private int[] _widths = [];
+
+    /// <summary>The layout that last wrote each cell's slot, against <see cref="_layoutStamp"/>.</summary>
+    private int[] _builtBy = [];
+
+    /// <summary>The row the slot of each position holds the text of, or <c>-1</c> for a slot no row has used.</summary>
+    private int[] _slotRows = [];
+
+    /// <summary>The source's change count for that row when the slot's text was read, so a report shows up.</summary>
+    private int[] _slotChangeCounts = [];
+
+    private int _rowSlots;
+    private int _layoutStamp;
+
+    internal CellText(RowSource rows, IFontFace face, int pixelSize)
+    {
+        _rows = rows;
+        _face = face;
+        _pixelSize = pixelSize;
+        _columns = rows.ColumnCount;
+        Ascent = face.Metrics(pixelSize).Ascent;
+    }
+
+    /// <summary>How far the face reaches above the baseline, which is how far text hangs below a row's top.</summary>
+    internal int Ascent { get; }
+
+    /// <summary>The pixel size the glyphs were laid out at, which whoever draws them looks them up by.</summary>
+    internal int PixelSize => _pixelSize;
+
+    /// <summary>How many cells' text the layout that is running read and wrote again.</summary>
+    internal int Rebuilt { get; private set; }
+
+    /// <summary>Makes room for this many rows of slots, the rows a layout of the area can reach.</summary>
+    internal void EnsureRoomFor(int rowSlots)
+    {
+        // Sized apart from the cell buffers, which a source of no columns leaves empty at every area size.
+        if (_slotRows.Length < rowSlots)
+        {
+            _slotRows = new int[rowSlots];
+            _slotChangeCounts = new int[rowSlots];
+        }
+
+        var cells = rowSlots * _columns;
+        if (_lengths.Length < cells)
+        {
+            _characters = new char[cells * CharactersPerCell];
+            _glyphs = new LaidOutGlyph[cells * CharactersPerCell];
+            _lengths = new int[cells];
+            _glyphCounts = new int[cells];
+            _widths = new int[cells];
+            _builtBy = new int[cells];
+        }
+
+        if (_rowSlots != rowSlots)
+        {
+            // Slots just made read as holding row 0, and a different count of them sends positions to other
+            // slots, so no slot can be trusted to hold the text of the row that now lands on it.
+            _rowSlots = rowSlots;
+            _slotRows.AsSpan(0, rowSlots).Fill(NoRow);
+        }
+    }
+
+    /// <summary>Starts a layout: what it rebuilt is counted and stamped from here.</summary>
+    internal void StartLayout()
+    {
+        _layoutStamp++;
+        Rebuilt = 0;
+    }
+
+    /// <summary>
+    /// Says whether the cells of the row shown at a position have to be read again: either the position's
+    /// slot held another row, or the source reported this one changed since its text was read. A caller that
+    /// is told to read calls <see cref="Reread"/> for every one of the row's columns, which makes it current.
+    /// </summary>
+    internal bool MustReread(int position, int row)
+    {
+        var rowSlot = position % _rowSlots;
+        var changeCount = _rows.ChangeCountOf(row);
+
+        // Counts are compared for inequality, not order, so a count that wrapped still reads as changed.
+        if (_slotRows[rowSlot] == row && _slotChangeCounts[rowSlot] == changeCount)
+        {
+            return false;
+        }
+
+        _slotRows[rowSlot] = row;
+        _slotChangeCounts[rowSlot] = changeCount;
+        return true;
+    }
+
+    /// <summary>
+    /// Reads one cell's value and, when it formats to something other than what its slot holds, writes it
+    /// there and lays it out again. Returns how wide the cell's text is either way. The glyphs are placed
+    /// from the cell's own top left corner, so scrolling the cell does not move them.
+    /// </summary>
+    internal int Reread(int position, int row, int column)
+    {
+        var slot = SlotOf(position, column);
+        var length = Written(row, column, _scratch);
+        var characters = _characters.AsSpan(slot * CharactersPerCell, CharactersPerCell);
+        if (length == _lengths[slot] && _scratch.AsSpan(0, length).SequenceEqual(characters[..length]))
+        {
+            return _widths[slot];
+        }
+
+        _scratch.AsSpan(0, length).CopyTo(characters);
+        var laidOut = TextLayout.Of(
+            characters[..length],
+            _face,
+            _pixelSize,
+            NeverWraps,
+            _glyphs.AsSpan(slot * CharactersPerCell, CharactersPerCell));
+
+        _lengths[slot] = length;
+        _glyphCounts[slot] = laidOut.GlyphCount;
+        _widths[slot] = laidOut.Width;
+        _builtBy[slot] = _layoutStamp;
+        Rebuilt++;
+        return laidOut.Width;
+    }
+
+    /// <summary>How wide the text a cell's slot already holds came out, without reading the value again.</summary>
+    internal int WidthOf(int position, int column) => _widths[SlotOf(position, column)];
+
+    /// <summary>Whether the layout that is running wrote this cell's text, rather than keeping what it had.</summary>
+    internal bool WasRebuilt(int position, int column) => _builtBy[SlotOf(position, column)] == _layoutStamp;
+
+    internal ReadOnlySpan<char> TextOf(int position, int column)
+    {
+        var slot = SlotOf(position, column);
+        return _characters.AsSpan(slot * CharactersPerCell, _lengths[slot]);
+    }
+
+    internal ReadOnlySpan<LaidOutGlyph> GlyphsOf(int position, int column)
+    {
+        var slot = SlotOf(position, column);
+        return _glyphs.AsSpan(slot * CharactersPerCell, _glyphCounts[slot]);
+    }
+
+    /// <summary>
+    /// The value of one cell as invariant text in <paramref name="destination"/>, and how many characters it
+    /// took. Text longer than the slot is cut to it; no number is.
+    /// </summary>
+    private int Written(int row, int column, Span<char> destination)
+    {
+        int written;
+        switch (_rows.KindOf(column))
+        {
+            case ColumnKind.Whole:
+                _ = _rows.Whole(row, column)
+                    .TryFormat(destination, out written, default, CultureInfo.InvariantCulture);
+                return written;
+            case ColumnKind.FixedPoint:
+                _ = _rows.FixedPoint(row, column).TryFormat(destination, out written);
+                return written;
+            default:
+                var text = _rows.Text(row, column);
+                written = Math.Min(text.Length, destination.Length);
+                text[..written].CopyTo(destination);
+                return written;
+        }
+    }
+
+    // A layout lays out at most as many positions as there are slots, so no two visible ones ever share one.
+    private int SlotOf(int position, int column) => ((position % _rowSlots) * _columns) + column;
+}

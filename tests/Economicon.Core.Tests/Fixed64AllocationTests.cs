@@ -13,6 +13,7 @@ public class Fixed64AllocationTests
     private const int MeasuredRuns = 100_000;
     private const int LastRun = WarmUpRuns + MeasuredRuns - 1;
 
+    private int _charactersWritten;
     private Fixed64 _negatedSum;
     private Fixed64 _product;
     private Fixed64 _quotient;
@@ -55,6 +56,24 @@ public class Fixed64AllocationTests
         // Three divides two numbers in three with a remainder, so the last run's quotient is a rounded one.
         Assert.That(
             _quotient.Raw, Is.EqualTo((long)Fixed64Reference.QuotientRoundedHalfToEven(LastRun, 3L << 32)));
+    }
+
+    // A table formats every visible cell every frame, so the text of a value has to be written into a
+    // caller's buffer without a string: ToString allocates one, TryFormat must not.
+    [Test]
+    public void TryFormat_AfterWarmUp_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, FormatStepsIntoABuffer);
+
+        Assert.That(allocated, Is.Zero);
+        Assert.That(_charactersWritten, Is.EqualTo(Fixed64.FromRaw(LastRun).ToString().Length));
+    }
+
+    private void FormatStepsIntoABuffer(int number)
+    {
+        Span<char> text = stackalloc char[Fixed64.LongestText];
+        _ = Fixed64.FromRaw(-number).TryFormat(text, out _);
+        _ = Fixed64.FromRaw(number).TryFormat(text, out _charactersWritten);
     }
 
     private void DivideStepsByThree(int number) => _quotient = Fixed64.FromRaw(number) / (Fixed64)3;
