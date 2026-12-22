@@ -24,11 +24,10 @@ public readonly record struct LaidOutRect(int X, int Y, int Width, int Height)
     /// Whether the two rectangles share at least one unit. Two that only touch along an edge do not, by the
     /// half-open rule of <see cref="Contains(int, int)" />, and neither does one of no width or height.
     /// </summary>
-    public bool Overlaps(LaidOutRect other)
-    {
-        var both = IntersectedWith(other);
-        return both.Width > 0 && both.Height > 0;
-    }
+    public bool Overlaps(LaidOutRect other) =>
+        Width > 0 && Height > 0 && other.Width > 0 && other.Height > 0
+        && X < other.X + other.Width && other.X < X + Width
+        && Y < other.Y + other.Height && other.Y < Y + Height;
 
     /// <summary>
     /// The units both rectangles hold, which is how a clip inside another clip is worked out. Rectangles that

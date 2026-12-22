@@ -35,6 +35,10 @@ public sealed class UiDrawList
     private LaidOutRect[] _clips = new LaidOutRect[4];
     private int _clipCount;
     private int _clip;
+    private int _clipLeft;
+    private int _clipTop;
+    private int _clipRight;
+    private int _clipBottom;
     private int _quadCount;
     private int _glyphRunCount;
     private int _glyphCount;
@@ -90,6 +94,7 @@ public sealed class UiDrawList
         _clips[0] = area;
         _clipCount = 1;
         _clip = 0;
+        TakeTheClip(area);
         _quadCount = 0;
         _glyphRunCount = 0;
         _glyphCount = 0;
@@ -116,6 +121,7 @@ public sealed class UiDrawList
             if (_clips[held] == clip)
             {
                 _clip = held;
+                TakeTheClip(clip);
                 return;
             }
         }
@@ -127,6 +133,7 @@ public sealed class UiDrawList
 
         _clips[_clipCount] = clip;
         _clip = _clipCount++;
+        TakeTheClip(clip);
     }
 
     /// <summary>
@@ -135,7 +142,7 @@ public sealed class UiDrawList
     /// </summary>
     internal void AddQuad(LaidOutRect rectangle, Rgba tint)
     {
-        if (!_clips[_clip].Overlaps(rectangle))
+        if (!TheClipReaches(rectangle))
         {
             return;
         }
@@ -150,7 +157,7 @@ public sealed class UiDrawList
     /// </summary>
     internal void AddGlyphRun(LaidOutRect area, int pixelSize, Rgba tint, ReadOnlySpan<LaidOutGlyph> glyphs)
     {
-        if (!_clips[_clip].Overlaps(area))
+        if (!TheClipReaches(area))
         {
             return;
         }
@@ -160,6 +167,24 @@ public sealed class UiDrawList
             new DrawGlyphRun(area.X, area.Y, _glyphCount, glyphs.Length, pixelSize, tint, _clip, GlyphPages);
         _glyphCount += glyphs.Length;
     }
+
+    private void TakeTheClip(LaidOutRect clip)
+    {
+        _clipLeft = clip.X;
+        _clipTop = clip.Y;
+        _clipRight = clip.X + clip.Width;
+        _clipBottom = clip.Y + clip.Height;
+    }
+
+    // Four comparisons against the current clip's edges, held as numbers rather than asked of
+    // LaidOutRect.Overlaps, because this runs on every entry of every frame.
+    private bool TheClipReaches(LaidOutRect rectangle) =>
+        rectangle.Width > 0
+        && rectangle.Height > 0
+        && rectangle.X < _clipRight
+        && _clipLeft < rectangle.X + rectangle.Width
+        && rectangle.Y < _clipBottom
+        && _clipTop < rectangle.Y + rectangle.Height;
 
     /// <summary>Refuses to write into a list no frame has started, which would carry no clip at all.</summary>
     internal void ThrowIfNoFrameHasStarted()
