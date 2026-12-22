@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 
@@ -187,6 +187,7 @@ public sealed class TableWidget
     public void WriteDrawList(UiDrawList list, TableTints tints)
     {
         ArgumentNullException.ThrowIfNull(list);
+        list.ThrowIfNoFrameHasStarted();
         var columns = _columnWidths.Length;
         if (columns == 0)
         {

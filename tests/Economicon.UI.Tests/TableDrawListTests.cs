@@ -17,6 +17,9 @@ public class TableDrawListTests
     private const int FirstBaseline = 2 * PixelSize;
     private const int RowWidth = 180;
 
+    // The one clip these tests write under: the whole screen the tree was laid out in.
+    private const int TheFrame = 0;
+
     private static readonly int[] ColumnWidths = [80, 40, 60];
     private static readonly string[] Names = ["Grain", "Iron", "Cloth", "Wine", "", "Salt"];
     private static readonly long[] Stock = [120L, 4L, 0L, 77L, -12L, long.MinValue];
@@ -52,52 +55,52 @@ public class TableDrawListTests
     [Test]
     public void WriteDrawList_ATableAtTheTopOfItsRows_WritesEveryRowsBackgroundThenItsCellBoxes()
     {
-        _tree.LayOut(RowWidth, 60);
+        LayOutAndStartFrame(RowWidth, 60);
 
         _table.WriteDrawList(_list, Tints);
 
         Assert.That(_list.Quads.ToArray(), Is.EqualTo(new DrawQuad[]
         {
-            new(new LaidOutRect(0, 0, RowWidth, 20), Tints.RowBackground),
-            new(new LaidOutRect(0, 0, 80, 20), Tints.CellBox),
-            new(new LaidOutRect(80, 0, 40, 20), Tints.CellBox),
-            new(new LaidOutRect(120, 0, 60, 20), Tints.CellBox),
-            new(new LaidOutRect(0, 20, RowWidth, 20), Tints.RowBackground),
-            new(new LaidOutRect(0, 20, 80, 20), Tints.CellBox),
-            new(new LaidOutRect(80, 20, 40, 20), Tints.CellBox),
-            new(new LaidOutRect(120, 20, 60, 20), Tints.CellBox),
-            new(new LaidOutRect(0, 40, RowWidth, 20), Tints.RowBackground),
-            new(new LaidOutRect(0, 40, 80, 20), Tints.CellBox),
-            new(new LaidOutRect(80, 40, 40, 20), Tints.CellBox),
-            new(new LaidOutRect(120, 40, 60, 20), Tints.CellBox),
+            new(new LaidOutRect(0, 0, RowWidth, 20), Tints.RowBackground, TheFrame, UiDrawList.NoTexture),
+            new(new LaidOutRect(0, 0, 80, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
+            new(new LaidOutRect(80, 0, 40, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
+            new(new LaidOutRect(120, 0, 60, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
+            new(new LaidOutRect(0, 20, RowWidth, 20), Tints.RowBackground, TheFrame, UiDrawList.NoTexture),
+            new(new LaidOutRect(0, 20, 80, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
+            new(new LaidOutRect(80, 20, 40, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
+            new(new LaidOutRect(120, 20, 60, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
+            new(new LaidOutRect(0, 40, RowWidth, 20), Tints.RowBackground, TheFrame, UiDrawList.NoTexture),
+            new(new LaidOutRect(0, 40, 80, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
+            new(new LaidOutRect(80, 40, 40, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
+            new(new LaidOutRect(120, 40, 60, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
         }));
     }
 
     [Test]
     public void WriteDrawList_ATableAtTheTopOfItsRows_WritesOneGlyphRunPerCellInRowThenColumnOrder()
     {
-        _tree.LayOut(RowWidth, 60);
+        LayOutAndStartFrame(RowWidth, 60);
 
         _table.WriteDrawList(_list, Tints);
 
         Assert.That(_list.GlyphRuns.ToArray(), Is.EqualTo(new DrawGlyphRun[]
         {
-            new(0, 0, 0, 5, PixelSize, Tints.Text),
-            new(80, 0, 5, 3, PixelSize, Tints.Text),
-            new(120, 0, 8, 12, PixelSize, Tints.Text),
-            new(0, 20, 20, 4, PixelSize, Tints.Text),
-            new(80, 20, 24, 1, PixelSize, Tints.Text),
-            new(120, 20, 25, 12, PixelSize, Tints.Text),
-            new(0, 40, 37, 5, PixelSize, Tints.Text),
-            new(80, 40, 42, 1, PixelSize, Tints.Text),
-            new(120, 40, 43, 12, PixelSize, Tints.Text),
+            new(0, 0, 0, 5, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages),
+            new(80, 0, 5, 3, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages),
+            new(120, 0, 8, 12, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages),
+            new(0, 20, 20, 4, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages),
+            new(80, 20, 24, 1, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages),
+            new(120, 20, 25, 12, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages),
+            new(0, 40, 37, 5, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages),
+            new(80, 40, 42, 1, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages),
+            new(120, 40, 43, 12, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages),
         }));
     }
 
     [Test]
     public void WriteDrawList_ARunsGlyphs_AreTheCellsOwnGlyphsCopiedIntoTheList()
     {
-        _tree.LayOut(RowWidth, 60);
+        LayOutAndStartFrame(RowWidth, 60);
 
         _table.WriteDrawList(_list, Tints);
 
@@ -127,7 +130,7 @@ public class TableDrawListTests
     [Test]
     public void WriteDrawList_ACellWhoseValueIsAnEmptyString_WritesNoGlyphRunForIt()
     {
-        _tree.LayOut(RowWidth, 6 * RowHeight);
+        LayOutAndStartFrame(RowWidth, 6 * RowHeight);
 
         _table.WriteDrawList(_list, Tints);
 
@@ -141,11 +144,12 @@ public class TableDrawListTests
     [Test]
     public void WriteDrawList_AgainFromAnUnchangedTree_WritesAnIdenticalList()
     {
-        _tree.LayOut(RowWidth, 60);
+        LayOutAndStartFrame(RowWidth, 60);
         _table.WriteDrawList(_list, Tints);
         var again = NewList();
 
         _tree.LayOut(RowWidth, 60);
+        again.StartFrame(_tree.RectangleOf(WidgetTree.Root));
         _table.WriteDrawList(again, Tints);
 
         Assert.Multiple(() =>
@@ -159,13 +163,12 @@ public class TableDrawListTests
     [Test]
     public void WriteDrawList_AfterAScrollByARow_MovesTheRowsThatStayedUpByARow()
     {
-        _tree.LayOut(RowWidth, 60);
+        LayOutAndStartFrame(RowWidth, 60);
         _table.WriteDrawList(_list, Tints);
         var quadsBefore = _list.Quads.ToArray();
 
         _table.ScrollOffset = RowHeight;
-        _tree.LayOut(RowWidth, 60);
-        _list.StartFrame();
+        LayOutAndStartFrame(RowWidth, 60);
         _table.WriteDrawList(_list, Tints);
 
         Assert.Multiple(() =>
@@ -174,10 +177,10 @@ public class TableDrawListTests
             Assert.That(_list.Quads.Slice(0, 8).ToArray(), Is.EqualTo(MovedUpByARow(quadsBefore[4..])));
             Assert.That(_list.Quads.Slice(8, 4).ToArray(), Is.EqualTo(new DrawQuad[]
             {
-                new(new LaidOutRect(0, 40, RowWidth, 20), Tints.RowBackground),
-                new(new LaidOutRect(0, 40, 80, 20), Tints.CellBox),
-                new(new LaidOutRect(80, 40, 40, 20), Tints.CellBox),
-                new(new LaidOutRect(120, 40, 60, 20), Tints.CellBox),
+                new(new LaidOutRect(0, 40, RowWidth, 20), Tints.RowBackground, TheFrame, UiDrawList.NoTexture),
+                new(new LaidOutRect(0, 40, 80, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
+                new(new LaidOutRect(80, 40, 40, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
+                new(new LaidOutRect(120, 40, 60, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
             }));
         });
     }
@@ -185,20 +188,19 @@ public class TableDrawListTests
     [Test]
     public void WriteDrawList_AfterAScrollByARow_KeepsTheGlyphsOfTheRowsThatStayed()
     {
-        _tree.LayOut(RowWidth, 60);
+        LayOutAndStartFrame(RowWidth, 60);
         _table.WriteDrawList(_list, Tints);
         var glyphsBefore = _list.Glyphs[20..].ToArray();
 
         _table.ScrollOffset = RowHeight;
-        _tree.LayOut(RowWidth, 60);
-        _list.StartFrame();
+        LayOutAndStartFrame(RowWidth, 60);
         _table.WriteDrawList(_list, Tints);
 
         Assert.Multiple(() =>
         {
             // The runs of rows 1 and 2 moved up a row; their glyphs, which are cell-relative, did not move.
-            Assert.That(_list.GlyphRuns[0], Is.EqualTo(new DrawGlyphRun(0, 0, 0, 4, PixelSize, Tints.Text)));
-            Assert.That(_list.GlyphRuns[5], Is.EqualTo(new DrawGlyphRun(120, 20, 23, 12, PixelSize, Tints.Text)));
+            Assert.That(_list.GlyphRuns[0], Is.EqualTo(new DrawGlyphRun(0, 0, 0, 4, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages)));
+            Assert.That(_list.GlyphRuns[5], Is.EqualTo(new DrawGlyphRun(120, 20, 23, 12, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages)));
             Assert.That(_list.Glyphs.Slice(0, glyphsBefore.Length).ToArray(), Is.EqualTo(glyphsBefore));
         });
     }
@@ -206,8 +208,9 @@ public class TableDrawListTests
     [Test]
     public void WriteDrawList_AListWithTooLittleRoomForTheQuads_SaysWhatItHoldsAndWhatTheTableNeeds()
     {
-        _tree.LayOut(RowWidth, 60);
+        LayOutAndStartFrame(RowWidth, 60);
         var small = new UiDrawList(new DrawQuad[11], new DrawGlyphRun[9], new LaidOutGlyph[9 * 32]);
+        small.StartFrame(_tree.RectangleOf(WidgetTree.Root));
 
         Assert.That(
             () => _table.WriteDrawList(small, Tints),
@@ -217,8 +220,9 @@ public class TableDrawListTests
     [Test]
     public void WriteDrawList_AListWithTooLittleRoomForTheGlyphRuns_SaysWhatItHoldsAndWhatTheTableNeeds()
     {
-        _tree.LayOut(RowWidth, 60);
+        LayOutAndStartFrame(RowWidth, 60);
         var small = new UiDrawList(new DrawQuad[12], new DrawGlyphRun[8], new LaidOutGlyph[9 * 32]);
+        small.StartFrame(_tree.RectangleOf(WidgetTree.Root));
 
         Assert.That(
             () => _table.WriteDrawList(small, Tints),
@@ -228,8 +232,9 @@ public class TableDrawListTests
     [Test]
     public void WriteDrawList_AListWithTooLittleRoomForTheGlyphs_SaysWhatItHoldsAndWhatTheTableNeeds()
     {
-        _tree.LayOut(RowWidth, 60);
+        LayOutAndStartFrame(RowWidth, 60);
         var small = new UiDrawList(new DrawQuad[12], new DrawGlyphRun[9], new LaidOutGlyph[31]);
+        small.StartFrame(_tree.RectangleOf(WidgetTree.Root));
 
         Assert.That(
             () => _table.WriteDrawList(small, Tints),
@@ -239,7 +244,7 @@ public class TableDrawListTests
     [Test]
     public void WriteDrawList_TwiceWithoutStartingAFrame_AppendsToTheList()
     {
-        _tree.LayOut(RowWidth, 60);
+        LayOutAndStartFrame(RowWidth, 60);
 
         _table.WriteDrawList(_list, Tints);
         _table.WriteDrawList(_list, Tints);
@@ -251,11 +256,11 @@ public class TableDrawListTests
     [Test]
     public void StartFrame_AListAlreadyWrittenOnce_WritesTheNextFrameFromTheStartOfTheBuffers()
     {
-        _tree.LayOut(RowWidth, 60);
+        LayOutAndStartFrame(RowWidth, 60);
         _table.WriteDrawList(_list, Tints);
         var quadsBefore = _list.Quads.ToArray();
 
-        _list.StartFrame();
+        _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
         _table.WriteDrawList(_list, Tints);
 
         Assert.That(_list.Quads.ToArray(), Is.EqualTo(quadsBefore));
@@ -268,6 +273,7 @@ public class TableDrawListTests
         var tree = new WidgetTree();
         Trees.WithTable(tree, table);
         tree.LayOut(RowWidth, 60);
+        _list.StartFrame(tree.RectangleOf(WidgetTree.Root));
 
         table.WriteDrawList(_list, Tints);
 
@@ -293,6 +299,13 @@ public class TableDrawListTests
         }
 
         return moved;
+    }
+
+    /// <summary>Lays the tree out and starts the frame that is drawn from it, as a host does each frame.</summary>
+    private void LayOutAndStartFrame(int width, int height)
+    {
+        _tree.LayOut(width, height);
+        _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
     }
 
     private static UiDrawList NewList() =>

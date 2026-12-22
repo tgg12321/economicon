@@ -180,7 +180,7 @@ public class TableTextAllocationTests
     private void ChangeRowsScrollARowAndWriteDrawList(int frame)
     {
         ChangeRowsScrollARowAndLayOut(frame);
-        _list.StartFrame();
+        _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
         _table.WriteDrawList(_list, Tints);
     }
 

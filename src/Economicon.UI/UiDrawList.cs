@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
 using Economicon.Render;
 
 namespace Economicon.UI;
@@ -8,12 +9,32 @@ namespace Economicon.UI;
 /// What a frame of UI draws, in draw order: first every quad, then every glyph run. The buffers are the
 /// caller's, so a frame of drawing allocates nothing; each kind of item has its own buffer, so walking the
 /// list is a tight loop per kind with no test on each item and a new kind costs no bytes on the old ones.
+/// Every entry carries the clip it is drawn under and the texture it is drawn from as indices into
+/// <see cref="Clips"/> and <see cref="Textures"/>, so a renderer reads both off the entry and neither is a
+/// detail of the widget that wrote it.
 /// </summary>
 public sealed class UiDrawList
 {
+    /// <summary>The texture of an entry drawn in its tint alone, which is every solid quad.</summary>
+    public const int NoTexture = 0;
+
+    /// <summary>
+    /// The texture of an entry whose pixels come from the glyph atlas. Which page of the atlas each glyph
+    /// sits on is known only when it is drawn, so a run names the atlas and not one page of it.
+    /// </summary>
+    public const int GlyphPages = 1;
+
     private readonly DrawQuad[] _quads;
     private readonly DrawGlyphRun[] _glyphRuns;
     private readonly LaidOutGlyph[] _glyphs;
+
+    // The ids the indices above stand for, in that order. Instance state and not static, so one process can
+    // draw many worlds, and an array so that a kind of texture a mod brings costs one more entry.
+    private readonly NamespacedId[] _textures = [new("engine:no-texture"), new("engine:glyph-pages")];
+
+    private readonly LaidOutRect[] _clips = new LaidOutRect[4];
+    private int _clipCount;
+    private int _clip;
     private int _quadCount;
     private int _glyphRunCount;
     private int _glyphCount;
@@ -45,11 +66,30 @@ public sealed class UiDrawList
     public ReadOnlySpan<LaidOutGlyph> Glyphs => _glyphs.AsSpan(0, _glyphCount);
 
     /// <summary>
+    /// The clips the entries point into. The first is the area the frame draws into, which every entry
+    /// written outside a scroll container is clipped to.
+    /// </summary>
+    public ReadOnlySpan<LaidOutRect> Clips => _clips.AsSpan(0, _clipCount);
+
+    /// <summary>
+    /// The textures the entries point into, by the id each is known by outside this run.
+    /// <see cref="NoTexture"/> and <see cref="GlyphPages"/> index into this.
+    /// </summary>
+    public ReadOnlySpan<NamespacedId> Textures => _textures;
+
+    /// <summary>
     /// Empties the list for the frame about to be drawn, keeping the buffers. Everything a frame draws is
     /// written after one call of this, so a tree writes each of its widgets into the same list.
     /// </summary>
-    public void StartFrame()
+    /// <param name="area">
+    /// The area the frame draws into, in logical units. It is the clip the frame starts under: nothing
+    /// outside it is written, however far a widget's own rectangle reaches.
+    /// </param>
+    public void StartFrame(LaidOutRect area)
     {
+        _clips[0] = area;
+        _clipCount = 1;
+        _clip = 0;
         _quadCount = 0;
         _glyphRunCount = 0;
         _glyphCount = 0;
@@ -65,7 +105,7 @@ public sealed class UiDrawList
     internal int RoomForGlyphs => _glyphs.Length - _glyphCount;
 
     internal void AddQuad(LaidOutRect rectangle, Rgba tint) =>
-        _quads[_quadCount++] = new DrawQuad(rectangle, tint);
+        _quads[_quadCount++] = new DrawQuad(rectangle, tint, _clip, NoTexture);
 
     /// <summary>
     /// Adds a run of a cell's glyphs, copied into the list so that it holds everything the frame draws and
@@ -74,7 +114,18 @@ public sealed class UiDrawList
     internal void AddGlyphRun(int x, int y, int pixelSize, Rgba tint, ReadOnlySpan<LaidOutGlyph> glyphs)
     {
         glyphs.CopyTo(_glyphs.AsSpan(_glyphCount));
-        _glyphRuns[_glyphRunCount++] = new DrawGlyphRun(x, y, _glyphCount, glyphs.Length, pixelSize, tint);
+        _glyphRuns[_glyphRunCount++] =
+            new DrawGlyphRun(x, y, _glyphCount, glyphs.Length, pixelSize, tint, _clip, GlyphPages);
         _glyphCount += glyphs.Length;
+    }
+
+    /// <summary>Refuses to write into a list no frame has started, which would carry no clip at all.</summary>
+    internal void ThrowIfNoFrameHasStarted()
+    {
+        if (_clipCount == 0)
+        {
+            throw new InvalidOperationException(
+                $"This draw list has no frame to write into. Call {nameof(StartFrame)} first.");
+        }
     }
 }

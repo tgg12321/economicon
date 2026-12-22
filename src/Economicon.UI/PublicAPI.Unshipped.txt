@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 Economicon.UI.AtlasGlyph
 Economicon.UI.AtlasGlyph.AtlasGlyph() -> void
 Economicon.UI.AtlasGlyph.AtlasGlyph(int Page, int X, int Y, int Width, int Height, int Left, int Top) -> void
@@ -48,9 +48,11 @@ Economicon.UI.CrossAlignment.End = 3 -> Economicon.UI.CrossAlignment
 Economicon.UI.CrossAlignment.Start = 1 -> Economicon.UI.CrossAlignment
 Economicon.UI.CrossAlignment.Stretch = 0 -> Economicon.UI.CrossAlignment
 Economicon.UI.DrawGlyphRun
-Economicon.UI.DrawGlyphRun.Deconstruct(out int X, out int Y, out int FirstGlyph, out int GlyphCount, out int PixelSize, out Economicon.Render.Rgba Tint) -> void
+Economicon.UI.DrawGlyphRun.Clip.get -> int
+Economicon.UI.DrawGlyphRun.Clip.init -> void
+Economicon.UI.DrawGlyphRun.Deconstruct(out int X, out int Y, out int FirstGlyph, out int GlyphCount, out int PixelSize, out Economicon.Render.Rgba Tint, out int Clip, out int Texture) -> void
 Economicon.UI.DrawGlyphRun.DrawGlyphRun() -> void
-Economicon.UI.DrawGlyphRun.DrawGlyphRun(int X, int Y, int FirstGlyph, int GlyphCount, int PixelSize, Economicon.Render.Rgba Tint) -> void
+Economicon.UI.DrawGlyphRun.DrawGlyphRun(int X, int Y, int FirstGlyph, int GlyphCount, int PixelSize, Economicon.Render.Rgba Tint, int Clip, int Texture) -> void
 Economicon.UI.DrawGlyphRun.Equals(Economicon.UI.DrawGlyphRun other) -> bool
 Economicon.UI.DrawGlyphRun.FirstGlyph.get -> int
 Economicon.UI.DrawGlyphRun.FirstGlyph.init -> void
@@ -58,6 +60,8 @@ Economicon.UI.DrawGlyphRun.GlyphCount.get -> int
 Economicon.UI.DrawGlyphRun.GlyphCount.init -> void
 Economicon.UI.DrawGlyphRun.PixelSize.get -> int
 Economicon.UI.DrawGlyphRun.PixelSize.init -> void
+Economicon.UI.DrawGlyphRun.Texture.get -> int
+Economicon.UI.DrawGlyphRun.Texture.init -> void
 Economicon.UI.DrawGlyphRun.Tint.get -> Economicon.Render.Rgba
 Economicon.UI.DrawGlyphRun.Tint.init -> void
 Economicon.UI.DrawGlyphRun.X.get -> int
@@ -65,12 +69,16 @@ Economicon.UI.DrawGlyphRun.X.init -> void
 Economicon.UI.DrawGlyphRun.Y.get -> int
 Economicon.UI.DrawGlyphRun.Y.init -> void
 Economicon.UI.DrawQuad
-Economicon.UI.DrawQuad.Deconstruct(out Economicon.UI.LaidOutRect Rectangle, out Economicon.Render.Rgba Tint) -> void
+Economicon.UI.DrawQuad.Clip.get -> int
+Economicon.UI.DrawQuad.Clip.init -> void
+Economicon.UI.DrawQuad.Deconstruct(out Economicon.UI.LaidOutRect Rectangle, out Economicon.Render.Rgba Tint, out int Clip, out int Texture) -> void
 Economicon.UI.DrawQuad.DrawQuad() -> void
-Economicon.UI.DrawQuad.DrawQuad(Economicon.UI.LaidOutRect Rectangle, Economicon.Render.Rgba Tint) -> void
+Economicon.UI.DrawQuad.DrawQuad(Economicon.UI.LaidOutRect Rectangle, Economicon.Render.Rgba Tint, int Clip, int Texture) -> void
 Economicon.UI.DrawQuad.Equals(Economicon.UI.DrawQuad other) -> bool
 Economicon.UI.DrawQuad.Rectangle.get -> Economicon.UI.LaidOutRect
 Economicon.UI.DrawQuad.Rectangle.init -> void
+Economicon.UI.DrawQuad.Texture.get -> int
+Economicon.UI.DrawQuad.Texture.init -> void
 Economicon.UI.DrawQuad.Tint.get -> Economicon.Render.Rgba
 Economicon.UI.DrawQuad.Tint.init -> void
 Economicon.UI.FontFileReader
@@ -302,10 +310,12 @@ Economicon.UI.TextFrameReportJson
 Economicon.UI.TextLayout
 Economicon.UI.TrueTypeFonts
 Economicon.UI.UiDrawList
+Economicon.UI.UiDrawList.Clips.get -> System.ReadOnlySpan<Economicon.UI.LaidOutRect>
 Economicon.UI.UiDrawList.GlyphRuns.get -> System.ReadOnlySpan<Economicon.UI.DrawGlyphRun>
 Economicon.UI.UiDrawList.Glyphs.get -> System.ReadOnlySpan<Economicon.UI.LaidOutGlyph>
 Economicon.UI.UiDrawList.Quads.get -> System.ReadOnlySpan<Economicon.UI.DrawQuad>
-Economicon.UI.UiDrawList.StartFrame() -> void
+Economicon.UI.UiDrawList.StartFrame(Economicon.UI.LaidOutRect area) -> void
+Economicon.UI.UiDrawList.Textures.get -> System.ReadOnlySpan<Economicon.Core.NamespacedId>
 Economicon.UI.UiDrawList.UiDrawList(Economicon.UI.DrawQuad[]! quads, Economicon.UI.DrawGlyphRun[]! glyphRuns, Economicon.UI.LaidOutGlyph[]! glyphs) -> void
 Economicon.UI.UiScale
 Economicon.UI.UiScale.Denominator.get -> int
@@ -372,6 +382,8 @@ const Economicon.UI.FontLibrary.FontFileExtension = ".ttf" -> string!
 const Economicon.UI.FontLibrary.FontFolder = "fonts" -> string!
 const Economicon.UI.PackFontResult.NoFont = -1 -> int
 const Economicon.UI.TextLayout.LargestPixelSize = 512 -> int
+const Economicon.UI.UiDrawList.GlyphPages = 1 -> int
+const Economicon.UI.UiDrawList.NoTexture = 0 -> int
 const Economicon.UI.UiScale.LargestPlayerMultiplier = 300 -> int
 const Economicon.UI.UiScale.SmallestPlayerMultiplier = 50 -> int
 const Economicon.UI.WidgetTree.NoPayload = -1 -> int
