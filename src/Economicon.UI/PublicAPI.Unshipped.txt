@@ -384,6 +384,18 @@ override Economicon.UI.TableTints.GetHashCode() -> int
 static Economicon.UI.TableTints.operator !=(Economicon.UI.TableTints left, Economicon.UI.TableTints right) -> bool
 static Economicon.UI.TableTints.operator ==(Economicon.UI.TableTints left, Economicon.UI.TableTints right) -> bool
 Economicon.UI.BoundAttribute
-Economicon.UI.BoundAttribute.BoundAttribute() -> void
+Economicon.UI.BoundAttribute.BoundAttribute(string? name = null) -> void
+Economicon.UI.BoundAttribute.Name.get -> string?
 Economicon.UI.ViewModelAttribute
 Economicon.UI.ViewModelAttribute.ViewModelAttribute() -> void
+Economicon.UI.BoundKind
+Economicon.UI.BoundKind.FixedPoint = 2 -> Economicon.UI.BoundKind
+Economicon.UI.BoundKind.Rows = 4 -> Economicon.UI.BoundKind
+Economicon.UI.BoundKind.Text = 0 -> Economicon.UI.BoundKind
+Economicon.UI.BoundKind.Truth = 3 -> Economicon.UI.BoundKind
+Economicon.UI.BoundKind.Whole = 1 -> Economicon.UI.BoundKind
+Economicon.UI.RowsOf<TRow>
+Economicon.UI.RowsOf<TRow>.RowsOf() -> void
+Economicon.UI.RowsOf<TRow>.Rows.get -> System.ReadOnlySpan<TRow>
+Economicon.UI.RowsOf<TRow>.Take(System.ReadOnlySpan<TRow> rows) -> void
+override sealed Economicon.UI.RowsOf<TRow>.RowCount.get -> int
