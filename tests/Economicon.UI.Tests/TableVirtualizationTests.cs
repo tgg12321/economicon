@@ -199,6 +199,41 @@ public class TableVirtualizationTests
     }
 
     /// <summary>
+    /// A source that gains a row every frame, which is the growth every array kept per row has to absorb:
+    /// sized to the row count exactly, each of them is built again every frame. The frame that crosses the
+    /// room they were built with is taken before the measurement, because growing geometrically costs one
+    /// allocation and what is measured is the frames after it.
+    /// </summary>
+    [TestCase(-1, TestName = "LayOut_AnUnsortedTableOverAGrowingSource_AllocatesNothing")]
+    [TestCase(1, TestName = "LayOut_ATableSortedByANumberColumnOverAGrowingSource_AllocatesNothing")]
+    [TestCase(0, TestName = "LayOut_ATableSortedByATextColumnOverAGrowingSource_AllocatesNothing")]
+    public void LayOut_ARepeatedLayOutWhileTheSourceGrows_AllocatesNothing(int sortedColumn)
+    {
+        if (sortedColumn != TableWidget.SourceOrder)
+        {
+            _table.SortBy(sortedColumn, SortDirection.Ascending);
+        }
+
+        _rows.ReportRowChanged(Rows - 1);
+        _tree.LayOut(AreaWidth, AreaHeight);
+        _tree.LayOut(AreaWidth, AreaHeight);
+        _rows.HeldRows = Rows + 1;
+        _rows.ReportRowChanged(Rows);
+        _tree.LayOut(AreaWidth, AreaHeight);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var frame = 0; frame < 100; frame++)
+        {
+            _rows.HeldRows = Rows + 2 + frame;
+            _rows.ReportRowChanged(_rows.HeldRows - 1);
+            _table.ScrollOffset += RowHeight;
+            _tree.LayOut(AreaWidth, AreaHeight);
+        }
+
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+    }
+
+    /// <summary>
     /// A source whose row count a test changes between frames, to stand for one the sim grows or shrinks.
     /// Its values are generated from the row and column, so no array has to grow with it.
     /// </summary>
@@ -208,6 +243,9 @@ public class TableVirtualizationTests
         public int HeldRows { get; set; } = rowCount;
 
         public override int RowCount => HeldRows;
+
+        /// <summary>Reports one row changed, which is what grows the source's own per-row array.</summary>
+        public void ReportRowChanged(int row) => ReportChanged(row, 1);
 
         public override int ColumnCount => 8;
 

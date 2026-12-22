@@ -85,8 +85,11 @@ public abstract class RowSource
 
         if (_changeCounts.Length < rowCount)
         {
-            // Rows a source grew into start at zero, which is what a table that has never seen them expects.
-            Array.Resize(ref _changeCounts, rowCount);
+            // Twice the length, or the row count where that is more: a source the sim grows a row at a time
+            // reports a change every frame, and an array sized to the row count exactly would be built again
+            // on every one of them. Rows the array grew into read as zero, which is what a table that has
+            // never seen them expects, and Array.Resize leaves them so.
+            Array.Resize(ref _changeCounts, int.Max(rowCount, _changeCounts.Length * 2));
         }
 
         for (var row = firstRow; row < firstRow + rows; row++)

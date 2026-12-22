@@ -112,12 +112,21 @@ internal sealed class RowOrder
         }
     }
 
+    /// <summary>
+    /// How long an array that has to hold <paramref name="rowCount"/> rows is made: twice what it holds now,
+    /// or the row count where that is more. A source the sim grows a row at a time is laid out every frame,
+    /// so an array sized to the row count exactly would be built again on every one of them.
+    /// </summary>
+    private static int RoomFor(int rowCount, int length) => int.Max(rowCount, length * 2);
+
     private void EnsureRoomFor(int rowCount)
     {
         if (_order.Length < rowCount)
         {
-            _order = new int[rowCount];
-            _merging = new int[rowCount];
+            // The order's own length is _rowCount, so the room past it holds nothing a caller can read.
+            var room = RoomFor(rowCount, _order.Length);
+            _order = new int[room];
+            _merging = new int[room];
         }
     }
 
@@ -125,7 +134,7 @@ internal sealed class RowOrder
     {
         if (_numbers.Length < rowCount)
         {
-            _numbers = new long[rowCount];
+            _numbers = new long[RoomFor(rowCount, _numbers.Length)];
         }
 
         if (_rows.KindOf(SortedColumn) == ColumnKind.Whole)
@@ -153,8 +162,9 @@ internal sealed class RowOrder
     {
         if (_textLengths.Length < rowCount)
         {
-            _texts = new char[rowCount * CellText.CharactersPerCell];
-            _textLengths = new int[rowCount];
+            var room = RoomFor(rowCount, _textLengths.Length);
+            _texts = new char[room * CellText.CharactersPerCell];
+            _textLengths = new int[room];
         }
 
         for (var row = 0; row < rowCount; row++)
