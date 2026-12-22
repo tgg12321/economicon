@@ -91,7 +91,7 @@
         "A NativeAOT publish of `econ` (`dotnet publish src/Economicon.Cli -c Release -p:PublishAot=true`, as CI's native-aot job runs it) completes with no trim or AOT warning, with a generated view model in a published assembly."
       ],
       "depends": ["T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

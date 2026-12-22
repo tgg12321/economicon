@@ -543,3 +543,105 @@ moved.
   off the very connection whose request stopped the world after 250 ms. The six tests of that fixture pass in
   isolation and the gate is green on this commit (GREEN in 112.6s). Still not fixed here: no *Done when* item
   of this goal needs it. It has now bitten four goals, so it is worth a goal of its own.
+
+## 2026-12-22 — T6: Generate a mod's view model and prove bind-load allocates nothing
+
+A mod now marks a view model of its own and binds a table to it, and the goal's own load scene exists on both
+sides: a world of 10,000 entities publishing a row of 8 columns with 1,000 of those rows changed a tick, and a
+frame that takes the newest publication, compares every row, lays out the window's changed rows and writes the
+draw list.
+
+**What was built.**
+- `testmods/TestMod.Presentation/WarmthReading.cs` and `WarmthReadings.cs`: the mod's row type and its
+  `[ViewModel]` partial over `FloorModule`'s publication, with a table bound to its list property.
+  `WarmthTableTests` publishes warmth from the mod's own world and reads the values back out of the laid-out
+  cells through the engine's public API alone, with the mod's real committed font.
+- `src/Economicon.UI/RowsOf.cs` and `TableWidget.cs`: `RowsCompared`, `ChangesApplied` and `RowsRebuilt`, the
+  three counts a frame's binding work produces.
+- `src/Economicon.Host/ViewFrame.cs`: `ReportBinding(changesApplied, rowsCompared, rowsRebuilt)`, which adds a
+  view's counts into the host's frame report; `GameHost.NextFrame` resets them with the frame's other counters.
+- `src/Economicon.Sim/BindLoadModule.cs` and `BindLoadValues.cs`: the load's world. One archetype, seven
+  `long` components plus the entity column, no churn, every row spawned on tick 0 and every tenth row changed
+  on each tick after it (assumption A10).
+- `src/Economicon.Cli/BindLoadRow.cs`, `BindLoadView.cs` and `BindLoad.cs`: the row type, the generated view
+  model that fills it from the publication, and the scene that opens a host offscreen, runs the world on the
+  simulation thread and draws a table bound to the view model.
+
+**Where the two sides live.** The world side is in `Economicon.Sim`, beside `EntityLoadModule` and
+`PublishLoadModule`, so the banned-symbol and determinism checks of a simulation assembly cover it; the price
+is 16 lines of declared public API. The view model and the scene are in `Economicon.Cli`, which is the only
+assembly that has both `Economicon.UI` and the generator and the only one the `econ` publish includes
+(acceptance item 5). Rejected: putting the scene in the test project (a published assembly is required),
+and marking a view model inside a simulation assembly (it would have to reference the UI).
+
+### Decision: how the view model fills a row from a publication's columns (T6, 2026-12-22)
+**Options:** a `switch` over the column number writing `rows[i].Value3 = values[i]` and so on, which is what
+the generator writes for a mod's own row types and costs a branch per column per take; or laying the row out
+as contiguous `long`s and writing each column through `MemoryMarshal.Cast<BindLoadRow, long>(rows)` at a
+stride of eight, which is a single loop over a span.
+**Sources:** the repo's own uses of `MemoryMarshal.Cast` on row and vertex spans
+(`src/Economicon.Core/FieldRasterizer.cs:53`, `src/Economicon.Render/MeshVersion.cs:46`,
+`src/Economicon.Sim/Component.cs:135` and `:309`); the publication writer interface's own three overloads,
+which hand the writer a column at a time (`src/Economicon.Sim/IPublicationWriter.cs`).
+**Chosen:** the cast, because this scene's whole purpose is to measure the frame's binding cost and not the
+cost of filling rows, and the scene is the one place in the repo whose row type can be pinned to that layout.
+`BindLoadRow_HoldsTheEntityAndItsValuesAsEightWholeNumbersAndNothingElse` asserts
+`Unsafe.SizeOf<BindLoadRow>() == 8 * sizeof(long)`, so the cast cannot silently start writing into padding.
+A mod keeps the generated per-column writes, which need nothing of its row's layout.
+
+**Evidence.** `GREEN in 120.8s` (build 67.8s, fast tests 49.2s, guard scan 3.7s; the fast-test time limit was
+not judged because other programs used 24% of this PC). Tests:
+- `BindLoadTests` (9, 65 ms, fast): the publication holds a row of an entity and eight whole numbers; a second
+  publication compares all 10,000 rows and applies exactly the 1,000 the tick changed; the window re-lays out
+  `VisibleRows / 10` rows at the top, the middle and the end of the scene's rows; `Advance` allocates nothing
+  after warm-up (0 bytes a tick); taking a publication and laying the table out allocates nothing after
+  warm-up (0 bytes a frame); the row is eight contiguous whole numbers; and a load whose changed rows do not
+  divide its rows fails naming both numbers.
+- `BindLoadScenarioTests` (2, slow, GPU): the scene drawn while its simulation runs at 40 ticks a second
+  allocates 0 bytes over 200 measured frames, binds rows in frames of that run, and finishes with no
+  publication wait on either side; its report carries the scene's shape and what its frames bound.
+- `WarmthTableTests` (2), `RowsOfTests` and `TableRebuildTests` (23), `GameHostTests.BindingReport` (3).
+
+**Looked at.** The scene's own report, from the GPU run (`dotnet test
+tests/Economicon.Cli.Rendering.Tests --filter "FullyQualifiedName~BindLoadScene_Reported"`):
+
+```
+{"backend":"direct3d12","rows":10000,"columns":8,"changedPerTick":1000,"requestedRate":40,"frames":3,
+ "framesWithNewRows":2,"bindingChanges":11000,"rowsCompared":20000,"rowsRebuilt":11,"publicationWaits":0,
+ "simWaits":0,"lastFrame":3,
+ "frame":{"hostFrame":3,"bindingChanges":1000,"rowsCompared":10000,"rowsRebuilt":1,
+          "publicationTicks":{"engine:bind-load-rows":2},"publicationTick":2, ...}}
+```
+
+The two frames that found a new publication are the first, which bound all 10,000 rows of the fill and laid
+out its whole 10-row window, and the second, which applied the tick's 1,000 changes, compared all 10,000 rows
+and laid out the 1 changed row its window held — the count the budget asks for, through the host's own frame
+report.
+
+Through the CLI, the same three fields appear in the nested frame object of every presentation scenario:
+`econ bench presentation --json --only presentation:host-paused` (the NativeAOT publish of `econ`, on this
+busy PC) reports `"bindingChanges":0,"rowsCompared":0,"rowsRebuilt":0` beside `"hostFrame":1155`, zero because
+the host-load scene binds no table. (That run's own times are far over budget and its baseline: the owner's
+performance runs are held, and nothing here judges them.)
+
+**NativeAOT publish (acceptance item 5).** `dotnet publish src/Economicon.Cli -c Release -p:PublishAot=true`
+completed with 0 warnings and 0 errors, and the generated view model is in the published assembly
+(`BindLoadView` appears in `econ.dll`). The native image itself does not hold it: nothing the CLI runs reaches
+the scene yet, so the trimmer drops it, exactly as it keeps `presentation:host-paused`, which the suite does
+register. T9 registers `bind-load` in the `presentation` suite, and from then on the generated view model is
+in the native image too.
+
+**Notes for review added by this task:**
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt` — 16 lines for `BindLoadModule`, the load's world, which is
+  public for the same reason the other load modules are: a bench scenario in `Economicon.Cli` builds it.
+- `src/Economicon.Host/PublicAPI.Unshipped.txt` — 4 lines: `ViewFrame.ReportBinding` and the three counts it
+  adds into the frame report, which is how a frame's binding work reaches JSON.
+- `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt` — 20 lines, the members the generator writes into
+  the mod's public view model; a mod proves the generated API is reachable from outside the engine.
+- `src/Economicon.Cli/Economicon.Cli.csproj` — `InternalsVisibleTo` for `Economicon.Cli.Rendering.Tests`: the
+  bind-load scene stays internal until the presentation suite registers it, and its own tests need a GPU, so
+  they live in the rendering test project.
+
+**Follow-ups:** none blocking. The scene builds the draw list and does not hand it to the renderer, because no
+renderer path consumes a `UiDrawList` yet (the `table-load` scene of the widgets goal does the same); when one
+exists, both scenes should draw what they build.

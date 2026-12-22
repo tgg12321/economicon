@@ -174,3 +174,29 @@ runs a real game with its simulation on its own thread check the counts from out
 
 **To change it later:** Hiding it again would be a breaking change for anything that reads it, and the engine's
 own table would be the only kind of table that can avoid re-laying out rows that did not move.
+
+## A10 (T6, 2026-12-22): The load changes every tenth row, so every screenful holds the same share of them
+
+**Question:** Which rows should the bind-load world change each tick, given that the measurement compares the
+rows re-laid out against the changed rows the window shows?
+
+**Options:**
+- *A block of 1,000 rows that walks down the table.* Closest to a real list where one region churns, but the
+  window shows either all of the changed rows or none of them: at two of the three scroll positions the test
+  asks about, the right answer is 0 rows re-laid out, which a counter stuck at 0 would also give.
+- *Every tenth row, from a start that walks within the ten.* Every window of *n* rows holds exactly *n*/10
+  changed rows at every scroll position, so the test has a non-zero expected count at the top, the middle and
+  the end, and the frame's work does not depend on where the view sits.
+- *Rows picked by the engine's random number generator.* Spread as well, but the expected count per window is
+  only an average, so the test would have to allow a range, and a run would no longer be the same on every
+  machine without pinning the generator's keying too.
+
+**Chosen:** every tenth row (`BindLoadValues.Change`), with the start walking by a prime (7,919) so the
+changed rows are not the same ten every tick. The value written is the tick plus the row's global number, so a
+changed row never happens to hold what it held before. The three scroll positions of the window test each
+expect `VisibleRows / 10` rows re-laid out, and the GPU scene's report shows 1 of its 10-row window re-laid
+out per publishing frame.
+
+**To change it later:** `BindLoadValues.Change` and the stride guard in `BindLoadModule`'s constructor, plus
+the expected counts in `BindLoadTests` and the baseline T9 records, since a different pattern changes how many
+rows a frame lays out again.
