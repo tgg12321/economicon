@@ -28,6 +28,15 @@ internal static class StandInPacks
 
     public const string NeedsLibrary = "TestMod.NeedsLibrary";
 
+    /// <summary>A mod whose one module throws when it is made.</summary>
+    public const string ThrowsWhenMade = "TestMod.Throws";
+
+    /// <summary>
+    /// A mod built against a member only the first build of the stand-in library has, so a pack shipping the
+    /// second build hands it a library without the member its code asks for.
+    /// </summary>
+    public const string NeedsWithdrawn = "TestMod.NeedsWithdrawn";
+
     /// <summary>The file name both builds of the stand-in private library carry.</summary>
     public const string LibraryFile = "TestLibrary.dll";
 

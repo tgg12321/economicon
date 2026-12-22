@@ -244,4 +244,11 @@ public enum ContentErrorKind
 
     /// <summary>The file a pack names as code is not a .NET assembly the runtime can load.</summary>
     FileIsNotAnAssembly = 70,
+
+    /// <summary>A pack's code asks for a member that is not in the assembly the run handed it, which is what
+    /// a mod built against a build it was not given looks like.</summary>
+    CodeNeedsAMissingMember = 71,
+
+    /// <summary>Making a module a pack's code declares threw, so the module cannot reach a world.</summary>
+    ModuleThrewWhenMade = 72,
 }

@@ -136,10 +136,10 @@ public sealed class PackCode
             return Declares(loaded.Path, ContentErrorKind.DeclaredModuleUnusable, unusable);
         }
 
-        var modules = new Func<IModule>[declared.Count];
+        var modules = new DeclaredModule[declared.Count];
         for (var i = 0; i < declared.Count; i++)
         {
-            modules[i] = MakerOf(declared[i]);
+            modules[i] = new DeclaredModule(declared[i].FullName ?? declared[i].Name, MakerOf(declared[i]));
         }
 
         return new PackModuleDeclaration(modules, null);

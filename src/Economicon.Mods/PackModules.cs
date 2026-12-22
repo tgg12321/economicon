@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
+using System.Reflection;
 using Economicon.Content;
 using Economicon.Core;
+using Economicon.Sim;
 
 namespace Economicon.Mods;
 
@@ -66,16 +68,9 @@ public sealed class PackModules
                 return new PackModules([], [refused]);
             }
 
-            foreach (var make in declared.Modules)
+            if (ModulesOf(loaded, declared, modules, strangers) is { } unmade)
             {
-                // Made once here for the identity it reports, which is the only place a module's ID can come
-                // from: the manifest's word for it would be a claim the code could contradict.
-                var module = new PackModule(loaded.Pack, make().Id, make);
-                modules.Add(module);
-                if (!string.Equals(module.Id.Pack, loaded.Pack, StringComparison.Ordinal))
-                {
-                    strangers.Add(OutsideItsPack(loaded, module));
-                }
+                return new PackModules([], [unmade]);
             }
         }
 
@@ -91,6 +86,67 @@ public sealed class PackModules
             ? new PackModules(modules.DrainToImmutable(), [])
             : new PackModules([], strangers.DrainToImmutable());
     }
+
+    // The modules one assembly declares, added to the list, with any whose ID is not under its own pack's ID
+    // added to the second. Gives back the fault of the first module that could not be made at all: a run that
+    // cannot make one module makes none, so nothing later is worth reporting beside it.
+    private static ContentError? ModulesOf(
+        LoadedCode.LoadedAssembly loaded,
+        PackModuleDeclaration declared,
+        ImmutableArray<PackModule>.Builder modules,
+        ImmutableArray<ContentError>.Builder strangers)
+    {
+        foreach (var declaration in declared.Modules)
+        {
+            IModule made;
+            try
+            {
+                // Made once here for the identity it reports, which is the only place a module's ID can come
+                // from: the manifest's word for it would be a claim the code could contradict. This is the
+                // first line of a pack's own code to run, and it may do anything, so it is the boundary the
+                // loader holds for a mod: whatever it throws is one pack's fault and names that pack.
+                made = declaration.New();
+            }
+            catch (Exception threw)
+            {
+                return CouldNotBeMade(loaded, declaration, threw);
+            }
+
+            var module = new PackModule(loaded.Pack, made.Id, declaration.New);
+            modules.Add(module);
+            if (!string.Equals(module.Id.Pack, loaded.Pack, StringComparison.Ordinal))
+            {
+                strangers.Add(OutsideItsPack(loaded, module));
+            }
+        }
+
+        return null;
+    }
+
+    private static ContentError CouldNotBeMade(
+        LoadedCode.LoadedAssembly loaded,
+        DeclaredModule declaration,
+        Exception threw)
+    {
+        // Activator wraps whatever the constructor threw, and the wrapper says nothing a modder can use.
+        var cause = threw is TargetInvocationException { InnerException: { } inner } ? inner : threw;
+        var (kind, what) = NeedsSomethingMissing(cause)
+            ? (ContentErrorKind.CodeNeedsAMissingMember, "needs something this run does not have")
+            : (ContentErrorKind.ModuleThrewWhenMade, "threw");
+        return new ContentError(
+            kind,
+            ContentStage.Reading,
+            new ContentLocation(loaded.Pack, loaded.Assembly.Path, 0, 0),
+            $"making the module '{declaration.Name}' of '{loaded.Pack}' {what}: "
+                + $"{cause.GetType().Name}: {cause.Message}");
+    }
+
+    // A mod built against a member the assembly it is handed no longer has fails when the runtime goes to
+    // resolve it, and that is a different fix from a mod whose own setup threw: one needs the build it was
+    // compiled against, the other needs its code changed.
+    private static bool NeedsSomethingMissing(Exception cause) =>
+        cause is MissingMemberException or TypeLoadException or FileNotFoundException or FileLoadException
+            or BadImageFormatException;
 
     private static ContentError OutsideItsPack(LoadedCode.LoadedAssembly loaded, PackModule module) =>
         new(

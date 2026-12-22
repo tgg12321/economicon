@@ -65,7 +65,7 @@ public sealed class PackCodeTests
         var code = CodeIn(StandInMod);
         var declared = code.Declared(code.Load(FileOf(StandInMod)));
 
-        var made = declared.Modules.Select(make => make()).ToArray();
+        var made = declared.Modules.Select(declaration => declaration.New()).ToArray();
 
         Assert.Multiple(() =>
         {
@@ -85,7 +85,7 @@ public sealed class PackCodeTests
         var code = CodeIn(StandInMod);
         var declared = code.Declared(code.Load(FileOf(StandInMod)));
 
-        var made = declared.Modules.Select(make => make()).ToArray();
+        var made = declared.Modules.Select(declaration => declaration.New()).ToArray();
 
         Assert.That(made.Select(module => module.Id), Has.No.Member(new NamespacedId("testmod:undeclared")));
     }
@@ -195,7 +195,7 @@ public sealed class PackCodeTests
         var code = CodeIn(StandInMod);
         var declared = code.Declared(code.Load(FileOf(StandInMod)));
 
-        var first = declared.Modules[0]();
+        var first = declared.Modules[0].New();
 
         // The mod's module arrives as the host's own IModule, and the ID it reports is the host's own
         // NamespacedId: against a second copy of the engine neither the cast nor this comparison would hold.
@@ -220,7 +220,7 @@ public sealed class PackCodeTests
 
         var declared = code.Declared(code.Load(FileOf(StandInMod)));
 
-        Assert.That(declared.Modules[0]().Id, Is.EqualTo(new NamespacedId("testmod:widgets")));
+        Assert.That(declared.Modules[0].New().Id, Is.EqualTo(new NamespacedId("testmod:widgets")));
     }
 
     [Test]

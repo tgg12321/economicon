@@ -212,6 +212,58 @@ public sealed class PackModulesTests
         });
     }
 
+    // Making a module is the first line of a pack's own code to run, and it may do anything, including throw.
+    // The loader has to answer for that the way it answers for a bad file: name the pack, the file and the
+    // module, keep what the mod's code said so the modder can fix it, and build nothing of a world.
+    [Test]
+    public void Of_APackWhoseModuleThrowsWhenMade_RefusesNamingItAndKeepingWhatItThrew()
+    {
+        using var folder = TestFolder.Create();
+        var breaks = CodePackAt(folder, "testthrows", ThrowsWhenMade);
+
+        using var packs = PackSet.Open([breaks]);
+        var modules = PackModules.Of(LoadedCode.Of(packs));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(modules.Ok, Is.False);
+            Assert.That(modules.Modules, Is.Empty);
+            Assert.That(modules.Errors[0].Kind, Is.EqualTo(ContentErrorKind.ModuleThrewWhenMade));
+            Assert.That(modules.Errors[0].Where.Pack, Is.EqualTo("testthrows"));
+            Assert.That(modules.Errors[0].Where.Path, Is.EqualTo(FileOf(ThrowsWhenMade)));
+            Assert.That(modules.Errors[0].Message, Does.Contain("TestMod.Throws.TillThatWillNotOpen"));
+            Assert.That(modules.Errors[0].Message, Does.Contain("the till has no drawer"));
+        });
+    }
+
+    // A mod compiled against a member the assembly it is handed no longer has: here the pack ships the second
+    // build of the library, whose code the mod was not compiled against. Nothing says so until the module is
+    // made and the runtime goes looking for the member, so this is the same boundary, reported as its own
+    // fault because the fix is a different one: the build the mod needs, not the mod's own code.
+    [Test]
+    public void Of_APackWhoseModuleNeedsAMemberItsLibraryHasDropped_RefusesNamingItAndWhatIsMissing()
+    {
+        using var folder = TestFolder.Create();
+        var behind = CodePackAt(folder, "testwithdrawn", NeedsWithdrawn);
+        LibraryInPackAt(folder, "testwithdrawn", "two");
+
+        using var packs = PackSet.Open([behind]);
+        var modules = PackModules.Of(LoadedCode.Of(packs));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(modules.Ok, Is.False);
+            Assert.That(modules.Modules, Is.Empty);
+            Assert.That(modules.Errors[0].Kind, Is.EqualTo(ContentErrorKind.CodeNeedsAMissingMember));
+            Assert.That(modules.Errors[0].Where.Pack, Is.EqualTo("testwithdrawn"));
+            Assert.That(modules.Errors[0].Where.Path, Is.EqualTo(FileOf(NeedsWithdrawn)));
+            Assert.That(
+                modules.Errors[0].Message,
+                Does.Contain("TestMod.NeedsWithdrawn.CounterOnAWithdrawnMember"));
+            Assert.That(modules.Errors[0].Message, Does.Contain("Withdrawn"));
+        });
+    }
+
     private static string Faults(PackSet packs) =>
         string.Join("; ", packs.Errors.Select(fault => fault.ToString()));
 
