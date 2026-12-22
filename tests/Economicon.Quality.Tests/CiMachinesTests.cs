@@ -25,6 +25,9 @@ public class CiMachinesTests
     private static readonly string[] MainMachines =
         [.. BranchMachines, "macos-latest macos-arm64 All .github/macos-gate.slnf"];
 
+    /// <summary>The three systems the engine is built and tested on (design section 5).</summary>
+    private static readonly string[] EverySystem = ["windows-latest", "ubuntu-latest", "macos-latest"];
+
     [TestCase("refs/heads/goal/some-goal", "push")]
     [TestCase("refs/pull/12/merge", "pull_request")]
     [TestCase("refs/heads/goal/main", "push")]
@@ -43,6 +46,38 @@ public class CiMachinesTests
         var chosen = await ChooseAsync(gitRef, eventName);
 
         AssertChosen(chosen, MainMachines, trails: "5");
+    }
+
+    // The goal's own proof that a mod builds from the packages alone is a quality test
+    // (ModOutsideTheRepositoryTests), and it has to run on all three systems: a mod's build reads paths,
+    // restores from a folder feed and stamps a tier, and each of those is a place one system differs from
+    // another. Windows and Linux x64 get the quality half from the job of its own; the Mac runs both halves
+    // in its check job, which is the place this repo's CI gives the Mac - on main, every night and by hand -
+    // and the Mac's gate solution keeps the quality test project (GateSolutionTests). A system dropped from
+    // either list, or a Mac that stopped running both halves, fails here with every other job still green.
+    [Test]
+    public async Task CiMachines_AndTheQualityJob_BuildAModOutsideTheRepositoryOnEverySystem()
+    {
+        var chosen = await ChooseAsync("refs/heads/main", "push");
+
+        var bothHalves = Machines(chosen["check"])
+            .Select(machine => machine.Split(' '))
+            .Where(machine => string.Equals(machine[2], "All", StringComparison.Ordinal))
+            .Select(machine => machine[0]);
+
+        Assert.That(bothHalves.Concat(SystemsOfTheQualityJob()), Is.EquivalentTo(EverySystem));
+    }
+
+    /// <summary>The systems the workflow's quality job runs the quality half on, as its matrix names them.</summary>
+    private static string[] SystemsOfTheQualityJob()
+    {
+        var job = CiWorkflow.JobNamed("quality");
+        Assert.That(job, Is.Not.Null, "a workflow job named 'quality'");
+        Assert.That(job, Does.Contain("tests: Quality"), "the quality job runs the quality half");
+
+        var matrix = job[job.IndexOf("os: [", StringComparison.Ordinal)..];
+        return matrix["os: [".Length..matrix.IndexOf(']', StringComparison.Ordinal)]
+            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
     }
 
     private static void AssertChosen(Dictionary<string, string> chosen, string[] machines, string trails)

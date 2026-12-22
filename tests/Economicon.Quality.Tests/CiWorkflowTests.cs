@@ -18,6 +18,10 @@ public class CiWorkflowTests
     // The comparison waits for as many files as the script that chose the machines says, never a number of its own.
     private const string TrailsOfTheRun = "${{ needs.machines.outputs.trails }}";
 
+    // What a line has to say to be sending a package somewhere, rather than producing one: the command that
+    // uploads to a feed, and the key such a feed needs. A pack and an upload say none of them.
+    private static readonly string[] SendingAPackageToAFeed = ["nuget push", "--api-key", "NUGET_API_KEY"];
+
     [Test]
     public void Workflows_LetNoStepOrJobFailWithoutFailingTheRun()
     {
@@ -219,6 +223,39 @@ public class CiWorkflowTests
             .ToArray();
 
         Assert.That(piped, Is.Empty);
+    }
+
+    // A modder installs packages, and the packages of a push are the ones nobody has to build the engine to
+    // get: the next goal's loader, the owner, anyone trying the SDK. The run packs the solution and uploads
+    // the result as a download whose absence is an error, so a pack that stopped producing packages cannot
+    // leave a green run with an empty download (work/m6-mod-sdk/goal.md, *Done when*).
+    [Test]
+    public void CheckWorkflow_PacksThePackagesOnEveryPush_AndUploadsThemAsADownload()
+    {
+        var job = JobNamed("packages");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(job, Does.Contain("dotnet pack Economicon.slnx"));
+            Assert.That(job, Does.Contain("uses: actions/upload-artifact@v7"));
+            Assert.That(job, Does.Contain("if-no-files-found: error"));
+        });
+    }
+
+    // Whether the engine is published at all, and where, is the owner's (work/m6-mod-sdk/goal.md, *Out*). A
+    // download expires with its run and can be deleted; a version pushed to a feed is there for good, so no
+    // workflow may hold the command or the key that would send one.
+    [Test]
+    public void Workflows_SendNoPackageToAnyFeed()
+    {
+        var publishing = CiWorkflow.Lines()
+            // A comment is prose and runs nothing: the packages job says in one why it only uploads.
+            .Where(line => !line.Text.TrimStart().StartsWith('#'))
+            .Where(line => SendingAPackageToAFeed.Any(words => line.Text.Contains(words, StringComparison.Ordinal)))
+            .Select(line => $"{line.File}:{line.Number}: {line.Text.Trim()}")
+            .ToArray();
+
+        Assert.That(publishing, Is.Empty);
     }
 
     /// <summary>The step with this name, failing the test with its name where the workflows hold no such step.</summary>
