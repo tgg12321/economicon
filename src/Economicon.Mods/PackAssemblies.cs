@@ -20,6 +20,12 @@ internal sealed class PackAssemblies : AssemblyLoadContext
     // lends the same one it loads for itself.
     private readonly Dictionary<string, Assembly> _taken = new(StringComparer.Ordinal);
 
+    // A pack's systems run on the job scheduler's worker threads, and a system may be the first thing to
+    // touch one of the pack's private libraries, so two threads can ask for two of a pack's files in the same
+    // instant. Loading code is not a per-tick path - it happens once per file, the first time it is asked for
+    // - so holding one lock over the read and the load costs nothing a run can feel.
+    private readonly Lock _oneTakerAtATime = new();
+
     private readonly ContentPack _pack;
 
     internal PackAssemblies(ContentPack pack, PackCodeSet set)
@@ -59,13 +65,16 @@ internal sealed class PackAssemblies : AssemblyLoadContext
     /// </summary>
     internal Assembly? Take(string path)
     {
-        if (_taken.TryGetValue(path, out var already))
+        lock (_oneTakerAtATime)
         {
-            return already;
-        }
+            if (_taken.TryGetValue(path, out var already))
+            {
+                return already;
+            }
 
-        var file = _pack.Read(path);
-        return file.Error is null ? Take(path, file.Bytes) : null;
+            var file = _pack.Read(path);
+            return file.Error is null ? Take(path, file.Bytes) : null;
+        }
     }
 
     /// <summary>
@@ -78,13 +87,16 @@ internal sealed class PackAssemblies : AssemblyLoadContext
     /// <summary>The same, from bytes the caller has already read.</summary>
     internal Assembly Take(string path, ReadOnlyMemory<byte> bytes)
     {
-        if (!_taken.TryGetValue(path, out var already))
+        lock (_oneTakerAtATime)
         {
-            already = LoadFrom(bytes);
-            _taken.Add(path, already);
-        }
+            if (!_taken.TryGetValue(path, out var already))
+            {
+                already = LoadFrom(bytes);
+                _taken.Add(path, already);
+            }
 
-        return already;
+            return already;
+        }
     }
 
     // Null sends the load on to the default context, where the host's own engine assemblies already are: the
