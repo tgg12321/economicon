@@ -76,6 +76,31 @@ public class ScenarioModPackTests
         });
     }
 
+    // What reading the packs' code cost, which the report says so a host can see it; no budget stands over
+    // it (work/m6-mod-loader/goal.md, Performance). The test clock answers a microsecond later each time it
+    // is read, so a run that loaded a pack's code reports more than none, and one whose module was compiled
+    // in reports none at all because nothing of it was loaded.
+    [Test]
+    public void Run_WithItsModuleFromAPack_ReportsWhatLoadingThatCodeCost_AndNoneWhereNoPackCarriesIt()
+    {
+        using var packs = PackFolder.Create();
+        using var scenarios = ScenarioFolder.Create();
+        var fromThePack = scenarios.Write(DispatchScenario(packs.PackCarrying(ThePackCarryingIt, TheModsAssembly)));
+        var compiledIn = scenarios.Write(DispatchScenario(pack: null));
+
+        var loaded = RunScenario(fromThePack, new ModuleCatalog(), out var loadedSaid, out var loadedError);
+        var compiled = RunScenario(
+            compiledIn, new ModuleCatalog(() => new TestMod.DispatchModule()), out var compiledSaid, out _);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((loaded, loadedError), Is.EqualTo((Ok, string.Empty)));
+            Assert.That(TheCodeLoadOf(TheReportOfTheRunIn(loadedSaid)), Is.GreaterThan(0));
+            Assert.That(TheCodeLoadOf(TheReportOfTheRunIn(compiledSaid)), Is.Zero);
+            Assert.That(compiled, Is.EqualTo(Ok));
+        });
+    }
+
     // A pack that brings a module the binary was already built with: the run would hold two modules of one
     // ID, which no world can tell apart, and the pack's is not the host's to replace. Refused at load, with
     // the pack named, the way any other content fault of a pack is.
@@ -131,6 +156,9 @@ public class ScenarioModPackTests
         .. report.GetProperty("scenario").GetProperty("modules").EnumerateArray()
             .Select(module => module.GetProperty("id").GetString()!),
     ];
+
+    private static long TheCodeLoadOf(JsonElement report) =>
+        report.GetProperty("run").GetProperty("codeLoadNanoseconds").GetInt64();
 
     private static string TheLastHashOf(JsonElement report) =>
         report.GetProperty("hashTrail").EnumerateArray().Last().GetProperty("hash").GetString()!;

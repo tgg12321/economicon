@@ -42,7 +42,7 @@ internal sealed partial class ScenarioRun
         ScenarioFile scenario, ModuleCatalog catalog, RunFolder folder, TimeProvider time, JobScheduler jobs,
         bool writesTrace, bool capturesHitches, bool keepsSnapshot = false,
         IReadOnlyList<StateQuery>? watches = null, long watchesFrom = 0, bool watchesPacks = false,
-        string? loadFrom = null)
+        string? loadFrom = null, long codeLoadNanoseconds = 0)
     {
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(catalog);
@@ -56,7 +56,7 @@ internal sealed partial class ScenarioRun
         var content = ScenarioContent.LoadedFor(scenario, modules, out var packs, out var fingerprint);
         return Opened(
             scenario, catalog, modules, content, packs, fingerprint, folder, time, jobs, writesTrace, capturesHitches,
-            keepsSnapshot, watches, watchesFrom, watchesPacks, loadFrom);
+            keepsSnapshot, watches, watchesFrom, watchesPacks, loadFrom, codeLoadNanoseconds);
     }
 
     // A save read into the world its own packs just built, before anything of the run has ticked. The read
@@ -80,7 +80,7 @@ internal sealed partial class ScenarioRun
         ScenarioFile scenario, ModuleCatalog catalog, IModule[] modules, ScenarioWorldContent content,
         ImmutableArray<OrderedPack> packs, ContentFingerprint fingerprint, RunFolder folder, TimeProvider time, JobScheduler jobs,
         bool writesTrace, bool capturesHitches, bool keepsSnapshot, IReadOnlyList<StateQuery>? watches,
-        long watchesFrom, bool watchesPacks, string? loadFrom)
+        long watchesFrom, bool watchesPacks, string? loadFrom, long codeLoadNanoseconds)
     {
         var logFile = folder.CreateFile(RunFiles.Log);
         var log = new JsonLinesLog(logFile, world: 1, LogLevel.Information);
@@ -107,7 +107,8 @@ internal sealed partial class ScenarioRun
 
                 return new ScenarioRun(
                     scenario, catalog, folder, time, writesTrace, capturesHitches, keepsSnapshot, jobs,
-                    logFile, log, metrics, profiler, world, claims, watching, reloading, played, scripted)
+                    logFile, log, metrics, profiler, world, claims, watching, reloading, played, scripted,
+                    codeLoadNanoseconds)
                 {
                     Packs = packs,
                     Fingerprint = fingerprint,

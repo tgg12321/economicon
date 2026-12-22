@@ -45,7 +45,8 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
     "commands": "commands.ecmd",
     "replay": "replay.erpl",
     "trace": null,
-    "snapshot": "world.snapshot"
+    "snapshot": "world.snapshot",
+    "codeLoadNanoseconds": 0
   },
   "scenario": {
     "name": "engine:diag-load",
@@ -148,7 +149,7 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
 |-------|------------|
 | `formatVersion` | The format the file is written in, read before anything else, as the scenario file's is. This engine writes `1`. |
 | `engine` | The engine's name and the version of the data contract it exposes to games (bumped on breaking changes). |
-| `run` | The run's ID, the folder it wrote into, and the files it holds. `commands` is the run's command log, always written. `trace` is `null` when the run was not asked for one, and `snapshot` is `null` unless the run was asked to keep the world it ended with - the `snapshot` at the end of the report says whether it really left one. |
+| `run` | The run's ID, the folder it wrote into, and the files it holds. `commands` is the run's command log, always written. `trace` is `null` when the run was not asked for one, and `snapshot` is `null` unless the run was asked to keep the world it ended with - the `snapshot` at the end of the report says whether it really left one. `codeLoadNanoseconds` is what reading the code the run's packs carry cost, and 0 for a run whose scenario named no pack or whose packs carry no code; it is load time, once, before the first tick, and no budget stands over it. |
 | `scenario` | The scenario as the run read it: its `pack:name`, the file it came from, the seed, the tick count, its modules with the exact versions the run used, and the settings that were in force (the file's, or the engine's default where the file was silent). `settings.workerThreads` is the count the run really ran on, which is the verb's `--threads` where it was given, so the times beside it say which threads they were measured on. |
 | `hashTrail` | The world's state as one number at every checkpoint tick and at the run's last tick, oldest first. A checkpoint tick is one whose number is a multiple of `checkpointInterval`, tick 0 first. `hash` is the sixteen lower-case hexadecimal digits of a 64-bit xxHash3 of every store's hash, which is what `econ hash-trail` writes too. |
 | `pass` | Whether the run held: no engine error stopped it, no rule of the world was broken, and every assertion it made was true. |

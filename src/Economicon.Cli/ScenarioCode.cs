@@ -15,20 +15,29 @@ internal static class ScenarioCode
 {
     /// <summary>
     /// A catalog of the host's modules and the ones the scenario's packs bring, in the packs' resolved load
-    /// order. The catalog handed in comes back where the scenario names no pack, where its packs carry no
-    /// code, and where its packs hold a fault - that fault belongs to the content read, which tells it once.
+    /// order, and what reading that code cost. The catalog handed in comes back where the scenario names no
+    /// pack, where its packs carry no code, and where its packs hold a fault - that fault belongs to the
+    /// content read, which tells it once.
     /// </summary>
     /// <exception cref="ScenarioContentException">
     /// A pack's code could not be loaded, two packs' code declares one module ID, or a pack's code declares a
     /// module the host already has.
     /// </exception>
-    public static ModuleCatalog AddedTo(ModuleCatalog catalog, ScenarioFile scenario)
+    public static ScenarioModules AddedTo(ModuleCatalog catalog, ScenarioFile scenario, TimeProvider time)
     {
         if (scenario.Packs.Count == 0)
         {
-            return catalog;
+            return new ScenarioModules(catalog, 0);
         }
 
+        var started = time.GetTimestamp();
+        return new ScenarioModules(
+            WithTheCodeOf(catalog, scenario), AddedCost.NanosecondsOf(time.GetElapsedTime(started)));
+    }
+
+    // The catalog with every module the scenario's packs declare, built from the code in those packs.
+    private static ModuleCatalog WithTheCodeOf(ModuleCatalog catalog, ScenarioFile scenario)
+    {
         // Opened a second time, after the content read opens the same folders: the def types that read needs
         // come from the modules, and the modules come from the code in these packs. Load time only, and
         // nothing of a run exists yet (work/m6-mod-loader/progress.md, T4).

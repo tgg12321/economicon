@@ -58,16 +58,16 @@ internal static partial class RunCommand
             return ExitCode.UsageError;
         }
 
-        ModuleCatalog modules;
+        ScenarioModules modules;
         try
         {
             // The code its packs carry first: a scenario names a module a pack brings the same way it names
             // one the binary was built with, so both are in the catalog it is looked up against.
-            modules = ScenarioCode.AddedTo(catalog, scenario);
+            modules = ScenarioCode.AddedTo(catalog, scenario, time);
 
             // Looked up and not made: a scenario naming a module the catalog has not is refused before a
             // run folder exists, and the run then builds a module of its own for every world it plays.
-            modules.RefuseWhatItHasNot(scenario);
+            modules.Catalog.RefuseWhatItHasNot(scenario);
         }
         catch (ScenarioContentException cannotLoadTheCode)
         {
@@ -80,7 +80,7 @@ internal static partial class RunCommand
         }
 
         return line.Peers is { } peerCount
-            ? RunTheScenarioAsPeers(scenario, modules, peerCount, line.Options, output, error, time)
+            ? RunTheScenarioAsPeers(scenario, modules.Catalog, peerCount, line.Options, output, error, time)
             : RunTheScenario(scenario, modules, line, output, error, time);
     }
 
@@ -109,7 +109,7 @@ internal static partial class RunCommand
     }
 
     private static int RunTheScenario(
-        ScenarioFile scenario, ModuleCatalog catalog, RunCommandLine line, TextWriter output, TextWriter error,
+        ScenarioFile scenario, ScenarioModules modules, RunCommandLine line, TextWriter output, TextWriter error,
         TimeProvider time)
     {
         var shared = line.Options;
@@ -119,7 +119,7 @@ internal static partial class RunCommand
         ScenarioRun? run;
         try
         {
-            run = TheRunStarted(scenario, catalog, folder, time, jobs, line, error);
+            run = TheRunStarted(scenario, modules, folder, time, jobs, line, error);
         }
         catch (ScenarioContentException cannotLoadTheContent)
         {
@@ -266,14 +266,15 @@ internal static partial class RunCommand
     // own modules, a claim or a watch on state the world has not, an order the world cannot take. Each
     // message already names the file or the query and the part of it that is wrong.
     private static ScenarioRun? TheRunStarted(
-        ScenarioFile scenario, ModuleCatalog catalog, RunFolder folder, TimeProvider time, JobScheduler jobs,
+        ScenarioFile scenario, ScenarioModules modules, RunFolder folder, TimeProvider time, JobScheduler jobs,
         RunCommandLine line, TextWriter error)
     {
         try
         {
             return ScenarioRun.Start(
-                scenario, catalog, folder, time, jobs, line.Options.WritesTrace,
-                line.Options.CapturesHitches, line.KeepsSnapshot, line.Watches, line.From, loadFrom: line.LoadFrom);
+                scenario, modules.Catalog, folder, time, jobs, line.Options.WritesTrace,
+                line.Options.CapturesHitches, line.KeepsSnapshot, line.Watches, line.From,
+                loadFrom: line.LoadFrom, codeLoadNanoseconds: modules.LoadNanoseconds);
         }
         catch (IOException cannotReadTheSave)
         {
