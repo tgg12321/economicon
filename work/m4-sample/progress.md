@@ -681,3 +681,90 @@ arrived before the picture is kept, and writes the picture together with a repor
   drew; the nested host report's `hostFrame` now carries the true count.
 - `CaptureClock` steps a whole second per read, which is longer than the slowest tick interval the driver
   waits out. If a slower speed is ever added the constant has to grow with it.
+
+### Decision: where the program learns which key to press (T6, 2026-12-22)
+**Question:** A capture asked to answer a press has to press something. Where does the key come from?
+**Options:**
+1. The program names `Key.Space` itself. Nothing new on the engine's surface, and it matches the def the
+   sample's look pack ships today (`samples/SampleScenePack/defs/bindings.json`). But the next task (T7)
+   rebinds that action to another key through a data mod, so a modded run would press a key nothing is bound
+   to and the capture would answer nothing: the hard-coded key is a mechanism a mod cannot reach, which the
+   moddability rule forbids.
+2. Inject through the action rather than the key. There is no such path: `InjectedInput` feeds the device
+   state (`src/Economicon.Platform/InjectedInput.cs`) and `InputBindings.Resolve` reads that state, so an
+   action is an output of the binding table, never an input to it. Adding one would be a second input
+   mechanism, which this task's first acceptance item rules out.
+3. (chosen) The engine answers which key a loaded pack bound the action to, and the program presses that.
+   `InputBindings` already holds the table; it exposed the resolved `ActionState` and the action list, but
+   nothing about the inputs behind an action.
+**Sources:** the binding def above and `src/Economicon.Platform/InputBindings.cs` as they stood this session;
+the CLI's own press path, `src/Economicon.Cli/HostLoad.cs:110-130`, which hard-codes `Key.Space` because
+nothing it drives is ever rebound.
+**Chosen:** option 3, as `InputBindings.TryKey(action, out key)`: one binary search over the sorted action
+list and a scan of that action's bindings for the first one a key binds, false and `Key.Unknown` when none
+does. It is the smallest surface that keeps the press following the data, and T7 will exercise it for real.
+A program that has to name a key for a player to see is the other caller this answers.
+
+## 2026-12-22 — T6: injected input answered in the next picture and at its scheduled tick
+
+**What changed**
+- The scene answers two bound actions. `sample:scene-recolour` on a key and `sample:scene-point` on a mouse
+  button are binding defs in the sample's look pack; nothing in code names a key or a button. `SceneView`
+  draws a press marker in the top right corner and a point marker where the click was, both from the action
+  state of the frame being drawn, and `SceneView.MapTheRecolour` maps the recolour action to the scene
+  module's recolour command so a press reaches the sim through the host's existing command handoff.
+- `InputBindings.TryKey` answers which key a pack bound an action to (decision above), and the sample program
+  grew `--press`: a capture that presses the bound key just before the frame it keeps, so the one picture a
+  capture writes is a picture of a press being answered. The capture now also waits for that frame to finish
+  on the GPU, which is what makes the report's response latency a measurement rather than null.
+- `InputBindings` became a partial class split into the frame half and `InputBindings.Load.cs`, the loading
+  half, when the file passed the guard's 400-line limit.
+- The main-thread smoke entry point (`tests/Economicon.Host.Tests/GameHostTests.Orders.cs`) now runs the two
+  new scene-input checks and the recolour check at all four speeds. That entry point is the only way the host
+  tests run on macOS (`.github/macos-gate.slnf` excludes the project because a GPU device there has to be
+  created on the process main thread), and every OS job runs it, so these GPU checks now run in all three.
+
+**Evidence**
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 104.0s (build 54.2s, fast tests 43.4s, guard scan 6.4s).
+- `GameHostTests.SampleSceneInput` (two tests, 10 cases): a press and a click injected before a frame are
+  answered in that frame's picture, and injected from inside a frame, after its pump, leave that frame's
+  picture unmarked and mark the next one; the recolour case repeats this at speeds 0, 10, 20 and 40 with a
+  tick in progress, asserts one command however long the key is held (`refusedOrders` 0 and a single order),
+  and reads the pixels: the new colour is absent from every picture before the tick the session returned and
+  present in the first picture that takes it.
+- `InputBindingTests.TryKey_*` (4 cases): the key a keyboard binding names, and false with `Key.Unknown` for
+  an action bound to a mouse button, to a gamepad button, or not bound at all.
+- `SampleSceneContentTests.SampleSceneProgram_AskedToPressTheBoundKey_AnswersItInTheCapturedPicture`: two
+  child runs of the real program, one with `--press` and one without. The pressed run's report has
+  `pumpedFrame == responseFrame == hostFrame`, a response latency above zero and no refused orders, and the
+  marker's own colour sits in the picture's marker pixel; the unpressed run's same pixel is the background.
+  Reverting the press made it fail, which is the bug it catches.
+- `dotnet run --project tests/Economicon.Host.Tests -c Release` (the step every OS job runs): exit 0, 63
+  frame reports, with the new input checks included.
+- Looked at the output on this PC (native Windows, Release, while the PC was otherwise busy):
+  - Windowed, `--window --seed 3 --size 1280x720`: the window titled "Economicon sample scene" drew for 14
+    seconds, 1367 frames, 8 figures, 3 glyphs, backend `direct3d12`, tick 317, no refused orders, and closing
+    the window ended the run through the host's own lifetime handling and printed its report.
+  - Six captures, `--capture <file> --seed 3 --tick 20 --size 2560x1440 --press`: every one reported
+    `pumpedFrame == responseFrame == hostFrame`, `publicationTick` 20 and no refused orders, with response
+    latencies of 2.27, 2.30, 3.56, 4.50, 5.21 and 8.70 ms — all inside the inherited 13.9 ms bound for a
+    pumped event reaching its response frame's GPU completion, worst case 8.70 ms. Decoding one of those
+    pictures gives the marker's own colour (255, 0, 255, 255) at the marker pixel of a 2560x1440 frame.
+  - A press on a run's sixth frame, before the pipeline is warm, measured 181 ms. The bound is a steady-state
+    frame-path budget, so the warm runs above are the measurement; the cold first frames of a process are not.
+
+**Notes for review**
+- `src/Economicon.Platform/PublicAPI.Unshipped.txt`: the new `InputBindings.TryKey`, the engine's answer to
+  which key a pack bound an action to (decision above). The other API-file notes and the macOS gate note are
+  T3's, T4's and T5's and have their reasons there.
+
+**Follow-ups**
+- One capture in five at `2560x1440 --tick 2` exited 1 with "the tick's text" still missing after the 30 s
+  readiness wait, on a PC other programs were using heavily. Nothing in CI reaches it (the gate captures are
+  small), but the readiness wait is wall-clock and a loaded machine can miss it.
+- One fast-check run between writing these notes and committing them came back red while other programs were
+  using half the PC, and its failure line was lost; the four runs after it, with the same tree, were green
+  (64, 99, 65 and 61 s). Nothing in that window changed code. Worth watching: if it returns, the gate should
+  keep the failing run's test results instead of deleting them.
+- `SceneView` now holds both markers and the recolour mapping; if a third bound action is added it is worth
+  giving the markers their own file.

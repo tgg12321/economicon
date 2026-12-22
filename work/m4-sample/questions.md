@@ -149,3 +149,23 @@ the host's API. The frames before the geometry arrives draw the figures alone, w
 the ticks, the variant and the backend; keeping the report with the picture is what makes that readable later
 without re-running the program. Writing both happens after the last frame, never on the frame path.
 **To change it later:** small: one line in the run writes the file, and an option would be added to name it.
+
+## A5 (T6, 2026-12-22): The press marker is drawn from the frame's own input, the colour from the sim
+**Question:** When a bound key is pressed, what draws the answer the picture shows?
+**Options:**
+1. (chosen) Two answers, each in its own place. The marker is drawn by the view from the action state of the
+   frame being drawn, so it appears in the first frame begun after the event is pumped and costs no tick; the
+   colour change is a command the press submits, which the sim applies at the tick it schedules and the view
+   sees only in the publication that carries it. This is the split the design asks for (presentation answers
+   the player at once, the simulation stays in lockstep), and it is what lets the task prove both halves
+   separately: a marker in the next picture, and a colour that is absent before the returned tick.
+2. One answer through the sim. Every visible reaction waits for the tick the command lands in, so a press on a
+   paused or slow run shows nothing until it resumes. Simpler to reason about, far worse to play, and it
+   would leave the frame-to-picture latency this task measures unmeasurable.
+3. One answer in presentation. The colour would never reach the sim, so nothing in a multiplayer run would
+   agree about it.
+**Chosen:** option 1. The view reads `frame.Bindings.Action(...)` for the marker and maps the recolour action
+to the scene module's command for the colour; which key and which button do either is the look pack's
+binding defs, so a mod moves both without touching code.
+**To change it later:** small for the marker (it is one read inside the view's frame), larger for the colour:
+a command mapping removed is a command the sim no longer sees.

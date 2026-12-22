@@ -1,3 +1,3 @@
-**Now:** The sample saves the same picture and a report of it every run; 5 of 8 steps done
-**Health:** slowed
-**Updated:** 2026-12-22T08:38:00Z
+**Now:** The sample answers a key and a click in the next picture; the visible run looks right
+**Health:** on-track
+**Updated:** 2026-12-22T09:57:00Z
