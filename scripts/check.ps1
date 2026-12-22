@@ -25,6 +25,11 @@ $FastTestLimitSeconds = 3.0
 # the tests it runs, and a gate they start judges everything except the time limit.
 $NestedGateVariable = 'ECON_GATE_NESTED'
 $nested = [Environment]::GetEnvironmentVariable($NestedGateVariable) -eq '1'
+# On a PC that other programs load (the owner's game, other agents' builds) a test's time says as little. When
+# they use more than this share of all processors while the tests run, everything is judged except the time
+# limit. Owner decision, 2026-12-21. Where the load cannot be measured the limit is judged as always.
+$BusyPcShare = 0.10
+. (Join-Path $PSScriptRoot 'machine-load.ps1')
 $FastHangTimeout = '5m'
 $MaxSourceFileLines = 400
 
@@ -93,7 +98,7 @@ function Test-Build {
 # ---------------------------------------------------------------------------------------------------------
 # 2. Tests: results come from TRX files, so failures and slow fast-tier tests are reported precisely.
 # ---------------------------------------------------------------------------------------------------------
-function Get-TestProblems([string]$ResultsDir) {
+function Get-TestProblems([string]$ResultsDir, [bool]$JudgeTime) {
     $problems = @()
     $executed = 0
     foreach ($trx in Get-ChildItem -LiteralPath $ResultsDir -Filter *.trx -Recurse -ErrorAction SilentlyContinue) {
@@ -103,7 +108,7 @@ function Get-TestProblems([string]$ResultsDir) {
             switch ($result.outcome) {
                 'Passed' {
                     $executed++
-                    if (-not $Full -and -not $nested -and $seconds -gt $FastTestLimitSeconds) {
+                    if ($JudgeTime -and $seconds -gt $FastTestLimitSeconds) {
                         $problems += "$($result.testName): took $($seconds.ToString('N1'))s; fast tests must take <= ${FastTestLimitSeconds}s. Speed it up or mark it [Category(`"Slow`")]."
                     }
                 }
@@ -134,8 +139,15 @@ function Test-Suite {
     $passes = @("FullyQualifiedName!~Economicon.Quality.Tests.", $qualityTests)
     # Put back afterwards: a caller who dot-sources the gate keeps its own environment.
     $nestedBefore = [Environment]::GetEnvironmentVariable($NestedGateVariable)
+    $nodeReuseBefore = $env:MSBUILDDISABLENODEREUSE
+    $judgeTime = -not $Full -and -not $nested
+    $othersLoad = $null
     try {
         [Environment]::SetEnvironmentVariable($NestedGateVariable, '1')
+        # A build node left over from an earlier command would start our test hosts outside our own count, and
+        # they would look like another program's load.
+        $env:MSBUILDDISABLENODEREUSE = '1'
+        $loadStart = if ($judgeTime) { Start-LoadMeasure }
         $output = @()
         $runOk = $true
         foreach ($pass in $passes) {
@@ -146,10 +158,13 @@ function Test-Suite {
             $output += & dotnet @testArgs 2>&1
             $runOk = $runOk -and $LASTEXITCODE -eq 0
         }
-        $report = Get-TestProblems $resultsDir
+        if ($judgeTime) { $othersLoad = Get-OtherProgramsLoad $loadStart }
+        $pcBusy = $null -ne $othersLoad -and $othersLoad -gt $BusyPcShare
+        $report = Get-TestProblems $resultsDir ($judgeTime -and -not $pcBusy)
     }
     finally {
         [Environment]::SetEnvironmentVariable($NestedGateVariable, $nestedBefore)
+        $env:MSBUILDDISABLENODEREUSE = $nodeReuseBefore
         Remove-Item -LiteralPath $resultsDir -Recurse -Force -ErrorAction SilentlyContinue
     }
     $problems = $report.Problems
@@ -163,6 +178,11 @@ function Test-Suite {
     Write-Step ($(if ($Full) { 'tests (all)' } else { 'tests (fast)' })) $ok $timer
     if ($nested -and -not $Full) {
         Write-Host "  The ${FastTestLimitSeconds}s fast-test time limit is not judged: this gate runs nested inside another gate."
+    }
+    if ($null -ne $othersLoad) {
+        $share = "other programs used $([Math]::Round($othersLoad * 100))% of this PC during the tests"
+        if ($pcBusy) { Write-Host "  The ${FastTestLimitSeconds}s fast-test time limit is not judged: $share." }
+        else { Write-Host "  The ${FastTestLimitSeconds}s fast-test time limit is judged: $share." }
     }
     $problems | ForEach-Object { Write-Host "  $_" }
     $ok

@@ -170,7 +170,8 @@ sed -i 's/ErrorInUlps_ForTheValueNearestTheReference_IsZero/ErrorInUlps_ForTheNe
 gate GREEN "a renamed test is a note" "tests : test removed or renamed: ErrorInUlps_ForTheValueNearestTheReference_IsZero"
 reset
 
-echo "== gate: the fast-test time limit, judged directly and not when nested"
+echo "== gate: the fast-test time limit, judged directly and not when nested or when the PC is busy"
+# The quiet case needs a quiet PC: with a game or other builds running it fails as "not judged".
 # One test over the limit, and one that passes only when the gate marks the tests it runs as nested.
 cat > tests/Economicon.Core.Tests/TimeLimitProbeTests.cs <<'EOF'
 // SPDX-License-Identifier: AGPL-3.0-only
@@ -187,9 +188,9 @@ public class TimeLimitProbeTests
     public async Task Probe_OverTheTimeLimit_StillPasses()
     {
         var timer = Stopwatch.StartNew();
-        await Task.Delay(TimeSpan.FromSeconds(1.5));
+        await Task.Delay(TimeSpan.FromSeconds(3.5));
 
-        Assert.That(timer.Elapsed, Is.GreaterThan(TimeSpan.FromSeconds(1)));
+        Assert.That(timer.Elapsed, Is.GreaterThan(TimeSpan.FromSeconds(3)));
     }
 
     [Test]
@@ -197,11 +198,21 @@ public class TimeLimitProbeTests
         Assert.That(Environment.GetEnvironmentVariable("ECON_GATE_NESTED"), Is.EqualTo("1"));
 }
 EOF
-gate RED "a direct fast check fails a fast test over 1 s, and marks its tests as nested" \
-  "Probe_OverTheTimeLimit_StillPasses: took" "fast tests must take <= 1s" \
+gate RED "a direct fast check on a quiet PC fails a fast test over 3 s, and marks its tests as nested" \
+  "Probe_OverTheTimeLimit_StillPasses: took" "fast tests must take <= 3s" \
   "!Probe_RunByTheGate_IsToldAGateItStartsIsNested" "!not judged"
 ECON_GATE_NESTED=1 gate GREEN "a nested fast check does not judge the time limit" \
   "time limit is not judged: this gate runs nested inside another gate" "!fast tests must take"
+# Load from outside the gate: a third of the processors, below normal priority, for as long as the gate runs.
+if [ "${OS:-}" = Windows_NT ]; then
+  busy=()
+  for _ in $(seq $(( $(nproc) / 3 + 1 ))); do
+    pwsh -NoProfile -Command '(Get-Process -Id $PID).PriorityClass = "BelowNormal"; $t = [Diagnostics.Stopwatch]::StartNew(); while ($t.Elapsed.TotalMinutes -lt 10) { }' & busy+=($!)
+  done
+  gate GREEN "a fast check on a busy PC does not judge the time limit" \
+    "time limit is not judged: other programs used" "!fast tests must take"
+  kill "${busy[@]}" 2>/dev/null; wait "${busy[@]}" 2>/dev/null
+fi
 reset
 
 echo "== gate: hard blocks"
