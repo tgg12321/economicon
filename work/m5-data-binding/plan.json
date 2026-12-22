@@ -63,7 +63,7 @@
         "A test subscribes to `CommandRejected` as an outbound event and reads a rejection on the frame after the tick that rejected the command."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

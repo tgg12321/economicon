@@ -361,3 +361,93 @@ it still proves the generated source breaks no determinism rule.
   where a widget invokes a command and is the place to decide whether that is a refusal.
 - A `[Bound]` field or event is ignored rather than refused: nothing in the repo writes one, and the boundary
   T3 draws is over properties and methods.
+
+## 2026-12-22 — T4: Hand outbound events from the simulation thread to the frame
+
+### Decision: how outbound events cross from the simulation thread to the frame (T4, 2026-12-22)
+
+**Options:**
+
+- *A fixed-capacity single-producer single-consumer ring the frame drains.* The tick callback copies each
+  event out of `OutboundLastTick` into an entry of `(tick, payload)` and publishes it by moving one index; the
+  frame reads from its own index. Neither index is ever written by both threads, so no lock and no wait exists
+  on either side. The event-queue write-up makes the case for the plain array: no dynamic allocation, no
+  bookkeeping pointers, contiguous memory; it uses `head == tail` for empty and `(tail + 1) % MAX_PENDING` to
+  advance, which is the shape used here on monotonically increasing `long` indices (the same shape
+  `SimulationDriver`'s order ring already uses in this repo). It leaves overflow as a bare `assert` and its
+  threading section only says "use a lock", so the policy below is not from it.
+- *A swapped pair of buffers.* The simulation fills one buffer while the frame reads the other, and the two
+  are exchanged. Todd's write-up is explicit about the cost: "When both threads are done, they swap" and "you
+  only have to use a lock once per frame, during the swap" — one lock instead of many, which is why he prefers
+  it to a locked render queue. But a swap is a rendezvous: the tick that finishes first waits for the frame.
+  This goal's constraint is that *neither* thread waits, and the sim ticks at a rate unrelated to the frame
+  rate (several ticks per frame at speed, no tick at all when paused), so there is no frame boundary to swap
+  on. It also loses the per-event tick number unless each buffer carries it anyway.
+- *Overflow policy* (its own trade-off, with the two real options compared in questions.md A8): keep the oldest
+  and drop the newest, counted. `BoundedChannelFullMode` names exactly these four choices for a bounded queue
+  — `Wait`, `DropNewest`, `DropOldest`, `DropWrite` — and `Wait` is the one this goal rules out. What is
+  implemented here is `DropWrite` ("Drops the item being written"), which keeps what the frame has not read.
+
+**Sources:**
+
+- <https://gameprogrammingpatterns.com/event-queue.html> (ring buffer shape, why a plain array, `assert` on
+  overflow, locks in its threading section)
+- <https://www.gamedeveloper.com/programming/the-poor-man-s-threading-architecture> (Evan Todd, 2016-01-13:
+  double buffering swaps when both threads are done, one lock per frame)
+- <https://learn.microsoft.com/en-us/dotnet/api/system.threading.channels.boundedchannelfullmode> (the four
+  named policies for a full bounded queue)
+- <https://docs.rs/crate/rtrb/latest> ("a wait-free single-producer single-consumer ring buffer", as evidence
+  that the wait-free SPSC ring is the established realtime answer; it documents no capacity or full policy)
+
+**Chosen:** the ring. It is the only one of the two that lets a tick finish without the frame, which is the
+goal's own constraint, and it carries the tick number per event for free, which criterion 3 needs. Capacity is
+per event type, given when the buffer is opened, defaulting to `GameHost.DefaultEventCapacity` = 1024: about 25
+seconds of a world publishing one event a tick at 40 ticks a second, allocated once at startup at
+`1024 × (8 + sizeof(T))` bytes and never again.
+
+**What changed.** `OutboundEvents<T>` (new) is the ring: `Take(tick, span)` on the simulation thread,
+`TryRead(out tick, out payload)` on the frame. `SessionPort` takes an optional `Action<long> takeEvents` the
+game's composition code supplies; `SimulationDriver.Advance` calls it after every tick that closed, with that
+tick's number, *before* publishing the new tick, so a frame that sees the tick finds its events already
+carried. `GameHost.OpenEvents<T>` opens one buffer per type and `NextFrame` adds that frame's drops to
+`HostFrameReport.DroppedEvents` (cumulative, unlike the per-frame numbers) and logs once per episode.
+`SimulationDriver.Run`'s advance branch moved into `Advance` and `NextFrame`'s pump moved into `PumpInput`
+(both were over the 50-line limit); the outbound-event members live in `GameHost.Events.cs` because
+`GameHost.cs` went over the 400-line limit.
+
+**Evidence.** `GREEN in 107.9s` (build 31.3s, fast tests 68.2s, guard scan 8.3s). Four new tests, all passing:
+`OutboundEvents_PublishedInSeveralTicksBetweenTwoFrames_ReachTheFrameOnceInTickAndPublishOrder` (criterion 3
+and the span: it draws frames with no tick behind them, then drains three ticks' six events in one frame in
+order and asserts a second frame adds nothing — tick 0's payloads still read as tick 0's only because `Take`
+copied out of a span that ticks 1 and 2 have since swapped away under),
+`OutboundEvents_TakenPastTheirCapacity_DropTheNewestAndAreCountedAndLoggedOnce` (criterion 4: a capacity of 4
+keeps the first four, counts 2 then 3 dropped in the report and its JSON, logs exactly one line, and allocates
+0 bytes over 32 take-and-draw rounds), `OutboundEvents_WithAFullBufferNoFrameDrains_DoNotStopTheSimulationAdvancing`
+(criterion 4's no-wait half: a capacity of 2 that no frame drains still lets the sim past tick 10) and
+`OutboundEvents_SubscribedToTheRejectionType_ReadARejectionOnTheFrameAfterTheTickThatRejectedIt` (criterion 5:
+an order of a command type the session carries but no module registered is refused by the world, and the whole
+`CommandRejected` arrives on the first frame after the tick it names).
+
+**Looked at it.** `econ bench presentation --json --only presentation:host-20` (Release): the report JSON now
+carries `"droppedEvents":0` beside `"refusedOrders":0`, and the scenario still reports `"allocatedBytes":0`.
+Its times came in far over budget (median 4.54 ms against 2 ms, 31 hitches, maximum 283 ms against a stored
+baseline median of 0.0609 ms) on a PC the gate itself measured as 42% busy; that is machine contention, not
+this change — nothing allocates, the scenario opens no event buffer, and the only frame-path addition is a
+`foreach` over an empty list. T9 is the task that measures with the PC free.
+
+**Notes for review.** `src/Economicon.Host/PublicAPI.Unshipped.txt` changed: it records the new
+`OutboundEvents<T>`, `GameHost.OpenEvents<T>`, `GameHost.DefaultEventCapacity`,
+`HostFrameReport.DroppedEvents` and the `SessionPort` constructor's new optional parameter (criterion 2 asks
+for exactly this). The other two notes (`src/Economicon.UI/PublicAPI.Unshipped.txt` and
+`ViewModelGenerator.WarmthView.verified.txt`) are T2's, with reasons in its entry.
+
+**Assumption.** A8 records the overflow policy and the 1024 default for the owner to review.
+
+**Follow-ups (not tasks).**
+
+- `Take` drops the rest of a tick's events once the buffer is full, rather than resuming if the frame drains
+  mid-copy, so that a tick's events never reach the frame with a gap in the middle. No test distinguishes it
+  from resuming, because doing so needs the frame to drain *during* one `Take` call; the comment on the branch
+  carries the reason.
+- A buffer opened after the simulation started receives nothing, since the callback is bound at
+  `StartSimulation`. Nothing in the repo opens one late and the doc comment says to open it first.

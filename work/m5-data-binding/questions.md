@@ -137,3 +137,24 @@ the first in the lookup.
 
 **To change it later:** one shared `HashSet` in `ViewModelMembers.Of` and one test to flip; it would make a
 view model that compiles today stop compiling, so it is cheaper to do now than later.
+
+## A8 (T4, 2026-12-22): Owner review: a frame that falls far behind loses the newest news, not the oldest
+
+**Question:** When more news comes out of a running game than the picture has collected, which of it is lost,
+and how much is kept before anything is lost at all?
+
+**Options:** Keep the oldest and lose the newest, so what the picture does show is a complete, in-order run of
+what happened from where it stopped, with a gap at the end. Or keep the newest and lose the oldest, so the
+picture jumps forward to recent news and silently skips what came before. The engine ships one buffer per kind
+of news, holding 1024 pieces by default: about 25 seconds of a game producing one piece a tick at the fastest
+speed the engine runs at, and the only memory it ever uses for that kind.
+
+**Chosen:** Keep the oldest, lose the newest, and count every loss where you can see it, both in the game's own
+report and once in the log. The goal already recorded this as the owner's taken recommendation. The count is
+what tells you how much was lost, so nothing disappears quietly, and a kind of news that must never be lost can
+be given a bigger buffer of its own when it is opened.
+
+**To change it later:** the loop that copies a tick's news would overwrite the oldest entry instead of refusing
+the new one, and the two tests that read what a full buffer kept would flip. It is a handful of lines either
+way, so this is cheap to reverse; the default size is a number given when a buffer is opened and costs nothing
+to change.
