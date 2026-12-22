@@ -131,9 +131,10 @@ public sealed partial class GameHost
             }
         }
 
-        throw new ArgumentException(
-            $"No open view is {view}. Open now: {string.Join(", ", _views.Select(open => open.Id.ToString()))}.",
-            nameof(view));
+        var whatIsOpen = _views.Count == 0
+            ? "no view is open"
+            : $"open now: {string.Join(", ", _views.Select(open => open.Id.ToString()))}";
+        throw new ArgumentException($"No open view is {view}; {whatIsOpen}.", nameof(view));
     }
 
     // One picture, remade only when a capture asks for a size the last one was not.

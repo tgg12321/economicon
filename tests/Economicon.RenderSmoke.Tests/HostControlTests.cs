@@ -289,6 +289,26 @@ public sealed class HostControlTests
         });
     }
 
+    // 4294967296 is 2^32: cast to an int it is 0, and 4294967302 is 6, so a size past what an int holds
+    // would otherwise be answered as a picture of a size nobody asked for.
+    [TestCase("""{"view":"test:panel","width":4294967302,"height":3}""", "width")]
+    [TestCase("""{"view":"test:panel","width":6,"height":4294967299}""", "height")]
+    public void MethodsFor_Screenshot_OfAViewBiggerThanAWholeNumberOfPixels_IsRefusedRatherThanWrapped(
+        string arguments, string refused)
+    {
+        using var run = new HostedRun();
+        Directory.CreateDirectory(_folder);
+        run.Host.OpenView(Panel, _ => { });
+        run.Ticks.Draw(HostedRun.Clear);
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => Answer(run, "world:screenshot", arguments))!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal.Message, Does.Contain(refused));
+            Assert.That(Directory.GetFiles(_folder), Is.Empty, "nothing written");
+        });
+    }
     // The size a game runs at: the fast tests above capture small pictures, so nothing else proves a capture
     // of the full window size is within the renderer's limits and really written.
     [Test]

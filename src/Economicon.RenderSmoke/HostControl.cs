@@ -218,7 +218,7 @@ internal static class HostControl
             throw new InvalidOperationException("a screenshot of a view needs its height in pixels, named 'height'.");
         }
 
-        return (new NamespacedId(view), (int)width.Value, (int)height.Value);
+        return (new NamespacedId(view), PixelsFit(width.Value, "width"), PixelsFit(height.Value, "height"));
     }
 
     private static (string? View, long? Width, long? Height) PictureAsked(in ControlRequest request)
@@ -269,6 +269,14 @@ internal static class HostControl
 
         return (view, width, height);
     }
+
+    // A side is counted in whole pixels, so a number too big to be one is refused here rather than cut down
+    // to whatever its low bits are: a picture of a size nobody asked for is worse than a refusal.
+    private static int PixelsFit(long pixels, string what) =>
+        pixels is >= int.MinValue and <= int.MaxValue
+            ? (int)pixels
+            : throw new InvalidOperationException(
+                $"the {what} of a screenshot is {pixels.ToString(CultureInfo.InvariantCulture)} pixels, more than a picture can be.");
 
     private static long PixelsRead(ref Utf8JsonReader reader, string what) =>
         reader.TokenType == JsonTokenType.Number && reader.TryGetInt64(out var pixels)

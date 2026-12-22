@@ -108,6 +108,18 @@ public partial class GameHostTests
         });
     }
 
+    [Test]
+    public void TryCaptureView_WithNoViewOpenAtAll_ThrowsSayingSoRatherThanNamingAnEmptyList()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var host = new GameHost(log, new RendererSettings(2, 2, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
+
+        var refused = Assert.Throws<ArgumentException>(() => host.TryCaptureView(
+            Mark, 4, 4, Backdrop, Path.Combine(_pictures, "missing.png"), _ => { }, out _, out _));
+
+        Assert.That(refused!.Message, Does.Contain("no view is open"));
+    }
+
     // The renderer's own limit answers before a target or a transfer buffer of that size is asked for, so a
     // client naming a huge or empty picture is told rather than allocating one.
     [TestCase(0, 4)]
