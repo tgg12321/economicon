@@ -1331,3 +1331,17 @@ reverted (the file is byte-identical to its committed form) and `scripts/check.p
   50 ms a chunk is far harsher than any runner, so this is not the ubuntu failure and not in this goal: it is
   the same mesh-upload timing already recorded as a T14 follow-up belonging to `m4-render-core`'s T7. Worth
   fixing there with a wait on the mesh itself rather than on a chunk count.
+
+**CI on the branch head.** Run `51171449316` on `47c01246` is **green end to end**: `check (windows-latest)`,
+`check (ubuntu-latest)`, `check (ubuntu-24.04-arm)`, `native-aot`, both `quality` jobs, all three `multi-peer`
+jobs, `full-size-acceptance`, `machines` and `compare-trails`. `compare-trails` passing is *Done when* 8: all
+four trails arrived (three machines plus the native build). The run before the fix, `51142098795` on
+`aac0f1a8`, failed exactly on `check (ubuntu-latest)` with the three cases above.
+
+The branch has no macOS job by design: `.github/ci-machines.ps1` adds macOS only on `refs/heads/main` or a
+manual run, so the Mac result for this goal comes from the run the merge into main starts. Nothing to wait for
+or raise here.
+
+`PublicApiGateTests.Check_WithAPublicApiChange…` — acceptance 3 — also passes locally in Release:
+`Passed! - Failed: 0, Passed: 3, Skipped: 0, Total: 3, Duration: 7 m 44 s`. Those three cases run a nested gate
+over a copy of the repo, so they were red only because `SharedAllowance_` was red inside it.
