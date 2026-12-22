@@ -13,6 +13,7 @@ internal sealed class HitTestingTests
 {
     private const int Screen = 40;
     private const int Half = Screen / 2;
+    private const int Tall = 100;
     private const int TopLeft = 0;
     private const int TopRight = 1;
     private const int BottomLeft = 2;
@@ -103,6 +104,20 @@ internal sealed class HitTestingTests
         Assert.That(tree.WidgetUnder(5, 10), Is.EqualTo(first));
         Assert.That(tree.WidgetUnder(5, 25), Is.EqualTo(first + 1));
         Assert.That(tree.WidgetUnder(5, 35), Is.EqualTo(scroll));
+    }
+
+    [Test]
+    public void WidgetUnder_ContentOverflowingAContainerThatDoesNotScroll_IsTheContentUnderThePoint()
+    {
+        var tree = new WidgetTree();
+        var column = tree.Add(WidgetTree.Root, tree.KindFor(WidgetTree.Column), new WidgetLayout { Height = Half });
+        var row = tree.Add(column, tree.KindFor(WidgetTree.Row), new WidgetLayout { Height = 60 });
+        tree.LayOut(Screen, Tall);
+
+        // Nothing clips the row down to its container, so all 60 units of it are drawn and all 60 are hit.
+        Assert.That(tree.RectangleOf(row), Is.EqualTo(new LaidOutRect(0, 0, Screen, 60)));
+        Assert.That(tree.ClipOf(row), Is.EqualTo(new LaidOutRect(0, 0, Screen, Tall)));
+        Assert.That(tree.WidgetUnder(5, 40), Is.EqualTo(row));
     }
 
     [Test]

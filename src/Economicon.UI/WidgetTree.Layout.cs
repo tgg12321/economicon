@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace Economicon.UI;
 
@@ -259,7 +259,9 @@ public sealed partial class WidgetTree
             Array.Resize(ref _descentClips, _descent.Length);
         }
 
-        for (var child = 0; child < children; child++)
+        // Last child first, so that taking them back off the stack walks them in the order they were added,
+        // which is the order they are drawn in.
+        for (var child = children - 1; child >= 0; child--)
         {
             _descent[waiting] = first + child;
             _descentClips[waiting++] = clip;

@@ -8,54 +8,49 @@ public sealed partial class WidgetTree
     public const int NoWidget = -1;
 
     /// <summary>
-    /// The topmost widget under a point in pixels, which is the deepest widget whose own box holds the point
-    /// and that no scroll container above it clips away. Children are searched last first, the order they
-    /// are drawn in, so a widget drawn over another is the one found. A point a container holds but none of
-    /// its children do is the container's own: a point in its padding hits the container.
+    /// The topmost widget under a point in pixels: the last widget in the order the tree is drawn in whose
+    /// own box holds the point and whose clip still shows that part of it. Hit testing walks the tree the
+    /// way drawing does, so the two agree about every pixel. Content that overflows a container which does
+    /// not scroll is found wherever it is drawn, content a scroll container has clipped away is not found at
+    /// all, and a point a container holds but none of its children do is the container's own: a point in its
+    /// padding hits the container.
     /// </summary>
     public int WidgetUnder(int xInPixels, int yInPixels)
     {
         ThrowIfThereAreNoPixelsYet();
-        var clip = _scale.PixelsOf(_widgets[Root].Rectangle);
-        if (!clip.Contains(xInPixels, yInPixels))
+        var under = NoWidget;
+        var waiting = 0;
+        _descent[waiting] = Root;
+        _descentClips[waiting++] = _scale.PixelsOf(_widgets[Root].Rectangle);
+        while (waiting > 0)
         {
-            return NoWidget;
-        }
-
-        var under = Root;
-        while (true)
-        {
-            var holder = _widgets[under];
-            if (holder.Kind == ScrollKind)
+            waiting--;
+            var widget = _descent[waiting];
+            var clip = _descentClips[waiting];
+            if (!clip.Contains(xInPixels, yInPixels))
             {
-                clip = clip.IntersectedWith(_scale.PixelsOf(ContentBoxOf(under)));
-                if (!clip.Contains(xInPixels, yInPixels))
-                {
-                    // The point is on the container itself: its padding, or content it has scrolled away.
-                    return under;
-                }
+                // Nothing in this subtree is drawn at the point, so nothing in it can be hit either.
+                continue;
             }
 
-            var deeper = DeepestChildUnder(holder, xInPixels, yInPixels);
-            if (deeper == NoWidget)
+            if (_scale.PixelsOf(_widgets[widget].Rectangle).Contains(xInPixels, yInPixels))
             {
-                return under;
+                // A widget drawn later covers one drawn earlier, so the last match is the topmost.
+                under = widget;
             }
 
-            under = deeper;
+            waiting = WithTheChildrenOf(widget, waiting, PixelClipForTheChildrenOf(widget, clip));
         }
+
+        return under;
     }
 
-    private int DeepestChildUnder(Widget holder, int xInPixels, int yInPixels)
-    {
-        for (var child = holder.FirstChild + holder.ChildCount - 1; child >= holder.FirstChild; child--)
-        {
-            if (_scale.PixelsOf(_widgets[child].Rectangle).Contains(xInPixels, yInPixels))
-            {
-                return child;
-            }
-        }
-
-        return NoWidget;
-    }
+    // The clip comes down the tree in pixels so that only a widget's own box is turned into pixels per
+    // widget, which halves what a hit test over a screen of a thousand widgets costs. Cutting a clip down in
+    // pixels gives the pixels of the cut: an intersection takes the furthest of two edges, and rounding an
+    // edge never reorders two of them.
+    private LaidOutRect PixelClipForTheChildrenOf(int widget, LaidOutRect clipInPixels) =>
+        _widgets[widget].Kind == ScrollKind
+            ? clipInPixels.IntersectedWith(_scale.PixelsOf(ContentBoxOf(widget)))
+            : clipInPixels;
 }
