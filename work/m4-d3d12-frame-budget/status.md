@@ -1,3 +1,3 @@
-**Now:** The game loop now holds its speed on the default driver; one drawing check still pauses
-**Health:** slowed
-**Updated:** 2026-12-22T07:12:25Z
+**Now:** Waiting on your answer about the drawing pause before the last check can run
+**Health:** stuck
+**Updated:** 2026-12-22T07:17:00Z

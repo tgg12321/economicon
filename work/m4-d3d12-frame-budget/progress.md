@@ -716,3 +716,9 @@ fails if the renderer ever stops passing the device through.
   this machine rather than a regression; worth a look when Q2 is answered.
 - `FenceTrace` is still temporary and still carries two public API declarations; the goal must end with it
   removed or kept deliberately.
+
+**No workable task is left.** T7 (`Repeat the rows on Vulkan and keep the unchanged game green`) depends on T6,
+and T6 is parked on Q2, so the goal waits on the owner's answer. The Vulkan evidence Q2 needs is already in the
+Q2 update and in the T6 entry above (five interleaved A/B runs plus three solo `presentation:mesh-load` runs);
+T7 is the full-length repeat of all nine rows, which only makes sense once the answer says whether Vulkan
+becomes the default on Windows. Health is `stuck`.
