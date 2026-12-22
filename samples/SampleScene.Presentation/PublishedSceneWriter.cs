@@ -4,15 +4,16 @@ using Economicon.Core;
 using Economicon.Sim;
 using SampleBasePack;
 
-namespace Economicon.Session.Tests;
+namespace SampleScene.Presentation;
 
 /// <summary>
-/// The reader's side of the sample scene's publication, which is what the sample's presentation assembly
-/// will own: it turns the sim's fixed-point places into the floats a frame draws from and carries the two
-/// counts across as they are.
+/// The reader's side of the sample scene's publication: it turns the sim's fixed-point places into the
+/// floats a frame draws from and carries the two counts across as they are. The sim calls it inside the
+/// copy, on the sim thread, so the conversion happens once a tick and never once a frame.
 /// </summary>
-internal sealed class PublishedSceneWriter : IPublicationWriter<PublishedSceneFigure>
+public sealed class PublishedSceneWriter : IPublicationWriter<PublishedSceneFigure>
 {
+    /// <summary>Converts a tick's places into the floats a frame draws from.</summary>
     public void Write(int column, ReadOnlySpan<Fixed64> values, Span<PublishedSceneFigure> rows)
     {
         if (column == SampleSceneModule.EastColumn)
@@ -31,6 +32,7 @@ internal sealed class PublishedSceneWriter : IPublicationWriter<PublishedSceneFi
         }
     }
 
+    /// <summary>Carries a tick's figure numbers and tints across as the whole numbers they are.</summary>
     public void Write(int column, ReadOnlySpan<long> values, Span<PublishedSceneFigure> rows)
     {
         if (column == SampleSceneModule.KindColumn)
@@ -49,6 +51,7 @@ internal sealed class PublishedSceneWriter : IPublicationWriter<PublishedSceneFi
         }
     }
 
+    /// <summary>Records which entity each row is of.</summary>
     public void Write(ReadOnlySpan<EntityId> ids, Span<PublishedSceneFigure> rows)
     {
         for (var row = 0; row < ids.Length; row++)

@@ -3,7 +3,7 @@
 using System.Runtime.InteropServices;
 using Economicon.Core;
 
-namespace Economicon.Session.Tests;
+namespace SampleScene.Presentation;
 
 /// <summary>
 /// One figure of the sample scene as a reader holds it: the entity the row is of, where it stands in the
@@ -12,11 +12,20 @@ namespace Economicon.Session.Tests;
 /// simulation assembly (work/m4-sample/progress.md, T1).
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
-internal struct PublishedSceneFigure
+public struct PublishedSceneFigure
 {
-    internal EntityId Entity;
-    internal float East;
-    internal float North;
-    internal long Kind;
-    internal long Tint;
+    /// <summary>The entity this row is of.</summary>
+    public EntityId Entity;
+
+    /// <summary>How far east the figure stands, in whole units.</summary>
+    public float East;
+
+    /// <summary>How far north the figure stands, in whole units.</summary>
+    public float North;
+
+    /// <summary>The figure's own number in the scene.</summary>
+    public long Kind;
+
+    /// <summary>Which of the scene's colours the figure is tinted.</summary>
+    public long Tint;
 }

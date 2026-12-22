@@ -21,6 +21,8 @@
       "src/Economicon.HotReload/Economicon.HotReload.csproj",
       "benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj",
       "samples/SampleBasePack/SampleBasePack.csproj",
+      "samples/SampleScene.Presentation/SampleScene.Presentation.csproj",
+      "samples/SampleScene.Run/SampleScene.Run.csproj",
       "testmods/TestMod/TestMod.csproj",
       "testmods/TestMod.Authority/TestMod.Authority.csproj",
       "testmods/TestMod.Presentation/TestMod.Presentation.csproj",

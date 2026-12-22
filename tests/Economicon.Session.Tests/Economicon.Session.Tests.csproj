@@ -29,5 +29,8 @@
     <!-- The sample pack's scene module: the published entity world the sample draws is tested here, where the
          session machinery it is advanced through already lives (work/m4-sample/progress.md, T1). -->
     <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
+    <!-- SampleScenePublicationTests reads the scene through the row type and writer the sample's own
+         presentation assembly owns, which is where the floats a frame draws from are allowed. -->
+    <ProjectReference Include="../../samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
   </ItemGroup>
 </Project>

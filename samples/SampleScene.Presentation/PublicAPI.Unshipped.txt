@@ -1,0 +1,24 @@
+#nullable enable
+SampleScene.Presentation.PublishedSceneFigure
+SampleScene.Presentation.PublishedSceneFigure.East -> float
+SampleScene.Presentation.PublishedSceneFigure.Entity -> Economicon.Core.EntityId
+SampleScene.Presentation.PublishedSceneFigure.Kind -> long
+SampleScene.Presentation.PublishedSceneFigure.North -> float
+SampleScene.Presentation.PublishedSceneFigure.PublishedSceneFigure() -> void
+SampleScene.Presentation.PublishedSceneFigure.Tint -> long
+SampleScene.Presentation.PublishedSceneWriter
+SampleScene.Presentation.PublishedSceneWriter.PublishedSceneWriter() -> void
+SampleScene.Presentation.PublishedSceneWriter.Write(System.ReadOnlySpan<Economicon.Core.EntityId> ids, System.Span<SampleScene.Presentation.PublishedSceneFigure> rows) -> void
+SampleScene.Presentation.PublishedSceneWriter.Write(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values, System.Span<SampleScene.Presentation.PublishedSceneFigure> rows) -> void
+SampleScene.Presentation.PublishedSceneWriter.Write(int column, System.ReadOnlySpan<long> values, System.Span<SampleScene.Presentation.PublishedSceneFigure> rows) -> void
+SampleScene.Presentation.SceneView
+SampleScene.Presentation.SceneView.Handover.get -> Economicon.Sim.PublicationHandover<SampleScene.Presentation.PublishedSceneFigure>!
+SampleScene.Presentation.SceneView.Open(Economicon.Host.GameHost! host, Economicon.Sim.World! world) -> void
+SampleScene.Presentation.SceneView.Open(Economicon.Host.GameHost! host, System.Action! subscribe, System.Action! unsubscribe) -> void
+SampleScene.Presentation.SceneView.SceneView(int figures, int bufferCount) -> void
+SampleScene.Presentation.SceneView.ShownTick.get -> long?
+SampleScene.Presentation.SceneView.Subscribe(Economicon.Sim.World! world) -> void
+static SampleScene.Presentation.SceneView.ColourOf(long tint) -> Economicon.Render.Rgba
+static SampleScene.Presentation.SceneView.FigureArt.get -> Economicon.Core.NamespacedId
+static SampleScene.Presentation.SceneView.FigurePixels.get -> int
+static SampleScene.Presentation.SceneView.FigureTexels.get -> int

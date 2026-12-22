@@ -13,5 +13,8 @@
     <ProjectReference Include="../../src/Economicon.Session/Economicon.Session.csproj" />
     <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <!-- The sample game's own scene view, drawn here because this is where a GPU device exists on every OS
+         the gate runs. Its pack travels with the reference, so the picture the view names is in the output. -->
+    <ProjectReference Include="../../samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
   </ItemGroup>
 </Project>

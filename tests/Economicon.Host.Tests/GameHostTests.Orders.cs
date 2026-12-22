@@ -24,6 +24,8 @@ public partial class GameHostTests
             smoke.MappedOrder(rate, click: false);
             smoke.MappedOrder(rate, click: true);
         }
+
+        smoke.SampleSceneView_DrawsOneTintedSpritePerPublishedFigure_AndFollowsTheValuesItPublishes();
     }
 
     [Test]

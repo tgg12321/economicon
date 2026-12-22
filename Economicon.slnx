@@ -23,6 +23,8 @@
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/SampleBasePack/SampleBasePack.csproj" />
+    <Project Path="samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
+    <Project Path="samples/SampleScene.Run/SampleScene.Run.csproj" />
   </Folder>
   <Folder Name="/testmods/">
     <Project Path="testmods/TestMod/TestMod.csproj" />

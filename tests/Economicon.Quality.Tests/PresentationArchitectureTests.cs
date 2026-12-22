@@ -28,7 +28,9 @@ public class PresentationArchitectureTests
     // Each presentation project by its folder from the repo's root, which is where its declared public API
     // files sit and also the name of the assembly it builds. testmods/TestMod.Presentation is the stand-in
     // mod's own presentation side (work/m4-publication/progress.md, T6), held to the engine's own rules: a mod
-    // ships the same way.
+    // ships the same way. The sample's two presentation projects (work/m4-sample/progress.md, T2) are held to
+    // them too: the reader's side a game writes and the small program that composes it are the shape a real
+    // game ships in, so what the engine forbids itself is forbidden there as well.
     private static readonly string[] PresentationProjects =
     [
         "src/Economicon.Platform",
@@ -36,6 +38,8 @@ public class PresentationArchitectureTests
         "testmods/TestMod.Presentation",
         "src/Economicon.Host",
         "src/Economicon.UI",
+        "samples/SampleScene.Presentation",
+        "samples/SampleScene.Run",
     ];
 
     // The headless projects, which carry no tier stamp and must still stay free of presentation.

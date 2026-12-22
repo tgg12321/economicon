@@ -37,10 +37,14 @@ public sealed class GameHost : IDisposable
     /// <summary>Load game bindings between frames. The host resolves them after every pump.</summary>
     public InputBindings Bindings { get; } = new();
 
-    /// <summary>Use a null title for offscreen rendering. Windows start hidden unless requested.</summary>
+    /// <summary>
+    /// Use a null title for offscreen rendering. Windows start hidden unless requested. A game hands
+    /// <paramref name="art"/> so the pictures its views name come out of its packs; with none, a view can
+    /// only draw textures it made itself.
+    /// </summary>
     public GameHost(
         JsonLinesLog log, RendererSettings settings, int width, int height,
-        string? windowTitle = null, bool visible = false, bool focusable = true)
+        string? windowTitle = null, bool visible = false, bool focusable = true, ArtSource? art = null)
     {
         ArgumentNullException.ThrowIfNull(log);
         _logger = log.CreateLogger("Host");
@@ -49,7 +53,7 @@ public sealed class GameHost : IDisposable
         try
         {
             _events = new EventPump(_app, _logger);
-            _renderer = new Renderer(_app, settings, log);
+            _renderer = new Renderer(_app, settings, log, art);
             if (windowTitle is null)
             {
                 _offscreen = _renderer.CreateOffscreenTarget(width, height);

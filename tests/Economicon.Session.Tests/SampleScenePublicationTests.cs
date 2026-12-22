@@ -5,6 +5,7 @@ using Economicon.Core;
 using Economicon.Sim;
 using NUnit.Framework;
 using SampleBasePack;
+using SampleScene.Presentation;
 
 namespace Economicon.Session.Tests;
 
