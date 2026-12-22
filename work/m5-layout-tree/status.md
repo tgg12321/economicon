@@ -1,3 +1,3 @@
-**Now:** Made pictures of the test screen at all three screen sizes for you to look at
+**Now:** Clicks now find content that spills out of its box; one measurement still waits on your PC
 **Health:** slowed
-**Updated:** 2026-12-22T18:05:00Z
+**Updated:** 2026-12-22T19:05:00Z

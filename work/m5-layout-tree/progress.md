@@ -551,9 +551,10 @@ of two rounded edges), and the three scale cases in `HitTestingTests`, which put
 **Chosen:** pixels against pixel rectangles. `WidgetUnder` takes a point in pixels, and turning a window unit
 into a pixel is one separate step, `UiScale.PixelInTheWindow(position, windowSize, windowSizeInPixels)`,
 because a laid-out tree holds only the combined scale and cannot recover the display's own scale from it.
-Children are scanned last first, the order they are drawn in, so a widget drawn over another is the one found,
-and the answer is the deepest widget whose box holds the point: a point in a container's padding is the
-container's.
+The answer is the last widget in drawing order whose own box holds the point and whose clip still shows it: a
+point in a container's padding is the container's, because no child of it is drawn there. (This paragraph was
+corrected by T13 below, which found that scanning children last first and taking the first match lost content
+overflowing a container that does not scroll; the walk now follows the clip, as drawing does.)
 
 **Routine choices.** The current clip's four edges are kept as numbers on the list rather than asked of
 `LaidOutRect.Overlaps` per entry: the same scene measured 11,000 ns with the rectangle form, 9,800 with
@@ -1101,3 +1102,94 @@ the renderer needs the test case's width: Roslyn only exempts fields a `[SetUp]`
   60-pixel rows: only positions scale, not the face. Text that grows with the scale is not in this goal.
 - `finish-goal` must link the three pictures from summary.md (the second half of this task's last acceptance
   item).
+
+## 2026-12-22 — T13: hit test what is drawn, so overflow is found
+
+`WidgetUnder` pruned its descent by each child's own box, so a widget that overflowed a container which does
+not scroll was drawn where hit testing said there was nothing. It now walks the tree the way drawing does and
+takes the last match.
+
+**What changed.** `WidgetTree.HitTesting.cs` descends with the shared `_descent`/`_descentClips` stack instead
+of a one-path loop: a subtree is skipped only when the clip carried to it does not hold the point, every
+widget whose own box holds the point becomes the answer so far, and the last such widget — the last one drawn
+— is answered. `DeepestChildUnder` is gone. `WithTheChildrenOf` now pushes children last first, so taking them
+off the stack walks them in the order they were added, which is the order they are drawn in; layout's own
+descent does not depend on that order (its work per widget is independent of its siblings'), and the whole
+suite is green either way except the painter's-order test T14 added.
+
+**Evidence.** `scripts/check.ps1` GREEN in 194.0s (build, 546 fast tests, guard scan).
+`WidgetUnder_ContentOverflowingAContainerThatDoesNotScroll_IsTheContentUnderThePoint` is the adversary's probe
+and failed before the change with the root (0) instead of the row (2).
+`WidgetUnder_OverAScreenOfAThousandWidgets_AllocatesNothing` proves 0 bytes over 2,000 hit tests on a 1,000
+widget screen, which is what the shared stack has to deliver. Every T5 test stayed green: overlapping
+rectangles, a point in padding, a point outside the tree, a point in the outer but not the inner of two nested
+clips, content a scroll container clips away, and the shared edge at scales 1, 4/3 and 2.
+
+**Looked at it.** Printed the widget answered for all 400 pixels of an 8 by 50 screen holding a 30-high row
+inside a 10-high column inside a 20-high scroll container, beside a 20-high row inside a 10-high column that
+does not scroll. The map reads as the drawing does: the clipped row answers for rows 0 to 19 and not 20 to 29,
+the unclipped row answers for all 20 of its rows including the 10 that overflow its column, and the root
+answers below both. (Hit testing has no CLI surface: the UI tree as JSON is out of this goal's scope, so the
+map was a throwaway test, not a kept one.)
+
+### Decision: does hit testing follow what is drawn, or does layout refuse overflow? (T13, 2026-12-22)
+**Question:** Hit testing pruned on the child's box while drawing clips on the clip, so the two disagreed
+about content overflowing a container that does not scroll. Which one moves?
+**Options:** (a) `Arrange` refuses a child that reaches outside a container with no scroll, which keeps the
+cheap one-path descent but makes "content larger than its container" an error — goal.md *Done when* 1 requires
+that case to lay out and `ContainerLayoutTests` already covers it, and `Shrink = 0` is documented on
+`WidgetLayout` as "a row of such children overflows rather than squeezing them", so the refusal would
+contradict the layout the goal asked for. (b) Hit testing descends on the clip, which is what decides what is
+drawn, and answers the last widget in drawing order whose own box holds the point.
+**Sources:** this repo, read this session: goal.md *Done when* 1 and *Scope*; `WidgetLayout.Shrink`'s own
+summary (`src/Economicon.UI/WidgetLayout.cs:33`); the T5 decision records above, which already put the clip,
+not the box, in charge of what is written to a draw list; `WidgetTree.ClipOf`
+(`src/Economicon.UI/WidgetTree.cs:157`), whose summary says a widget's clip is what "is not drawn and not
+hit". Measured here, in Release on the owner's PC while it was busy: a hit test over a screen of 1,000 widgets
+nested four to a container takes 62,107 ns with the clip turned into pixels per widget and 45,369 ns with the
+clip carried down in pixels, at 0 bytes allocated; the walk reads every widget no clip rules out, so this
+grows with the widgets on screen rather than with the depth of the tree.
+**Chosen:** (b). Option (a) would have to be paid for by giving up a *Done when* item, and the clip is already
+the single place this goal decided what is visible. The cost is that a hit test is now one pass over the
+screen's widgets rather than one path down it: 45 µs on a 1,000-widget screen, answered once per input event
+and never per frame, against a 6,900 µs frame. If a later goal hit tests per frame, the prune to add is a
+stored bound for each subtree, which is why the answer is computed from the clip rather than from such a bound
+today — nothing can go stale.
+
+**Routine choices.** The clip comes down the stack already in pixels, which halves the rounding work per
+widget (the numbers above): an intersection takes the furthest of two edges, and `UiScale.PixelsOf` rounds each
+edge on its own and never reorders two, so cutting a clip in pixels gives the pixels of the cut. The two
+walks share `_descent` and `_descentClips` rather than taking buffers of their own, because no hit test runs
+during a layout and the allocation test above proves the sharing costs nothing.
+
+**Notes for review.** This task added none.
+
+**Follow-ups.**
+- A hit test reads every widget on screen that a clip does not rule out. If input routing (`m5-widgets`) ever
+  asks per frame rather than per event, give each subtree a stored bound to prune on.
+
+## 2026-12-22 — T14: the topmost widget under a point
+
+**What changed.** `WidgetUnder_APixelALaterChildCoversContentOfAnEarlierOneAt_IsTheLaterChild` covers
+goal.md *Done when* 4's painter's order: two children of the root, the first 10 high holding a row of 40 that
+nothing clips, the second 10 high below it. At the pixel where the overflowing row and the second child meet,
+the second child is answered, because it is drawn later.
+
+Siblings in this layout never overlap by their own boxes — a row or a column lays each child after the last —
+so the pixel two of them share is one an earlier sibling's content overflowed onto, which is the case T13 just
+made reachable. That is the form the task's "a later child covering an earlier one" takes here.
+
+**Evidence.** `scripts/check.ps1` GREEN in 148.9s. The mutation the task names was run: with
+`WithTheChildrenOf` pushing children first first again, so the walk takes siblings in the reverse of drawing
+order, the whole `Economicon.UI.Tests` suite reports 546 tests with exactly one failure — this new test.
+Before it, that mutation left all 545 green.
+
+**Notes for review.** This task added none.
+
+**Follow-ups.**
+- `MeshSceneTests.MixedScene_OrdersInstancesAndClearsDepth` failed once in this session's gate (a frame
+  carried 0 mesh bytes instead of 128, then the mesh was disposed while still pending) and passed on its own
+  and in the next full gate run. `Uploads.FinishMesh` waits for an upload chunk with a timeout
+  (`LongestWaitForAChunk`), so it is load-sensitive: other programs held 61% of the PC on the red run and 52%
+  on the green one. Nothing in this goal touches mesh uploads; it belongs to `m4-render-core`'s T7 and wants
+  a wait that cannot time out rather than a longer one.

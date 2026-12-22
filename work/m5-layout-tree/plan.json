@@ -206,7 +206,7 @@
         "Hit testing still answers correctly at scales 1, 4/3 and 2, a point on a shared edge still belongs to exactly one widget, and nested clips still intersect, with the existing tests green and `scripts/check.ps1` green."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
@@ -220,7 +220,7 @@
       "depends": [
         "T13"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]
