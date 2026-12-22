@@ -50,3 +50,4 @@ Economicon.Host.GameHost.Commands.get -> Economicon.Platform.ActionCommands!
 Economicon.Host.GameHost.GpuBackend.get -> string?
 Economicon.Host.GameHost.WaitForFrame() -> void
 Economicon.Host.HostFrameReport.ResponseLatency.get -> System.TimeSpan?
+Economicon.Host.GameHost.GpuDevice.get -> string?

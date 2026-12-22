@@ -21,6 +21,9 @@ public class HostLoadScenarioTests
         Assert.That(bytes, Is.Zero);
         using var json = JsonDocument.Parse(scenario.LastTickJson!());
         var report = json.RootElement;
+        Assert.That(report.GetProperty("backend").GetString(), Is.Not.Empty);
+        Assert.That(report.GetProperty("device").GetString(), Is.Not.Empty);
+        Assert.That(report.GetProperty("sdlVersion").GetString(), Is.Not.Empty);
         Assert.That(report.GetProperty("requestedRate").GetInt32(), Is.EqualTo(rate));
         Assert.That(report.GetProperty("appliedRate").GetInt32(), Is.EqualTo(rate));
         Assert.That(report.GetProperty("paused").GetBoolean(), Is.EqualTo(rate == 0));

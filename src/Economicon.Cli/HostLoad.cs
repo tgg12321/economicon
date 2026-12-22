@@ -227,6 +227,8 @@ internal sealed class HostLoad(int rate) : IModule, ISystem, IPublicationWriter<
         {
             json.WriteStartObject();
             json.WriteString("backend", _host.GpuBackend);
+            json.WriteString("device", _host.GpuDevice);
+            json.WriteString("sdlVersion", App.SdlVersion);
             json.WriteString("presentMode", "offscreen");
             json.WriteNumber("framesInFlight", 1);
             json.WriteNumber("workers", Workers);

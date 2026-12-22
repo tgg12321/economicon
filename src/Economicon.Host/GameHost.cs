@@ -290,6 +290,9 @@ public sealed class GameHost : IDisposable
     /// <summary>The graphics driver selected by SDL.</summary>
     public string? GpuBackend => _app.GpuBackend;
 
+    /// <summary>The name the graphics driver gives the device, for reports only: its form differs by driver.</summary>
+    public string? GpuDevice => _app.GpuDevice;
+
     /// <summary>Drain GPU work between frames and attribute the last submission's response. For measurement only.</summary>
     public void WaitForFrame()
     {
