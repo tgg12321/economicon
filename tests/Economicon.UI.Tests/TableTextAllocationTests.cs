@@ -60,7 +60,7 @@ public class TableTextAllocationTests
         _rows = new TableLoadRows(Rows);
         _table = new TableWidget(_rows, ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize);
         _tree = new WidgetTree();
-        _tree.AddTable(WidgetTree.Root, _table);
+        Trees.WithTable(_tree, _table);
 
         // The buffers are the caller's, sized once for the most the area can show: one background quad and
         // one box quad per visible cell, a run per cell and the most glyphs a cell's text can hold.

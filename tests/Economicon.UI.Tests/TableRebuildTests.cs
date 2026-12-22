@@ -45,7 +45,7 @@ public class TableRebuildTests
         _rows = new WrittenRows([_names, _stock, _prices]);
         _table = new TableWidget(_rows, ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize);
         _tree = new WidgetTree();
-        _tree.AddTable(WidgetTree.Root, _table);
+        Trees.WithTable(_tree, _table);
     }
 
     [Test]
@@ -146,7 +146,7 @@ public class TableRebuildTests
         var table = new TableWidget(
             new WrittenRows([]), [], RowHeight, new FixedAdvanceFontFace(), PixelSize);
         var tree = new WidgetTree();
-        tree.AddTable(WidgetTree.Root, table);
+        Trees.WithTable(tree, table);
 
         tree.LayOut(AreaWidth, AreaHeight);
 

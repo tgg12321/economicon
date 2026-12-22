@@ -45,7 +45,7 @@ public class TableDrawListTests
         _rows = new WrittenRows([Names, Stock, Prices]);
         _table = new TableWidget(_rows, ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize);
         _tree = new WidgetTree();
-        _tree.AddTable(WidgetTree.Root, _table);
+        Trees.WithTable(_tree, _table);
         _list = NewList();
     }
 
@@ -266,7 +266,7 @@ public class TableDrawListTests
     {
         var table = new TableWidget(new RowsWithNoColumns(), [], RowHeight, new FixedAdvanceFontFace(), PixelSize);
         var tree = new WidgetTree();
-        tree.AddTable(WidgetTree.Root, table);
+        Trees.WithTable(tree, table);
         tree.LayOut(RowWidth, 60);
 
         table.WriteDrawList(_list, Tints);

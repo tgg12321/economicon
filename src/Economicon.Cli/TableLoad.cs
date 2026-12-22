@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text;
 using System.Text.Json;
@@ -97,7 +97,8 @@ internal sealed class TableLoad
         columnWidths.Fill(ColumnWidth);
         _table = new TableWidget(_rows, columnWidths, RowHeight, new FixedAdvanceFace(), PixelSize);
         _tree = new WidgetTree();
-        _tree.AddTable(WidgetTree.Root, _table);
+        _tree.Add(
+            WidgetTree.Root, _tree.KindFor(WidgetTree.Table), default, _tree.PayloadForTable(_table));
 
         // The buffers are the caller's, sized once for the most a frame can write: one row background and one
         // box a cell, a glyph run a cell, and the most glyphs a cell's text can hold.

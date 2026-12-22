@@ -382,7 +382,7 @@ public class TableSortTests
     private static WidgetTree TreeOf(TableWidget table)
     {
         var tree = new WidgetTree();
-        tree.AddTable(WidgetTree.Root, table);
+        Trees.WithTable(tree, table);
         return tree;
     }
 
