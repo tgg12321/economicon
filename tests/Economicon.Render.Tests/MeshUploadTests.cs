@@ -90,8 +90,12 @@ public class MeshUploadTests
         using var renderer = new Renderer(app, new RendererSettings(3, 1, budget), log);
         using var target = renderer.CreateOffscreenTarget(8, 8);
         using var atlas = renderer.CreateTexture(16, 16, new byte[1024]);
-        Pump();
-        renderer.WaitForSubmittedFrames();
+        // The atlas and the renderer's own rectangle texel both reach the GPU before anything is measured, so
+        // the shared allowance below is spent only on what this test gave it. Pumping one frame per staged
+        // chunk left one of the two behind on a slower machine, and the frames that then carried it took the
+        // allowance the atlas's later write needed, so the atlas was still carrying it at disposal
+        // (work/m5-layout-tree/progress.md, T15).
+        Uploads.Finish(renderer, target, atlas);
 
         const int count = 512 * 16;
         using var mesh = renderer.CreateMesh(count, 3);
