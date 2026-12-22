@@ -15,10 +15,11 @@ SampleScene.Presentation.SceneView
 SampleScene.Presentation.SceneView.Handover.get -> Economicon.Sim.PublicationHandover<SampleScene.Presentation.PublishedSceneFigure>!
 SampleScene.Presentation.SceneView.Open(Economicon.Host.GameHost! host, Economicon.Sim.World! world) -> void
 SampleScene.Presentation.SceneView.Open(Economicon.Host.GameHost! host, System.Action! subscribe, System.Action! unsubscribe) -> void
-SampleScene.Presentation.SceneView.SceneView(int figures, int bufferCount) -> void
+SampleScene.Presentation.SceneView.SceneView(int figures, int bufferCount, Economicon.Render.PackMaterials! look) -> void
 SampleScene.Presentation.SceneView.ShownTick.get -> long?
 SampleScene.Presentation.SceneView.Subscribe(Economicon.Sim.World! world) -> void
 static SampleScene.Presentation.SceneView.ColourOf(long tint) -> Economicon.Render.Rgba
 static SampleScene.Presentation.SceneView.FigureArt.get -> Economicon.Core.NamespacedId
+static SampleScene.Presentation.SceneView.GroundMaterial.get -> Economicon.Core.NamespacedId
 static SampleScene.Presentation.SceneView.FigurePixels.get -> int
 static SampleScene.Presentation.SceneView.FigureTexels.get -> int

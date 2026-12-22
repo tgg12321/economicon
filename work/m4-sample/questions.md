@@ -95,3 +95,39 @@ mutable state principle 4 is about. Option 2 changes public API outside this goa
 **Departure to review:** principle 4 says presentation "adds no statics of its own". The doc is left unchanged.
 **Cost to change later:** small: delete the context and the exception once the material def's metadata ships
 with the engine. List that gap (no engine-supplied registration of `engine:material`) as a follow-up in the summary.
+
+## A2 (T3, 2026-12-21): The scene's look ships as a small pack of its own beside the sample's
+**Question:** Which pack carries the material def the ground is drawn with?
+**Options:**
+1. (chosen) A pack of its own, `samples/SampleScenePack`, whose folder is itself the pack root: the manifest
+   at its top and a defs folder beside it, with no inner pack folder and no project file. Only
+   `samples/SampleScene.Presentation` copies it next to the binaries.
+2. The sample's own base pack. Tried first and it turns the gate red: `tests/Economicon.Content.Tests` builds
+   its own def type registries and cannot reference the renderer, so `engine:material` is unknown there. One
+   change, about 20 failures, all `unknown-def-type`.
+3. A pack folder inside the sample's own presentation project. Loads in tests, but `src/Economicon.Cli`
+   copies every such pack folder under the samples folder into its own output and
+   `src/Economicon.Cli/PackRulesTrail.cs:95-135` loads each of them with the simulation modules alone, which
+   cannot register the def type, and throws on a load that is not ok.
+**Chosen:** option 1. The shape matches none of the copy rules that take a pack folder inside a sample
+project, is not found by the command line's pack trail, and adds no scenarios folder, so the two sample-pack
+quality tests that take the single pack of files alone (`SampleValidationTests`, `SamplePackNamesTests`) and
+the one that takes the single scenarios folder (`PackAndModScenarioTests`) each skip it for their own stated
+reason. Pack id `sample.scene`, depending on `sample`; def id `sample.scene:tile`.
+**To change it later:** small: move two files and one copy rule. Whoever makes the engine ship the material
+def's reader (the follow-up in A1) can fold the def back into the base pack.
+**Follow-up for T7:** a data mod patching `engine:material` cannot sit in a pack folder inside a sample
+project either, for the same reason as option 3. It needs the same shape as this pack.
+
+## A3 (T3, 2026-12-21): The view asks for its geometry and its pictures on its first frame
+**Question:** Where does the drawing side get a renderer to create its mesh and prepare its materials with?
+**Options:**
+1. (chosen) On the view's first frame, inside the draw call, as `src/Economicon.RenderSmoke/InputMarker.cs`
+   already does for its own renderer resources. Neither call waits: creating a mesh reserves room, preparing
+   materials only asks for the pictures the defs name, and copying the geometry and sending it to the GPU is
+   the renderer's own background work.
+2. Hand the view a renderer when it is opened. `src/Economicon.Host/PublicAPI.Unshipped.txt` exposes no
+   renderer on the host and no hook between frames, so this means new public API on the host.
+**Chosen:** option 1, so the caller hands the view its look loaded but unprepared and nothing new is added to
+the host's API. The frames before the geometry arrives draw the figures alone, which a test covers.
+**To change it later:** small: the two calls move to wherever the renderer is handed over.

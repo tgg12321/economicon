@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using System.Diagnostics;
 using Economicon.Content;
 using Economicon.Core;
@@ -37,6 +38,16 @@ internal static class SampleSceneRun
     public static string ContentRoot => Path.Combine(AppContext.BaseDirectory, "samples", "SampleBasePack", "pack");
 
     /// <summary>
+    /// The packs the run loads, in load order: the sample's own, then the one holding the look of the scene,
+    /// which patches nothing of the first and only says how the ground under a figure is drawn.
+    /// </summary>
+    public static ImmutableArray<string> ContentRoots =>
+    [
+        ContentRoot,
+        Path.Combine(AppContext.BaseDirectory, "samples", "SampleScenePack"),
+    ];
+
+    /// <summary>
     /// Runs the sample without a window for <paramref name="frames"/> frames and says what it drew. It draws
     /// on until the figures' picture has reached the GPU or <paramref name="longestWait"/> has passed, so a
     /// report of no sprites means the picture never arrived and not that the frame was early.
@@ -48,15 +59,18 @@ internal static class SampleSceneRun
         ArgumentOutOfRangeException.ThrowIfLessThan(frames, 1);
         using var log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
         using var metrics = new MetricSampler(8);
-        using var packs = PackSet.Open([ContentRoot]);
+        using var packs = PackSet.Open(ContentRoots);
         if (!packs.Ok)
         {
             throw new InvalidOperationException(
-                $"The sample's packs under '{ContentRoot}' could not be loaded: "
+                $"The sample's packs under '{string.Join("', '", ContentRoots)}' could not be loaded: "
                 + string.Join("; ", packs.Errors.Select(error => error.Message)));
         }
 
-        var view = new SceneView(SampleSceneModule.DefaultFigures, PublicationHandover<PublishedSceneFigure>.MinimumBufferCount);
+        var view = new SceneView(
+            SampleSceneModule.DefaultFigures,
+            PublicationHandover<PublishedSceneFigure>.MinimumBufferCount,
+            TheLookOfTheScene(packs));
         using var host = new GameHost(
             log,
             new RendererSettings(FramesInFlight: 2, SpritesPerFrame: SampleSceneModule.DefaultFigures, RendererSettings.DefaultUploadBytesPerFrame),
@@ -102,6 +116,24 @@ internal static class SampleSceneRun
             CommandTypes = [SampleSceneModule.Recolour],
         }.Build();
         return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick);
+    }
+
+    // Reads the look of the scene out of the packs, as any game reads its content: the defs are bound and
+    // checked here, on the thread that opened the packs, and the table a frame resolves a material from comes
+    // out of that. The pictures a def names are asked for later, on the view's first frame.
+    private static PackMaterials TheLookOfTheScene(PackSet packs)
+    {
+        IModule[] modules = [new EngineDefsModule(), new SampleModule(), new SampleLookModule()];
+        var look = new PackMaterials();
+        var load = ContentLoad.Of(packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), look.Load);
+        if (!load.Ok)
+        {
+            throw new InvalidOperationException(
+                "The look of the sample's scene could not be read: "
+                + string.Join("; ", load.Errors.Select(error => error.Message)));
+        }
+
+        return look;
     }
 
     private static FrameReport DrawUntilDrawn(GameHost host, SceneView view, int frames, TimeSpan longestWait)

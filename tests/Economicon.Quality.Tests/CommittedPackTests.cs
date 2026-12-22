@@ -107,17 +107,20 @@ public class CommittedPackTests
     }
 
     /// <summary>
-    /// The order above with each sample data mod right after the sample pack whose content it changes, which
-    /// is the pack it depends on. A data mod is found on disk rather than named here, because no test but its
-    /// own may name one (<see cref="SamplePackNamesTests"/>). The repo commits one, so how two of them would
-    /// sit among themselves is not settled here.
+    /// The order above with the sample packs that are files alone right after the sample pack whose content
+    /// they change, which is the pack they all depend on. They are found on disk rather than named here,
+    /// because no test but its own may name one (<see cref="SamplePackNamesTests"/>). Only the first of them
+    /// is loaded right after that pack, so only it is there for following it; each one after that is held
+    /// back by nothing it depends on and its ID decides its place.
     /// </summary>
     private static string[] TheOrderWithTheSamplesDataMods()
     {
         var order = TheOrderTheCommittedPacksLoadIn.ToList();
         var afterTheSamplePack = order.IndexOf($"{TheSamplePack} IdTieBreak -") + 1;
         order.InsertRange(
-            afterTheSamplePack, TheSamplesDataModIds().Select(id => $"{id} FollowsDependency {TheSamplePack}"));
+            afterTheSamplePack,
+            TheSamplesDataModIds().Select((id, place) =>
+                place == 0 ? $"{id} FollowsDependency {TheSamplePack}" : $"{id} IdTieBreak -"));
         return [.. order];
     }
 

@@ -1,3 +1,3 @@
-**Now:** Drawing shapes and text beside the pictures; 2 of 8 steps done
+**Now:** Drawing the scene's ground from a colour the pack sets; text comes next
 **Health:** on-track
-**Updated:** 2026-12-22T03:50:00Z
+**Updated:** 2026-12-22T04:48:39Z

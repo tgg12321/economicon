@@ -42,6 +42,11 @@ public class PresentationArchitectureTests
         "samples/SampleScene.Run",
     ];
 
+    // The sample's small program, the one presentation assembly that reads settings out of a pack itself and
+    // so carries a generated reader; and this assembly, read by the test that proves what that exemption is.
+    private const string TheProgramThatReadsLookSettings = "SampleScene.Run";
+    private const string ThisAssembly = "Economicon.Quality.Tests";
+
     // The headless projects, which carry no tier stamp and must still stay free of presentation.
     private static readonly string[] HeadlessProjects =
         ["Economicon.Core", "Economicon.HotReload", "Economicon.Sim", "Economicon.Testing"];
@@ -208,7 +213,32 @@ public class PresentationArchitectureTests
     [TestCaseSource(nameof(PresentationAssemblies))]
     public void PresentationAssembly_HasNoStaticFieldOfItsOwn(string assembly)
     {
-        Assert.That(PresentationAssembly.StaticFields(assembly), Is.Empty);
+        // The sample program reads the look settings of the scene it draws, and a def type can only be read
+        // with a reader a source generator writes, which keeps its options and the field names it reads in
+        // statics of its own (work/m4-sample/questions.md, A1). Those are the generator's and hold nothing the
+        // program decides; every other static field there is still the program's own and still fails here.
+        var generated = string.Equals(assembly, TheProgramThatReadsLookSettings, StringComparison.Ordinal)
+            ? PresentationAssembly.StaticFieldsOfAGeneratedJsonReader(assembly)
+            : [];
+
+        Assert.That(PresentationAssembly.StaticFields(assembly).Except(generated, StringComparer.Ordinal), Is.Empty);
+    }
+
+    /// <summary>
+    /// That the one exemption above reaches what a source generator writes and nothing else, read off this
+    /// test assembly, which holds both a generated reader and static fields of its own.
+    /// </summary>
+    [Test]
+    public void StaticFieldsOfAGeneratedJsonReader_OfAnAssemblyThatAlsoHoldsStaticsOfItsOwn_AreTheReadersAlone()
+    {
+        var generated = PresentationAssembly.StaticFieldsOfAGeneratedJsonReader(ThisAssembly);
+
+        Assert.That(generated, Is.Not.Empty, "a generated reader keeps what it reads with in statics");
+        Assert.That(generated, Has.All.StartsWith(nameof(ANumberJson)));
+        Assert.That(
+            PresentationAssembly.StaticFields(ThisAssembly),
+            Has.Some.StartsWith(nameof(PresentationArchitectureTests)),
+            "a static field the assembly's own code declares is still one of its own");
     }
 
     // Every project file the repo keeps whose tier stamp makes it a simulation assembly, and the headless

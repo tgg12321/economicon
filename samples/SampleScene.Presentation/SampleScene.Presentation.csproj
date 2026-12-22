@@ -20,8 +20,17 @@
     <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
     <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
     <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
+    <!-- The text side of the same renderer: the font library a pack's font is registered with, the glyph
+         atlas it fills and the drawer a frame lays glyphs down through. -->
+    <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
     <!-- The sample's own simulation side, for the IDs and columns of the publication it reads. The reference
          runs this way only: a simulation assembly never reaches presentation (design section 3). -->
     <ProjectReference Include="../SampleBasePack/SampleBasePack.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The pack that holds the scene's look, shipped beside the binaries by the project that draws it, so
+         whatever opens the sample finds it next to itself exactly as it finds the base pack. -->
+    <Content Include="../SampleScenePack/**/*.json" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleScenePack/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

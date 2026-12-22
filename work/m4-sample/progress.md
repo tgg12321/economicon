@@ -267,3 +267,68 @@ whichever way Q2 is answered, and option 2 in Q2 is the shape of its fix.
 45.3 s against 9.3 s on a quiet machine): `Between_TwoShortRunsThatPartWays_...` 3.8 s and `MappedOrder(10,False)`
 7.9 s, both passing tests of other lanes. Nothing was changed in response. The next run of the same tree:
 `GREEN in 54.8s` (build 9.3 s, fast tests 42.1 s, guard scan 3.4 s). Q1 again, and still blocking no task.
+
+## 2026-12-21 — T3 (part 1 of 4): the ground, drawn from a material def
+
+The scene now draws a ground quad under every figure as one instanced mesh batch, with its colour read from
+a committed def rather than written in code.
+
+**What changed**
+- `samples/SampleScenePack` is a new pack whose folder is itself the pack root: `pack.json` (id `sample.scene`,
+  depending on `sample`) and `defs/materials.json` with one `engine:material` def, `sample.scene:tile`, on the
+  `engine:mesh` shader. Why that shape and not the base pack or an inner pack folder: questions.md A2.
+- `SceneView` takes a `PackMaterials` and, on its first frame, creates a 4-corner mesh, starts the upload of a
+  unit quad and prepares the materials (questions.md A3). Later frames observe the finished upload once and
+  from then on issue one `DrawMesh` per figure, all before the sprite calls, so the renderer batches them into
+  a single draw call.
+- `SampleScene.Run` loads both packs and builds the look itself; its reader for the material def is the
+  generated JSON context declared in the program (A1), with the quality rule exempting exactly that program's
+  reader and a test proving any other static there still fails.
+
+**Fixture (acceptance 5):** a unit quad — positions (0,0,0), (1,0,0), (1,1,0), (0,1,0), indices 0,1,2,0,2,3 —
+built inline on the first frame, scaled and translated per figure by the instance transform. No mesh file
+format, no third geometry source. Chosen because the acceptance asks for plain fixtures and the screen test
+only needs a filled cell whose pixels can be read back; a patterned tile would need a texture, which
+`PackMaterials.Validate` forbids on `engine:mesh`. The arrays are allocated inside the first-frame branch, not
+as `static readonly` fields, because presentation assemblies may hold no static of their own.
+
+**Evidence**
+- `pwsh -NoProfile -File scripts/check.ps1` → GREEN in 54.6s (build 15.6s, fast tests 35.4s, guard scan 3.6s).
+- `SampleSceneView_DrawsTheGroundUnderEveryFigureInOneBatch_AndFollowsTheValuesItPublishes`: with two figures,
+  `MeshInstancesSkipped` 0, `MeshInstancesDrawn` 2, `MeshDrawCalls` 1; the pixel under the first figure is
+  exactly the def's colour (40, 90, 200, 255) and the figure's own colour sits above it; both move east when
+  the figure does. That is the test that fails if the colour stops coming from the def, if the ground stops
+  batching, or if the quad is placed in the wrong cell.
+- `StaticFieldsOfAGeneratedJsonReader_OfAnAssemblyThatAlsoHoldsStaticsOfItsOwn_AreTheReadersAlone`: the
+  exemption returns the reader's statics only, and an ordinary static in the same assembly is still seen.
+- `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~StaticField"` → 8/8;
+  `--filter "FullyQualifiedName~CommittedPackTests"` → 4/4;
+  `dotnet test tests/Economicon.Host.Tests --filter "FullyQualifiedName~SampleSceneView"` → 2/2.
+
+**A test expectation changed, with its reason:** `CommittedPackTests.TheOrderWithTheSamplesDataMods()` assumed
+every sample pack of files alone sits straight after `sample` and so is loaded `FollowsDependency sample`. With
+a second such pack that is no longer true: `src/Economicon.Content/PackOrder.cs:284-299` reads the reason off
+the pack loaded just before, so only the first gets `FollowsDependency` and each later one gets `IdTieBreak -`.
+The helper now expects that. Nothing was loosened: the assertion is still the exact ordered list with exact
+reasons, and it fails if either pack moves or its reason changes.
+
+**An earlier run of the gate was red for load, not for this change.** With the PC heavily loaded, eleven fast
+tests unrelated to this work went over the 3 s limit (worst: `MappedOrder(20,True)` 14.9 s,
+`OrderSurvivesHeldTickAndReturnsSessionTarget` 8.8 s, `MappedOrder(10,False)` 8.0 s). The same suite is green
+in 35.4 s on the quiet machine. This is the subject of the already-open Q1 and needed no change here.
+
+**Notes for review added by this part:** `samples/SampleScene.Presentation/PublicAPI.{Shipped,Unshipped}.txt` —
+the view's constructor now takes the loaded look and it publishes the material id it draws the ground with, so
+a test and a mod can name the same def. (The other four notes are T2's and already have reasons above.)
+
+**Decisions logged as assumptions:** A2 (where the look pack lives) and A3 (the view asks for its geometry and
+pictures on its first frame).
+
+**Follow-ups noticed**
+- A data mod patching `engine:material` cannot sit in a pack folder inside a sample project either (same reason
+  as A2's option 3); T7 needs the same pack shape. Noted in A2.
+- The sample program's report does not yet mention the ground. T4 owns the report, and no test drives the
+  program until then, so it was left alone.
+
+**Still to do in T3:** the pack-font text in the same frame (commit 2), the allocation and pending-resource
+tests (commit 3), and the program and command-line wiring (commit 4).
