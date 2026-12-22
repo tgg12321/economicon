@@ -279,11 +279,11 @@ market is in C#.
 **Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 264.0s` (build 133.0s, fast tests 107.6s,
 guard scan 23.2s). 40 tests in `tests/IdleGame.Tests`, all passing in about 1s. The criteria, test by test:
 prices move and stay in band (`Market_WhenTheGameOpens_PricesAGoodAtRest`,
-`Market_OverTheTicksAfterAPriceFalls_RecoversTowardsRest`, `Market_OverManyTicks_KeepsEveryPriceInItsBand`);
-the drift is the engine's RNG keyed by chunk and tick (`Market_OverTheSameSeed_DrawsTheSamePricesOnAnyThreadCount`
-at 8 versus 1 thread with a chunk size of 1, and `Market_OverAnotherSeed_DrawsAnotherPriceSeries`); selling
+`Market_OverTheTicksAfterAPriceFalls_RecoversTowardsRest`, `Market_OverALongRun_HoldsEveryPriceInsideItsBand`);
+the drift is the engine's RNG keyed by chunk and tick (`Market_WhateverThreadsItsChunksRanOn_DriftsThePriceTheSameWay`
+at 8 versus 1 thread with a chunk size of 1, and `Market_UnderAnotherSeed_DriftsThePriceAnotherWay`); selling
 accounts for both sides (`Sell_OfStockTheGameHolds_PaysTheCurrentPriceAndTakesTheStock`,
-`Sell_OfTheWholeStock_SinksThePriceToTheFloor`, and the four refusal cases); the numbers are content
+`Sell_OfFarMoreThanTheMarketCanBear_SinksThePriceToTheFloorAndNoFurther`, and the four refusal cases); the numbers are content
 (`Market_OfAPackWhoseGoodCannotRestInItsBand_RefusesToBuildTheWorld` plus the `odd-market` fixture pack, which
 patches ore's resting price); and the series are registered (`Run_OfAGameThatSoldSomething_ReportsTheCoinsItHolds`,
 `Run_OfAGame_ReportsTheStockOfEveryGood`, `Run_OfAGame_ReportsHowManyWorkshopsStand`). No new allocation test:
@@ -322,7 +322,7 @@ have to be undone when the goal's world grows. A per-good stream keyed by the go
 reordering of the goods, but the engine offers no entity stream for a store row that is not an entity.
 **Sources:** `src/Economicon.Sim/SystemContext.cs` (`ChunkStream`), `src/Economicon.Core/RandomSource.cs`
 (`NextFraction`), and the determinism rule in `.claude/rules/determinism.md`; the measurement:
-`Market_OverTheSameSeed_DrawsTheSamePricesOnAnyThreadCount` compares a run at 8 threads with a chunk size of 1
+`Market_WhateverThreadsItsChunksRanOn_DriftsThePriceTheSameWay` compares a run at 8 threads with a chunk size of 1
 against a run at 1 thread and the price series match to the raw fixed-point value.
 **Chosen:** The chunk job. It is the engine's own answer to "the same result on every machine at any thread
 count", and the test proves it at the chunk size that splits the work the most.
