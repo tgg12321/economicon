@@ -319,6 +319,9 @@ Economicon.UI.UiDrawList.Quads.get -> System.ReadOnlySpan<Economicon.UI.DrawQuad
 Economicon.UI.UiDrawList.StartFrame(Economicon.UI.LaidOutRect area) -> void
 Economicon.UI.UiDrawList.Textures.get -> System.ReadOnlySpan<Economicon.Core.NamespacedId>
 Economicon.UI.UiDrawList.UiDrawList(Economicon.UI.DrawQuad[]! quads, Economicon.UI.DrawGlyphRun[]! glyphRuns, Economicon.UI.LaidOutGlyph[]! glyphs) -> void
+Economicon.UI.UiDrawer
+Economicon.UI.UiDrawer.Draw(Economicon.UI.UiDrawList! list, Economicon.UI.UiScale scale, int font) -> void
+Economicon.UI.UiDrawer.UiDrawer(Economicon.Render.IRenderer! renderer, Economicon.UI.TextDrawer! text) -> void
 Economicon.UI.UiScale
 Economicon.UI.UiScale.Denominator.get -> int
 Economicon.UI.UiScale.Equals(Economicon.UI.UiScale other) -> bool
