@@ -83,6 +83,13 @@ public sealed class TableWidget
     public int RowsLaidOut { get; private set; }
 
     /// <summary>
+    /// How many of the cells the last layout laid out it read and wrote the text of again, because the source
+    /// reported their row changed and the value really did move, or because the row had just come into view.
+    /// A frame that neither scrolls nor hears of a change rebuilds none of them.
+    /// </summary>
+    public int CellTextsRebuilt => _cellText.Rebuilt;
+
+    /// <summary>
     /// The cells the last layout produced, in row then column order. The span is the table's own buffer: the
     /// next layout writes over it.
     /// </summary>
@@ -114,6 +121,17 @@ public sealed class TableWidget
     }
 
     /// <summary>
+    /// Whether the last layout wrote this cell's text again, rather than keeping the text it already had.
+    /// </summary>
+    /// <param name="cell">A cell of <see cref="Cells"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The last layout did not lay that cell out.</exception>
+    public bool WasRebuilt(LaidOutCell cell)
+    {
+        ThrowIfNotLaidOut(cell);
+        return _cellText.WasRebuilt(cell.Row, cell.Column);
+    }
+
+    /// <summary>
     /// Lays the visible rows out in <paramref name="area"/>, which is where the tree put the table. Cell
     /// rectangles are in the tree's coordinates, so a drawer needs nothing but the cell.
     /// </summary>
@@ -123,6 +141,7 @@ public sealed class TableWidget
         var rowSlots = (area.Height / RowHeight) + RowsBeyondTheArea;
         EnsureRoomFor(rowSlots * columns);
         _cellText.EnsureRoomFor(rowSlots);
+        _cellText.StartLayout();
 
         ScrollOffset = ClampedToTheSource(area.Height);
 
@@ -140,13 +159,14 @@ public sealed class TableWidget
             }
 
             var x = area.X;
+            var mustReread = _cellText.MustReread(row);
             for (var column = 0; column < columns; column++)
             {
                 _cells[cells++] = new LaidOutCell(
                     row,
                     column,
                     new LaidOutRect(x, y, _columnWidths[column], RowHeight),
-                    _cellText.Build(row, column),
+                    mustReread ? _cellText.Reread(row, column) : _cellText.WidthOf(row, column),
                     y + _cellText.Ascent);
                 x += _columnWidths[column];
             }

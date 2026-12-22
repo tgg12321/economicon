@@ -108,6 +108,8 @@ Economicon.UI.IFontFace.MetricsOf(int glyph, int pixelSize) -> Economicon.UI.Gly
 Economicon.UI.IFontFace.MissingGlyph.get -> int
 Economicon.UI.IFontFace.Rasterize(int glyph, int pixelSize, System.Span<byte> coverage, int stride) -> void
 Economicon.UI.LaidOutCell
+Economicon.UI.LaidOutCell.Baseline.get -> int
+Economicon.UI.LaidOutCell.Baseline.init -> void
 Economicon.UI.LaidOutCell.Column.get -> int
 Economicon.UI.LaidOutCell.Column.init -> void
 Economicon.UI.LaidOutCell.Deconstruct(out int Row, out int Column, out Economicon.UI.LaidOutRect Rectangle, out int TextWidth, out int Baseline) -> void
@@ -118,6 +120,8 @@ Economicon.UI.LaidOutCell.Rectangle.get -> Economicon.UI.LaidOutRect
 Economicon.UI.LaidOutCell.Rectangle.init -> void
 Economicon.UI.LaidOutCell.Row.get -> int
 Economicon.UI.LaidOutCell.Row.init -> void
+Economicon.UI.LaidOutCell.TextWidth.get -> int
+Economicon.UI.LaidOutCell.TextWidth.init -> void
 Economicon.UI.LaidOutGlyph
 Economicon.UI.LaidOutGlyph.Deconstruct(out int Glyph, out int X, out int Y) -> void
 Economicon.UI.LaidOutGlyph.Equals(Economicon.UI.LaidOutGlyph other) -> bool
@@ -186,17 +190,22 @@ Economicon.UI.RegisteredFont.State.init -> void
 Economicon.UI.RowSource
 Economicon.UI.RowSource.FixedPoint(int row, int column) -> Economicon.Core.Fixed64
 Economicon.UI.RowSource.KindOf(int column) -> Economicon.UI.ColumnKind
+Economicon.UI.RowSource.ReportChanged(int firstRow, int rows) -> void
 Economicon.UI.RowSource.RowSource() -> void
 Economicon.UI.RowSource.Text(int row, int column) -> System.ReadOnlySpan<char>
 Economicon.UI.RowSource.Whole(int row, int column) -> long
 Economicon.UI.TableWidget
+Economicon.UI.TableWidget.CellTextsRebuilt.get -> int
 Economicon.UI.TableWidget.Cells.get -> System.ReadOnlySpan<Economicon.UI.LaidOutCell>
+Economicon.UI.TableWidget.GlyphsOf(Economicon.UI.LaidOutCell cell) -> System.ReadOnlySpan<Economicon.UI.LaidOutGlyph>
 Economicon.UI.TableWidget.RowHeight.get -> int
 Economicon.UI.TableWidget.Rows.get -> Economicon.UI.RowSource!
 Economicon.UI.TableWidget.RowsLaidOut.get -> int
 Economicon.UI.TableWidget.ScrollOffset.get -> int
 Economicon.UI.TableWidget.ScrollOffset.set -> void
 Economicon.UI.TableWidget.TableWidget(Economicon.UI.RowSource! rows, System.ReadOnlySpan<int> columnWidths, int rowHeight, Economicon.UI.IFontFace! face, int pixelSize) -> void
+Economicon.UI.TableWidget.TextOf(Economicon.UI.LaidOutCell cell) -> System.ReadOnlySpan<char>
+Economicon.UI.TableWidget.WasRebuilt(Economicon.UI.LaidOutCell cell) -> bool
 Economicon.UI.TextDrawer
 Economicon.UI.TextDrawer.Dispose() -> void
 Economicon.UI.TextDrawer.Draw(Economicon.Render.RenderPass pass, System.ReadOnlySpan<Economicon.UI.LaidOutGlyph> glyphs, int font, int pixelSize, System.Numerics.Vector2 origin, Economicon.Render.Rgba tint, int sortKey = 0) -> void
@@ -276,6 +285,7 @@ static Economicon.UI.PackFontResult.operator !=(Economicon.UI.PackFontResult lef
 static Economicon.UI.PackFontResult.operator ==(Economicon.UI.PackFontResult left, Economicon.UI.PackFontResult right) -> bool
 static Economicon.UI.RegisteredFont.operator !=(Economicon.UI.RegisteredFont left, Economicon.UI.RegisteredFont right) -> bool
 static Economicon.UI.RegisteredFont.operator ==(Economicon.UI.RegisteredFont left, Economicon.UI.RegisteredFont right) -> bool
+static Economicon.UI.TableWidget.CharactersPerCell.get -> int
 static Economicon.UI.TextFrameReport.operator !=(Economicon.UI.TextFrameReport left, Economicon.UI.TextFrameReport right) -> bool
 static Economicon.UI.TextFrameReport.operator ==(Economicon.UI.TextFrameReport left, Economicon.UI.TextFrameReport right) -> bool
 static Economicon.UI.TextFrameReportJson.Write(Economicon.UI.TextFrameReport report, System.IO.Stream! output) -> void
@@ -304,10 +314,3 @@ virtual Economicon.UI.FontFileReader.Invoke(System.ReadOnlyMemory<byte> file) ->
 ~override Economicon.UI.RegisteredFont.ToString() -> string
 ~override Economicon.UI.TextFrameReport.Equals(object obj) -> bool
 ~override Economicon.UI.TextFrameReport.ToString() -> string
-Economicon.UI.LaidOutCell.TextWidth.get -> int
-Economicon.UI.LaidOutCell.TextWidth.init -> void
-Economicon.UI.LaidOutCell.Baseline.get -> int
-Economicon.UI.LaidOutCell.Baseline.init -> void
-Economicon.UI.TableWidget.TextOf(Economicon.UI.LaidOutCell cell) -> System.ReadOnlySpan<char>
-Economicon.UI.TableWidget.GlyphsOf(Economicon.UI.LaidOutCell cell) -> System.ReadOnlySpan<Economicon.UI.LaidOutGlyph>
-static Economicon.UI.TableWidget.CharactersPerCell.get -> int

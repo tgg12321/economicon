@@ -12,6 +12,13 @@ namespace Economicon.UI;
 /// </summary>
 public abstract class RowSource
 {
+    /// <summary>
+    /// How often each row has been reported changed. A table remembers the count it last built a row's text
+    /// from, so a count that moved means the row's values may have moved with it. Counting rather than
+    /// flagging means no reader clears another's news, however many tables read one source.
+    /// </summary>
+    private int[] _changeCounts = [];
+
     /// <summary>How many rows the source has right now.</summary>
     public abstract int RowCount { get; }
 
@@ -44,6 +51,54 @@ public abstract class RowSource
     {
         ThrowIfNotACellOfKind(row, column, ColumnKind.FixedPoint);
         return FixedPointOf(row, column);
+    }
+
+    /// <summary>
+    /// How often the row has been reported changed, or zero for a row no report has ever covered.
+    /// </summary>
+    internal int ChangeCountOf(int row) => row < _changeCounts.Length ? _changeCounts[row] : 0;
+
+    /// <summary>
+    /// Says that the values of <paramref name="rows"/> rows from <paramref name="firstRow"/> may have moved,
+    /// so that a table over them builds their cells' text again instead of keeping what it has. Derived code
+    /// calls this as it writes new values in; reporting a row whose value did not change costs only the
+    /// comparison that finds that out.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The range is not inside the source's rows.</exception>
+    protected void ReportChanged(int firstRow, int rows)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(firstRow);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rows);
+        var rowCount = RowCount;
+        if (firstRow + (long)rows > rowCount)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(rows),
+                rows,
+                string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Rows {0} to {1} were reported changed, but the source has {2} rows.",
+                    firstRow,
+                    firstRow + (long)rows - 1,
+                    rowCount));
+        }
+
+        if (_changeCounts.Length < rowCount)
+        {
+            // Rows a source grew into start at zero, which is what a table that has never seen them expects.
+            Array.Resize(ref _changeCounts, rowCount);
+        }
+
+        for (var row = firstRow; row < firstRow + rows; row++)
+        {
+            // Unchecked so that a row reported changed two billion times keeps reading as changed rather
+            // than throwing; a table compares counts for inequality, so wrapping past a count it saw is the
+            // only miss, and that takes four billion reports between two layouts of the same row.
+            unchecked
+            {
+                _changeCounts[row]++;
+            }
+        }
     }
 
     /// <summary>Answers the column's kind. The index is within the column count.</summary>

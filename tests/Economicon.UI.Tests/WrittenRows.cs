@@ -33,6 +33,9 @@ internal sealed class WrittenRows(object[] columns) : RowSource
             nameof(column)),
     };
 
+    /// <summary>Reports that the values of these rows moved, the way a source over live data would.</summary>
+    internal void Changed(int firstRow, int rows) => ReportChanged(firstRow, rows);
+
     protected override ReadOnlySpan<char> TextOf(int row, int column) => ((string[])columns[column])[row];
 
     protected override long WholeOf(int row, int column) => ((long[])columns[column])[row];

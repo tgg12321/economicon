@@ -24,16 +24,34 @@ internal sealed class CellText
     /// </summary>
     private const int NeverWraps = int.MaxValue;
 
+    /// <summary>What a slot of rows holds before any row has been read into it.</summary>
+    private const int NoRow = -1;
+
     private readonly RowSource _rows;
     private readonly IFontFace _face;
     private readonly int _pixelSize;
     private readonly int _columns;
 
+    /// <summary>Where a cell's value is formatted before it is compared with the text the slot already holds.</summary>
+    private readonly char[] _scratch = new char[CharactersPerCell];
+
     private char[] _characters = [];
     private LaidOutGlyph[] _glyphs = [];
     private int[] _lengths = [];
     private int[] _glyphCounts = [];
+    private int[] _widths = [];
+
+    /// <summary>The layout that last wrote each cell's slot, against <see cref="_layoutStamp"/>.</summary>
+    private int[] _builtBy = [];
+
+    /// <summary>The row each slot of rows holds the text of, or <c>-1</c> for a slot no row has used.</summary>
+    private int[] _slotRows = [];
+
+    /// <summary>The source's change count for that row when the slot's text was read, so a report shows up.</summary>
+    private int[] _slotChangeCounts = [];
+
     private int _rowSlots;
+    private int _layoutStamp;
 
     internal CellText(RowSource rows, IFontFace face, int pixelSize)
     {
@@ -47,6 +65,9 @@ internal sealed class CellText
     /// <summary>How far the face reaches above the baseline, which is how far text hangs below a row's top.</summary>
     internal int Ascent { get; }
 
+    /// <summary>How many cells' text the layout that is running read and wrote again.</summary>
+    internal int Rebuilt { get; private set; }
+
     /// <summary>Makes room for this many rows of slots, the rows a layout of the area can reach.</summary>
     internal void EnsureRoomFor(int rowSlots)
     {
@@ -57,20 +78,65 @@ internal sealed class CellText
             _glyphs = new LaidOutGlyph[cells * CharactersPerCell];
             _lengths = new int[cells];
             _glyphCounts = new int[cells];
+            _widths = new int[cells];
+            _builtBy = new int[cells];
+            _slotRows = new int[rowSlots];
+            _slotChangeCounts = new int[rowSlots];
         }
 
-        _rowSlots = rowSlots;
+        if (_rowSlots != rowSlots)
+        {
+            // Slots just made read as holding row 0, and a different count of them sends rows to other
+            // slots, so no slot can be trusted to hold the text of the row that now lands on it.
+            _rowSlots = rowSlots;
+            _slotRows.AsSpan(0, rowSlots).Fill(NoRow);
+        }
+    }
+
+    /// <summary>Starts a layout: what it rebuilt is counted and stamped from here.</summary>
+    internal void StartLayout()
+    {
+        _layoutStamp++;
+        Rebuilt = 0;
     }
 
     /// <summary>
-    /// Formats one cell's value into its slot and lays it out, returning how wide the text came out. The
-    /// glyphs are placed from the cell's own top left corner, so scrolling the cell does not move them.
+    /// Gives the row its slot and says whether its cells have to be read again: either the slot held another
+    /// row, or the source reported this one changed since its text was read. A caller that is told to read
+    /// calls <see cref="Reread"/> for every one of the row's columns, which is what makes the slot current.
     /// </summary>
-    internal int Build(int row, int column)
+    internal bool MustReread(int row)
+    {
+        var rowSlot = row % _rowSlots;
+        var changeCount = _rows.ChangeCountOf(row);
+
+        // Counts are compared for inequality, not order, so a count that wrapped still reads as changed.
+        if (_slotRows[rowSlot] == row && _slotChangeCounts[rowSlot] == changeCount)
+        {
+            return false;
+        }
+
+        _slotRows[rowSlot] = row;
+        _slotChangeCounts[rowSlot] = changeCount;
+        return true;
+    }
+
+    /// <summary>
+    /// Reads one cell's value and, when it formats to something other than what its slot holds, writes it
+    /// there and lays it out again. Returns how wide the cell's text is either way. The glyphs are placed
+    /// from the cell's own top left corner, so scrolling the cell does not move them.
+    /// </summary>
+    internal int Reread(int row, int column)
     {
         var slot = SlotOf(row, column);
+        var length = Written(row, column, _scratch);
         var characters = _characters.AsSpan(slot * CharactersPerCell, CharactersPerCell);
-        var length = Written(row, column, characters);
+        if (length == _lengths[slot] && _scratch.AsSpan(0, length).SequenceEqual(characters[..length]))
+        {
+            return _widths[slot];
+        }
+
+        _scratch.AsSpan(0, length).CopyTo(characters);
         var laidOut = TextLayout.Of(
             characters[..length],
             _face,
@@ -80,8 +146,17 @@ internal sealed class CellText
 
         _lengths[slot] = length;
         _glyphCounts[slot] = laidOut.GlyphCount;
+        _widths[slot] = laidOut.Width;
+        _builtBy[slot] = _layoutStamp;
+        Rebuilt++;
         return laidOut.Width;
     }
+
+    /// <summary>How wide the text a cell's slot already holds came out, without reading the value again.</summary>
+    internal int WidthOf(int row, int column) => _widths[SlotOf(row, column)];
+
+    /// <summary>Whether the layout that is running wrote this cell's text, rather than keeping what it had.</summary>
+    internal bool WasRebuilt(int row, int column) => _builtBy[SlotOf(row, column)] == _layoutStamp;
 
     internal ReadOnlySpan<char> TextOf(int row, int column)
     {

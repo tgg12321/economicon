@@ -25,19 +25,23 @@ public class TableTextAllocationTests
     // Three pixel sizes is the face's line height, so 8 is the largest text a 24-high row holds whole.
     private const int PixelSize = 8;
 
+    /// <summary>What the <c>table-load</c> scenario moves and reports in a frame.</summary>
+    private const int ChangedRowsPerFrame = 1_000;
+
     private const int WarmUpFrames = 20;
     private const int MeasuredFrames = 500;
 
     private static readonly int[] ColumnWidths = [320, 320, 320, 320, 320, 320, 320, 320];
 
+    private TableLoadRows _rows = null!;
     private TableWidget _table = null!;
     private WidgetTree _tree = null!;
 
     [SetUp]
     public void SetUp()
     {
-        _table = new TableWidget(
-            new TableLoadRows(Rows), ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize);
+        _rows = new TableLoadRows(Rows);
+        _table = new TableWidget(_rows, ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize);
         _tree = new WidgetTree();
         _tree.AddTable(WidgetTree.Root, _table);
     }
@@ -63,6 +67,31 @@ public class TableTextAllocationTests
         });
     }
 
+    [Test]
+    public void LayOut_AWarmedFrameWithAThousandRowsReportedChanged_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, ChangeRowsScrollARowAndLayOut);
+        var rebuiltInTheLastFrame = _table.CellTextsRebuilt;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+
+            // The window of changed rows sweeps past the view, so the last frame did rebuild text.
+            Assert.That(rebuiltInTheLastFrame, Is.GreaterThan(0));
+        });
+    }
+
+    /// <summary>
+    /// A <c>table-load</c> frame: the source moves a thousand rows' values and reports them, and the table
+    /// scrolls a row. The window of changed rows walks with the view, so every frame has some of it on screen.
+    /// </summary>
+    private void ChangeRowsScrollARowAndLayOut(int frame)
+    {
+        _rows.Change(frame % (Rows - ChangedRowsPerFrame), ChangedRowsPerFrame);
+        ScrollARowAndLayOut(frame);
+    }
+
     private void ScrollARowAndLayOut(int frame)
     {
         _table.ScrollOffset = frame * RowHeight;
@@ -75,9 +104,23 @@ public class TableTextAllocationTests
     /// </summary>
     private sealed class TableLoadRows(int rowCount) : RowSource
     {
+        /// <summary>How often each row's numbers have been moved, which is what they are made from.</summary>
+        private readonly int[] _moves = new int[rowCount];
+
         public override int RowCount => rowCount;
 
         public override int ColumnCount => Columns;
+
+        /// <summary>Moves the numbers of a run of rows and reports the run, as a live source would.</summary>
+        internal void Change(int firstRow, int rows)
+        {
+            for (var row = firstRow; row < firstRow + rows; row++)
+            {
+                _moves[row]++;
+            }
+
+            ReportChanged(firstRow, rows);
+        }
 
         protected override ColumnKind KindOfColumn(int column) => (column % 3) switch
         {
@@ -89,8 +132,9 @@ public class TableTextAllocationTests
         protected override ReadOnlySpan<char> TextOf(int row, int column) =>
             (row % 2) == 0 ? "Grain" : "Iron ore";
 
-        protected override long WholeOf(int row, int column) => -((long)row * column) - 1;
+        protected override long WholeOf(int row, int column) => -((long)row * column) - 1 - _moves[row];
 
-        protected override Fixed64 FixedPointOf(int row, int column) => Fixed64.FromRaw((long)row * column);
+        protected override Fixed64 FixedPointOf(int row, int column) =>
+            Fixed64.FromRaw(((long)row * column) + _moves[row]);
     }
 }
