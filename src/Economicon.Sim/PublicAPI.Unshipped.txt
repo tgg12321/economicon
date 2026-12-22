@@ -1042,3 +1042,19 @@ virtual Economicon.Sim.StoreMigration.Invoke(Economicon.Sim.TableStore! from) ->
 ~override Economicon.Sim.TurnOrderMark.ToString() -> string
 ~override Economicon.Sim.WatchedChange.Equals(object obj) -> bool
 ~override Economicon.Sim.WorldRuleFailure.Equals(object obj) -> bool
+Economicon.Sim.BindLoadModule
+Economicon.Sim.BindLoadModule.BindLoadModule() -> void
+Economicon.Sim.BindLoadModule.BindLoadModule(int rows, int changedPerTick) -> void
+Economicon.Sim.BindLoadModule.ChangedPerTick.get -> int
+Economicon.Sim.BindLoadModule.ChangedRowStride.get -> int
+Economicon.Sim.BindLoadModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.BindLoadModule.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.BindLoadModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
+Economicon.Sim.BindLoadModule.Rows.get -> int
+Economicon.Sim.BindLoadModule.Version.get -> Economicon.Sim.ModuleVersion
+const Economicon.Sim.BindLoadModule.ScenarioChangedPerTick = 1000 -> int
+const Economicon.Sim.BindLoadModule.ScenarioRows = 10000 -> int
+const Economicon.Sim.BindLoadModule.ValuesPerEntity = 7 -> int
+static Economicon.Sim.BindLoadModule.ChangeId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.BindLoadModule.RowsId.get -> Economicon.Core.NamespacedId
+static Economicon.Sim.BindLoadModule.ValueId(int value) -> Economicon.Core.NamespacedId
