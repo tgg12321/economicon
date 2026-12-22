@@ -108,7 +108,8 @@ public partial class GameHostTests
     /// <summary>
     /// The tick the frame drew, written over the scene in a font a pack ships, in the pass overlays belong
     /// in. It is read back as pixels in the band below the figures: the digits are there, they change when
-    /// the published tick changes, and the scene underneath is untouched by them.
+    /// the published tick changes, and the scene underneath is untouched by them. The sprite and the ground
+    /// read back from the same frame are what show all three drawing paths reaching one picture.
     /// </summary>
     [Test]
     public void SampleSceneView_DrawsTheShownTickInPackFontTextOverTheScene_AndRewritesItWhenTheTickChanges()
@@ -142,6 +143,10 @@ public partial class GameHostTests
             PixelAt(eight, 4, 4),
             Is.EqualTo(SceneView.ColourOf(1)),
             "and the overlay left the scene below it alone");
+        Assert.That(
+            PixelAt(eight, 4, SceneView.FigurePixels + 4),
+            Is.EqualTo(SampleSceneGround),
+            "and the ground is in that same frame, so all three drawing paths drew into it");
     }
 
     /// <summary>

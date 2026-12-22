@@ -397,8 +397,6 @@ ends. Making it disposable needs the right order against the host that owns the 
 reaches today; it is a shutdown question, not a drawing one, so T3 left it and it goes to the owner as a
 follow-up.
 
-**Still to do in T3:** the allocation and pending-resource tests (commit 3), and the program and command-line
-wiring (commit 4).
 
 ## 2026-12-21 — T3 (part 3 of 4): a frame that costs nothing, and resources it never waits for
 
@@ -430,3 +428,42 @@ the mesh batch switched off the same measurement read 0, with the text switched 
 **The gate.** Green earlier in this session at 118.4s; the runs since have been red on fast-test durations
 alone, with no failed assertion and a different set of unrelated tests each time, while the owner's game is
 the busiest process on this PC. That is the already-open Q1.
+
+## 2026-12-21 — T3 (part 4 of 4): all three paths in one picture, and what the fixtures are
+
+**What changed.** `SampleSceneView_DrawsTheShownTickInPackFontTextOverTheScene_AndRewritesItWhenTheTickChanges`
+now also reads back the ground in the frame it read the digits and the figure from. The three paths each had a
+pixel test of their own, but nothing asserted that one picture holds all three; the frame that proves it is
+the one with text in it, so the assertion belongs there rather than in a sixth near-duplicate fixture (tests
+rule: extend before duplicating). Red first with the background colour as the expectation, which reported the
+ground's colour (40, 90, 200) at that pixel, then corrected.
+
+**Where the acceptance stands.** Sprites, the instanced ground with its material def and the pack font's text
+are drawn in one frame, the scene pass carrying the world's camera and the UI pass the text; the ground test
+reads the figure standing over its own patch, and the text test reads the scene and the ground untouched
+under the overlay, which is the sorting, depth and blending contract the item asks for. The immediate input
+marker named in the same acceptance line is T6's: there is no input in the sample yet, and the pass it will
+be drawn in (`RenderPass.Ui`, with the camera already set there) is the one this task established.
+
+**Fixture choice (acceptance item 5), and where the art bytes come from.**
+- The figure's picture: an 8x8 opaque white RGBA PNG of 72 bytes, committed in T2 at
+  `samples/SampleBasePack/pack/art/sample/figure.png`. White because the view tints every sprite from the
+  published value, so the readback equals the published colour exactly and the test needs no tolerance.
+- The ground's geometry: generated in code, a unit square of four corners and two triangles built in
+  `SceneView.PrepareTheGround` and uploaded through the renderer's own background copy. No mesh file format
+  was introduced, and none is needed for a square.
+- The ground's look: the def `sample.scene:tile` in `samples/SampleScenePack/defs/materials.json`, colour
+  (40, 90, 200, 255). Nothing in code names a colour, which is what lets T7's mod repaint it.
+- The font: `Syncopate-Regular.ttf`, the one font already in the repository
+  (`src/Economicon.Cli/fonts/syncopate`, SIL Open Font License, its LICENSE and README copied beside it),
+  linked into the pack as `fonts/sample/syncopate.ttf` rather than copied, so there is one copy of the bytes.
+
+No new fixture was made for this task: a patterned tile would say nothing the flat material def does not, and
+a second mesh would only repeat the batch the ground already proves.
+
+**Evidence.** `dotnet test tests/Economicon.Host.Tests --filter "FullyQualifiedName~SampleScene"` -> Passed: 5,
+Failed: 0, Total: 5, 1 s. The sample program still reports what it drew without a window:
+`{"contentRoot":"...SampleBasePack\\pack","packs":["sample","sample.scene"],"width":256,"height":128,"frames":4,"spritesDrawn":2,"spritesSkipped":0,"publicationTick":-1,"glyphsDrawn":2,"glyphsPending":0}`, exit 0.
+
+**Not in T3.** The windowed and offscreen runs, the command line and the report's mesh and ground fields are
+T4's; the program here is only what the tests and an agent need to see the three paths working.
