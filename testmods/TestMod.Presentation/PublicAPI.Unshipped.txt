@@ -50,3 +50,25 @@ TestMod.Presentation.FencePosts.IsPending.get -> bool
 TestMod.Presentation.FencePosts.ResizeAsync(float halfHeight) -> System.Threading.Tasks.Task!
 TestMod.Presentation.FencePosts.Draw(Economicon.Render.IRenderer! renderer, Economicon.Render.MeshMaterial material) -> void
 TestMod.Presentation.FencePosts.Dispose() -> void
+TestMod.Presentation.FloorLedger
+TestMod.Presentation.FloorLedger.FloorLedger(Economicon.Platform.App! app, Economicon.Core.JsonLinesLog! log, System.ReadOnlyMemory<byte> file) -> void
+TestMod.Presentation.FloorLedger.ContainerRectangle.get -> Economicon.UI.LaidOutRect
+TestMod.Presentation.FloorLedger.TableRectangle.get -> Economicon.UI.LaidOutRect
+TestMod.Presentation.FloorLedger.TableClip.get -> Economicon.UI.LaidOutRect
+TestMod.Presentation.FloorLedger.TableCells.get -> System.ReadOnlySpan<Economicon.UI.LaidOutCell>
+TestMod.Presentation.FloorLedger.RowsLaidOut.get -> int
+TestMod.Presentation.FloorLedger.Text.get -> Economicon.UI.TextFrameReport
+TestMod.Presentation.FloorLedger.ReadItsFont() -> int
+TestMod.Presentation.FloorLedger.RasterizeAndCarryGlyphs() -> int
+TestMod.Presentation.FloorLedger.Paint(System.ReadOnlySpan<TestMod.Presentation.FloorCell> floor, System.Span<byte> pixels) -> Economicon.Render.FrameReport!
+TestMod.Presentation.FloorLedger.Dispose() -> void
+const TestMod.Presentation.FloorLedger.Width = 96 -> int
+const TestMod.Presentation.FloorLedger.Height = 64 -> int
+const TestMod.Presentation.FloorLedger.ContainerWidth = 64 -> int
+const TestMod.Presentation.FloorLedger.ContainerHeight = 48 -> int
+const TestMod.Presentation.FloorLedger.ContainerPadding = 4 -> int
+const TestMod.Presentation.FloorLedger.RowHeight = 10 -> int
+const TestMod.Presentation.FloorLedger.ColumnWidth = 32 -> int
+static TestMod.Presentation.FloorLedger.FontId.get -> Economicon.Core.NamespacedId
+static TestMod.Presentation.FloorLedger.Background.get -> Economicon.Render.Rgba
+static TestMod.Presentation.FloorLedger.Tints.get -> Economicon.UI.TableTints
