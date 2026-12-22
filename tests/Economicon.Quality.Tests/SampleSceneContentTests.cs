@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Text.Json;
+using Economicon.Core;
 using NUnit.Framework;
 
 namespace Economicon.Quality.Tests;
@@ -17,8 +19,18 @@ public class SampleSceneContentTests
     private static string PackBesideTheProgram =>
         Path.Combine(AppContext.BaseDirectory, "samples", "SampleBasePack", "pack");
 
-    /// <summary>The packs a run loads, in load order: the sample's own, then the look of its scene.</summary>
-    private static readonly string[] TheSamplesPacks = ["sample", "sample.scene"];
+    private const string BaseVariant = "base";
+    private const string ModdedVariant = "modded";
+
+    // A capture asked for in sizes and a tick none of the program's defaults would give, so a report that
+    // agrees with them is a report of what this command line asked for.
+    private const int CaptureSeed = 3;
+    private const int CaptureTick = 2;
+    private const int CaptureWidth = 320;
+    private const int CaptureHeight = 192;
+
+    // A captured picture is red, green, blue and the transparency the frame left behind.
+    private const int BytesAPixel = 4;
 
     /// <summary>A run draws a handful of frames in about a second; half a minute means something is stuck.</summary>
     private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
@@ -36,21 +48,44 @@ public class SampleSceneContentTests
         Assert.That(new FileInfo(path).Length, Is.GreaterThan(0), $"{file} shipped empty");
     }
 
-    [Test]
+    [TestCase(
+        SampleSceneContentTests.BaseVariant,
+        new[] { "sample", "sample.scene" },
+        TestName = "SampleSceneProgram_StartedOutsideTheCheckout_FindsItsContentAndCapturesTheBaseScene")]
+    [TestCase(
+        SampleSceneContentTests.ModdedVariant,
+        new[] { "sample", "sample.scene", "sample.mod" },
+        TestName = "SampleSceneProgram_StartedOutsideTheCheckout_FindsItsContentAndCapturesTheModdedScene")]
     [Category("Slow")]
-    public async Task SampleSceneProgram_StartedOutsideTheCheckout_FindsItsContentAndDrawsEveryFigure()
+    public async Task SampleSceneProgram_StartedOutsideTheCheckout_FindsItsContentAndCapturesTheScene(
+        string variant, string[] packsItLoads)
     {
         var elsewhere = Directory.CreateDirectory(
             Path.Combine(Path.GetTempPath(), "economicon-sample-scene-tests", Guid.NewGuid().ToString("N"))).FullName;
+        var picture = Path.Combine(elsewhere, "scene.png");
         try
         {
             var run = await Command.RunAsync(
-                elsewhere, RunTimeout, "dotnet", Path.Combine(AppContext.BaseDirectory, "SampleScene.Run.dll"));
+                elsewhere,
+                RunTimeout,
+                "dotnet",
+                Path.Combine(AppContext.BaseDirectory, "SampleScene.Run.dll"),
+                "--capture",
+                picture,
+                "--seed",
+                CaptureSeed.ToString(CultureInfo.InvariantCulture),
+                "--tick",
+                CaptureTick.ToString(CultureInfo.InvariantCulture),
+                "--size",
+                $"{CaptureWidth}x{CaptureHeight}",
+                "--variant",
+                variant);
 
             Assert.That(run.StandardError, Is.Empty);
             Assert.That(run.ExitCode, Is.Zero, run.Output);
             using var report = JsonDocument.Parse(run.StandardOutput);
             var scene = report.RootElement;
+            var drawn = new PngDecoder().Read(File.ReadAllBytes(picture), picture);
             Assert.Multiple(() =>
             {
                 Assert.That(
@@ -59,8 +94,12 @@ public class SampleSceneContentTests
                     "the program looked for its content somewhere other than beside itself");
                 Assert.That(
                     scene.GetProperty("packs").EnumerateArray().Select(pack => pack.GetString()),
-                    Is.EqualTo(TheSamplesPacks),
-                    "the program loaded packs other than the sample's and the look of its scene");
+                    Is.EqualTo(packsItLoads),
+                    "the program loaded packs other than the ones this variant is made of");
+                Assert.That(scene.GetProperty("variant").GetString(), Is.EqualTo(variant));
+                Assert.That(scene.GetProperty("seed").GetInt32(), Is.EqualTo(CaptureSeed));
+                Assert.That(scene.GetProperty("width").GetInt32(), Is.EqualTo(CaptureWidth));
+                Assert.That(scene.GetProperty("height").GetInt32(), Is.EqualTo(CaptureHeight));
                 // The glyphs of the tick are sprites of the same pass, so the figures are counted apart.
                 Assert.That(
                     scene.GetProperty("figuresDrawn").GetInt32(),
@@ -70,13 +109,36 @@ public class SampleSceneContentTests
                 Assert.That(scene.GetProperty("glyphsPending").GetInt32(), Is.Zero);
                 Assert.That(
                     scene.GetProperty("publicationTick").GetInt64(),
-                    Is.GreaterThanOrEqualTo(0),
-                    "the picture showed no completed publication");
+                    Is.GreaterThanOrEqualTo(CaptureTick),
+                    "the picture showed an earlier tick than the one it was asked for");
+                Assert.That(drawn.Width, Is.EqualTo(CaptureWidth));
+                Assert.That(drawn.Height, Is.EqualTo(CaptureHeight));
+                Assert.That(
+                    SomethingWasDrawn(drawn),
+                    Is.True,
+                    "every pixel of the picture is the same colour: nothing was drawn into it");
             });
         }
         finally
         {
             FolderRemoval.Delete(elsewhere);
         }
+    }
+
+    // A picture of one colour is what a run that rendered nothing would leave behind, so a scene with figures
+    // and a tick over them has to differ from its own first pixel somewhere.
+    private static bool SomethingWasDrawn(PngImage picture)
+    {
+        var pixels = picture.Pixels.Span;
+        var first = pixels[..BytesAPixel];
+        for (var at = BytesAPixel; at < pixels.Length; at += BytesAPixel)
+        {
+            if (!pixels.Slice(at, BytesAPixel).SequenceEqual(first))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

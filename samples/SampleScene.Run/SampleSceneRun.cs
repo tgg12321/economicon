@@ -36,6 +36,11 @@ internal static class SampleSceneRun
     // A picture read back off the GPU is red, green, blue and the transparency the frame left behind.
     private const int BytesAPixel = 4;
 
+    // What the three packs call themselves, which is how a load order names them.
+    private const string SamplePackId = "sample";
+    private const string SceneLookPackId = "sample.scene";
+    private const string DataModId = "sample.mod";
+
     /// <summary>What the picture is painted over where no figure stands.</summary>
     public static Rgba Background => new(12, 12, 12, 255);
 
@@ -63,6 +68,15 @@ internal static class SampleSceneRun
     private static string DataMod => Path.Combine(AppContext.BaseDirectory, "samples", "SampleDataMod", "pack");
 
     /// <summary>
+    /// The order a run loads its packs in. Dependencies alone leave the mod and the look of the scene equal,
+    /// and a run that asked for the mod wants what the mod replaces, so the mod is named last of all.
+    /// </summary>
+    private static ImmutableArray<string> LoadOrderFor(bool modded) =>
+        modded
+            ? [SamplePackId, SceneLookPackId, DataModId]
+            : [SamplePackId, SceneLookPackId];
+
+    /// <summary>
     /// Runs the sample as <paramref name="arguments"/> asks for and says what it drew. It draws at least
     /// <paramref name="frames"/> frames and on until the scene has reached the GPU at the tick that was asked
     /// for or <paramref name="longestWait"/> has passed, so a report of no figures means the picture never
@@ -78,7 +92,7 @@ internal static class SampleSceneRun
         using var log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
         using var metrics = new MetricSampler(8);
         var roots = ContentRootsFor(arguments.Modded);
-        using var packs = PackSet.Open(roots);
+        using var packs = PackSet.Open(roots, playerOrder: LoadOrderFor(arguments.Modded));
         if (!packs.Ok)
         {
             throw new InvalidOperationException(
