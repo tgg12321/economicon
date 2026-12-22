@@ -184,7 +184,7 @@ public sealed class TableWidget
     /// <param name="list">The caller's draw list, with room for what this table needs.</param>
     /// <param name="tints">The colours to draw in; a table has none of its own.</param>
     /// <exception cref="ArgumentException">The list has too little room left for what the table draws.</exception>
-    public void WriteDrawList(UiDrawList list, TableTints tints)
+    internal void WriteDrawList(UiDrawList list, TableTints tints)
     {
         ArgumentNullException.ThrowIfNull(list);
         list.ThrowIfNoFrameHasStarted();
@@ -247,25 +247,49 @@ public sealed class TableWidget
     /// Lays the visible rows out in <paramref name="area"/>, which is where the tree put the table. Cell
     /// rectangles are in the tree's coordinates, so a drawer needs nothing but the cell.
     /// </summary>
-    internal void LayOut(LaidOutRect area)
+    internal void LayOut(LaidOutRect area, LaidOutRect clip)
     {
-        var columns = _columnWidths.Length;
-        var rowSlots = (area.Height / RowHeight) + RowsBeyondTheArea;
-        EnsureRoomFor(rowSlots * columns);
+        // Only the part of the table its clip reaches is worked on, so a table in a container narrower or
+        // shorter than itself costs what that container shows and not what the table's own box would hold.
+        var shown = area.IntersectedWith(clip);
+        var rowSlots = (shown.Height / RowHeight) + RowsBeyondTheArea;
+        EnsureRoomFor(rowSlots * _columnWidths.Length);
         _cellText.EnsureRoomFor(rowSlots);
 
         ScrollOffset = ClampedToTheSource(area.Height);
+        _cellCount = 0;
+        _firstPositionLaidOut = 0;
+        RowsLaidOut = 0;
+        if (shown.Height > 0)
+        {
+            LayOutTheRowsShown(area, shown);
+        }
+
+        _laidOutAtScrollOffset = ScrollOffset;
+        _laidOutAtRowCount = Rows.RowCount;
+        _laidOutAtReports = Rows.Reports;
+        _laidOutAtOrderings = _order.Orderings;
+    }
+
+    /// <summary>
+    /// Lays out the rows the clip shows, from the first one it reaches: how far the area's top is hidden
+    /// above the clip is scrolled away as far as the rows are concerned, so the rows above cost nothing.
+    /// </summary>
+    private void LayOutTheRowsShown(LaidOutRect area, LaidOutRect shown)
+    {
+        var columns = _columnWidths.Length;
 
         // Rows are walked in the order the table shows, which a source that gained or lost rows rebuilds.
         var order = _order.Current();
-        var bottom = area.Y + area.Height;
+        var scrolled = ScrollOffset + shown.Y - area.Y;
+        var bottom = shown.Y + shown.Height;
         var cells = 0;
         var rows = 0;
-        var firstPosition = ScrollOffset / RowHeight;
+        var firstPosition = scrolled / RowHeight;
         _firstPositionLaidOut = firstPosition;
         for (var position = firstPosition; position < order.Length; position++)
         {
-            var y = area.Y + ((position - firstPosition) * RowHeight) - (ScrollOffset % RowHeight);
+            var y = shown.Y + ((position - firstPosition) * RowHeight) - (scrolled % RowHeight);
             if (y >= bottom)
             {
                 break;
@@ -292,10 +316,6 @@ public sealed class TableWidget
         }
 
         _cellCount = cells;
-        _laidOutAtScrollOffset = ScrollOffset;
-        _laidOutAtRowCount = Rows.RowCount;
-        _laidOutAtReports = Rows.Reports;
-        _laidOutAtOrderings = _order.Orderings;
         RowsLaidOut = rows;
     }
 

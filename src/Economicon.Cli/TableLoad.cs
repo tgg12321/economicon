@@ -208,7 +208,7 @@ internal sealed class TableLoad
 
         _tree.LayOut(AreaWidth, AreaHeight);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _table.WriteDrawList(_list, Tints);
+        _tree.WriteDrawList(_list, Tints);
         var cost = _time.GetTimestamp() - start;
 
         var measured = frame - _warmUpFrames;

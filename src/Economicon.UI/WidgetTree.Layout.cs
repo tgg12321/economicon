@@ -194,7 +194,7 @@ public sealed partial class WidgetTree
         var holder = _widgets[widget];
         if (holder.Kind == TableKind)
         {
-            _tables[holder.Payload].LayOut(holder.Rectangle);
+            _tables[holder.Payload].LayOut(holder.Rectangle, ClipOf(widget));
         }
 
         if (holder.ChildCount == 0)

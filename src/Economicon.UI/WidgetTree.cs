@@ -168,6 +168,21 @@ public sealed partial class WidgetTree
         return clip;
     }
 
+    /// <summary>
+    /// Writes this screen into a frame of a draw list, each widget under the clip of the scroll containers
+    /// above it, in the order the widgets were added, so a child is drawn over its parent. Only tables draw
+    /// anything so far, and <paramref name="tints"/> is the colours every one of them is drawn in.
+    /// </summary>
+    public void WriteDrawList(UiDrawList list, TableTints tints)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        foreach (var widget in _tableWidgets)
+        {
+            list.ClipTo(ClipOf(widget));
+            _tables[_widgets[widget].Payload].WriteDrawList(list, tints);
+        }
+    }
+
     /// <summary>Takes a table into the tree and answers the payload a widget of the table kind shows it by.</summary>
     public int PayloadForTable(TableWidget table)
     {

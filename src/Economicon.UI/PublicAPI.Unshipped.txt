@@ -285,7 +285,6 @@ Economicon.UI.TableWidget.SortedRows.get -> System.ReadOnlySpan<int>
 Economicon.UI.TableWidget.TableWidget(Economicon.UI.RowSource! rows, System.ReadOnlySpan<int> columnWidths, int rowHeight, Economicon.UI.IFontFace! face, int pixelSize) -> void
 Economicon.UI.TableWidget.TextOf(Economicon.UI.LaidOutCell cell) -> System.ReadOnlySpan<char>
 Economicon.UI.TableWidget.WasRebuilt(Economicon.UI.LaidOutCell cell) -> bool
-Economicon.UI.TableWidget.WriteDrawList(Economicon.UI.UiDrawList! list, Economicon.UI.TableTints tints) -> void
 Economicon.UI.TextDrawer
 Economicon.UI.TextDrawer.Dispose() -> void
 Economicon.UI.TextDrawer.Draw(Economicon.Render.RenderPass pass, System.ReadOnlySpan<Economicon.UI.LaidOutGlyph> glyphs, int font, int pixelSize, System.Numerics.Vector2 origin, Economicon.Render.Rgba tint, int sortKey = 0) -> void
@@ -370,6 +369,7 @@ Economicon.UI.WidgetTree.PayloadForTable(Economicon.UI.TableWidget! table) -> in
 Economicon.UI.WidgetTree.PayloadOf(int widget) -> int
 Economicon.UI.WidgetTree.PixelRectangleOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.PixelsOf(Economicon.UI.LaidOutRect logical) -> Economicon.UI.LaidOutRect
+Economicon.UI.WidgetTree.WriteDrawList(Economicon.UI.UiDrawList! list, Economicon.UI.TableTints tints) -> void
 Economicon.UI.WidgetTree.RectangleOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.ReportChanged(int widget) -> void
 Economicon.UI.WidgetTree.ScrollByWheel(int widget, int notches, int stepInLogicalUnits) -> void
