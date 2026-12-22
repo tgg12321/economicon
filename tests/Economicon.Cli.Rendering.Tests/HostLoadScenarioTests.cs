@@ -24,6 +24,13 @@ public class HostLoadScenarioTests
         using var json = JsonDocument.Parse(scenario.LastTickJson!());
         var report = json.RootElement;
         Assert.That(report.GetProperty("backend").GetString(), Is.Not.Empty);
+        // A run that asked SDL for one driver must have got it, or a pass read as Vulkan's was Direct3D 12's
+        // (work/m4-d3d12-frame-budget/goal.md, Vulkan keeps passing). Unset, SDL picks and the row reports it.
+        if (Environment.GetEnvironmentVariable("SDL_GPU_DRIVER") is { Length: > 0 } asked)
+        {
+            Assert.That(report.GetProperty("backend").GetString(), Is.EqualTo(asked));
+        }
+
         Assert.That(report.GetProperty("device").GetString(), Is.Not.Empty);
         Assert.That(report.GetProperty("sdlVersion").GetString(), Is.Not.Empty);
         Assert.That(report.GetProperty("requestedRate").GetInt32(), Is.EqualTo(rate));
