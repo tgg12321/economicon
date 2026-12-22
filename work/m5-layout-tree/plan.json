@@ -193,7 +193,7 @@
         "progress.md records where the pictures are written and the summary links them, and `scripts/check.ps1` is green."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

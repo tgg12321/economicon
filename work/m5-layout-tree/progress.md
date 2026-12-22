@@ -1049,3 +1049,55 @@ and four `PublicAPI.Unshipped.txt` files changed) are T6's and T1-T9's, already 
   three times in a row (52 of 52 each time). Worth a look if it returns on an idle PC.
 - A screen still cannot be read as a widget tree from the CLI (noted under T5); the probe above had to be
   written by hand. T12 gives the owner pictures, not JSON.
+
+## T12 (2026-12-22): Pictures of the test screen at the three resolutions
+
+`ScaledScreenPictureTests` draws one nested screen - a sidebar column (header and body) beside a scroll
+container holding a 60-row, 3-column table - to an offscreen target at 1920x1080 scale 1, 2560x1440 scale 4/3
+and 3840x2160 scale 2, through the same path a scene uses (`WidgetTree.LayOut`, `WidgetTree.WriteDrawList`,
+`UiDrawer.Draw`). The resolution is a `[TestCase]` parameter, never `LayoutLoad.SceneWidth/SceneHeight`, so the
+three cases differ only in the window and the scale.
+
+**Where the pictures are.** `work/m5-layout-tree/pictures/screen-1920x1080.png`,
+`screen-2560x1440.png` and `screen-3840x2160.png`, written with `PictureWrites` and committed, so the owner can
+open them from the goal board. Each test writes its own and prints the path to the test output; the path is
+found through `Worktree.Root` (the `Economicon.Quality.Tests/Worktree.cs` helper, now linked into
+`Economicon.UI.Rendering.Tests`) rather than the build output.
+
+**What the tests assert about each picture**, so a broken one fails rather than only being written:
+- the 7 widgets and every logical rectangle, matching what `ScaledLayoutTests` proves about the same shape,
+  and the table's clip equal to the container's rectangle;
+- 34 rows laid out at all three resolutions, and `Passes[Ui].SpritesDrawn` equal to the 136 quads plus the
+  glyphs the cells laid out;
+- the interface covers exactly the clip and nothing else: the pixels differing from the scene grey inside the
+  clip are the whole clip, and over the whole picture they are still only the clip (so nothing is drawn
+  outside the clip, and the scene shows everywhere around it);
+- the cell boxes cover every row under its text, the row background is nowhere visible (the boxes tile the row
+  and are drawn over it), and every fully visible cell has ink that is not the box colour.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 154.0s (build 97.2s, fast tests 52.1s, guard
+scan 4.7s). The three cases run in 352 ms, 337 ms and 670 ms, well inside the fast tier's limit, so none is
+marked slow.
+
+**The test catches a real bug.** With `WidgetTree.WriteDrawList` clipping to the root rectangle instead of the
+widget's clip (a throwaway mutation, reverted), all three cases failed on the covered-pixel count: 1,020,000
+against 1,000,000 at scale 1, 1,812,880 against 1,776,889 at 4/3 and 4,080,000 against 4,000,000 at 2 - the
+part of row 33 that hangs below the clip leaking into the picture.
+
+**Looked at, not only tested.** Opened the 1920x1080 and 3840x2160 pictures: both show rows 0 to 33 of the
+table inside the container, the last one cut off part way down by the clip, the sidebar's strip of scene to
+their left and the scene around the container on the other two sides, and the same cell text at both sizes.
+The 4K picture is the same screen with every rectangle twice as large.
+
+**Decisions.** Routine, no research: chose a renderer of this fixture's own over `UiScene` because `UiScene`
+draws only the Ui pass and the acceptance needs interface over scene content; chose `[TestCase]` parameters
+over three fixtures because the screen and the assertions are identical. Per-test fields are `= null!` because
+the renderer needs the test case's width: Roslyn only exempts fields a `[SetUp]` assigns.
+
+**Notes for review.** This task added none; the seven lines the check prints are T6's and T1-T9's.
+
+**Follow-ups.**
+- `TableWidget` fixes its text pixel size at construction, so at scale 2 the glyphs stay 12 pixels tall in
+  60-pixel rows: only positions scale, not the face. Text that grows with the scale is not in this goal.
+- `finish-goal` must link the three pictures from summary.md (the second half of this task's last acceptance
+  item).
