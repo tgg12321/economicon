@@ -5,6 +5,7 @@ using Economicon.Content;
 using Economicon.Core;
 using Economicon.Render;
 using Economicon.Sim;
+using Economicon.Testing;
 using Economicon.UI;
 using Economicon.UI.Tests;
 using Microsoft.Extensions.Logging;
@@ -142,6 +143,112 @@ public partial class GameHostTests
             Is.EqualTo(SceneView.ColourOf(1)),
             "and the overlay left the scene below it alone");
     }
+
+    /// <summary>
+    /// A resource the frame asked for and has not been given yet costs the frame nothing: with no thread
+    /// rasterizing its glyphs, the scene and its ground are still drawn in full, the tick's band stays
+    /// empty, and the glyphs stay pending. The empty band is also what proves the frame thread rasterized
+    /// nothing itself (design section 4.2).
+    /// </summary>
+    [Test]
+    public void SampleSceneFrame_WithItsGlyphsStillPending_DrawsTheRestOfTheSceneWithoutWaitingForThem()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var packs = PackSet.Open(SampleScenePacks);
+        Assert.That(packs.Errors, Is.Empty);
+        var view = new SceneView(
+            figures: 2, PublicationHandover<PublishedSceneFigure>.MinimumBufferCount, TheSampleLook(packs, log));
+        using var host = new GameHost(
+            log,
+            new RendererSettings(2, 2 + SceneView.MostTickCharacters, RendererSettings.DefaultUploadBytesPerFrame),
+            32,
+            TallEnoughForTheTick,
+            art: new PackArt(packs.Lookup).Open);
+        view.Open(host, () => { }, () => { });
+
+        Publish(view.Handover, tick: 7, east: 0, north: 0, tint: 1);
+        var report = DrawUntilUploaded(host, sprites: 2, ground: 2);
+        var pixels = Pixels(host);
+
+        Assert.That(report.SpritesDrawn, Is.EqualTo(2), "the figures were drawn while the glyphs were pending");
+        Assert.That(report.MeshInstancesDrawn, Is.EqualTo(2), "and so was the ground under them");
+        Assert.That(view.TextReport.GlyphsPending, Is.GreaterThan(0), "the glyphs are asked for and not supplied");
+        Assert.That(view.TextReport.GlyphsDrawn, Is.Zero, "so none of them reached the picture");
+        Assert.That(InkOfTheTick(pixels), Is.Zero, "and no frame rasterized one on the thread that draws");
+
+        // The same view, once the work it handed out is done elsewhere, draws them: the frames above were
+        // short of a resource, not stuck waiting for one.
+        var drawn = DrawUntilTheTickIsOnScreen(host, view);
+        Assert.That(InkOfTheTick(drawn), Is.GreaterThan(0));
+    }
+
+    /// <summary>
+    /// What a frame of the drawn scene costs in managed memory once it is running: nothing. Laying the tick
+    /// out again, submitting the ground, the figures and the text, reading the published figures and
+    /// collecting both reports allocate no bytes at all on the thread that draws.
+    /// </summary>
+    [Test]
+    public void SampleSceneFrame_AfterTheSceneIsDrawnOnce_AllocatesNothingOnTheThreadThatDraws()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var packs = PackSet.Open(SampleScenePacks);
+        Assert.That(packs.Errors, Is.Empty);
+        var view = new SceneView(
+            figures: 2, PublicationHandover<PublishedSceneFigure>.MinimumBufferCount, TheSampleLook(packs, log));
+        using var host = new GameHost(
+            log,
+            new RendererSettings(2, 2 + SceneView.MostTickCharacters, RendererSettings.DefaultUploadBytesPerFrame),
+            32,
+            TallEnoughForTheTick,
+            art: new PackArt(packs.Lookup).Open);
+        view.Open(host, () => { }, () => { });
+
+        // A tick of all ten digits, so every glyph the measured frames lay out is already in the atlas: the
+        // measured runs may not hand work to another thread, and a glyph first seen there would be the
+        // rasterizer's cost, not the frame's.
+        Publish(view.Handover, tick: FirstMeasuredTick - 1, east: 0, north: 0, tint: 1);
+        DrawUntilUploaded(host, sprites: 2, ground: 2);
+        Assert.That(InkOfTheTick(DrawUntilTheTickIsOnScreen(host, view)), Is.GreaterThan(0));
+
+        // The entities are read from their text once: reading one allocates, and the measured runs must hold
+        // nothing but what a frame of the running scene costs.
+        var first = EntityId.Parse("0#1");
+        var second = EntityId.Parse("1#1");
+
+        var sprites = 0;
+        var instances = 0;
+        var glyphs = 0;
+        var pumped = 0L;
+        var shown = 0L;
+        Assert.That(
+            Allocation.Measure(10, 32, run =>
+            {
+                var rows = view.Handover.RowsToFill();
+                rows[0] = new PublishedSceneFigure { Entity = first, East = 0, North = 0, Kind = 0, Tint = 1 };
+                rows[1] = new PublishedSceneFigure { Entity = second, East = 1, North = 0, Kind = 1, Tint = 1 };
+                view.Handover.Publish(FirstMeasuredTick + run, rows.Length);
+                var frame = host.NextFrame(SampleSceneBackground);
+                sprites = frame.SpritesDrawn;
+                instances = frame.MeshInstancesDrawn;
+                glyphs = view.TextReport.GlyphsDrawn;
+                pumped = host.Report.HostFrame;
+                shown = view.ShownTick ?? -1;
+            }),
+            Is.Zero);
+
+        // Two figures and the ten digits of the tick, which are sprites of the atlas pages they live on.
+        Assert.That(sprites, Is.EqualTo(2 + 10), "the measured frames were drawing the whole scene");
+        Assert.That(instances, Is.EqualTo(2), "including a patch of ground under each figure");
+        Assert.That(glyphs, Is.EqualTo(10), "and the digits of the tick it had laid out again");
+        Assert.That(pumped, Is.GreaterThan(0), "and the host's own report was collected on each of them");
+        Assert.That(shown, Is.EqualTo(FirstMeasuredTick + 41), "and reading what the world published");
+    }
+
+    /// <summary>
+    /// The tick before the measured frames: all ten digits, and high enough that every measured tick after
+    /// it is a later tick, which is the only order the sim publishes in.
+    /// </summary>
+    private static long FirstMeasuredTick => 1234567891;
 
     private static Rgba SampleSceneBackground => new(12, 12, 12, 255);
 

@@ -1,3 +1,3 @@
-**Now:** The scene now writes its tick over the picture in a font the pack ships
+**Now:** A frame of the scene now costs no memory at all, and never waits for art or text
 **Health:** on-track
-**Updated:** 2026-12-22T05:09:22Z
+**Updated:** 2026-12-22T05:52:00Z

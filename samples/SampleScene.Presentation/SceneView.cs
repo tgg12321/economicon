@@ -26,6 +26,10 @@ public sealed class SceneView
     private readonly Publication<PublishedSceneFigure> _reader;
     private readonly SceneLook _look;
 
+    // Read once: an ID keeps the text it was read from in pieces, so naming the def on every frame would
+    // allocate a frame's worth of strings for an answer that never changes.
+    private readonly NamespacedId _groundMaterial = GroundMaterial;
+
     // The tick's text as the layout placed it, laid out again only when the tick a frame draws changes, so
     // the frames between cost nothing but the drawing.
     private readonly LaidOutGlyph[] _tick = new LaidOutGlyph[MostTickCharacters];
@@ -217,7 +221,7 @@ public sealed class SceneView
 
         // All the ground first, as one run of the one mesh and the one material, so it reaches the GPU as a
         // single batch of instances and every figure is drawn over its own patch.
-        if (_ground is not null && _look.Materials.TryResolve(GroundMaterial, out var material))
+        if (_ground is not null && _look.Materials.TryResolve(_groundMaterial, out var material))
         {
             var square = Matrix4x4.CreateScale(FigurePixels, FigurePixels, 1);
             for (var row = 0; row < figures.Length; row++)

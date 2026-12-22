@@ -399,3 +399,34 @@ follow-up.
 
 **Still to do in T3:** the allocation and pending-resource tests (commit 3), and the program and command-line
 wiring (commit 4).
+
+## 2026-12-21 — T3 (part 3 of 4): a frame that costs nothing, and resources it never waits for
+
+Two tests, and the allocation one found a real per-frame allocation in the view.
+
+**What changed**
+- `SampleSceneFrame_WithItsGlyphsStillPending_DrawsTheRestOfTheSceneWithoutWaitingForThem`: with no thread
+  rasterizing, the frames still draw both figures and both patches of ground, the glyphs stay pending, and the
+  tick's band of the picture is empty. The empty band is the proof that no frame rasterized a glyph itself:
+  had the frame thread done the work, the digits would be there without anyone asking for them. The same view
+  draws them once the work is done elsewhere, so the frames were short of a resource, not waiting on one.
+- `SampleSceneFrame_AfterTheSceneIsDrawnOnce_AllocatesNothingOnTheThreadThatDraws`: `Allocation.Measure(10, 32)`
+  over publish, draw and report, asserting exactly 0 bytes on the drawing thread. Each measured frame lays the
+  tick out again (every tick differs), submits the ground, the figures and the text, reads the published
+  figures through the lease, and collects both the frame report and the host's. The entity ids are read from
+  their text before the measurement, because reading one allocates and that is the test's cost, not a frame's.
+
+**The bug the allocation test caught.** `SceneView.Draw` named the ground's material as `GroundMaterial`, a
+property that reads a fresh `NamespacedId` from its text. An ID keeps the text in pieces
+(`src/Economicon.Core/NamespacedId.cs:50-54` cuts the pack and the name out of it), so every frame allocated
+two strings: **80 bytes per frame**, measured, enough for a collection every few seconds of play. The view now
+reads the ID once into a field, and the measured frames allocate 0.
+
+**Evidence** (probe measurements from this session, taken with `Allocation.Measure(10, 32, ...)` on this PC):
+frames alone 2560 bytes over 32 frames before the fix, 0 after; the ground's draw was the whole of it (with
+the mesh batch switched off the same measurement read 0, with the text switched off it still read 2560).
+`dotnet test tests/Economicon.Host.Tests --filter "FullyQualifiedName~SampleScene"` → Passed: 5, Failed: 0.
+
+**The gate.** Green earlier in this session at 118.4s; the runs since have been red on fast-test durations
+alone, with no failed assertion and a different set of unrelated tests each time, while the owner's game is
+the busiest process on this PC. That is the already-open Q1.
