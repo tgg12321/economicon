@@ -472,3 +472,75 @@ parked Q1. The sample's own tests are green in every run.
 
 **Not in T3.** The windowed and offscreen runs, the command line and the report's mesh and ground fields are
 T4's; the program here is only what the tests and an agent need to see the three paths working.
+
+## 2026-12-22 — T4: one program runs windowed or to a picture, and says what failed
+
+**What changed.** `samples/SampleScene.Run` became a real program. It reads a command line
+(`SampleSceneArguments`), runs the scene either in a window or into a PNG, prints a machine-readable report of
+what it drew, and exits with the engine's own codes: 0 when the picture is complete, 1 when a check or the
+content failed, 2 for a bad command line, 3 when rendering is unavailable. `--window` and `--capture <file>`
+are exclusive and one is required; `--seed`, `--tick`, `--size <w>x<h>` and `--variant base|modded` take the
+rest. The report (`SampleSceneReport`) carries the content root, the packs loaded in order, the variant, seed,
+size, frame count, the tick asked for and the tick published, and the sprite, figure, glyph and pending counts;
+`Complete` is true only when all eight figures and the tick's glyphs were drawn, nothing is still waiting for a
+resource, and the published tick reached the one asked for. The windowed run loops on the host's own
+`StopRequested`, so closing the window ends it through the host's existing lifetime handling.
+
+Also in this task: T3's figure count was wrong once text shared the sprite pass (the glyphs were counted as
+figures); it is now `FiguresDrawn = SpritesDrawn - GlyphsDrawn`.
+
+**The bug the task found: the tick was falling out of the picture.** `SceneView` put the text pen at
+`height - 2`, on the assumption that a drawing's origin is the baseline of its first line. It is not:
+`TextPen` adds the face's ascent into every glyph's Y (`src/Economicon.UI/TextPen.cs:48`), so the origin
+`TextDrawer` is given is the *top* of the first line. At 1440p nobody noticed; on a small target the digits
+hung off the bottom edge and left two rows of their tops behind. Red first
+(`SampleSceneView_WritingTheTickUnderTheScene_DrawsEveryRowOfTheDigitsInsideThePicture`, expected 9 rows, got
+2), then `Open` was changed to place the pen a whole line height above the bottom, which writes the tick inside
+the frame at any size. The test counts the rows the digits ink against the height the font gives a `7`, so it
+fails again if the origin convention is ever misread the same way.
+
+**Chose an explicit player order over load order by name.** `PackSet.Open` was given the three pack ids and
+the same ids again as `playerOrder`, because without an order the data mod did not land last and a modded run
+drew the base content. One line, and it is what a game's own save would carry.
+
+**Looking at the real thing (Release, from the repo root).**
+- `dotnet run -c Release --project samples/SampleScene.Run -- --capture out.png --size 2560x1440 --variant base --tick 40`
+  -> `packs ["sample","sample.scene"]`, 10 sprites, 0 skipped, 8 figures, 2 glyphs, 0 pending, published tick 40, exit 0.
+- the same with `--variant modded` -> `packs ["sample","sample.scene","sample.mod"]` and identical counts.
+- Opened both: eight figures in two clusters of four (yellow, green, red, grey) each standing on the blue
+  ground tile, and the digits `40` written whole at the bottom left. The two 1440p pictures are pixel-identical
+  at the same tick (0 pixels differ), which is right for today's content: the data mod only patches
+  `sample:thing` defs, world settings and a tunable, none of which the scene reads. The four visible
+  replacements it promises (a texture, a material colour, the font, a key) are the later goal item, not T4.
+- Windowed: the program showed a window titled "Economicon sample scene" drawing the figures and the live tick,
+  and a close request ended it with exit 0 and the full report on stdout. The operating system's resize had no
+  effect because the host creates a non-resizable window — the host's own existing behaviour, covered by the
+  platform window tests.
+
+**Evidence.** `dotnet test tests/SampleScene.Run.Tests` -> 33 passed (arguments, content failure, rendering
+unavailable). `dotnet test tests/Economicon.Host.Tests --filter "FullyQualifiedName~SampleScene"` -> 6 passed.
+`dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~SampleSceneProgram_StartedOutsideTheCheckout"`
+-> 2 passed: both start the built program from a temp folder outside the checkout and read back its report and
+its decoded PNG. `--filter "FullyQualifiedName~SamplePackNames"` -> 4 passed.
+
+**Notes for review, one reason each.**
+- `.github/macos-gate.slnf`: the new test project `tests/SampleScene.Run.Tests` has to run on that gate too.
+- `samples/SampleScene.Presentation/PublicAPI.*.txt`, `samples/SampleScene.Run/PublicAPI.*.txt`,
+  `src/Economicon.Host/PublicAPI.Unshipped.txt`: the declared surface of what this task added (the run's
+  entry point and report, the view's tick constants the host test reads).
+- `tests/Economicon.Quality.Tests/SampleSceneContentTests.cs` was rewritten: its old expectations predated
+  T3's second pack and this task's command line. The modded case first listed the data pack by name, which
+  breaks the rule that no test but the pack's own may name it (`SamplePackNamesTests`); it now knows the modded
+  run by the one further pack it loads after the sample's own two, with the pack's name nowhere in the file.
+
+**The gate.** Three fast runs at the close of T4 were red on fast-test durations alone (67.0s, 83.5s and
+102.7s), each naming a different set of unrelated tests over the 3s limit (render mesh, hot reload, CLI, peer,
+control API) with no failed assertion in any run, while the owner's game launcher, Chrome and Discord held the
+PC. That is the already parked Q1; nothing was loosened for it. Everything this task owns is green in every run.
+
+**Follow-ups.**
+- The scene draws at a fixed pixel size, so a 2560x1440 picture is mostly empty background. Scaling the scene
+  to the target is nothing the goal asks for, but it is what would make a large capture worth looking at.
+- The tick's pen is computed once in `Open` from the height the host was created with, so a resizable window
+  would leave it stale. Nothing resizes today (the host's windows are not resizable).
+- Base and modded captures stay pixel-identical until the mod task adds its visible replacements.
