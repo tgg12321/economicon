@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
@@ -105,9 +106,15 @@ public sealed class PackCode
     private static string? WhatCannotBeAModule(IReadOnlyList<Type> declared)
     {
         List<string>? faults = null;
-        foreach (var type in declared)
+        for (var i = 0; i < declared.Count; i++)
         {
-            var fault = FaultOf(type);
+            // A declaration is metadata a mod wrote, so an entry can be a hole: [DeclaredModules(null)] and a
+            // type the loaded assembly cannot resolve both arrive here as null, and an ordinal is all there is
+            // to name the one at fault by.
+            var fault = declared[i] is { } type
+                ? FaultOf(type)
+                : "the type at position " + (i + 1).ToString(CultureInfo.InvariantCulture)
+                    + " of the declaration is missing";
             if (fault is not null)
             {
                 (faults ??= []).Add(fault);
@@ -125,7 +132,7 @@ public sealed class PackCode
             + "T1, for why this project carries the suppressions for the whole loader.")]
     private static string? FaultOf(Type type)
     {
-        if (!typeof(IModule).IsAssignableFrom(type) || type.IsAbstract || type.IsInterface)
+        if (!typeof(IModule).IsAssignableFrom(type) || type.IsAbstract)
         {
             return $"{type.FullName} is not a module";
         }

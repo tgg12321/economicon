@@ -154,6 +154,7 @@ public sealed class PackCodeTests
             Assert.That(loaded.Error!.Kind, Is.EqualTo(ContentErrorKind.DeclaredModuleUnusable));
             Assert.That(loaded.Error.Where.Pack, Is.EqualTo("testmod-baddeclaration"));
             Assert.That(loaded.Error.Message, Does.Contain("System.String is not a module"));
+            Assert.That(loaded.Error.Message, Does.Contain("the type at position 2 of the declaration is missing"));
             Assert.That(
                 loaded.Error.Message,
                 Does.Contain("TestMod.BadDeclaration.SizedFloorModule cannot be made without arguments"));

@@ -13,5 +13,7 @@ namespace Economicon.Sim;
 public sealed class DeclaredModulesAttribute(params Type[] modules) : Attribute
 {
     /// <summary>The module types, in the order the assembly wrote them.</summary>
-    public IReadOnlyList<Type> Modules { get; } = modules;
+    // Null when a mod wrote [DeclaredModules(null)], which the compiler takes: an empty list is refused the
+    // same way a missing declaration is, which is what that mod meant to be told.
+    public IReadOnlyList<Type> Modules { get; } = modules ?? [];
 }
