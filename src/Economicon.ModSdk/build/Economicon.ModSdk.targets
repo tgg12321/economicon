@@ -49,6 +49,17 @@
     </AssemblyAttribute>
   </ItemGroup>
 
+  <!--
+    A mod is loaded from a folder, not run as a program, so its output has to hold every assembly it needs
+    beside it: a library project leaves package assemblies out of its output and lets the host resolve them
+    from the machine's package folder, which a game installation has no reason to have. The engine is the one
+    thing left out, and it is left out at the restore (Economicon.ModSdk.csproj): nothing here filters it, so
+    turning this on cannot bring a copy of the engine back.
+  -->
+  <PropertyGroup>
+    <CopyLocalLockFileAssemblies Condition="'$(CopyLocalLockFileAssemblies)' == ''">true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
   <PropertyGroup>
     <!--
       A banned call fails a mod's build rather than printing a warning it can scroll past. The engine reaches

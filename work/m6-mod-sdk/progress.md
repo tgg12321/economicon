@@ -478,3 +478,92 @@ engine deliberately leaves assemblies unstamped. One line in a project file is a
 cannot produce an unstamped simulation mod, and it is also where the modder learns the tiers exist. Matching
 ordinally, rather than letting MSBuild's case-insensitive comparison through, is what keeps `l` an `ECON0002`
 with the property named in it instead of a compiler error about generated assembly info.
+
+## 2026-12-22 — T6: Leave every engine assembly out of a mod's build output
+
+A mod's build output now holds the mod's own assembly and the modder's own libraries, and nothing of the
+engine's. Two changes, both in the shipped SDK:
+
+- `src/Economicon.ModSdk/Economicon.ModSdk.csproj`: the engine reference is `ExcludeAssets="runtime"`, which
+  NuGet packs as `exclude="Runtime,Build,Analyzers"` on the `Economicon.Sim` dependency. A mod's restore
+  resolves no runtime asset of the engine at all, so there is nothing to copy and nothing to name in the
+  dependency file. Verified by packing the SDK and reading its nuspec: the dependency was
+  `exclude="Build,Analyzers"` and is now `exclude="Runtime,Build,Analyzers"`.
+- `src/Economicon.ModSdk/build/Economicon.ModSdk.targets`: `CopyLocalLockFileAssemblies` defaults to `true`.
+  A mod is loaded from a folder rather than run as a program, so its output has to hold every assembly it
+  needs beside it; a class library leaves package assemblies out of its output and expects the host to
+  resolve them from the machine's package folder, which a game installation has no reason to have. The
+  property is set only when the modder has not set it, so a mod can still turn it off.
+
+Both tests live in `tests/Economicon.Quality.Tests/ModOutsideTheRepositoryTests.cs`, against the same
+out-of-repository fixture T2 built:
+
+- `ModsOutput_HoldsItsOwnAssemblyAndItsPrivateLibrary_AndNoEngineAssembly` — the output folder holds exactly
+  `Harvest.dll` and `Tally.dll`.
+- `ModsDependencyFile_NamesNoEngineAssemblyToLoad` — the `.deps.json` names no engine assembly under any
+  `runtime`, `native` or `runtimeTargets` asset group.
+
+The fixture gained a second project, `tally/Tally.csproj`, a library of the modder's own that the mod
+references and calls. Without it a build that copies nothing at all would pass the output test as readily as
+a build that copies the right things. The engine assembly names are derived from `PackedFeed.Packages.Keys`
+rather than written out, so they track whatever this checkout ships.
+
+Acceptance item 3 (the mod still compiles against the engine's public API) needed no new test: the whole
+fixture still builds, and `HarvestModule` uses `TableStore`, `ModuleBuilder` and `ISystem`.
+
+**Evidence.** `scripts/check.ps1` green in 50.7s (build 9.5s, fast tests 36.7s, guard scan 4.5s).
+`ModOutsideTheRepositoryTests` 14 passed / 0 failed; with `ShippedPackages` and `HouseStyle`, 53 passed /
+0 failed. Mutation: with `ExcludeAssets="runtime"` removed, both new tests fail — the dependency file names
+`Economicon.Content.dll`, `Economicon.Core.dll` and `Economicon.Sim.dll`, and the output folder holds eight
+assemblies (the three engine ones plus `Microsoft.Extensions.DependencyInjection.Abstractions.dll`,
+`Microsoft.Extensions.Logging.Abstractions.dll` and `System.IO.Hashing.dll`). That last part is the proof the
+exclusion travels past the engine's own packages to what they depend on, and that
+`CopyLocalLockFileAssemblies` is live rather than dormant.
+
+**Notes for review.** This task added none. The eight existing notes are T1's and T2's; two of them shifted
+line number because a comment grew.
+
+**Follow-up.** A mod's own third-party package reference (not a project reference) is not in the fixture, so
+nothing proves such a package's assembly reaches the output. The same `CopyLocalLockFileAssemblies` carries
+it and the mutation showed package assemblies do get copied when they are not excluded, but it is untested
+from a mod's side. Worth a case in the pack-folder work (T7) if a pack layout test needs one anyway.
+
+### Decision: how the engine stays out of a mod's build output (T6, 2026-12-22)
+
+**Question.** A mod compiles against `Economicon.Sim`, `Economicon.Content` and `Economicon.Core`, but must
+never ship a copy of them: a mod is loaded into a game that already has the engine, and a second
+`Economicon.Core` beside the mod is a second engine identity the loader can bind to, whose
+`Economicon.Core.TableStore` is not the running engine's `TableStore`. Where is that enforced?
+
+**Options.**
+- *(a) `ExcludeAssets="runtime"` on the SDK's reference to the engine.* NuGet writes it into the packed
+  nuspec as `exclude="Runtime,…"` on the dependency and applies it down the whole graph, so a mod's restore
+  never resolves an engine runtime asset. Declarative, nothing to maintain, and it is honored before any
+  copying happens, which means the dependency file is clean for the same reason the folder is. The cost is
+  that it is absolute: the engine's assemblies are unavailable at runtime to anything restoring the SDK,
+  including a modder's own test project that wants to spin up a world. (The test-helper packages that would
+  answer that are out of this goal's scope.)
+- *(b) Filter the engine out of `ReferenceCopyLocalPaths` / `RuntimeCopyLocalItems` in the packed targets.*
+  Keeps the runtime assets resolvable and removes them only from the copy step, so an opt-out is cheap. But
+  it is an MSBuild target in shipped build logic that has to track item-group names the SDK owns, and it
+  leaves `deps.json` to deal with separately: `GenerateBuildDependencyFile` reads
+  `@(RuntimeCopyLocalItems)`, so the filter has to land before that task and stay there across SDK versions.
+  Two mechanisms where one would do.
+- *(c) Ship the engine's assemblies under `ref/net10.0/` instead of `lib/net10.0/`.* The NuGet-blessed way to
+  say "compile only". But it would change what the engine's own packages are — they would stop being usable
+  at runtime by anything, including the engine's own consumers and the game host — and it would mean editing
+  `ShippedPackagesTests` to expect a different layout. Far wider than a mod SDK concern.
+
+**Sources.** The SDK's own targets, read in this session:
+`C:\Program Files\dotnet\sdk\10.0.405\Sdks\Microsoft.NET.Sdk\targets\Microsoft.NET.Sdk.targets:260-340`
+(`GenerateBuildDependencyFile` passes `ResolvedNuGetFiles="@(NativeCopyLocalItems);@(ResourceCopyLocalItems);@(RuntimeCopyLocalItems)"`,
+which is why option (b) needs ordering care). The packed nuspec of this checkout's `Economicon.ModSdk`,
+read before and after the change. The mutation run above, as the measurement.
+
+**Chosen:** (a), with `CopyLocalLockFileAssemblies=true` beside it. One declarative attribute covers both
+acceptance items because it acts at restore: there is no runtime asset to copy and none to name. Turning
+copy-local on is what makes the first test mean something — a class library copies no package assembly by
+default, so the folder was clean by accident of an SDK default, and the test would have passed even if the
+engine were being resolved. Together they say what the goal wants: copy everything the mod needs, and the
+engine is not one of those things. Reversing it is one attribute, and (b) stays available if a later goal
+needs engine assemblies resolvable for a modder's test project.

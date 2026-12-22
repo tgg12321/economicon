@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using Economicon.Core;
 using NUnit.Framework;
 using NUnit.Framework.Constraints;
@@ -16,6 +17,7 @@ namespace Economicon.Quality.Tests;
 public class ModOutsideTheRepositoryTests
 {
     private const string ModProject = "harvest/Harvest.csproj";
+    private const string PrivateLibraryProject = "tally/Tally.csproj";
     private const string WallClockProject = "wall-clock/WallClock.csproj";
     private const string DriftProject = "drift/Drift.csproj";
     private const string TierAProject = "tier-a/TierA.csproj";
@@ -29,6 +31,9 @@ public class ModOutsideTheRepositoryTests
     private static readonly TimeSpan BuildTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(3));
 
     private static readonly string[] OnlyTheBannedSymbolError = ["RS0030"];
+
+    // What a mod's build output holds: the mod itself and the modder's own library, and no engine assembly.
+    private static readonly string[] TheModAndItsPrivateLibrary = ["Harvest.dll", "Tally.dll"];
 
     // A mod that does not say which tier it is built to, whatever else is wrong with it.
     private static readonly string[] OnlyTheMissingTierError = ["ECON0002"];
@@ -51,6 +56,7 @@ public class ModOutsideTheRepositoryTests
         [".cs", ".csproj", ".config", ".props", ".targets", ".json", ".cache", ".editorconfig"];
 
     private ScratchFolder _folder = null!;
+    private string[] _engineAssemblies = null!;
     private BuildResult _mod = null!;
     private BuildResult _wallClock = null!;
     private BuildResult _drift = null!;
@@ -68,10 +74,23 @@ public class ModOutsideTheRepositoryTests
     public async Task BuildAModFromThePackagesAsync()
     {
         var feed = await PackedFeed.OfThisCheckoutAsync();
+
+        // The engine assemblies, as the packages this checkout actually produces rather than a list written
+        // here: whatever the engine ships for a mod to compile against is what a mod's output may not hold.
+        _engineAssemblies =
+        [
+            .. feed.Packages.Keys
+                .Where(id => !string.Equals(id, "Economicon.ModSdk", StringComparison.Ordinal))
+                .Select(id => id + ".dll")
+                .Order(StringComparer.Ordinal),
+        ];
+
         _folder = ScratchFolder.CreateOutsideTheRepository();
         _folder.Write("NuGet.config", RestoreOnlyFrom(feed));
-        _folder.Write(ModProject, ModProjectFile("L"));
+        _folder.Write(ModProject, ModProjectFile("L", "../" + PrivateLibraryProject));
         _folder.Write("harvest/HarvestModule.cs", HarvestModuleSource);
+        _folder.Write(PrivateLibraryProject, ModProjectFile("L"));
+        _folder.Write("tally/Tally.cs", TallySource);
         _folder.Write(WallClockProject, ModProjectFile("L"));
         _folder.Write("wall-clock/WallClock.cs", WallClockSource);
         _folder.Write(DriftProject, ModProjectFile("L"));
@@ -191,6 +210,33 @@ public class ModOutsideTheRepositoryTests
         });
     }
 
+    [Test]
+    public void ModsOutput_HoldsItsOwnAssemblyAndItsPrivateLibrary_AndNoEngineAssembly()
+    {
+        // A mod is loaded into a game that already has the engine. A copy of Economicon.Core beside the mod
+        // is a second Economicon.Core the loader can bind to, and a type from it is not the type the running
+        // engine knows: the mod's own store would not be the engine's store. The modder's own library is
+        // copied, so this is a build that copies what belongs to the mod and nothing of the engine's.
+        Assert.That(
+            AssembliesBuiltBeside(ModProject),
+            Is.EqualTo(TheModAndItsPrivateLibrary),
+            _mod.Output);
+    }
+
+    [Test]
+    public void ModsDependencyFile_NamesNoEngineAssemblyToLoad()
+    {
+        // The output folder being clean is not enough: the dependency file is what a loader reads to find
+        // the files a mod needs, and an engine assembly named there is one it would go looking for - and
+        // find, if the game's folder holds a different version of it.
+        var named = EngineAssembliesNamedToLoadBy(ModProject);
+
+        Assert.That(
+            named,
+            Is.Empty,
+            $"The mod's dependency file names {string.Join(", ", named)} as a file to load.\n{_mod.Output}");
+    }
+
     [TestCase(ModProject, SimTier.L)]
     [TestCase(TierAProject, SimTier.A)]
     [TestCase(PresentationProject, null)]
@@ -252,6 +298,35 @@ public class ModOutsideTheRepositoryTests
             "bin", "Debug", "net10.0",
             Path.GetFileNameWithoutExtension(project) + ".dll");
 
+    /// <summary>The assemblies a project of this folder leaves in its output, in path order.</summary>
+    private IReadOnlyList<string> AssembliesBuiltBeside(string project) =>
+        [.. Directory
+            .EnumerateFiles(Path.GetDirectoryName(AssemblyBuiltFrom(project))!, "*.dll")
+            .Select(file => Path.GetFileName(file))
+            .Order(StringComparer.Ordinal)];
+
+    /// <summary>
+    /// The engine assemblies a project's dependency file names as files to load: every runtime and native
+    /// asset of every library it lists, read as the file name a loader would resolve.
+    /// </summary>
+    private IReadOnlyList<string> EngineAssembliesNamedToLoadBy(string project)
+    {
+        using var deps = JsonDocument.Parse(
+            File.ReadAllText(Path.ChangeExtension(AssemblyBuiltFrom(project), ".deps.json")));
+
+        return [.. deps
+            .RootElement.GetProperty("targets")
+            .EnumerateObject()
+            .SelectMany(target => target.Value.EnumerateObject())
+            .SelectMany(library => library.Value.EnumerateObject())
+            .Where(assets => assets.Name is "runtime" or "native" or "runtimeTargets")
+            .SelectMany(assets => assets.Value.EnumerateObject())
+            .Select(asset => Path.GetFileName(asset.Name.Replace('/', Path.DirectorySeparatorChar)))
+            .Where(file => _engineAssemblies.Contains(file, StringComparer.OrdinalIgnoreCase))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)];
+    }
+
     /// <summary>
     /// The modder's restore settings: the two feed folders and nothing else. No package comes off the
     /// network, the package folder is this folder's own, and the machine's package cache is out of the way
@@ -280,14 +355,14 @@ public class ModOutsideTheRepositoryTests
     /// A mod's whole project file: the tier it simulates in and the one package it installs. Nothing about
     /// the engine's own build is repeated here.
     /// </summary>
-    private static string ModProjectFile(string? tier) =>
+    private static string ModProjectFile(string? tier, string? privateLibrary = null) =>
         $"""
         <Project Sdk="Microsoft.NET.Sdk">
           <PropertyGroup>
             <TargetFramework>net10.0</TargetFramework>{TierLine(tier)}
           </PropertyGroup>
           <ItemGroup>
-            <PackageReference Include="Economicon.ModSdk" Version="{ShippedPackageSettings.Version}" />
+            <PackageReference Include="Economicon.ModSdk" Version="{ShippedPackageSettings.Version}" />{PrivateLibraryLine(privateLibrary)}
           </ItemGroup>
         </Project>
         """;
@@ -295,6 +370,12 @@ public class ModOutsideTheRepositoryTests
     // The tier line of a mod's project file, left out altogether for a mod that writes none.
     private static string TierLine(string? tier) =>
         tier is null ? "" : $"{Environment.NewLine}    <EconomiconSimTier>{tier}</EconomiconSimTier>";
+
+    // A library of the modder's own, split out of the mod the way a mod of any size is split.
+    private static string PrivateLibraryLine(string? privateLibrary) =>
+        privateLibrary is null
+            ? ""
+            : $"{Environment.NewLine}    <ProjectReference Include=\"{privateLibrary}\" />";
 
     /// <summary>
     /// A module of a mod's own pack with a store and a system, written against the public API and nothing
@@ -306,6 +387,7 @@ public class ModOutsideTheRepositoryTests
         using System.Collections.Generic;
         using Economicon.Core;
         using Economicon.Sim;
+        using Tally;
 
         namespace Harvest;
 
@@ -333,7 +415,23 @@ public class ModOutsideTheRepositoryTests
 
         public sealed class GatherSystem(TableStore harvested) : ISystem
         {
-            public void Run(in SystemContext context) => harvested.Write<long>(0)[0] += 1;
+            public void Run(in SystemContext context) =>
+                harvested.Write<long>(0)[0] = Yield.AddedTo(harvested.Write<long>(0)[0]);
+        }
+        """;
+
+    /// <summary>
+    /// A library of the modder's own, in a second project of their folder: it is their code, so a mod's
+    /// output carries it beside the mod, which is what tells a missing engine assembly apart from a build
+    /// that copies nothing at all.
+    /// </summary>
+    private static string TallySource =>
+        """
+        namespace Tally;
+
+        public static class Yield
+        {
+            public static long AddedTo(long harvested) => harvested + 1;
         }
         """;
 

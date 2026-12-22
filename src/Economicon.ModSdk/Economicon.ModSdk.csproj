@@ -10,8 +10,14 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- The engine a mod compiles against, from its top: Economicon.Sim brings Economicon.Content and
-         Economicon.Core with it (design section 3), so a mod names this one package and has all three. -->
-    <ProjectReference Include="../Economicon.Sim/Economicon.Sim.csproj" />
+         Economicon.Core with it (design section 3), so a mod names this one package and has all three.
+         Compile only. A mod is loaded into a game that already has the engine, so a copy of the engine
+         beside a mod is a second engine the loader can bind to, whose Economicon.Core.TableStore is not the
+         running engine's TableStore. ExcludeAssets="runtime" packs as exclude="Runtime" on the dependency
+         and travels down the graph to Economicon.Content, Economicon.Core and the packages they depend on,
+         so no restore of a mod resolves a runtime asset of the engine at all: there is nothing to copy and
+         nothing to name in the dependency file. -->
+    <ProjectReference Include="../Economicon.Sim/Economicon.Sim.csproj" ExcludeAssets="runtime" />
   </ItemGroup>
 
   <ItemGroup>
