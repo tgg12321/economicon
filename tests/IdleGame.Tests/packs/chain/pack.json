@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// A fixture pack for the tests: it adds a good whose recipe takes another good as its input, which is what
+// proves a workshop both takes from the stock and waits when the stock is short. It carries no code: every
+// def type it writes is one the game's own module brings.
+{
+  "id": "idlegame.chain",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["idle"],
+  "carriesCode": false
+}

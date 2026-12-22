@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Content;
+using Economicon.Core;
+using Economicon.Sim;
+
+namespace IdleGame;
+
+/// <summary>
+/// The idle game as a world's worth of parts: the stock of every good the loaded content holds, the
+/// workshops that make them, and the two systems that found and work those workshops. Everything the game
+/// knows comes from defs, so a pack added after it changes what the game is without a line of code.
+/// </summary>
+public sealed class IdleModule : IModule
+{
+    /// <summary>The column of <see cref="Stock"/> holding how many units of that good the game has.</summary>
+    public const int StockCount = 0;
+
+    /// <summary>The store holding the game's stock, one row per good in the order the load numbers them.</summary>
+    public static readonly NamespacedId Stock = new("idle:stock");
+
+    /// <summary>Which kind of workshop an entity is, as the number the load gives that kind.</summary>
+    public static readonly NamespacedId WorkshopKind = new("idle:workshop-kind");
+
+    /// <summary>How many ticks a workshop has worked on the run it is part way through.</summary>
+    public static readonly NamespacedId WorkshopProgress = new("idle:workshop-progress");
+
+    /// <summary>The system that records the workshops a new game starts with.</summary>
+    public static readonly NamespacedId Founding = new("idle:founding");
+
+    /// <summary>The system that works every standing workshop for a tick.</summary>
+    public static readonly NamespacedId Working = new("idle:working");
+
+    /// <summary>The stock row of a def that is no good, and so holds no stock.</summary>
+    internal const int NoStockRow = -1;
+
+    /// <inheritdoc />
+    public NamespacedId Id { get; } = new("idle:game");
+
+    /// <inheritdoc />
+    public ModuleVersion Version => new(1, 0, 0);
+
+    /// <inheritdoc />
+    public IReadOnlyList<NamespacedId> DependsOn => [];
+
+    /// <summary>
+    /// Adds the stock of every good the content holds, the workshops that work its recipes, and the systems
+    /// that found and work them.
+    /// </summary>
+    public void Register(ModuleBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        var goods = builder.Defs.AllOf<GoodDef>();
+        var stock = builder.AddTableStore(Stock, goods.Length, typeof(long));
+        var workshops = new Workshops(builder, stock, StockRowOfEachDef(builder.Defs, goods));
+        builder.AddSystem(
+            new SystemDeclaration(Founding, SystemPhase.PreUpdate, new FoundingSystem(workshops))
+            {
+                Writes = [WorkshopKind, WorkshopProgress],
+            });
+        builder.AddSystem(
+            new SystemDeclaration(Working, SystemPhase.Update, new WorkingSystem(workshops))
+            {
+                After = [Founding],
+                Reads = [WorkshopKind],
+                Writes = [WorkshopProgress, Stock],
+            });
+    }
+
+    /// <inheritdoc />
+    public void RegisterDefTypes(DefTypeRegistry defTypes) => IdlePack.Register(defTypes);
+
+    // Which row of the stock store each def of the whole load holds, so a recipe's reference to a good
+    // becomes an index into the store once, while the world is built, and never on a tick.
+    private static int[] StockRowOfEachDef(
+        DefDatabase defs,
+        IReadOnlyList<(NamespacedId Id, GoodDef Def)> goods)
+    {
+        var rows = new int[defs.Count];
+        Array.Fill(rows, NoStockRow);
+        for (var row = 0; row < goods.Count; row++)
+        {
+            rows[defs.TryGetSlot(goods[row].Id, out var slot) ? slot : throw Missing(goods[row].Id)] = row;
+        }
+
+        return rows;
+    }
+
+    private static InvalidOperationException Missing(NamespacedId good) =>
+        new($"The good '{good}' is in the loaded content but has no slot of its own.");
+
+    // The system that records the workshops a new game starts with.
+    private sealed class FoundingSystem(Workshops workshops) : ISystem
+    {
+        public void Run(in SystemContext context) => workshops.Found(in context);
+    }
+
+    // The system that works every standing workshop for a tick.
+    private sealed class WorkingSystem(Workshops workshops) : ISystem
+    {
+        public void Run(in SystemContext context) => workshops.Work();
+    }
+}

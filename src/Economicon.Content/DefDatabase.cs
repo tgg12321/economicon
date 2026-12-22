@@ -162,7 +162,7 @@ public sealed class DefDatabase
     /// asked once while a world is built and never on a read path.
     /// </summary>
     /// <typeparam name="TDef">The record type of the def type to look for.</typeparam>
-    internal ImmutableArray<(NamespacedId Id, TDef Def)> AllOf<TDef>()
+    public ImmutableArray<(NamespacedId Id, TDef Def)> AllOf<TDef>()
         where TDef : class
     {
         var found = ImmutableArray.CreateBuilder<(NamespacedId, TDef)>();

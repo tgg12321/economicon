@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The goods the game trades. The three prices are the market's floor, its resting point and its ceiling: the
+// price of a good never leaves that band, which is what keeps the coins a long run earns inside a whole
+// number (work/m7-idle-rules/progress.md, T1, the game's numbers).
+[
+  {
+    "type": "idle:good",
+    "id": "idle:ore",
+    "label": "ore",
+    "floorPrice": 1.0,
+    "restingPrice": 2.0,
+    "ceilingPrice": 4.0
+  },
+]

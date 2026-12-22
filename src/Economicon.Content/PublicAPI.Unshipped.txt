@@ -910,3 +910,4 @@ virtual Economicon.Content.ContentCheck.Invoke(System.Collections.Immutable.Immu
 ~override Economicon.Content.RuleFailure.ToString() -> string
 ~override Economicon.Content.RulePosition.Equals(object obj) -> bool
 ~override Economicon.Content.RulePosition.ToString() -> string
+Economicon.Content.DefDatabase.AllOf<TDef>() -> System.Collections.Immutable.ImmutableArray<(Economicon.Core.NamespacedId Id, TDef! Def)>

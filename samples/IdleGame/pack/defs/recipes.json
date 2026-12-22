@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What a workshop does: it takes each of its inputs from the shared stock, works for its ticks, and adds its
+// output to the stock. A recipe with no inputs digs its output out of nothing and never waits.
+[
+  {
+    "type": "idle:recipe",
+    "id": "idle:dig",
+    "label": "dig ore",
+    "ticks": 4,
+    "output": "idle:ore",
+    "outputCount": 1
+  },
+]

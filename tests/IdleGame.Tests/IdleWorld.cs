@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Content;
+using Economicon.Core;
+using Economicon.Core.Jobs;
+using Economicon.Sim;
+using Microsoft.Extensions.Logging;
+
+namespace IdleGame.Tests;
+
+/// <summary>
+/// A world of the idle game with everything a host hands one, made once for a test and disposed with it: the
+/// game's own pack and whatever packs a test loads after it, a seed, a log nobody reads, and the job
+/// scheduler its systems split their work with.
+/// </summary>
+internal sealed class IdleWorld : IDisposable
+{
+    private readonly MemoryStream _written = new();
+    private readonly JsonLinesLog _log;
+    private readonly MetricSampler _metrics;
+    private readonly JobScheduler _jobs;
+
+    internal IdleWorld(DefDatabase defs, ulong seed = 20_261_222, int threads = 1)
+    {
+        _log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
+        _metrics = new MetricSampler(capacity: 8, ticksPerSample: 1);
+        _jobs = new JobScheduler(threads);
+        Defs = defs;
+        World = new WorldBuilder([new IdleModule()])
+        {
+            Seed = new WorldSeed(seed),
+            Time = TimeProvider.System,
+            Log = _log,
+            Metrics = _metrics,
+            Profiler = new Profiler(TimeProvider.System, capacity: 8),
+            Jobs = _jobs,
+            Defs = defs,
+            ChunkSize = 16,
+            MaximumLiveEntityIds = 256,
+            TimedTickCapacity = 8,
+        }.Build();
+    }
+
+    internal World World { get; }
+
+    internal DefDatabase Defs { get; }
+
+    /// <summary>The game's own pack, with whatever packs a test loads after it, each named by its folder.</summary>
+    internal static DefDatabase Content(params string[] folders)
+    {
+        IModule[] modules = [new IdleModule()];
+        using var packs = PackSet.Open([IdlePack.Folder, .. folders]);
+        var load = ContentLoad.Of(packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules));
+        return load.Database
+            ?? throw new InvalidOperationException(
+                "The idle game's content did not load: " + string.Join("; ", load.Errors));
+    }
+
+    /// <summary>A fixture pack of this test project, copied beside the binaries.</summary>
+    internal static string Pack(string name) => Path.Combine(AppContext.BaseDirectory, "packs", name);
+
+    internal void Advance(int ticks)
+    {
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            World.Advance();
+        }
+    }
+
+    /// <summary>How many units of <paramref name="good"/> the game holds.</summary>
+    internal long Stock(NamespacedId good)
+    {
+        var stock = (TableStore)World.GetStore(IdleModule.Stock);
+        return stock.Read<long>(IdleModule.StockCount)[RowOf(Defs, good)];
+    }
+
+    /// <summary>
+    /// The row of the stock store that holds <paramref name="good"/>: the goods of the whole load in slot
+    /// order, which is how the game numbers its rows.
+    /// </summary>
+    internal static int RowOf(DefDatabase defs, NamespacedId good)
+    {
+        var goods = defs.AllOf<GoodDef>();
+        for (var row = 0; row < goods.Length; row++)
+        {
+            if (goods[row].Id == good)
+            {
+                return row;
+            }
+        }
+
+        throw new InvalidOperationException($"The loaded content holds no good called '{good}'.");
+    }
+
+    public void Dispose()
+    {
+        _jobs.Dispose();
+        _metrics.Dispose();
+        _log.Dispose();
+        _written.Dispose();
+    }
+}

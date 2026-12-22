@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>IdleGame.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../samples/IdleGame/IdleGame.csproj" />
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The fixture packs, copied beside the tests so a load reads the same bytes on every machine and from
+         a path no checkout layout decides. -->
+    <Content Include="packs/**/*.json" LinkBase="packs" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

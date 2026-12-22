@@ -40,6 +40,8 @@ public class CommittedPackTests
     /// </summary>
     private static readonly string[] TheOrderTheCommittedPacksLoadIn =
     [
+        "idle IdTieBreak -",
+        "idlegame.chain FollowsDependency idle",
         "sample IdTieBreak -",
         "testpack.base IdTieBreak -",
         "testpack.a-mod FollowsDependency testpack.base",
