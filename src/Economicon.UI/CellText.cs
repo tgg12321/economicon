@@ -71,6 +71,13 @@ internal sealed class CellText
     /// <summary>Makes room for this many rows of slots, the rows a layout of the area can reach.</summary>
     internal void EnsureRoomFor(int rowSlots)
     {
+        // Sized apart from the cell buffers, which a source of no columns leaves empty at every area size.
+        if (_slotRows.Length < rowSlots)
+        {
+            _slotRows = new int[rowSlots];
+            _slotChangeCounts = new int[rowSlots];
+        }
+
         var cells = rowSlots * _columns;
         if (_lengths.Length < cells)
         {
@@ -80,8 +87,6 @@ internal sealed class CellText
             _glyphCounts = new int[cells];
             _widths = new int[cells];
             _builtBy = new int[cells];
-            _slotRows = new int[rowSlots];
-            _slotChangeCounts = new int[rowSlots];
         }
 
         if (_rowSlots != rowSlots)

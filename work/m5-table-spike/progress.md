@@ -350,3 +350,115 @@ destination fits, so a short destination is left untouched rather than half fill
 - `Fixed64` does not implement `ISpanFormattable`; `TryFormat` is the signature that interface wants, so
   adding it later is a declaration, not a rewrite. Nothing in the repo formats a `Fixed64` through an
   interface yet.
+
+## 2026-12-21 — T4 decision record (written before the change tracking)
+
+### Decision: How does a table know which cell texts to build again? (T4, 2026-12-21)
+**Options:**
+- **Rebuild every visible cell, every frame** (what T3 does). No bookkeeping at all, and no way for a frame
+  that changed nothing to be cheaper than one that changed everything.
+- **The changed-row ranges the source reports, consumed by the layout.** The source hands the table one
+  coalesced range (first row, row count) or a short list of them; the table reads the rows inside the range
+  that are also on screen. Nothing is kept per row. Two faults: a second reader of the same source (a second
+  table, a chart) empties the news for the first unless every reader is tracked, and a row that changed while
+  it was off screen but kept its slot in the ring reads as current when it comes back, so the table shows
+  stale text unless the layout also sweeps the slots.
+- **A change count per row in the source**, bumped by `ReportChanged`, against the count the table stored when
+  it last read that row's slot. 4 bytes a row (40 KB for 10,000). No reader clears another's news, no sweep,
+  and a row's slot is compared the moment the layout reaches it.
+- **One changed bit per row in the source**, cleared when a table reads the row. 1 bit a row (1.2 KB for
+  10,000), but a second reader clears the first one's bit, and clearing is per reader.
+**Sources:** no measurement for this exists in writing, so the evidence is an experiment run here:
+`tmp/t4-change-tracking` (not committed), a 62-slot ring over a real `RowSource` of 10,000 rows by 8 columns
+(480 visible cells, 2560×1440 at 24-high rows), 500 warm-up and 10,000 measured frames per strategy, each
+frame scrolling a row and reporting 1,000 changed rows, with the source's reporting inside the timed region
+and a text checksum per frame proving every strategy produced the same text. Release, this PC, while the
+owner's game ran (the job keeps agents off its cores), so these are the numbers of a busy machine:
+
+| Strategy | Contiguous 1,000 rows (median / mean / p99 / max µs) | Scattered every tenth row (same) | Cells formatted a frame, scattered | Bytes held |
+|---|---|---|---|---|
+| Rebuild all | 44.60 / 42.01 / 53.30 / 96.20 | 20.60 / 21.64 / 33.70 / 83.60 | 504 | 226,736 |
+| One coalesced range | 44.70 / 40.60 / 47.90 / 99.90 | 21.10 / 22.91 / 36.70 / 63.90 | 504 | 226,736 |
+| Sixteen ranges | 44.90 / 40.75 / 47.90 / 110.40 | 40.30 / 47.48 / 76.40 / 711.50 | 498.5 | 226,864 |
+| Change count a row | 44.80 / 40.63 / 47.70 / 70.30 | 8.10 / 9.73 / 14.40 / 133.60 | 65.7 | 266,736 |
+| Changed bit a row | 44.40 / 40.41 / 47.60 / 70.80 | 8.30 / 10.16 / 15.50 / 55.30 | 58.0 | 227,992 |
+
+The four ways cost the same when the 1,000 changed rows are one block over the view (the view is inside the
+block, so every visible cell is rebuilt however it is found). They part when the changes are scattered: per-row
+marking formats 58 to 66 cells a frame instead of all 504 and runs 2.5 times faster, and the sixteen-range
+list is the worst of all, twice the cost of rebuilding everything, because a range list is searched per row.
+What `m5-layout-tree` keeps from this is the shape, not the numbers: a widget that holds built output per item
+asks its source "has this item moved since I read it" per item, and the answer is a number the source owns.
+**Chosen:** a change count a row, in `RowSource`. It is as fast as the bit (within the noise of a busy PC),
+costs 40 KB for 10,000 rows where the bit costs 1.2 KB (both nothing beside the 227 KB the ring already
+holds), and is the only per-row option that two readers can share, because nothing clears it. The table stores
+the count it read with the row's slot and compares for inequality, so even a count that wrapped reads as
+changed. A reported row whose value did not actually move is formatted into a scratch buffer and compared with
+the slot's characters, so it costs the format and not the layout; `0` rebuilt is what a frame reports then.
+
+## 2026-12-21 — T4 done: cell text is built again only where a value moved
+
+**What changed**
+- `RowSource` holds a change count per row and gains `protected void ReportChanged(int firstRow, int rows)`,
+  which a derived source calls as it writes new values in. A range outside the source is refused with
+  "Rows 4 to 6 were reported changed, but the source has 6 rows." The counts are bumped unchecked and compared
+  for inequality, so a count that wrapped past two billion still reads as changed. `internal ChangeCountOf` is
+  how a table in the same assembly reads one.
+- `CellText` keeps, beside the ring of text slots, the row each slot of rows holds and the change count that
+  row had when the slot was read. `MustReread(row)` claims the slot and answers whether the row's cells have
+  to be read again (another row's slot, or a count that moved); `Reread(row, column)` formats the value into a
+  scratch buffer, and only when those characters differ from the slot's does it write them, lay the text out
+  again, stamp the cell with the layout and count it. `WidthOf` answers the width a slot already has, so a
+  frame that rebuilds nothing still produces full cells.
+- `TableWidget` gained `CellTextsRebuilt` (how many of the laid-out cells the last layout wrote the text of)
+  and `WasRebuilt(cell)`, which refuses a cell the last layout did not lay out, like `TextOf` does.
+- The slot-to-row map is sized apart from the cell buffers and reset whenever the count of slots changes: a
+  slot array just made reads as holding row 0, and a different count of slots sends rows to other slots, so no
+  slot can be trusted to hold the text of the row that now lands on it. A source of no columns leaves the cell
+  buffers empty at every area size, which is why the two sizings are separate (it crashed when they were one).
+
+**Evidence**
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 95.9s (build 33.3s, fast tests 57.4s, guard scan 4.6s).
+  Three earlier runs were red only on the 3-second fast-test cap, in unrelated CLI, render and determinism
+  tests, while the owner's game ran; the same tests passed in the green runs before and after. Nothing was
+  changed for them.
+- `TableRebuildTests` (10 tests): `LayOut_TheFirstLayout_BuildsTheTextOfEveryVisibleCell` (9 of 9 cells);
+  `LayOut_AFrameInWhichNothingChangedAndNothingScrolled_BuildsNoCellTextAgain` (0, text intact);
+  `LayOut_AReportedRangeReachingPastTheViewAndOverUnchangedRows_BuildsOnlyTheChangedVisibleCells` (a range
+  over rows 1 to 4 with one changed value inside the view and one outside it: exactly one cell, and it is the
+  changed one); `LayOut_ScrolledByOneRow_BuildsOnlyTheCellsOfTheRowThatCameIntoView` (3 cells, all of the new
+  row, and the rows already on screen kept their text);
+  `LayOut_ARowWhoseValueChangedWhileItWasOutOfView_BuildsItsTextWhenItComesBack`;
+  `LayOut_InATallerAreaThanBefore_BuildsTheTextOfEveryCellItLaysOut`;
+  `LayOut_ASourceOfNoColumns_LaysOutNoCells`;
+  `WasRebuilt_ACellTheLastLayoutDidNotLayOut_ThrowsNamingTheRow`;
+  `ReportChanged_ARangeWhoseLastRowIsPastTheSource_ThrowsNamingTheRangeAndTheRowCount`;
+  `ReportChanged_ARangeOnASourceOfNoRows_ThrowsNamingTheRangeAndTheRowCount`.
+- `TableTextAllocationTests.LayOut_AWarmedFrameWithAThousandRowsReportedChanged_AllocatesNothing`: the
+  `table-load` shape with a thousand rows' numbers moved and reported every frame and the view scrolled a row,
+  20 warm-up and 500 measured frames, 0 bytes.
+- Looked at it, not only the tests: a scratch program (`tmp/t4-table-look`, not committed) laid the
+  `table-load` shape out and printed a line of JSON a frame. First layout 480 of 480 cells rebuilt; a still
+  frame 0; scrolled one row 8 (the one row that came in); a thousand rows reported changed out of view 0; a
+  thousand reported with sixty of them in view 300 (sixty rows times the five number columns, the three text
+  columns holding the same name); a thousand reported without moving a value 0.
+
+**Notes for review**
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` changed: `RowSource.ReportChanged`, `TableWidget.CellTextsRebuilt`
+  and `TableWidget.WasRebuilt` are the three members this task adds, and the analyzer requires a line for each.
+- `src/Economicon.Core/PublicAPI.Unshipped.txt` is T3's note, unchanged here.
+
+**Decisions**
+- The decision record above (where the "this row changed" news lives), and A2 in questions.md for the owner.
+- Staleness is decided per row and the comparison per cell: a row is claimed once and then each of its cells
+  is formatted and compared, because the source reports rows, not cells, and the format into scratch is what
+  the comparison costs anyway. Chose this over a change count per cell: a count per cell would cost 8 times the
+  memory in the source and tell the table nothing it does not learn from the comparison.
+- `WasRebuilt` refuses a cell outside the last layout rather than answering false, the same rule `TextOf` and
+  `GlyphsOf` already follow, so a caller cannot read "not rebuilt" out of a cell the table never laid out.
+
+**Follow-ups (not tasks)**
+- A row whose text is identical after a change still costs the format of all its cells. A source that reports
+  far more rows than really move pays for it; nothing in `table-load` does (it moves what it reports).
+- `ChangeCountOf` is internal, so only the UI assembly can read the counts. A control-API view of "how stale
+  is this row" would need it public; nothing asks yet.

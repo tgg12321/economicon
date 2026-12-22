@@ -141,6 +141,19 @@ public class TableRebuildTests
     }
 
     [Test]
+    public void LayOut_ASourceOfNoColumns_LaysOutNoCells()
+    {
+        var table = new TableWidget(
+            new WrittenRows([]), [], RowHeight, new FixedAdvanceFontFace(), PixelSize);
+        var tree = new WidgetTree();
+        tree.AddTable(WidgetTree.Root, table);
+
+        tree.LayOut(AreaWidth, AreaHeight);
+
+        Assert.That(table.Cells.Length, Is.Zero);
+    }
+
+    [Test]
     public void WasRebuilt_ACellTheLastLayoutDidNotLayOut_ThrowsNamingTheRow()
     {
         LayOut();
