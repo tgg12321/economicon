@@ -205,4 +205,8 @@ public enum ContentErrorKind
     /// <summary>The file is in the pack but the file system would not give its bytes: it is held open by
     /// another writer, or the pack folder's permissions refuse the read.</summary>
     FileUnreadable = 60,
+
+    /// <summary>The pack carries code and this host loads none: a native build has no way to load an
+    /// assembly, so a pack that needs one cannot be part of the run.</summary>
+    HostLoadsNoCode = 61,
 }

@@ -23,7 +23,7 @@
         "On a host that cannot load code (no dynamic code: a NativeAOT build), a pack that carries code is refused with a message naming the pack and saying a native build loads no mod code, and nothing of a world is built; the test drives the same decision the loader makes rather than naming a test build."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

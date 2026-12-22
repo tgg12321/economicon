@@ -78,6 +78,7 @@ public sealed record ContentError
         "picture-unreadable",
         "field-out-of-range",
         "file-unreadable",
+        "host-loads-no-code",
     ];
 
     // Indexed by ContentStage, for the same reason: by the stage's value, which is not the order the stages

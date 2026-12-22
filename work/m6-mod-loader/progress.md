@@ -133,3 +133,54 @@ pack carrying code before this call is reached (`RuntimeFeature.IsDynamicCodeSup
 trimmed-but-JIT build would reach it with the mod's own types possibly trimmed away. No such build exists or is
 planned. `Economicon.Cli` does not reference `Economicon.Mods` until T4, so T1 leaves the native publish job
 exactly as it was.
+
+## 2026-12-22 — T1: load a pack's assembly in a context of its own
+
+New projects `src/Economicon.Mods` and `tests/Economicon.Mods.Tests`, both appended to `Economicon.slnx` and
+`.github/macos-gate.slnf`. `PackCode(ContentPack)` loads the assembly at a path inside the pack from the bytes
+`ContentPack.Read` gives (so a zip pack loads the same way a folder does) into a `PackAssemblies`
+`AssemblyLoadContext` of its own whose `Load` returns null, which sends every engine assembly to the default
+context. `PackAssemblyResult` carries the assembly, those exact bytes (for the fingerprint goal to hash) and
+the refusal; `TypeNamed` is the one way into a loaded assembly's types.
+
+Evidence: `GREEN in 81.2s` — build 44.7s, fast tests 34.3s (3s limit judged, 8% of the PC in other use),
+guard scan 2.2s. Tests (`dotnet test tests/Economicon.Mods.Tests --filter FullyQualifiedName~PackCode`, 6
+passed): `Load_AssemblyInThePack_GivesBackItsTypes`,
+`Load_AssemblyInThePack_KeepsTheBytesItLoadedFrom`,
+`Load_AModBuiltAgainstTheEngine_BindsToTheHostsOwnTypes` (the mod's `IModule` and `NamespacedId` are
+reference-equal to the host's `Type` objects),
+`Load_AnEngineAssemblyBesideTheMod_TakesTheHostsCopyAndNeverOpensThePacks` (a bogus `Economicon.Sim.dll` sits
+beside the mod held with `FileShare.None`, and the load still succeeds, so the pack's copy was never opened),
+`Load_OnAHostThatLoadsNoCode_RefusesNamingThePackAndTheFile`,
+`Load_AFileThatIsNotInThePack_RefusesWithoutLoadingAnything`.
+
+Looked at it through the CLI: `econ content validate` over the pack folder the tests load from reports
+`manifest-missing` as JSON, and with a minimal `pack.json` added `econ content ids` reports `ok` with no IDs —
+a pack carrying only an assembly is a valid content pack whose assembly the content side does not see. That is
+exactly the hand-off T3 (assemblies named in `pack.json`) and T5 (`econ content` listing the code packs) pick
+up; T1 adds no CLI surface of its own, and the loader's own refusal is not yet reachable from `econ` because
+nothing yet tells `econ` which file in a pack is code.
+
+Notes for review, one reason each:
+- `PackCode.cs:65`, `PackAssemblyResult.cs:34` and `:39` — three `UnconditionalSuppressMessage`, the narrowest
+  marking the analyser probe found (decision record above): loading a run-time assembly and reading its types
+  cannot be seen by a trimmer, and the only trimmed build the engine ships refuses mod code before reaching
+  them. They are the only suppressions in the change: every analyser stays on everywhere, including in the
+  tests, which is why `TypeNamed` exists rather than the tests reflecting for themselves.
+- `.github/macos-gate.slnf` — the two new projects appended, so the macOS lane builds them (append only: lanes
+  run in parallel).
+- `src/Economicon.Mods/PublicAPI.{Shipped,Unshipped}.txt` — the new project's declared API, Shipped empty.
+- `src/Economicon.Content/PublicAPI.Unshipped.txt` — one line for the new `ContentErrorKind.HostLoadsNoCode`.
+
+Routine choices: the refusal is a `ContentError` with a new `HostLoadsNoCode` kind at `ContentStage.Reading`,
+over a kind of the loader's own, so a host and `econ` report a code fault beside a content fault without a
+second shape (T7 holds every refusal to that shape). `PackCode`'s internal constructor takes
+`dynamicCodeSupported` and the public one passes `RuntimeFeature.IsDynamicCodeSupported`, so the native-build
+test drives the decision the loader makes rather than naming a build. The tests reach the stand-in mod through
+a `ReferenceOutputAssembly="false"` project reference plus a `GetTargetPath` copy into a pack folder, chosen
+over a hard path into `testmods/*/bin`: it orders the build without putting the mod on any compile reference
+list, so no type of it is known at compile time.
+
+Follow-ups: a corrupt or non-.NET file in a pack still throws `BadImageFormatException` out of `Load`; T7
+turns it into a refusal naming the pack and the file. `TypeNamed` may be redundant once T2 gives the modules
+an assembly declares, and should be deleted then if nothing else uses it.

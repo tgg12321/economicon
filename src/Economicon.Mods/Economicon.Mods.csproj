@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.Mods</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Every byte a pack's assembly is loaded from comes through ContentPack.Read, so an archive pack loads
+         the same way a folder does and the bytes stay in hand for the fingerprint to hash. -->
+    <ProjectReference Include="../Economicon.Content/Economicon.Content.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The host-cannot-load-code decision is the seam the native-build test drives: a test must be able to
+         make the loader answer as a native build without being one. -->
+    <InternalsVisibleTo Include="Economicon.Mods.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt beside the project.
+         Private, so projects that reference Economicon.Mods are not checked. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

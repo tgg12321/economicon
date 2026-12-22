@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.Mods.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Economicon.Mods/Economicon.Mods.csproj" />
+    <!-- Economicon.Sim and the sample base pack are here because the stand-in mod is built against them:
+         every assembly it names has to be in the default context for the host's own types to be what it
+         gets. Nothing in these tests names a type of the mod's. -->
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Built before these tests, but deliberately not referenced: a reference would put the mod's assembly
+         beside the tests, where the default context would find it by name, and would let a test name its
+         types at compile time. The target below puts it inside a pack folder instead, which is the only way
+         a test may reach it. -->
+    <ProjectReference Include="../../testmods/TestMod/TestMod.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- A new folder per test for the pack a test builds; the same helper Economicon.Content.Tests uses. -->
+    <Compile Include="../Economicon.Content.Tests/TestFolder.cs" Link="TestFolder.cs" />
+  </ItemGroup>
+  <Target Name="PutTheStandInModInAPackFolder" AfterTargets="Build">
+    <MSBuild Projects="../../testmods/TestMod/TestMod.csproj" Targets="GetTargetPath"
+             Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework)">
+      <Output TaskParameter="TargetOutputs" ItemName="TheStandInMod" />
+    </MSBuild>
+    <Copy SourceFiles="@(TheStandInMod)" DestinationFolder="$(OutDir)standinmodpack/code" />
+  </Target>
+</Project>

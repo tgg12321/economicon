@@ -41,7 +41,9 @@
       "tests/Economicon.Net.Tests/Economicon.Net.Tests.csproj",
       "tests/Economicon.Session.Tests/Economicon.Session.Tests.csproj",
       "tests/Economicon.HotReload.Tests/Economicon.HotReload.Tests.csproj",
-      "tests/Economicon.UI.Tests/Economicon.UI.Tests.csproj"
+      "tests/Economicon.UI.Tests/Economicon.UI.Tests.csproj",
+      "src/Economicon.Mods/Economicon.Mods.csproj",
+      "tests/Economicon.Mods.Tests/Economicon.Mods.Tests.csproj"
     ]
   }
 }
