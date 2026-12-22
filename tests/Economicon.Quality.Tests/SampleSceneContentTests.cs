@@ -70,27 +70,15 @@ public class SampleSceneContentTests
         var picture = Path.Combine(elsewhere, "scene.png");
         try
         {
-            var run = await Command.RunAsync(
-                elsewhere,
-                RunTimeout,
-                "dotnet",
-                Path.Combine(AppContext.BaseDirectory, "SampleScene.Run.dll"),
-                "--capture",
-                picture,
-                "--seed",
-                CaptureSeed.ToString(CultureInfo.InvariantCulture),
-                "--tick",
-                CaptureTick.ToString(CultureInfo.InvariantCulture),
-                "--size",
-                $"{CaptureWidth}x{CaptureHeight}",
-                "--variant",
-                variant);
+            var run = await CaptureTheScene(elsewhere, picture, variant);
 
             Assert.That(run.StandardError, Is.Empty);
             Assert.That(run.ExitCode, Is.Zero, run.Output);
             using var report = JsonDocument.Parse(run.StandardOutput);
             var scene = report.RootElement;
             var drawn = new PngDecoder().Read(File.ReadAllBytes(picture), picture);
+            using var beside = JsonDocument.Parse(File.ReadAllText(Path.ChangeExtension(picture, ".json")));
+            var kept = beside.RootElement;
             var packs = scene.GetProperty("packs").EnumerateArray().Select(pack => pack.GetString()).ToArray();
             Assert.Multiple(() =>
             {
@@ -118,15 +106,31 @@ public class SampleSceneContentTests
                 Assert.That(scene.GetProperty("glyphsDrawn").GetInt32(), Is.GreaterThan(0));
                 Assert.That(scene.GetProperty("glyphsPending").GetInt32(), Is.Zero);
                 Assert.That(
+                    scene.GetProperty("requestedTick").GetInt64(),
+                    Is.EqualTo(CaptureTick),
+                    "the report named a different tick than the command line asked for");
+                Assert.That(
                     scene.GetProperty("publicationTick").GetInt64(),
-                    Is.GreaterThanOrEqualTo(CaptureTick),
-                    "the picture showed an earlier tick than the one it was asked for");
+                    Is.EqualTo(CaptureTick),
+                    "the picture showed another tick than the one it was asked for");
+                Assert.That(
+                    scene.GetProperty("gpuBackend").GetString(),
+                    Is.Not.Empty,
+                    "the report does not say which backend drew the picture");
                 Assert.That(drawn.Width, Is.EqualTo(CaptureWidth));
                 Assert.That(drawn.Height, Is.EqualTo(CaptureHeight));
                 Assert.That(
                     SomethingWasDrawn(drawn),
                     Is.True,
                     "every pixel of the picture is the same colour: nothing was drawn into it");
+
+                // The report kept beside the picture is what a reviewer who only has the two files reads, so
+                // it has to name the picture it belongs to and agree with the capture that was asked for.
+                Assert.That(kept.GetProperty("capture").GetString(), Is.EqualTo(picture));
+                Assert.That(kept.GetProperty("variant").GetString(), Is.EqualTo(variant));
+                Assert.That(kept.GetProperty("width").GetInt32(), Is.EqualTo(drawn.Width));
+                Assert.That(kept.GetProperty("height").GetInt32(), Is.EqualTo(drawn.Height));
+                Assert.That(kept.GetProperty("publicationTick").GetInt64(), Is.EqualTo(CaptureTick));
             });
         }
         finally
@@ -134,6 +138,51 @@ public class SampleSceneContentTests
             FolderRemoval.Delete(elsewhere);
         }
     }
+
+    [Category("Slow")]
+    [Test]
+    public async Task SampleSceneProgram_RunTwiceAtTheSameSeedAndTick_WritesTheSamePicture()
+    {
+        var elsewhere = Directory.CreateDirectory(
+            Path.Combine(Path.GetTempPath(), "economicon-sample-scene-tests", Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            var first = Path.Combine(elsewhere, "once.png");
+            var again = Path.Combine(elsewhere, "twice.png");
+            var once = await CaptureTheScene(elsewhere, first, BaseVariant);
+            var twice = await CaptureTheScene(elsewhere, again, BaseVariant);
+
+            Assert.That(once.ExitCode, Is.Zero, once.Output);
+            Assert.That(twice.ExitCode, Is.Zero, twice.Output);
+            Assert.That(
+                File.ReadAllBytes(again),
+                Is.EqualTo(File.ReadAllBytes(first)),
+                "the same seed and tick drew a different picture the second time");
+        }
+        finally
+        {
+            FolderRemoval.Delete(elsewhere);
+        }
+    }
+
+    // One capture of the scene, as a player's own machine would run it: the program from beside these tests,
+    // started in a folder of its own outside the checkout.
+    private static Task<CommandResult> CaptureTheScene(string elsewhere, string picture, string variant) =>
+        Command.RunAsync(
+            elsewhere,
+            RunTimeout,
+            "dotnet",
+            Path.Combine(AppContext.BaseDirectory, "SampleScene.Run.dll"),
+            "--capture",
+            picture,
+            "--seed",
+            CaptureSeed.ToString(CultureInfo.InvariantCulture),
+            "--tick",
+            CaptureTick.ToString(CultureInfo.InvariantCulture),
+            "--size",
+            $"{CaptureWidth}x{CaptureHeight}",
+            "--variant",
+            variant);
 
     // A picture of one colour is what a run that rendered nothing would leave behind, so a scene with figures
     // and a tick over them has to differ from its own first pixel somewhere.
