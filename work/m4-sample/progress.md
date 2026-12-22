@@ -533,10 +533,12 @@ its decoded PNG. `--filter "FullyQualifiedName~SamplePackNames"` -> 4 passed.
   breaks the rule that no test but the pack's own may name it (`SamplePackNamesTests`); it now knows the modded
   run by the one further pack it loads after the sample's own two, with the pack's name nowhere in the file.
 
-**The gate.** Three fast runs at the close of T4 were red on fast-test durations alone (67.0s, 83.5s and
-102.7s), each naming a different set of unrelated tests over the 3s limit (render mesh, hot reload, CLI, peer,
-control API) with no failed assertion in any run, while the owner's game launcher, Chrome and Discord held the
-PC. That is the already parked Q1; nothing was loosened for it. Everything this task owns is green in every run.
+**The gate.** Seven fast runs at the close of T4 (58.2s to 395.2s) were red on fast-test durations alone,
+bar the one real failure below: each names a different set of unrelated tests over the 3s limit (render mesh,
+hot reload, CLI, peer, control API, session, persistence), from 1 to about 40 of them, with the owner's game
+launcher, Chrome and Discord on the PC. The last four runs were 1, 8, 1 and 2 such tests, and a run taken with
+the processor at 2% still had one. That is the already parked Q1; nothing was loosened for it, and the sample's
+own tests are green in every run.
 
 **A flake the gate caught, fixed in the test.** One gate run failed
 `SampleSceneView_DrawsTheShownTickInPackFontTextOverTheScene_AndRewritesItWhenTheTickChanges` on the ground
