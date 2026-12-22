@@ -1,3 +1,3 @@
-**Now:** A game can now show the code a pack carries, and its screens code stays unread in a run
+**Now:** A mod can build on a mod it names, and two mods can carry their own copy of one helper
 **Health:** on-track
-**Updated:** 2026-12-22T17:45:30Z
+**Updated:** 2026-12-22T18:38:00Z

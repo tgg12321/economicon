@@ -495,3 +495,73 @@ Follow-ups: `econ content code` loads the code of every pack in the set, with no
 command line, because no caller needs it yet - `LoadedCode.Of` takes `without` and the host API has it; a
 non-program file in a code pack still throws `BadImageFormatException` out of the listing stage, which is
 T7's work and is why `validate` does not load code.
+
+## 2026-12-22 - T6: a pack built on a pack it declares, and private libraries kept apart
+
+Every pack's code now loads into a set of contexts that stands for the whole run, so a pack can name the types
+of a pack it declared a dependency on and still keep the library it ships to itself. New:
+`src/Economicon.Mods/PackCodeSet.cs` (the run's contexts side by side: which pack lends which file, and
+whether a reference was declared) and `src/Economicon.Mods/PackAssemblies.cs` (one pack's load context, moved
+out of `PackCode` and given a by-path cache so one file's bytes are never loaded twice).
+`LoadedCode.Of` builds one set per run and hands it to each `PackCode`; `PackCode.Load` now asks the set, after
+the tier stamp and before any of the pack's code runs, whether the assembly is built on a pack the manifest
+never named, and refuses with the new `ContentErrorKind.CodeFromAnUndeclaredPack`, which carries both pack IDs
+and the lending pack's file in `Also`.
+
+Five stand-in projects under `testmods/`, reached only as bytes from pack folders:
+`TestMod.Shelf` (a module type another mod extends), `TestMod.WideShelf` (extends it), `TestLibrary.One` and
+`TestLibrary.Two` (two builds of one `TestLibrary.dll` at versions 1 and 2, no engine reference, no tier), and
+`TestMod.NeedsLibrary` (built against the library, reporting the version it actually got). The mods are staged
+into pack folders by the existing test target; the two library builds go to `libraries/one` and `libraries/two`
+beside the tests by a new target, so a test copies one build into a pack folder and the other into another.
+
+**Evidence.** `scripts/check.ps1` GREEN in 130.5s (build ok, fast tests ok, guard scan ok). New tests, all
+passing: `PacksBuiltOnPacksTests.Of_APackNamingTypesOfThePackItDependsOn_GivesBothPacksOneType` (the widened
+shelf's base type is the same `Type` object as the shelf pack's own module type),
+`Of_APackUsingAnotherPacksAssemblyItNeverDeclared_RefusesNamingBothPacksAndTheFile`, and
+`Of_TwoPacksCarryingTheirOwnBuildOfOneLibrary_GivesEachPackItsOwnVersion` (module versions 1.0.0 and 2.0.0,
+read out of each pack's own copy of the library).
+
+**Looked at it.** Built four pack folders by hand under `tmp/t6/` from the staged builds and ran the CLI over
+them. `econ content code <wideshelf> <shelf> --json` with the dependency declared: `"ok":true`, both packs
+listed, tier `L`, `"loaded":true`, exit 0. The same two packs with the dependency taken out of the manifest:
+`"ok":false`, one fault, `"kind":"code-from-an-undeclared-pack"`, `"pack":"testwideshelf"`,
+`"path":"code/TestMod.WideShelf.dll"`, `"also"` the shelf pack and its file, `"ids":["testwideshelf",
+"testshelf"]`, no code listed, exit 1. The two packs carrying different builds of one library: `"ok":true`,
+both loaded, exit 0.
+
+### Decision: how a pack reaches another pack's assembly without the two becoming one (T6, 2026-12-22)
+**Options:** (a) one load context for every pack that declared something, which makes a shared type identical
+for free but also makes two packs' private libraries collide: the first build of `TestLibrary.dll` wins and the
+second pack silently runs against code it was not built on. (b) a context per pack, `Load` returning null so
+the default (host) context answers first, plus a `Resolving` handler that serves the asking pack's own file
+first and otherwise the file out of the context of the pack that carries it. The lending pack's own context
+holds the assembly, so a declared type is one `Type` in both packs, while a library each pack ships stays that
+pack's own.
+**Sources:** a spike I ran in this session over two packs each shipping `Shelf.dll` at a different version
+(`tmp/t6/spike`), printing every resolution: `Load() asked for System.Runtime` went to the default context and
+`Resolving` never fired for it, so the host's assemblies always win and a pack cannot shadow the engine; both
+packs' mods reported their own version ("the mod says: one" / "the mod says: two"); a `Resolving` handler that
+returns a different version than the name asked for is accepted by the runtime, which is what makes two builds
+of one name possible at all.
+**Chosen:** (b). It is the only one of the two that satisfies both halves of the task, and it keeps the
+isolation the goal is about: a pack's code can only reach what its own context will serve it.
+
+**Notes for review, with reasons:**
+- `src/Economicon.Mods/PackCodeSet.cs:98`: `UnconditionalSuppressMessage` over `IL2026` for
+  `Assembly.GetReferencedAssemblies()`. Only assemblies this set loaded itself are asked, and those come from
+  a pack's bytes at run time, never from the build, so nothing about them is trimmable; the one trimmed build
+  the engine ships is the native one, which refuses a pack carrying code before this is reached.
+- `src/Economicon.Mods/PackAssemblies.cs:88`: the `IL2026` suppression over `LoadFromStream`, moved
+  unchanged out of `PackCode` with the rest of the context (same reason as T1's).
+- `.github/macos-gate.slnf`: the five new `testmods/` projects added, so the macOS gate builds the same
+  solution the local gate does.
+- `src/Economicon.Content/PublicAPI.Unshipped.txt`: one line for `ContentErrorKind.CodeFromAnUndeclaredPack`.
+  The kind is part of the public fault surface a host reports.
+- `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs`: the three new tiered stand-in mods added
+  to the list of projects held apart from presentation. That list is deliberately exhaustive so a simulation
+  assembly added later cannot go unchecked; a new sim test mod belongs in it.
+
+Follow-ups: a dependency is honoured one step deep only, not transitively (questions.md A3); a non-program
+file carried as a pack's private library still lets `BadImageFormatException` out, the same gap the listing
+stage has, which is T7's work.

@@ -92,7 +92,7 @@
         "The test mods and library builds this needs live under `testmods/`, are reached from pack folders rather than by reference (goal.md, *Moddability*), and no engine file names them."
       ],
       "depends": ["T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

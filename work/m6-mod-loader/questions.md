@@ -29,3 +29,18 @@ half of the game that file runs in, whether this host loaded it and why it did n
 Refusing a file that is not a program at all is the next task's work.
 **To change it later:** The usual check would have to print the same section and refuse a file that is not a
 program; nothing already written would have to be undone.
+
+## A3 (T6, 2026-12-22): A mod may use a mod it names, but not one that mod names in turn
+**Question:** When pack A declares a dependency on B and B declares one on C, may A's code be built on C's
+assembly without naming C itself?
+**Options:** Direct only - A must name every pack whose code it is built on, so what a pack may use is exactly
+what its own manifest says, and a player turning C off is refused at load with A named. Transitive - A inherits
+B's dependencies, which matches how compile-time references flow in some build systems but means a pack can
+quietly come to depend on a pack it never named, and removing a dependency from B's manifest changes what A is
+allowed to do.
+**Chosen:** Direct only. It is the narrower rule and the one whose refusal message is actionable: the fix is
+always "name that pack in this pack's manifest". It is also the one that can be widened later without breaking
+a pack that already works, whereas narrowing from transitive would break packs.
+**To change it later:** `PackCodeSet.Declares` would walk the declared packs' own dependencies instead of
+matching one level, and a test for a three-pack chain would replace the two-pack one. No manifest or public
+type changes.
