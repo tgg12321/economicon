@@ -364,6 +364,9 @@ public partial class GameHostTests
     /// <summary>The rows the tick's text is drawn in: everything below the ground under a figure at north 0.</summary>
     private static int FirstRowOfTheTick => SceneView.FigurePixels * 2;
 
+    /// <summary>Both tick tests publish the same scene, so a frame with all of it in holds two of each thing.</summary>
+    private static int FiguresTheTickTestsPublish => 2;
+
     /// <summary>Room for a font file of any size a pack here ships; the sample's is far smaller.</summary>
     private static int LargestFontBytes => 1 << 20;
 
@@ -382,9 +385,14 @@ public partial class GameHostTests
         var waited = System.Diagnostics.Stopwatch.StartNew();
         do
         {
-            host.NextFrame(SampleSceneBackground);
+            var frame = host.NextFrame(SampleSceneBackground);
             var report = view.TextReport;
-            if (report.GlyphsDrawn > 0 && report.GlyphsPending == 0 && report.PagesWaitingForTheGpu == 0)
+            // The figures' picture and the ground's geometry are uploaded in the background, as the glyph
+            // pages are, and on a loaded PC the text can reach the picture first. A frame that holds the
+            // tick is not yet a frame that holds the scene, so both are waited for before pixels are read.
+            if (report.GlyphsDrawn > 0 && report.GlyphsPending == 0 && report.PagesWaitingForTheGpu == 0
+                && frame.MeshInstancesDrawn == FiguresTheTickTestsPublish
+                && frame.SpritesDrawn - report.GlyphsDrawn == FiguresTheTickTestsPublish)
             {
                 host.NextFrame(SampleSceneBackground);
                 return Pixels(host);

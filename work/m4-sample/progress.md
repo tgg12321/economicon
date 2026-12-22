@@ -538,6 +538,14 @@ its decoded PNG. `--filter "FullyQualifiedName~SamplePackNames"` -> 4 passed.
 control API) with no failed assertion in any run, while the owner's game launcher, Chrome and Discord held the
 PC. That is the already parked Q1; nothing was loosened for it. Everything this task owns is green in every run.
 
+**A flake the gate caught, fixed in the test.** One gate run failed
+`SampleSceneView_DrawsTheShownTickInPackFontTextOverTheScene_AndRewritesItWhenTheTickChanges` on the ground
+pixel (background instead of the material's colour). `DrawUntilTheTickIsOnScreen` waited only on the text
+report, but the figures' picture and the ground's geometry upload in the background just as the glyph pages
+do; on a loaded PC the digits reached the picture a frame before the scene did. The helper now waits for the
+frame to hold both ground patches and both figures as well, which is what the two earlier tests already wait
+for through `DrawUntilUploaded`. Five consecutive runs of the sample's six host tests pass after it.
+
 **Follow-ups.**
 - The scene draws at a fixed pixel size, so a 2560x1440 picture is mostly empty background. Scaling the scene
   to the target is nothing the goal asks for, but it is what would make a large capture worth looking at.
