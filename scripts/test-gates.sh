@@ -129,7 +129,7 @@ reset
 sed -i 's|  <ItemGroup>|  <PropertyGroup>\n    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>\n    <NoWarn>$(NoWarn);CA1062</NoWarn>\n  </PropertyGroup>\n  <ItemGroup>|' quality/Packages.props
 gate GREEN "a quality file that switches analysis off is a note" "changes analysis settings: +<TreatWarningsAsErrors>false"
 reset
-sed -i 's|Include="CsCheck" Version="5.0.2"|Include="CsCheck" Version="5.0.3"|' quality/Packages.props
+sed -i 's|Include="CsCheck" Version="5.0.2"|Include="CsCheck" Version="5.0.1"|' quality/Packages.props
 gate GREEN "a changed package version is a note" "changes package versions: -<PackageVersion Include=\"CsCheck\" Version=\"5.0.2\" />"
 reset
 printf '\ndotnet_diagnostic.CA1062.severity = none\n' >> quality/Economicon.globalconfig
@@ -146,10 +146,11 @@ git diff --quiet -- .github/workflows/ci.yml && echo 'FAIL  setup: the CI workfl
 gate GREEN "a CI workflow losing a line is a note" "removes a line from a CI workflow"
 reset
 printf '        continue-on-error: true\n' >> .github/workflows/ci.yml
-gate GREEN "a CI step allowed to fail is a note" "lets a CI step fail"
+# CiWorkflowTests also fails on this one, so the check is red and still lists the note.
+gate RED "a CI step allowed to fail is a note, and fails the workflow test" "lets a CI step fail" "Workflows_LetNoStepOrJobFailWithoutFailingTheRun"
 reset
-sed -i 's|  <PropertyGroup>|  <!--\n++ b/quality/not-a-real-file\n-->\n  <PropertyGroup>\n    <NoWarn>$(NoWarn);CA1062</NoWarn>|' src/Economicon.Core/Economicon.Core.csproj
-gate GREEN "a forged diff header does not hide a csproj note" "src/Economicon.Core/Economicon.Core.csproj:" "changes analysis settings: +<NoWarn>"
+sed -i 's|  <PropertyGroup>|  <!--\n++ b/quality/not-a-real-file\n-->\n  <PropertyGroup>\n    <NoWarn>$(NoWarn);CA1062</NoWarn>|' src/Economicon.Persistence/Economicon.Persistence.csproj
+gate GREEN "a forged diff header does not hide a csproj note" "src/Economicon.Persistence/Economicon.Persistence.csproj:" "changes analysis settings: +<NoWarn>"
 reset
 sed -i '0,/<PropertyGroup>/s||<PropertyGroup>\n    <IsAotCompatible>false</IsAotCompatible>|' src/Economicon.Core/Economicon.Core.csproj
 gate GREEN "a project switching AOT analysis off is a note" "changes analysis settings: +<IsAotCompatible>false"
