@@ -17,6 +17,9 @@ public class SampleSceneContentTests
     private static string PackBesideTheProgram =>
         Path.Combine(AppContext.BaseDirectory, "samples", "SampleBasePack", "pack");
 
+    /// <summary>The packs a run loads, in load order: the sample's own, then the look of its scene.</summary>
+    private static readonly string[] TheSamplesPacks = ["sample", "sample.scene"];
+
     /// <summary>A run draws a handful of frames in about a second; half a minute means something is stuck.</summary>
     private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
 
@@ -54,10 +57,21 @@ public class SampleSceneContentTests
                     scene.GetProperty("contentRoot").GetString(),
                     Is.EqualTo(PackBesideTheProgram),
                     "the program looked for its content somewhere other than beside itself");
-                Assert.That(scene.GetProperty("packs").EnumerateArray().Single().GetString(), Is.EqualTo("sample"));
-                Assert.That(scene.GetProperty("spritesDrawn").GetInt32(), Is.EqualTo(SampleBasePack.SampleSceneModule.DefaultFigures));
+                Assert.That(
+                    scene.GetProperty("packs").EnumerateArray().Select(pack => pack.GetString()),
+                    Is.EqualTo(TheSamplesPacks),
+                    "the program loaded packs other than the sample's and the look of its scene");
+                // The glyphs of the tick are sprites of the same pass, so the figures are counted apart.
+                Assert.That(
+                    scene.GetProperty("figuresDrawn").GetInt32(),
+                    Is.EqualTo(SampleBasePack.SampleSceneModule.DefaultFigures));
                 Assert.That(scene.GetProperty("spritesSkipped").GetInt32(), Is.Zero);
-                Assert.That(scene.GetProperty("publicationTick").GetInt64(), Is.Zero);
+                Assert.That(scene.GetProperty("glyphsDrawn").GetInt32(), Is.GreaterThan(0));
+                Assert.That(scene.GetProperty("glyphsPending").GetInt32(), Is.Zero);
+                Assert.That(
+                    scene.GetProperty("publicationTick").GetInt64(),
+                    Is.GreaterThanOrEqualTo(0),
+                    "the picture showed no completed publication");
             });
         }
         finally

@@ -27,8 +27,7 @@ internal static class Program
 
         var report = SampleSceneRun.Draw(Frames, LongestUploadWait);
         Console.Out.WriteLine(report.ToJson());
-        // The glyphs of the tick are sprites too, so the figures are a floor and not the whole count.
-        return report.SpritesDrawn >= SampleBasePack.SampleSceneModule.DefaultFigures
+        return report.FiguresDrawn >= SampleBasePack.SampleSceneModule.DefaultFigures
             && report.GlyphsDrawn > 0
             && report.GlyphsPending == 0
             ? 0

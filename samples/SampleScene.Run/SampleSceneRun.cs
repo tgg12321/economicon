@@ -103,6 +103,7 @@ internal static class SampleSceneRun
             frames,
             report.SpritesDrawn,
             report.SpritesSkipped,
+            FiguresDrawn(report, view),
             view.ShownTick,
             view.TextReport.GlyphsDrawn,
             view.TextReport.GlyphsPending);
@@ -191,7 +192,10 @@ internal static class SampleSceneRun
             // the thread that rasterizes them has caught up.
             loading.Wake();
         }
-        while ((drawn < frames || report.SpritesDrawn == 0 || view.ShownTick is null || !TheTickIsDrawn(view))
+        while ((drawn < frames
+                || view.ShownTick is null
+                || FiguresDrawn(report, view) < SampleSceneModule.DefaultFigures
+                || !TheTickIsDrawn(view))
             && report.TexturesFailed == 0
             && loading.Failure is null
             && waited.Elapsed < longestWait);
@@ -203,6 +207,11 @@ internal static class SampleSceneRun
 
         return report;
     }
+
+    // The glyphs of the tick go through the same sprite pass as the figures, so one frame count holds both:
+    // a frame that drew the tick over a scene whose figures have not arrived is early, not done.
+    private static int FiguresDrawn(FrameReport report, SceneView view) =>
+        report.SpritesDrawn - view.TextReport.GlyphsDrawn;
 
     // Every glyph the tick asked for is in the atlas and the pages holding them are on the GPU, so what the
     // picture shows is the text and not a frame that was early.

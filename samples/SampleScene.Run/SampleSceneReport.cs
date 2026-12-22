@@ -18,6 +18,7 @@ namespace SampleScene.Run;
 /// <param name="Frames">How many frames the run drew.</param>
 /// <param name="SpritesDrawn">How many sprites the last frame put on the GPU.</param>
 /// <param name="SpritesSkipped">How many it skipped, a picture not having reached the GPU yet.</param>
+/// <param name="FiguresDrawn">How many of those sprites were figures of the scene rather than glyphs.</param>
 /// <param name="PublicationTick">The tick whose figures the last frame showed, or null if none had arrived.</param>
 /// <param name="GlyphsDrawn">How many glyphs of the shown tick the last frame wrote over the scene.</param>
 /// <param name="GlyphsPending">How many it could not write yet, their pictures not being rasterized.</param>
@@ -29,6 +30,7 @@ internal sealed record SampleSceneReport(
     int Frames,
     int SpritesDrawn,
     int SpritesSkipped,
+    int FiguresDrawn,
     long? PublicationTick,
     int GlyphsDrawn,
     int GlyphsPending)
@@ -53,6 +55,7 @@ internal sealed record SampleSceneReport(
             json.WriteNumber("frames", this.Frames);
             json.WriteNumber("spritesDrawn", this.SpritesDrawn);
             json.WriteNumber("spritesSkipped", this.SpritesSkipped);
+            json.WriteNumber("figuresDrawn", this.FiguresDrawn);
             if (this.PublicationTick is { } tick)
             {
                 json.WriteNumber("publicationTick", tick);
