@@ -7,6 +7,7 @@ using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Host;
 using Economicon.Net;
+using Economicon.Platform;
 using Economicon.Render;
 using Economicon.Session;
 using Economicon.Sim;
@@ -99,22 +100,26 @@ internal static class SampleSceneRun
         using var log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
         using var metrics = new MetricSampler(8);
         using var packs = OpenPacks(arguments.Modded);
-        var view = new SceneView(
-            SampleSceneModule.DefaultFigures,
-            PublicationHandover<PublishedSceneFigure>.MinimumBufferCount,
-            TheLookOfTheScene(packs, log));
         var windowed = arguments.Capture is null;
         using var host = new GameHost(
             log,
             new RendererSettings(
                 FramesInFlight: 2,
-                SpritesPerFrame: SampleSceneModule.DefaultFigures + SceneView.MostTickCharacters,
+                SpritesPerFrame:
+                    SampleSceneModule.DefaultFigures + SceneView.MostTickCharacters + SceneView.MostMarkers,
                 RendererSettings.DefaultUploadBytesPerFrame),
             arguments.Width,
             arguments.Height,
             windowTitle: windowed ? WindowTitle : null,
             visible: windowed,
             art: new PackArt(packs.Lookup).Open);
+
+        // After the host, whose bindings the packs' binding defs are read into: which key and which button
+        // the scene answers is the packs' business, so the content load is what tells the host.
+        var view = new SceneView(
+            SampleSceneModule.DefaultFigures,
+            PublicationHandover<PublishedSceneFigure>.MinimumBufferCount,
+            TheLookOfTheScene(packs, log, host.Bindings));
 
         // After the host, so it stops before the renderer whose atlas pages its passes write to goes.
         using var loading = new SceneLoadingThread(() => view.SendGlyphsToTheGpu());
@@ -220,11 +225,12 @@ internal static class SampleSceneRun
     // checked here, on the thread that opened the packs, and the table a frame resolves a material from comes
     // out of that. The pictures a def names are asked for later, on the view's first frame; the font file is
     // read now, because the layout cannot measure the tick without the face it gives.
-    private static SceneLook TheLookOfTheScene(PackSet packs, JsonLinesLog log)
+    private static SceneLook TheLookOfTheScene(PackSet packs, JsonLinesLog log, InputBindings bindings)
     {
         IModule[] modules = [new EngineDefsModule(), new SampleModule(), new SampleLookModule()];
         var materials = new PackMaterials();
-        var load = ContentLoad.Of(packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), materials.Load);
+        var load = ContentLoad.Of(
+            packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), materials.Load, bindings.Load);
         if (!load.Ok)
         {
             throw new InvalidOperationException(

@@ -3,6 +3,7 @@
 using System.Collections.Immutable;
 using Economicon.Content;
 using Economicon.Core;
+using Economicon.Platform;
 using Economicon.Render;
 using Economicon.Sim;
 using Economicon.Testing;
@@ -356,13 +357,15 @@ public partial class GameHostTests
 
     /// <summary>
     /// What the committed packs give the scene: the bound material defs and the font a pack ships, read the
-    /// way the sample's own program reads them.
+    /// way the sample's own program reads them. <paramref name="bindings"/> is given when the test presses
+    /// something: the keys the scene answers are defs of the same packs, so they are read by the same load.
     /// </summary>
-    private static SceneLook TheSampleLook(PackSet packs, JsonLinesLog log)
+    private static SceneLook TheSampleLook(PackSet packs, JsonLinesLog log, InputBindings? bindings = null)
     {
         IModule[] modules = [new EngineDefsModule(), new SampleModule(), new SampleLookModule()];
         var materials = new PackMaterials();
-        var load = ContentLoad.Of(packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), materials.Load);
+        ContentCheck[] stages = bindings is null ? [materials.Load] : [materials.Load, bindings.Load];
+        var load = ContentLoad.Of(packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), stages);
         Assert.That(load.Ok, Is.True, string.Join(", ", load.Errors));
 
         var fonts = new FontLibrary(TrueTypeFonts.Read, LargestFontBytes, log.CreateLogger("engine:text"));

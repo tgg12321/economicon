@@ -29,6 +29,7 @@ public sealed class SceneView
     // Read once: an ID keeps the text it was read from in pieces, so naming the def on every frame would
     // allocate a frame's worth of strings for an answer that never changes.
     private readonly NamespacedId _groundMaterial = GroundMaterial;
+    private readonly NamespacedId _pointAction = PointAction;
 
     // The tick's text as the layout placed it, laid out again only when the tick a frame draws changes, so
     // the frames between cost nothing but the drawing.
@@ -90,6 +91,31 @@ public sealed class SceneView
     /// its sign. A caller sizes its renderer for this many sprites on top of the figures it shows.
     /// </summary>
     public static int MostTickCharacters => 20;
+
+    /// <summary>
+    /// The action a click on the scene reaches. Nothing here says which button that is: a binding def in a
+    /// pack names the button, and a mod that patches the def moves the marker with it.
+    /// </summary>
+    public static NamespacedId PointAction => new("sample:scene-point");
+
+    /// <summary>How many pixels wide and tall a marker answering a press is drawn.</summary>
+    public static int MarkerPixels => 8;
+
+    /// <summary>
+    /// The colour the marker answering the scene's bound key is drawn in, and the colour the marker
+    /// answering its bound mouse button is. Neither is a colour a figure's tint, the ground or the
+    /// background can take, so what a picture shows can be read back from one pixel.
+    /// </summary>
+    public static Rgba PressMarkerColour => new(255, 0, 255, 255);
+
+    /// <inheritdoc cref="PressMarkerColour"/>
+    public static Rgba PointMarkerColour => new(0, 255, 255, 255);
+
+    /// <summary>
+    /// The most markers one frame draws, one per bound action, which a caller sizes its renderer for on top
+    /// of the figures and the tick.
+    /// </summary>
+    public static int MostMarkers => 2;
 
     /// <summary>
     /// What the last frame's text did: how many glyphs it drew, how many it is still waiting for and how
@@ -166,9 +192,13 @@ public sealed class SceneView
         // picture. A whole line of room writes the tick under the scene whatever size the picture is.
         var line = _look.Face.Metrics(TickPixels);
         var tick = new Vector2(1, height - (line.Ascent + line.Descent + line.LineGap));
+
+        // The key's marker sits in the top right corner, away from the figures, which walk out of the left
+        // one, and from the tick, which is written along the bottom. A click's marker goes under the pointer.
+        var press = new Vector2(Math.Max(0, width - MarkerPixels), 0);
         host.OpenView(
             SampleSceneModule.Figures, this.Handover, subscribe, unsubscribe,
-            (frame, lease) => this.Draw(frame, lease, camera, tick));
+            (frame, lease) => this.Draw(frame, lease, camera, tick, press));
     }
 
     /// <summary>
@@ -228,9 +258,14 @@ public sealed class SceneView
     }
 
     private void Draw(
-        ViewFrame frame, ViewLease<PublishedSceneFigure> lease, OrthographicCamera camera, Vector2 tickOrigin)
+        ViewFrame frame, ViewLease<PublishedSceneFigure> lease, OrthographicCamera camera, Vector2 tickOrigin,
+        Vector2 pressOrigin)
     {
         frame.Renderer.UseCamera(RenderPass.Scene, camera);
+
+        // A pass takes one camera per frame, so the overlays get theirs here and not in each of the two
+        // things drawn into them.
+        frame.Renderer.UseCamera(RenderPass.Ui, camera);
         this.ShownTick = lease.Tick;
 
         // Asked for once and kept: a load takes a lock and memoizes by ID, and a handle exists from the
@@ -268,14 +303,55 @@ public sealed class SceneView
                     ColourOf(figures[row].Tint)));
         }
 
-        this.DrawTheTick(frame, lease.Tick, camera, tickOrigin);
+        this.DrawTheTick(frame, lease.Tick, tickOrigin);
+        this.MarkWhatWasPressed(frame, _figure, pressOrigin);
     }
+
+    /// <summary>
+    /// Answers every bound action this frame's own input state carries a press of, with a marker in the pass
+    /// overlays belong in and the frame reported as the response. The scene names the actions; which key or
+    /// button reaches one is a binding def's business and a mod's.
+    /// </summary>
+    private void MarkWhatWasPressed(ViewFrame frame, ArtTexture figure, Vector2 pressOrigin)
+    {
+        var key = frame.Bindings.Action(SampleSceneModule.Recolour).WasPressed;
+        var point = frame.Bindings.Action(_pointAction).WasPressed;
+        if (!key && !point)
+        {
+            return;
+        }
+
+        if (key)
+        {
+            Mark(frame, figure, pressOrigin, PressMarkerColour);
+        }
+
+        if (point)
+        {
+            // Centred on the pointer, so the marker says where the click landed and not merely that one did.
+            var half = MarkerPixels / 2f;
+            Mark(frame, figure, new Vector2(frame.Input.MouseX - half, frame.Input.MouseY - half), PointMarkerColour);
+        }
+
+        frame.Respond();
+    }
+
+    private static void Mark(ViewFrame frame, ArtTexture figure, Vector2 origin, Rgba colour) =>
+        frame.Renderer.DrawSprite(
+            RenderPass.Ui,
+            figure,
+            new Material(TextureFilter.Nearest),
+            new Sprite(
+                origin,
+                new Vector2(MarkerPixels, MarkerPixels),
+                new TexelRect(0, 0, FigureTexels, FigureTexels),
+                colour));
 
     /// <summary>
     /// Writes the tick the frame is drawing over the scene, in the pass overlays belong in, so it sits over
     /// the figures whatever they cover. Digits alone: what else a screen says is the game's business.
     /// </summary>
-    private void DrawTheTick(ViewFrame frame, long tick, OrthographicCamera camera, Vector2 origin)
+    private void DrawTheTick(ViewFrame frame, long tick, Vector2 origin)
     {
         // Built on the first frame, as the mesh is, because a drawer owns renderer resources and the host
         // hands a renderer over nowhere else.
@@ -286,7 +362,6 @@ public sealed class SceneView
             this.LayOutTheTick(tick);
         }
 
-        frame.Renderer.UseCamera(RenderPass.Ui, camera);
         _text.Draw(RenderPass.Ui, _tick.AsSpan(0, _tickGlyphs), _look.Font, TickPixels, origin, Unchanged);
     }
 
