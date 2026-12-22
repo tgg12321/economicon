@@ -71,7 +71,7 @@ internal static class HostSmoke
             TurnDelay = 1,
             CommandTypes = [],
         }.Build();
-        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick);
+        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow);
     }
 
     private static int ServeUntilStopped(GameHost host, ControlServer control, ref long drawn)

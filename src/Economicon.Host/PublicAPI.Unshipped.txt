@@ -29,7 +29,7 @@ Economicon.Host.GameHost.StartSimulation(int workers, int capacity, int payloadB
 Economicon.Host.GameHost.Tick.get -> long
 Economicon.Host.GameHost.WaitingOnTurn.get -> long
 Economicon.Host.SessionPort
-Economicon.Host.SessionPort.SessionPort(System.Func<bool>! tryAdvance, Economicon.Host.SubmitOrder! submit, System.Func<long>! tick) -> void
+Economicon.Host.SessionPort.SessionPort(System.Func<bool>! tryAdvance, Economicon.Host.SubmitOrder! submit, System.Func<long>! tick, System.Func<ulong>! stateHash) -> void
 Economicon.Host.SubmitOrder
 virtual Economicon.Host.SubmitOrder.Invoke(int slot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> long
 Economicon.Host.GameHost.QueueOrder(int slot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> void
@@ -50,3 +50,7 @@ Economicon.Host.GameHost.Commands.get -> Economicon.Platform.ActionCommands!
 Economicon.Host.GameHost.GpuBackend.get -> string?
 Economicon.Host.GameHost.WaitForFrame() -> void
 Economicon.Host.HostFrameReport.ResponseLatency.get -> System.TimeSpan?
+Economicon.Host.GameHost.QueueStep(long ticks) -> void
+Economicon.Host.GameHost.TryReadStep(out long tick) -> bool
+Economicon.Host.GameHost.QueueStateHash() -> void
+Economicon.Host.GameHost.TryReadStateHash(out long tick, out ulong hash) -> bool

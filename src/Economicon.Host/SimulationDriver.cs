@@ -23,6 +23,18 @@ internal sealed class SimulationDriver : IDisposable
     private int _rejected;
     private long _tick;
     private long _waiting = -1;
+
+    // One step at a time, handed to the simulation thread and answered back. _stepping counts the ticks it
+    // still has to run; _stepped carries the boundary it finished at, read once like every other answer.
+    private const long NoAnswer = long.MinValue;
+    private long _stepping;
+    private long _stepped = NoAnswer;
+
+    // A state hash asked for at a boundary. The simulation thread reads the stores, so nothing else reads
+    // them while a tick is changing them.
+    private int _hashAsked;
+    private long _hashTick = NoAnswer;
+    private ulong _hashState;
     private Exception? _fault;
     private bool _observed;
 
@@ -198,6 +210,64 @@ internal sealed class SimulationDriver : IDisposable
         return true;
     }
 
+    /// <summary>Run exactly this many ticks, whatever the schedule says, and answer the boundary reached.</summary>
+    internal void QueueStep(long ticks)
+    {
+        CheckFault();
+        if (ticks < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(ticks), ticks, "A step runs at least one tick.");
+        }
+
+        if (_stopping)
+        {
+            throw new InvalidOperationException("Simulation is stopping.");
+        }
+
+        if (Interlocked.CompareExchange(ref _stepping, ticks, 0) != 0)
+        {
+            throw new InvalidOperationException("Already stepping. Collect the step result.");
+        }
+
+        _wake.Set();
+    }
+
+    internal bool TryReadStep(out long tick)
+    {
+        CheckFault();
+        tick = Interlocked.Exchange(ref _stepped, NoAnswer);
+        return tick != NoAnswer;
+    }
+
+    /// <summary>Ask for the hash of the stores as they stand at the next boundary, running no tick for it.</summary>
+    internal void QueueStateHash()
+    {
+        CheckFault();
+        if (_stopping)
+        {
+            throw new InvalidOperationException("Simulation is stopping.");
+        }
+
+        Volatile.Write(ref _hashAsked, 1);
+        _wake.Set();
+    }
+
+    internal bool TryReadStateHash(out long tick, out ulong hash)
+    {
+        CheckFault();
+        tick = Volatile.Read(ref _hashTick);
+        if (tick == NoAnswer)
+        {
+            hash = 0;
+            return false;
+        }
+
+        // The hash was written before the tick that publishes it, so reading them in that order sees both.
+        hash = _hashState;
+        Volatile.Write(ref _hashTick, NoAnswer);
+        return true;
+    }
+
     internal void RequestStop()
     {
         _stopping = true;
@@ -241,6 +311,69 @@ internal sealed class SimulationDriver : IDisposable
         }
     }
 
+    private void AnswerStateHash()
+    {
+        if (Interlocked.Exchange(ref _hashAsked, 0) == 0)
+        {
+            return;
+        }
+
+        _hashState = _session.StateHash();
+        Volatile.Write(ref _hashTick, Tick);
+    }
+
+    private bool TryRunOneTick()
+    {
+        if (!_session.TryAdvance())
+        {
+            Volatile.Write(ref _waiting, Tick);
+            return false;
+        }
+
+        Volatile.Write(ref _waiting, -1);
+        Volatile.Write(ref _tick, _session.Tick());
+        return true;
+    }
+
+    private void RunAStep(ref long start)
+    {
+        if (!TryRunOneTick())
+        {
+            _wake.WaitOne(1);
+            return;
+        }
+
+        if (Interlocked.Decrement(ref _stepping) == 0)
+        {
+            Volatile.Write(ref _stepped, Tick);
+            // Leave the schedule a whole interval away, so coming off a step never bursts through the ticks
+            // the clock moved on while it ran.
+            start = _clock.GetTimestamp();
+        }
+    }
+
+    private void RunOnSchedule(int rate, ref long start)
+    {
+        var interval = TimeSpan.FromMilliseconds(1000 / rate);
+        var now = _clock.GetTimestamp();
+        var remaining = interval - _clock.GetElapsedTime(start, now);
+        if (remaining > TimeSpan.Zero)
+        {
+            _wake.WaitOne((int)Math.Ceiling(remaining.TotalMilliseconds));
+            return;
+        }
+
+        if (TryRunOneTick())
+        {
+            var finished = _clock.GetTimestamp();
+            start = _clock.GetElapsedTime(now, finished) >= interval ? finished : now;
+        }
+        else
+        {
+            _wake.WaitOne(1);
+        }
+    }
+
     private void Run()
     {
         try
@@ -259,32 +392,18 @@ internal sealed class SimulationDriver : IDisposable
                 }
 
                 ApplyPending(ref rate, ref start);
-                if (rate == 0)
+                AnswerStateHash();
+                if (Volatile.Read(ref _stepping) > 0)
+                {
+                    RunAStep(ref start);
+                }
+                else if (rate == 0)
                 {
                     _wake.WaitOne();
-                    continue;
-                }
-
-                var interval = TimeSpan.FromMilliseconds(1000 / rate);
-                var now = _clock.GetTimestamp();
-                var remaining = interval - _clock.GetElapsedTime(start, now);
-                if (remaining > TimeSpan.Zero)
-                {
-                    _wake.WaitOne((int)Math.Ceiling(remaining.TotalMilliseconds));
-                    continue;
-                }
-
-                if (_session.TryAdvance())
-                {
-                    var finished = _clock.GetTimestamp();
-                    start = _clock.GetElapsedTime(now, finished) >= interval ? finished : now;
-                    Volatile.Write(ref _waiting, -1);
-                    Volatile.Write(ref _tick, _session.Tick());
                 }
                 else
                 {
-                    Volatile.Write(ref _waiting, Tick);
-                    _wake.WaitOne(1);
+                    RunOnSchedule(rate, ref start);
                 }
             }
         }
