@@ -1,3 +1,3 @@
-**Now:** The test game's own screen draws its table in its own panel; one step left, on hold
+**Now:** In final review before it comes to you; the speed on your PC is not measured yet
 **Health:** on-track
-**Updated:** 2026-12-22T15:41:00Z
+**Updated:** 2026-12-22T16:05:00Z
