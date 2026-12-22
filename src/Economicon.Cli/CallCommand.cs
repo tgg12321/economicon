@@ -4,6 +4,7 @@ using System.Buffers;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Economicon.Session;
 
 namespace Economicon.Cli;
 

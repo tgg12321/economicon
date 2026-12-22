@@ -3,6 +3,7 @@
 using System.Text.Json;
 using Economicon.Core.Jobs;
 using Economicon.Net;
+using Economicon.Session;
 using NUnit.Framework;
 using TestMod;
 

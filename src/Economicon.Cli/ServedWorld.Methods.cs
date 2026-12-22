@@ -295,7 +295,7 @@ internal sealed partial class ServedWorld
     {
         // Read by the host thread itself, which has answered this request before it looks: the client gets
         // the tick the world stopped at, and nothing is served after that.
-        _stopping = true;
+        _server.Stop();
         WriteWhereTheWorldIs(result);
     }
 

@@ -7,6 +7,7 @@ using System.Security.Principal;
 using System.Text.Json;
 using Economicon.Core;
 using Economicon.Persistence;
+using Economicon.Session;
 using NUnit.Framework;
 using TestMod;
 

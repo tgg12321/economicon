@@ -7,7 +7,7 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text.Json;
 
-namespace Economicon.Cli;
+namespace Economicon.Session;
 
 /// <summary>
 /// The file <c>econ serve</c> leaves in its run folder saying where the world it hosts can be reached and
@@ -15,7 +15,7 @@ namespace Economicon.Cli;
 /// written so that only the user who started the serve can read it. A client finds a world being served by
 /// reading it; the serve deletes it as it ends, so a run folder holding one is a world being served now.
 /// </summary>
-internal sealed record ConnectionFile(int FormatVersion, string RunId, string Endpoint, string Token)
+public sealed record ConnectionFile(int FormatVersion, string RunId, string Endpoint, string Token)
 {
     /// <summary>The name the file has in the run folder.</summary>
     public const string Name = "control.json";
@@ -51,7 +51,7 @@ internal sealed record ConnectionFile(int FormatVersion, string RunId, string En
     /// runs of 20 (progress.md T16). Sharing deletion, the unlink takes at once and the client goes on reading
     /// the bytes it opened.
     /// </summary>
-    internal const FileShare SharedSoTheServeCanWithdrawIt = FileShare.ReadWrite | FileShare.Delete;
+    public const FileShare SharedSoTheServeCanWithdrawIt = FileShare.ReadWrite | FileShare.Delete;
 
     // What is left of the wait once a client cannot block the unlink: another program that opened the file
     // without sharing its deletion -- an editor, a scanner, the owner reading it -- still can, and is given a
@@ -71,7 +71,7 @@ internal sealed record ConnectionFile(int FormatVersion, string RunId, string En
         var path = Path.Combine(runFolder, Name);
         string? text = null;
         return SpinWait.SpinUntil(() => (text = TheFileIfItOpens(path)) is not null, WhileAServeHoldsIt)
-            ? JsonSerializer.Deserialize(text!, EconJsonContext.Default.ConnectionFile)
+            ? JsonSerializer.Deserialize(text!, ControlJson.Default.ConnectionFile)
             : null;
     }
 
@@ -95,25 +95,25 @@ internal sealed record ConnectionFile(int FormatVersion, string RunId, string En
     }
 
     /// <summary>
-    /// Writes the file into <paramref name="folder"/>, readable by nobody but the user serving the world:
+    /// Writes the file into <paramref name="runFolder"/>, readable by nobody but the user serving the world:
     /// the token in it is what lets a client drive that world.
     /// </summary>
     /// <exception cref="IOException">The folder already holds the file, or it cannot be written.</exception>
-    public static void Write(RunFolder folder, string endpoint, string token)
+    public static void Write(string runFolder, string runId, string endpoint, string token)
     {
-        ArgumentNullException.ThrowIfNull(folder);
+        ArgumentNullException.ThrowIfNull(runFolder);
 
-        var file = new ConnectionFile(Format, folder.RunId, endpoint, token);
-        var beingWritten = folder.PathOf(WhileItIsWritten);
+        var file = new ConnectionFile(Format, runId, endpoint, token);
+        var beingWritten = Path.Combine(runFolder, WhileItIsWritten);
         using (var stream = CreateForTheCurrentUserOnly(beingWritten))
         using (var written = new Utf8JsonWriter(stream))
         {
-            JsonSerializer.Serialize(written, file, EconJsonContext.Default.ConnectionFile);
+            JsonSerializer.Serialize(written, file, ControlJson.Default.ConnectionFile);
         }
 
         // The permissions went on at creation and travel with the file, so what appears under the final name
         // is already closed to other users.
-        File.Move(beingWritten, folder.PathOf(Name));
+        File.Move(beingWritten, Path.Combine(runFolder, Name));
     }
 
     /// <summary>
@@ -123,11 +123,11 @@ internal sealed record ConnectionFile(int FormatVersion, string RunId, string En
     /// way is given a moment to let go, and if it never does the file stays behind rather than take down the
     /// run that is ending (the folder is never reused, so nothing of a later run meets it).
     /// </summary>
-    public static void Remove(RunFolder folder)
+    public static void Remove(string runFolder)
     {
-        ArgumentNullException.ThrowIfNull(folder);
+        ArgumentNullException.ThrowIfNull(runFolder);
 
-        var path = folder.PathOf(Name);
+        var path = Path.Combine(runFolder, Name);
         _ = SpinWait.SpinUntil(() => ItIsGoneIfNothingHoldsIt(path), WhileAnotherProgramHoldsIt);
     }
 

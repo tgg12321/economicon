@@ -141,3 +141,39 @@ Economicon.Session.SessionStartRefusedException.What.get -> string!
 Economicon.Session.SessionStartRefusedException.What.init -> void
 Economicon.Session.PlaySession.RestoreFrom(Economicon.Persistence.SaveSession! saved) -> void
 Economicon.Session.PlaySession.StateToSave() -> Economicon.Persistence.SaveSession!
+Economicon.Session.ConnectionFile
+Economicon.Session.ConnectionFile.<Clone>$() -> Economicon.Session.ConnectionFile!
+Economicon.Session.ConnectionFile.ConnectionFile(int FormatVersion, string! RunId, string! Endpoint, string! Token) -> void
+Economicon.Session.ConnectionFile.Deconstruct(out int FormatVersion, out string! RunId, out string! Endpoint, out string! Token) -> void
+Economicon.Session.ConnectionFile.Endpoint.get -> string!
+Economicon.Session.ConnectionFile.Endpoint.init -> void
+Economicon.Session.ConnectionFile.Equals(Economicon.Session.ConnectionFile? other) -> bool
+Economicon.Session.ConnectionFile.FormatVersion.get -> int
+Economicon.Session.ConnectionFile.FormatVersion.init -> void
+Economicon.Session.ConnectionFile.RunId.get -> string!
+Economicon.Session.ConnectionFile.RunId.init -> void
+Economicon.Session.ConnectionFile.Token.get -> string!
+Economicon.Session.ConnectionFile.Token.init -> void
+Economicon.Session.ControlServer
+Economicon.Session.ControlServer.ClientCount.get -> int
+Economicon.Session.ControlServer.ControlServer(string! runFolder, string! runId, System.IO.TextWriter! error, System.Collections.Generic.IReadOnlyList<(string! Name, Economicon.Session.ControlMethod! Method)>! methods, Economicon.Net.ControlListener? listener = null) -> void
+Economicon.Session.ControlServer.Dispose() -> void
+Economicon.Session.ControlServer.EndTheServe(System.Threading.Thread! listening) -> void
+Economicon.Session.ControlServer.Endpoint.get -> string!
+Economicon.Session.ControlServer.Failed.get -> string?
+Economicon.Session.ControlServer.OpenTheServe() -> System.Threading.Thread!
+Economicon.Session.ControlServer.Serve() -> void
+Economicon.Session.ControlServer.Stop() -> void
+const Economicon.Session.ConnectionFile.Format = 1 -> int
+const Economicon.Session.ConnectionFile.Name = "control.json" -> string!
+const Economicon.Session.ConnectionFile.SharedSoTheServeCanWithdrawIt = System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete -> System.IO.FileShare
+override Economicon.Session.ConnectionFile.Equals(object? obj) -> bool
+override Economicon.Session.ConnectionFile.GetHashCode() -> int
+override Economicon.Session.ConnectionFile.ToString() -> string!
+static Economicon.Session.ConnectionFile.NewToken() -> string!
+static Economicon.Session.ConnectionFile.NewestServedIn(string! runsFolder) -> string?
+static Economicon.Session.ConnectionFile.ReadFrom(string! runFolder) -> Economicon.Session.ConnectionFile?
+static Economicon.Session.ConnectionFile.Remove(string! runFolder) -> void
+static Economicon.Session.ConnectionFile.Write(string! runFolder, string! runId, string! endpoint, string! token) -> void
+static Economicon.Session.ConnectionFile.operator !=(Economicon.Session.ConnectionFile? left, Economicon.Session.ConnectionFile? right) -> bool
+static Economicon.Session.ConnectionFile.operator ==(Economicon.Session.ConnectionFile? left, Economicon.Session.ConnectionFile? right) -> bool
