@@ -50,6 +50,7 @@ Economicon.Render.FrameCaptures.Dispose() -> void
 Economicon.Render.FrameCaptures.FrameCaptures(Economicon.Platform.App! app, int capacity, Economicon.Render.PictureDestination? destination = null) -> void
 Economicon.Render.FrameCaptures.ThreadThatWroteTheLastCapture.get -> int
 Economicon.Render.FrameCaptures.TryCapture(Economicon.Render.OffscreenTarget! target, string! path, Economicon.Render.FrameCaptured? captured = null) -> bool
+Economicon.Render.FrameCaptures.TryCaptureTheFrameShown(Economicon.Render.WindowTarget! window, string! path, Economicon.Render.FrameCaptured? captured = null) -> bool
 Economicon.Render.FrameCaptures.WaitForEveryCapture() -> void
 Economicon.Render.FrameReport
 Economicon.Render.FrameReport.Batches.get -> int

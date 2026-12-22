@@ -171,6 +171,20 @@ public sealed class FrameCaptures : IDisposable
         return true;
     }
 
+    /// <summary>
+    /// Begins capturing the frame <paramref name="window"/> last showed, as
+    /// <see cref="TryCapture(OffscreenTarget, string, FrameCaptured)"/> does for a picture drawn offscreen.
+    /// The capture holds that frame's own pixel size even if the window is resized while it finishes, and no
+    /// frame of its own is drawn: what the window is showing is what the file gets.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is empty or not a path.</exception>
+    /// <exception cref="PlatformException">SDL could not begin the download.</exception>
+    public bool TryCaptureTheFrameShown(WindowTarget window, string path, FrameCaptured? captured = null)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        return TryCapture(window.PictureJustPresented, path, captured);
+    }
+
     // Takes a slot for a capture about to be recorded, or -1 when every slot is busy.
     private int ReserveASlot()
     {

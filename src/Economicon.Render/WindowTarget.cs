@@ -78,6 +78,12 @@ public sealed unsafe class WindowTarget : IDisposable
     }
 
     /// <summary>
+    /// The picture holding the frame the window last showed, for a capture to read. Never remade here: a
+    /// capture answers the picture that was presented, so a resize since then belongs to the next frame.
+    /// </summary>
+    internal OffscreenTarget PictureJustPresented => Picture;
+
+    /// <summary>
     /// The picture the frame draws into, made again whenever the window's pixel size has changed since the
     /// last frame. SDL rebuilds the window's own images from the resize event, so nothing here does.
     /// </summary>

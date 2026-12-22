@@ -284,6 +284,66 @@ public class WindowTargetTests
         });
     }
 
+    // A capture of the window's frame fixes its pixels and its size together. While the capture's GPU copy is
+    // still unfinished the window is resized and goes on presenting at its new size, reusing its own frame
+    // slots; the PNG must still hold the frame that was on the window, at the size that frame was, never the
+    // new dimensions over the old pixels or the reverse.
+    [Test]
+    public void TryCapture_AWindowResizedWhileItsCaptureIsUnfinished_WritesThePresentedFrameAtItsOwnSize()
+    {
+        using var window = new Window(_app, Title, WindowWidth, WindowHeight);
+        using var target = _renderer.CreateWindowTarget(window);
+        var folder = Directory.CreateTempSubdirectory("economicon-window-capture-");
+        var path = Path.Combine(folder.FullName, "presented.png");
+        using var reachedTheCopy = new ManualResetEventSlim(false);
+        using var letTheCopyFinish = new ManualResetEventSlim(false);
+        var captures = new FrameCaptures(_app, capacity: 1, destination: null, wait: waitForTheCopy =>
+        {
+            reachedTheCopy.Set();
+            letTheCopyFinish.Wait(ResizeAnswer);
+            waitForTheCopy();
+        });
+        try
+        {
+            var presented = PresentSprites(target, FramesPresented);
+
+            // The renderer keeps one frame report and writes each frame into it, so the size presented now is
+            // read out before the resize rather than from the report afterwards.
+            var sizePresented = (presented.TargetWidth, presented.TargetHeight);
+            var shown = new byte[target.Width * target.Height * OffscreenTarget.BytesPerPixel];
+            target.ReadPixels(shown);
+
+            Assert.That(captures.TryCaptureTheFrameShown(target, path), Is.True);
+            Assert.That(
+                reachedTheCopy.Wait(ResizeAnswer), Is.True, "the capture reached its wait for the GPU copy");
+            Resized(window, WindowWidth * 2, WindowHeight * 2);
+            var after = PresentSprites(target, FramesPresented);
+            var sizeNow = (after.TargetWidth, after.TargetHeight);
+            letTheCopyFinish.Set();
+            captures.WaitForEveryCapture();
+
+            var written = new PngDecoder().Read(File.ReadAllBytes(path), path);
+            TestContext.Out.WriteLine(
+                $"presented at {sizePresented}, captured {written.Width} by {written.Height}, then presented "
+                    + $"at {sizeNow}");
+            Assert.Multiple(() =>
+            {
+                Assert.That(
+                    sizeNow,
+                    Is.Not.EqualTo(sizePresented),
+                    "the window presented at a new size while the capture was unfinished");
+                Assert.That((written.Width, written.Height), Is.EqualTo(sizePresented));
+                Assert.That(Pixels.CountDifferingFrom(written.Pixels.Span, shown), Is.Zero, "captured pixels");
+            });
+        }
+        finally
+        {
+            letTheCopyFinish.Set();
+            captures.Dispose();
+            folder.Delete(recursive: true);
+        }
+    }
+
     // The frame the window last presented, read back from the picture the swapchain was given (the decision
     // record, T10): the sprite's pixels where the sprite was drawn and the clear colour everywhere else. On a
     // PC with a display, name the system's driver in SDL's own SDL_VIDEO_DRIVER environment variable and this
