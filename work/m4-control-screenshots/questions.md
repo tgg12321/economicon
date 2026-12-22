@@ -111,3 +111,37 @@ breaks no client that did not pass it.
 T6 adds `view`, `width` and `height` as optional arguments, each refused when the mode cannot honour it.
 **To change it later:** Adding an optional argument costs one `ServedArgument` and one branch in the method;
 no client that called the no-argument form stops working, so this is cheap to reverse.
+
+## A10 (T6, 2026-12-22): A view is told the size it is drawn at, so a captured view lays out for the picture
+
+**Question:** A view captured on its own is drawn into a picture of the caller's size, not the window's. How
+does it know that size? `GameHost.Size` is the window's and `RequireOwner` refuses it during a draw, so a view
+that reads it either gets the wrong number or throws.
+**Options:** Give `ViewFrame` a `Size` of the surface being drawn, which the host fills with the window's size
+for an ordinary frame and the capture's size for a capture (every view already takes a `ViewFrame`, so no
+view's signature changes, but it is new public API and a view that ignores it still lays out wrongly); or let a
+view read the renderer's current target size through a new render-side property (the renderer would have to
+expose per-frame target state that nothing else needs, and views would reach past the host contract to get it);
+or pass the size into each view's registration (fixed at registration, so a resize or a capture at another
+size cannot change it, which is the bug this is meant to avoid).
+**Chosen:** `ViewFrame.Size`. The host tests' views lay out from it, and
+`TryCaptureView_DrawsThatViewAloneAtTheSizeAsked` proves a view drawn at 6x3 in a host whose window is 8x8
+gets 6x3; `MethodsFor_Screenshot_OfAView_DrawsThatViewAtTheSizeAsked` proves the same over the control API. A mod's view gets the same number through the same public property, which is
+what T8 needs.
+**To change it later:** `Size` is a property on a public ref struct; removing it would break any view that
+reads it, and those views would need another way to learn their surface. Cheap to keep, costly to drop.
+
+## A11 (T6, 2026-12-22): One screenshot method, with the view and its size as optional arguments
+
+**Question:** Is a capture of one named view a second control method, or the same `world:screenshot` with
+arguments?
+**Options:** A second method (`world:screenshot-view`), which makes each mode's arguments required and the
+catalogue self-explaining, but duplicates the whole answer shape, the file naming and the capacity refusal,
+and gives a client two names to learn for one picture; or `world:screenshot` with optional `view`, `width` and
+`height`, which A9 already planned for and keeps one answer shape, one naming path and one place that refuses
+a capture already in flight, at the cost of a rule between the arguments (all three or none).
+**Chosen:** One method. The answer now always carries `view`, null for a picture of the window, so a client
+reads the same fields either way. Half a view asked for is refused by name (`...needs the view it is of, named
+'view'`), proved by three test cases.
+**To change it later:** Splitting it would mean a second `ServedMethod`, a second control method and a second
+test file; no client that passes all three arguments today would keep working.

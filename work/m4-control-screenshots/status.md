@@ -1,3 +1,3 @@
-**Now:** A run can be asked for a picture of what it is showing; 5 of 10 steps done
+**Now:** Pictures of one named view at any size work; next, serving views from the engine's own runs
 **Health:** on-track
-**Updated:** 2026-12-22T10:55:36Z
+**Updated:** 2026-12-22T11:38:00Z

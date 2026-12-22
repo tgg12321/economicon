@@ -502,3 +502,94 @@ and `Economicon.Session` lines are T4's and earlier tasks', explained in their e
 - `GameHost.cs` reached the 400-line guard limit, so reading and capturing the host's picture moved to
   `GameHost.Pictures.cs`. The remaining file is still a mix of lifetime, frames and input; a later task in the
   area could split it again by responsibility.
+
+## 2026-12-22 — T6: Capture a registered view offscreen by ID
+
+`GameHost.TryCaptureView(view, width, height, clear, path, captured, out frame, out shownTick)` draws one open
+view on its own into an offscreen picture of the size asked for and hands that picture to T4's `FrameCaptures`.
+The view is found in the host's own `_views` list by `NamespacedId`, so it draws through exactly the
+registration and `DrawView` contract a hosted frame uses, from whatever it has already published; nothing is
+opened, closed or resubscribed for a capture. `ViewFrame` gained `Size`, the pixel size of the surface being
+drawn, so a view captured at 2560x1440 in a 320x180 window lays out for the picture and not for the window
+(A10). Over the control API, `world:screenshot` now takes optional `view`, `width` and `height` (A11), and its
+answer always carries `view` — null for a picture of the window.
+
+### Decision: which picture a view capture draws into (T6, 2026-12-22)
+
+**Question:** A capture may ask for any size, from 6x3 to 2560x1440, several times in a run. Where do those
+pixels get drawn, given one renderer whose offscreen targets are each a fixed size?
+**Options:** (a) A target per capture, created and disposed around the draw — simple and never holds memory,
+but a 2560x1440 RGBA8 target is 14.7 MB of GPU allocation per screenshot, on the frame thread, and SDL3's
+`SDL_ReleaseGPUTexture` only queues the release, so a run taking pictures in a loop keeps paying for both.
+(b) A target per size, kept in a map keyed by width and height — no reallocation for a repeated size, but a
+client that walks sizes holds every one it asked for, unbounded, and nothing in the goal asks for that.
+(c) One kept target, remade only when a capture asks for a size the last one was not.
+**Sources:** `Renderer.CreateOffscreenTarget` in this repo refuses a side over `MaxTargetSize` (4096) and under
+1 before it allocates anything, which is where criterion 3's clear error for an invalid size comes from, so no
+size validation was added in the host or the control layer. T4's `FrameCaptures` keeps the texture, width and
+height it recorded, so a capture in flight still reads the target it was taken from; its own entry records the
+SDL3 submission-order measurement this relies on.
+**Chosen:** (c). The common pattern is repeated captures at one size (a control client taking a picture every
+few ticks), which pays nothing after the first, and a run that changes size pays one target's worth. The
+in-flight capture is still reading the picture, so `TryCaptureView` answers false while
+`CapturesInFlight > 0` rather than resizing or disposing under it — the same refusal T4 gave for a second
+capture, now also the guard that makes one reused target safe. `Release()` disposes it with the rest.
+
+**How a capture stays out of the window's own frame.** The host keeps one `HostFrameReport`, and a capture
+submits a frame of its own, so two things had to be kept straight. The views a frame showed are appended to
+`Report.Shown`: a capture notes where that list stood, reads its own view's publication tick from the entry it
+added, and removes its entries in the `finally`, so the host still reports the views the window drew. The
+frame number a screenshot of the window answers used to be read from `Report.Render`, which a capture
+overwrites; `NextFrame` now remembers the frame the window last showed in `_frameShown`, and `TryCaptureFrame`
+answers that. `TryCaptureFrame_AfterAViewWasCaptured_StillNamesTheFrameTheWindowShowed` is the proof: put back
+to `Report.Render.SubmittedFrame` it answers 5, the capture's frame, where the window showed 4.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 78.9s (build 13.3s, fast tests 61.9s, guard
+scan 3.6s; the 3s fast-test limit was not judged, other programs used 39% of the PC). Host tests 7 of 7 under
+`TryCaptureView`, whole project 41 of 41. Control tests 10 of 10 under `Screenshot`, including the
+`[Category("Slow")]` `MethodsFor_Screenshot_OfAViewAtTheSizeAGameRunsAt_WritesEveryPixel`, which captures
+2560x1440 through the control API and decodes the file — criterion 2's full-size check.
+`TryCaptureView_DrawsThatViewAloneAtTheSizeAsked` opens two views in an 8x8 host, captures one at 6x3 and
+checks the decoded pixels: the captured view's half is its published tick's colour, the other half is the
+clear, the view that was not asked for drew nothing into it, both views still drew the frames before and
+after, and the publication subscription was never unsubscribed.
+`TryCaptureView_WithASizeTheRendererRefuses_ThrowsAndWritesNothing` covers 0, negative and 9000-pixel sides.
+
+**Looked at it.** Ran the real visible hosted run twice (`Economicon.RenderSmoke --host --visible --control
+tmp/t6-control/run1`, then `run2`) and drove it with the shipped client. `econ call --run ...` with no method
+now lists `world:screenshot   takes [--view], [--width], [--height]` with all three described. A picture of the
+window answered `{"tick":647,"view":null,"shownTick":null,"frame":4694,...,"width":640,"height":360,
+"bytes":1706}` — the `view` field is there and null, and the rest is unchanged from T5. Asking for a view the
+run has not opened was refused with `No open view is smoke:marker; no view is open.`, and a size with no view
+with `a screenshot of a size needs the view it is of, named 'view'.`; both left the run serving. A hosted run
+with control opens no view of its own yet, so a successful view capture over the real CLI waits for T7, which
+registers presentation views in `econ serve`; the control-API path itself is proven by the `HostControlTests`
+cases above, which go through `ControlServer` with the same JSON the client sends.
+
+**Found while looking.** The refusal for an unknown view read `No open view is smoke:marker. Open now: .` when
+nothing was open at all, which names an empty list instead of saying so. Now `...; no view is open.`, with
+`TryCaptureView_WithNoViewOpenAtAll_ThrowsSayingSoRatherThanNamingAnEmptyList`.
+
+**Found while reviewing the diff.** The control layer cast the JSON `width` and `height` from `long` to `int`,
+so a size past what an int holds wrapped: `4294967302` became `6` and the run answered a 6-pixel-wide picture
+for a request nobody could read that way, with no error. `PixelsFit` refuses such a size by name, proved by
+`MethodsFor_Screenshot_OfAViewBiggerThanAWholeNumberOfPixels_IsRefusedRatherThanWrapped` (two cases, which
+fail with no exception at all when the fix is reverted).
+
+**Routine choices.** Chose `_frameShown` on the host over giving the renderer a report per frame: the renderer
+reuses one report by design (T4's entry), and one long on the host is the smaller change. Chose keeping the
+control layer's size reading in `HostControl` with the other argument readers over a shared parser: the three
+readers are six lines each and each refusal names its own argument.
+
+**Notes for review.** `src/Economicon.Host/PublicAPI.Unshipped.txt` changed: `GameHost.TryCaptureView` is this
+task's entry point and `ViewFrame.Size` is how a view learns the size it is drawn at (A10), both new public
+API the analyzer requires declared. (The `Economicon.Render` and `Economicon.Session` lines are earlier tasks',
+explained in their entries.)
+
+**Follow-ups** (not tasks):
+
+- `InputMarker` in the smoke program still sizes its quad from `host.Size` at construction rather than
+  `ViewFrame.Size`. It is constructed after the run's only resize, so it draws correctly today; a task that
+  touches that program should move it to `ViewFrame.Size` so a resize mid-run cannot leave it stale.
+- A hosted run with control opens no view, so the view-capture path has no live exercise from the CLI. T7
+  registers presentation views in `econ serve` and is where that becomes possible.
