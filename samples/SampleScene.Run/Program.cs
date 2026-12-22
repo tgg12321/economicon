@@ -45,10 +45,7 @@ internal static class Program
                 return ExitCode.Ok;
             }
 
-            error.WriteLine(
-                $"The sample drew {report.FiguresDrawn} of {SampleSceneReport.Figures} figures and "
-                + $"{report.GlyphsDrawn} glyphs of tick {report.PublicationTick}, with {report.GlyphsPending} "
-                + $"still to come, in {report.Frames} frames. No picture was written.");
+            error.WriteLine(WhatItDrewInstead(report));
             return ExitCode.CheckFailed;
         }
         catch (DllNotFoundException unavailable)
@@ -61,16 +58,33 @@ internal static class Program
             error.WriteLine($"The sample cannot render on this machine: {unavailable.Message}");
             return ExitCode.SdlFailed;
         }
-        catch (InvalidOperationException content)
+        catch (InvalidOperationException refused)
         {
-            error.WriteLine(content.Message);
+            error.WriteLine(refused.Message);
             return ExitCode.CheckFailed;
         }
         catch (IOException destination)
         {
-            error.WriteLine(
-                $"The sample drew its scene but could not write '{arguments.Capture}': {destination.Message}");
+            error.WriteLine(CouldNotWrite(arguments, destination));
+            return ExitCode.CheckFailed;
+        }
+        catch (UnauthorizedAccessException destination)
+        {
+            error.WriteLine(CouldNotWrite(arguments, destination));
             return ExitCode.CheckFailed;
         }
     }
+
+    // What an incomplete run got as far as drawing, so a scene short a figure or a glyph can be told from one
+    // that never started.
+    private static string WhatItDrewInstead(SampleSceneReport report) =>
+        $"The sample drew {report.FiguresDrawn} of {SampleSceneReport.Figures} figures and "
+        + $"{report.GlyphsDrawn} glyphs of tick {report.PublicationTick}, with {report.GlyphsPending} "
+        + $"still to come, in {report.Frames} frames. No picture was written.";
+
+    // Writing the picture is the last thing a run does, so a destination the file system refuses only once it
+    // is opened (a file another program holds, a folder that denies the write) costs a drawn scene. Both
+    // failures read the same, because to whoever asked for the picture they are the same failure.
+    private static string CouldNotWrite(SampleSceneArguments arguments, Exception destination) =>
+        $"The sample drew its scene but could not write '{arguments.Capture}': {destination.Message}";
 }

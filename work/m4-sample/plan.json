@@ -158,7 +158,7 @@
         "The existing failure cases (unavailable rendering, bad arguments, content failures, a destination colliding with an open file) keep their present codes and messages."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

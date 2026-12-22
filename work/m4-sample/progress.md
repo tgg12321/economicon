@@ -1052,3 +1052,49 @@ pass rows, sprite, instance and glyph counts and their order are untouched.
 
 **Follow-ups**
 - None new.
+
+## 2026-12-22 - T10: a destination the sample cannot write is reported, not thrown
+
+**What changed.** Asking for a picture at a path that is a folder, or at a file marked read-only, used to
+end in an unhandled `UnauthorizedAccessException` from `File.Create` (exit code 127 and a stack trace) after
+the run had already drawn its scene. Two changes:
+
+- `SampleSceneRun.Draw` now refuses such a destination before it opens a pack or a device
+  (`RefuseADestinationItCannotWrite`): an existing folder, or an existing file whose read-only attribute is
+  set, throws `InvalidOperationException` naming the path, which the program already turns into a message and
+  `ExitCode.CheckFailed`. Nothing on disk is touched and no frame is drawn.
+- `Program.Run` gained `catch (UnauthorizedAccessException)` beside the existing `catch (IOException)`, both
+  writing the same "drew its scene but could not write '<path>'" line through one `CouldNotWrite` helper, so
+  a destination the file system refuses only when it is opened cannot throw out of the program either.
+
+**Chosen:** a check before the run over opening the destination up front. Opening it first would have caught
+every refusal in one place, but it would truncate or create the file before the scene is drawn (so a failed
+render would leave an empty picture behind) and it would change the message of the case where another program
+holds the destination open, which this task had to leave alone. The pre-run check reads the path only.
+
+The `UnauthorizedAccessException` catch has no test of its own: what reaches it now is a target denied by an
+access list or a path that turns into a folder mid-run, neither of which a test can set up on Windows, Linux
+and macOS alike (a platform-gated test would be skipped, and a skipped test fails the check). It is the
+boundary for destinations that cannot be listed; the two cases a run actually meets are tested.
+
+**Evidence.** Red first: both new cases ended in `UnauthorizedAccessException ... at File.Create` out of
+`Program.Run`. Green after: `SampleScene.Run.Tests` 44 passed, 0 failed (128 ms), including
+`Run_CapturingToAFolder_SaysSoAndDrawsNothing` and
+`Run_CapturingOverAFileItMayNotWrite_SaysSoAndLeavesTheFileAlone`. The fast check: `GREEN in 74.3s`
+(build 36.2s, tests 34.9s, guard scan 3.1s), the same seven notes for review as before, none new.
+
+**Looked at the program itself** (Release build, `SampleScene.Run.exe`), four destinations:
+
+| Destination | Exit | Message |
+|---|---|---|
+| an existing folder | 1 | `The sample cannot write its picture to '<path>': that path is a folder.` |
+| a read-only file | 1 | `The sample cannot write its picture to '<path>': that file is read-only.` |
+| a file another process holds open | 1 | `The sample drew its scene but could not write '<path>': The process cannot access the file ...` (unchanged) |
+| a writable path | 0 | the report, `figuresDrawn: 8`, and the picture on disk |
+
+No stack trace in any of them. The first two wrote no report to standard output and left the folder and the
+read-only file untouched; the third keeps the code and the wording it had before this task.
+
+**Notes for review:** No new ones.
+
+**Follow-ups:** None new.

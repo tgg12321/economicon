@@ -101,6 +101,11 @@ internal static class SampleSceneRun
     {
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentOutOfRangeException.ThrowIfLessThan(frames, 1);
+        if (arguments.Capture is { } destination)
+        {
+            RefuseADestinationItCannotWrite(destination);
+        }
+
         using var log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
         using var metrics = new MetricSampler(8);
         using var packs = OpenPacks(arguments.Modded);
@@ -134,6 +139,25 @@ internal static class SampleSceneRun
         }
 
         return report;
+    }
+
+    // A run spends a device, a simulation and a few seconds before it has a picture to write, so a destination
+    // it can already tell it cannot write is refused before any of that, with no frame drawn and nothing
+    // touched on disk. What only the write itself can discover is reported there instead (Program).
+    private static void RefuseADestinationItCannotWrite(string file)
+    {
+        var full = Path.GetFullPath(file);
+        if (Directory.Exists(full))
+        {
+            throw new InvalidOperationException(
+                $"The sample cannot write its picture to '{file}': that path is a folder.");
+        }
+
+        if (File.Exists(full) && (File.GetAttributes(full) & FileAttributes.ReadOnly) != FileAttributes.None)
+        {
+            throw new InvalidOperationException(
+                $"The sample cannot write its picture to '{file}': that file is read-only.");
+        }
     }
 
     // The host a run draws through: a window of the size that was asked for when one was, and an invisible

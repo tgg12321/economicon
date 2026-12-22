@@ -64,6 +64,59 @@ public sealed class SampleSceneFailureTests
         });
     }
 
+    [Test]
+    public void Run_CapturingToAFolder_SaysSoAndDrawsNothing()
+    {
+        var folder = Directory.CreateDirectory(CaptureFile()).FullName;
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        int code;
+        try
+        {
+            code = Program.Run(["--capture", folder], output, error);
+        }
+        finally
+        {
+            Directory.Delete(folder);
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(ExitCode.CheckFailed));
+            Assert.That(error.ToString(), Does.Contain(folder));
+            Assert.That(output.ToString(), Is.Empty, "A run that could not write its picture reported a frame.");
+        });
+    }
+
+    [Test]
+    public void Run_CapturingOverAFileItMayNotWrite_SaysSoAndLeavesTheFileAlone()
+    {
+        var capture = CaptureFile();
+        File.WriteAllText(capture, "not a picture");
+        File.SetAttributes(capture, FileAttributes.ReadOnly);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        int code;
+        try
+        {
+            code = Program.Run(["--capture", capture], output, error);
+        }
+        finally
+        {
+            File.SetAttributes(capture, FileAttributes.Normal);
+            File.Delete(capture);
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(ExitCode.CheckFailed));
+            Assert.That(error.ToString(), Does.Contain(capture));
+            Assert.That(output.ToString(), Is.Empty, "A run that could not write its picture reported a frame.");
+        });
+    }
+
     // Somewhere no run ever writes on its own, so the absence of a file is the run's doing and not the folder's.
     internal static string CaptureFile() =>
         Path.Combine(Path.GetTempPath(), $"sample-scene-{Guid.NewGuid():n}.png");
