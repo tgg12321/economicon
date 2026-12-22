@@ -38,6 +38,10 @@ public class HostLoadScenarioTests
         if (rate != 0)
         {
             Assert.That(report.GetProperty("slowTickMilliseconds").GetDouble(), Is.GreaterThanOrEqualTo(50));
+            // The measured frames themselves must span the held tick, not merely happen somewhere inside it:
+            // a row whose window is shorter than 50 ms has measured frames that a long tick never overlapped,
+            // and the pass faults on it. A faster driver shortens the window, so this is what breaks first.
+            Assert.That(report.GetProperty("measuredMilliseconds").GetDouble(), Is.GreaterThanOrEqualTo(50));
         }
 
         var frame = report.GetProperty("frame");

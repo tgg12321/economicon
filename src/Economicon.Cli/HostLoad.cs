@@ -21,8 +21,12 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
 {
     internal const int Warmup = 128;
 
+    // The measured frames must span at least the 50 ms the held tick has to last, and on a quiet PC the fastest
+    // driver measured here costs 39 to 42 us a frame (Vulkan, RTX 3090: 1,024 frames in 40.1 to 43.1 ms,
+    // work/m4-d3d12-frame-budget/progress.md, T7), which leaves 1,024 frames short of it. Doubling that puts
+    // Vulkan at 80 to 86 ms and Direct3D 12 at over 100, so both clear the 50 ms with room to spare.
     /// <summary>The frames a measured pass runs, which a fence trace must keep room for.</summary>
-    internal const int Measured = 1024;
+    internal const int Measured = 2048;
 
     // One frame in every PressEvery is pressed, so a measured pass makes this many presses and must answer
     // every one of them: a measured press that went uncounted or was taken for a warm-up one is a fault.
