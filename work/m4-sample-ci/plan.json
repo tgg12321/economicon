@@ -1,0 +1,126 @@
+{
+  "goal": "m4-sample-ci",
+  "outcomes": [
+    "**One repeatable capture specification drives every system.**\n  - Use `m4-sample`'s executable and capture path, with an explicit fixed seed, target tick,\n    2560x1440 dimensions and base or modded variant. Record the exact values and commands.\n  - Reuse its bounded readiness preparation and disabled wall-clock interpolation. Do not add\n    a second sample composition, renderer or simulation runner.\n  - The modded capture uses the sample's existing repeatable input or command schedule that\n    demonstrates the rebound key's effect, alongside its texture, material and font replacements.\n  - Parse the report and require the requested dimensions, seed, variant and shown tick.\n    Resource failure, timeout, unavailable rendering, missing output or an incorrect shown tick\n    fails the check with a clear reason.\n  - Repeated captures of each variant on the same backend satisfy the chosen comparison rule\n    before references are committed.",
+    "**Six stored references and a stated comparison rule.**\n  - Commit a base and modded PNG reference for each of Windows x64, Linux x64 and macOS ARM64.\n    Generate each on the corresponding system using the documented capture specification.\n  - Compare decoded pixels, using the existing PNG reader, rather than PNG compression bytes.\n    Require equal dimensions; missing or unreadable references are failures.\n  - State the exact metric and tolerance in the test or comparator and document their reason\n    in progress.md. Begin with exact pixels where repeat captures support them.\n  - Any nonzero tolerance is supported by measured repeated-render differences and remains\n    sensitive to the required few-pixel sprite movement. Do not add broad masks or thresholds\n    merely to obtain green results.\n  - Reference provenance records OS, architecture, actual GPU/backend, source revision, capture\n    arguments and how the files were obtained.\n  - CI reads committed references and never updates them automatically. A changed picture is\n    reviewed through an explicit reference change with a reason.\n  - Focused comparator tests prove matching pixels pass and changed pixels beyond the stated\n    tolerance fail. Wrong dimensions and missing files fail too.",
+    "**Every push renders and checks both variants on all three systems.**\n  - Extend `.github/workflows/ci.yml` so Windows x64, Linux x64 and macOS ARM64 each run both\n    2560x1440 captures and compare them with that system's references.\n  - The checks run on pull requests as well as pushes, following the existing workflow triggers.\n    Neither variant is hidden by the other variant failing.\n  - Reuse the established driver setup. Linux uses the already permitted Mesa installation.\n    Windowless captures need no new display server; if a hidden window is required, follow the\n    merged host's SDL driver rules and existing CI setup.\n  - Run graphics setup and capture through a program that owns its starting thread on macOS.\n    The solution filter is not permission to omit either sample variant.\n  - A machine that cannot render fails. No skipped platform, allowed failure, empty-image fallback\n    or comparison against a reference from another OS satisfies the item.\n  - Preserve existing rendering, hash, fingerprint and multi-peer checks and their coverage.",
+    "**Artifacts explain a failure.**\n  - Each OS uploads both actual PNGs and their machine-readable frame reports, with names that\n    identify the OS, architecture and variant.\n  - A comparison report names the reference, actual picture, metric, tolerance, measured difference\n    and pass or failure. A pixel difference image is saved when comparison fails.\n  - Reports retain the sample's seed, dimensions, variant, requested and shown tick, GPU/backend,\n    pass order, drawing counts and available input-response fields.\n  - Artifacts upload after a capture or comparison failure when the job has not been cancelled.\n    Missing required outputs still fail the check; an upload warning cannot stand in for them.\n  - If capture fails before a PNG exists, preserve the available error report and command output.\n    Do not manufacture a successful-looking picture or frame report.\n  - The summary links a successful run containing all six captures. The agent opens the base and\n    modded artifacts from each OS and records what it saw.",
+    "**A deliberate sprite movement makes CI red.**\n  - On a throwaway branch, change one existing sample sprite's position by a few pixels without\n    changing any references or tolerance. Use synthetic fixture data; introduce no new content.\n  - Run the same CI capture and comparison path and record the run URL, revision, movement and\n    failing image-comparison result in progress.md.\n  - The comparison, rather than a build error or unrelated gate, must fail. Confirm the mutation\n    is detected for each OS's reference pair through the relevant captures.\n  - The final goal branch contains neither the mutation nor altered references that accept it.\n    Its unmodified sample checks are green.",
+    "**The existing NativeAOT job publishes and runs the sample.**\n  - Extend `native-aot` to publish the actual sample executable for its existing Linux x64 runner,\n    with trimming and AOT warnings treated as errors and zero warnings. Keep the existing CLI,\n    benchmark, font and render-smoke publication checks.\n  - Run the published executable for both base and modded captures through the same Mesa setup,\n    capture specification and comparison rule as the regular-runtime sample.\n  - Both native captures match their Linux references and the corresponding regular-runtime\n    captures within the stated rule. Compare stable capture metadata as well; elapsed times,\n    machine-local paths and transient frame identifiers need not be byte-identical.\n  - Run from the published output with the content and native libraries that publication supplies,\n    so missing copied packs, fonts, notices or rendering assets cannot be hidden by the checkout.\n  - Upload native PNGs, frame reports and comparison results with distinct names, including on\n    failure. A publish that succeeds but leaves a sample unable to draw is a failure.",
+    "**Gates and handoff are complete.**\n  - `pwsh scripts/check.ps1 -Full` is green here and in `../tradegame-game` built against this\n    worktree, with no file in that repo changed.\n  - The existing three-OS, NativeAOT, hash comparison and multi-peer checks are green, together\n    with the new sample comparisons.\n  - The summary gives exact local reproduction commands, reference and artifact locations,\n    tolerance and its evidence, successful and deliberate-red run links, native results,\n    owner-review assumptions and full-gate time before and after."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Run both variants at one recorded capture specification and check the report",
+      "acceptance": [
+        "Progress.md records one capture specification for each variant - the merged sample executable and its capture path, the exact command line with its fixed seed, target tick, 2560x1440 size, variant and the existing input schedule that demonstrates the rebound key - and both variants were reproduced locally from it at that size, reusing the sample's bounded readiness preparation and disabled wall-clock interpolation with no second composition, renderer or simulation runner added.",
+        "A narrow helper runs one named variant through that executable at that specification and requires the run's own report, read as data, to carry the requested dimensions, seed, variant and a shown tick at or past the requested one.",
+        "Resource failure, a bounded timeout, unavailable rendering, a missing picture, a malformed report and a shown tick earlier than requested each fail the helper with their own clear reason and a nonzero exit code.",
+        "The run's standard output, standard error and whatever report it produced are preserved on disk under names that identify the system, architecture and variant, including when no picture was written, and no successful-looking picture or report is manufactured.",
+        "Tests of the helper run at a small picture size inside the fast-test limit and cover a successful run, a shown tick earlier than requested and a missing picture; repeated full-size captures of each variant on one backend are recorded in progress.md as the evidence the comparison rule is chosen from."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Compare a capture with its reference by decoded pixels",
+      "acceptance": [
+        "Before implementing, a decision record in progress.md compares the viable comparison rules (exact pixels first, then the candidate tolerant metrics) and where the comparator lives, against T1's measured repeated captures, local sensitivity to one sprite moved a few pixels, AOT and the existing workflow, citing the sources opened this session and the measurements taken.",
+        "The comparator decodes both pictures with the engine's existing PNG reader rather than comparing compression bytes, passes pictures that satisfy the stated rule, and fails pictures that differ beyond the stated tolerance, including a generated fixture whose sprite moved a few pixels.",
+        "Unequal dimensions, a missing or unreadable reference and a missing actual picture each fail with their own clear reason.",
+        "Every comparison writes a machine-readable report naming the reference, the actual picture, the metric, the tolerance, the measured difference and the result, and a pixel difference image is written when, and only when, the comparison fails.",
+        "Focused tests prove each of those outcomes with small generated images inside the fast-test limit, and any nonzero tolerance is stated in the comparator itself with no broad mask or threshold added to obtain green results."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Capture both variants on Windows and Linux x64 in the check job, with evidence to download",
+      "acceptance": [
+        "The check job in .github/workflows/ci.yml runs both 2560x1440 captures on windows-latest and ubuntu-latest through a program that owns its starting thread, reusing the already permitted Mesa installation on Linux and the existing driver setup elsewhere, adding no display server.",
+        "Each variant is its own step, so neither is hidden by the other failing, and the captures run on pull requests as well as pushes under the workflow's existing triggers, with a bounded step timeout.",
+        "Both actual PNGs, their frame reports and their preserved command output upload as artifacts whose names carry the system, architecture and variant, and they upload after a capture failure when the job has not been cancelled.",
+        "A missing required picture or report still fails the job: an upload warning cannot stand in for one, and no skipped platform, allowed failure or empty-image fallback is accepted.",
+        "Workflow tests in tests/Economicon.Quality.Tests cover both variants on each of those two systems and the failure-tolerant uploads, and the existing rendering, hash, fingerprint and multi-peer checks keep their coverage."
+      ],
+      "depends": [
+        "T1",
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Commit the Windows and Linux references with provenance and make the comparison mandatory",
+      "acceptance": [
+        "A base and a modded PNG reference for Windows x64 and for Linux x64 are committed, each generated on its own system through the recorded capture specification, with provenance recording the system, architecture, actual GPU or backend, source revision, capture arguments and how the file was obtained.",
+        "Before committing each candidate the agent opened the picture and recorded in progress.md what it showed, and repeated captures on that system satisfied the comparison rule.",
+        "Both systems' jobs compare their two captures with that system's own references and fail on any mismatch, missing or unreadable reference, uploading the comparison report and, on failure, the difference image beside the other artifacts.",
+        "CI reads the committed references and never writes them: a changed picture needs an explicit reference change with a recorded reason, and no comparison falls back to another system's reference.",
+        "Progress.md carries the exact local commands to reproduce each capture and run each comparison by hand, and the reference locations and naming."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Capture, compare and reference both variants on the Mac",
+      "acceptance": [
+        "The macOS job runs both 2560x1440 captures through the starting-thread program and compares them with the macOS ARM64 references, with the same artifacts, failure uploads and required-output checks as the other systems; the solution filter leaves neither variant out.",
+        "A base and a modded macOS ARM64 reference are committed from captures generated on a Mac run of this branch, with the same provenance fields, never taken from another system and never allowed to pass while missing.",
+        "The agent opened both downloaded Mac pictures and recorded in progress.md what each showed, and a later Mac run's comparisons are green against the committed references.",
+        "Workflow tests cover the Mac's two captures and their comparisons, so a Mac job that silently omits one of them fails the quality checks."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Publish the sample in the NativeAOT job and render both variants from the published output",
+      "acceptance": [
+        "The native-aot job publishes the sample executable for its existing Linux x64 runner with trimming and AOT warnings treated as errors and zero warnings, keeping the existing CLI, benchmark, font and render-smoke publication checks.",
+        "Both variants are captured by running the published executable from its own output directory with the content, fonts, notices and native libraries publication supplies, so a missing copied file cannot be hidden by the checkout, and a publish that leaves either variant unable to draw fails the job.",
+        "Both native captures are compared with the Linux x64 references and with the same run's regular-runtime captures under the stated rule, through the same Mesa setup and capture specification.",
+        "The stable report fields - seed, dimensions, variant, requested and shown tick, backend, pass order and drawing counts - are compared between the native and regular-runtime captures, while elapsed times, machine-local paths and transient frame identifiers are not.",
+        "Native PNGs, frame reports, command output and comparison results upload under names distinct from the regular-runtime ones, including after a capture or comparison failure when the job was not cancelled, and workflow tests cover the new steps."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Prove a few-pixel sprite movement turns the check red, and hand over a clean branch",
+      "acceptance": [
+        "On a throwaway branch taken from the goal branch, one existing sample sprite's position moves by a few pixels in synthetic fixture data, introducing no new content and changing no reference and no tolerance.",
+        "The same CI capture and comparison path runs on that branch and fails on the image comparison itself, not on a build error or an unrelated gate, for Windows x64, Linux x64 and macOS ARM64 against their own reference pairs.",
+        "Progress.md records the run links, the revision, the exact displacement and the failing measured difference for each system and variant.",
+        "The goal branch contains neither the mutation nor any reference that accepts it, and its unmodified sample captures and comparisons are green on CI together with the existing three-system, NativeAOT, hash comparison and multi-peer checks.",
+        "pwsh scripts/check.ps1 -Full is green in this worktree and in ../tradegame-game built against it with no file changed there, and full-gate time before and after is recorded in progress.md."
+      ],
+      "depends": [
+        "T4",
+        "T5",
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
+    }
+  ]
+}
