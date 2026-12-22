@@ -567,3 +567,120 @@ default, so the folder was clean by accident of an SDK default, and the test wou
 engine were being resolved. Together they say what the goal wants: copy everything the mod needs, and the
 engine is not one of those things. Reversing it is one attribute, and (b) stays available if a later goal
 needs engine assemblies resolvable for a modder's test project.
+
+## 2026-12-22 — T7: Lay out a pack folder from the mod project's build
+
+A mod project with a `pack/` folder beside it now produces an installable pack beside its build output:
+`$(OutDir)pack/` holds the modder's own `pack.json` and content files at the paths they wrote them at, with
+the build's assemblies added under `code/`. A `pack/` folder with no `pack.json` in it fails the build with
+`ECON0003` naming the folder and the file to write. A project with no `pack/` folder lays out nothing, so a
+modder's private library project (`tally/`) still builds untouched.
+
+**Changed:** `src/Economicon.ModSdk/build/Economicon.ModSdk.targets` (the `EconomiconLayOutTheModsPack`
+target), `tests/Economicon.Quality.Tests/ModOutsideTheRepositoryTests.cs` (four cases and the fixture's
+`harvest/pack/`).
+
+**Evidence.** `scripts/check.ps1` GREEN in 98.1s (build 36.9s, fast tests 56.1s, guard scan 5.1s); the
+3s fast-test limit was not judged because other programs used 32% of this PC. The slow fixture:
+`dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~ModOutsideTheRepositoryTests"`
+→ 18 passed, 0 failed. The four new cases, each against an acceptance item:
+
+- `ModsPackFolder_HoldsTheManifestUnchanged_TheContentFile_AndTheAssemblies` — the laid-out pack holds
+  exactly `code/Harvest.dll`, `code/Tally.dll`, `data/harvest.json`, `pack.json`, and the manifest matches
+  the modder's byte for byte.
+- `PackTheBuildLaidOut_IsAcceptedByTheContentCheck` — `econ content validate <pack> --json` exits 0 with
+  `"ok":true`, `"defsChecked":true`, `"id":"harvest"`.
+- `PackFolder_AfterAContentFileIsRenamed_HoldsNoCopyUnderTheOldName` — builds, renames a content file,
+  rebuilds; the pack holds only the new name.
+- `ModWithAPackFolderAndNoManifest_FailsWithTheMessageNamingTheFileToWrite` — only `ECON0003`, and the
+  message names `pack.json`.
+
+**The stale-copy test is load-bearing.** With `<Delete Files="@(_EconomiconModPackStale)" />` commented out,
+the rename case fails on exactly the stale file: expected `code\Renamed.dll, data\late.json, pack.json`, got
+those plus `data\early.json`. Restored and re-run green.
+
+**Looked at it by hand, not only through the tests.** Packed this checkout as `0.1.0-look` into a scratch
+feed and built a mod project written by hand against it (scratch folder since removed):
+
+- The pack came out as `code/Mod.dll`, `data/look.json`, `pack.json`, and `diff` of the manifest against the
+  source said identical.
+- `econ content validate <pack> --json` → `"ok":true`, `"defsChecked":true`, one pack read
+  (`{"id":"look","version":"1.0.0","carriesCode":true}`), fingerprint `0xC6DFF101EB191270`.
+- Renaming `data/look.json` to `data/late.json` and rebuilding left `code/Mod.dll`, `data/late.json`,
+  `pack.json` — no stale copy.
+- Moving `pack.json` aside gave `error ECON0003: Mod has a pack folder with no manifest in it. Write
+  pack.json in '…/mod/pack/': …`.
+- A first attempt wrote `"gameVersions": ">=0.1.0"` by hand and `econ` refused it with
+  `malformed-game-versions` pointing at line 4, column 19 of `pack.json`. That is the manifest check doing
+  its job on a hand-written file; it also confirms the copied manifest is the one being read.
+
+### Decision: how a mod's pack folder is laid out (T7, 2026-12-22)
+
+**Question:** where does a mod author its pack, where does the build put it, and where do the assemblies go?
+
+**Options:**
+
+- *(a) Author in `pack/` beside the project; mirror to `$(OutDir)pack/` with assemblies under `code/`.*
+  The repo already authors a pack this way: `samples/SampleBasePack/SampleBasePack.csproj` includes
+  `pack/**/*.json`, and `testmods/packs/testpack-mod-sorting-last/` keeps its assembly at
+  `code/testpack.z-mod.dll`. So both halves of the convention are ones the engine's own content already
+  uses, which means the loader goal meets nothing new. Measured: `econ content validate` on
+  `testmods/packs/testpack-mod-sorting-last` reports only a `missing-dependency` fault and says nothing
+  about the `code/*.dll`, so assemblies under `code/` do not disturb a pack read.
+- *(b) Treat the pack as `Content` items the SDK already copies (`CopyToOutputDirectory`), with the
+  assemblies landing in the output root as they do now.* Nothing new to write at all. But the pack would
+  then be the output folder itself, mixed with `.deps.json`, `.pdb` and whatever else a build leaves, so
+  "the pack" would be something the modder has to assemble by hand before installing, and a game loading
+  the output folder would read build leftovers as pack files. It also gives no way to notice a renamed
+  content file: `CopyToOutputDirectory` only ever adds.
+- *(c) Produce an archive (`.zip`) instead of a folder.* What a modder eventually uploads, and
+  `FolderPack`'s sibling already reads archives. But it is not what you iterate against — a game has to
+  unpack it to load it, and a rebuild-and-reload loop through a zip is slower and harder to inspect. The
+  goal asks for a folder `econ content validate` accepts; an archive step belongs to whatever publishes.
+
+**Sources (opened this session):** `samples/SampleBasePack/SampleBasePack.csproj`;
+`testmods/packs/testpack-mod-sorting-last/` and `testmods/packs/testpack-base-game/`;
+`src/Economicon.Content/PackManifest.cs` and `FolderPack.cs` (the manifest is `pack.json`, and a folder's
+name is only a fault label, never the pack's identity, so the layout is free to name the folder `pack`).
+Measurements: the two `econ content validate --json` runs above, and the hand-built mod.
+
+**Chosen:** (a). It is the convention the engine's own content already follows at both ends, it gives a
+folder that is a pack and nothing else, and mirroring is what lets a rename be noticed at all.
+
+### Decision: how the pack folder is kept in step with its source (T7, 2026-12-22)
+
+**Question:** how does a rebuild make sure the pack no longer holds a file the modder renamed or deleted?
+
+**Options:**
+
+- *(a) Mirror: glob the destination, exclude what this build wants there, delete the rest, then copy with
+  `SkipUnchangedFiles`.* Only the files that are actually stale are touched, so a pack of large art is not
+  rewritten on every build. Measured: an MSBuild probe project confirmed that `Exclude` matches across path
+  separators (a wanted set written with `/` against a `**/*` glob that yields `\` left the stale list
+  empty), so a steady pack really does copy nothing.
+- *(b) `RemoveDir` the pack folder and copy it whole each build.* Three lines and obviously correct. But
+  every build rewrites every byte of the pack, which for a content mod of any size is the slowest thing in
+  the build, and it churns a folder a running game may be watching.
+
+**Sources:** the MSBuild probe above, run in this session, as the measurement.
+
+**Chosen:** (a). Correctness here is cheap to prove with one test, and the test proves it: reverting the
+`Delete` leaves exactly the renamed file behind.
+
+**Why the manifest's own fields are left to the loader goal.** `questions.md` A1 settled this: the build
+copies the modder's `pack.json` unchanged and never reads or writes a field in it, because
+`m6-mod-loader` owns what those fields mean. The byte-for-byte compare in
+`ModsPackFolder_HoldsTheManifestUnchanged_TheContentFile_AndTheAssemblies` is what holds the build to it —
+if anything here ever started stamping a version or an ID into the manifest, that test fails.
+
+**Notes for review:** this change added none. The eight the gate lists are T1's and T2's, already reasoned
+about in their entries; the one at `Economicon.ModSdk.targets:121` is the same line as before, pushed down
+by the new target.
+
+**Follow-ups (not tasks):**
+
+- The pack carries no `.deps.json`. Whether a game needs one to load a mod's assemblies, and whether it
+  should be the build or the loader that provides it, is the loader goal's to answer (A1).
+- `ECON0003`'s message prints the folder with mixed separators on Windows (`…\mod/pack/`), because the
+  property is built with `/` so the same targets work on Linux and macOS. Readable, but a path-normalising
+  helper would read better.
