@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 namespace Economicon.Host;
 
 /// <summary>Construct, run and dispose on the program's main thread. The caller owns the log.</summary>
-public sealed class GameHost : IDisposable
+public sealed partial class GameHost : IDisposable
 {
     private readonly int _owner = Environment.CurrentManagedThreadId;
     private readonly JsonLinesLogger _logger;
@@ -113,34 +113,6 @@ public sealed class GameHost : IDisposable
     {
         RequireOwner(true);
         return Driver.TryReadSpeed(out ticksPerSecond, out scheduledTick);
-    }
-
-    /// <summary>Run exactly this many ticks from the next boundary, whatever speed is scheduled.</summary>
-    public void QueueStep(long ticks)
-    {
-        RequireOwner(true);
-        Driver.QueueStep(ticks);
-    }
-
-    /// <summary>Read the boundary a queued step finished at, once.</summary>
-    public bool TryReadStep(out long tick)
-    {
-        RequireOwner(true);
-        return Driver.TryReadStep(out tick);
-    }
-
-    /// <summary>Ask the simulation for the hash of its state at the next boundary, running no tick for it.</summary>
-    public void QueueStateHash()
-    {
-        RequireOwner(true);
-        Driver.QueueStateHash();
-    }
-
-    /// <summary>Read the state hash and the boundary it was taken at, once.</summary>
-    public bool TryReadStateHash(out long tick, out ulong hash)
-    {
-        RequireOwner(true);
-        return Driver.TryReadStateHash(out tick, out hash);
     }
 
     /// <summary>Copy an order on the frame thread. A full ring refuses immediately.</summary>
