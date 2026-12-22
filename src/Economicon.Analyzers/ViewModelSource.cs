@@ -38,8 +38,9 @@ internal static class ViewModelSource
             return (null, [ViewModelRefusal.OfADeclaration(type.Name, node.Identifier.GetLocation(), cannot)]);
         }
 
-        // Declaration order is the index, so a name resolves to the same index in every build of the same
-        // source. The compiler lists a type's members in the order its one part declares them.
+        // Declaration order is the index. An index never leaves the build it was made in: a widget resolves
+        // a name through this lookup against the same generated source it reads values from, so the stable
+        // key is the name, and nothing depends on where in the order a member landed.
         var bound = type.GetMembers().Where(IsBound).ToArray();
         var properties = bound.OfType<IPropertySymbol>().Where(IsAWholeNumber).ToArray();
         var commands = bound.OfType<IMethodSymbol>().ToArray();

@@ -113,3 +113,75 @@ What the plan rests on, read in this session:
 third smaller and holds no `unsafe` and no static array, and resolving a name — which a screen does for every
 bound widget when it opens — is eight times faster. Nothing is allocated either way, so the smaller, safer
 source wins. Real numbers on a quiet PC are T9's, which holds every timing in this goal.
+
+### T1 — the view-model attribute and generator spike (2026-12-22)
+
+**What changed.** `[ViewModel]` and `[Bound]` in `Economicon.UI`, and `ViewModelGenerator` in
+`Economicon.Analyzers`, which writes one partial-type file per marked class holding four members:
+`TryPropertyNamed(string, out int)`, `KindOf(int)`, `Whole(int)` and `TryCommandNamed(string, out int)`.
+Shape and emission follow `ByteFormatGenerator` exactly — `ForAttributeWithMetadataName`, a `Select` that
+returns two strings, a `SelectMany` for refusals, emission through `PartialTypeSource` — so caching holds by
+value equality and nothing a compilation owns crosses a generator run. One refusal, `ECON0130`, for a
+declaration the build cannot write into (generic, not partial, or a non-partial type around it).
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 69.5s`.
+- `tests/Economicon.UI.Tests/ViewModelTests.cs` (8 tests) reads all four generated members on a real marked
+  class compiled into the test assembly, not through a generator harness:
+  `TryPropertyNamed_TheNameOfABoundProperty_AnswersItsIndex`,
+  `KindOf_TheIndexOfAWholeNumberProperty_AnswersWhole`,
+  `Whole_TheIndexOfAWholeNumberProperty_AnswersTheValueTheViewModelHolds`,
+  `TryCommandNamed_TheNameOfABoundCommand_AnswersItsIndex`, and
+  `TryPropertyNamed_ANameNoBoundPropertyHas_AnswersNotFound` over `"Chill"`, `"warmth"` and `""` — false and
+  -1, no throw.
+- `tests/Economicon.Analyzers.Tests/ViewModelGeneratorTests.cs` (7) holds the golden
+  (`ViewModelGenerator.WarmthView.verified.txt`), a written-source test that compiles a caller using all four
+  members, an assertion that the generated source names no floating-point type, reflection or dictionary, the
+  tier-L determinism rules over the generated tree, nesting in partial types with no namespace, the
+  `ECON0130` refusal, and no file written when nothing is marked.
+- `ViewModelGeneratorCachingTests.cs` (4) proves adding an unrelated file leaves every output `Cached`, in the
+  shape `ByteFormatGeneratorCachingTests` uses. Two marked classes plus one refused class give four outputs
+  (the `Select` runs once per marked class, including the refused one; the `SelectMany` adds the refusal), and
+  a fifth test shows `[Cached, Modified]` when a bound property is added to one of them.
+
+**No trim or AOT warning.** `quality/Economicon.props` sets `IsAotCompatible` and `TreatWarningsAsErrors` for
+every project including tests, so the trim, single-file and AOT analyzers run over the generated code in
+`Economicon.UI.Tests` as build errors. The green build is the proof; T6 repeats it on a published assembly.
+
+**Gate wall time (criterion 4).** Before the generator existed: `GREEN in 58.8s` (build 12.1s, fast tests
+44.0s, guard 2.7s, other programs 22% of the PC). After, warm: `GREEN in 69.5s` (build 15.6s, tests 50.9s,
+guard 2.9s, other programs 36%). A second warm run came in at 84.4s with the PC 43% busy, and the first run
+after the change at 132.4s because touching `Economicon.Analyzers` rebuilds every project. The spread is the
+owner's games, not the generator: the fast-test 3s limit was "not judged" in every run for the same reason.
+Seconds of gate time are not worth a task (workflow doc), so nothing was done about it.
+
+**Notes for review, and why.**
+
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` — the two attributes are the goal's mod-facing surface; a mod
+  marks its own view models with them.
+- `tests/Economicon.Analyzers.Tests/ViewModelGenerator.WarmthView.verified.txt` — new golden, the first record
+  of what the generator writes; nothing was re-recorded.
+- `src/Economicon.Analyzers/AnalyzerReleases.Unshipped.md` — `ECON0130` under a new `ViewModel` category;
+  RS2000 is a build error for a rule ID that is not tracked.
+- `tests/Economicon.Analyzers.Tests/CompilerWarmUp.cs` — `RunEveryRuleAndBothGeneratorsOnce` renamed to
+  `RunEveryRuleAndEveryGeneratorOnce` because there are now three generators, and a warm-up run of
+  `ViewModelGenerator` added so the first real generator test does not pay Roslyn's first-compilation cost.
+- `tests/Economicon.Analyzers.Tests/Economicon.Analyzers.Tests.csproj` — a project reference to
+  `Economicon.UI`, so the in-memory test compilations can see `[ViewModel]`, `[Bound]` and `ColumnKind`
+  instead of a copy of them.
+
+**Looked at, beyond the tests.** T1 adds no CLI surface, so the thing to look at is the generated source
+itself: the golden file is the whole file the build writes, read line by line, and `WarmthView` in
+`Economicon.UI.Tests` is a real marked class whose generated members the test assembly calls. Both switches
+are there as designed — strings only in `Try…Named`, a bare integer switch in `KindOf` and `Whole`, no
+dictionary, no reflection, no allocation. `econ` has no view-model verb until T8.
+
+**Follow-ups (not tasks).**
+
+- A bound property whose type is not `long` is silently left out of the lookup; a bound indexer or a write-only
+  property would generate code that does not compile. T3 owns both refusals.
+- `Whole` is generated even when a view model has no whole-number property, as a switch with only the throw.
+  Harmless; T2 replaces this method set when the other kinds arrive.
+- goal.md's "names in code are the names in files" allows an attribute argument giving another name; T1's
+  attributes take none. T2 generates the full lookup and is where that argument belongs.

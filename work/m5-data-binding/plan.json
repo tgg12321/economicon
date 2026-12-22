@@ -22,7 +22,7 @@
         "The attribute is declared in `src/Economicon.UI/PublicAPI.Unshipped.txt` and the generator's diagnostic category and first IDs are entered in `src/Economicon.Analyzers/AnalyzerReleases.Unshipped.md` and in `tests/Economicon.Analyzers.Tests/CompilerWarmUp.cs`, each with a one-line reason in progress.md."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
