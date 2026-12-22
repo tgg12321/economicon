@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Numerics;
+using Economicon.Core;
+using Economicon.Render;
+using Economicon.Sim;
+using Microsoft.Extensions.Logging;
+using NUnit.Framework;
+
+namespace Economicon.Host.Tests;
+
+public partial class GameHostTests
+{
+    private static readonly NamespacedId Panel = new("test:panel");
+    private static readonly NamespacedId Mark = new("test:mark");
+    private static readonly Rgba Window = new(10, 20, 30, 255);
+    private static readonly Rgba Backdrop = new(60, 70, 80, 255);
+    private static readonly Rgba Red = new(255, 0, 0, 255);
+
+    private string _pictures = null!;
+
+    [SetUp]
+    public void MakeAPictureFolder()
+    {
+        _pictures = Path.Combine(Path.GetTempPath(), "econ-host-pictures-" + Path.GetRandomFileName());
+        Directory.CreateDirectory(_pictures);
+    }
+
+    [TearDown]
+    public void RemoveThePictureFolder()
+    {
+        if (Directory.Exists(_pictures))
+        {
+            Directory.Delete(_pictures, recursive: true);
+        }
+    }
+
+    // The picture must hold the one view asked for, at the pixel size asked for and drawn for that size, from
+    // the publication the view had already read: a capture of the window's own size, or one that let the
+    // other open view draw, would pass for it otherwise.
+    [Test]
+    public void TryCaptureView_DrawsThatViewAloneAtTheSizeAsked()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var host = new GameHost(log, new RendererSettings(2, 2, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
+        using var white = WhiteTexture(host);
+        var publication = new PublicationHandover<long>(3, 1);
+        var panelDraws = 0;
+        var markDraws = 0;
+        var unsubscribed = false;
+        host.OpenView(Panel, publication, () => { }, () => unsubscribed = true, (frame, lease) =>
+        {
+            panelDraws++;
+            FillHalf(frame, white, ColourOfTick(lease.Tick));
+        });
+        host.OpenView(Mark, frame =>
+        {
+            markDraws++;
+            Fill(frame, white, Red);
+        });
+        publication.RowsToFill()[0] = 1;
+        publication.Publish(7, 1);
+        var shown = host.NextFrame(Window).SubmittedFrame;
+
+        var file = Path.Combine(_pictures, "panel.png");
+        var written = new ManualResetEventSlim();
+        var taken = default(CapturedFrame);
+        var started = host.TryCaptureView(
+            Panel, 6, 3, Backdrop, file, picture => { taken = picture; written.Set(); },
+            out var frame, out var shownTick);
+        var second = host.TryCaptureView(Panel, 6, 3, Backdrop, file, _ => { }, out _, out _);
+        Assert.That(written.Wait(5000), Is.True, "the capture was written");
+        var picture = new PngDecoder().Read(File.ReadAllBytes(file), file);
+        host.NextFrame(Window);
+        Assert.Multiple(() =>
+        {
+            Assert.That(started, Is.True);
+            Assert.That(second, Is.False, "a second capture while the first is in flight");
+            Assert.That(taken.Failure, Is.Null);
+            Assert.That(shownTick, Is.EqualTo(7));
+            Assert.That(frame, Is.EqualTo(shown + 1), "the frame the picture holds");
+            Assert.That((picture.Width, picture.Height), Is.EqualTo((6, 3)));
+            Assert.That(At(picture, 0, 0), Is.EqualTo(ColourOfTick(7)));
+            Assert.That(At(picture, 2, 2), Is.EqualTo(ColourOfTick(7)), "the view drew for the size asked");
+            Assert.That(At(picture, 3, 0), Is.EqualTo(Backdrop));
+            Assert.That(At(picture, 5, 2), Is.EqualTo(Backdrop));
+            Assert.That(panelDraws, Is.EqualTo(3), "the panel drew the capture and both frames");
+            Assert.That(markDraws, Is.EqualTo(2), "the other view drew only the frames");
+            Assert.That(unsubscribed, Is.False, "the publication stayed subscribed");
+        });
+    }
+
+    [Test]
+    public void TryCaptureView_WithAnIdNoViewHas_ThrowsNamingTheViewAndTheOpenOnes()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var host = new GameHost(log, new RendererSettings(2, 2, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
+        host.OpenView(Panel, _ => { });
+
+        var refused = Assert.Throws<ArgumentException>(() => host.TryCaptureView(
+            Mark, 4, 4, Backdrop, Path.Combine(_pictures, "missing.png"), _ => { }, out _, out _));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused!.Message, Does.Contain("test:mark"));
+            Assert.That(refused.Message, Does.Contain("test:panel"));
+            Assert.That(Directory.GetFiles(_pictures), Is.Empty);
+        });
+    }
+
+    // The renderer's own limit answers before a target or a transfer buffer of that size is asked for, so a
+    // client naming a huge or empty picture is told rather than allocating one.
+    [TestCase(0, 4)]
+    [TestCase(4, 0)]
+    [TestCase(-1, 4)]
+    [TestCase(4, 9000)]
+    public void TryCaptureView_WithASizeTheRendererRefuses_ThrowsAndWritesNothing(int width, int height)
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var host = new GameHost(log, new RendererSettings(2, 2, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
+        host.OpenView(Panel, _ => { });
+
+        var refused = Assert.Throws<ArgumentOutOfRangeException>(() => host.TryCaptureView(
+            Panel, width, height, Backdrop, Path.Combine(_pictures, "refused.png"), _ => { }, out _, out _));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused!.Message, Does.Contain("4096"));
+            Assert.That(Directory.GetFiles(_pictures), Is.Empty);
+        });
+    }
+
+    // A view capture submits a frame of its own, and the renderer keeps one report, so the host remembers
+    // which frame its window last showed rather than reading the report that the capture has overwritten.
+    [Test]
+    public void TryCaptureFrame_AfterAViewWasCaptured_StillNamesTheFrameTheWindowShowed()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var host = new GameHost(log, new RendererSettings(2, 2, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
+        using var white = WhiteTexture(host);
+        host.OpenView(Panel, frame => Fill(frame, white, Red));
+        var shown = host.NextFrame(Window).SubmittedFrame;
+        var written = new ManualResetEventSlim();
+        host.TryCaptureView(
+            Panel, 4, 4, Backdrop, Path.Combine(_pictures, "view.png"), _ => written.Set(), out var captured, out _);
+        Assert.That(written.Wait(5000), Is.True, "the view capture was written");
+
+        var taken = host.TryCaptureFrame(Path.Combine(_pictures, "frame.png"), _ => { }, out var frame);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(taken, Is.True);
+            Assert.That(captured, Is.EqualTo(shown + 1), "the view capture's own frame");
+            Assert.That(frame, Is.EqualTo(shown), "the frame the window showed");
+        });
+    }
+
+    // A colour no other tick gives, so a picture drawn from the wrong publication cannot pass for the right one.
+    private static Rgba ColourOfTick(long tick) => new(0, (byte)(100 + tick), 0, 255);
+
+    private static Rgba At(PngImage picture, int x, int y)
+    {
+        var pixels = picture.Pixels.Span;
+        var at = ((y * picture.Width) + x) * 4;
+        return new Rgba(pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]);
+    }
+
+    // The other open view draws in its own pass: a pass takes one camera a frame, however many views draw.
+    private static void Fill(ViewFrame frame, Texture white, Rgba colour) =>
+        Paint(frame, white, colour, frame.Size.Width, RenderPass.Scene);
+
+    // Half the picture the view is drawing into, whatever size that is: a view that laid out for the window
+    // instead would colour four of the capture's six columns, not three.
+    private static void FillHalf(ViewFrame frame, Texture white, Rgba colour) =>
+        Paint(frame, white, colour, frame.Size.Width / 2, RenderPass.Overlays);
+
+    private static void Paint(ViewFrame frame, Texture white, Rgba colour, int columns, RenderPass pass)
+    {
+        var (width, height) = frame.Size;
+        frame.Renderer.UseCamera(pass, OrthographicCamera.OverPixels(width, height));
+        frame.Renderer.DrawSprite(pass, white, new Material(TextureFilter.Nearest),
+            new Sprite(Vector2.Zero, new Vector2(columns, height), new TexelRect(0, 0, 1, 1), colour));
+    }
+
+    // A texture is uploaded over frames, so the one the views paint with is ready before anything is captured.
+    private static Texture WhiteTexture(GameHost host)
+    {
+        Texture? texture = null;
+        var upload = new NamespacedId("test:upload");
+        host.OpenView(upload, frame => texture ??= frame.Renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 }));
+        Assert.That(SpinWait.SpinUntil(() =>
+        {
+            host.NextFrame(default);
+            return texture?.IsReady == true;
+        }, 10000), Is.True);
+        host.CloseView(upload);
+        return texture!;
+    }
+}

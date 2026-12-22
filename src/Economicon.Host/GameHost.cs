@@ -256,20 +256,13 @@ public sealed partial class GameHost : IDisposable
             _commands?.SubmitWhatWasPressed(Bindings);
         }
 
-        if (_screen is null)
-        {
-            _renderer.BeginFrame(_offscreen!, clear, clears: 1);
-        }
-        else
-        {
-            _renderer.BeginFrame(_screen, clear, clears: 1);
-        }
-
+        var size = Size;
+        BeginPicture(clear);
         _drawing = true;
         FrameReport report;
         try
         {
-            var frame = new ViewFrame(_renderer, _events.Input, Bindings, Report);
+            var frame = new ViewFrame(_renderer, _events.Input, Bindings, Report, size);
             foreach (var view in _views)
             {
                 view.Draw(frame);
@@ -281,12 +274,28 @@ public sealed partial class GameHost : IDisposable
             // Finish even a partial picture so a failed draw never strands an open command buffer.
             report = _renderer.EndFrame();
             Report.Render = report;
+            // Capturing a view submits a frame of its own and the renderer keeps one report, so remember
+            // which frame the window itself last showed; the report alone can no longer say.
+            _frameShown = report.SubmittedFrame;
         }
 
         return report;
     }
 
+    private void BeginPicture(Rgba clear)
+    {
+        if (_screen is null)
+        {
+            _renderer.BeginFrame(_offscreen!, clear, clears: 1);
+        }
+        else
+        {
+            _renderer.BeginFrame(_screen, clear, clears: 1);
+        }
+    }
+
     private long _pumpStart;
+    private long _frameShown = -1;
 
     /// <summary>The graphics driver selected by SDL.</summary>
     public string? GpuBackend => _app.GpuBackend;
@@ -358,6 +367,7 @@ public sealed partial class GameHost : IDisposable
         _renderer?.Dispose();
         _screen?.Dispose();
         _offscreen?.Dispose();
+        _viewPicture?.Dispose();
         _window?.Dispose();
         _app.Dispose();
     }

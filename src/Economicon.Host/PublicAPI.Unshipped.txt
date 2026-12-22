@@ -56,3 +56,5 @@ Economicon.Host.ViewLease<T>.Tick.get -> long
 Economicon.Host.ViewLease<T>.ViewLease() -> void
 virtual Economicon.Host.DrawView.Invoke(Economicon.Host.ViewFrame frame) -> void
 virtual Economicon.Host.SubmitOrder.Invoke(int slot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> long
+Economicon.Host.GameHost.TryCaptureView(Economicon.Core.NamespacedId view, int width, int height, Economicon.Render.Rgba clear, string! path, Economicon.Render.FrameCaptured! captured, out long frame, out long? shownTick) -> bool
+Economicon.Host.ViewFrame.Size.get -> (int Width, int Height)

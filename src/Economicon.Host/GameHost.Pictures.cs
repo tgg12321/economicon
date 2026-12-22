@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
 using Economicon.Render;
 
 namespace Economicon.Host;
@@ -43,16 +44,98 @@ public sealed partial class GameHost
     public bool TryCaptureFrame(string path, FrameCaptured captured, out long frame)
     {
         RequireOwner();
-        if (Report.Render is null)
+        if (_frameShown < 0)
         {
             throw new InvalidOperationException("Draw a frame before capturing one.");
         }
 
-        frame = Report.Render.SubmittedFrame;
+        frame = _frameShown;
 
         _captures ??= new FrameCaptures(_app, capacity: 1);
         return _screen is null
             ? _captures.TryCapture(_offscreen!, path, captured)
             : _captures.TryCaptureTheFrameShown(_screen, path, captured);
     }
+
+    /// <summary>
+    /// Draws one open view on its own, at the pixel size asked for, and begins writing it to
+    /// <paramref name="path"/> as a PNG, answering whether a capture was free to take it. The view draws
+    /// through the same contract as a hosted frame, from whatever it has already published; no frame waits
+    /// for it and the window's own views and subscriptions are left as they were.
+    /// </summary>
+    /// <param name="view">Which open view to draw. Only that one draws.</param>
+    /// <param name="width">Picture width in pixels.</param>
+    /// <param name="height">Picture height in pixels.</param>
+    /// <param name="clear">What the picture starts as behind the view.</param>
+    /// <param name="path">Where the PNG is written.</param>
+    /// <param name="captured">What the capture tells once the file is complete, on its own thread.</param>
+    /// <param name="frame">Which submitted frame the file holds.</param>
+    /// <param name="shownTick">The publication tick that view drew, or null if it drew no publication.</param>
+    /// <exception cref="ArgumentException">No open view has that id.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The renderer will not make a target that size.</exception>
+    public bool TryCaptureView(
+        NamespacedId view, int width, int height, Rgba clear, string path, FrameCaptured captured,
+        out long frame, out long? shownTick)
+    {
+        RequireOwner();
+        var draw = DrawOf(view);
+
+        // A capture still in flight is reading the picture it was taken from, and the next one may ask for a
+        // different size, so neither a second capture nor a resized target can be served until it is written.
+        if (_captures is { CapturesInFlight: > 0 })
+        {
+            frame = 0;
+            shownTick = null;
+            return false;
+        }
+
+        // The renderer refuses a size it cannot make before anything is allocated for it.
+        if (_viewPicture is null || _viewPicture.Width != width || _viewPicture.Height != height)
+        {
+            var picture = _renderer.CreateOffscreenTarget(width, height);
+            _viewPicture?.Dispose();
+            _viewPicture = picture;
+        }
+
+        // The window frame's report records which views it showed; a capture's own reading is taken out again
+        // so the host still reports the frame the window drew.
+        var reported = Report.Shown.Count;
+        _renderer.BeginFrame(_viewPicture, clear, clears: 1);
+        _drawing = true;
+        FrameReport report;
+        try
+        {
+            draw(new ViewFrame(_renderer, _events.Input, Bindings, Report, (width, height)));
+            shownTick = Report.Shown.Count > reported ? Report.Shown[reported].Tick : null;
+        }
+        finally
+        {
+            _drawing = false;
+            Report.Shown.RemoveRange(reported, Report.Shown.Count - reported);
+            // Finish even a partial picture so a failed draw never strands an open command buffer.
+            report = _renderer.EndFrame();
+        }
+
+        frame = report.SubmittedFrame;
+        _captures ??= new FrameCaptures(_app, capacity: 1);
+        return _captures.TryCapture(_viewPicture, path, captured);
+    }
+
+    private DrawView DrawOf(NamespacedId view)
+    {
+        foreach (var open in _views)
+        {
+            if (open.Id.Equals(view))
+            {
+                return open.Draw;
+            }
+        }
+
+        throw new ArgumentException(
+            $"No open view is {view}. Open now: {string.Join(", ", _views.Select(open => open.Id.ToString()))}.",
+            nameof(view));
+    }
+
+    // One picture, remade only when a capture asks for a size the last one was not.
+    private OffscreenTarget? _viewPicture;
 }

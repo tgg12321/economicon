@@ -8,12 +8,14 @@ namespace Economicon.Host;
 /// <summary>Borrowed for one draw only. Bindings have already been resolved for this input.</summary>
 public readonly ref struct ViewFrame
 {
-    internal ViewFrame(IRenderer renderer, InputState input, InputBindings bindings, HostFrameReport report)
+    internal ViewFrame(
+        IRenderer renderer, InputState input, InputBindings bindings, HostFrameReport report, (int Width, int Height) size)
     {
         _report = report;
         Renderer = renderer;
         Input = input;
         Bindings = bindings;
+        Size = size;
     }
 
     /// <summary>Mark a visible response to a keyboard or mouse press in this picture.</summary>
@@ -32,4 +34,10 @@ public readonly ref struct ViewFrame
 
     /// <summary>Resolved actions. Only the host should resolve these.</summary>
     public InputBindings Bindings { get; }
+
+    /// <summary>
+    /// Pixel size of the surface being drawn. A view captured on its own is drawn at the size that capture
+    /// asked for, not the window's, so a view lays out from this and never from the host's current size.
+    /// </summary>
+    public (int Width, int Height) Size { get; }
 }
