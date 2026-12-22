@@ -722,3 +722,41 @@ and T6 is parked on Q2, so the goal waits on the owner's answer. The Vulkan evid
 Q2 update and in the T6 entry above (five interleaved A/B runs plus three solo `presentation:mesh-load` runs);
 T7 is the full-length repeat of all nine rows, which only makes sense once the answer says whether Vulkan
 becomes the default on Windows. Health is `stuck`.
+
+## Orchestrator note (2026-12-22): Quiet-PC acceptance numbers, Q2 answered, T6 unblocked
+
+The owner left the PC idle, and every other agent process was suspended. Release `econ.exe`, processors 16-31 at
+low priority, RTX 3090, offscreen 2560x1440. Raw reports: `tmp/quiet-default/` and `tmp/quiet/` (git-ignored).
+
+**Direct3D 12 with no override** (`SDL_GPU_DRIVER` unset; every report names direct3d12). 39 of 39 runs passed:
+
+| Row | Runs | Median ms | Worst p99 ms | Worst max ms | Hitches |
+|---|---|---|---|---|---|
+| host-10 | 3/3 | 0.037-0.038 | 1.87 | 3.3 | 0 |
+| host-20 | 3/3 | 0.036-0.044 | 2.07 | 3.5 | 0 |
+| host-40 | 3/3 | 0.038-0.042 | 1.93 | 3.4 | 0 |
+| host-paused | 3/3 | 0.037-0.041 | 2.00 | 3.5 | 0 |
+| mesh-load | 33/33 | 0.979-0.994 | 2.89 | 4.7 | 0 |
+| mesh-upload | 3/3 | 0.945-0.946 | 3.05 | 5.2 | 0 |
+| text-load | 3/3 | 1.160-1.173 | 1.81 | 2.2 | 0 |
+| text-load-refill | 3/3 | 0.835-0.846 | 1.41 | 2.0 | 0 |
+| sprites-load | 3/3 | 2.797-2.871 | 3.46 | 5.0 | 0 |
+
+Zero managed bytes on every row except text-load-refill, which allocates by design (its own row allows it).
+Commands, from this worktree: `econ bench presentation --only presentation:<row> [--only ...] --json` and
+`econ bench engine-render --only engine-render:sprites-load --json`.
+
+**Direct3D 12 against Vulkan, each selected explicitly, alternating.** Direct3D 12: all rows passed, mesh-load
+13/13 with a worst maximum of 5.5 ms. Vulkan: mesh-load 13/13 (worst max 7.7), mesh-upload 3/3 (7.1), text-load
+3/3 (2.7), text-load-refill 3/3 (2.4), sprites 3/3 (5.1), host-paused 3/3 (1.8), all with zero hitches.
+Vulkan's three running host rows failed 0/3 each on validity only: medians 0.033-0.036, worst p99 0.27, worst
+max 2.1, zero hitches, but 1,024 frames finish in about 41 ms and the row needs a held tick of at least 50 ms.
+
+**For the next session.**
+- T6: the runs above are its evidence. Add the "before" numbers beside them from the earlier entries, then pass it.
+- T7: make the running host rows last long enough on a driver this fast by measuring MORE frames (or extending the
+  measured part until the held tick has lasted 50 ms). Never lower the 50 ms or any budget. Then run Vulkan's
+  host rows again. The other drawn-row numbers above can be reused.
+- The branch is behind main: merge `origin/main` first. CI is now Windows, Linux and ARM Linux on every push, with
+  Mac only on main, nightly and by hand.
+- Remove `FenceTrace`, or keep it deliberately with the reason written down, before finishing.

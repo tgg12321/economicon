@@ -115,6 +115,11 @@ so the options above are still the whole set, and T6's acceptance cannot pass wi
 with that"), with Vulkan as the automatic backup and a player setting. The 2026-12-22 pause numbers are with the owner; the
 budget is unchanged and is NOT met. T6 and T7 stay blocked until the owner lifts the 2026-12-22 pause on heavy performance runs.
 
+**Answer (owner, 2026-12-21, confirmed by the quiet-PC runs of 2026-12-22):** Keep Direct3D 12 as the Windows
+default, with Vulkan as the automatic backup and a player setting (a later goal, not this one). On an idle PC
+the default driver passed every row in every run, so the remaining pauses came from machine load, not the
+driver. Numbers: progress.md, "Quiet-PC acceptance numbers".
+
 ## A3 (T4, 2026-12-22): Owner review: the speed rows now measure the frame queue a real game keeps
 
 **Question:** Should the host benchmark rows keep one frame in flight, when one frame in flight is by
