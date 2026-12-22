@@ -148,7 +148,8 @@ internal sealed class Workshops
         context.Jobs.Run(_starts, standing, context.ChunkSize);
     }
 
-    private int StandingCount()
+    /// <summary>How many workshops are standing right now.</summary>
+    internal int StandingCount()
     {
         var standing = 0;
         foreach (var rows in _standing)

@@ -67,6 +67,9 @@ public sealed class IdleModule : IModule
     /// <summary>The system that opens the market and moves every price for a tick.</summary>
     public static readonly NamespacedId Trading = new("idle:trading");
 
+    /// <summary>The system that records what the game is worth at the end of a tick.</summary>
+    public static readonly NamespacedId Reports = new("idle:reports");
+
     /// <summary>The rule that no price ever leaves the band its good's def gives it.</summary>
     public static readonly NamespacedId PricesInBand = new("idle:prices-in-band");
 
@@ -101,6 +104,7 @@ public sealed class IdleModule : IModule
         var market = new Market(builder.AddTableStore(Prices, goods.Length, typeof(Fixed64)), goods);
         var sales = builder.AddTableStore(Sales, goods.Length, typeof(long), typeof(long));
         var workshops = new Workshops(builder, stock, StockRowOfEachDef(builder.Defs, goods));
+        var reporting = new Reporting(builder, stock, coins, workshops, goods);
         builder.AddSystem(
             new SystemDeclaration(Founding, SystemPhase.PreUpdate, new FoundingSystem(workshops))
             {
@@ -118,6 +122,11 @@ public sealed class IdleModule : IModule
             {
                 Writes = [Prices],
             });
+        builder.AddSystem(
+            new SystemDeclaration(Reports, SystemPhase.Publish, new ReportingSystem(reporting))
+            {
+                Reads = [Stock, Coins, WorkshopKind, WorkshopProgress],
+            });
         var sell = builder.AddAction(
             new ActionDeclaration<Sale>(Sell, new SellAction(market, stock, coins, sales))
             {
@@ -125,6 +134,18 @@ public sealed class IdleModule : IModule
                 Writes = [Prices, Stock, Coins, Sales],
             });
         builder.AddCommandType(Sell, sell, ReadSale);
+        AddRules(builder, market, stock, coins, sales, goods);
+    }
+
+    // The rules a tick of the game must leave standing, each naming the good whose numbers went wrong.
+    private static void AddRules(
+        ModuleBuilder builder,
+        Market market,
+        TableStore stock,
+        TableStore coins,
+        TableStore sales,
+        IReadOnlyList<(NamespacedId Id, GoodDef Def)> goods)
+    {
         builder.AddInvariant(
             new InvariantDeclaration(SalesAddUp, new SalesAddUpInvariant(market, sales, GoodIds(goods)))
             {
@@ -198,6 +219,12 @@ public sealed class IdleModule : IModule
     private sealed class TradingSystem(Market market) : ISystem
     {
         public void Run(in SystemContext context) => market.Trade(in context);
+    }
+
+    // The system that records what the game is worth at the end of a tick.
+    private sealed class ReportingSystem(Reporting reporting) : ISystem
+    {
+        public void Run(in SystemContext context) => reporting.Report();
     }
 
     // The rule that a price stays inside the band its good's def gives. Everything that moves a price clamps
