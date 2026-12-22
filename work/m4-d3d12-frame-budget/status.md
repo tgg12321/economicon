@@ -1,3 +1,3 @@
-**Now:** Every speed check passes on the standard driver; the backup driver is next
+**Now:** The backup driver passes too; two checks still need the PC to itself
 **Health:** on-track
-**Updated:** 2026-12-22T22:33:00Z
+**Updated:** 2026-12-22T23:52:00Z
