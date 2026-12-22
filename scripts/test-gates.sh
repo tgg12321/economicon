@@ -171,7 +171,6 @@ gate GREEN "a renamed test is a note" "tests : test removed or renamed: ErrorInU
 reset
 
 echo "== gate: the fast-test time limit, judged directly and not when nested or when the PC is busy"
-# The quiet case needs a quiet PC: with a game or other builds running it fails as "not judged".
 # One test over the limit, and one that passes only when the gate marks the tests it runs as nested.
 cat > tests/Economicon.Core.Tests/TimeLimitProbeTests.cs <<'EOF'
 // SPDX-License-Identifier: AGPL-3.0-only
@@ -198,9 +197,12 @@ public class TimeLimitProbeTests
         Assert.That(Environment.GetEnvironmentVariable("ECON_GATE_NESTED"), Is.EqualTo("1"));
 }
 EOF
+# The copy counts no load as busy, so this case holds whatever else the PC is doing.
+sed -i 's/^\$BusyPcShare = .*/$BusyPcShare = 1.0/' scripts/check.ps1
 gate RED "a direct fast check on a quiet PC fails a fast test over 3 s, and marks its tests as nested" \
   "Probe_OverTheTimeLimit_StillPasses: took" "fast tests must take <= 3s" \
-  "!Probe_RunByTheGate_IsToldAGateItStartsIsNested" "!not judged"
+  "time limit is judged: other programs used" "!Probe_RunByTheGate_IsToldAGateItStartsIsNested" "!not judged"
+git checkout -q -- scripts/check.ps1
 ECON_GATE_NESTED=1 gate GREEN "a nested fast check does not judge the time limit" \
   "time limit is not judged: this gate runs nested inside another gate" "!fast tests must take"
 # Load from outside the gate: a third of the processors, below normal priority, for as long as the gate runs.
