@@ -18,6 +18,20 @@ internal sealed class Workshops
     /// <summary>A workshop that is not part way through its recipe, and so may start one this tick.</summary>
     private const long Idle = 0;
 
+    /// <summary>
+    /// The most a workshop of a kind may ever cost. A cost curve is a pack's own numbers, so one is free to
+    /// climb faster than coins ever could: past this the curve stops growing rather than run off the end of
+    /// what a purse can hold, and a workshop that dear is one no run will ever buy. The ceiling leaves room
+    /// for the steepest climb a def may carry without the scale that applies it overflowing.
+    /// </summary>
+    private const long MostCostly = long.MaxValue / 1024;
+
+    /// <summary>
+    /// The steepest a kind's cost curve may climb, which is what makes the ceiling above safe: a cost under
+    /// it, scaled by no more than this, is still a whole number of coins.
+    /// </summary>
+    private static readonly Fixed64 MostGrowth = (Fixed64)1024;
+
     /// <summary>How many workshops a tick worked, and how many chunks it cut them into.</summary>
     private const string WorkedSeries = "idle:workshops.worked";
     private const string ChunksSeries = "idle:workshops.chunks";
@@ -27,6 +41,7 @@ internal sealed class Workshops
     private readonly Archetype _archetype;
     private readonly EntityQuery _standing;
     private readonly TableStore _stock;
+    private readonly TableStore _kinds;
     private readonly Counter<long> _worked;
     private readonly Counter<long> _chunks;
     private readonly ChunkRuns _runs;
@@ -34,6 +49,9 @@ internal sealed class Workshops
 
     // One entry per workshop kind, in the order the content numbers the kinds.
     private readonly long[] _startingCount;
+    private readonly long[] _mostOwned;
+    private readonly long[] _costBase;
+    private readonly Fixed64[] _costGrowth;
     private readonly long[] _ticks;
     private readonly int[] _outputRow;
     private readonly long[] _outputCount;
@@ -55,19 +73,22 @@ internal sealed class Workshops
     /// </summary>
     /// <param name="builder">The world being built, whose defs the kinds are read from.</param>
     /// <param name="stock">The store holding how much of each good the game has, one row per good.</param>
+    /// <param name="kinds">The store holding how many of each kind stand and what the next one costs.</param>
     /// <param name="stockRowOfGood">Which row of that store each def slot holds, and -1 for a def that is no good.</param>
     /// <exception cref="ArgumentException">
     /// A kind's recipe takes fewer than one tick or asks for fewer than one of an input, a kind starts with
-    /// more workshops than may ever stand, or a recipe names a good no loaded pack holds a stock row for. The
-    /// message names the def at fault.
+    /// more workshops than may ever stand, a kind's cost curve starts below a coin or climbs by a factor
+    /// outside one to the steepest allowed, or a recipe names a good no loaded pack holds a stock row for.
+    /// The message names the def at fault.
     /// </exception>
-    internal Workshops(ModuleBuilder builder, TableStore stock, int[] stockRowOfGood)
+    internal Workshops(ModuleBuilder builder, TableStore stock, TableStore kinds, int[] stockRowOfGood)
     {
         _kind = builder.AddComponent<long>(IdleModule.WorkshopKind);
         _progress = builder.AddComponent<long>(IdleModule.WorkshopProgress);
         _archetype = builder.AddArchetype(_kind, _progress);
         _standing = builder.AddQuery(_kind, _progress);
         _stock = stock;
+        _kinds = kinds;
 
         var meter = builder.Metrics.CreateMeter("idle");
         _worked = meter.CreateCounter<long>(WorkedSeries);
@@ -75,23 +96,30 @@ internal sealed class Workshops
         _runs = new ChunkRuns(this);
         _starts = new ChunkStarts(this);
 
-        var kinds = builder.Defs.AllOf<WorkshopKindDef>();
-        _startingCount = new long[kinds.Length];
-        _ticks = new long[kinds.Length];
-        _outputRow = new int[kinds.Length];
-        _outputCount = new long[kinds.Length];
-        _inputFirst = new int[kinds.Length];
-        _inputLast = new int[kinds.Length];
+        var defs = builder.Defs.AllOf<WorkshopKindDef>();
+        _startingCount = new long[defs.Length];
+        _mostOwned = new long[defs.Length];
+        _costBase = new long[defs.Length];
+        _costGrowth = new Fixed64[defs.Length];
+        _ticks = new long[defs.Length];
+        _outputRow = new int[defs.Length];
+        _outputCount = new long[defs.Length];
+        _inputFirst = new int[defs.Length];
+        _inputLast = new int[defs.Length];
         var inputRows = new List<int>();
         var inputCounts = new List<long>();
-        for (var kind = 0; kind < kinds.Length; kind++)
+        for (var kind = 0; kind < defs.Length; kind++)
         {
-            Read(builder.Defs, kinds[kind], kind, stockRowOfGood, inputRows, inputCounts);
+            Read(builder.Defs, defs[kind], kind, stockRowOfGood, inputRows, inputCounts);
         }
 
         _inputRow = [.. inputRows];
         _inputCount = [.. inputCounts];
+        Open();
     }
+
+    /// <summary>How many kinds of workshop the loaded content holds.</summary>
+    internal int KindCount => _startingCount.Length;
 
     /// <summary>
     /// Records the workshops a new game starts with, as many of each kind as its def asks for. Only the
@@ -108,11 +136,31 @@ internal sealed class Workshops
         {
             for (var founded = 0L; founded < _startingCount[kind]; founded++)
             {
-                var workshop = context.Spawn(_archetype);
-                workshop.Set(_kind, kind);
-                workshop.Set(_progress, Idle);
+                Stand(in context, kind);
             }
         }
+    }
+
+    /// <summary>How many workshops of <paramref name="kind"/> the game has standing or about to stand.</summary>
+    internal long Owned(int kind) => _kinds.Read<long>(IdleModule.WorkshopsOwned)[kind];
+
+    /// <summary>The most workshops of <paramref name="kind"/> that may ever stand, as its def says.</summary>
+    internal long MostOwned(int kind) => _mostOwned[kind];
+
+    /// <summary>What the next workshop of <paramref name="kind"/> costs, where its cost curve has reached.</summary>
+    internal long NextCost(int kind) => _kinds.Read<long>(IdleModule.NextCost)[kind];
+
+    /// <summary>
+    /// Stands another workshop of <paramref name="kind"/> and moves its cost curve on a step, so the one
+    /// after it costs more. The coins are taken by the action that asked for it.
+    /// </summary>
+    internal void Buy(in SystemContext context, int kind)
+    {
+        Stand(in context, kind);
+        var owned = _kinds.Write<long>(IdleModule.WorkshopsOwned);
+        owned[kind] = DMath.Add(owned[kind], 1);
+        var cost = _kinds.Write<long>(IdleModule.NextCost);
+        cost[kind] = Grown(cost[kind], _costGrowth[kind]);
     }
 
     /// <summary>
@@ -147,6 +195,40 @@ internal sealed class Workshops
         context.Jobs.Reduce(_runs, standing, context.ChunkSize, initial: 0);
         context.Jobs.Run(_starts, standing, context.ChunkSize);
     }
+
+    // What every kind of the loaded content stands at before a tick of the game has run: as many workshops
+    // as its def starts the game with, and a cost curve already walked that far, so the first one bought
+    // costs what the def says the one after the starting ones costs. Done here and not on the first tick,
+    // for the same reason the market opens here: commands are applied before any system runs, so a purchase
+    // on the very first tick would otherwise be paid at a cost of nothing.
+    private void Open()
+    {
+        var owned = _kinds.Write<long>(IdleModule.WorkshopsOwned);
+        var cost = _kinds.Write<long>(IdleModule.NextCost);
+        for (var kind = 0; kind < owned.Length; kind++)
+        {
+            owned[kind] = _startingCount[kind];
+            cost[kind] = _costBase[kind];
+            for (var standing = 0L; standing < _startingCount[kind]; standing++)
+            {
+                cost[kind] = Grown(cost[kind], _costGrowth[kind]);
+            }
+        }
+    }
+
+    // One more workshop of a kind, standing idle, which the next tick to work finds ready to start a run.
+    private void Stand(in SystemContext context, int kind)
+    {
+        var workshop = context.Spawn(_archetype);
+        workshop.Set(_kind, kind);
+        workshop.Set(_progress, Idle);
+    }
+
+    // The next step of a cost curve. The step is at least a coin, so every workshop of a kind costs more
+    // than the one before it however gently its def's curve climbs, and it stops at the ceiling a purse can
+    // hold rather than overflow (see MostCostly).
+    private static long Grown(long cost, Fixed64 growth) =>
+        cost >= MostCostly ? MostCostly : DMath.Min(DMath.Max(DMath.Scale(cost, growth), cost + 1), MostCostly);
 
     /// <summary>How many workshops are standing right now.</summary>
     internal int StandingCount()
@@ -297,6 +379,11 @@ internal sealed class Workshops
             throw TooManyToStandWith(kind.Id, kind.Def.StartingCount, kind.Def.MostOwned);
         }
 
+        if (kind.Def.CostBase < 1 || kind.Def.CostGrowth < Fixed64.One || kind.Def.CostGrowth > MostGrowth)
+        {
+            throw CostsWrong(kind.Id, kind.Def.CostBase, kind.Def.CostGrowth);
+        }
+
         var recipe = defs.Get<RecipeDef>(kind.Def.Recipe);
         if (recipe.Ticks < 1)
         {
@@ -304,6 +391,9 @@ internal sealed class Workshops
         }
 
         _startingCount[row] = kind.Def.StartingCount;
+        _mostOwned[row] = kind.Def.MostOwned;
+        _costBase[row] = kind.Def.CostBase;
+        _costGrowth[row] = kind.Def.CostGrowth;
         _ticks[row] = recipe.Ticks;
         _outputRow[row] = StockRowOf(recipe.Output, kind.Id, stockRowOfGood);
         _outputCount[row] = recipe.OutputCount;
@@ -326,6 +416,12 @@ internal sealed class Workshops
         new(
             FormattableString.Invariant(
                 $"The workshop kind '{kind}' starts with {starting} of itself, more than the {cap} allowed."),
+            nameof(kind));
+
+    private static ArgumentException CostsWrong(NamespacedId kind, long costBase, Fixed64 growth) =>
+        new(
+            FormattableString.Invariant(
+                $"The workshop kind '{kind}' costs {costBase} and climbs by {growth}, and a kind costs at least one coin and climbs by one to {MostGrowth}."),
             nameof(kind));
 
     private static ArgumentException TooQuick(NamespacedId kind, long ticks) =>

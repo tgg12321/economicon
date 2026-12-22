@@ -28,6 +28,12 @@ public sealed class IdleModule : IModule
     /// <summary>The column of <see cref="Sales"/> holding what selling that good has earned the run.</summary>
     public const int EarnedCoins = 1;
 
+    /// <summary>The column of <see cref="Kinds"/> holding how many workshops of that kind stand.</summary>
+    public const int WorkshopsOwned = 0;
+
+    /// <summary>The column of <see cref="Kinds"/> holding what the next workshop of that kind costs.</summary>
+    public const int NextCost = 1;
+
     /// <summary>The store holding the game's stock, one row per good in the order the load numbers them.</summary>
     public static readonly NamespacedId Stock = new("idle:stock");
 
@@ -40,8 +46,17 @@ public sealed class IdleModule : IModule
     /// <summary>The store tallying what each good has sold over the run, one row per good, numbered as the stock is.</summary>
     public static readonly NamespacedId Sales = new("idle:sales");
 
+    /// <summary>
+    /// The store holding what each kind of workshop stands at, one row per kind in the order the load
+    /// numbers them.
+    /// </summary>
+    public static readonly NamespacedId Kinds = new("idle:kinds");
+
     /// <summary>The action, and the command, that sells stock into the market at its price of the moment.</summary>
     public static readonly NamespacedId Sell = new("idle:sell");
+
+    /// <summary>The action, and the command, that stands another workshop of a kind for its cost in coins.</summary>
+    public static readonly NamespacedId BuyWorkshop = new("idle:buy-workshop");
 
     /// <summary>Why a sale of a good the loaded content does not hold is refused.</summary>
     public static readonly NamespacedId NoSuchGood = new("idle:no-such-good");
@@ -51,6 +66,15 @@ public sealed class IdleModule : IModule
 
     /// <summary>Why a sale of more than the game holds is refused.</summary>
     public static readonly NamespacedId NotInStock = new("idle:not-in-stock");
+
+    /// <summary>Why buying a kind of workshop the loaded content does not hold is refused.</summary>
+    public static readonly NamespacedId NoSuchWorkshop = new("idle:no-such-workshop");
+
+    /// <summary>Why buying anything the game cannot pay for is refused.</summary>
+    public static readonly NamespacedId TooFewCoins = new("idle:too-few-coins");
+
+    /// <summary>Why buying a workshop of a kind that already stands as often as it may is refused.</summary>
+    public static readonly NamespacedId NoRoomForMore = new("idle:no-room-for-more");
 
     /// <summary>Which kind of workshop an entity is, as the number the load gives that kind.</summary>
     public static readonly NamespacedId WorkshopKind = new("idle:workshop-kind");
@@ -103,7 +127,9 @@ public sealed class IdleModule : IModule
         var coins = builder.AddTableStore(Coins, 1, typeof(long));
         var market = new Market(builder.AddTableStore(Prices, goods.Length, typeof(Fixed64)), goods);
         var sales = builder.AddTableStore(Sales, goods.Length, typeof(long), typeof(long));
-        var workshops = new Workshops(builder, stock, StockRowOfEachDef(builder.Defs, goods));
+        var kinds = builder.AddTableStore(
+            Kinds, builder.Defs.AllOf<WorkshopKindDef>().Length, typeof(long), typeof(long));
+        var workshops = new Workshops(builder, stock, kinds, StockRowOfEachDef(builder.Defs, goods));
         var reporting = new Reporting(builder, stock, coins, workshops, goods);
         builder.AddSystem(
             new SystemDeclaration(Founding, SystemPhase.PreUpdate, new FoundingSystem(workshops))
@@ -134,6 +160,13 @@ public sealed class IdleModule : IModule
                 Writes = [Prices, Stock, Coins, Sales],
             });
         builder.AddCommandType(Sell, sell, ReadSale);
+        var buy = builder.AddAction(
+            new ActionDeclaration<Purchase>(BuyWorkshop, new BuyWorkshopAction(workshops, coins))
+            {
+                Reads = [Kinds, Coins],
+                Writes = [Kinds, Coins, WorkshopKind, WorkshopProgress],
+            });
+        builder.AddCommandType(BuyWorkshop, buy, ReadPurchase);
         AddRules(builder, market, stock, coins, sales, goods);
     }
 
@@ -168,6 +201,8 @@ public sealed class IdleModule : IModule
     // assembly the conversion is written in, and a simulation assembly holds no static state a world could
     // reach (the determinism rule).
     private Sale ReadSale(ref ByteReader reader) => Sale.Read(ref reader);
+
+    private Purchase ReadPurchase(ref ByteReader reader) => Purchase.Read(ref reader);
 
     /// <inheritdoc />
     public void RegisterDefTypes(DefTypeRegistry defTypes) => IdlePack.Register(defTypes);

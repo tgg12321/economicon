@@ -43,6 +43,7 @@ public class CommittedPackTests
         "idle IdTieBreak -",
         "idlegame.many FollowsDependency idle",
         "idlegame.odd-market IdTieBreak -",
+        "idlegame.odd-workshops IdTieBreak -",
         "idlegame.quick IdTieBreak -",
         "sample IdTieBreak -",
         "testpack.base IdTieBreak -",

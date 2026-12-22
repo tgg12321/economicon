@@ -22,6 +22,7 @@ internal sealed class IdleWorld : IDisposable
     private readonly MetricSampler _metrics;
     private readonly JobScheduler _jobs;
     private long _sales;
+    private long _purchases;
 
     internal IdleWorld(
         DefDatabase defs,
@@ -146,6 +147,33 @@ internal sealed class IdleWorld : IDisposable
             new Sale(good, count),
             Sale.Write);
 
+    /// <summary>How many workshops of <paramref name="kind"/> the game has standing.</summary>
+    internal long Workshops(NamespacedId kind)
+    {
+        var kinds = (TableStore)World.GetStore(IdleModule.Kinds);
+        return kinds.Read<long>(IdleModule.WorkshopsOwned)[RowOf<WorkshopKindDef>(Defs, kind)];
+    }
+
+    /// <summary>What the next workshop of <paramref name="kind"/> costs the game.</summary>
+    internal long NextCost(NamespacedId kind)
+    {
+        var kinds = (TableStore)World.GetStore(IdleModule.Kinds);
+        return kinds.Read<long>(IdleModule.NextCost)[RowOf<WorkshopKindDef>(Defs, kind)];
+    }
+
+    /// <summary>Asks the next tick to stand another workshop of <paramref name="kind"/>.</summary>
+    internal void Buy(NamespacedId kind) => BuyRow(RowOf<WorkshopKindDef>(Defs, kind));
+
+    /// <summary>Asks the next tick to buy a row of the workshop kinds, whether a kind holds that row or not.</summary>
+    internal void BuyRow(int kind) =>
+        World.Submit(
+            IdleModule.BuyWorkshop,
+            playerSlot: 0,
+            World.Tick,
+            sequence: _purchases++,
+            new Purchase(kind),
+            Purchase.Write);
+
     /// <summary>Why the last tick that ran refused the one command it refused.</summary>
     internal NamespacedId Refusal() =>
         World.RejectedCommandCount == 1
@@ -178,18 +206,23 @@ internal sealed class IdleWorld : IDisposable
     /// The row of the stock store that holds <paramref name="good"/>: the goods of the whole load in slot
     /// order, which is how the game numbers its rows.
     /// </summary>
-    internal static int RowOf(DefDatabase defs, NamespacedId good)
+    internal static int RowOf(DefDatabase defs, NamespacedId good) => RowOf<GoodDef>(defs, good);
+
+    // The row a def of one type holds: the defs of that type in slot order, which is how the game numbers
+    // the rows of the stores it keeps one row per good or per workshop kind in.
+    private static int RowOf<TDef>(DefDatabase defs, NamespacedId id)
+        where TDef : class
     {
-        var goods = defs.AllOf<GoodDef>();
-        for (var row = 0; row < goods.Length; row++)
+        var defsOfType = defs.AllOf<TDef>();
+        for (var row = 0; row < defsOfType.Length; row++)
         {
-            if (goods[row].Id == good)
+            if (defsOfType[row].Id == id)
             {
                 return row;
             }
         }
 
-        throw new InvalidOperationException($"The loaded content holds no good called '{good}'.");
+        throw new InvalidOperationException($"The loaded content holds nothing called '{id}'.");
     }
 
     public void Dispose()
