@@ -24,9 +24,6 @@ public class CommittedPackTests
 
     private const string TheIdOfThePackCommittedToFault = "testpack.asks-for-a-later-base";
 
-    /// <summary>The sample pack that brings the sample def types, which every sample data mod changes.</summary>
-    private const string TheSamplePack = "sample";
-
     /// <summary>
     /// Where each committed pack that means to load sits in the load order, and the reason it sits there:
     /// the order `main` gives for the packs it has, with the two packs this repo gained when a dependency
@@ -36,14 +33,15 @@ public class CommittedPackTests
     /// sorts between the bindings pair, so testpack.rebind no longer sits right after the pack it depends on
     /// and the loader gives its place as an ID tie-break rather than as following that dependency. idlegame.many
     /// lost its place the same way to idlegame.added-upgrade, which sorts ahead of it and depends on idle
-    /// too (work/m7-idle-rules/progress.md, T4). A pack
+    /// too (work/m7-idle-rules/progress.md, T4), and lost it again to the pack that mods the idle game,
+    /// which sorts ahead of both and depends on idle as well (work/m7-idle-rules/progress.md, T6). A pack
     /// committed later belongs in this list, unless it is a sample data mod
     /// (<see cref="TheOrderWithTheSamplesDataMods"/>).
     /// </summary>
     private static readonly string[] TheOrderTheCommittedPacksLoadIn =
     [
         "idle IdTieBreak -",
-        "idlegame.added-upgrade FollowsDependency idle",
+        "idlegame.added-upgrade IdTieBreak -",
         "idlegame.many IdTieBreak -",
         "idlegame.odd-market IdTieBreak -",
         "idlegame.odd-workshops IdTieBreak -",
@@ -115,33 +113,39 @@ public class CommittedPackTests
     }
 
     /// <summary>
-    /// The order above with each sample data mod right after the sample pack whose content it changes, which
-    /// is the pack it depends on. A data mod is found on disk rather than named here, because no test but its
-    /// own may name one (<see cref="SamplePackNamesTests"/>). The repo commits one, so how two of them would
-    /// sit among themselves is not settled here.
+    /// The order above with each sample data mod right after the pack whose content it changes, which is the
+    /// pack it depends on. A data mod is found on disk rather than named here, because no test but its own
+    /// may name one (<see cref="SamplePackNamesTests"/>). The repo commits one data mod per pack, so how two
+    /// mods of the same pack would sit among themselves is not settled here.
     /// </summary>
     private static string[] TheOrderWithTheSamplesDataMods()
     {
         var order = TheOrderTheCommittedPacksLoadIn.ToList();
-        var afterTheSamplePack = order.IndexOf($"{TheSamplePack} IdTieBreak -") + 1;
-        order.InsertRange(
-            afterTheSamplePack, TheSamplesDataModIds().Select(id => $"{id} FollowsDependency {TheSamplePack}"));
+        foreach (var (id, dependency) in TheSamplesDataMods())
+        {
+            var afterThePackItChanges = order.FindIndex(
+                place => place.StartsWith($"{dependency} ", StringComparison.Ordinal)) + 1;
+            order.Insert(afterThePackItChanges, $"{id} FollowsDependency {dependency}");
+        }
+
         return [.. order];
     }
 
     /// <summary>
-    /// The ID of every sample pack that is files alone: a sample folder with no project in it, which is what a
-    /// data mod is (the same rule <see cref="SamplePackNamesTests"/> finds them by).
+    /// Every sample pack that is files alone - a sample folder with no project in it, which is what a data
+    /// mod is (the same rule <see cref="SamplePackNamesTests"/> finds them by) - as its ID and the ID of the
+    /// one pack it changes.
     /// </summary>
-    private static string[] TheSamplesDataModIds() =>
+    private static (string Id, string Dependency)[] TheSamplesDataMods() =>
     [
         .. PackFolders()
             .Where(static folder => RepoPathOf(folder).StartsWith("samples/", StringComparison.Ordinal)
                 && !Directory.EnumerateFiles(Path.GetDirectoryName(folder)!, "*.csproj").Any())
             .Select(static folder => PackManifest
                 .Read(RepoPathOf(folder), File.ReadAllBytes(Path.Combine(folder, PackManifest.FileName)))
-                .Manifest!.Id)
-            .Order(StringComparer.Ordinal),
+                .Manifest!)
+            .Select(static manifest => (Id: manifest.Id, Dependency: manifest.Dependencies.Single().Id))
+            .OrderBy(static mod => mod.Id, StringComparer.Ordinal),
     ];
 
     /// <summary>Each committed pack as the loading call takes it: the folder its manifest sits in.</summary>

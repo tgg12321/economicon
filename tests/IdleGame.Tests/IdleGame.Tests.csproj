@@ -12,5 +12,13 @@
     <!-- The fixture packs, copied beside the tests so a load reads the same bytes on every machine and from
          a path no checkout layout decides. -->
     <Content Include="packs/**/*.json" LinkBase="packs" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The packs committed beside the game, found by their shape rather than named, because the name of a
+         pack that mods the game is nothing this project may know: it is a modder's pack, and a test reaches
+         one the way a game does. They land under the same samples path the game's own pack is published at,
+         which travels with the project that ships it and so is left out here. The engine's own sample packs
+         are left out too: they belong to tests of their own. -->
+    <Content Include="../../samples/*/pack/**/*.json"
+             Exclude="../../samples/IdleGame/pack/**/*.json;../../samples/Sample*/pack/**/*.json"
+             LinkBase="samples" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

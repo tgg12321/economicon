@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// A mod of the idle game, written the way a player's would be: it adds a fourth link to the chain (a gem cut
+// from ore, its workshop and an upgrade), replaces four of the game's defs whole, patches a field of four
+// more, and takes the game's last link away. One good, recipe, workshop kind and upgrade goes through each
+// of the four operations, and a price band and a cost curve are among the numbers it changes, so every kind
+// of number the game plays by is shown to be content (work/m7-idle-rules/goal.md, "Moddability").
+[
+  // What it adds.
+  {
+    "type": "idle:good",
+    "id": "idle.mod:gem",
+    "add": {
+      "label": "gem",
+      "floorPrice": 30.0,
+      "restingPrice": 60.0,
+      "ceilingPrice": 120.0,
+      "recoveryRate": 0.05,
+      "driftSize": 0.2,
+      "saleImpact": 0.3
+    }
+  },
+  {
+    "type": "idle:recipe",
+    "id": "idle.mod:cut",
+    "add": {
+      "label": "cut a gem",
+      "ticks": 6,
+      "inputs": [
+        { "good": "idle:ore", "count": 1 }
+      ],
+      "output": "idle.mod:gem",
+      "outputCount": 1
+    }
+  },
+  {
+    "type": "idle:workshop-kind",
+    "id": "idle.mod:cutter",
+    "add": {
+      "label": "cutter",
+      "recipe": "idle.mod:cut",
+      "startingCount": 1,
+      "costBase": 400,
+      "costGrowth": 1.2,
+      "mostOwned": 50
+    }
+  },
+  {
+    "type": "idle:upgrade",
+    "id": "idle.mod:sharper-saws",
+    "add": {
+      "label": "sharper saws",
+      "cost": 100,
+      "effects": [
+        { "target": "idle.run.output", "kind": "add", "value": "1" }
+      ]
+    }
+  },
+
+  // What it replaces whole: a good's price band, a recipe, a workshop kind's cost curve and an upgrade.
+  {
+    "type": "idle:good",
+    "id": "idle:ore",
+    "replace": {
+      "label": "ore",
+      "floorPrice": 2.0,
+      "restingPrice": 5.0,
+      "ceilingPrice": 10.0,
+      "recoveryRate": 0.05,
+      "driftSize": 0.02,
+      "saleImpact": 0.01
+    }
+  },
+  {
+    "type": "idle:recipe",
+    "id": "idle:dig",
+    "replace": {
+      "label": "dig ore",
+      "ticks": 2,
+      "output": "idle:ore",
+      "outputCount": 2
+    }
+  },
+  {
+    "type": "idle:workshop-kind",
+    "id": "idle:digsite",
+    "replace": {
+      "label": "digsite",
+      "recipe": "idle:dig",
+      "startingCount": 1,
+      "costBase": 50,
+      "costGrowth": 1.5,
+      "mostOwned": 120
+    }
+  },
+  {
+    "type": "idle:upgrade",
+    "id": "idle:bigger-batches",
+    "replace": {
+      "label": "bigger batches",
+      "cost": 300,
+      "effects": [
+        { "target": "idle.run.output", "kind": "add", "value": "2" }
+      ]
+    }
+  },
+
+  // What it patches, a field at a time: a price limit, how long a run takes, a cost curve and a price.
+  {
+    "type": "idle:good",
+    "id": "idle:plate",
+    "patch": {
+      "ceilingPrice": 30.0
+    }
+  },
+  {
+    "type": "idle:recipe",
+    "id": "idle:press",
+    "patch": {
+      "ticks": 4
+    }
+  },
+  {
+    "type": "idle:workshop-kind",
+    "id": "idle:pressworks",
+    "patch": {
+      "costBase": 60,
+      "costGrowth": 2.0
+    }
+  },
+  {
+    "type": "idle:upgrade",
+    "id": "idle:better-prices",
+    "patch": {
+      "cost": 900
+    }
+  },
+
+  // What it takes away: the tool, the recipe that assembles it, the workshop that runs that recipe, and the
+  // upgrade that hurried it. A good is removed with everything that names it, so nothing is left pointing at
+  // a def that is gone.
+  { "type": "idle:good", "id": "idle:tool", "remove": { } },
+  { "type": "idle:recipe", "id": "idle:assemble", "remove": { } },
+  { "type": "idle:workshop-kind", "id": "idle:toolworks", "remove": { } },
+  { "type": "idle:upgrade", "id": "idle:better-tools", "remove": { } },
+]
