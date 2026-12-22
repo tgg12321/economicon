@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 Economicon.UI.AtlasGlyph
 Economicon.UI.AtlasGlyph.AtlasGlyph() -> void
 Economicon.UI.AtlasGlyph.AtlasGlyph(int Page, int X, int Y, int Width, int Height, int Left, int Top) -> void
@@ -369,6 +369,7 @@ Economicon.UI.WidgetTree.LayOut(int widthInPixels, int heightInPixels, Economico
 Economicon.UI.WidgetTree.PayloadForTable(Economicon.UI.TableWidget! table) -> int
 Economicon.UI.WidgetTree.PayloadOf(int widget) -> int
 Economicon.UI.WidgetTree.PixelRectangleOf(int widget) -> Economicon.UI.LaidOutRect
+Economicon.UI.WidgetTree.PixelsOf(Economicon.UI.LaidOutRect logical) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.RectangleOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.ReportChanged(int widget) -> void
 Economicon.UI.WidgetTree.ScrollByWheel(int widget, int notches, int stepInLogicalUnits) -> void

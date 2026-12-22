@@ -106,8 +106,18 @@ public sealed partial class WidgetTree
     public LaidOutRect PixelRectangleOf(int widget)
     {
         ThrowIfNotAWidget(widget);
+        return PixelsOf(_widgets[widget].Rectangle);
+    }
+
+    /// <summary>
+    /// Where a logical rectangle of this screen sits in the pixels of the target it was last laid out for,
+    /// rounded the same way a widget's own rectangle is. What a widget lays out inside itself, such as a
+    /// table's cells, is in the same logical units as the tree, and this is how it reaches pixels.
+    /// </summary>
+    public LaidOutRect PixelsOf(LaidOutRect logical)
+    {
         ThrowIfThereAreNoPixelsYet();
-        return _scale.PixelsOf(_widgets[widget].Rectangle);
+        return _scale.PixelsOf(logical);
     }
 
     /// <summary>
