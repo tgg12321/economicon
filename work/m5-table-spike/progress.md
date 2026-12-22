@@ -462,3 +462,69 @@ the slot's characters, so it costs the format and not the layout; `0` rebuilt is
   far more rows than really move pays for it; nothing in `table-load` does (it moves what it reports).
 - `ChangeCountOf` is internal, so only the UI assembly can read the counts. A control-API view of "how stale
   is this row" would need it public; nothing asks yet.
+
+## 2026-12-22 — T5 done: the laid-out table written as quads and glyph runs
+
+### Decision: What shape does the UI draw list have? (T5, 2026-12-21)
+**Options:** (A) one array of commands tagged by kind, walked in order; (B) separate quad and glyph-run arrays,
+each in draw order, quads before runs; (C) separate arrays plus a third array giving the interleaved draw
+order; (D) separate arrays with the glyph run pointing into the text layout's own glyph buffer instead of
+copying the glyphs. Measured in `tmp/t5-draw-list` (Release, 500 warm-up plus 10,000 measured frames, 540
+quads / 480 glyph runs / 3,600 glyphs / 1,020 tagged commands, this PC with the owner's game running), build
+and walk time in microseconds as median/mean/p99/max, two runs:
+
+| Shape | run 1 build | run 1 walk | run 2 build | run 2 walk |
+|---|---|---|---|---|
+| A tagged array | 5.90/6.56/9.60/3629.10 | 2.20/2.32/4.50/21.40 | 6.40/6.85/10.50/448.20 | 2.30/2.53/4.40/18.80 |
+| B split arrays | 6.60/6.66/6.90/13.50 | 1.90/1.95/2.00/5.60 | 7.10/7.78/11.10/159.30 | 2.10/2.54/4.00/1276.50 |
+| C split + order array | 7.30/7.42/9.70/19.50 | 2.30/2.38/3.70/6.00 | 7.30/7.41/9.10/62.10 | 2.40/2.44/3.60/18.70 |
+| D split, no glyph copy | 5.50/5.54/6.60/141.30 | 2.00/2.00/3.30/26.50 | 5.30/5.32/5.70/13.80 | 2.00/1.99/2.70/14.50 |
+
+**Sources:** the experiment above; no measurement was taken from memory. A and B are within noise of each
+other (about 8.5 to 9.2 microseconds to build and walk, roughly 1 percent of the 1 ms frame budget); C is
+clearly the worst of the three and buys nothing the table needs; the glyph copy costs about 1.3 to 2
+microseconds a frame (B against D). Every shape held about 260 KB and allocated nothing after warm-up.
+**Chosen:** B. The GPU side `m5-layout-tree` will build needs one vertex buffer of quads and one text pass per
+pixel size; separate arrays hand each pass a contiguous span with no filtering, while A would make the quad
+pass skip over glyph runs. The interleaved order of C only matters once something draws over a glyph run,
+which no table does: quads are the row's background and its cell boxes, under its own text.
+
+Draw order: every quad first, per row the background then that row's cell boxes left to right, then every
+glyph run in row-then-column order. A dropped or reordered item fails
+`WriteDrawList_TheSmallTable_WritesEveryQuadInDrawOrder` or `…WritesEveryGlyphRunInDrawOrder`, which assert
+the whole content of both arrays.
+
+**Chose copying the glyphs into the list over pointing at the text layout's buffer** (B over D, about 1.5
+microseconds a frame): the list is then a complete description of the frame, so the renderer does not have to
+be handed the table's text store as well, and a table that rebuilds a cell's text mid-frame cannot change
+glyphs the list already refers to.
+
+**What changed:** `DrawQuad` (rectangle and tint), `DrawGlyphRun` (position, first glyph, glyph count, pixel
+size, tint), `TableTints` (the three colours a table is given, it invents none) and `UiDrawList`, a list over
+three caller-owned arrays with `StartFrame` and read-only spans. `TableWidget.WriteDrawList(list, tints)`
+writes the visible rows into it and throws with all three rooms and needs when the buffers are too small.
+
+**Evidence:** `pwsh scripts/check.ps1` — GREEN in 52.9s. 13 tests in `TableDrawListTests` (whole-content quad
+and glyph-run assertions, the glyph copies, an empty cell writing no run, an identical rebuild, a scroll
+moving only the rows that stayed, the three too-small-buffer messages, appending without `StartFrame`, and a
+table of rows with no columns writing nothing) and
+`WriteDrawList_AWarmedFrameOfTenThousandRowsWrittenToADrawList_AllocatesNothing` — 0 bytes for a warmed frame
+that scrolls, changes rows and writes the list at the `table-load` size.
+
+**Looked at it:** `tmp/t5-look` printed the real list as JSON at the `table-load` shape (2560×1440, 10,000
+rows, 8 columns): 540 quads (60 rows × 9), 480 glyph runs, 3,126 glyphs; the first quads are the 2560-wide
+background then the 320-wide boxes with the right tints, the first runs sit at (0,0), (320,0) and (640,0) and
+decode to "Iron ore", "-2" and "0.0000000007"; the last run is at (2240,1416). Built again from the unchanged
+tree the two lists are identical; after a scroll of one row every row that stayed moved up exactly 24 and only
+the nine items of the row that came into view differ.
+
+**Note for review:** `src/Economicon.UI/PublicAPI.Unshipped.txt` — the draw list's public types, which the
+task requires be declared.
+
+**Follow-ups (not tasks)**
+- Three unrelated fast tests went over the 3 s limit on the first check run of the session while the owner's
+  game was running (a save-reading test, a two-run replay test and a four-peer scenario, 5.3 s, 5.2 s and
+  3.1 s), and all three were well under it on the immediate re-run. Timing flakes on a busy PC, not a
+  regression; worth watching if they recur.
+- A glyph run carries its pixel size so a renderer can batch by font atlas, but every run a table writes has
+  the same one. A tree that mixes sizes would let the renderer sort by it; nothing does yet.
