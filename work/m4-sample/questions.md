@@ -23,3 +23,60 @@ the owner's game and launcher plus Chrome, and two other lanes share this PC. Th
 switch driven by measured machine load would be the narrowest fix. Three ways out, all of which need the
 owner: the gate script is a process file, raising the limit is loosening a budget, and marking the tests
 `[Category("Slow")]` is weakening a check to get green on tests that belong to other lanes.
+
+## Q2 (T3, 2026-12-22): May the sample program hold the engine's reader for look settings?
+**Decision:** May the small sample program carry the engine's reader for colour and texture settings, as the
+engine's own tool already does?
+**Why it matters:** Without it, nothing but the engine's own tool can use the colour and texture settings a mod
+would change, so the sample cannot show a shape you can recolour from a pack.
+**Choices:**
+- **Let the sample program carry the reader** (recommended): the sample reads colour and texture settings the
+  same way the engine's tool and its picture check already do. One narrow exception, easy to undo.
+- **Move the settings into the shared part of the engine**: every game and mod could then use them with no
+  exception at all, but it changes a part of the engine another piece of work owns, and costs days.
+- **Leave colour and texture settings out of the sample**: the shapes still draw, but one promised result goes
+  unmet and the later step where a mod recolours a shape would have nothing to change.
+**Recommendation:** Only a program would carry the reader, never a library, which is how the engine's own tool
+and picture check already work. It is one line to undo if you later move the settings instead.
+
+**Task:** T3 (`blocked_by: Q2`). Every later task depends on T3, so the goal waits on this answer.
+**Question:** How should the sample register the `engine:material` def type, given that the only way to supply
+its JSON metadata emits a static field and `PresentationAssembly_HasNoStaticFieldOfItsOwn` forbids static
+fields in `samples/SampleScene.Presentation` and `samples/SampleScene.Run`?
+**Context:**
+- T3 acceptance 1 and the goal's *Done when* item require meshes "drawn with material defs through the merged
+  material path", i.e. `PackMaterials` (`src/Economicon.Render/PackMaterials.cs:20`, whose own summary says
+  "Register MaterialDef under this ID with the host's generated JSON metadata").
+- `DefTypeRegistry.Add<TDef>` takes an `IJsonTypeInfoResolver`. `MaterialDef` has `required` and `init`-only
+  properties (`src/Economicon.Render/PublicAPI.Unshipped.txt:309-316`), so a hand-written resolver cannot
+  compile: a probe produced `error CS8852` on the `init`-only setter plus `error IL2026` and `error IL3050` on
+  `JsonTypeInfo.CreateJsonTypeInfo<T>`/`CreateJsonPropertyInfo` (AOT), all errors in this repo.
+- A source-generated `JsonSerializerContext` is therefore the only option, and it emits a static field. A
+  probe adding one to `samples/SampleScene.Presentation` built with 0 warnings and failed
+  `PresentationAssembly_HasNoStaticFieldOfItsOwn` (Failed: 1, Passed: 6 of 7).
+- `MaterialDef` lives in `Economicon.Render`, so tier-L `SampleBasePack` cannot name it, and the headless
+  assemblies cannot reference Render. No production assembly registers `engine:material` today: the only
+  registration in the repo is the test fixture `tests/Economicon.Cli.Tests/PackMaterialFixture.cs`.
+- Precedent: `src/Economicon.Cli/InputFrameModule.cs:29` registers `InputBindingDef` (declared in the
+  presentation assembly `Economicon.Platform`) with a context declared in the Cli, and
+  `src/Economicon.RenderSmoke/SmokeJsonContext.cs:13` does the same. Neither program is in
+  `PresentationProjects` in `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs`; T2 added the
+  sample's two projects to that list.
+- Design principle 4 says presentation "holds their handles in one explicit `App` instance and adds no statics
+  of its own" (`docs/design/2026-12-04-engine-design.md:62-66`), so narrowing the rule is a departure from the
+  design doc as well as a check change: both are the owner's.
+**Options:**
+1. (recommended) Hold only `samples/SampleScene.Run` — a composition root, not a library — out of the
+   static-field rule, keeping it under every other presentation rule, and declare the generated context there.
+   Matches how `econ` and the render smoke program already carry generated metadata. One list change, reverted
+   by deleting the exception and the context file. Cost: the rule's wording no longer matches principle 4
+   exactly until the doc says "a library adds no statics; a program's composition root may carry generated
+   serialization metadata".
+2. Move the `MaterialDef` record to a headless assembly (`Economicon.Content`) so `EngineDefs` ships its
+   metadata and any module can register the type with no exception. The real fix and the one that makes the
+   material path reachable by every game and mod, but it moves public API owned by the renderer lane, which
+   this goal lists as out of scope, and needs that lane's agreement.
+3. Draw the sample's meshes with `MeshMaterial` values built in code instead of material defs. Nothing to
+   decide and no rule touched, but T3 acceptance 1 and the *Done when* item go unmet, and T7's "replace a
+   colour" has no def to replace.
+**Answer:** _(owner)_

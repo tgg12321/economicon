@@ -211,3 +211,59 @@ still blocks no task.
 
 **Follow-up.** The sample pack now carries a font and its notices but nothing draws text yet; T3 is where the
 font is read. Nothing else was found.
+
+## 2026-12-22 — T3 parked on Q2 (no code written)
+
+**What happened.** T3 asks for three drawing paths in one frame: pack-backed sprites (T2 ships these),
+generated instanced meshes drawn *with material defs through the merged material path*, and text from a
+pack-registered font. The mesh and text halves are buildable today. The material-def half cannot be built from
+any assembly this goal owns, so the task is parked on Q2 and no code was written.
+
+**The evidence, gathered by two probes on a clean tree (both files deleted afterwards).**
+- `PackMaterials` is reached by registering `MaterialDef` under `engine:material`, and
+  `DefTypeRegistry.Add<TDef>` takes an `IJsonTypeInfoResolver`.
+- Probe 1, a hand-written resolver in `samples/SampleScene.Presentation` using
+  `JsonTypeInfo.CreateJsonTypeInfo<MaterialDef>` and `CreateJsonPropertyInfo`: build **failed with 5 errors** —
+  `error CS8852` (the `init`-only `MaterialDef.Shader` cannot be assigned from a resolver's setter) plus
+  `error IL2026` and `error IL3050` ("Use System.Text.Json source generation for native AOT applications").
+  Warnings are errors here, so this route does not exist.
+- Probe 2, a source-generated `[JsonSerializable(typeof(MaterialDef))]` context in the same project: build
+  **succeeded, 0 warnings**, and `dotnet test tests/Economicon.Quality.Tests --filter
+  "FullyQualifiedName~PresentationAssembly_HasNoStaticFieldOfItsOwn"` was **Failed: 1, Passed: 6, Total: 7** —
+  the generated context's static field is exactly what the rule forbids.
+- Nowhere else to put it: `MaterialDef` lives in `Economicon.Render`, so tier-L `SampleBasePack` cannot name
+  it (the presentation-reference rule), the headless assemblies cannot reference Render, and T2 added both
+  `samples/SampleScene.Presentation` and `samples/SampleScene.Run` to `PresentationProjects` in
+  `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs`.
+- A grep of every production `JsonSerializerContext` (Cli ×4, Content, RenderSmoke, SampleBasePack, TestMod)
+  found none in a presentation assembly, and no production registration of `engine:material` at all: the only
+  one in the repo is `tests/Economicon.Cli.Tests/PackMaterialFixture.cs`. The engine's own precedent for a
+  presentation-declared def type is `src/Economicon.Cli/InputFrameModule.cs:29`, where the *composing program*
+  declares the context — which works only because `econ` is not in `PresentationProjects`.
+
+**Why this is the owner's and not mine.** Every route changes something on the *Stop for the owner* list:
+excluding the sample's program from the rule is a check change and departs from design principle 4
+("Presentation … adds no statics of its own", `docs/design/2026-12-04-engine-design.md:62-66`); moving
+`MaterialDef` into a headless assembly moves public API the renderer lane owns and this goal puts out of
+scope; dropping material defs leaves a *Done when* item unmet. Q2 carries all three with the recommendation
+(exclude only the program, as `econ` and the render smoke program already are).
+
+**Goal health.** T4 to T8 all depend on T3, so nothing is workable until Q2 is answered: `stuck`. The mesh and
+text halves of T3 need no decision and are ready for the next session — font `sample:syncopate` already ships
+in the pack from T2, the mesh worked example is
+`tests/Economicon.Cli.Rendering.Tests/PackMaterialTests.cs:108-177`, and the pack-font one is
+`tests/Economicon.UI.Rendering.Tests/PackFontDrawingTests.cs:216-290`. `SampleScene.Presentation` will need a
+project reference to `Economicon.UI`, which it does not have yet.
+
+**Gate.** Fast check before the probes: GREEN in 55.5 s (build 10.4 s, fast tests 41.9 s, guard scan 3.2 s),
+with only T2's notes for review, all already reasoned above. The tree is byte-for-byte unchanged by the
+probes; this session adds no code and no new notes for review.
+
+**Follow-up.** The merged material path has no production user: no game or mod can register `engine:material`
+today, only the engine's own tool and a test fixture. By the moddability ethos that is an engine-level gap
+whichever way Q2 is answered, and option 2 in Q2 is the shape of its fix.
+
+**Gate, as run in this session.** First fast run `RED in 126.7s` on the 3 s rule alone, under heavy load (build
+45.3 s against 9.3 s on a quiet machine): `Between_TwoShortRunsThatPartWays_...` 3.8 s and `MappedOrder(10,False)`
+7.9 s, both passing tests of other lanes. Nothing was changed in response. The next run of the same tree:
+`GREEN in 54.8s` (build 9.3 s, fast tests 42.1 s, guard scan 3.4 s). Q1 again, and still blocking no task.
