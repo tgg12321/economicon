@@ -10,9 +10,10 @@ namespace Economicon.UI.Tests;
 /// column's kind. Nothing is generated, so a test can assert the cell a table read.
 /// </summary>
 /// <param name="columns">
-/// One <c>string[]</c>, <c>long[]</c> or <c>Fixed64[]</c> per column, all of the same length.
+/// One <c>string[]</c>, <c>long[]</c> or <c>Fixed64[]</c> per column, all of the same length. Not a
+/// <c>params</c> list: a lone <c>string[]</c> would become the list itself rather than one column.
 /// </param>
-internal sealed class WrittenRows(params object[] columns) : RowSource
+internal sealed class WrittenRows(object[] columns) : RowSource
 {
     public override int RowCount => columns.Length == 0 ? 0 : ((Array)columns[0]).Length;
 

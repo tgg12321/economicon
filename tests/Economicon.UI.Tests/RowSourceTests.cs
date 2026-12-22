@@ -18,7 +18,7 @@ public class RowSourceTests
     private static readonly Fixed64[] Prices =
         [Fixed64.FromRaw(1L << 32), Fixed64.FromRaw(3L << 31), Fixed64.FromRaw(0L)];
 
-    private readonly WrittenRows _rows = new(Names, Stock, Prices);
+    private readonly WrittenRows _rows = new([Names, Stock, Prices]);
 
     [Test]
     public void RowCount_ASourceOfThreeRows_IsThree()
@@ -97,7 +97,7 @@ public class RowSourceTests
     [Test]
     public void Text_AnEmptySource_ThrowsForEveryRow()
     {
-        var empty = new WrittenRows();
+        var empty = new WrittenRows([]);
 
         Assert.That(empty.RowCount, Is.Zero);
         Assert.That(() => empty.Text(0, 0).ToString(), Throws.InstanceOf<ArgumentOutOfRangeException>());
