@@ -23,7 +23,7 @@
         "The same seed gives the same final hash twice and at 1 and 8 threads, and `econ inspect` shows the stock and workshop rows of a world built from the pack (outcome 4)."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

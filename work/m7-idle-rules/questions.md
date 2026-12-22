@@ -37,3 +37,18 @@ measurements. If the public API falls short, T8 adds the smallest public member 
 in the summary, as goal.md's *Scope* allows.
 **To change it later:** The loop and its tests are one file in the game. Moving it into the engine later would
 keep the same shape and add public API; nothing written here blocks that.
+
+## A3 (T1, 2026-12-22): The workshops a game starts with come into being on its first tick
+**Question:** Should the workshops a player starts with exist before the first tick, or be founded by it?
+**Options:**
+- Found them in a system on the first tick. The engine applies spawns in its structural-changes phase, after
+  the update phase, so a workshop asked for on tick 1 works from tick 2: output starts one tick later than a
+  naive count expects, and every count in the tests is shifted by that one tick.
+- Write them into the world before the first tick, outside the tick loop. It needs a build-time path that
+  reaches into the stores directly, next to the one the systems use, and the counts a save or a replay sees
+  depend on whether the world was built or loaded.
+**Chosen:** the first. One path creates workshops, the same one the shop will use when the player buys the
+second digsite, so a founded workshop and a bought one cannot drift apart. The cost is one tick of nothing
+happening at the very start of a run, which no player notices and every test documents.
+**To change it later:** the founding system would move into world build; the tick counts in the game's tests
+would each drop by one.

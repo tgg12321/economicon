@@ -61,3 +61,107 @@ report as registered metric series, since a scenario has no watch list.
 
 **Assumptions logged:** A1 (the game's mechanics and numbers, for your review) and A2 (catch-up is built in the
 game's code over the public API). No question is parked; every task but T9 can start.
+
+## T1 (2026-12-22): the game's own project and pack, with one workshop that produces
+
+### Decision: the shape of the output, cost and price curves, and the headroom they leave in `long` (T1, 2026-12-22)
+**Options:**
+- **(a) Geometric cost growth with hard caps in data (chosen).** Each workshop kind costs
+  `base * growth^owned` with `growth = 1.15`, and every kind carries `mostOwned`, so the most a run can ever
+  spend and the most it can ever produce are both finite and known before it starts. The genre's own numbers
+  work this way: Cookie Clicker prices a building at `base * 1.15^(owned)` rounded up, "roughly a doubling of
+  the price every 5 buildings, and a thousandfold increase for every 50", against linear production per
+  building, and the maths write-up below gives the reason - "costs (at exponential levels) will still outpace
+  production (with derivative-based growth) as we want". Neither has to bound its numbers, because both run on
+  doubles (Cookie Clicker's ceiling is 2^1024); a tier L game has `long`, so the bound has to come from the
+  data.
+- **(b) Polynomial cost growth** (`base * owned^k`). Costs grow slowly enough that the player buys forever,
+  which is the failure mode the write-up warns about: production overtakes cost, income runs away and nothing
+  but a cap stops it. It needs the same caps as (a) and gives a worse curve.
+- **(c) Unbounded geometric growth with saturating arithmetic.** No caps; overflow clamps instead of failing.
+  It contradicts goal.md's decision that overflow is an invariant failure and hides the bug it would be.
+**Sources:**
+- https://cookieclicker.wiki.gg/wiki/Buildings (opened 2026-12-22): the `base * 1.15^owned` price, the
+  doubling every 5 and thousandfold every 50, and the cumulative price `base * (1.15^(N+1) - 1) / 0.15`.
+- https://www.gamedeveloper.com/game-platforms/the-math-of-idle-games-part-ii (Anthony Pecorella,
+  14 Dec 2016, opened 2026-12-22): exponential cost against derivative-based production, chained generators
+  approaching e^x, and "the cost of a generator is calculated based on the purchased number, not the owned
+  number".
+- The arithmetic below, run in this session over the exact numbers the pack and T4's upgrades carry.
+**Chosen:** (a). The numbers (goal.md puts them under *Agents decide*; A1 carries them for the owner):
+| Good | floor / resting / ceiling | Recipe | ticks | input | output |
+|------|---------------------------|--------|-------|-------|--------|
+| `idle:ore` | 1 / 2 / 4 | `idle:dig` | 4 | - | 1 ore |
+| `idle:plate` | 6 / 12 / 24 | `idle:press` | 8 | 3 ore | 1 plate |
+| `idle:tool` | 40 / 80 / 160 | `idle:assemble` | 16 | 3 plates | 1 tool |
+
+Workshop kinds cost `base * 1.15^owned` and stop at 120 owned: `idle:digsite` 15 (one owned at the start),
+`idle:pressworks` 150, `idle:assembly` 1500. T4's three upgrades cost `base * 4^level` to level 10: 500, 1000
+and 2000. A restart adds 10% output, to 20 restarts.
+
+**The headroom, measured** (`long` holds 9,223,372,036,854,775,807):
+- The last digsite of 120 costs 2.51e8, and the whole 120 cost 1.92e9 cumulatively. All three kinds at their
+  cap cost 2.13e11 together, and every upgrade to level 10 another 1.22e9: 4.3e7 times inside `long`.
+- A fully built run makes 3,960 units per kind per tick, which at ceiling prices is 1.12e6 coins a tick. Over
+  100,000 ticks that is 1.12e11 coins (8.3e7 times inside `long`), and even over 1,000,000 ticks 1.12e12
+  (8.3e6 times inside). Stock never sold is 3.96e9 units after 1,000,000 ticks, 2.3e9 times inside `long`.
+- The greedy bot cannot reach the caps inside the 100,000 ticks T7 runs: paying 2.13e11 coins at the maximum
+  income of 1.12e6 a tick takes over 190,000 ticks of a run that is already fully built.
+- `15 * 1.15^n` only passes `long` at n = 294, so the 120 cap leaves the cost curve 174 doublings-and-then-some
+  of slack; `Fixed64` carries 1.15 as 1.1499999999, slightly under, so every computed cost is at or below these
+  figures.
+- **A constraint this found, for T3 and T4:** a sale must not be worked out as `units * price.Raw` - 3.96e9
+  units at a raw ceiling price of 240 is 4.08e21, which overflows. Split the price into its whole and
+  fractional parts and add the two products.
+**To change it later:** cheap. Every figure above is a def field in `samples/IdleGame/pack`, so a different
+curve is a content edit; only the sale-value split is code, and it is T3's to write.
+
+**What changed.** `samples/IdleGame` is the game's own tier L project (Core, Content and Sim only), listed in
+`Economicon.slnx`, its module registered in `ModuleCatalog.OfTheEngine` beside the sample's. Its pack ships one
+`idle:good`, one `idle:recipe` and one `idle:workshop-kind`, copied beside the binaries under the path it has
+in the repository, and the module reads every workshop kind once at world build into flat arrays. A workshop
+takes its recipe's inputs from the shared stock all-or-nothing, counts its recipe's ticks and adds its output;
+short of an input it waits and changes nothing.
+
+**Evidence.** `scripts/check.ps1` GREEN in 166.4s (build ok, fast tests ok, guard scan ok).
+`tests/IdleGame.Tests` 10 tests, all passing: the recipe-length, part-way and several-runs counts, the
+short-of-an-input and inputs-in-stock pair over a test pack that presses ore into plates, the same-hash-twice
+and same-hash-at-8-threads pair, the pack's own counts and cost numbers, and a zero-bytes-per-tick allocation
+test in its own `[NonParallelizable]` fixture.
+
+**Looked at it through `econ`.** A scratch scenario in `tmp/` (not `scenarios/`, which T5 and T6 own) built a
+world from the pack alone and ran 41 ticks: `econ run` passed its assertion that `idle:stock/0/0` is 10 ore,
+`econ inspect` on the snapshot shows the four stores with their hashes, `idle:stock` row 0 holding 10, and the
+one workshop entity `0#1` with kind 0 and progress 0, and `econ content def --id idle:digsite` prints all six
+fields with their file and line (`costGrowth step 1.1499999999`, the fixed-point 1.15 the headroom used).
+
+**Routine choices.** The one shipped recipe digs with no input, because one good cannot be both the input and
+the output of one recipe and the goal's own chain starts at a dug good; the taking-inputs and waiting-for-them
+behaviours are proven over a test pack that adds a second good. Workshops are one entity each with a kind and
+a progress component, queried in one pass, which is the layout T2's parallel jobs need. The founding of the
+workshops a kind starts with is its own system in `PreUpdate`, so what spawns them is separate from what works
+them.
+
+**Reasons for the "Notes for review" lines and the changes outside `samples/`:**
+- `.github/macos-gate.slnf`: the two new projects appended, as the gate test holds that every solution project
+  but the GPU tests is listed.
+- `src/Economicon.Content/PublicAPI.Unshipped.txt` and `DefDatabase.AllOf<TDef>()` made public (one line
+  appended): a game has to build one stock row per good in the content it was loaded with, and `AllOf` is the
+  only ordered "every def of this type" accessor. Hardcoding the rows would stop a mod adding a good, which
+  the moddability rule forbids. `tests/Economicon.Content.Tests/DefDatabaseTests.cs` names the new member in
+  the list of what the database offers (it reads the database and changes nothing, like every other member).
+- `src/Economicon.Cli/PackRulesTrail.cs`: the trail's "mods over the base pack" now means the sample packs that
+  declare the base pack as a dependency, not every pack beside the binary. Another game's base pack ships
+  beside the binary too and loading it over the sample base pack only fails on its unregistered def types. The
+  set it finds today is unchanged, so the trail's own lines are unchanged.
+- `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs` and `CommittedPackTests.cs`: the new
+  project and the two new packs appended to the lists those tests hold, as a new simulation assembly and a new
+  committed pack have to be.
+
+**Deviation from this file's own note:** the test pack lives at `tests/IdleGame.Tests/packs/chain`, not beside
+the game under `samples/`. A data pack under `samples/` is swept up by `SamplePackNamesTests`, which then
+forbids every test file whose path does not carry the pack's name from mentioning it, and by the committed-pack
+order list; keeping the fixture pack with the tests that use it avoids both.
+
+**Follow-ups (not tasks).** `econ inspect` names an entity component's rows by entity ID only, so reading a
+workshop needs its ID rather than its row; fine for one workshop, worth a thought when T2 has thousands.
