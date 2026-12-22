@@ -98,7 +98,10 @@ internal sealed class TableLoad
         _table = new TableWidget(_rows, columnWidths, RowHeight, new FixedAdvanceFace(), PixelSize);
         _tree = new WidgetTree();
         _tree.Add(
-            WidgetTree.Root, _tree.KindFor(WidgetTree.Table), default, _tree.PayloadForTable(_table));
+            WidgetTree.Root,
+            _tree.KindFor(WidgetTree.Table),
+            new WidgetLayout { Grow = 1 },
+            _tree.PayloadForTable(_table));
 
         // The buffers are the caller's, sized once for the most a frame can write: one row background and one
         // box a cell, a glyph run a cell, and the most glyphs a cell's text can hold.

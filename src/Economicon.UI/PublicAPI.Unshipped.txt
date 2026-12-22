@@ -42,6 +42,11 @@ Economicon.UI.ColumnKind
 Economicon.UI.ColumnKind.FixedPoint = 2 -> Economicon.UI.ColumnKind
 Economicon.UI.ColumnKind.Text = 0 -> Economicon.UI.ColumnKind
 Economicon.UI.ColumnKind.Whole = 1 -> Economicon.UI.ColumnKind
+Economicon.UI.CrossAlignment
+Economicon.UI.CrossAlignment.Centre = 2 -> Economicon.UI.CrossAlignment
+Economicon.UI.CrossAlignment.End = 3 -> Economicon.UI.CrossAlignment
+Economicon.UI.CrossAlignment.Start = 1 -> Economicon.UI.CrossAlignment
+Economicon.UI.CrossAlignment.Stretch = 0 -> Economicon.UI.CrossAlignment
 Economicon.UI.DrawGlyphRun
 Economicon.UI.DrawGlyphRun.Deconstruct(out int X, out int Y, out int FirstGlyph, out int GlyphCount, out int PixelSize, out Economicon.Render.Rgba Tint) -> void
 Economicon.UI.DrawGlyphRun.DrawGlyphRun() -> void
@@ -192,6 +197,10 @@ Economicon.UI.LaidOutText.PixelSize.init -> void
 Economicon.UI.LaidOutText.Width.get -> int
 Economicon.UI.LaidOutText.Width.init -> void
 Economicon.UI.LaidOutTextJson
+Economicon.UI.MainAlignment
+Economicon.UI.MainAlignment.Centre = 1 -> Economicon.UI.MainAlignment
+Economicon.UI.MainAlignment.End = 2 -> Economicon.UI.MainAlignment
+Economicon.UI.MainAlignment.Start = 0 -> Economicon.UI.MainAlignment
 Economicon.UI.PackFontResult
 Economicon.UI.PackFontResult.Deconstruct(out int Font, out Economicon.Content.ContentError? Error) -> void
 Economicon.UI.PackFontResult.Equals(Economicon.UI.PackFontResult other) -> bool
@@ -299,16 +308,30 @@ Economicon.UI.UiDrawList.Quads.get -> System.ReadOnlySpan<Economicon.UI.DrawQuad
 Economicon.UI.UiDrawList.StartFrame() -> void
 Economicon.UI.UiDrawList.UiDrawList(Economicon.UI.DrawQuad[]! quads, Economicon.UI.DrawGlyphRun[]! glyphRuns, Economicon.UI.LaidOutGlyph[]! glyphs) -> void
 Economicon.UI.WidgetLayout
-Economicon.UI.WidgetLayout.Deconstruct(out int Width, out int Height, out Economicon.UI.Padding Padding, out int Gap) -> void
+Economicon.UI.WidgetLayout.CrossAlignment.get -> Economicon.UI.CrossAlignment
+Economicon.UI.WidgetLayout.CrossAlignment.init -> void
 Economicon.UI.WidgetLayout.Equals(Economicon.UI.WidgetLayout other) -> bool
 Economicon.UI.WidgetLayout.Gap.get -> int
 Economicon.UI.WidgetLayout.Gap.init -> void
+Economicon.UI.WidgetLayout.Grow.get -> int
+Economicon.UI.WidgetLayout.Grow.init -> void
 Economicon.UI.WidgetLayout.Height.get -> int
 Economicon.UI.WidgetLayout.Height.init -> void
+Economicon.UI.WidgetLayout.MainAlignment.get -> Economicon.UI.MainAlignment
+Economicon.UI.WidgetLayout.MainAlignment.init -> void
+Economicon.UI.WidgetLayout.MaximumHeight.get -> int
+Economicon.UI.WidgetLayout.MaximumHeight.init -> void
+Economicon.UI.WidgetLayout.MaximumWidth.get -> int
+Economicon.UI.WidgetLayout.MaximumWidth.init -> void
+Economicon.UI.WidgetLayout.MinimumHeight.get -> int
+Economicon.UI.WidgetLayout.MinimumHeight.init -> void
+Economicon.UI.WidgetLayout.MinimumWidth.get -> int
+Economicon.UI.WidgetLayout.MinimumWidth.init -> void
 Economicon.UI.WidgetLayout.Padding.get -> Economicon.UI.Padding
 Economicon.UI.WidgetLayout.Padding.init -> void
+Economicon.UI.WidgetLayout.Shrink.get -> int
+Economicon.UI.WidgetLayout.Shrink.init -> void
 Economicon.UI.WidgetLayout.WidgetLayout() -> void
-Economicon.UI.WidgetLayout.WidgetLayout(int Width, int Height, Economicon.UI.Padding Padding, int Gap) -> void
 Economicon.UI.WidgetLayout.Width.get -> int
 Economicon.UI.WidgetLayout.Width.init -> void
 Economicon.UI.WidgetTree

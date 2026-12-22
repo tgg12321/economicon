@@ -1,6 +1,5 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Runtime.InteropServices;
 using Economicon.Core;
 
 namespace Economicon.UI;
@@ -39,6 +38,7 @@ public sealed class WidgetTree
     private Widget[] _widgets = new Widget[8];
     private TableWidget[] _tables = [];
     private int[] _descent = new int[16];
+    private readonly FlexibleLayout _layout = new();
 
     public WidgetTree()
     {
@@ -185,30 +185,12 @@ public sealed class WidgetTree
         }
 
         var padding = holder.Layout.Padding;
-        var x = holder.Rectangle.X + padding.Left;
-        var y = holder.Rectangle.Y + padding.Top;
         var inside = new LaidOutRect(
-            x,
-            y,
+            holder.Rectangle.X + padding.Left,
+            holder.Rectangle.Y + padding.Top,
             AtLeastNothing(holder.Rectangle.Width - padding.Left - padding.Right),
             AtLeastNothing(holder.Rectangle.Height - padding.Top - padding.Bottom));
-
-        for (var child = holder.FirstChild; child < holder.FirstChild + holder.ChildCount; child++)
-        {
-            var asked = _widgets[child].Layout;
-            var childWidth = asked.Width > 0 ? asked.Width : inside.Width;
-            var childHeight = asked.Height > 0 ? asked.Height : inside.Height;
-            _widgets[child].Rectangle = new LaidOutRect(x, y, childWidth, childHeight);
-
-            if (holder.Kind == RowKind)
-            {
-                x += childWidth + holder.Layout.Gap;
-            }
-            else
-            {
-                y += childHeight + holder.Layout.Gap;
-            }
-        }
+        _layout.Arrange(_widgets, holder, inside, holder.Kind == RowKind);
     }
 
     private int WithTheChildrenOf(int widget, int waiting)
@@ -235,6 +217,12 @@ public sealed class WidgetTree
         ThrowIfBelowZero(layout.Width, nameof(layout.Width));
         ThrowIfBelowZero(layout.Height, nameof(layout.Height));
         ThrowIfBelowZero(layout.Gap, nameof(layout.Gap));
+        ThrowIfBelowZero(layout.Grow, nameof(layout.Grow));
+        ThrowIfBelowZero(layout.Shrink, nameof(layout.Shrink));
+        ThrowIfBelowZero(layout.MinimumWidth, nameof(layout.MinimumWidth));
+        ThrowIfBelowZero(layout.MinimumHeight, nameof(layout.MinimumHeight));
+        ThrowIfBelowZero(layout.MaximumWidth, nameof(layout.MaximumWidth));
+        ThrowIfBelowZero(layout.MaximumHeight, nameof(layout.MaximumHeight));
         ThrowIfBelowZero(layout.Padding.Left, "Padding.Left");
         ThrowIfBelowZero(layout.Padding.Top, "Padding.Top");
         ThrowIfBelowZero(layout.Padding.Right, "Padding.Right");
@@ -290,16 +278,5 @@ public sealed class WidgetTree
     {
         ArgumentOutOfRangeException.ThrowIfNegative(widget);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(widget, Count);
-    }
-
-    [StructLayout(LayoutKind.Auto)]
-    private struct Widget
-    {
-        public int FirstChild;
-        public int ChildCount;
-        public int Kind;
-        public int Payload;
-        public WidgetLayout Layout;
-        public LaidOutRect Rectangle;
     }
 }

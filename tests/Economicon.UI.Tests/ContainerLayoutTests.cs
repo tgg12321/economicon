@@ -55,16 +55,29 @@ public class ContainerLayoutTests
     }
 
     [Test]
-    public void LayOut_AChildWithNoSizeOfItsOwn_TakesItsContainersContentBox()
+    public void LayOut_AChildWithNoSizeOfItsOwn_StretchesAcrossItsContainerAndGrowsAlongIt()
     {
+        // Across the axis a child with no size of its own is stretched to the content box; along it, it has
+        // nothing until it grows, which is what a widget filling a screen asks for.
         var outer = _tree.Add(
-            WidgetTree.Root, _column, new WidgetLayout { Padding = new Padding(3, 1, 4, 2) });
-        var inside = _tree.Add(outer, _row, default);
+            WidgetTree.Root, _column, new WidgetLayout { Grow = 1, Padding = new Padding(3, 1, 4, 2) });
+        var inside = _tree.Add(outer, _row, new WidgetLayout { Grow = 1 });
 
         _tree.LayOut(80, 50);
 
         Assert.That(_tree.RectangleOf(outer), Is.EqualTo(new LaidOutRect(0, 0, 80, 50)));
         Assert.That(_tree.RectangleOf(inside), Is.EqualTo(new LaidOutRect(3, 1, 80 - 3 - 4, 50 - 1 - 2)));
+    }
+
+    [Test]
+    public void LayOut_AChildWithNoSizeOfItsOwnThatDoesNotGrow_HasNoSizeAlongItsContainersAxis()
+    {
+        var outer = _tree.Add(WidgetTree.Root, _column, new WidgetLayout { Grow = 1 });
+        var inside = _tree.Add(outer, _row, default);
+
+        _tree.LayOut(80, 50);
+
+        Assert.That(_tree.RectangleOf(inside), Is.EqualTo(new LaidOutRect(0, 0, 80, 0)));
     }
 
     [Test]
@@ -74,7 +87,7 @@ public class ContainerLayoutTests
             WidgetTree.Root,
             _column,
             new WidgetLayout { Width = 4, Height = 4, Padding = new Padding(3, 3, 3, 3) });
-        var inside = _tree.Add(narrow, _row, default);
+        var inside = _tree.Add(narrow, _row, new WidgetLayout { Grow = 1 });
 
         _tree.LayOut(80, 50);
 
@@ -106,7 +119,7 @@ public class ContainerLayoutTests
             parent = _tree.Add(
                 parent,
                 level % 2 == 0 ? _column : _row,
-                new WidgetLayout { Padding = new Padding(1, 1, 1, 1) });
+                new WidgetLayout { Grow = 1, Padding = new Padding(1, 1, 1, 1) });
         }
 
         _tree.LayOut(3000, 3000);
@@ -133,7 +146,7 @@ public class ContainerLayoutTests
     [Test]
     public void LayOut_AWiderScreen_PlacesTheWidgetsThatFollowTheScreen()
     {
-        var fills = _tree.Add(WidgetTree.Root, _row, default);
+        var fills = _tree.Add(WidgetTree.Root, _row, new WidgetLayout { Grow = 1 });
 
         _tree.LayOut(80, 50);
         _tree.LayOut(120, 40);
