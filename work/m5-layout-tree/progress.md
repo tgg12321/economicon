@@ -665,3 +665,42 @@ scroll containers get backgrounds of their own, and that is where draw order bet
 table's own `ScrollOffset` is still clamped to its own area height, so a table that is both taller than its
 container and scrollable itself can be scrolled past what the container shows; nothing in the repo builds that
 shape yet (`engine:scroll` moves the table instead), and goal.md does not ask for it.
+
+### Decision: a scissor rectangle per batch or sprites cut on the CPU (T7, 2026-12-22)
+**Question:** goal.md (*Approach*, "Clipping in the renderer") leaves the clip mechanism open. The renderer
+can set a scissor rectangle on the GPU before each run of sprites that share a clip, or cut each sprite's
+rectangle and texture coordinates on the CPU as it is taken.
+**Options:**
+- *A scissor per batch.* `SDL_SetGPUScissor(SDL_GPURenderPass *render_pass, const SDL_Rect *scissor)` takes a
+  render pass, not a command buffer or a draw, so it is state that applies to every draw issued after it: a
+  clip change has to fall between two draw calls. The clip therefore joins the texture and the material in
+  what a run of sprites may share, and a frame costs one draw call for every (clip, texture) run rather than
+  every texture run. It also needs the clip in target pixels, which means pushing each pass's camera through
+  the renderer by hand, because sprites are given in world units.
+- *Cutting sprites on the CPU.* Sprites are axis-aligned rectangles, so the part inside the clip is another
+  axis-aligned rectangle and its texture coordinates follow by the same ratio; the cut is exact, needs no
+  rounding, and leaves the sprite in the batch it was already in. The clip stays in the pass's own world
+  units, which is where callers already work.
+**Sources:** the scissor signature from the SDL wiki page for `SDL_SetGPUScissor` (fetched in this session),
+confirmed present in the binding the engine uses (`SDL_SetGPUScissor` is in
+`ppy.sdl3-cs` 2026.1002.1, both the managed `SDL3-CS.dll` and the native `SDL3.dll`). The draw calls were
+measured on the many-clip frame of `ClipTests.ClipTo_OnceForEveryCellOfAGrid_IsOneBatchPerTexture`: an 8 by 8
+grid of cells, each cell clipped to itself, filled from the renderer's own texel and then drawn over from a
+second texture, in the order a draw list writes (every quad, then every glyph run). 64 clips, 128 sprites,
+2 textures.
+**Measured:** cut on the CPU, that frame reports 2 batches and **2 draw calls** for 128 sprites, which the
+test asserts. Under a scissor the same frame costs **128 draw calls**: in each of the two phases every one of
+the 64 consecutive sprites has a different clip from its neighbour, so no two sprites may share a run, and
+64 + 64 runs each need their own `SDL_SetGPUScissor` and draw. The ratio grows with the number of clips, and
+a table is one clip per scroll container with a quad and a glyph run per cell under it.
+**Shader blobs:** a tie, and the reason is worth writing down. Neither mechanism touches
+`src/Economicon.Render/Shaders/Compiled`: a scissor is rasterizer state outside the shader, and the CPU cut
+only changes the numbers written into the instance record the existing `Sprite.vert.hlsl` already reads
+(`PositionAndSize` and `TexCoordRectangle`). Only a third option, carrying the clip into the fragment shader
+and discarding texels outside it, would mean regenerating all three blobs of every sprite shader (`.dxil`,
+`.msl`, `.spv`) and so needing the shader compiler toolchain in the build; that option was not pursued.
+**Chosen:** cutting sprites on the CPU (`SpriteInstance.CutTo`, `SpriteQueue.ClipTo`). It keeps the clip out
+of the batch key, costs no draw call, needs no camera transform in the renderer, and makes "a clip never
+leaks between passes or frames" a property of the queue's own per-pass state rather than of GPU state that
+must be reset. The cost is a few floating-point comparisons per sprite on the CPU, paid only by sprites that
+straddle a clip edge; a sprite wholly inside takes the uncut path and a sprite wholly outside is never taken.
