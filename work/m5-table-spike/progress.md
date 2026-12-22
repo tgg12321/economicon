@@ -1106,3 +1106,53 @@ those tasks' entries.
 **Routine choice.** Wrote the second generation over the same arrays `WrittenRows` already holds, rather than
 building a second source: the table under test has to be the one that sorted the first generation, since the
 whole point is the order it kept. One line, no new helper type.
+
+
+## Adversary round 2 (2026-12-22)
+
+**Verdict: SHIP.** Reviewed commit `e5b9fd73` on `goal/m5-table-spike`. A confirmation round only: round 1 was
+the thorough sweep, so this round re-ran round 1's own mutations against the committed suite and swept nothing
+new. All four of round 1's code findings are confirmed fixed, each by a test that goes red when the fix is
+reverted.
+
+1. *A source that grows allocates on the frame path* (round 1 finding 1, task T9). Reverting `RowOrder.RoomFor`
+   to exact sizing and `RowSource.ReportChanged`'s resize to `rowCount` turns all three cases of
+   `LayOut_ARepeatedLayOutWhileTheSourceGrows_AllocatesNothing` red at 12,069,600 bytes unsorted, 20,113,200 on
+   a number column and 80,424,800 on a text column over 100 growing frames - byte-identical to the "Before"
+   column T9's entry records. On the current code all three are 0 bytes. The reviewer probed further than the
+   committed test: 5,000 consecutive growing frames (10,000 -> 15,000 rows, a row added and reported each
+   frame) allocate 240,072 / 400,096 / 1,600,120 bytes in total, all of it in the single doubling frame and
+   nothing on the other 4,999.
+2. *The sort's row tie-break on the reuse path* (finding 2, task T10). Removing `left.CompareTo(right)` from
+   both `RowOrder.ByNumber` and `RowOrder.ByText` turns all four cases of
+   `SortBy_TheSameColumnAgainOverChangedValues_BreaksTiesByTheRow` red (text and whole, both directions).
+3. *The grown-source guard on the reuse fast path* (finding 3, task T10). Dropping
+   `&& _rowCount == _rows.RowCount` turns `SortBy_TheSameColumnAfterTheSourceGrew_OrdersEveryRowExactlyOnce`
+   red on its `Order()` assertion, with the other 371 tests green - that test is the only thing holding it.
+4. *The visible-rows + 2 slack* (finding 4, task T10). Setting `RowsBeyondTheArea` to 1 turns both cases of
+   `LayOut_PartWayIntoARowOfAnAreaThatIsNotAWholeNumberOfRows_LaysOutTwoRowsMoreThanTheAreaShows` (1450 px and
+   143 px) red with `IndexOutOfRangeException` - the write past `_cells` round 1 predicted, now caught instead
+   of silent.
+
+**What round 1 had cleared, re-checked.** The whole UI suite is 372 passed, 0 failed, 0 skipped (362 at round 1
+plus 3 from T9 and 7 from T10). `econ bench engine --only engine:table-load --json` gives counts byte-identical
+to round 1 in every field (1,151,710 cell texts over 10,288 frames, 72 sorts, 60 rows laid out, 540 quads /
+480 glyph runs / 3,420 glyphs, 0 bytes, `passes: true`); its first run read median +58.5% against baseline
+because this session's full gate was running beside it, and the immediate re-run gave median 6,600 ns against
+the 6,500 ns baseline (+1.5%), p99 69,300 against 67,000 (+3.4%), maximum 961,900 ns, 0 bytes. Geometric growth
+hands out no room past the used count: every span is bounded by `_rowCount`, not by array length, and
+`Array.Resize` zero-fills what it adds to `_changeCounts`, so a newly grown row still reads 0. The diff since
+round 1 weakens no check: no test removed, skipped or loosened, no budget raised, no suppression added.
+
+**No new findings and no disagreements.** The round's notes are non-blocking and recorded as follow-ups below.
+
+**Follow-ups from round 2 (not tasks)**
+- A doubling frame for a text-sorted table costs about 1.5 MB in that one frame, and `char[room *
+  CharactersPerCell]` reaches the large-object heap at these sizes. Amortised to nothing over thousands of
+  frames and inherent to geometric growth, but a very large table that keeps growing takes an occasional
+  allocation hitch there. `m5-layout-tree` should know this when it sizes its own buffers.
+- Round 2 measured the doubling frame in bytes, not in frame time; at 10,000 rows it sits inside the existing
+  maximum.
+- The fast gate's duration-cap flakes recurred (nine unrelated recording, determinism, render-device and CLI
+  serve tests) while the full gate ran beside it; each passes in seconds alone. Already logged under T9 as a
+  follow-up for the owner.
