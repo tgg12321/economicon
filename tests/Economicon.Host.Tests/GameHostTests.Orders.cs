@@ -23,7 +23,12 @@ public partial class GameHostTests
         {
             smoke.MappedOrder(rate, click: false);
             smoke.MappedOrder(rate, click: true);
+            smoke.SampleSceneRecolour_HeldAtAnySpeed_MarksOneFrameAndRecoloursFromTheTargetTick(rate);
         }
+
+        smoke.SampleSceneView_DrawsOneTintedSpritePerPublishedFigure_AndFollowsTheValuesItPublishes();
+        smoke.SampleSceneInput_InjectedOnEitherSideOfThePump_MarksTheFirstFrameBegunAfterItIsPumped(click: false);
+        smoke.SampleSceneInput_InjectedOnEitherSideOfThePump_MarksTheFirstFrameBegunAfterItIsPumped(click: true);
     }
 
     [Test]

@@ -68,7 +68,12 @@ public sealed class ModuleCatalog
             // through a module of the catalog, so without this the sample content a scenario names, a check
             // validates or a query prints would be defs of a type nobody registered. A game's own packs join
             // a catalog of its own the same way.
-            () => new SampleModule());
+            () => new SampleModule(),
+            // The sample scene, the world the sample program draws: its headless scenarios are swept by the
+            // multi-peer and replay jobs like any other the engine ships, and a scenario's world is built
+            // from this catalog's modules alone. It brings the scene's simulation and nothing of its look,
+            // which lives outside the simulation and in the drawing program's own module (questions.md, A2).
+            () => new SampleSceneModule());
 
     /// <summary>
     /// Every module in the catalog with its version, which is the module part of the content fingerprint a

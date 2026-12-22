@@ -15,12 +15,21 @@ namespace Economicon.Session.Tests;
 /// </summary>
 internal sealed class WorldHost : IDisposable
 {
-    private readonly JobScheduler _jobs = new(1);
+    private readonly JobScheduler _jobs;
     private readonly JsonLinesLog _log = new(Stream.Null, world: 1, LogLevel.Information);
     private readonly MetricSampler _metrics = new(capacity: 8);
     private readonly Profiler _profiler;
 
-    internal WorldHost() => _profiler = new Profiler(new StillClock(), capacity: 8);
+    /// <summary>
+    /// A host whose worlds hand their chunks to <paramref name="threads"/> workers: one, unless a test asks
+    /// for more to see that a tick's result does not depend on how many there are.
+    /// </summary>
+    /// <param name="threads">How many workers the job scheduler runs.</param>
+    internal WorldHost(int threads = 1)
+    {
+        _jobs = new JobScheduler(threads);
+        _profiler = new Profiler(new StillClock(), capacity: 8);
+    }
 
     /// <summary>
     /// How many ticks apart the worlds of this host record every store's hash, tick 0 first: 1, every tick,

@@ -1345,3 +1345,9 @@ or raise here.
 `PublicApiGateTests.Check_WithAPublicApiChange…` — acceptance 3 — also passes locally in Release:
 `Passed! - Failed: 0, Passed: 3, Skipped: 0, Total: 3, Duration: 7 m 44 s`. Those three cases run a nested gate
 over a copy of the repo, so they were red only because `SharedAllowance_` was red inside it.
+
+## Orchestrator note (2026-12-22): finish with the summary only
+
+Both review rounds are done, and T15 was the CI fix they left. T10 stays held and moves to the acceptance goal. Do not
+run a third review. Merge state is current with main: run the fast check, write summary.md and status.md, commit and
+push, then stop. The orchestrator merges.

@@ -37,14 +37,17 @@ public sealed partial class GameHost : IDisposable
     public InputBindings Bindings { get; } = new();
 
     /// <summary>
-    /// Use a null title for offscreen rendering. Windows start hidden unless requested. A window reports its
-    /// own display scale, so <paramref name="displayScale"/> is for offscreen hosts alone.
+    /// Use a null title for offscreen rendering. Windows start hidden unless requested. A game hands
+    /// <paramref name="art"/> so the pictures its views name come out of its packs; with none, a view can
+    /// only draw textures it made itself. A window reports its own display scale, so
+    /// <paramref name="displayScale"/> is for offscreen hosts alone.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The display scale is not a positive number.</exception>
     /// <exception cref="ArgumentException">A window was asked for with a display scale of its own.</exception>
     public GameHost(
         JsonLinesLog log, RendererSettings settings, int width, int height,
-        string? windowTitle = null, bool visible = false, bool focusable = true, float displayScale = 1)
+        string? windowTitle = null, bool visible = false, bool focusable = true, ArtSource? art = null,
+        float displayScale = 1)
     {
         ArgumentNullException.ThrowIfNull(log);
         // Not ThrowIfNegativeOrZero: a scale of "not a number" would pass or fail by the sign bit alone.
@@ -67,7 +70,7 @@ public sealed partial class GameHost : IDisposable
         try
         {
             _events = new EventPump(_app, _logger);
-            _renderer = new Renderer(_app, settings, log);
+            _renderer = new Renderer(_app, settings, log, art);
             if (windowTitle is null)
             {
                 _offscreen = _renderer.CreateOffscreenTarget(width, height);
