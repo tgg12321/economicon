@@ -137,7 +137,10 @@ public sealed partial class PackManifest
         var (bytes, fault) = pack.Read(FileName);
         if (fault is null)
         {
-            return Read(pack.Pack, bytes);
+            var read = Read(pack.Pack, bytes);
+            return read.Manifest is { } manifest && AssemblyNotInThePackFault(pack, manifest) is { } missing
+                ? new PackManifestResult(null, missing)
+                : read;
         }
 
         // A folder with no manifest is not a pack at all, which is a plainer thing to be told than that one
@@ -154,6 +157,31 @@ public sealed partial class PackManifest
                     Ids = [pack.Pack],
                 })
             : new PackManifestResult(null, fault);
+    }
+
+    /// <summary>
+    /// The fault the manifest has when it names an assembly the pack does not hold, pointing at the line that
+    /// named it, or <see langword="null"/> when the pack holds every one. Only reading a manifest from its
+    /// pack can tell: reading bytes alone has no pack to look in.
+    /// </summary>
+    private static ContentError? AssemblyNotInThePackFault(ContentPack pack, PackManifest manifest)
+    {
+        foreach (var assembly in manifest.Assemblies)
+        {
+            if (ImmutableArray.BinarySearch(pack.Files, assembly.Path, StringComparer.Ordinal) < 0)
+            {
+                return new ContentError(
+                    ContentErrorKind.FileNotInPack,
+                    ContentStage.Reading,
+                    assembly.Where,
+                    $"this pack names '{assembly.Path}' as an assembly it carries but holds no file there")
+                {
+                    Ids = [assembly.Path],
+                };
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

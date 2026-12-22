@@ -102,6 +102,8 @@ public class PackManifestTests
     {
         using var folder = TestFolder.Create();
         folder.Write(PackManifest.FileName, Whole);
+        folder.Write("bin/Mod.dll", "not really an assembly, but a file the pack holds");
+        folder.Write("bin/Mod.Ui.dll", "not really an assembly, but a file the pack holds");
         var pack = FolderPack.Open(Pack, folder.Path).Pack!;
 
         var read = PackManifest.ReadFrom(pack);
@@ -655,6 +657,143 @@ public class PackManifestTests
         Assert.That(fault.Stage, Is.EqualTo(ContentStage.Reading));
         Assert.That(fault.Where.Path, Is.EqualTo(PackManifest.FileName));
         Assert.That(fault.Ids.Single(), Is.EqualTo("bin/Mod.dll"));
+    }
+
+    // A path is what the loader opens, so one that climbs out of the pack, names a drive or is written the
+    // way one operating system writes paths has to be refused where the modder wrote it, not when it is read.
+    // A9: the reader keeps a string's escapes as written, so the path a backslash case names is the escape
+    // the file holds - which is itself a path with a backslash in it, and refused for that.
+    [TestCase("../outside.dll", TestName = "Read_AnAssemblyPathLeavingThePack_IsPathNotInsidePack(climbs out)")]
+    [TestCase("/bin/Mod.dll", TestName = "Read_AnAssemblyPathLeavingThePack_IsPathNotInsidePack(absolute)")]
+    [TestCase("C:/Mod.dll", TestName = "Read_AnAssemblyPathLeavingThePack_IsPathNotInsidePack(a drive)")]
+    [TestCase("bin\\\\Mod.dll", TestName = "Read_AnAssemblyPathLeavingThePack_IsPathNotInsidePack(backslash)")]
+    [TestCase("", TestName = "Read_AnAssemblyPathLeavingThePack_IsPathNotInsidePack(empty)")]
+    [TestCase("bin//Mod.dll", TestName = "Read_AnAssemblyPathLeavingThePack_IsPathNotInsidePack(empty folder)")]
+    public void Read_AnAssemblyPathLeavingThePack_IsPathNotInsidePackAtTheEntrysLine(string path)
+    {
+        var fault = Fault($$"""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "carriesCode": true,
+              "assemblies": [
+                { "path": "{{path}}", "runs": "simulation" }
+              ]
+            }
+            """);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.PathNotInsidePack));
+        Assert.That(fault.Stage, Is.EqualTo(ContentStage.Reading));
+        Assert.That(fault.Where.Pack, Is.EqualTo(Pack));
+        Assert.That(fault.Where.Path, Is.EqualTo(PackManifest.FileName));
+        Assert.That(fault.Where.Line, Is.EqualTo(5));
+        Assert.That(fault.Ids.Single(), Is.EqualTo(path));
+    }
+
+    // A modder renames the file or forgets to copy it in, and the pack would otherwise look sound until the
+    // run that tries to load it, with nothing to say which line named a file that was never there.
+    [Test]
+    public void ReadFrom_AnAssemblyThePackDoesNotHold_IsFileNotInPackAtTheEntrysLine()
+    {
+        using var folder = TestFolder.Create();
+        folder.Write(PackManifest.FileName, Whole);
+        folder.Write("bin/Mod.dll", "not really an assembly, but a file the pack holds");
+        var pack = FolderPack.Open(Pack, folder.Path).Pack!;
+
+        var fault = PackManifest.ReadFrom(pack).Error!;
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.FileNotInPack));
+        Assert.That(fault.Stage, Is.EqualTo(ContentStage.Reading));
+        Assert.That(fault.Where.Pack, Is.EqualTo(Pack));
+        Assert.That(fault.Where.Path, Is.EqualTo(PackManifest.FileName));
+        Assert.That(fault.Where.Line, Is.EqualTo(9));
+        Assert.That(fault.Ids.Single(), Is.EqualTo("bin/Mod.Ui.dll"));
+    }
+
+    // Reading the bytes alone cannot say whether the pack holds the file, so only the overload that was
+    // given the pack may refuse one - and it must not refuse a pack that does hold what it named.
+    [Test]
+    public void Read_AnAssemblyNamedWithNoPackToLookIn_ReadsIt()
+    {
+        var manifest = Readable(Whole);
+
+        Assert.That(manifest.Assemblies, Has.Length.EqualTo(2));
+    }
+
+    [Test]
+    public void Read_AnAssemblyEntryWithNoPath_IsMissingFieldNamingThePathField()
+    {
+        var fault = Fault("""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "carriesCode": true,
+              "assemblies": [{ "runs": "simulation" }]
+            }
+            """);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.MissingField));
+        Assert.That(fault.Where.Line, Is.EqualTo(4));
+        Assert.That(fault.Ids.Single(), Is.EqualTo("path"));
+    }
+
+    // Without the mark an entry would take whichever half of the engine the type happens to start as, so a
+    // modder who leaves it out would have presentation code loaded into the simulation.
+    [Test]
+    public void Read_AnAssemblyEntryWithNoRuns_IsMissingFieldNamingTheRunsField()
+    {
+        var fault = Fault("""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "carriesCode": true,
+              "assemblies": [{ "path": "bin/Mod.dll" }]
+            }
+            """);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.MissingField));
+        Assert.That(fault.Where.Line, Is.EqualTo(4));
+        Assert.That(fault.Ids.Single(), Is.EqualTo("runs"));
+    }
+
+    [Test]
+    public void Read_AnAssemblyThatRunsSomewhereElse_IsWrongFieldTypeNamingWhatWasWritten()
+    {
+        var fault = Fault("""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "carriesCode": true,
+              "assemblies": [{ "path": "bin/Mod.dll", "runs": "Simulation" }]
+            }
+            """);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.WrongFieldType));
+        Assert.That(fault.Ids.Single(), Is.EqualTo("Simulation"));
+    }
+
+    [Test]
+    public void Read_AnAssemblyEntryWithAFieldThatIsNotItsOwn_IsUnknownFieldNamingIt()
+    {
+        var fault = Fault("""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "carriesCode": true,
+              "assemblies": [{ "path": "bin/Mod.dll", "runs": "simulation", "tier": "L" }]
+            }
+            """);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.UnknownField));
+        Assert.That(fault.Ids.Single(), Is.EqualTo("tier"));
+    }
+
+    [TestCase(""" "assemblies": "bin/Mod.dll" """, TestName = "Read_AssembliesNotAListOfEntries_IsWrongFieldType(a path alone)")]
+    [TestCase(""" "assemblies": ["bin/Mod.dll"] """, TestName = "Read_AssembliesNotAListOfEntries_IsWrongFieldType(a list of paths)")]
+    [TestCase(""" "assemblies": [1] """, TestName = "Read_AssembliesNotAListOfEntries_IsWrongFieldType(a number)")]
+    public void Read_AssembliesNotAListOfEntries_IsWrongFieldTypeNamingTheField(string field)
+    {
+        var fault = Fault($$"""
+            { "id": "a", "version": "0.1.0", "gameVersions": "(,)", "carriesCode": true, {{field}} }
+            """);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.WrongFieldType));
+        Assert.That(fault.Ids.Single(), Is.EqualTo("assemblies"));
     }
 
     private static PackManifest Readable(string text, string pack = Pack)
