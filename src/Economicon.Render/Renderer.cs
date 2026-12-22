@@ -39,7 +39,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
 
     private readonly PassCameras _cameras = new();
 
-    private readonly FrameReport _report = new();
+    private readonly FrameReport _report;
 
     // The frame between BeginFrame and EndFrame: its command buffer, the target it draws into and when it
     // started. No command buffer means no frame is running.
@@ -67,6 +67,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
 
         _app = app;
         _logger = log.CreateLogger(LogCategory);
+        _report = new FrameReport(app.GpuBackend, app.GpuDevice);
 
         if (!SDL_SetGPUAllowedFramesInFlight(app.Device, (uint)settings.FramesInFlight))
         {

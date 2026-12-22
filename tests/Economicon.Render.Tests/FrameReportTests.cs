@@ -538,6 +538,24 @@ public class FrameReportTests
         });
     }
 
+    [Test]
+    public void ToJson_OfAFrameReport_NamesTheBackendAndTheDeviceTheFrameWasDrawnOn()
+    {
+        var report = FrameOfSpritesInEveryDrawingPass();
+
+        using var parsed = JsonDocument.Parse(report.ToJson());
+
+        var root = parsed.RootElement;
+        Assert.Multiple(() =>
+        {
+            // The acceptance run of a drawn benchmark row has to show which driver drew it, and the only
+            // report a drawn row writes is this one (work/m4-d3d12-frame-budget/goal.md, *Visibility*).
+            Assert.That(root.GetProperty("backend").GetString(), Is.EqualTo(_app.GpuBackend));
+            Assert.That(root.GetProperty("device").GetString(), Is.EqualTo(_app.GpuDevice));
+            Assert.That(_app.GpuBackend, Is.Not.Null.And.Not.Empty);
+        });
+    }
+
     [TestCase(1)]
     [TestCase(2)]
     [TestCase(3)]

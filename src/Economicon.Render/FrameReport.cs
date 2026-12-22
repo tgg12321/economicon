@@ -16,6 +16,21 @@ public sealed class FrameReport
 {
     private readonly PassReport[] _passes = new PassReport[SpriteQueue.PassCount];
 
+    internal FrameReport(string? backend, string? device)
+    {
+        Backend = backend;
+        Device = device;
+    }
+
+    /// <summary>
+    /// SDL's name for the GPU backend the frame was drawn on: direct3d12, vulkan or metal. Null for a
+    /// renderer on an app with no GPU device. Fixed for the renderer's life, so it costs a frame nothing.
+    /// </summary>
+    public string? Backend { get; }
+
+    /// <summary>The name the driver gives the device the frame was drawn on, for reports only.</summary>
+    public string? Device { get; }
+
     /// <summary>One-based number of the frame just handed to the GPU.</summary>
     public long SubmittedFrame { get; private set; }
 
@@ -123,6 +138,8 @@ public sealed class FrameReport
         using (var json = new Utf8JsonWriter(bytes))
         {
             json.WriteStartObject();
+            json.WriteString("backend", Backend);
+            json.WriteString("device", Device);
             json.WriteNumber("submittedFrame", SubmittedFrame);
             json.WriteNumber("completedFrame", CompletedFrame);
             json.WriteNumber("unfinishedFrames", UnfinishedFrames);

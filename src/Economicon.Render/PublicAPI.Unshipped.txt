@@ -22,7 +22,6 @@ Economicon.Render.FrameReport
 Economicon.Render.FrameReport.Batches.get -> int
 Economicon.Render.FrameReport.CpuTimeToSubmit.get -> System.TimeSpan
 Economicon.Render.FrameReport.DrawCalls.get -> int
-Economicon.Render.FrameReport.FrameReport() -> void
 Economicon.Render.FrameReport.FrameTime.get -> System.TimeSpan
 Economicon.Render.FrameReport.Passes.get -> System.ReadOnlySpan<Economicon.Render.PassReport>
 Economicon.Render.FrameReport.SpritesDrawn.get -> int
@@ -346,3 +345,5 @@ static Economicon.Render.FenceObservation.operator !=(Economicon.Render.FenceObs
 static Economicon.Render.FenceObservation.operator ==(Economicon.Render.FenceObservation left, Economicon.Render.FenceObservation right) -> bool
 ~override Economicon.Render.FenceObservation.Equals(object obj) -> bool
 ~override Economicon.Render.FenceObservation.ToString() -> string
+Economicon.Render.FrameReport.Backend.get -> string?
+Economicon.Render.FrameReport.Device.get -> string?
