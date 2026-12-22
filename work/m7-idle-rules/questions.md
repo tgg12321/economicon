@@ -1,0 +1,39 @@
+# Questions for the owner
+
+## A1 (plan, 2026-12-22): Owner review: the idle game is a three-step craft chain, a sliding market and three upgrades
+**Question:** goal.md's *The game* says "just pick something simple" and asks the plan to log the picks once.
+What exactly does the game do?
+**Options:** (a) What goal.md's *The game* already sketches, made concrete: three goods in one chain (raw
+material, part, finished item); one workshop kind per recipe, each taking its inputs from one shared stock,
+working a fixed number of ticks and adding its output, waiting when an input is missing; a price per good that
+falls as that good is sold, recovers towards its resting price over ticks and drifts a little from the seeded
+RNG, never outside the floor and ceiling in its def; coins buy another workshop (each costs more than the last)
+or one of three upgrades (faster work, more output, a better price); auto-sell per good; a restart once total
+coins earned pass a threshold, clearing stock, coins and workshops and adding a permanent bonus. (b) Fewer
+pieces: one good, no chain, no upgrades. It would not meet *Done when* item 2, which needs a good, a recipe, a
+workshop kind, an upgrade, a price limit and a cost curve to each exist as data for the test pack to change.
+(c) More: queues between workshops, worker hiring, prestige trees, offline earnings. *Scope* puts "more
+mechanics than *The game* lists" out.
+**Chosen:** (a), across T1 to T5. Nothing here goes beyond *The game*'s own list; the plain names and the
+numbers are the agents' under *Agents decide*, and the mechanics and theme stay yours to revisit, as goal.md
+says you will.
+**To change it later:** Cheap while it is data. Every good, recipe, workshop kind, upgrade, price limit, cost
+curve, restart threshold and bonus is a def field or a rules-layer effect in the base pack (T6 proves a pack
+can change, add and remove each), so a different chain, different numbers or a different set of upgrades is a
+content edit. Replacing a mechanism (a different market rule, a different restart) is C# in
+`samples/IdleGame` plus its tests; no engine code depends on any of it.
+
+## A2 (plan, 2026-12-22): Catching missed time up is built in the game's own code, not added to the engine
+**Question:** *Done when* item 8 wants missed time caught up in bounded slices with progress reported. The
+engine has no catch-up mechanism (a search of `src/`, `tests/` and `docs/` finds none; the host's tick driver
+is internal and window-oriented). Where does it go?
+**Options:** (a) In the game, over the public API: a loop that advances the world a bounded number of ticks per
+slice and reports progress after each slice. It is the path a game or a mod already has, it keeps this goal
+inside `samples/`, and it is what *Scope* allows ("the modules ... under `samples/`"). (b) A new engine
+mechanism, public API and all: a bigger change than the goal was approved at, and it would decide for every
+future game how catch-up is paced before any game has asked for a second shape of it.
+**Chosen:** (a), in T8, whose first acceptance criterion is the decision record with the slice bound and the
+measurements. If the public API falls short, T8 adds the smallest public member with its own test and lists it
+in the summary, as goal.md's *Scope* allows.
+**To change it later:** The loop and its tests are one file in the game. Moving it into the engine later would
+keep the same shape and add public API; nothing written here blocks that.
