@@ -48,9 +48,11 @@ internal sealed partial class ServedWorld : IDisposable
 
     /// <summary>
     /// What went wrong with the serve itself, or null where nothing did: a serve that stopped listening
-    /// before a client asked it to ends as an engine error and not as a run that was asked to stop.
+    /// before a client asked it to ends as an engine error and not as a run that was asked to stop. A serve
+    /// that found it cannot render is one of those: it answered the client that asked for a picture, and then
+    /// had nothing left to answer the next one with.
     /// </summary>
-    public string? Failed => _server.Failed;
+    public string? Failed => _cannotRender ?? _server.Failed;
 
     /// <summary>
     /// Serves the world until a client asks it to stop, running every request that arrives on this thread,

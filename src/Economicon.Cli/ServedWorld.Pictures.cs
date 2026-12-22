@@ -3,6 +3,7 @@
 using System.Text.Json;
 using Economicon.Core;
 using Economicon.Host;
+using Economicon.Platform;
 using Economicon.Render;
 using Economicon.Session;
 
@@ -35,6 +36,10 @@ internal sealed partial class ServedWorld
     // Built on the first request for a picture and kept for the rest of the serve, because a GPU device
     // costs about a quarter of a second to make and the views opened on it are opened once.
     private GameHost? _host;
+
+    // Why this machine cannot render, once it has turned out that it cannot, which ends the serve
+    // (see TheHostShowingTheWorld).
+    private string? _cannotRender;
 
     // Views draw from what the world has published, between ticks, leaving its state and its hashes
     // untouched: a picture is a reading of the world, as a field image is (.claude/rules/visibility.md).
@@ -138,7 +143,23 @@ internal sealed partial class ServedWorld
 
         // Offscreen (no window title), on the thread the server runs every request on, which is the thread
         // the serve itself was started on and never the one accepting clients (T7, criterion 3).
-        var host = new GameHost(_run.Log, ForOnePictureAtATime, NoPictureOfItsOwn, NoPictureOfItsOwn);
+        GameHost host;
+        try
+        {
+            host = new GameHost(_run.Log, ForOnePictureAtATime, NoPictureOfItsOwn, NoPictureOfItsOwn);
+        }
+        catch (Exception cannotRender) when (cannotRender is PlatformException or DllNotFoundException)
+        {
+            // A machine with no graphics driver cannot grow one, and SDL may be started once in a process
+            // (Economicon.Platform, App), so this serve will never draw anything: it says so to the client
+            // that asked and then ends as a failed run, rather than refusing every later request the same
+            // way while a client waits for a picture that can never come.
+            _cannotRender = FormattableString.Invariant(
+                $"this machine cannot render, so no picture of a view can be taken: {cannotRender.Message}");
+            _server.Stop();
+            throw new InvalidOperationException(_cannotRender, cannotRender);
+        }
+
         foreach (var open in _views)
         {
             open(host, _run.World);

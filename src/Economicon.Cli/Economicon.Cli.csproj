@@ -54,6 +54,9 @@
          out), and they drive a serve with the same helpers the others do: the client that ships, over the
          connection file in a run folder (work/m4-control-screenshots/progress.md, T7). -->
     <InternalsVisibleTo Include="Economicon.Cli.Rendering.Tests" />
+    <!-- And the serve tests for a machine that cannot render, which drive a serve with those same helpers
+         while SDL is unloadable (work/m4-control-screenshots/progress.md, T7). -->
+    <InternalsVisibleTo Include="Economicon.Cli.WithoutSdl.Tests" />
     <!-- EconProcessTests reads the one verb table to say which commands an unknown verb is answered with,
          so adding a verb cannot leave a second list of them behind (work/m2-control-api/progress.md, T10). -->
     <InternalsVisibleTo Include="Economicon.Quality.Tests" />
