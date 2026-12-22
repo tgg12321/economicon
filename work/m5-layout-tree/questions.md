@@ -30,4 +30,5 @@ with the one violation above and two public-API notes: `src/Economicon.Core/Publ
 from the spike's commits, and `src/Economicon.UI/PublicAPI.Unshipped.txt` is T1's own change, with its reason
 in this goal's progress.md.
 
-**Answer:** _(owner)_
+**Answer:** Merge the waiting table work now. The owner approved going with recommendations on 2026-12-22; the
+table work is on `main` (c5d32241) and this branch already contains it, so the guard scan compares clean.
