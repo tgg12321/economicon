@@ -369,4 +369,23 @@ public sealed partial class EngineSuite
         Median: TimeSpan.MaxValue,
         Percentile99: TimeSpan.MaxValue,
         Maximum: TimeSpan.FromMilliseconds(13.9));
+
+    // table-load's definition: one table of 10,000 rows by 8 columns of text, whole numbers and fixed-point
+    // values in a 2,560 by 1,440 area (work/m5-table-spike/goal.md, *Performance*; the shape in TableLoad).
+    // The 10,000 measured frames the goal asks for, after two sorts' worth of warm-up, so the first measured
+    // frame finds a table that has been laid out, sorted and drawn before. A sort lands in 69 measured
+    // frames, which is enough of them to have a median of their own.
+    private const int TableLoadWarmUpFrames = 2 * TableLoad.SortEveryFrames;
+    private const int TableLoadMeasuredFrames = 10_000;
+
+    // The table's budget. The median is goal.md's own 1 ms, the one number this shape was approved against.
+    // The 99th percentile and the maximum are provisional, set from the first Release pass on the owner's PC
+    // by this suite's convention (about 2.5x the worst 99th percentile measured, and a maximum that leaves
+    // room for the OS taking a core away without calling it a hitch); they may be tightened from a
+    // measurement and never loosened. The maximum stays under design section 9's 6.9 ms frame, so a sort that
+    // would eat a frame fails the pass instead of passing it.
+    private static readonly TickBudget TableLoadBudget = new(
+        Median: TimeSpan.FromMilliseconds(1),
+        Percentile99: TimeSpan.FromMilliseconds(2),
+        Maximum: TimeSpan.FromMilliseconds(6.9));
 }

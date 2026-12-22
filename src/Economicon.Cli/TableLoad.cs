@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text;
+using System.Text.Json;
 using Economicon.Render;
 using Economicon.UI;
 
@@ -69,6 +71,10 @@ internal sealed class TableLoad
     private readonly int _warmUpFrames;
     private readonly int _sortEveryFrames;
 
+    // The number of the frame last run, or -1 before the first one: what the report names, since the table
+    // and the draw list beside it still hold that frame's work.
+    private long _lastFrame = -1;
+
     private long _framesRun;
     private long _sortsRun;
     private long _cellTextsRebuilt;
@@ -106,17 +112,41 @@ internal sealed class TableLoad
         $"{_framesRun} frames of {Rows} rows by {Columns} columns, {_rowsLaidOut} rows laid out a frame, {_sortsRun} sorts, {_cellTextsRebuilt} cell texts read again");
 
     /// <summary>
-    /// The frame the bench times: the table is re-sorted where the frame falls on a sort, laid out, and
-    /// written to a draw list. Nothing else, so what is measured is layout, sorting, cell text and the draw
-    /// list and not the source feeding it (goal.md, <c>Performance</c>).
+    /// What the last frame laid out and drew, as one JSON object, or the JSON <c>null</c> before the first
+    /// frame: the frame's number, whether it sorted and by what, where the view was, the rows it laid out, the
+    /// cell texts it read again and the quads, runs and glyphs it wrote (goal.md, <c>Visibility</c>). Built
+    /// here and nowhere else, so a measured frame never pays for it; the table and the draw list still hold
+    /// that frame's work when it is read.
     /// </summary>
-    internal Action<long> FrameTick() => RunFrame;
+    internal string LastFrameJson
+    {
+        get
+        {
+            if (_lastFrame < 0)
+            {
+                return "null";
+            }
 
-    /// <summary>
-    /// What happens to the table between frames and is not measured as part of one: a thousand rows' values
-    /// move and are reported, and the view scrolls a row.
-    /// </summary>
-    internal Action<long> BeforeEachFrame() => MoveValuesAndScroll;
+            using var json = new MemoryStream();
+            using (var writer = new Utf8JsonWriter(json))
+            {
+                writer.WriteStartObject();
+                writer.WriteNumber("frame", _lastFrame);
+                writer.WriteBoolean("sorted", SortsOn(_lastFrame));
+                writer.WriteNumber("sortedColumn", _table.SortedColumn);
+                writer.WriteString("sortedDirection", _table.SortedDirection.ToString());
+                writer.WriteNumber("scrollOffset", _table.ScrollOffset);
+                writer.WriteNumber("rowsLaidOut", _table.RowsLaidOut);
+                writer.WriteNumber("cellTextsRebuilt", _table.CellTextsRebuilt);
+                writer.WriteNumber("quads", _list.Quads.Length);
+                writer.WriteNumber("glyphRuns", _list.GlyphRuns.Length);
+                writer.WriteNumber("glyphs", _list.Glyphs.Length);
+                writer.WriteEndObject();
+            }
+
+            return Encoding.UTF8.GetString(json.ToArray());
+        }
+    }
 
     /// <summary>
     /// The whole numbers a pass leaves behind: the frames and sorts it ran, the rows the area shows, the most
@@ -149,9 +179,13 @@ internal sealed class TableLoad
         };
     }
 
-    private bool SortsOn(long frame) => (frame % _sortEveryFrames) == 0;
-
-    private void RunFrame(long frame)
+    /// <summary>
+    /// The frame the bench times: the table is re-sorted where the frame falls on a sort, laid out, and
+    /// written to a draw list. Nothing else, so what is measured is layout, sorting, cell text and the draw
+    /// list and not the source feeding it (goal.md, <c>Performance</c>). Frames are numbered from the first
+    /// warm-up frame, as the bench numbers its ticks.
+    /// </summary>
+    internal void RunFrame(long frame)
     {
         var start = _time.GetTimestamp();
         if (SortsOn(frame))
@@ -176,6 +210,7 @@ internal sealed class TableLoad
             _frameCosts[measured] = cost;
         }
 
+        _lastFrame = frame;
         _framesRun++;
         _cellTextsRebuilt += _table.CellTextsRebuilt;
         if (_table.RowsLaidOut > _rowsLaidOut)
@@ -184,11 +219,18 @@ internal sealed class TableLoad
         }
     }
 
-    private void MoveValuesAndScroll(long frame)
+    /// <summary>
+    /// What happens to the table between frames and is not measured as part of one: a thousand rows' values
+    /// move and are reported, and the view scrolls a row, wrapping to the top when it reaches the last row
+    /// the area can show.
+    /// </summary>
+    internal void BeforeFrame(long frame)
     {
         _rows.Change((int)(frame % (Rows - ChangedRowsPerFrame)), ChangedRowsPerFrame);
         _table.ScrollOffset = (int)(frame % ScrollPositions) * RowHeight;
     }
+
+    private bool SortsOn(long frame) => (frame % _sortEveryFrames) == 0;
 
     // The middle and the largest of a set of frame costs, in nanoseconds by the harness's own rule. The list
     // is sorted in place, which is why nothing reads it again afterwards.

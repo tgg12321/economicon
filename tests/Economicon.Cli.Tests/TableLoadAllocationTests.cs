@@ -25,8 +25,6 @@ internal sealed class TableLoadAllocationTests
     public void Frame_AWarmedFrameOfTheTableLoadShapeWithTheOnesThatSortAmongThem_AllocatesNothing()
     {
         var load = new TableLoad(TimeProvider.System, WarmUpFrames, MeasuredFrames, SortEveryFrames);
-        var beforeFrame = load.BeforeEachFrame();
-        var frame = load.FrameTick();
 
         var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, RunAFrame);
         var counts = load.Counts();
@@ -45,8 +43,8 @@ internal sealed class TableLoadAllocationTests
 
         void RunAFrame(int number)
         {
-            beforeFrame(number);
-            frame(number);
+            load.BeforeFrame(number);
+            load.RunFrame(number);
         }
     }
 }
