@@ -294,3 +294,73 @@ state hash itself; one shared formatter would do. `ControlArguments` stayed in t
 command-line `ServedArgument`), so RenderSmoke reads its one `tick` argument with its own small reader. Both
 `DrivenTicksTests` and `HostControlTests` are `[NonParallelizable]` because SDL allows one `App` per process;
 a test host that could be shared would cut their 6 s.
+
+### Decision: who owns a capture and which thread does each part of it (T4, 2026-12-22)
+
+**Options.**
+- **(a) Keep the blocking readback on the frame thread** (`OffscreenTarget.ReadPixels`, then
+  `PictureWrites.Save` hands the bytes to the write thread). Measured below: the wait and copy cost a median
+  1.330 ms and up to 3.132 ms of the frame thread at 2560x1440, against a 6.9 ms budget whose own frame work
+  is 0.024 ms. goal.md's *Rejected* list names this "blocking readback disguised as background encoding".
+- **(b) `SDL_WaitForGPUIdle` before mapping.** Waits for everything the device was ever given, not just the
+  copy, so it is strictly worse than (a) and takes the whole pipeline down with it.
+- **(c) Record and submit on the frame thread, wait and consume on a capture thread.** The frame thread
+  acquires its own command buffer, records `SDL_DownloadFromGPUTexture` in a copy pass and submits with
+  `SDL_SubmitGPUCommandBufferAndAcquireFence`; a background thread waits the fence, releases it, maps the
+  transfer buffer, encodes the PNG, writes it and unmaps. This is the header's own prescription for readback
+  (SDL_gpu.h:96-105) and what `m4-gpu-spike` recorded as option (c) for "a renderer that reads back while
+  drawing" (work/m4-gpu-spike/progress.md, T3).
+- **(d) A transfer buffer created per request.** Same threading as (c), but pays GPU resource creation on the
+  frame thread for every capture and leaves outstanding memory unbounded.
+
+**Sources** (all opened this session, at SDL revision `SDL-3.5.0-ea7a2da`, the revision `ppy.SDL3-CS`
+2026.1002.1 bundles):
+- `SDL_gpu.h:96-105` - the readback contract: download, submit with a fence, "poll or wait on it in a thread",
+  read once the fence signals, then `SDL_ReleaseGPUFence`.
+- `SDL_gpu.h:541-542`, `3500-3504`, `4721`, `4747`, `4775` - a command buffer may only be used on the thread it
+  was acquired on; `4958`, `4975` - the swapchain calls must be on the render thread. So recording and
+  submitting a capture stay on the frame thread.
+- `SDL_gpu.h:4214-4240` (`SDL_MapGPUTransferBuffer`, `SDL_UnmapGPUTransferBuffer`), `4807-4858`
+  (`SDL_WaitForGPUFences`, `SDL_QueryGPUFence`, `SDL_ReleaseGPUFence`) - none of these carries a thread
+  restriction, unlike the command buffer and swapchain calls above. So the capture thread may wait, map, read,
+  unmap and release.
+- `SDL_gpu_d3d12.c:5873` (`D3D12_MapTransferBuffer`), `SDL_gpu_vulkan.c:8848` (`VULKAN_MapTransferBuffer`),
+  `SDL_gpu_metal.m:1765` (`METAL_MapTransferBuffer`) - with `cycle` false all three return the active buffer's
+  pointer and touch no renderer-global mutable state; with `cycle` true each rotates the container's internal
+  buffer ring. Hence the rule below: a capture thread maps with `cycle: false`.
+- `SDL_gpu.h:318-350` - the cycling contract: bound data stays defined, and a fence is the only way to know
+  when a resource is no longer bound.
+- `SDL_gpu.h:3376-3392`, `3428-3444` - `SDL_ReleaseGPUTexture` and `SDL_ReleaseGPUTransferBuffer` free "as soon
+  as it is safe to do so" and the caller must not reference the resource afterwards.
+
+**Measurement** (this PC, Direct3D 12, 2560x1440 offscreen target, 40 runs after 5 warm-ups, throwaway test
+deleted after the numbers were taken): frame median 0.024 ms, worst 0.094 ms; blocking `ReadPixels` median
+1.330 ms, worst 3.132 ms. The blocking readback is 19 to 45 per cent of a 144 fps frame on its own, so (a)
+cannot hold the "no frame over 13.9 ms while capture is in progress" budget on a slower GPU or a larger copy.
+
+**Chosen: (c), as a `FrameCaptures` type in `Economicon.Render` with a fixed slot count.**
+- *Ownership.* `FrameCaptures` owns the capture slots; each slot owns one transfer buffer, grown (recreated)
+  only when a capture needs more bytes than that slot has ever held, so steady-state capture creates no GPU
+  resources and outstanding memory is bounded by `capacity x largest capture`. Creation, recording and
+  submission happen on the frame thread, which answers (d)'s cost without giving up its bound.
+- *Threading.* Frame thread: acquire a command buffer, copy pass, `SDL_DownloadFromGPUTexture`, submit with a
+  fence, hand the slot to the capture thread. Capture thread: wait the fence, release it, map with
+  `cycle: false`, encode with `PngEncoder` straight from the mapped span, write through the existing
+  `PictureDestination` seam, unmap, free the slot, then run the caller's completion so a control reply can
+  serialize its JSON off the frame thread too.
+- *Why not extend `PictureWrites`.* It holds one picture in flight, one managed pixel buffer and a sticky
+  failure, and owns no GPU resources; a capture waits a fence and reads mapped memory before it can encode.
+  The reuse criterion 2 asks for is `PngEncoder` and the `PictureDestination` seam, which `FrameCaptures`
+  uses directly. `PictureWrites` stays as the simple "save this target now" path.
+- *Resource lifetime and resize.* A capture fixes its source texture, width and height when it is begun, and
+  never touches the managed `OffscreenTarget` wrapper again - `WindowTarget.PictureOfTheWindow` disposes and
+  recreates that wrapper on a size change, so a pending capture must not read `Width`, `Height` or the texture
+  from it. Releasing the source texture mid-copy is safe because SDL frees it only once it is unbound
+  (SDL_gpu.h:3376-3392). The transfer buffers are the other way round: `FrameCaptures.Dispose` finishes every
+  outstanding capture and joins the capture thread *before* releasing any slot, so no buffer is freed while a
+  thread holds its mapped pointer.
+- *Bounds, refusal and shutdown.* A fixed `capacity`; beginning a capture when every slot is busy fails
+  immediately and the frame goes on. Disposal cancels nothing in flight (there is no way to cancel a submitted
+  GPU copy) but refuses new captures and drains the rest.
+- *AOT.* Only SDL P/Invoke, a `Thread`, `PngEncoder` and a `Stream` - no reflection, no generic virtual
+  dispatch, nothing the existing `PictureWrites` path does not already do under NativeAOT.
