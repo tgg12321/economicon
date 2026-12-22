@@ -102,16 +102,6 @@ public class TableWidgetTests
     }
 
     [Test]
-    public void LayOut_ScrolledPastTheLastRow_LaysOutNoCell()
-    {
-        _table.ScrollOffset = 400;
-
-        _tree.LayOut(180, 60);
-
-        Assert.That(_table.Cells.Length, Is.Zero);
-    }
-
-    [Test]
     public void LayOut_AnAreaOfManyRows_LaysOutAtMostTwoRowsMoreThanItShows()
     {
         var many = new WrittenRows([new string[1000], new long[1000], new Fixed64[1000]]);
@@ -123,6 +113,14 @@ public class TableWidgetTests
         tree.LayOut(180, 20 * 30);
 
         Assert.That(table.Cells.Length, Is.LessThanOrEqualTo((30 + 2) * 3));
+    }
+
+    [Test]
+    public void RowsLaidOut_ATableOfColumnsLaidOut_CountsTheRowsAndNotTheCells()
+    {
+        _tree.LayOut(180, 60);
+
+        Assert.That(_table.RowsLaidOut, Is.EqualTo(3));
     }
 
     [Test]
@@ -139,12 +137,6 @@ public class TableWidgetTests
         }
 
         Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
-    }
-
-    [Test]
-    public void ScrollOffset_SetBelowZero_Throws()
-    {
-        Assert.That(() => _table.ScrollOffset = -1, Throws.InstanceOf<ArgumentOutOfRangeException>());
     }
 
     [Test]

@@ -193,6 +193,7 @@ Economicon.UI.TableWidget
 Economicon.UI.TableWidget.Cells.get -> System.ReadOnlySpan<Economicon.UI.LaidOutCell>
 Economicon.UI.TableWidget.RowHeight.get -> int
 Economicon.UI.TableWidget.Rows.get -> Economicon.UI.RowSource!
+Economicon.UI.TableWidget.RowsLaidOut.get -> int
 Economicon.UI.TableWidget.ScrollOffset.get -> int
 Economicon.UI.TableWidget.ScrollOffset.set -> void
 Economicon.UI.TableWidget.TableWidget(Economicon.UI.RowSource! rows, System.ReadOnlySpan<int> columnWidths, int rowHeight) -> void

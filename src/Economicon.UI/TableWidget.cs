@@ -19,7 +19,6 @@ public sealed class TableWidget
     private readonly int[] _columnWidths;
     private LaidOutCell[] _cells = [];
     private int _cellCount;
-    private int _scrollOffset;
 
     /// <summary>A table of these rows, in these columns, with every row this high.</summary>
     /// <param name="rows">Where the cells read their values; one width per column of it.</param>
@@ -58,17 +57,17 @@ public sealed class TableWidget
 
     /// <summary>
     /// How far the rows are scrolled up, in logical units, so a table can stop between two rows. Presentation
-    /// state: it is the table's, not the source's.
+    /// state: it is the table's, not the source's. Any value may be set; the next layout clamps it to what the
+    /// source and the area allow, so a caller that scrolls by a row a frame, or a source that shrank under a
+    /// table scrolled to its end, never has to find the last valid offset itself.
     /// </summary>
-    public int ScrollOffset
-    {
-        get => _scrollOffset;
-        set
-        {
-            ArgumentOutOfRangeException.ThrowIfNegative(value);
-            _scrollOffset = value;
-        }
-    }
+    public int ScrollOffset { get; set; }
+
+    /// <summary>
+    /// How many rows the last layout laid cells out for. Never more than the rows the area shows plus the one
+    /// part way out at each end, whatever the source's row count is.
+    /// </summary>
+    public int RowsLaidOut { get; private set; }
 
     /// <summary>
     /// The cells the last layout produced, in row then column order. The span is the table's own buffer: the
@@ -85,11 +84,15 @@ public sealed class TableWidget
         var columns = _columnWidths.Length;
         EnsureRoomFor(((area.Height / RowHeight) + RowsBeyondTheArea) * columns);
 
+        ScrollOffset = ClampedToTheSource(area.Height);
+
         var bottom = area.Y + area.Height;
         var cells = 0;
-        for (var row = ScrollOffset / RowHeight; row < Rows.RowCount; row++)
+        var rows = 0;
+        var firstRow = ScrollOffset / RowHeight;
+        for (var row = firstRow; row < Rows.RowCount; row++)
         {
-            var y = area.Y + (row * RowHeight) - ScrollOffset;
+            var y = area.Y + ((row - firstRow) * RowHeight) - (ScrollOffset % RowHeight);
             if (y >= bottom)
             {
                 break;
@@ -104,9 +107,22 @@ public sealed class TableWidget
                     new LaidOutRect(x, y, _columnWidths[column], RowHeight));
                 x += _columnWidths[column];
             }
+
+            rows++;
         }
 
         _cellCount = cells;
+        RowsLaidOut = rows;
+    }
+
+    /// <summary>
+    /// The scroll offset brought inside the source: never above the first row, and never past the offset that
+    /// puts the last row at the bottom of an area this tall. A source shorter than the area scrolls to its top.
+    /// </summary>
+    private int ClampedToTheSource(int areaHeight)
+    {
+        var furthest = (long)Rows.RowCount * RowHeight - areaHeight;
+        return furthest <= 0 ? 0 : (int)Math.Clamp(ScrollOffset, 0L, furthest);
     }
 
     private void EnsureRoomFor(int cells)
