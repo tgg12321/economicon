@@ -351,3 +351,88 @@ Follow-ups: the same path named twice in one manifest is not yet a fault (T7 enu
 refusals and is the natural place for it); `PackListing` spells the two `runs` words again rather than sharing
 `PackManifest.NameOf`, which is internal to `Economicon.Content` - if a third writer of those words appears,
 make one of them public.
+
+## 2026-12-22 - T4: a run's modules come from the packs, in load order
+
+`Economicon.Mods` gained `PackModules.Of(PackSet)`: for each open pack, in the resolved load order, it loads
+every assembly marked `simulation` through that pack's own `PackCode` context and gives back
+`PackModule(string Pack, NamespacedId Id, Func<IModule> New)` per declared maker, in pack order and then in
+the order the assembly's `[assembly: DeclaredModules(...)]` line names them. `PackSet` gained a public
+`Opened` property (the open `ContentPack`s in load order, empty when the set has faults), because loading a
+pack's code needs the open pack, not just its manifest.
+
+Two packs whose code declares one module ID are refused with one `duplicate-module-id` fault (new kind 67)
+per twice-claimed ID, naming the first pack in `Where` and the second in `Also`, and `Modules` is then empty,
+so nothing of a world is built. Faulting is two-step, as in `PackSet`: load faults come back alone, and the
+duplicate check runs only when every assembly loaded.
+
+`econ run` now builds the run's catalog from the host's modules and the packs': `ScenarioCode.AddedTo` opens
+the scenario's packs, loads their code and hands the makers to the new `ModuleCatalog.With`, before
+`RefuseWhatItHasNot` and before any run folder exists. A pack module whose ID the host's catalog already has
+is refused as a `duplicate-module-id` content fault naming the pack, instead of escaping `new ModuleCatalog`
+as an unhandled `ArgumentException` - a crash on mod input, which the moddability rule forbids. (T7's rule
+that a module ID must sit under the pack's own ID makes that unreachable from a well-formed pack; the refusal
+stays, because the engine never trusts a pack's code to be well-formed.)
+
+**Evidence:** `scripts/check.ps1` green in 123.3s (build 62.9s, fast tests 50.1s, guard 10.2s; the fast-test
+time limit was not judged, because other programs were using 30% of this PC). `PackModulesTests` 6/6,
+`Economicon.Mods.Tests` 19/19, `PackSetTests` 26/26, `EngineSourcesNameNoModTests` 6/6,
+`ScenarioModPackTests` 3/3. Key tests: `Of_ThreePacksWhoseDependencyOrderDiffersFromTheOrderHandedIn_GivesTheModulesInLoadOrder`,
+`Of_TheSamePacksTwice_GivesTheSameModulesInTheSameOrder`,
+`Of_TwoPacksWhoseCodeDeclaresOneModuleId_IsRefused_NamingBothPacks`,
+`Run_WithAScenarioWhosePackCarriesItsModule_ExitsZero_AndTheRunsModuleListNamesThatModule`,
+`Run_WithItsModuleFromAPack_EndsAtTheStateHashOfTheSameModuleCompiledIn`,
+`Run_WithAPackBringingAModuleTheProgramAlreadyHas_IsRefused_NamingThePack`,
+`TheLoadersOwnSources_NameTheStandInModNowhere`.
+
+**Looked at it through the CLI:** a hand-made folder pack (`pack.json` with `carriesCode: true` and one
+`simulation` assembly, the stand-in mod's built DLL copied in as `code/mod.dll`) and a scenario naming it in
+`packs` and `testmod:dispatch-desk` in `modules`. `econ run` printed
+`Ran 'test:dispatch-from-a-pack': 4 of 4 ticks of 2 systems, seed 7. Pass.` and
+`World built from 1 pack: carrier 1.0.0`, and the run folder's `report.json` has
+`scenario.modules == ["testmod:dispatch-desk"]` with the last hash-trail entry at tick 3. `econ`'s own catalog
+(`ModuleCatalog.OfTheEngine`) holds no such module, so the module, its two systems and its commands can only
+have come from the pack.
+
+### Decision: where a run loads the code its packs carry (T4, 2026-12-22)
+**Options:**
+- *One pack-set open serving both code and content.* Cheapest: a folder is opened once and the modules and the
+  defs come from the same `PackSet`. It does not work as the code stands, because the content read needs the
+  def types, the def types come from the modules, and the modules come from the code in those packs. The
+  `PackSet` would have to hand its open packs out mid-read, which puts the loading order (code, then defs)
+  into `PackSet` itself, where neither `Economicon.Content` nor a game host can see it.
+- *A second open for the code, before the content read* (chosen). `ScenarioCode.AddedTo` opens the scenario's
+  packs, loads their simulation assemblies, disposes the set, and the existing content read then opens the
+  same folders again for the defs. The cost is reading each pack's file list twice at load.
+**Sources:** the experiment above - the CLI run over a real folder pack, 4 ticks, start to finish, including
+both opens. `PackSet.Open` reads manifests and file lists only (`src/Economicon.Content/PackSet.cs`), so the
+second open costs a directory walk per pack, not a parse of any content.
+**Chosen:** the second open. It keeps the cycle out of `Economicon.Content` entirely: the host decides that
+code comes before defs, which is the host's business, and both opens happen at load with no world in
+existence. If a measurement ever shows the double walk mattering for a large pack list, one open can serve
+both without changing any of this task's public surface.
+
+Routine choices, each one line: the module's ID comes from making one instance, over trusting a word in the
+manifest, because the manifest's claim could contradict the code and `ModuleCatalog` already makes an instance
+to learn an ID. Only `simulation` assemblies load in this task, over loading everything, because a
+presentation assembly carries no tier stamp and has nothing to declare to a run (T5 reports what it skipped).
+Host modules go first in `ModuleCatalog.With` and pack modules after, over interleaving, because a module is
+looked up by ID and the scenario's own `modules` list fixes the order a run builds them in. The hash test uses
+the declared `testmod:dispatch-desk`, over `testmod:stockroom`, because a declared module must have a
+parameterless constructor and the stockroom one takes an argument (the stand-in mod was not touched). The
+run's "own module list" in acceptance 2 is read as the report's `scenario.modules`, because the report has no
+world-module list; the real proof is the run passing its dispatch assertions with an empty host catalog.
+`RunCommand.Run` was split into `Run` and `TheRunOf`, with the peered-run refusals extracted into
+`WhatAPeeredRunCannotAlsoBeAskedFor`, to stay inside the 50-line method limit; no message changed.
+
+**Notes for review, with reasons:**
+- `src/Economicon.Content/PublicAPI.Unshipped.txt`: `PackSet.Opened.get` and
+  `ContentErrorKind.DuplicateModuleId = 67`. Loading a pack's code needs the open pack, and the host reports
+  the new fault kind like any other.
+- `src/Economicon.Mods/PublicAPI.Unshipped.txt`: the `PackModule` and `PackModules` surface. This is the call
+  a host (and a game) makes to turn resolved packs into modules, so it has to be public.
+
+Follow-ups: one pack-set open could serve both the code and the content read (see the decision above); T5 is
+where a presentation assembly that was skipped gets reported; `ScenarioCode` refuses a pack module colliding
+with a host module ID at the manifest's line 0, because a module ID is declared in code and no file position
+exists for it - a code-declared fault may deserve a location shape of its own if more of them appear.

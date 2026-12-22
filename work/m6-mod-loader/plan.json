@@ -65,7 +65,7 @@
         "Two packs whose code gives one module ID are refused, naming both packs, and nothing of a world is built."
       ],
       "depends": ["T2", "T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
