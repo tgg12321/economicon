@@ -1,3 +1,3 @@
-**Now:** The screen data trial works: a value and a button found by name; 1 of 9 steps done
+**Now:** Screens can now find every kind of value, the buttons and the lists by name; 2 of 9 steps done
 **Health:** on-track
-**Updated:** 2026-12-22T16:49:56Z
+**Updated:** 2026-12-22T17:54:49Z

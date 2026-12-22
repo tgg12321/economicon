@@ -200,3 +200,103 @@ dictionary, no reflection, no allocation. `econ` has no view-model verb until T8
   here: it is another lane's code, no *Done when* item of this goal needs it, and a test that fails when the
   fix is reverted needs a seam for a slow write that `ServedWorld` does not have today. Worth a task of its
   own — this test only holds on an idle PC, which the workflow says is wrong.
+
+## 2026-12-22 — T2
+
+### Decision: how a bound property's value is written so the change version can move with it (T2, 2026-12-22)
+
+**Options:**
+
+- **The generator implements each bound property as a partial property** (declaration in the hand-written
+  class, implementation in the generated file) over its own backing field, so the setter writes the value and
+  bumps the version in one place. C# 13 added partial properties; the implementing declaration repeats the
+  accessibility and `partial` and must use an explicit backing field here, since the `field` contextual keyword
+  is C# 14 and binds to a synthesized field the generator cannot also read for the comparison. Costs: the
+  hand-written property must say `partial` and have no body, and a `[Bound]` property that forgets it is
+  invisible to the lookup until T3 refuses it.
+- **Generate a `SetPlace(string)` method per property** beside hand-written auto-properties. Nothing to
+  remember in the view model, but presentation and game code then write values through a second vocabulary
+  (`view.SetPlace(x)` rather than `view.Place = x`), and nothing stops a caller assigning the property direct
+  and losing the version bump. A silently missed bump is exactly the bug the version exists to prevent.
+- **Hand-written setters that bump the version themselves**, with the generator writing only the lookup. Every
+  view model, including every mod's, repeats the comparison and the `unchecked` increment by hand; one that
+  forgets shows stale values on screen with no test to catch it.
+
+**Sources:** <https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/partial-member>
+(what an implementing declaration must repeat, and that only one of each may exist),
+<https://learn.microsoft.com/en-us/dotnet/csharp/whats-new/csharp-13> (partial properties are C# 13),
+<https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/field> (the `field` keyword is
+C# 14, and reading it outside the accessor is not possible).
+
+**Chosen:** partial properties. The value is written the way a C# author expects (`view.Place = "Harbour"`),
+the bump cannot be forgotten by a game or a mod, and the generated setter is the only code that touches the
+version. A view model reads as an ordinary class with `partial` on the bound members.
+
+### T2 — the full lookup: kinds, indices, versions, commands and lists (2026-12-22)
+
+**What changed.** The generator now writes the whole by-name lookup a screen needs, for all five kinds.
+
+- `src/Economicon.UI/BoundKind.cs` — a new public enum (`Text`, `Whole`, `FixedPoint`, `Truth`, `Rows`) naming
+  what a bound property holds.
+- `src/Economicon.UI/RowsOf.cs` — `RowsOf<TRow> : RowSource`, the base a generated row source derives from:
+  it holds a grow-only copy of plain rows and `Take(ReadOnlySpan<TRow>)` copies a screen's rows in and reports
+  them changed. The generated subclass supplies the columns, read out of the row struct's fields.
+- `src/Economicon.UI/BoundAttribute.cs` — takes an optional name, so a property can be bound under a name that
+  is not its own (`[Bound("average")] public partial Fixed64 Mean`).
+- `src/Economicon.Analyzers/ViewModelMembers.cs`, `BoundProperty.cs`, `BoundColumn.cs`, `BoundKind.cs` — the
+  reading half, turning symbols into plain descriptions the generator's cached steps can carry.
+- `src/Economicon.Analyzers/ViewModelSource.cs` — the writing half: backing fields, the partial-property
+  implementations, `TryPropertyNamed`, `KindOf`, `VersionOf`, one reader per kind present, `TryCommandNamed`,
+  and a nested row-source class per list property.
+- `tests/Economicon.UI.Tests/` — `WarmthView` now carries one property of every kind plus two commands, with
+  `Reading` as the row struct; 31 tests over the generated members.
+- `tests/Economicon.Analyzers.Tests/ViewModelSources.cs` — the all-kinds view model source, shared by the
+  generator tests and the caching tests, so a caching test's edit changes something the generator writes.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` green in 211.3 s (build 116.9 s, fast tests 83.0 s,
+guard scan 11.4 s; the 3 s fast-test limit was not judged, other programs used 47% of the PC).
+`dotnet test tests/Economicon.UI.Tests --filter ViewModelTests` → 31 passed; `dotnet test
+tests/Economicon.Analyzers.Tests --filter ViewModel` → 11 passed. The acceptance items each have a test:
+name → index and index → kind over all five properties (`TryPropertyNamed_…`, `KindOf_…`, with the
+renamed-property cases `[TestCase("Mean")] [TestCase("Average")]` proving the declared name is hidden); a
+version per property with one test per kind (`VersionOf_A<Kind>PropertySet_MovesOnlyWhenTheValueIsNew`, and
+`VersionOf_AListPropertyWhoseRowsWereTaken_StaysWhereItIs`); commands over two of them
+(`TryCommandNamed_TheNameOfABoundCommand_AnswersItsIndex`); a list property read through a real `TableWidget`
+(`Rows_…_AnswersASourceATableLaysCellsOutFrom`); and the whole generated file frozen as a golden, with T1's
+caching tests moved onto this view model.
+
+**Looked at, beyond the tests.** T2 adds no `econ` verb either (T8 does), so the thing to look at is again the
+generated source, read in full before it was recorded: the four setters compare and bump, the get-only
+`Readings` returns its field and never assigns it, `TryPropertyNamed` is one string switch over all five names
+with the renamed `"average"` in place of `"Mean"`, `KindOf` and `VersionOf` are bare integer switches, only the
+four kinds this view model has get a reader, and `ReadingsRows` reads `Rows[row].Entity` and `Rows[row].Degrees`
+straight out of the row struct. Reading it is what caught two wording bugs ("has no a whole number property at
+that index", "have no column column at that index") and the `if (!_valueOfWarmth == value)` the first version
+emitted, which does not compile. The `TableWidget` test is the other look: a table laid out over a generated
+row source prints `7` and `1.0000000000`.
+
+**Notes for review, with reasons.**
+
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` — declares the public surface T2 adds: `BoundKind` and its five
+  members, `RowsOf<TRow>` with `Rows`, `Take` and `RowCount`, and `BoundAttribute`'s name argument.
+- `tests/Economicon.Analyzers.Tests/ViewModelGenerator.WarmthView.verified.txt` — re-recorded because T2 is
+  the task that changes the generated shape; T1's golden was the 52-line whole-numbers-only file.
+
+**Routine choices.** Chose a primary-constructor `readonly struct` over a record for `BoundProperty` and
+`BoundColumn`: the analyzers project targets netstandard2.0, which has no `IsExternalInit`, so a record's
+setters do not compile, and `MutableStaticStateAnalyzer.Finding` already does it this way. Chose to generate a
+reader only for the kinds a view model actually has, over always generating five: the extra ones were dead
+switches with only a throw.
+
+**Follow-ups (not tasks).**
+
+- A generated row source can never have a text column, because a row is an unmanaged struct and a string is
+  not. A table of named goods would want one; it needs a decision about how a row carries text (an id resolved
+  by the source, a fixed-size character buffer) that no *Done when* item of this goal reaches.
+- `Raise(int command)` is not generated: T2 answers a command's index, T8 is where a widget invokes it.
+- A get-only *value* property marked `[Bound]` would generate a backing field nothing assigns (CS0649); a
+  `[Bound]` property that is not `partial`, or whose type has no kind, is silently left out of the lookup.
+  T3 owns all three refusals.
+- `RowsOf<TRow>.Take` of an empty span after a non-empty one shrinks the source without reporting a change.
+  Nothing reads it wrongly today — a table lays out only rows below `RowCount` — but T5, which fills a list
+  from a publication, should confirm it.

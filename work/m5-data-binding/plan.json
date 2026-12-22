@@ -36,7 +36,7 @@
         "Generator tests compare the whole generated source of a type covering all of the above with a committed golden file, and T1's caching test is extended to that type, so an edit elsewhere still regenerates nothing."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

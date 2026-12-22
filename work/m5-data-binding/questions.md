@@ -45,3 +45,57 @@ input. No public type was added beyond the two attributes.
 
 **To change it later:** the generated member signatures and their callers. `ColumnKind` gains `Truth` in T2
 either way.
+
+## A3 (T2, 2026-12-22): A screen's values get their own five-name vocabulary, beside the one tables use
+
+**Question:** Should the kind of a bound value reuse the table-column vocabulary, as A2 chose, or get its own?
+
+**Options:**
+
+- Add `Truth` and `Rows` to the existing table-column vocabulary, as A2 said T2 would. One word list, but a
+  table column can never hold a truth or a nested list of rows, so every table would have to answer for two
+  kinds it cannot have, and the existing checks that a cell's kind matches its reader would let them through.
+- A second vocabulary for bound values, with all five names. Two lists, each closed and each honest about what
+  it can hold. The two never need translating: a table bound to a list property asks the row source itself for
+  its column kinds, so a bound value's kind is read by the binder and a column's kind by the table, never by
+  each other.
+
+**Chosen:** the second vocabulary. A2 assumed the two sets would stay the same size; adding lists to the goal's
+kinds made that false, and widening the table vocabulary would have put two impossible cases into code tables
+already rely on. The table vocabulary is unchanged, and gains no `Truth`.
+
+**To change it later:** merging them would mean one enum with two values no table can hold and reopening the
+cell-kind checks; nothing outside the generator and the binder reads either name list.
+
+## A4 (T2, 2026-12-22): A value can be shown under a name that is not the one the code gives it
+
+**Question:** How does a screen bind a value under a different name from the property's own?
+
+**Options:**
+
+- An argument on the tag that marks the value: `[Bound("average")]`. The name a screen and a mod use is right
+  beside the value, and the goal's "names in code are the names in files" rule allows it.
+- A separate map from names to properties, written by hand per view model. A second place to keep in step, and
+  nothing checks the two agree.
+
+**Chosen:** the argument. Giving a name hides the declared one: the lookup knows `"average"` and not `"Mean"`,
+so one value never answers to two names and a screen file cannot drift onto the code's spelling by accident.
+
+**To change it later:** the attribute's constructor and every view model that passes a name.
+
+## A5 (T2, 2026-12-22): A list of rows reports its own changes, so its value never counts as changed
+
+**Question:** What change version does a list property answer, when its rows already report their own changes?
+
+**Options:**
+
+- Always zero. A table over a list reads the rows' own change counts, which is what tells it which rows to lay
+  out again; a second counter on the property would say "something in here moved" without saying what, and a
+  table that trusted it would rebuild every visible row.
+- Bump it whenever rows are taken. A widget that shows only "how many" could then watch one number — but no
+  widget does, and the row counts already carry the news.
+
+**Chosen:** zero, with the comparison for inequality that every reader does making it a version that never
+moves. The cost is that a widget bound to a list and not reading rows sees nothing change.
+
+**To change it later:** one arm of the generated version switch, and a counter on the list base class.
