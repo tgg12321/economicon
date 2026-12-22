@@ -54,6 +54,15 @@ public sealed class IdleModule : IModule
     /// <summary>The column of <see cref="Owned"/> holding whether the player has bought that upgrade.</summary>
     public const int UpgradeOwned = 0;
 
+    /// <summary>The column of <see cref="Restarted"/> holding how often the player has taken that restart.</summary>
+    public const int TimesTaken = 0;
+
+    /// <summary>
+    /// The column of <see cref="Restarted"/> holding which tick the last run taken on it ended, or
+    /// <see cref="Restarts.NoTick"/> while no run has been.
+    /// </summary>
+    public const int LastRunEndedOn = 1;
+
     /// <summary>The number of ticks a run of a workshop kind's recipe takes, which an upgrade may change.</summary>
     public const string WorkTicksValue = "idle.work.ticks";
 
@@ -92,6 +101,12 @@ public sealed class IdleModule : IModule
     /// </summary>
     public static readonly NamespacedId Owned = new("idle:upgrades");
 
+    /// <summary>
+    /// The store holding how often the player has started the game over each way the content offers, one row
+    /// per restart in the order the load numbers them.
+    /// </summary>
+    public static readonly NamespacedId Restarted = new("idle:restarts");
+
     /// <summary>The action, and the command, that sells stock into the market at its price of the moment.</summary>
     public static readonly NamespacedId Sell = new("idle:sell");
 
@@ -100,6 +115,11 @@ public sealed class IdleModule : IModule
 
     /// <summary>The action, and the command, that buys an upgrade for its cost in coins, once per run.</summary>
     public static readonly NamespacedId BuyUpgrade = new("idle:buy-upgrade");
+
+    /// <summary>
+    /// The action, and the command, that clears the run away for a bonus that holds from then on.
+    /// </summary>
+    public static readonly NamespacedId Restart = new("idle:restart");
 
     /// <summary>The action, and the command, that switches a good's auto-sell on or off.</summary>
     public static readonly NamespacedId SwitchAutoSell = new("idle:switch-auto-sell");
@@ -127,6 +147,12 @@ public sealed class IdleModule : IModule
 
     /// <summary>Why buying an upgrade the player already owns is refused.</summary>
     public static readonly NamespacedId AlreadyUpgraded = new("idle:already-upgraded");
+
+    /// <summary>Why starting over a way the loaded content does not hold is refused.</summary>
+    public static readonly NamespacedId NoSuchRestart = new("idle:no-such-restart");
+
+    /// <summary>Why starting over before the run has earned what the restart asks for is refused.</summary>
+    public static readonly NamespacedId TooLittleEarned = new("idle:too-little-earned");
 
     /// <summary>Which kind of workshop an entity is, as the number the load gives that kind.</summary>
     public static readonly NamespacedId WorkshopKind = new("idle:workshop-kind");
@@ -195,15 +221,17 @@ public sealed class IdleModule : IModule
             typeof(long),
             typeof(long));
         var workshops = new Workshops(builder, stock, kinds, StockRowOfEachDef(builder.Defs, goods));
-        var upgrades = AddUpgrades(builder, workshops, market, kinds, prices, goods.Length);
+        var (upgrades, restarts) = AddEarnedNumbers(builder, workshops, market, kinds, prices, goods.Length);
         var selling = new SellAction(market, stock, coins, sales);
         AddSystems(
             builder,
             workshops,
+            restarts,
             market,
             new AutoSelling(selling, orders, stock),
             new Reporting(builder, stock, coins, workshops, goods));
         AddCommands(builder, selling, workshops, upgrades, coins, orders);
+        AddRestart(builder, new RestartAction(restarts, workshops, upgrades, stock, coins, sales));
         AddRules(builder, market, stock, coins, sales, goods);
     }
 
@@ -219,9 +247,10 @@ public sealed class IdleModule : IModule
         values.Add(new RuleValue(SaleBonusValue, RuleValueType.Fixed64) { Readable = true, Writable = true });
     }
 
-    // The numbers an upgrade may change, bound to the columns they live in so the content's own effects reach
-    // them, and the system that lays every owned upgrade over those numbers before a tick's work reads them.
-    private static Upgrades AddUpgrades(
+    // The numbers an upgrade or a restart may change, bound to the columns they live in so the content's own
+    // effects reach them, and the system that lays what the player has earned over those numbers before a
+    // tick's work reads them.
+    private static (Upgrades Upgrades, Restarts Restarts) AddEarnedNumbers(
         ModuleBuilder builder,
         Workshops workshops,
         Market market,
@@ -232,18 +261,25 @@ public sealed class IdleModule : IModule
         builder.BindRuleValue(WorkTicksValue, kinds, WorkTicks);
         builder.BindRuleValue(RunOutputValue, kinds, RunOutput);
         builder.BindRuleValue(SaleBonusValue, prices, SaleBonus);
+        (string Value, int Rows)[] targets =
+            [(WorkTicksValue, kinds.RowCount), (RunOutputValue, kinds.RowCount), (SaleBonusValue, goods)];
         var upgrades = new Upgrades(
             builder,
             builder.AddTableStore(Owned, builder.Defs.AllOf<UpgradeDef>().Length, typeof(long)),
-            [(WorkTicksValue, kinds.RowCount), (RunOutputValue, kinds.RowCount), (SaleBonusValue, goods)]);
+            targets);
+        var restarts = new Restarts(
+            builder,
+            builder.AddTableStore(
+                Restarted, builder.Defs.AllOf<RestartDef>().Length, typeof(long), typeof(long)),
+            targets);
         builder.AddSystem(
             new SystemDeclaration(
-                Upgrading, SystemPhase.PreUpdate, new UpgradingSystem(upgrades, workshops, market))
+                Upgrading, SystemPhase.PreUpdate, new UpgradingSystem(upgrades, restarts, workshops, market))
             {
-                Reads = [Owned],
+                Reads = [Owned, Restarted],
                 Writes = [Kinds, Prices],
             });
-        return upgrades;
+        return (upgrades, restarts);
     }
 
     // The systems of a tick, in the order they run: the workshops a new game starts with, a tick's work in
@@ -252,6 +288,7 @@ public sealed class IdleModule : IModule
     private static void AddSystems(
         ModuleBuilder builder,
         Workshops workshops,
+        Restarts restarts,
         Market market,
         AutoSelling autoSelling,
         Reporting reporting)
@@ -262,10 +299,10 @@ public sealed class IdleModule : IModule
                 Writes = [WorkshopKind, WorkshopProgress],
             });
         builder.AddSystem(
-            new SystemDeclaration(Working, SystemPhase.Update, new WorkingSystem(workshops))
+            new SystemDeclaration(Working, SystemPhase.Update, new WorkingSystem(workshops, restarts))
             {
                 After = [Founding],
-                Reads = [WorkshopKind],
+                Reads = [WorkshopKind, Restarted],
                 Writes = [WorkshopProgress, Stock],
             });
         builder.AddSystem(
@@ -324,6 +361,19 @@ public sealed class IdleModule : IModule
                 Writes = [AutoSell],
             });
         builder.AddCommandType(SwitchAutoSell, switchAutoSell, ReadStandingOrder);
+    }
+
+    // Starting the run over, declared apart from the rest only because it writes nearly every store the game
+    // keeps: a run is everything the player built up.
+    private void AddRestart(ModuleBuilder builder, RestartAction restarting)
+    {
+        var restart = builder.AddAction(
+            new ActionDeclaration<Purchase>(Restart, restarting)
+            {
+                Reads = [Sales, Restarted],
+                Writes = [Stock, Coins, Sales, Owned, Kinds, Restarted, WorkshopKind, WorkshopProgress],
+            });
+        builder.AddCommandType(Restart, restart, ReadPurchase);
     }
 
     // The rules a tick of the game must leave standing, each naming the good whose numbers went wrong.
@@ -402,14 +452,17 @@ public sealed class IdleModule : IModule
         public void Run(in SystemContext context) => workshops.Found(in context);
     }
 
-    // The system that lays every owned upgrade over the numbers the content gives, so a tick's work and the
-    // tick's sales read the numbers the player has bought rather than the ones the packs wrote.
-    private sealed class UpgradingSystem(Upgrades upgrades, Workshops workshops, Market market) : ISystem
+    // The system that lays everything the player has earned over the numbers the content gives, so a tick's
+    // work and the tick's sales read the numbers he has earned rather than the ones the packs wrote. The
+    // bonus of every restart he has taken goes down first: it is the floor the run he is in is built on.
+    private sealed class UpgradingSystem(
+        Upgrades upgrades, Restarts restarts, Workshops workshops, Market market) : ISystem
     {
         public void Run(in SystemContext context)
         {
             workshops.WriteBaseWork();
             market.WriteBaseBonus();
+            restarts.Apply(in context);
             upgrades.Apply(in context);
             workshops.SettleWork();
             market.SettleBonus();
@@ -417,9 +470,18 @@ public sealed class IdleModule : IModule
     }
 
     // The system that works every standing workshop for a tick.
-    private sealed class WorkingSystem(Workshops workshops) : ISystem
+    private sealed class WorkingSystem(Workshops workshops, Restarts restarts) : ISystem
     {
-        public void Run(in SystemContext context) => workshops.Work(in context);
+        public void Run(in SystemContext context)
+        {
+            // Not on the tick the player started over on: the workshops of the run he just cleared away are
+            // only taken out of the world at the end of that tick, so working them would pour the output of a
+            // run that is over into a stockroom the restart has just emptied.
+            if (!restarts.EndedARunOn(context.Tick))
+            {
+                workshops.Work(in context);
+            }
+        }
     }
 
     // The system that sells a tick's stock of every good whose auto-sell is on.

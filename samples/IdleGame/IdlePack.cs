@@ -24,6 +24,9 @@ public static class IdlePack
     /// <summary>The def type of an upgrade: what buying it costs and what owning it changes.</summary>
     public static readonly NamespacedId UpgradeType = new("idle:upgrade");
 
+    /// <summary>The def type of a restart: what a run must earn to take it and what it leaves behind.</summary>
+    public static readonly NamespacedId RestartType = new("idle:restart");
+
     /// <summary>The folder the pack's files are copied to beside the binaries.</summary>
     public static string Folder => Path.Combine(AppContext.BaseDirectory, "samples", "IdleGame", "pack");
 
@@ -35,5 +38,6 @@ public static class IdlePack
         registry.Add<RecipeDef>(RecipeType, IdleDefs.Default);
         registry.Add<WorkshopKindDef>(WorkshopKindType, IdleDefs.Default);
         registry.Add<UpgradeDef>(UpgradeType, IdleDefs.Default);
+        registry.Add<RestartDef>(RestartType, IdleDefs.Default);
     }
 }

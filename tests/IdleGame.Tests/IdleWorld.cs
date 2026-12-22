@@ -238,6 +238,30 @@ internal sealed class IdleWorld : IDisposable
             new Purchase(upgrade),
             Purchase.Write);
 
+    /// <summary>How many times the player has started over on <paramref name="restart"/>.</summary>
+    internal long TimesRestarted(NamespacedId restart)
+    {
+        var restarts = (TableStore)World.GetStore(IdleModule.Restarted);
+        return restarts.Read<long>(IdleModule.TimesTaken)[RowOf<RestartDef>(Defs, restart)];
+    }
+
+    /// <summary>What <paramref name="restart"/> asks a run to have earned before it may be started over.</summary>
+    internal long RestartThreshold(NamespacedId restart) =>
+        Defs.AllOf<RestartDef>()[RowOf<RestartDef>(Defs, restart)].Def.Threshold;
+
+    /// <summary>Asks the next tick to start the run over on <paramref name="restart"/>.</summary>
+    internal void Restart(NamespacedId restart) => RestartRow(RowOf<RestartDef>(Defs, restart));
+
+    /// <summary>Asks the next tick to start over on a row of the restarts, whether one holds that row or not.</summary>
+    internal void RestartRow(int restart) =>
+        World.Submit(
+            IdleModule.Restart,
+            playerSlot: 0,
+            World.Tick,
+            sequence: _purchases++,
+            new Purchase(restart),
+            Purchase.Write);
+
     /// <summary>Why the last tick that ran refused the one command it refused.</summary>
     internal NamespacedId Refusal() =>
         World.RejectedCommandCount == 1

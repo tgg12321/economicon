@@ -140,13 +140,26 @@ internal sealed class Workshops
             return;
         }
 
-        for (var kind = 0; kind < _startingCount.Length; kind++)
+        StandTheStarting(in context);
+    }
+
+    /// <summary>
+    /// Clears the run away: every workshop standing goes, and every kind is back at the count and the cost
+    /// its def starts a game at, with the workshops the game starts with stood again. Only the first tick
+    /// founds any, so a run that starts over founds its own here.
+    /// </summary>
+    internal void Restart(in SystemContext context)
+    {
+        foreach (var rows in _standing)
         {
-            for (var founded = 0L; founded < _startingCount[kind]; founded++)
+            foreach (var standing in rows.Ids)
             {
-                Stand(in context, kind);
+                context.Remove(standing);
             }
         }
+
+        Open();
+        StandTheStarting(in context);
     }
 
     /// <summary>How many workshops of <paramref name="kind"/> the game has standing or about to stand.</summary>
@@ -260,6 +273,17 @@ internal sealed class Workshops
     }
 
     // One more workshop of a kind, standing idle, which the next tick to work finds ready to start a run.
+    private void StandTheStarting(in SystemContext context)
+    {
+        for (var kind = 0; kind < _startingCount.Length; kind++)
+        {
+            for (var founded = 0L; founded < _startingCount[kind]; founded++)
+            {
+                Stand(in context, kind);
+            }
+        }
+    }
+
     private void Stand(in SystemContext context, int kind)
     {
         var workshop = context.Spawn(_archetype);
