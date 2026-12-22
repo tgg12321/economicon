@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Diagnostics;
+using Economicon.Host;
+using Economicon.Render;
+
+namespace Economicon.RenderSmoke;
+
+/// <summary>
+/// A hosted run as its control client sees it: the frames it draws, and pause, step, run-to and state
+/// queries carried out by asking the host's own simulation owner and drawing on until it answers. Every
+/// method here runs on the thread that draws, between frames, so nothing reads live simulation state and no
+/// second loop advances the world.
+/// </summary>
+internal sealed class DrivenTicks
+{
+    // What a resumed run goes back to, which is the speed the host starts at.
+    private const int NormalRate = 20;
+
+    // How long a waiting control is given without the simulation reaching a new tick before it gives up. A
+    // frame thread that waited forever would stop drawing and answering, so a run that cannot advance
+    // refuses its client instead.
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
+
+    private readonly GameHost _host;
+    private readonly Rgba _clear;
+
+    // The boundary the run is held at, or -1 while it runs on its schedule. A step counts from a boundary,
+    // so stepping is refused until a pause has named one.
+    private long _pausedAt = -1;
+
+    public DrivenTicks(GameHost host, Rgba clear)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        _host = host;
+        _clear = clear;
+    }
+
+    /// <summary>How many frames this run has drawn, counted by the frame thread alone.</summary>
+    public long FramesDrawn { get; private set; }
+
+    /// <summary>The tick the run's simulation has reached.</summary>
+    public long Tick => _host.Tick;
+
+    /// <summary>Draw one frame and pump the window's events.</summary>
+    public void Draw(Rgba colour)
+    {
+        _host.NextFrame(colour);
+        FramesDrawn++;
+    }
+
+    /// <summary>Hold the run at the next completed tick boundary and answer which boundary that is.</summary>
+    public long Pause()
+    {
+        _host.QueueSpeed(0);
+        _pausedAt = SpeedAcknowledged("paused");
+        return _pausedAt;
+    }
+
+    /// <summary>Let the run go on at its normal speed, answering the boundary it was released from.</summary>
+    public long Resume()
+    {
+        _host.QueueSpeed(NormalRate);
+        var released = SpeedAcknowledged("resumed");
+        _pausedAt = -1;
+        return released;
+    }
+
+    /// <summary>Run exactly this many ticks from the pause and answer the boundary reached.</summary>
+    public long Step(long ticks)
+    {
+        HeldAtABoundary("stepping it");
+        _host.QueueStep(ticks);
+        long reached = 0;
+        PumpUntil(() => _host.TryReadStep(out reached), "finished the step");
+        _pausedAt = reached;
+        return reached;
+    }
+
+    /// <summary>Run on to exactly this tick. The tick the run is already at runs nothing; a past one is refused.</summary>
+    public long RunTo(long tick)
+    {
+        HeldAtABoundary("running it to a tick");
+        if (tick < _pausedAt)
+        {
+            throw new InvalidOperationException(
+                $"tick {tick} is behind the run, which is at tick {_pausedAt}; a world only runs forward.");
+        }
+
+        return tick == _pausedAt ? _pausedAt : Step(tick - _pausedAt);
+    }
+
+    /// <summary>Hash the run's state as it stands at the next boundary, running no tick for it.</summary>
+    public (long Tick, ulong Hash) StateHash()
+    {
+        _host.QueueStateHash();
+        long tick = 0;
+        ulong hash = 0;
+        PumpUntil(() => _host.TryReadStateHash(out tick, out hash), "hashed its state");
+        return (tick, hash);
+    }
+
+    private void HeldAtABoundary(string what)
+    {
+        if (_pausedAt < 0)
+        {
+            throw new InvalidOperationException($"the run is not paused; pause it before {what}.");
+        }
+    }
+
+    private long SpeedAcknowledged(string what)
+    {
+        long boundary = 0;
+        PumpUntil(() => _host.TryReadSpeed(out _, out boundary), what);
+        return boundary;
+    }
+
+    // Frames and event pumping go on while a control waits: the request runs on the frame thread between
+    // frames, so drawing here is what keeps a window alive and responsive through a pause or a long run-to.
+    private void PumpUntil(Func<bool> answered, string what)
+    {
+        var waited = Stopwatch.StartNew();
+        var seen = _host.Tick;
+        while (!answered())
+        {
+            if (_host.StopRequested)
+            {
+                throw new InvalidOperationException($"the run is stopping, so it never {what}.");
+            }
+
+            Draw(_clear);
+            if (_host.Tick != seen)
+            {
+                seen = _host.Tick;
+                waited.Restart();
+            }
+
+            if (waited.Elapsed > Patience)
+            {
+                throw new InvalidOperationException(
+                    $"the run never {what}: it reached no new tick for five seconds.");
+            }
+        }
+    }
+}

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Text.Json;
 using Economicon.Session;
 
@@ -17,12 +18,10 @@ internal static class HostControl
     /// line named no run folder.
     /// </summary>
     /// <param name="runFolder">The folder to serve from, whose name is the run ID, or null for no control.</param>
-    /// <param name="tick">Which tick the host's simulation has reached.</param>
-    /// <param name="framesDrawn">How many frames the host has drawn, counted by the frame thread alone.</param>
-    /// <param name="stop">Ends the host's frame loop, as a window close does.</param>
+    /// <param name="methods">What a client may ask this run to do, each with the name it answers to.</param>
     /// <param name="error">Where the serve writes what went wrong with a client.</param>
     public static ControlServer? AskedFor(
-        string? runFolder, Func<long> tick, Func<long> framesDrawn, Action stop, TextWriter error)
+        string? runFolder, IReadOnlyList<(string Name, ControlMethod Method)> methods, TextWriter error)
     {
         if (runFolder is null)
         {
@@ -35,7 +34,7 @@ internal static class HostControl
             folder.FullName,
             folder.Name,
             error,
-            MethodsFor(tick, framesDrawn, stop),
+            methods,
             ControlServer.DefaultRequestCapacity);
         server.OpenTheServe();
         return server;
@@ -45,19 +44,33 @@ internal static class HostControl
     /// What a client may ask a hosted run to do. The names are ones <c>econ call</c> already knows, so the
     /// shipped client reaches a game host without a list of its own.
     /// </summary>
-    public static IReadOnlyList<(string Name, ControlMethod Method)> MethodsFor(
-        Func<long> tick, Func<long> framesDrawn, Action stop)
+    public static IReadOnlyList<(string Name, ControlMethod Method)> MethodsFor(DrivenTicks ticks, Action stop)
     {
-        ArgumentNullException.ThrowIfNull(tick);
-        ArgumentNullException.ThrowIfNull(framesDrawn);
+        ArgumentNullException.ThrowIfNull(ticks);
         ArgumentNullException.ThrowIfNull(stop);
         return
         [
             ("world:tick", (in ControlRequest _, Utf8JsonWriter result) =>
             {
                 result.WriteStartObject();
-                result.WriteNumber("tick", tick());
-                result.WriteNumber("framesDrawn", framesDrawn());
+                result.WriteNumber("tick", ticks.Tick);
+                result.WriteNumber("framesDrawn", ticks.FramesDrawn);
+                result.WriteEndObject();
+            }),
+            ("world:pause", (in ControlRequest _, Utf8JsonWriter result) =>
+                WriteBoundary(result, ticks.Pause(), paused: true)),
+            ("world:resume", (in ControlRequest _, Utf8JsonWriter result) =>
+                WriteBoundary(result, ticks.Resume(), paused: false)),
+            ("world:step", (in ControlRequest _, Utf8JsonWriter result) =>
+                WriteBoundary(result, ticks.Step(1), paused: true)),
+            ("world:run-to", (in ControlRequest request, Utf8JsonWriter result) =>
+                WriteBoundary(result, ticks.RunTo(TickAsked(request)), paused: true)),
+            ("world:state-hash", (in ControlRequest _, Utf8JsonWriter result) =>
+            {
+                var (tick, hash) = ticks.StateHash();
+                result.WriteStartObject();
+                result.WriteNumber("tick", tick);
+                result.WriteString("stateHash", hash.ToString("x16", CultureInfo.InvariantCulture));
                 result.WriteEndObject();
             }),
             ("host:stop", (in ControlRequest _, Utf8JsonWriter result) =>
@@ -69,4 +82,54 @@ internal static class HostControl
             }),
         ];
     }
+
+    private static void WriteBoundary(Utf8JsonWriter result, long tick, bool paused)
+    {
+        result.WriteStartObject();
+        result.WriteNumber("tick", tick);
+        result.WriteBoolean("paused", paused);
+        result.WriteEndObject();
+    }
+
+    // The host reads the one argument it takes itself: the client's own reader belongs to a command line's
+    // catalogue of methods and their arguments, which a game host has no use for.
+    private static long TickAsked(in ControlRequest request)
+    {
+        // A client that names no arguments at all sends none, and a reader over no bytes throws rather than
+        // reading nothing, so the empty case is answered before one is made.
+        if (request.Arguments.IsEmpty)
+        {
+            throw NeedsATick();
+        }
+
+        var reader = new Utf8JsonReader(request.Arguments.Span);
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+        {
+            throw NeedsATick();
+        }
+
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            var wanted = reader.ValueTextEquals("tick"u8);
+            if (!reader.Read())
+            {
+                break;
+            }
+
+            if (!wanted)
+            {
+                reader.Skip();
+                continue;
+            }
+
+            return reader.TokenType == JsonTokenType.Number && reader.TryGetInt64(out var tick)
+                ? tick
+                : throw new InvalidOperationException("the tick to run to must be a whole number.");
+        }
+
+        throw NeedsATick();
+    }
+
+    private static InvalidOperationException NeedsATick() =>
+        new("this run needs the tick to run to, named 'tick'.");
 }

@@ -22,14 +22,14 @@ internal static class HostSmoke
         var settings = new RendererSettings(1, 1, RendererSettings.DefaultUploadBytesPerFrame);
         using var host = new GameHost(
             log, settings, 320, 180, "Economicon host check", options.Visible, focusable: false);
-        // Counted by the frame thread alone, and read by control only between frames: a client that gets an
-        // answer has had its request run on the thread that draws, not beside it.
-        var drawn = 0L;
+        // Every frame the run draws goes through here, and control only ever runs between two of them: a
+        // client that gets an answer has had its request run on the thread that draws, not beside it.
+        var ticks = new DrivenTicks(host, FirstClear);
         using var control = HostControl.AskedFor(
-            options.ControlFolder, () => host.Tick, () => drawn, host.RequestStop, Console.Error);
+            options.ControlFolder, HostControl.MethodsFor(ticks, host.RequestStop), Console.Error);
         host.StartSimulation(4, 16, 128, jobs => OneWorldOnItsOwn(log, metrics, jobs));
         var frames = options.Visible ? 45 : 1;
-        if (!CheckPicture(host, FirstClear, frames, ref drawn))
+        if (!CheckPicture(host, ticks, FirstClear, frames))
         {
             return ExitCode.CheckFailed;
         }
@@ -38,7 +38,7 @@ internal static class HostSmoke
         {
             var before = host.Size;
             host.Resize(640, 360);
-            if (!CheckPicture(host, new Rgba(32, 160, 112, 255), frames, ref drawn) || host.Size == before)
+            if (!CheckPicture(host, ticks, new Rgba(32, 160, 112, 255), frames) || host.Size == before)
             {
                 return ExitCode.CheckFailed;
             }
@@ -46,10 +46,11 @@ internal static class HostSmoke
 
         // A controlled host keeps drawing until a client stops it: the picture checks above have already
         // shown the frame path works, and from here the run is the client's to drive.
-        return control is null ? CheckInputAndClose(host) : ServeUntilStopped(host, control, ref drawn);
+        return control is null ? CheckInputAndClose(host) : ServeUntilStopped(host, control, ticks);
     }
 
-    private static SessionPort OneWorldOnItsOwn(JsonLinesLog log, MetricSampler metrics, Core.Jobs.JobScheduler jobs)
+    /// <summary>The one world a hosted run plays, built as the run itself builds it.</summary>
+    public static SessionPort OneWorldOnItsOwn(JsonLinesLog log, MetricSampler metrics, Core.Jobs.JobScheduler jobs)
     {
         var world = new WorldBuilder([])
         {
@@ -74,12 +75,11 @@ internal static class HostSmoke
         return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow);
     }
 
-    private static int ServeUntilStopped(GameHost host, ControlServer control, ref long drawn)
+    private static int ServeUntilStopped(GameHost host, ControlServer control, DrivenTicks ticks)
     {
         while (!host.StopRequested && control.Failed is null)
         {
-            host.NextFrame(FirstClear);
-            drawn++;
+            ticks.Draw(FirstClear);
             control.RunWhatArrived();
         }
 
@@ -107,12 +107,11 @@ internal static class HostSmoke
         return host.StopRequested ? ExitCode.Ok : ExitCode.CheckFailed;
     }
 
-    private static bool CheckPicture(GameHost host, Rgba colour, int frames, ref long drawn)
+    private static bool CheckPicture(GameHost host, DrivenTicks ticks, Rgba colour, int frames)
     {
         for (var i = 0; i < frames; i++)
         {
-            host.NextFrame(colour);
-            drawn++;
+            ticks.Draw(colour);
         }
 
         var (width, height) = host.Size;
