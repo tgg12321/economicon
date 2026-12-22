@@ -565,3 +565,72 @@ isolation the goal is about: a pack's code can only reach what its own context w
 Follow-ups: a dependency is honoured one step deep only, not transitively (questions.md A3); a non-program
 file carried as a pack's private library still lets `BadImageFormatException` out, the same gap the listing
 stage has, which is T7's work.
+
+## 2026-12-22 - T7: every refusal names its pack and its file, and builds no world
+
+Every way the loader can refuse a pack is now one `ContentError` with a pack and a file, and three refusals
+that had no fault at all got one.
+
+- Four new kinds in `ContentErrorKind`: `FileIsNotAnAssembly` (the runtime refuses the bytes),
+  `ModuleIdOutsideItsPack`, `ModuleThrewWhenMade` and `CodeNeedsAMissingMember`.
+- `PackCode.Load` catches the runtime's `BadImageFormatException` around `context.Take` and reports it as
+  `FileIsNotAnAssembly`, keeping the runtime's own sentence ("Bad IL format.") as the cause. Truncated bytes,
+  a source file under a built file's name and a real zip all arrive here.
+- `PackModules.ModulesOf` holds a boundary around a mod's first lines: `declaration.New()` **and** asking the
+  made module its `Id`. Either throwing is that pack's fault, reported with the pack, the file and the module
+  named, and the cause's type and message kept. `CouldNotBeMade` unwraps `TargetInvocationException` and
+  splits the kind: a missing member, type, file or bad image is `CodeNeedsAMissingMember` ("needs something
+  this run does not have"), anything else is `ModuleThrewWhenMade`. That closed T6's follow-up: a pack
+  shipping a text file under its private library's name used to let `BadImageFormatException` out of
+  `PackModules.Of`, because the module's `Id` getter reached the library outside the old boundary.
+- A module whose ID is not under its own pack's ID is refused naming the ID it would have had to be
+  (`'<pack>:<name>'`). These are gathered, not returned at once, so a duplicate ID is still reported first.
+- `src/Economicon.Mods/DeclaredModule.cs`: a declaration now carries the declared type's name beside the way
+  to make it, so a module that cannot be made can be named in the fault.
+
+Evidence:
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 107.3s` (an earlier run was red only on the two
+  quality fixtures that list the stand-in projects; see the reasons below).
+- `dotnet test tests/Economicon.Mods.Tests`: 51/51 in 541 ms. Key tests:
+  `PackCodeTests.Load_AFileThatIsNotAnAssembly_RefusesNamingThePackAndTheFile` (three cases),
+  `PackModulesTests.Of_APackWhoseModuleThrowsWhenMade_RefusesNamingThePackTheFileAndTheModule`,
+  `PackModulesTests.Of_APackWhoseModuleNeedsAMemberItsLibraryHasDropped_RefusesSayingWhatIsMissing`,
+  `PacksBuiltOnPacksTests.Of_APackWhoseLibraryIsNotAnAssembly_RefusesNamingThePackAndWhatWentWrong`,
+  `LoaderRefusalsTests.EveryRefusalOfTheLoader_NamesItsKindThePackAndTheFile` (12 staged refusals) and its
+  guard `TheLoadersSource_NamesNoRefusalKindWithoutAScenarioHere`.
+- `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~ScenarioModPack"`: 5/5.
+  `Run_WithOneBrokenCodePackBesideAGoodOne_IsRefused_NamingTheBrokenPackAndBuildingNoWorld` is acceptance 4.
+- Looked at it: a scratch set with a good pack and a broken one run through
+  `dotnet run --project src/Economicon.Cli -- run <scenario> --runs <dir> --threads 1` printed
+  `Cannot run '...': the packs it names hold 1 fault, so no world was built.` and
+  `reading brokenmod/code/mod.dll: file-is-not-an-assembly: this file is not a .NET assembly the runtime can
+  load: Bad IL format.`, exit 1, and the runs folder stayed empty. The good pack is not named in the fault.
+
+Decisions (all routine, one line each):
+- Stood in for "an engine member the mod needs and this engine lacks" with the two `TestLibrary` builds the
+  repo already has: `TestLibrary.One` gained a member, and `TestMod.NeedsWithdrawn` is compiled against it
+  while the pack ships build two, which has no such member. Chose that over publishing a second engine build
+  (minutes of gate time, and the engine itself would have to change) because the mechanism under test is the
+  runtime failing to resolve a member, which is the same either way.
+- A test that enumerates the refusal kinds can only prove it covers them all by reading the loader's source,
+  so `LoaderRefusalsTests` scans `src/Economicon.Mods/*.cs` for `ContentErrorKind.<name>` and asserts that set
+  is a subset of the staged scenarios. Proved the guard by deleting one case: it failed naming
+  `ModuleThrewWhenMade`. Chose a source scan over a hand-kept list because a hand-kept list is exactly what
+  would go stale.
+
+Notes for review, with reasons (this task's additions):
+- `src/Economicon.Content/PublicAPI.Unshipped.txt`, `src/Economicon.Mods/PublicAPI.{Shipped,Unshipped}.txt`,
+  `src/Economicon.Sim/PublicAPI.Unshipped.txt`: the four new fault kinds, `DeclaredModule`, and
+  `PackModuleDeclaration.Modules` retyped to it. All are part of the public fault and loader surface.
+- `.github/macos-gate.slnf` and `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs`: the two new
+  stand-in mods (`TestMod.Throws`, `TestMod.NeedsWithdrawn`) registered, so the macOS gate builds the same
+  solution as the local gate and the exhaustive list of projects held apart from presentation stays complete.
+  Both fixtures were red on exactly this until they were added.
+- `Economicon.slnx` and `tests/Economicon.Mods.Tests/Economicon.Mods.Tests.csproj`: the same two projects.
+- The stand-in packs' IDs were renamed to match the module IDs their code reports (`authority`, `testmod`,
+  and `carrier` to `testmod` in the CLI tests), because a module ID outside its pack's ID is now a refusal and
+  those stand-ins were relying on it being allowed.
+
+Follow-ups: the fault for a private library the runtime refuses names the pack and the asking mod's file, not
+the library's own path, because the resolve handler cannot report a fault - only throw; naming the library
+would mean carrying the attempted path out of `PackCodeSet.Lend`.

@@ -105,7 +105,7 @@
         "A refusal of one pack does not take the run down silently: a test over a set with one broken code pack and one good one shows the fault names the broken pack alone and nothing of a world was built."
       ],
       "depends": ["T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
