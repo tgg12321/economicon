@@ -21,3 +21,10 @@ Lanes run in parallel. To keep merges clean:
 - `m6-mod-loader` owns the pack manifest, `ModuleCatalog` and how `econ` finds modules; `m4-sample` owns its own
   sample folder. Put the game in a folder of its own under `samples/`, and register its modules with the smallest
   change to `ModuleCatalog`.
+
+## Orchestrator note (2026-12-22, later): five lanes now share this PC
+Also running: `m4-sample` (finishing), `m5-layout-tree` (finishing), `m5-data-binding` (`src/Economicon.Analyzers`,
+`src/Economicon.UI`, the event hand-over in `src/Economicon.Host`). Two full gates at once have caused a false red:
+before `check.ps1 -Full`, look for another one running and wait for it; if a timing limit fails while the PC is
+busy, re-run alone before treating it as a fault. Never loosen the limit. Push at green steps, but group small
+commits into one push where you can: the hosted Mac machines are scarce.
