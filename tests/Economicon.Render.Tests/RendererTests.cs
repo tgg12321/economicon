@@ -317,6 +317,33 @@ public class RendererTests
         Assert.That(rows.Select(row => row.GetProperty("executeMilliseconds").GetDouble()), Is.All.GreaterThanOrEqualTo(0));
     }
 
+    // Which call in the frame spends the record span, so T3 can aim a remedy at one of them rather than at
+    // "recording" as a whole (work/m4-d3d12-frame-budget, T3).
+    [Test]
+    public void Frame_WithAFenceTrace_SplitsTheRecordSpanAcrossQueueingUploadsSpritesAndPasses()
+    {
+        const int Frames = 4;
+        using var renderer = new Renderer(_app, new RendererSettings(2, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        var fences = new FenceTrace(Frames);
+        renderer.Fences = fences;
+        using var target = renderer.CreateOffscreenTarget(160, 90);
+        DrainEveryFrame(renderer, target, Frames);
+
+        using var json = JsonDocument.Parse(fences.ToJson());
+        var rows = json.RootElement.GetProperty("frames").EnumerateArray().ToArray();
+        double Span(JsonElement row, string name) => row.GetProperty(name).GetDouble();
+
+        Assert.That(rows.Select(row => Span(row, "queueMilliseconds")), Is.All.GreaterThanOrEqualTo(0));
+        Assert.That(rows.Select(row => Span(row, "uploadMilliseconds")), Is.All.GreaterThanOrEqualTo(0));
+        Assert.That(rows.Select(row => Span(row, "spriteMilliseconds")), Is.All.GreaterThanOrEqualTo(0));
+        Assert.That(rows.Select(row => Span(row, "passMilliseconds")), Is.All.GreaterThanOrEqualTo(0));
+        Assert.That(
+            rows.Select(row =>
+                Span(row, "queueMilliseconds") + Span(row, "uploadMilliseconds")
+                + Span(row, "spriteMilliseconds") + Span(row, "passMilliseconds")),
+            Is.EqualTo(rows.Select(row => Span(row, "recordMilliseconds"))).Within(0.001));
+    }
+
     // The host rows wait for every frame they submit, which is what gives each frame a poll of its own fence.
     private static void DrainEveryFrame(Renderer renderer, OffscreenTarget target, int frames)
     {

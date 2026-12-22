@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Economicon.Platform;
 using SDL;
 using static SDL.SDL3;
 
@@ -160,6 +161,81 @@ public sealed unsafe partial class Renderer
     public long CompletedTimestamp => _retired == 0 ? 0 : _previousFinish;
 
     internal delegate SDL_GPUFence* SubmitFrame(SDL_GPUCommandBuffer* commands);
+
+    private FrameReport RecordAndSubmit(SubmitFrame submit)
+    {
+        var target = ThrowIfNoFrameIsRunning();
+        var commands = _commands;
+        var presentTo = _presentTo;
+        _commands = null;
+        _target = null;
+        _presentTo = null;
+
+        // On the stack, so the frame's own numbers cost no allocation on the way to the report.
+        Span<PassReport> passes = stackalloc PassReport[SpriteQueue.PassCount];
+        int uploadedBytes;
+        try
+        {
+            uploadedBytes = Fill(commands, target, passes);
+            presentTo?.Present(commands);
+        }
+        catch
+        {
+            SDL_CancelGPUCommandBuffer(commands);
+            _sprites.Reset();
+            _uploads.FrameCancelled(Index(_submitted));
+            throw;
+        }
+
+        _sprites.Reset();
+
+        var cpuTimeToSubmit = Submit(commands, submit);
+        _report.Fill(
+            cpuTimeToSubmit,
+            target.Width,
+            target.Height,
+            _spritesSkipped,
+            uploadedBytes,
+            _loads?.TexturesPending ?? 0,
+            _loads?.TexturesLoaded ?? 0,
+            _loads?.TexturesFailed ?? 0,
+            passes);
+        return _report;
+    }
+
+    // Everything the frame tells the GPU to do, in the order it must be told: the textures' pixels and the
+    // frame's sprite records first, then the passes in the order RenderPass declares them (design section
+    // 10). The shadow pass runs with nothing drawn in it until there are shadow casters.
+    private int Fill(SDL_GPUCommandBuffer* commands, OffscreenTarget target, Span<PassReport> passes)
+    {
+        // Everything before this was queued by the caller's own draw calls and by the clear passes the frame
+        // began with; the trace splits the rest by the SDL calls that record it.
+        var queued = Stopwatch.GetTimestamp();
+        int uploadedBytes;
+        try
+        {
+            uploadedBytes = _uploads.UploadedBytesOf(commands, Index(_submitted));
+        }
+        catch (PlatformException error)
+        {
+            MeshFailed(error.Message);
+            throw;
+        }
+
+        var uploaded = Stopwatch.GetTimestamp();
+        _sprites.Upload(commands);
+        var drawn = Stopwatch.GetTimestamp();
+        for (var pass = 0; pass < SpriteQueue.PassCount; pass++)
+        {
+            var drawing = pass == (int)RenderPass.Scene ? target.BeginScene(commands) : target.BeginLoadedPass(commands);
+            passes[pass] = _sprites.Draw(drawing, commands, (RenderPass)pass, _cameras.WorldToClip((RenderPass)pass));
+            SDL_EndGPURenderPass(drawing);
+        }
+
+        Fences?.Recording(_submitted + 1, queued, uploaded, drawn);
+        ReportMeshes(passes);
+        return uploadedBytes;
+    }
 
     internal FrameReport EndFrame(SubmitFrame submit)
     {
