@@ -136,7 +136,12 @@ function Test-Suite {
     # test project they starve for cores (a 4-core CI runner timed them out at 60 s on a 7 s build), so they run
     # second, on their own. Owner decision, 2026-12-10.
     $qualityTests = 'FullyQualifiedName~Economicon.Quality.Tests.'
-    $passes = @("FullyQualifiedName!~Economicon.Quality.Tests.", $qualityTests)
+    # The control API's round-trip test holds a wait to a budget, and beside other test projects a small CI runner
+    # makes it wait for a core instead: 7 ms and 86 ms there against 0.35 ms alone, on a 5 ms budget. It is a slow
+    # test, so only the full gate has it to run, last and on its own. Owner decision, 2026-12-22.
+    $roundTripTest = 'FullyQualifiedName~Economicon.Cli.Tests.ServedRoundTripTests.'
+    $passes = @("FullyQualifiedName!~Economicon.Quality.Tests.&$($roundTripTest.Replace('~', '!~'))", $qualityTests)
+    if ($Full) { $passes += $roundTripTest }
     # Put back afterwards: a caller who dot-sources the gate keeps its own environment.
     $nestedBefore = [Environment]::GetEnvironmentVariable($NestedGateVariable)
     $nodeReuseBefore = $env:MSBUILDDISABLENODEREUSE
