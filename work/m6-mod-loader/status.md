@@ -1,3 +1,3 @@
-**Now:** Mod code opens in one place only, costs nothing per step, and the modder guide is written
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-22T21:22:05Z
+**Updated:** 2026-12-22T21:28:00Z
