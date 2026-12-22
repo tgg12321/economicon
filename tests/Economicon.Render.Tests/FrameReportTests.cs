@@ -188,6 +188,35 @@ public class FrameReportTests
     }
 
     [Test]
+    public void CompletedFrameTime_OfEveryFrameAfterTheFirst_EqualsTheGapBetweenGpuCompletions()
+    {
+        using var renderer = new Renderer(_app, new RendererSettings(3, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        using var target = renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
+        var times = new TimeSpan[6];
+        var completions = new long[times.Length];
+        var submits = new TimeSpan[times.Length];
+        for (var frame = 1; frame <= times.Length; frame++)
+        {
+            renderer.BeginFrame(target, White, clears: 1);
+            var report = renderer.EndFrame();
+            renderer.WaitForSubmittedFrames();
+            times[frame - 1] = renderer.CompletedFrameTime(frame);
+            completions[frame - 1] = renderer.CompletedTimestamp(frame);
+            submits[frame - 1] = report.CpuTimeToSubmit;
+        }
+
+        // Exact, not approximate: a frame time is the interval between two GPU completions and nothing else,
+        // so reporting the time the CPU spent submitting the frame in its place fails here on every frame.
+        for (var frame = 2; frame <= times.Length; frame++)
+        {
+            Assert.That(times[frame - 1],
+                Is.EqualTo(Stopwatch.GetElapsedTime(completions[frame - 2], completions[frame - 1])),
+                $"Frame {frame}");
+            Assert.That(times[frame - 1], Is.Not.EqualTo(submits[frame - 1]), $"Frame {frame}");
+        }
+    }
+
+    [Test]
     public void Recovery_ShutdownReleasesUnsubmittedRowsOnlyAfterTheUploaderStops()
     {
         var renderer = new Renderer(_app, new RendererSettings(3, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
