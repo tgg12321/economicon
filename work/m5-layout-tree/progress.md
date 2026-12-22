@@ -240,3 +240,20 @@ new rule. (`src/Economicon.Core/PublicAPI.Unshipped.txt` is listed again but cam
 so a layout is only visible through a bench scenario's `lastTick`; worth a verb when T6 puts the table on the
 general tree. Wrapping onto several lines, `align-self` and a basis separate from the stated size are not in
 this goal and are not needed by it.
+
+## 2026-12-22 — Q1 answered: the guard scan is green
+
+The spike's pull request reached `main` at 09:52 UTC (`gh pr view 63`: merged, base `main`), and
+`origin/main` is now c5d32241, a merge of `main` into `goal/m5-table-spike`. That commit is already an
+ancestor of this branch, so `git merge origin/main` answers "Already up to date" and the guard scan's base
+(`merge-base HEAD refs/remotes/origin/main`) moved forward past the spike's commits. `work/m5-table-spike/goal.md`
+is no longer a file this branch changed, and the one violation is gone: `pwsh -NoProfile -File scripts/check.ps1`
+is **GREEN in 58.7s** (`[ok] build`, `[ok] tests (fast)`, `[ok] guard scan`). No code or test changed to get
+there. Q1's answer line in questions.md records the owner's decision; no task was blocked on it.
+
+**Notes for review.** The newer scan base surfaced three renames from T1 that the older base had hidden:
+`AddTable_UnderTheRoot_AnswersTheWidgetItAdded`, `AddTable_UnderAWidgetTheTreeHasNot_ThrowsNamingTheWidgetAndTheCount`
+and `AddTable_UnderAParentWhoseChildrenAreAlreadyFollowedByAnother_Throws` became the `Add_...` tests of the
+same behaviours when T1 replaced `AddTable` with the one kind-taking `Add`; nothing they asserted was dropped
+(`git show 153ebe51 -- tests/Economicon.UI.Tests`). `src/Economicon.UI/PublicAPI.Unshipped.txt` keeps the
+reason already given in T1's and T2's entries.
