@@ -21,7 +21,7 @@ public class CiWorkflowTests
     [Test]
     public void Workflows_LetNoStepOrJobFailWithoutFailingTheRun()
     {
-        var allowedToFail = WorkflowLines()
+        var allowedToFail = CiWorkflow.Lines()
             .Where(line => line.Text.Contains("continue-on-error", StringComparison.Ordinal))
             .Select(line => $"{line.File}:{line.Number}: {line.Text.Trim()}")
             .ToArray();
@@ -36,7 +36,7 @@ public class CiWorkflowTests
     [Test]
     public void Workflows_RecordNoBaseline()
     {
-        var recording = WorkflowLines()
+        var recording = CiWorkflow.Lines()
             // A comment is prose and runs nothing: the workflows say in one why they never record.
             .Where(line => !line.Text.TrimStart().StartsWith('#'))
             .Where(line => line.Text.Contains("--record", StringComparison.Ordinal))
@@ -52,7 +52,7 @@ public class CiWorkflowTests
     [Test]
     public void CheckWorkflow_ScalesTheTimeoutsOfTheProgramsTestsStart()
     {
-        var naming = WorkflowLines()
+        var naming = CiWorkflow.Lines()
             .Where(line => string.Equals(line.File, "ci.yml", StringComparison.Ordinal))
             .Where(line => line.Text.TrimStart().StartsWith($"{ChildProcessTimeout.Variable}:", StringComparison.Ordinal));
 
@@ -67,7 +67,7 @@ public class CiWorkflowTests
     [Test]
     public void NightlyWorkflow_JudgesTheWholeEngineSuite()
     {
-        var invocations = WorkflowLines()
+        var invocations = CiWorkflow.Lines()
             .Where(line => string.Equals(line.File, "nightly.yml", StringComparison.Ordinal))
             .Where(line => !line.Text.TrimStart().StartsWith('#'))
             .Where(line => line.Text.Contains(" bench ", StringComparison.Ordinal))
@@ -196,7 +196,7 @@ public class CiWorkflowTests
     [Test]
     public void CheckWorkflow_RunsOnEveryPush_EveryNight_AndByHand()
     {
-        var triggers = WorkflowLines()
+        var triggers = CiWorkflow.Lines()
             .Where(line => string.Equals(line.File, "ci.yml", StringComparison.Ordinal))
             .Select(line => line.Text)
             .SkipWhile(text => !string.Equals(text, "on:", StringComparison.Ordinal))
@@ -211,7 +211,7 @@ public class CiWorkflowTests
     [Test]
     public void Workflows_PipeNothingOutOfTheContentCheck()
     {
-        var piped = WorkflowLines()
+        var piped = CiWorkflow.Lines()
             .Where(line => !line.Text.TrimStart().StartsWith('#'))
             .Where(line => line.Text.Contains("sample-validation.ps1", StringComparison.Ordinal))
             .Where(line => line.Text.Contains('|', StringComparison.Ordinal))
@@ -221,42 +221,21 @@ public class CiWorkflowTests
         Assert.That(piped, Is.Empty);
     }
 
-    /// <summary>
-    /// One workflow step as one line: the step with this name and every line under it up to the next step,
-    /// so a value written on a continuation line of a folded command is read as part of the command.
-    /// </summary>
+    /// <summary>The step with this name, failing the test with its name where the workflows hold no such step.</summary>
     private static string StepNamed(string name)
     {
-        var lines = WorkflowLines().Select(line => line.Text).ToArray();
-        var start = Array.FindIndex(lines, text => text.Contains($"- name: {name}", StringComparison.Ordinal));
-        Assert.That(start, Is.GreaterThanOrEqualTo(0), $"a workflow step named '{name}'");
-
-        var after = lines
-            .Skip(start + 1)
-            .TakeWhile(text => !text.Contains("- name:", StringComparison.Ordinal));
-        return string.Join(' ', after.Prepend(lines[start]).Select(text => text.Trim()));
+        var step = CiWorkflow.StepNamed(name);
+        Assert.That(step, Is.Not.Null, $"a workflow step named '{name}'");
+        return step;
     }
 
-    /// <summary>
-    /// One workflow job as one line: the line that names it and every line under it up to the next job, so
-    /// what the job runs on and what its steps are given are read together.
-    /// </summary>
+    /// <summary>The job with this name, failing the test with its name where the workflows hold no such job.</summary>
     private static string JobNamed(string name)
     {
-        var lines = WorkflowLines().Select(line => line.Text).ToArray();
-        var start = Array.FindIndex(lines, text => string.Equals(text, $"  {name}:", StringComparison.Ordinal));
-        Assert.That(start, Is.GreaterThanOrEqualTo(0), $"a workflow job named '{name}'");
-
-        var after = lines.Skip(start + 1).TakeWhile(text => !NamesAJob(text));
-        return string.Join(' ', after.Prepend(lines[start]).Select(text => text.Trim()));
+        var job = CiWorkflow.JobNamed(name);
+        Assert.That(job, Is.Not.Null, $"a workflow job named '{name}'");
+        return job;
     }
-
-    // A job's own line: two spaces of indent, a name and a colon. Anything deeper belongs to the job above.
-    private static bool NamesAJob(string text) =>
-        text.StartsWith("  ", StringComparison.Ordinal)
-        && text.Length > 2
-        && text[2] is not (' ' or '#')
-        && text.EndsWith(':');
 
     /// <summary>
     /// Every fingerprint file a command writes, by name, so two commands that must write the same files can
@@ -264,7 +243,7 @@ public class CiWorkflowTests
     /// </summary>
     private static string[] FingerprintFilesWrittenBy(string command) =>
     [
-        .. WorkflowLines()
+        .. CiWorkflow.Lines()
             .Where(line => !line.Text.TrimStart().StartsWith('#'))
             .Where(line => line.Text.Contains(command, StringComparison.Ordinal))
             .Select(line => FingerprintFileIn(line.Text))
@@ -278,7 +257,7 @@ public class CiWorkflowTests
     /// </summary>
     private static string[] BuildsAsked(string script) =>
     [
-        .. WorkflowLines()
+        .. CiWorkflow.Lines()
             .Where(line => !line.Text.TrimStart().StartsWith('#'))
             .Where(line => line.Text.Contains(script, StringComparison.Ordinal))
             .Select(line => BuildIn(line.Text))
@@ -312,11 +291,4 @@ public class CiWorkflowTests
         var end = text.IndexOf(".txt", start, StringComparison.Ordinal);
         return end < 0 ? null : text[start..(end + ".txt".Length)];
     }
-
-    private static IEnumerable<(string File, int Number, string Text)> WorkflowLines() =>
-        from path in Directory
-            .EnumerateFiles(Path.Combine(Worktree.Root, ".github"), "*.yml", SearchOption.AllDirectories)
-            .Order(StringComparer.Ordinal)
-        from line in File.ReadAllLines(path).Select((text, index) => (Number: index + 1, Text: text))
-        select (Path.GetFileName(path), line.Number, line.Text);
 }
