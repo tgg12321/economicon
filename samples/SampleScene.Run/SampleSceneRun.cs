@@ -40,10 +40,11 @@ internal static class SampleSceneRun
     // The report a capture leaves beside its picture, under the picture's own name.
     private const string ReportExtension = ".json";
 
-    // What the three packs call themselves, which is how a load order names them.
+    // What the packs call themselves, which is how a load order names them.
     private const string SamplePackId = "sample";
     private const string SceneLookPackId = "sample.scene";
     private const string DataModId = "sample.mod";
+    private const string SceneModId = "sample.scene.mod";
 
     /// <summary>What the picture is painted over where no figure stands.</summary>
     public static Rgba Background => new(12, 12, 12, 255);
@@ -60,16 +61,19 @@ internal static class SampleSceneRun
     /// <summary>
     /// The packs a run loads, in load order: the sample's own, then the one holding the look of the scene,
     /// which patches nothing of the first and only says how the ground under a figure is drawn. A modded run
-    /// loads the sample's data mod last, so what it changes lands over both.
+    /// loads the sample's data mod last, so what it changes lands over both. The mod comes in two folders
+    /// because the scene's look does: each half changes the defs and files of the pack beside it.
     /// </summary>
     public static ImmutableArray<string> ContentRootsFor(bool modded) =>
         modded
-            ? [ContentRoot, SceneLookPack, DataMod]
+            ? [ContentRoot, SceneLookPack, DataMod, SceneMod]
             : [ContentRoot, SceneLookPack];
 
     private static string SceneLookPack => Path.Combine(AppContext.BaseDirectory, "samples", "SampleScenePack");
 
     private static string DataMod => Path.Combine(AppContext.BaseDirectory, "samples", "SampleDataMod", "pack");
+
+    private static string SceneMod => Path.Combine(AppContext.BaseDirectory, "samples", "SampleSceneModPack");
 
     /// <summary>
     /// The order a run loads its packs in. Dependencies alone leave the mod and the look of the scene equal,
@@ -77,7 +81,7 @@ internal static class SampleSceneRun
     /// </summary>
     private static ImmutableArray<string> LoadOrderFor(bool modded) =>
         modded
-            ? [SamplePackId, SceneLookPackId, DataModId]
+            ? [SamplePackId, SceneLookPackId, DataModId, SceneModId]
             : [SamplePackId, SceneLookPackId];
 
     /// <summary>
