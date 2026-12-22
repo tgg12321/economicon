@@ -1,0 +1,139 @@
+{
+  "goal": "m4-sample",
+  "outcomes": [
+    "**Sample projects and content are separate at the sim boundary.**\n  - The sample lives under `samples/`, reusing `SampleBasePack` and `SampleDataMod` where appropriate.\n    Its sim modules are tier L, with no reference to Platform, Render, UI, Host or the sample's\n    presentation assembly.\n  - A separate presentation assembly supplies the views. A small executable composes the sample,\n    content and merged host. Presentation and executable projects have no sim tier.\n  - New projects are included in `Economicon.slnx` and the appropriate gate wiring, are AOT-compatible,\n    and declare their public APIs as required by the repo.\n  - `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs` covers the new assemblies.\n    Headless libraries and tier L/A assemblies cannot reference presentation; non-rendering `econ`\n    paths still run without loading SDL.\n  - Content ships beside the executable through explicit project content wiring, including PNGs, fonts\n    and their licence notices. Running from a directory other than the checkout works.\n  - Existing sample scenarios and content tests retain their intended behaviour.",
+    "**A synthetic entity world publishes what the views draw.**\n  - Tier L sample modules create and update a bounded set of entities using deterministic integers or\n    fixed-point values. Their only purpose is to exercise entity publication and the drawing paths.\n  - They register entity publications by `NamespacedId` through the existing module API, including entity\n    identity and the values needed by the views. Previous values are included where interpolation is used.\n  - Presentation-owned writers perform conversion at the existing Publish boundary. Views consume the\n    host's completed publication leases and never read live stores.\n  - A test advances the sample through its session and checks the published entity IDs, values and ticks.\n    Drawing consumes those values: changing a published value changes the corresponding pixels.\n  - The same seed and tick-scheduled commands produce the same hash trail with and without presentation\n    subscribed. Presentation state and immediate input markers remain outside the hash.",
+    "**The sample draws sprites, instanced meshes and text together.**\n  - A registered view or views draw published entities using all three paths: pack-backed sprites,\n    generated instanced meshes using material defs, and text using a pack-loaded real font.\n  - Generated geometry and test art are plain fixtures, such as patterned tiles and simple triangles.\n    No mesh-file format is chosen or imported.\n  - The sample uses the merged renderer's cameras, pass sequence, sorting, depth and blending contracts.\n    Text and the immediate input marker remain visible in the intended overlay or UI pass.\n  - Small offscreen pixel tests prove that each drawing path contributes visible output and reflects\n    published data. A nonzero draw count alone does not satisfy this item.\n  - Font loading, rasterizing, art loading and mesh preparation use the merged background paths.\n    Pending resources never make a normal frame wait.\n  - Cached layout, submission, publication access and report collection allocate exactly 0 managed bytes\n    on the frame thread after warm-up, proved with `Allocation.Measure`.",
+    "**One program runs windowed and offscreen.**\n  - On the owner's PC, the documented command opens a visible window and draws the sample through\n    `Economicon.Host`. Resize and close use the host's existing lifetime handling.\n  - The same composition runs offscreen with explicit seed, target tick, dimensions, base or modded\n    variant, and output destination. It supports 2560x1440 and small test targets on every supported OS.\n  - Repeatable capture runs advance through the session to the requested tick, draw its completed\n    publication without wall-clock interpolation, and write a PNG plus a machine-readable frame report.\n    They do not require the future control server.\n  - Capture preparation establishes that required art, meshes and glyphs are ready before taking the\n    final picture. It may wait outside the measured frame path, with a bounded timeout and an error naming\n    unfinished or failed resources; normal frames continue to follow the non-blocking policy.\n  - Tests run the offscreen entry point, decode its PNG with the shared reader and parse its report.\n    The report's dimensions, variant and shown tick agree with the requested capture.\n  - Invalid arguments, content failures and unavailable rendering produce clear errors and nonzero exits.\n    No rendering failure is reported as a successful empty picture.\n  - The agent opens base and modded 2560x1440 output and records what each picture demonstrates.\n    The summary gives exact commands and paths.",
+    "**Input reaches the sample's next picture and its scheduled sim tick.**\n  - Reuse `InjectedInput`, `InputBindings`, `ActionCommands` and the host's command handoff.\n    Bindings are sample pack data; action IDs and command mappings are synthetic test fixtures.\n  - Inject a key press and a mouse click separately. The first frame begun after each event is pumped\n    draws a marker directly from that frame's input state, proved by readback of that frame.\n  - The proof runs at the host's supported speeds and while paused, including a controlled in-progress\n    tick. Injection on either side of the pump proves which frame owns an event.\n  - A bound press submits one command; holding it submits no additional command merely because frames run.\n    Its sim effect is absent before the returned target tick and visible in the first frame that takes\n    the publication applying it. The test distinguishes this effect from the immediate input marker.\n  - The existing report records pumped and response frames, the shown publication tick and the response\n    frame's GPU completion. Tests parse those fields and associate them with the pixels checked.\n  - Small sample integration checks run through the established GPU setup in all three OS jobs.\n    A native Windows run verifies the visible sample and the inherited input-latency bound.",
+    "**The sample world runs through the existing multi-peer check.**\n  - A headless scenario uses the same sample module, content, seed and tick-scheduled command setup as\n    the rendered sample. It is not a separate simplified world built only to pass the check.\n  - The existing `PeerGroupBuilder` / `ScenarioPeers` path runs it as 2 and 4 peers, compares checkpoints\n    and reports agreement through the existing result format.\n  - Base and modded content variants are checked separately. Each variant's peers agree with one another;\n    the check does not demand equal hashes between different content variants.\n  - Add the scenarios to the existing discovery/registration path and verify the established multi-peer\n    CI job actually runs them. No second peer runner, hash comparison or session transport is added.\n  - The check remains headless and loads no graphics library.",
+    "**The sample data mod changes all four promised things.**\n  - Extend the existing data-only `SampleDataMod` pack. It replaces one base texture by ID, patches a\n    material's colour, replaces the pack font by ID, and rebinds a key through the existing binding defs.\n  - Base and modded runs use the same sample executable, sim modules and presentation code.\n    Differences come through normal pack ordering, layered file lookup and def patching.\n  - Targeted pixel checks prove the replaced texture and patched material colour are drawn.\n    The font proof uses the replacement's distinct metrics or glyph coverage, so it fails if the base\n    font is used accidentally.\n  - Injecting the replacement key produces the bound action's published effect. The old key no longer\n    submits that action. Both assertions follow the command through its scheduled tick.\n  - A modded offscreen capture shows the three visual replacements and the rebound key's resulting sim\n    effect at a documented tick, using repeatable injected input or scheduled test commands as appropriate.\n  - No engine library names the data mod, and no mod-only loader or drawing branch is introduced.\n    Reuse the already committed Apache-licensed test fonts and their notices where suitable.",
+    "**Reports and gates make the result reviewable.**\n  - Capture output includes PNG path, dimensions, seed, target and shown tick, variant, GPU/backend and\n    the existing frame report. Preserve pass order, draw/instance/glyph counts and input-response fields.\n  - Keep submitted-frame counts distinct from completed-frame timing, following `m4-frame-pacing`.\n    Serialize and write files outside the normal allocation-free frame path.\n  - `pwsh scripts/check.ps1 -Full` is green here and in `../tradegame-game` built against this worktree,\n    with no file in that repo changed.\n  - CI's existing three OS checks, NativeAOT check, hash comparison and multi-peer checks are green.\n    This goal does not add the sample to the NativeAOT publication job; `m4-sample-ci` owns that addition.\n  - The summary records full-gate time before and after, visible-window evidence, capture commands,\n    input results and multi-peer output."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Publish a synthetic sample entity world from tier L modules",
+      "acceptance": [
+        "A tier L sample sim module creates and updates a bounded set of entities using integers or fixed-point only, and registers an entity publication by NamespacedId through the existing module API with entity identity, the values the views need and the previous values interpolation uses. It references no Platform, Render, UI, Host or presentation assembly.",
+        "A headless test advances the sample through its session and asserts the published entity IDs, values and publication ticks, the previous-tick values included.",
+        "The same seed and tick-scheduled commands give the same hash trail with and without a subscriber and at worker counts 1 and 8; no presentation state or immediate input marker enters the hash.",
+        "The addition is additive: the base pack's existing defs, IDs, rules, scenarios, fingerprints and content tests keep their behaviour, with the new module's entity count, fixed-point fields and publication row layout recorded in progress.md."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Compose the sample executable and presentation assembly drawing published sprites",
+      "acceptance": [
+        "A sample presentation assembly and a small executable exist under samples/, are in Economicon.slnx and the macOS gate's solution filter, are AOT-compatible, declare their public API files, carry no EconomiconSimTier and hold no mutable statics (solution, filter and PublicAPI files changed with a reason in progress.md).",
+        "tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs lists the new presentation assembly and proves the headless libraries and tier L/A assemblies, the sample's own sim module included, cannot reach it; non-rendering econ paths still run with SDL unloadable.",
+        "A presentation-owned writer converts published rows at the existing Publish boundary and a registered view draws them as pack-backed sprites through PackArt, reading only the host's completed publication leases and never live stores.",
+        "An offscreen pixel test shows a published entity drawn as a sprite and that changing a published value changes the expected pixels; it lives in a GPU test project the three OS CI jobs already run.",
+        "Pack art, fonts and their licence notices ship beside the executable through explicit project content wiring, and a run started from a directory other than the checkout finds its content."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Draw instanced meshes and pack-font text beside the sprites",
+      "acceptance": [
+        "Generated instanced meshes drawn with material defs through the merged material path, and text drawn with a font registered from the sample pack through FontLibrary.RegisterFromPacks, appear in the same frame as the sprites, using the renderer's cameras, pass sequence, sorting, depth and blending contracts, with text and the input marker in the intended overlay or UI pass.",
+        "Separate small offscreen pixel tests prove each of the three drawing paths contributes visible output and reflects published data; a nonzero draw, instance or glyph count is never the assertion.",
+        "Art loading, font rasterizing, glyph supply and mesh preparation use the merged background paths, and a test with a pending resource shows a normal frame neither waits nor blocks.",
+        "Allocation.Measure proves exactly 0 managed bytes on the frame thread after warm-up across cached layout, submission, publication access and report collection.",
+        "Generated geometry and test art stay plain fixtures such as patterned tiles and simple triangles, with no mesh file format introduced; progress.md records the fixture choice and where the art bytes come from."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Run one program windowed and offscreen, with clear failures",
+      "acceptance": [
+        "On the owner's PC the documented command opens a visible window and draws the sample through Economicon.Host, with resize and close handled by the host's existing lifetime handling; progress.md records what the agent saw.",
+        "The same composition runs offscreen from explicit arguments for seed, target tick, width, height, base or modded variant and output destination, supporting 2560x1440 and small test targets.",
+        "Invalid arguments, content failures and unavailable rendering each produce a clear error naming what failed and a nonzero exit, proved by a test per failure; no rendering failure is reported as a successful empty picture.",
+        "A test runs the offscreen entry point end to end, and argument handling is covered without a GPU where it can be."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Capture a repeatable picture and frame report at a requested tick",
+      "acceptance": [
+        "Before implementing, a decision record in progress.md compares the viable ways to establish resource readiness and to choose the captured publication, with sources opened this session or an experiment, against repeatability, the non-blocking frame policy, allocation and AOT.",
+        "A capture advances the session to the requested target tick and draws that completed publication with wall-clock interpolation disabled, so two runs at the same seed and tick give the same picture.",
+        "Readiness of the required art, meshes and glyphs is established outside the measured frame path with a bounded timeout and an error naming unfinished or failed resources, while normal frames keep the non-blocking policy.",
+        "The run writes a PNG and a machine-readable report carrying the PNG path, dimensions, seed, target and shown tick, variant, GPU/backend, pass order, draw, instance and glyph counts and the input-response fields, keeping submitted-frame counts distinct from completed-frame timing.",
+        "Tests decode the PNG with the shared reader and parse the report, asserting its dimensions, variant and shown tick agree with the requested capture; serialization and file writing stay off the allocation-free frame path."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Prove injected input in the next picture and at its scheduled tick",
+      "acceptance": [
+        "Bindings are sample pack binding defs and the action IDs and command mappings are synthetic fixtures reusing InjectedInput, InputBindings, ActionCommands and the host's command handoff; no second input mechanism is added.",
+        "A key press and a mouse click injected separately each draw a marker from that frame's own input state in the first frame begun after the event is pumped, proved by readback of that frame, with injection on either side of the pump proving which frame owns the event.",
+        "The same proof holds at the host's supported speeds and while paused, including a controlled in-progress tick.",
+        "A bound press submits exactly one command however many frames run while it is held; its sim effect is absent before the returned target tick and visible in the first frame taking the publication that applies it, asserted apart from the immediate marker.",
+        "Tests parse the report's pumped and response frames, shown publication tick and the response frame's GPU completion and tie them to the pixels checked; the sample's GPU integration checks run in all three OS jobs and a native Windows Release run records the visible sample and the inherited 13.9 ms latency bound in progress.md."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Make the data mod replace a texture, a colour, a font and a key",
+      "acceptance": [
+        "The existing data-only SampleDataMod pack gains a texture file at the base texture's path, a material def colour patch, a font file at the pack font's path and a binding def rebinding a key, reusing the already approved test fonts and their notices where suitable; no engine library names the mod and no mod-only loader or drawing branch appears.",
+        "Base and modded runs use the same executable, sim modules and presentation code, differing only through pack ordering, layered file lookup and def patching.",
+        "Pixel tests prove the replaced texture and the patched material colour are drawn, and the font proof uses the replacement's distinct metrics or glyph coverage so it fails if the base font is used.",
+        "Injecting the replacement key produces the bound action's published effect and the old key submits nothing, each followed through its scheduled tick.",
+        "A modded 2560x1440 capture shows the three visual replacements and the rebound key's sim effect at a documented tick; the agent opens the base and modded full-size pictures and records in progress.md what each demonstrates, with the exact commands and paths."
+      ],
+      "depends": [
+        "T5",
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Run both sample variants through the existing multi-peer check",
+      "acceptance": [
+        "A headless scenario uses the same sample modules, content, seed and tick-scheduled commands as the rendered sample, loads no graphics library, and reaches the existing scenario discovery and shipping path so the established multi-peer CI job plays it with no second peer runner, hash comparison or session transport added.",
+        "Base and modded content variants are separate scenarios, each played by the existing peers path as 2 and as 4 peers with agreement reported in the existing result format; no equality is demanded between the two variants.",
+        "A test proves the shipped scenario folder the multi-peer job sweeps holds both sample scenarios and that the in-process peers sweep plays them.",
+        "pwsh scripts/check.ps1 -Full is green here and in ../tradegame-game built against this worktree with no file there changed; progress.md records the full-gate time before and after and the multi-peer output."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null
+    }
+  ]
+}
