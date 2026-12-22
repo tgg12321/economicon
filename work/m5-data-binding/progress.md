@@ -62,3 +62,54 @@ What the plan rests on, read in this session:
   callback and the buffer, and is listed with no dependency because it needs nothing this goal builds first.
 - `HostFrameReport` already counts `RefusedOrders` and serialises to JSON, which is the path T6's counts and
   T4's overflow count join.
+
+## 2026-12-22 — T1
+
+### Decision: how a widget resolves a bound name once and reads its value every frame (T1, 2026-12-22)
+
+**Options:**
+
+- **Two generated switches (chosen).** `TryPropertyNamed(string name, out int property)` is a `switch` over
+  string constants, called once when a widget binds; `KindOf(int property)` and `Whole(int property)` are
+  `switch`es over the index, called per frame. Roslyn lowers a string switch of 7 or more labels to a
+  hash-based jump table (`SwitchStringJumpTableEmitter.ShouldGenerateHashTableSwitch`: "Generate hash table
+  based string switch jump table if we have at least 7 case labels. Otherwise emit direct string comparisons
+  with each case label constant"), and from the same source a length-then-character bucketing is used instead
+  when every bucket holds at most 5 strings (`LengthBasedStringSwitchData`). Both are compiler work: nothing
+  is allocated and no table is built at run time. Measured here (below): 1.7 ns a read, 1.5 ns a resolve, 0
+  bytes. Generated source for 8 properties: 27 lines, 981 characters.
+- **A generated table of entries plus function pointers.** A `static readonly` array of
+  `(string Name, ColumnKind Kind, delegate*<T, long> Read)` entries; resolve scans the names, read calls
+  through the pointer. Measured: 1.4 ns a read (0.3 ns better, inside this PC's noise with the owner's game
+  running), 13 ns a resolve (8x worse, because a scan compares names one by one). Needs `unsafe` on the
+  generated type, builds a static array at type load, and the generated source is 39 lines, 1351 characters
+  for the same 8 properties — 31% more.
+- **Generated per-property accessor methods only** (what the prior art generates: `DotNetExtended.NoReflection`
+  emits a `ReadOnlySpan<char>` switch that checks length then `SequenceEqual`; `Kros.SourceGenerators`
+  `PropertyAccessorsGenerator`, `Shiny.Reflector` and `Wen.Property.Generator` emit a name-keyed accessor).
+  Rejected without measuring: a widget would hold a name and pay the name lookup every frame, which the goal
+  forbids ("nothing allocated or looked up by string per frame").
+
+**Sources:**
+
+- `https://source.dot.net/Microsoft.CodeAnalysis/CodeGen/SwitchStringJumpTableEmitter.cs.html` —
+  `ShouldGenerateHashTableSwitch(int labelsCount) => labelsCount >= 7`; buckets dispatch through an integral
+  jump table on the key hash and end in direct string comparisons. No run-time allocation.
+- `https://source.dot.net/Microsoft.CodeAnalysis.CSharp/BoundTree/LengthBasedStringSwitchData.cs.html` —
+  "first bucketing on Length, then bucketing on a character position selected by heuristic, and finally
+  switching to exact string"; used when the hash-table heuristic holds and no bucket exceeds 5 candidates.
+- Own experiment, a scratch Release console over 8 properties on the owner's PC with other programs active
+  (the scratch project is not committed):
+
+  ```
+  read, switch over index:    84 ms / 50,000,000 reads   (~1.7 ns)
+  read, function pointers:    69 ms / 50,000,000 reads   (~1.4 ns)
+  resolve, switch over name:   3 ms /  2,000,000 resolves (~1.5 ns)
+  resolve, scan of names:     26 ms /  2,000,000 resolves (~13 ns)
+  bytes allocated by all four: 0
+  ```
+
+**Chosen:** the two switches. Per-frame cost is the same within this PC's noise, the generated source is a
+third smaller and holds no `unsafe` and no static array, and resolving a name — which a screen does for every
+bound widget when it opens — is eight times faster. Nothing is allocated either way, so the smaller, safer
+source wins. Real numbers on a quiet PC are T9's, which holds every timing in this goal.
