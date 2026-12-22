@@ -164,7 +164,9 @@ public class WindowTargetTests
             // Submit a real copy, then record the next one before waiting for any result.
             Assert.That(renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(3), drain: false), Is.True);
             var prior = renderer.EndFrame();
-            Assert.That(prior.UploadedBytes, Is.EqualTo(4));
+            // Four bytes of this test's texture and four of the texel every renderer fills rectangles from,
+            // which is created with the renderer and reaches the GPU in its first frame (progress.md, T7).
+            Assert.That(prior.UploadedBytes, Is.EqualTo(8));
             renderer.BeginFrame(target, ClearColour, clears: 1);
             retry = renderer.CreateTexture(1, 1, new byte[] { 200, 100, 50, 255 });
             Assert.That(renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(3), drain: false), Is.True);
