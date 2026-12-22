@@ -17,6 +17,8 @@ public class PackManifestTests
 
     private static readonly string[] WholeDependencies = ["base", "other.pack"];
 
+    private static readonly string[] WholeAssemblies = ["bin/Mod.dll", "bin/Mod.Ui.dll"];
+
     private const string Whole = """
         {
           "id": "tradegame",
@@ -24,6 +26,10 @@ public class PackManifestTests
           "gameVersions": "[1.0.0,2.0.0)",
           "dependencies": ["base", "other.pack"],
           "carriesCode": true,
+          "assemblies": [
+            { "path": "bin/Mod.dll", "runs": "simulation" },
+            { "path": "bin/Mod.Ui.dll", "runs": "presentation" }
+          ]
         }
         """;
 
@@ -37,6 +43,7 @@ public class PackManifestTests
         Assert.That(manifest.GameVersions.ToString(), Is.EqualTo("[1.0.0,2.0.0)"));
         Assert.That(manifest.Dependencies.Select(each => each.Id), Is.EqualTo(WholeDependencies));
         Assert.That(manifest.CarriesCode, Is.True);
+        Assert.That(manifest.Assemblies.Select(each => each.Path), Is.EqualTo(WholeAssemblies));
     }
 
     [Test]
@@ -46,6 +53,7 @@ public class PackManifestTests
 
         Assert.That(manifest.Dependencies, Is.Empty);
         Assert.That(manifest.CarriesCode, Is.False);
+        Assert.That(manifest.Assemblies, Is.Empty);
     }
 
     [Test]
@@ -68,6 +76,8 @@ public class PackManifestTests
         Assert.That(manifest.GameVersionsWhere.Line, Is.EqualTo(4));
         Assert.That(manifest.Dependencies[0].Where.Line, Is.EqualTo(5));
         Assert.That(manifest.Dependencies[1].Where.Line, Is.EqualTo(5));
+        Assert.That(manifest.Assemblies[0].Where.Line, Is.EqualTo(8));
+        Assert.That(manifest.Assemblies[1].Where.Line, Is.EqualTo(9));
     }
 
     [Test]
@@ -522,6 +532,129 @@ public class PackManifestTests
 
         Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.WrongFieldType));
         Assert.That(fault.Ids.Single(), Is.EqualTo("dependencies"));
+    }
+
+    // The assemblies a pack carries, which is what the loader is told to load and nothing else: each entry
+    // names a path inside the pack and says whether that assembly is part of the simulation or presentation.
+    [Test]
+    public void Read_AManifestNamingItsAssemblies_GivesEachPathAndWhatItRuns()
+    {
+        var manifest = Readable("""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "carriesCode": true,
+              "assemblies": [
+                { "path": "bin/Mod.dll", "runs": "simulation" },
+                { "path": "bin/Mod.Ui.dll", "runs": "presentation" }
+              ]
+            }
+            """);
+
+        Assert.That(manifest.Assemblies.Select(each => each.Path), Is.EqualTo(WholeAssemblies));
+        Assert.That(manifest.Assemblies[0].Runs, Is.EqualTo(PackAssemblyRuns.Simulation));
+        Assert.That(manifest.Assemblies[1].Runs, Is.EqualTo(PackAssemblyRuns.Presentation));
+    }
+
+    // A headless host skips a pack's presentation assembly and a game loads it, so which entry was skipped
+    // has to be pointed at by the line the modder wrote it on.
+    [Test]
+    public void Read_AssembliesOneToALine_GivesEachItsOwnLine()
+    {
+        var manifest = Readable("""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "carriesCode": true,
+              "assemblies": [
+                { "path": "bin/Mod.dll", "runs": "simulation" },
+                { "path": "bin/Mod.Ui.dll", "runs": "presentation" }
+              ]
+            }
+            """);
+
+        Assert.That(manifest.Assemblies[0].Where.Line, Is.EqualTo(5));
+        Assert.That(manifest.Assemblies[1].Where.Line, Is.EqualTo(6));
+        Assert.That(manifest.Assemblies[0].Where.Path, Is.EqualTo(PackManifest.FileName));
+    }
+
+    // The order the entries were written in is the order they load in, so a pack whose second assembly uses
+    // the first one is loaded the way its author meant.
+    [Test]
+    public void Read_AssembliesInOneManifest_KeepsThemInTheOrderTheyWereWritten()
+    {
+        var manifest = Readable("""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "carriesCode": true,
+              "assemblies": [
+                { "runs": "presentation", "path": "bin/Mod.Ui.dll" },
+                { "path": "bin/Mod.dll", "runs": "simulation" }
+              ]
+            }
+            """);
+
+        Assert.That(manifest.Assemblies[0].Path, Is.EqualTo("bin/Mod.Ui.dll"));
+        Assert.That(manifest.Assemblies[1].Path, Is.EqualTo("bin/Mod.dll"));
+    }
+
+    // A pack that says it carries code and names nothing would load no code at all, which is the one way a
+    // mod can be installed, enabled and silently do nothing.
+    [Test]
+    public void Read_CarriesCodeAndNoAssemblyNamed_IsCodeWithNoAssemblyNamedAtTheFieldsLine()
+    {
+        var fault = Fault("""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "carriesCode": true
+            }
+            """);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.CodeWithNoAssemblyNamed));
+        Assert.That(fault.Stage, Is.EqualTo(ContentStage.Reading));
+        Assert.That(fault.Where.Pack, Is.EqualTo(Pack));
+        Assert.That(fault.Where.Path, Is.EqualTo(PackManifest.FileName));
+        Assert.That(fault.Where.Line, Is.EqualTo(3));
+        Assert.That(fault.Ids.Single(), Is.EqualTo("carriesCode"));
+    }
+
+    // An empty list says the same thing as no list: the pack claims code and names none of it.
+    [Test]
+    public void Read_CarriesCodeAndAnEmptyAssemblyList_IsCodeWithNoAssemblyNamedAtTheFieldsLine()
+    {
+        var fault = Fault("""
+            {
+              "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+              "carriesCode": true,
+              "assemblies": []
+            }
+            """);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.CodeWithNoAssemblyNamed));
+        Assert.That(fault.Where.Line, Is.EqualTo(3));
+    }
+
+    // The other half of the same disagreement: a game shows the player 'this pack carries code' from
+    // carriesCode alone, so an assembly named under a pack that says it carries none would run unannounced.
+    [TestCase("""
+        {
+          "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+          "assemblies": [{ "path": "bin/Mod.dll", "runs": "simulation" }]
+        }
+        """)]
+    [TestCase("""
+        {
+          "id": "a", "version": "0.1.0", "gameVersions": "(,)",
+          "carriesCode": false,
+          "assemblies": [{ "path": "bin/Mod.dll", "runs": "simulation" }]
+        }
+        """)]
+    public void Read_AnAssemblyNamedWithoutCarriesCode_IsAssemblyNamedWithoutCodeAtTheEntrysLine(string text)
+    {
+        var fault = Fault(text);
+
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.AssemblyNamedWithoutCode));
+        Assert.That(fault.Stage, Is.EqualTo(ContentStage.Reading));
+        Assert.That(fault.Where.Path, Is.EqualTo(PackManifest.FileName));
+        Assert.That(fault.Ids.Single(), Is.EqualTo("bin/Mod.dll"));
     }
 
     private static PackManifest Readable(string text, string pack = Pack)

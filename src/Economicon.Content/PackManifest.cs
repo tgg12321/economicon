@@ -30,6 +30,9 @@ public sealed partial class PackManifest
     internal const string DependenciesField = "dependencies";
     internal const string VersionsField = "versions";
     internal const string CarriesCodeField = "carriesCode";
+    internal const string AssembliesField = "assemblies";
+    internal const string PathField = "path";
+    internal const string RunsField = "runs";
 
     private PackManifest(
         string id,
@@ -37,6 +40,7 @@ public sealed partial class PackManifest
         PackVersionRange gameVersions,
         ImmutableArray<PackDependency> dependencies,
         bool carriesCode,
+        ImmutableArray<PackAssembly> assemblies,
         ContentLocation where,
         ContentLocation idWhere,
         ContentLocation gameVersionsWhere)
@@ -46,6 +50,7 @@ public sealed partial class PackManifest
         GameVersions = gameVersions;
         Dependencies = dependencies;
         CarriesCode = carriesCode;
+        Assemblies = assemblies;
         Where = where;
         IdWhere = idWhere;
         GameVersionsWhere = gameVersionsWhere;
@@ -65,6 +70,12 @@ public sealed partial class PackManifest
 
     /// <summary>Whether the pack carries code. Its code is not loaded; a game shows this to the player.</summary>
     public bool CarriesCode { get; }
+
+    /// <summary>
+    /// The assemblies the pack carries, in the order the manifest names them, which is the order they load
+    /// in. Empty when the pack carries no code.
+    /// </summary>
+    public ImmutableArray<PackAssembly> Assemblies { get; }
 
     /// <summary>The pack and manifest file this came from, at the line the manifest opens on.</summary>
     public ContentLocation Where { get; }
@@ -100,12 +111,19 @@ public sealed partial class PackManifest
             });
         }
 
+        var assemblies = ImmutableArray.CreateBuilder<PackAssembly>(Assemblies.Length);
+        foreach (var assembly in Assemblies)
+        {
+            assemblies.Add(assembly with { Where = assembly.Where with { Pack = Id } });
+        }
+
         return new PackManifest(
             Id,
             Version,
             GameVersions,
             dependencies.MoveToImmutable(),
             CarriesCode,
+            assemblies.MoveToImmutable(),
             Where with { Pack = Id },
             IdWhere with { Pack = Id },
             GameVersionsWhere with { Pack = Id });

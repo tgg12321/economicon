@@ -221,4 +221,12 @@ public enum ContentErrorKind
     /// <summary>A type the assembly declares as one of its modules cannot be used as one: it does not
     /// implement the module interface, or it cannot be made without arguments.</summary>
     DeclaredModuleUnusable = 64,
+
+    /// <summary>The manifest says the pack carries code but names no assembly to load, so nothing the pack
+    /// says it brings would ever run.</summary>
+    CodeWithNoAssemblyNamed = 65,
+
+    /// <summary>The manifest names an assembly without saying the pack carries code, so a host deciding by
+    /// that field alone would skip code the pack means to run.</summary>
+    AssemblyNamedWithoutCode = 66,
 }
