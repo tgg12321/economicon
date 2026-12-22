@@ -436,3 +436,62 @@ Follow-ups: one pack-set open could serve both the code and the content read (se
 where a presentation assembly that was skipped gets reported; `ScenarioCode` refuses a pack module colliding
 with a host module ID at the manifest's line 0, because a module ID is declared in code and no file position
 exists for it - a code-declared fault may deserve a location shape of its own if more of them appear.
+
+## 2026-12-22 - T5: the code packs listed before their code runs, and the presentation left unread
+
+**What changed.** `LoadedCode.Of(PackSet, without)` is the listing stage of the loader: it loads each code
+pack's simulation assemblies, reads the tier off the `[SimAssembly]` stamp and records every assembly as
+`CodeAssembly(Path, Runs, Tier, Skipped)` under `CodePack(Id, Version, Assemblies)`, without resolving any
+`[DeclaredModules]` declaration. `PackCode` is split in two for this: `Load` gets the assembly and its tier,
+`Declared(PackAssemblyResult)` resolves the declaration, and `PackModules.Of(LoadedCode)` is the second stage a
+host calls once the player has seen the list. A presentation assembly is listed with `Tier` null, `Loaded`
+false and the reason it was left alone, and its file is never opened. `ScenarioCode` now goes through both
+stages, so `econ run` loads the simulation assemblies only.
+
+`econ content code <pack>... [--json]` prints that listing: each code pack with its version, and under it one
+line per assembly with its path, the half it runs in and either its tier or why it was skipped, bounded and
+paged by `--skip`/`--limit` like the pack listing (`CodeListing`, `CodePackListed`, `CodeAssemblyListed`,
+`ContentCommand.Code.cs`). It is the one verb of the tool that loads a pack's code.
+
+The run report's `run.codeLoadNanoseconds` says what reading the packs' code cost: `ScenarioCode.AddedTo`
+returns `ScenarioModules(Catalog, LoadNanoseconds)`, measured around the whole read and zero for a scenario
+that names no pack, and `RunCommand` carries it to `ScenarioRun.Start` and `RunReport.Opened`. No budget
+stands over it (goal.md, *Performance*); it is load time, once, before the first tick.
+`docs/formats/report-file.md` documents the field; `formatVersion` stays 1, because the field is additive.
+
+**Evidence.** `GREEN in 118.8s` (build 39.6s, fast tests 73.8s, guard scan 5.5s; the fast-test time limit was
+not judged, other programs used 58% of this PC). Key tests: `LoadedCodeTests` (six, among them
+`Of_APackCarryingAModAndItsScreens_ListsBoth_WithoutOpeningThePresentationFile` and the `without` case, which
+asserts on the file never being opened rather than on a flag), `PackCodeTests.Declared_*`,
+`ContentCodeTests` (five, covering the JSON shape, paging, the text lines, a set carrying no code and the
+usage error) and
+`ScenarioModPackTests.Run_WithItsModuleFromAPack_ReportsWhatLoadingThatCodeCost_AndNoneWhereNoPackCarriesIt`.
+
+**Looked at.** Built a pack in `tmp/t5/carrier` carrying the stand-in mod's assembly twice, once as
+`code/mod.dll@simulation` and once as `code/screens.dll@presentation`, and ran `econ content code` on it both
+ways. The JSON shows `"tier":"L","loaded":true,"skipped":null` for the simulation half and
+`"tier":null,"loaded":false` with the skip reason for the presentation half - a null tier is the proof the
+file was never read, since the same bytes report `L` when they are. The text output reads `1 code pack`, then
+`1 carrier 1.0.0` with one line per assembly. `econ content validate` over the same pack still prints the pack
+line with both assemblies and no fault.
+
+**Decisions.** The code listing is a verb of its own (`econ content code`), not part of `validate`: see
+questions.md A2. Chose a trailing optional `codeLoadNanoseconds = 0` on `ScenarioRun.Start` over threading it
+through every caller, because the sweep, serve and suite callers load no pack code and twelve tests call
+`Start` directly. Chose `AddedCost.NanosecondsOf(time.GetElapsedTime(started))` over a stopwatch, because the
+run already takes its time from the injected `TimeProvider`, which is what lets the test assert on the number.
+`ContentCommand.cs` reached 428 lines (limit 400), so the code and rules halves moved into
+`ContentCommand.Code.cs` and `ContentCommand.Rules.cs` beside `ContentCommand.Ids.cs`, which was split out for
+the same reason; no behavior changed.
+
+**Notes for review, with reasons:**
+- `src/Economicon.Mods/PublicAPI.Unshipped.txt`: regenerated for the listing stage (`LoadedCode`, `CodePack`,
+  `CodeAssembly`, `PackModuleDeclaration`, `PackCode.Load`/`Declared`, `PackModules.Of(LoadedCode)`). A host
+  shows the list before the code runs, so all of it has to be public.
+- `tests/Economicon.Mods.Tests/PackCodeTests.cs`: its `Load_*` tests are renamed `Declared_*`. They test the
+  same behavior, which is now the second stage's; the guard reports them as renamed tests.
+
+Follow-ups: `econ content code` loads the code of every pack in the set, with no way to leave one out from the
+command line, because no caller needs it yet - `LoadedCode.Of` takes `without` and the host API has it; a
+non-program file in a code pack still throws `BadImageFormatException` out of the listing stage, which is
+T7's work and is why `validate` does not load code.

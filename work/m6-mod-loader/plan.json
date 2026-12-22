@@ -79,7 +79,7 @@
         "The run report's JSON says how long loading the pack's code took, with a test; there is no budget on it (goal.md, *Performance*)."
       ],
       "depends": ["T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
