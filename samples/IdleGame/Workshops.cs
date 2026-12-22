@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics.Metrics;
 using Economicon.Content;
 using Economicon.Core;
+using Economicon.Core.Jobs;
 using Economicon.Sim;
 
 namespace IdleGame;
@@ -16,11 +18,19 @@ internal sealed class Workshops
     /// <summary>A workshop that is not part way through its recipe, and so may start one this tick.</summary>
     private const long Idle = 0;
 
+    /// <summary>How many workshops a tick worked, and how many chunks it cut them into.</summary>
+    private const string WorkedSeries = "idle:workshops.worked";
+    private const string ChunksSeries = "idle:workshops.chunks";
+
     private readonly Component<long> _kind;
     private readonly Component<long> _progress;
     private readonly Archetype _archetype;
     private readonly EntityQuery _standing;
     private readonly TableStore _stock;
+    private readonly Counter<long> _worked;
+    private readonly Counter<long> _chunks;
+    private readonly ChunkRuns _runs;
+    private readonly ChunkStarts _starts;
 
     // One entry per workshop kind, in the order the content numbers the kinds.
     private readonly long[] _startingCount;
@@ -34,6 +44,12 @@ internal sealed class Workshops
     private readonly int[] _inputRow;
     private readonly long[] _inputCount;
 
+    // One slice per chunk of a tick's work, so no two threads write the same memory: how many idle workshops
+    // of each kind want to start, and how much of each good the chunk made. They are made again only when a
+    // tick brings more chunks than any tick before it, so not after the first ticks of a run.
+    private long[] _wanted = [];
+    private long[] _made = [];
+
     /// <summary>
     /// Registers the workshop entities with the world being built and reads every kind the content holds.
     /// </summary>
@@ -41,8 +57,9 @@ internal sealed class Workshops
     /// <param name="stock">The store holding how much of each good the game has, one row per good.</param>
     /// <param name="stockRowOfGood">Which row of that store each def slot holds, and -1 for a def that is no good.</param>
     /// <exception cref="ArgumentException">
-    /// A kind's recipe takes fewer than one tick, a kind starts with more workshops than may ever stand, or a
-    /// recipe names a good no loaded pack holds a stock row for. The message names the def at fault.
+    /// A kind's recipe takes fewer than one tick or asks for fewer than one of an input, a kind starts with
+    /// more workshops than may ever stand, or a recipe names a good no loaded pack holds a stock row for. The
+    /// message names the def at fault.
     /// </exception>
     internal Workshops(ModuleBuilder builder, TableStore stock, int[] stockRowOfGood)
     {
@@ -51,6 +68,12 @@ internal sealed class Workshops
         _archetype = builder.AddArchetype(_kind, _progress);
         _standing = builder.AddQuery(_kind, _progress);
         _stock = stock;
+
+        var meter = builder.Metrics.CreateMeter("idle");
+        _worked = meter.CreateCounter<long>(WorkedSeries);
+        _chunks = meter.CreateCounter<long>(ChunksSeries);
+        _runs = new ChunkRuns(this);
+        _starts = new ChunkStarts(this);
 
         var kinds = builder.Defs.AllOf<WorkshopKindDef>();
         _startingCount = new long[kinds.Length];
@@ -97,56 +120,167 @@ internal sealed class Workshops
     /// starts, one part way through moves on, and one that finishes adds its output to the stock. A workshop
     /// whose inputs are not in stock waits, and changes nothing.
     /// </summary>
-    internal void Work()
+    /// <remarks>
+    /// The work is cut into chunks of the world's chunk size and runs on the scheduler's threads. A chunk
+    /// never reads the stock: it works out what its own workshops made and how many of them want to start,
+    /// and those partials are folded into the stock in chunk order on the calling thread. Where the chunks
+    /// fall follows from how many workshops stand, so the result is the one a single thread would reach,
+    /// whatever the thread count.
+    /// </remarks>
+    internal void Work(in SystemContext context)
     {
-        var stock = _stock.Write<long>(IdleModule.StockCount);
+        var standing = StandingCount();
+        var chunks = standing == 0 ? 0 : ((standing - 1) / context.ChunkSize) + 1;
+        _worked.Add(standing);
+        _chunks.Add(chunks);
+        if (standing == 0)
+        {
+            return;
+        }
+
+        if (_wanted.Length < chunks * _ticks.Length)
+        {
+            _wanted = new long[chunks * _ticks.Length];
+            _made = new long[chunks * _stock.RowCount];
+        }
+
+        context.Jobs.Reduce(_runs, standing, context.ChunkSize, initial: 0);
+        context.Jobs.Run(_starts, standing, context.ChunkSize);
+    }
+
+    private int StandingCount()
+    {
+        var standing = 0;
         foreach (var rows in _standing)
         {
-            var kinds = _kind.Read(rows);
-            var progress = _progress.Write(rows);
-            for (var row = 0; row < progress.Length; row++)
+            standing += rows.Ids.Length;
+        }
+
+        return standing;
+    }
+
+    // Where a chunk's share of one table of the query starts and ends, given how many rows came before that
+    // table. From is not below Until when none of the table's rows belong to the chunk.
+    private static (int From, int Until) Slice(in Chunk chunk, int reached, int rows)
+    {
+        var from = chunk.Start > reached ? chunk.Start - reached : 0;
+        var until = chunk.End - reached < rows ? chunk.End - reached : rows;
+        return (from, until);
+    }
+
+    // One chunk's share of one table: every workshop part way through its recipe moves on, and one that
+    // reaches the recipe's last tick is left standing on it, which is what tells the second pass it has just
+    // finished. Nothing here reads the stock, so the chunks are free of one another.
+    private int MakeAndWant(EntityRows rows, in Chunk chunk, int reached)
+    {
+        var count = rows.Ids.Length;
+        var (from, until) = Slice(in chunk, reached, count);
+        if (from >= until)
+        {
+            return count;
+        }
+
+        // Taken inside the chunk: a span cannot wait in a field for the threads that run the chunks.
+        var kinds = _kind.Read(rows);
+        var progress = _progress.Write(rows);
+        var wanted = _wanted.AsSpan(chunk.Index * _ticks.Length, _ticks.Length);
+        var made = _made.AsSpan(chunk.Index * _stock.RowCount, _stock.RowCount);
+        for (var row = from; row < until; row++)
+        {
+            var kind = (int)kinds[row];
+            if (progress[row] == Idle)
             {
-                WorkOne(stock, (int)kinds[row], ref progress[row]);
+                wanted[kind]++;
+                continue;
             }
+
+            progress[row]++;
+            if (progress[row] >= _ticks[kind])
+            {
+                made[_outputRow[kind]] = DMath.Add(made[_outputRow[kind]], _outputCount[kind]);
+            }
+        }
+
+        return count;
+    }
+
+    // The stock as one chunk leaves it: everything the chunk made lands, and then as many of its idle
+    // workshops start as the stock can pay for, kind by kind. Every chunk before it has landed and none after
+    // it has, so a workshop can be fed by one worked earlier in the same tick, as on a single thread.
+    private void ApplyChunk(int chunk)
+    {
+        var stock = _stock.Write<long>(IdleModule.StockCount);
+        var made = _made.AsSpan(chunk * stock.Length, stock.Length);
+        for (var row = 0; row < stock.Length; row++)
+        {
+            stock[row] = DMath.Add(stock[row], made[row]);
+        }
+
+        var wanted = _wanted.AsSpan(chunk * _ticks.Length, _ticks.Length);
+        for (var kind = 0; kind < wanted.Length; kind++)
+        {
+            wanted[kind] = Start(stock, kind, wanted[kind]);
         }
     }
 
-    // One workshop's tick. Inputs are taken only when a run starts, so a run under way cannot be starved by
-    // the workshops that ran before it this tick.
-    private void WorkOne(Span<long> stock, int kind, ref long progress)
+    // How many of a kind's idle workshops the stock can pay to start, their inputs taken from it. The rest
+    // over that wait, having taken nothing.
+    private long Start(Span<long> stock, int kind, long wanted)
     {
-        if (progress == Idle && !TakeTheInputs(stock, kind))
+        var allowed = wanted;
+        for (var input = _inputFirst[kind]; input < _inputLast[kind] && allowed > 0; input++)
         {
-            return;
+            var afford = stock[_inputRow[input]] / _inputCount[input];
+            allowed = afford < allowed ? afford : allowed;
         }
 
-        progress++;
-        if (progress < _ticks[kind])
-        {
-            return;
-        }
-
-        progress = Idle;
-        stock[_outputRow[kind]] += _outputCount[kind];
-    }
-
-    // Takes every input of the kind's recipe from the stock, or takes none and says so where one is short.
-    private bool TakeTheInputs(Span<long> stock, int kind)
-    {
         for (var input = _inputFirst[kind]; input < _inputLast[kind]; input++)
         {
-            if (stock[_inputRow[input]] < _inputCount[input])
+            stock[_inputRow[input]] =
+                DMath.Subtract(stock[_inputRow[input]], DMath.Multiply(allowed, _inputCount[input]));
+        }
+
+        // A recipe of one tick is finished in the tick it starts, so its output lands here, in chunk order,
+        // and none of its workshops is left part way through a run for the second pass to move on.
+        if (_ticks[kind] == 1)
+        {
+            stock[_outputRow[kind]] =
+                DMath.Add(stock[_outputRow[kind]], DMath.Multiply(allowed, _outputCount[kind]));
+            return 0;
+        }
+
+        return allowed;
+    }
+
+    // One chunk's share of one table, once the stock has been settled: a workshop left standing on its
+    // recipe's last tick goes idle, and an idle one starts while its kind's allowance lasts.
+    private int FinishAndStart(EntityRows rows, in Chunk chunk, int reached)
+    {
+        var count = rows.Ids.Length;
+        var (from, until) = Slice(in chunk, reached, count);
+        if (from >= until)
+        {
+            return count;
+        }
+
+        var kinds = _kind.Read(rows);
+        var progress = _progress.Write(rows);
+        var allowed = _wanted.AsSpan(chunk.Index * _ticks.Length, _ticks.Length);
+        for (var row = from; row < until; row++)
+        {
+            var kind = (int)kinds[row];
+            if (progress[row] >= _ticks[kind])
             {
-                return false;
+                progress[row] = Idle;
+            }
+            else if (progress[row] == Idle && allowed[kind] > 0)
+            {
+                allowed[kind]--;
+                progress[row] = 1;
             }
         }
 
-        for (var input = _inputFirst[kind]; input < _inputLast[kind]; input++)
-        {
-            stock[_inputRow[input]] -= _inputCount[input];
-        }
-
-        return true;
+        return count;
     }
 
     private void Read(
@@ -175,6 +309,11 @@ internal sealed class Workshops
         _inputFirst[row] = inputRows.Count;
         foreach (var input in recipe.Inputs ?? [])
         {
+            if (input.Count < 1)
+            {
+                throw TakesNothing(kind.Id, input.Count);
+            }
+
             inputRows.Add(StockRowOf(input.Good, kind.Id, stockRowOfGood));
             inputCounts.Add(input.Count);
         }
@@ -194,6 +333,12 @@ internal sealed class Workshops
                 $"The recipe of the kind '{kind}' takes {ticks} ticks, and a recipe takes at least one."),
             nameof(kind));
 
+    private static ArgumentException TakesNothing(NamespacedId kind, long count) =>
+        new(
+            FormattableString.Invariant(
+                $"The recipe of the kind '{kind}' asks for {count} of an input, and an input asks for at least one."),
+            nameof(kind));
+
     private static int StockRowOf(ContentRef good, NamespacedId kind, int[] stockRowOfGood)
     {
         var row = good.DenseId >= 0 && good.DenseId < stockRowOfGood.Length
@@ -204,5 +349,50 @@ internal sealed class Workshops
                 $"The recipe of the workshop kind '{kind}' names a good that no loaded pack holds.",
                 nameof(good))
             : row;
+    }
+
+    // The first pass over a tick's workshops, and the fold that settles the stock from what it found.
+    private sealed class ChunkRuns(Workshops workshops) : ChunkReduction<int>
+    {
+        protected override int ReduceChunk(in Chunk chunk)
+        {
+            workshops._wanted.AsSpan(chunk.Index * workshops._ticks.Length, workshops._ticks.Length).Clear();
+            workshops._made.AsSpan(chunk.Index * workshops._stock.RowCount, workshops._stock.RowCount).Clear();
+            var reached = 0;
+            foreach (var rows in workshops._standing)
+            {
+                reached += workshops.MakeAndWant(rows, in chunk, reached);
+                if (reached >= chunk.End)
+                {
+                    break;
+                }
+            }
+
+            return chunk.Index;
+        }
+
+        // The partial is the chunk's own number: what it worked out waits in the slices it alone wrote.
+        protected override int Combine(int combined, int chunkPartial)
+        {
+            workshops.ApplyChunk(chunkPartial);
+            return chunkPartial;
+        }
+    }
+
+    // The second pass, which needs no fold: each chunk writes only the workshops of its own rows.
+    private sealed class ChunkStarts(Workshops workshops) : ChunkJob
+    {
+        public override void RunChunk(in Chunk chunk)
+        {
+            var reached = 0;
+            foreach (var rows in workshops._standing)
+            {
+                reached += workshops.FinishAndStart(rows, in chunk, reached);
+                if (reached >= chunk.End)
+                {
+                    break;
+                }
+            }
+        }
     }
 }

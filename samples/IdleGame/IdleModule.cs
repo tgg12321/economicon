@@ -98,6 +98,6 @@ public sealed class IdleModule : IModule
     // The system that works every standing workshop for a tick.
     private sealed class WorkingSystem(Workshops workshops) : ISystem
     {
-        public void Run(in SystemContext context) => workshops.Work();
+        public void Run(in SystemContext context) => workshops.Work(in context);
     }
 }

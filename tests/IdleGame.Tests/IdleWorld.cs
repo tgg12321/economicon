@@ -78,6 +78,20 @@ internal sealed class IdleWorld : IDisposable
         return stock.Read<long>(IdleModule.StockCount)[RowOf(Defs, good)];
     }
 
+    /// <summary>What the series called <paramref name="series"/> held on the last tick sampled.</summary>
+    internal long Metric(string series)
+    {
+        for (var found = 0; found < World.Metrics.SeriesCount; found++)
+        {
+            if (string.Equals(World.Metrics.GetSeriesName(found), series, StringComparison.Ordinal))
+            {
+                return World.Metrics.GetValue(found, World.Metrics.SampleCount - 1);
+            }
+        }
+
+        throw new InvalidOperationException($"The world records no metric called '{series}'.");
+    }
+
     /// <summary>
     /// The row of the stock store that holds <paramref name="good"/>: the goods of the whole load in slot
     /// order, which is how the game numbers its rows.
