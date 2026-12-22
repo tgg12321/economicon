@@ -19,9 +19,10 @@ public sealed class WidgetTree
     /// <summary>What a widget of a kind that keeps nothing beside the tree carries as its payload.</summary>
     public const int NoPayload = -1;
 
+    // The kinds below are properties and not static fields: a presentation assembly holds no static state of
+    // its own, so that one process can show many worlds.
+
     /// <summary>A container that places its children left to right.</summary>
-    // A property, not a static field: a presentation assembly holds no static state, so that many
-    // worlds can be shown in one process.
     public static NamespacedId Row => new("engine:row");
 
     /// <summary>A container that places its children top to bottom.</summary>

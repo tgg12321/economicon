@@ -115,3 +115,58 @@ walk up) and a dirty flag (1 byte, which `LayoutKind.Auto` packs into the paddin
 with `Unsafe.SizeOf` in the same experiment. The version scheme costs the same 40 bytes (a version and a
 last-seen version, no parent index), so the choice is not a trade of memory for speed: at 5,000 widgets both
 are 200 KB, and one is 53 times faster to walk.
+
+## 2026-12-22 — T1: kinds, rows and columns, laid out by an explicit stack
+
+**What changed.** `WidgetTree` is no longer a holder of one table. A widget now carries a kind index and a
+payload index: `KindFor(NamespacedId)` answers the index a kind is known by and registers a kind nobody has
+asked for yet, `IdOfKind` maps it back for anything outside this run, and one `Add(parent, kind, layout,
+payload)` adds rows, columns, tables and a kind a mod registers alike. `AddTable` and the widget's `Table`
+field are gone; a table is taken in by `PayloadForTable(table)` (the tree keeps owning the tables because
+`TableWidget.LayOut` is internal) and shown by a widget of kind `engine:table`. Readers added for what a
+widget is: `KindOf`, `PayloadOf`, `ChildCountOf`, `ChildOf`.
+
+`WidgetLayout` (width, height, `Padding` on four sides, gap) is what a widget asks of its container. A row
+places its children left to right from its content box's top left, a column top to bottom, each advancing by
+the child's size plus the container's own gap. A width or height of zero asks for the container's content box
+on that axis, which is what a screen-filling widget (today's tables) wants; T2's grow and stretch replace that
+default with the real rule. A container smaller than its own padding gets an empty content box rather than a
+negative one.
+
+`LayOut` carries the widgets still to do on a reused `int[]` rather than calling itself, so nothing depends on
+the call stack and nothing is allocated per layout; the spike measured recursion 3.3x slower
+(`work/m5-table-spike/progress.md`). An empty container does no child work at all. A widget of a kind the
+engine does not lay out is a leaf; one with children throws naming the widget and the kind, which is the
+boundary this task draws for kinds it cannot know (workflow doc, *Keep the goal the size it was approved at*).
+
+**Evidence.** `scripts/check.ps1`: build ok, fast tests ok (391 in Economicon.UI.Tests), guard scan red only on
+`work/m5-table-spike/goal.md`, which is Q1 and no agent may clear. New tests: `ContainerLayoutTests`
+(`LayOut_ARowInAColumnInARow_PlacesEveryRectangleWhereItsContainerPutsIt` with every rectangle hand-computed
+and a different padding and gap per container, `LayOut_AThousandContainersInsideOneAnother_FinishesAndPlacesTheDeepestOne`,
+`LayOut_AnEmptyContainer_IsItsOwnRectangleAndNothingMore`, the content-box and clamped-padding cases, and a
+mod's kind laid out as a leaf) and `WidgetTreeTests`
+(`Add_WidgetsOfMixedKinds_ReadsBackEachKindItsPayloadAndItsChildren`, the kind registry, and every throw).
+
+**Looked at it.** `econ bench engine --only engine:table-load --json` on this build: the 10,000-row table
+scene runs through the new tree, `allocatedBytes` 0, median 6,700 ns against the stored 6,500 ns (+3.1 %,
+information, not a budget), and `lastTick` reports 60 rows laid out, 540 quads and 480 glyph runs — the table
+is still laid out in the rectangle the tree gives it. Other programs used 15 to 29 % of this PC during the
+run, so the +3.1 % is not a measurement this task would read anything into; T10 does the real runs.
+
+**Decisions.**
+- Chose a width or height of zero meaning "the container's content box" over a special "fill" value or
+  requiring every widget to state a size: it keeps the table tests' trees and the `table-load` scene unchanged
+  while T2 is what really answers sizing, and it is the flexbox default (stretch) rather than a rule that
+  would have to be taken out again.
+- Chose registering kinds in the tree (an array of ids scanned on registration, dense index after that) over a
+  fixed enum: goal.md, *Moddability*, requires a kind named by a `NamespacedId`, and nothing outside this run
+  ever sees the dense index.
+- The dirty flag and parent index the decision record above fixed are **not** in the widget struct yet: there
+  is nothing to read them, and an unused field is dead code. T4 adds them, at the 40 bytes recorded there.
+
+**Notes for review.** `src/Economicon.UI/PublicAPI.Unshipped.txt`: records `WidgetLayout`, `Padding` and the
+tree's new members and drops `AddTable`, which this task removed. (`src/Economicon.Core/PublicAPI.Unshipped.txt`
+is listed too, but is not this branch's change: it came with the branch point.)
+
+**Follow-ups.** None beyond what the plan already holds: sizing beyond a fixed size is T2, the cached layout
+and its counters are T4, and the table becoming a container laid out by its parent is T6.
