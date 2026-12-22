@@ -1,3 +1,3 @@
-**Now:** Sorting works on every column both ways, and the order holds after values move
+**Now:** The table's speed test runs on the owner's PC: a frame costs microseconds and no memory
 **Health:** on-track
-**Updated:** 2026-12-22T03:05:00Z
+**Updated:** 2026-12-22T04:07:00Z

@@ -378,14 +378,18 @@ public sealed partial class EngineSuite
     private const int TableLoadWarmUpFrames = 2 * TableLoad.SortEveryFrames;
     private const int TableLoadMeasuredFrames = 10_000;
 
-    // The table's budget. The median is goal.md's own 1 ms, the one number this shape was approved against.
-    // The 99th percentile and the maximum are provisional, set from the first Release pass on the owner's PC
-    // by this suite's convention (about 2.5x the worst 99th percentile measured, and a maximum that leaves
-    // room for the OS taking a core away without calling it a hitch); they may be tightened from a
-    // measurement and never loosened. The maximum stays under design section 9's 6.9 ms frame, so a sort that
-    // would eat a frame fails the pass instead of passing it.
+    // The table's budget. goal.md's provisional median is 1 ms; seven Release passes on the owner's PC, four
+    // of them four at a time, measured medians of 6.6 to 6.7 us, 99th percentiles of 71.9 to 124.9 us and
+    // slowest frames of 0.770 to 1.503 ms, every one of them a frame that sorted
+    // (work/m5-table-spike/progress.md, T7). The median is tightened to 50 us, which is 7.5x the slowest
+    // median measured: the median held to a tenth of a microsecond across every pass, but a frame of
+    // microseconds shares its cores with the owner's game, and the baseline comparison is what catches a
+    // regression finer than that. The 99th percentile is 2.4x the worst measured and the maximum 2x the
+    // slowest frame, both of which vary by half a pass to a pass. The maximum stays well under design
+    // section 9's 6.9 ms frame, so a sort that would eat a frame fails the pass instead of passing it. A
+    // provisional budget may be tightened and never loosened (goal.md, *Performance*).
     private static readonly TickBudget TableLoadBudget = new(
-        Median: TimeSpan.FromMilliseconds(1),
-        Percentile99: TimeSpan.FromMilliseconds(2),
-        Maximum: TimeSpan.FromMilliseconds(6.9));
+        Median: TimeSpan.FromMicroseconds(50),
+        Percentile99: TimeSpan.FromMicroseconds(300),
+        Maximum: TimeSpan.FromMilliseconds(3));
 }

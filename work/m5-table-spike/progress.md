@@ -662,3 +662,97 @@ in every one of them because those tables are unsorted.
   against 516–676). Worth revisiting only if T7's benchmark shows the sorting frame near its budget; it would
   mean a second sort in the table, so it is not worth it otherwise.
 - Text sorts on the 32 characters a cell shows (A3). Nothing in the repo has text that long in a table.
+
+## 2026-12-22 — T7 done: the table load runs in `econ bench` and reports its frame
+
+**What changed.** `econ bench engine --only engine:table-load` runs goal.md's *Performance* shape on the CPU
+alone and reports what a frame of it costs.
+
+- `src/Economicon.Cli/TableLoad.cs` is the load: one table of 10,000 rows by 8 columns (text, `long` and
+  `Fixed64`), a 2,560 by 1,440 area, 24-unit rows (60 visible), a thousand rows' values moved and reported
+  every frame, the view scrolled a row a frame, and a re-sort by a changing column and direction every 144th
+  frame. A frame lays out the tree, starts the draw list and writes the table into it; the moved values and
+  the scroll happen in `BeforeEachTick`, outside the frame the bench times but inside the bytes it counts, so
+  the timed work is layout, sorting, cell text and the draw list and nothing that feeds them.
+- `src/Economicon.Cli/EngineSuite.TableLoad.cs` makes the scenario and `EngineSuite.Budgets.cs` holds its size
+  (288 warm-up frames — two sorts' worth — and 10,000 measured frames) and its budget. `EngineSuite.cs` gained
+  one line: `TableLoadScenario()` appended before `SnapshotDiffScenario()`.
+- `src/Economicon.Cli/FixedAdvanceFace.cs` and `TableLoadRows.cs` are the face and the row source the
+  scenario measures with, beside it in the Cli.
+- The report answers goal.md's *Visibility*: the harness's median, 99th percentile, maximum and bytes a frame,
+  counts for `framesRun`, `sortsRun`, `visibleRows`, `rowsLaidOut`, `cellTextsRebuilt` and the sorting frames'
+  own median and maximum beside the other frames', and `lastTick` with the last frame's number, whether it
+  sorted, the sorted column and direction, the scroll offset, the rows it laid out, the cell texts it read
+  again and the quads, glyph runs and glyphs it wrote.
+
+**The first Release pass (the owner's PC).** AMD Ryzen 9 9950X3D, x64, Windows, the agent job's 16 logical
+processors (16–31), the owner's own machine with the usual desktop running; seven passes, four of them four at
+a time, then five more to record the baseline. Medians 6.4 to 6.8 µs, 99th percentiles 64.9 to 124.9 µs,
+slowest frames 0.736 to 1.503 ms — every slowest frame a frame that sorted. A sorting frame's median is 332.6
+to 355.7 µs, about 53 times a frame that does not sort (6.3 to 6.8 µs). 0 bytes a frame in every pass, 0
+hitches, 60 rows laid out a frame (the 60 the area shows, inside the budget's visible rows + 2), 1,151,710
+cell texts read again over 10,288 frames. The maximum is a fifth of design section 9's 6.9 ms frame, so
+nothing here needs the next child to do anything about a frame-eating sort.
+
+**The first baseline** is `benchmarks/baselines.jsonl`'s one new line for `engine:table-load` (median 6,500
+ns, 99th percentile 67,000 ns, maximum 757,100 ns), written by `econ bench … --record` over its own five runs;
+goal.md grants this first baseline. The file is kept in scenario order, so the line went in at its place and
+nothing else in it changed. A pass then exits 0 with `passes: true` and the baseline comparison reading −1.5 %
+on the median.
+
+### Decision: what the provisional 99th percentile and maximum should be (T7, 2026-12-22)
+**Options:** (a) the suite's convention — about 1.9x the slowest median measured and 2.5x the worst 99th
+percentile (`EngineSuite.Budgets.cs`, fixed-math's record from work/m1-fixed-math/progress.md T6); (b) leave
+goal.md's 1 ms median and put no figure on the 99th percentile or the maximum, as art-load does for a frame
+whose shape is not a typical one.
+**Sources:** the twelve Release passes above; the budgets and their records already in
+`src/Economicon.Cli/EngineSuite.Budgets.cs` (diag-load, fixed-math, dmath, sprites-load, art-load);
+`src/Economicon.Cli/ScenarioReport.cs` for what the baseline comparison catches that a budget does not.
+**Chosen:** (a), with the median at 50 µs rather than 1.9x. The median held between 6.4 and 6.8 µs across
+every pass, loaded or not, so 1.9x (12.7 µs) would be sound arithmetic; but these are frames of microseconds
+sharing cores with the owner's game, and a budget is the thing no agent may loosen, while the baseline
+comparison already reports a change of a few percent. 50 µs is 7.5x the slowest median: a regression of more
+than seven times fails the pass outright, and anything finer is caught as a percentage against the baseline.
+The 99th percentile is 300 µs (2.4x the worst measured) and the maximum 3 ms (2x the slowest frame), both of
+which varied by half a pass to a pass; the maximum stays well under the 6.9 ms frame. All three may be
+tightened later and none may be loosened.
+
+**Routine choices.** The fixed-advance face and the row source sit in the Cli beside the scenario rather than
+being shared with the UI tests: a source project cannot reference a test project, and the Cli must not take a
+reference on `Economicon.Testing` or NUnit. The face refuses to rasterize a glyph instead of returning pixels
+nothing measures, which is the boundary of a mechanism whose inputs are not all listed, with a test for that
+refusal (`Rasterize_TheFaceTheTableScenariosMeasureWith_RefusesToDrawAGlyph`). The load times each frame
+itself because the harness reports one median over a pass and a sort every 144th frame would hide in it; both
+readings come from the same clock and `ScenarioMeasurement.Nanoseconds`'s own rule, so they can be read beside
+each other. The scroll wraps after 9,941 rows because a table clamps its offset to its source, so without
+wrapping a 10,000-frame pass would stop scrolling part way.
+
+**Evidence:** `pwsh scripts/check.ps1` — GREEN in 72.2s. `TableLoadAllocationTests` proves 0 bytes over 24
+warmed frames of the full-size shape with a sort every fourth frame, and that the frames really ran (frames,
+sorts, cell texts read again, 60 rows laid out). `BenchTableLoadReportTests` runs the real command, parses the
+JSON back and asserts the times, the bytes, every count and `lastTick` against what the pass ran:
+`Bench_ATableLoadPass_ReportsItsTimesBytesAndWhatItsFramesLaidOut` and
+`Bench_ATableLoadPass_ReportsWhatItsLastFrameLaidOutAndDrew`. `FixedAdvanceFaceTests` covers the face's
+metrics and its refusal to draw. `EngineSuiteRegistrationTests` and `EngineSuiteTests` pin the scenario in the
+suite's order, among the ones that count something, and not among the ones that may allocate.
+
+**Looked at it:** the Release command itself, both ways. `econ bench engine --only engine:table-load` prints
+`ok engine:table-load: median 6400 ns, 99th percentile 64900 ns, maximum 897500 ns, hitches 0, bytes 0`, the
+two baseline lines, `produced 10288 frames of 10000 rows by 8 columns, 60 rows laid out a frame, 72 sorts,
+1151710 cell texts read again`, the `last tick` object and all nine counts; `--json` gives the same numbers as
+one object, which is what the report test parses.
+
+**Notes for review:** `src/Economicon.Core/PublicAPI.Unshipped.txt` and `src/Economicon.UI/PublicAPI.Unshipped.txt`
+are listed as changed by earlier tasks of this goal (T1 to T6 declared the UI's public surface and the
+benchmark scenario's `LastTickJson`); T7 changed neither.
+
+**Test changes:** `EngineSuiteTests.Scenarios_TheEnginesSuite_HoldDiagLoadAtItsM0SizeAndBudget` and
+`Scenarios_TheOthers_CountNothing` gained `engine:table-load` — the first pins the suite's scenario order, the
+second the scenarios that report counts, and the task adds one of each.
+
+**Follow-ups (not tasks)**
+- A sorting frame costs about 53 times a frame that does not sort (333 µs against 6.3 µs) and is every pass's
+  slowest frame. It is a fifth of the frame at 144 fps, so nothing is wrong; but if a game sorts more often
+  than once a second, or the radix sort of T6's follow-up is ever wanted, this is the number to watch.
+- The 99th percentile is ten times the median because 0.7 % of frames sort. A game that wants a steadier
+  frame would spread a sort over frames; nothing in this goal asks for that.

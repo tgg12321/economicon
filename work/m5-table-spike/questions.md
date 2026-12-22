@@ -53,3 +53,20 @@ reuse path (69–151 µs) when the column and direction are unchanged. A table t
 make rows jump under the pointer while values tick.
 **To change it later:** the table would sort inside `LayOut` when the source reports a change, which is one
 call added there; nothing in the public surface changes.
+
+## A5 (T7, 2026-12-22): Owner review: the table's speed limit is set far below what you asked for
+**Question:** Should the table scenario keep goal.md's provisional 1 ms median, or be tightened to what the
+twelve Release passes on the owner's PC actually measured?
+**Options:** keep 1 ms, which would let the frame get 150 times slower before the check noticed, and leave the
+99th percentile and the maximum unstated as art-load does; or follow the suite's convention and tighten all
+three from the measurements (median 6.4–6.8 µs, 99th percentile 64.9–124.9 µs, slowest frame 0.736–1.503 ms,
+every slowest frame a frame that sorted).
+**Chosen:** tightened, to a median of 50 µs, a 99th percentile of 300 µs and a maximum of 3 ms. 50 µs is 7.5
+times the slowest median measured rather than the convention's 1.9 times, because these are frames of
+microseconds sharing cores with the owner's game, and the baseline comparison already reports a change of a few
+percent. The maximum stays under half design section 9's 6.9 ms frame, so a sort that would eat a frame fails
+the pass. The reasoning and the measurements are in progress.md's T7 entry.
+**To change it later:** a budget may be tightened by any agent but loosened only by the owner, so if the table
+grows work later (varying row heights, a scale factor, GPU drawing in `m5-layout-tree`) and the frame honestly
+costs more, the owner is the one who raises these three figures. The alternative was to leave them loose now
+and tighten after the next child, which would have left this goal with no limit that bites.
