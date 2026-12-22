@@ -237,4 +237,11 @@ public enum ContentErrorKind
     /// <summary>A pack's code is built on an assembly another pack carries, and the manifest never named that
     /// pack as a dependency, so a run could start with the code and without the pack it needs.</summary>
     CodeFromAnUndeclaredPack = 68,
+
+    /// <summary>A pack's code declares a module whose ID is not under the pack's own ID, so the pack would
+    /// answer for content another pack's ID stands for.</summary>
+    ModuleIdOutsideItsPack = 69,
+
+    /// <summary>The file a pack names as code is not a .NET assembly the runtime can load.</summary>
+    FileIsNotAnAssembly = 70,
 }

@@ -27,6 +27,10 @@
     <ModInAPackFolder Include="../../testmods/TestMod.Shelf/TestMod.Shelf.csproj" />
     <ModInAPackFolder Include="../../testmods/TestMod.WideShelf/TestMod.WideShelf.csproj" />
     <ModInAPackFolder Include="../../testmods/TestMod.NeedsLibrary/TestMod.NeedsLibrary.csproj" />
+    <!-- The two mods T7 adds, which both load and list cleanly and fail only where a module is made: one
+         whose constructor throws, and one that needs a member the library build its pack ships has dropped. -->
+    <ModInAPackFolder Include="../../testmods/TestMod.Throws/TestMod.Throws.csproj" />
+    <ModInAPackFolder Include="../../testmods/TestMod.NeedsWithdrawn/TestMod.NeedsWithdrawn.csproj" />
     <ProjectReference Include="@(ModInAPackFolder)" ReferenceOutputAssembly="false" />
     <!-- The two builds of one private library, which carry the same assembly name at different
          versions. They are not mods and get no pack folder: which pack carries which build is what a

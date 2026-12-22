@@ -14,4 +14,10 @@ public static class Shipped
 
     /// <summary>Which build of the library this is.</summary>
     public static int Version => 1;
+
+    /// <summary>
+    /// A member the second build of the library does not have, so a mod compiled against this build and
+    /// handed the other one needs something that is not there (goal m6-mod-loader, T7).
+    /// </summary>
+    public static string Withdrawn => "counter";
 }

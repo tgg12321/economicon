@@ -64,8 +64,29 @@ public sealed class PackCode
             return new PackAssemblyResult(path, null, default, null, unread);
         }
 
-        var assembly = context.Take(path, file.Bytes);
+        // A pack carries whatever the modder put in it, so these bytes may be anything: a build cut short, a
+        // source file under a built file's name, an archive. The runtime refusing them is the only thing that
+        // can say so, and that refusal belongs in the fault list beside every other content fault.
+        Assembly assembly;
+        try
+        {
+            assembly = context.Take(path, file.Bytes);
+        }
+        catch (BadImageFormatException refusedByTheRuntime)
+        {
+            return Refused(
+                path,
+                ContentErrorKind.FileIsNotAnAssembly,
+                "this file is not a .NET assembly the runtime can load: "
+                    + refusedByTheRuntime.Message);
+        }
 
+        return WhatItWasBuiltUnder(path, assembly, file.Bytes);
+    }
+
+    // What the loaded assembly's own metadata says about how it was built, read before a line of it runs.
+    private PackAssemblyResult WhatItWasBuiltUnder(string path, Assembly assembly, ReadOnlyMemory<byte> bytes)
+    {
         // The tier comes from the stamp the build wrote and from nowhere else: a manifest saying "simulation"
         // is a claim, a stamp is what the assembly was compiled under (design section 5). An assembly with no
         // stamp is not a simulation assembly at all, so it is refused before its modules matter.
@@ -78,11 +99,10 @@ public sealed class PackCode
                     + "under; build it from a project that sets a simulation tier");
         }
 
-        // What the assembly is built on, read from its own metadata before a line of it runs: a pack may be
-        // built on a pack it declared, and on nothing else of the run.
+        // A pack may be built on a pack it declared, and on nothing else of the run.
         return _set.Undeclared(_pack.Pack, assembly) is { } lender
             ? Borrows(path, lender)
-            : new PackAssemblyResult(path, assembly, file.Bytes, stamp.Tier, null);
+            : new PackAssemblyResult(path, assembly, bytes, stamp.Tier, null);
     }
 
     /// <summary>

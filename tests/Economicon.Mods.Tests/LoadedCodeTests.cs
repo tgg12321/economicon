@@ -16,7 +16,7 @@ namespace Economicon.Mods.Tests;
 public sealed class LoadedCodeTests
 {
     private static readonly string[] TheTwoCodePacks = ["first", "second"];
-    private static readonly string[] OnlyTheKeptPack = ["kept"];
+    private static readonly string[] OnlyTheKeptPack = ["authority"];
     private static readonly bool[] BothLoaded = [true, true];
 
     [Test]
@@ -78,8 +78,8 @@ public sealed class LoadedCodeTests
     public void Of_WithoutAPackById_LeavesItOutOfTheListAndNeverOpensItsFile()
     {
         using var folder = TestFolder.Create();
-        var kept = CodePackAt(folder, "kept", Authority);
-        var dropped = CodePackAt(folder, "dropped", Lockstep, dependencies: "kept");
+        var kept = CodePackAt(folder, "authority", Authority);
+        var dropped = CodePackAt(folder, "dropped", Lockstep, dependencies: "authority");
 
         using var packs = PackSet.Open([kept, dropped]);
         File.Delete(PathInsidePackOf(folder, "dropped", Lockstep));

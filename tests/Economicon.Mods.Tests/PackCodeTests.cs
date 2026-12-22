@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.IO.Compression;
+using System.Text;
 using Economicon.Content;
 using Economicon.Content.Tests;
 using Economicon.Core;
@@ -248,7 +250,53 @@ public sealed class PackCodeTests
         {
             Assert.That(loaded.Assembly, Is.Null);
             Assert.That(loaded.Error!.Kind, Is.EqualTo(ContentErrorKind.FileNotInPack));
+            Assert.That(loaded.Error.Where.Pack, Is.EqualTo(PackIdOf(StandInMod)));
+            Assert.That(loaded.Error.Where.Path, Is.EqualTo("code/NotHere.dll"));
         });
+    }
+
+    // What a pack holds where its manifest names an assembly is whatever the modder shipped: a build cut
+    // short, a source file under a built file's name, an archive nobody unpacked. None of them is an assembly,
+    // and the runtime refusing the bytes is the only thing that can say so, so the loader has to turn that
+    // refusal into a fault naming the pack and the file rather than let it out of the load.
+    [TestCaseSource(nameof(FilesThatAreNotAssemblies))]
+    public void Load_AFileThatIsNotAnAssembly_RefusesNamingThePackAndTheFile(byte[] bytes)
+    {
+        using var folder = TestFolder.Create();
+        folder.WriteBytes(FileOf(StandInMod), bytes);
+        var code = new PackCode(OpenPack(PackIdOf(StandInMod), folder.Path));
+
+        var loaded = code.Load(FileOf(StandInMod));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(loaded.Assembly, Is.Null);
+            Assert.That(loaded.Error!.Kind, Is.EqualTo(ContentErrorKind.FileIsNotAnAssembly));
+            Assert.That(loaded.Error.Where.Pack, Is.EqualTo(PackIdOf(StandInMod)));
+            Assert.That(loaded.Error.Where.Path, Is.EqualTo(FileOf(StandInMod)));
+            Assert.That(loaded.Error.Message, Does.Contain("not a .NET assembly"));
+        });
+    }
+
+    private static IEnumerable<TestCaseData> FilesThatAreNotAssemblies()
+    {
+        yield return new TestCaseData(File.ReadAllBytes(FilePathOf(StandInMod))[..128])
+            .SetName("a build cut short");
+        yield return new TestCaseData(Encoding.UTF8.GetBytes("the source, under the build's name"))
+            .SetName("a text file");
+        yield return new TestCaseData(AnArchive()).SetName("an archive");
+    }
+
+    private static byte[] AnArchive()
+    {
+        using var bytes = new MemoryStream();
+        using (var archive = new ZipArchive(bytes, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var entry = archive.CreateEntry(FileOf(StandInMod)).Open();
+            entry.WriteByte(0);
+        }
+
+        return bytes.ToArray();
     }
 
     /// <summary>The loader for the pack folder the build copied <paramref name="assembly"/> into.</summary>

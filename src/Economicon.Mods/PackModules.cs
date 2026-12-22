@@ -55,6 +55,7 @@ public sealed class PackModules
         }
 
         var modules = ImmutableArray.CreateBuilder<PackModule>();
+        var strangers = ImmutableArray.CreateBuilder<ContentError>();
         foreach (var loaded in code.Assemblies)
         {
             // A declaration that cannot be used says nothing about the next assembly's, so the first one
@@ -69,15 +70,38 @@ public sealed class PackModules
             {
                 // Made once here for the identity it reports, which is the only place a module's ID can come
                 // from: the manifest's word for it would be a claim the code could contradict.
-                modules.Add(new PackModule(loaded.Pack, make().Id, make));
+                var module = new PackModule(loaded.Pack, make().Id, make);
+                modules.Add(module);
+                if (!string.Equals(module.Id.Pack, loaded.Pack, StringComparison.Ordinal))
+                {
+                    strangers.Add(OutsideItsPack(loaded, module));
+                }
             }
         }
 
+        // An ID two packs claim is reported on its own and first: the rule below would report the same
+        // collision once per pack without ever saying the two collide, which is the part a modder has to fix.
         var claimed = TwiceClaimedModules(modules);
-        return claimed.IsEmpty
+        if (!claimed.IsEmpty)
+        {
+            return new PackModules([], claimed);
+        }
+
+        return strangers.Count == 0
             ? new PackModules(modules.DrainToImmutable(), [])
-            : new PackModules([], claimed);
+            : new PackModules([], strangers.DrainToImmutable());
     }
+
+    private static ContentError OutsideItsPack(LoadedCode.LoadedAssembly loaded, PackModule module) =>
+        new(
+            ContentErrorKind.ModuleIdOutsideItsPack,
+            ContentStage.Reading,
+            new ContentLocation(loaded.Pack, loaded.Assembly.Path, 0, 0),
+            $"the code of '{loaded.Pack}' declares the module '{module.Id}', which is under another pack's "
+                + $"ID: a module of this pack has to be '{loaded.Pack}:{module.Id.Name}'")
+        {
+            Ids = [module.Id.ToString()],
+        };
 
     /// <summary>
     /// A fault for every module ID more than one pack's code claims, naming the pack that claimed it first

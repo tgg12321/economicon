@@ -21,7 +21,7 @@ public class ScenarioModPackTests
     // deliberately has not: it reaches the world through the loader or not at all.
     private const string TheModulesId = "testmod:dispatch-desk";
 
-    private const string ThePackCarryingIt = "carrier";
+    private const string ThePackCarryingIt = "testmod";
 
     private static readonly DateTimeOffset Now = new(2026, 12, 22, 9, 0, 0, TimeSpan.Zero);
 

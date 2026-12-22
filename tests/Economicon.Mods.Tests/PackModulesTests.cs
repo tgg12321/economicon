@@ -33,7 +33,7 @@ public sealed class PackModulesTests
     private static readonly NamespacedId[] AuthorityThenLockstep =
         [new("authority:climate"), new("authority:thaw"), .. LockstepModules];
 
-    private static readonly string[] TheTwoCodePacks = ["middle", "last"];
+    private static readonly string[] TheTwoCodePacks = ["authority", "testmod"];
 
     // Three packs handed in back to front, so the order the modules come back in can only be the resolved one:
     // the pack set reverses them, and the two that carry code come back in the order the dependencies put them.
@@ -42,10 +42,10 @@ public sealed class PackModulesTests
     {
         using var folder = TestFolder.Create();
         var first = ContentPackAt(folder, "first");
-        var middle = CodePackAt(folder, "middle", Authority, dependencies: "first");
-        var last = CodePackAt(folder, "last", Lockstep, dependencies: "middle");
+        var authority = CodePackAt(folder, "authority", Authority, dependencies: "first");
+        var lockstep = CodePackAt(folder, "testmod", Lockstep, dependencies: "authority");
 
-        using var packs = PackSet.Open([last, middle, first]);
+        using var packs = PackSet.Open([lockstep, authority, first]);
         var modules = PackModules.Of(LoadedCode.Of(packs));
 
         Assert.Multiple(() =>
@@ -64,11 +64,11 @@ public sealed class PackModulesTests
     {
         using var folder = TestFolder.Create();
         var first = ContentPackAt(folder, "first");
-        var middle = CodePackAt(folder, "middle", Authority, dependencies: "first");
-        var last = CodePackAt(folder, "last", Lockstep, dependencies: "middle");
+        var authority = CodePackAt(folder, "authority", Authority, dependencies: "first");
+        var lockstep = CodePackAt(folder, "testmod", Lockstep, dependencies: "authority");
 
-        using var once = PackSet.Open([last, middle, first]);
-        using var again = PackSet.Open([first, last, middle]);
+        using var once = PackSet.Open([lockstep, authority, first]);
+        using var again = PackSet.Open([first, lockstep, authority]);
         var modules = PackModules.Of(LoadedCode.Of(once));
         var repeated = PackModules.Of(LoadedCode.Of(again));
 
@@ -95,15 +95,16 @@ public sealed class PackModulesTests
 
     // Two packs carrying one assembly: the modules of the second are the modules of the first, which no world
     // could tell apart, so the set is refused. Every ID claimed twice is named, each fault naming both packs,
-    // rather than only the first one found.
+    // rather than only the first one found. The second pack's IDs also sit outside its own ID, which they
+    // have to for it to claim the first's: the collision is what is reported, and only once per ID.
     [Test]
     public void Of_TwoPacksWhoseCodeGivesOneModuleId_RefusesNamingBothPacksAndGivesNoModule()
     {
         using var folder = TestFolder.Create();
-        var one = CodePackAt(folder, "one", Lockstep);
-        var other = CodePackAt(folder, "other", Lockstep, dependencies: "one");
+        var owner = CodePackAt(folder, "testmod", Lockstep);
+        var other = CodePackAt(folder, "other", Lockstep, dependencies: "testmod");
 
-        using var packs = PackSet.Open([one, other]);
+        using var packs = PackSet.Open([owner, other]);
         var modules = PackModules.Of(LoadedCode.Of(packs));
 
         Assert.Multiple(() =>
@@ -116,8 +117,35 @@ public sealed class PackModulesTests
             Assert.That(
                 modules.Errors.Select(fault => fault.Ids[0]),
                 Is.EqualTo(LockstepModules.Select(id => id.ToString())));
-            Assert.That(modules.Errors[0].Where.Pack, Is.EqualTo("one"));
+            Assert.That(modules.Errors[0].Where.Pack, Is.EqualTo("testmod"));
             Assert.That(modules.Errors[0].Also!.Value.Pack, Is.EqualTo("other"));
+        });
+    }
+
+    // A module's ID is the pack's own word for what it brings, so it has to sit under the pack's ID: a module
+    // declared under another pack's ID would answer for content that pack's own code and data refer to.
+    [Test]
+    public void Of_APackWhoseModuleIdIsNotUnderItsOwnId_RefusesNamingThePackTheFileAndTheIdItNeeded()
+    {
+        using var folder = TestFolder.Create();
+        var elsewhere = CodePackAt(folder, "elsewhere", Lockstep);
+
+        using var packs = PackSet.Open([elsewhere]);
+        var modules = PackModules.Of(LoadedCode.Of(packs));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(modules.Ok, Is.False);
+            Assert.That(modules.Modules, Is.Empty);
+            Assert.That(
+                modules.Errors.Select(fault => fault.Kind).Distinct(),
+                Is.EqualTo(new[] { ContentErrorKind.ModuleIdOutsideItsPack }));
+            Assert.That(
+                modules.Errors.Select(fault => fault.Ids[0]),
+                Is.EqualTo(LockstepModules.Select(id => id.ToString())));
+            Assert.That(modules.Errors[0].Where.Pack, Is.EqualTo("elsewhere"));
+            Assert.That(modules.Errors[0].Where.Path, Is.EqualTo(FileOf(Lockstep)));
+            Assert.That(modules.Errors[0].Message, Does.Contain("elsewhere:widgets"));
         });
     }
 
@@ -127,8 +155,8 @@ public sealed class PackModulesTests
     public void Of_APackWhoseAssemblyDeclaresNoModule_RefusesTheSetWithThatFault()
     {
         using var folder = TestFolder.Create();
-        var good = CodePackAt(folder, "good", Lockstep);
-        var bare = CodePackAt(folder, "bare", NoDeclaration, dependencies: "good");
+        var good = CodePackAt(folder, "testmod", Lockstep);
+        var bare = CodePackAt(folder, "bare", NoDeclaration, dependencies: "testmod");
 
         using var packs = PackSet.Open([good, bare]);
         var modules = PackModules.Of(LoadedCode.Of(packs));
@@ -171,7 +199,7 @@ public sealed class PackModulesTests
     public void Of_APackCarryingCode_GivesAMakerThatBuildsANewModuleEachTime()
     {
         using var folder = TestFolder.Create();
-        var only = CodePackAt(folder, "only", Authority);
+        var only = CodePackAt(folder, "authority", Authority);
 
         using var packs = PackSet.Open([only]);
         var modules = PackModules.Of(LoadedCode.Of(packs));
