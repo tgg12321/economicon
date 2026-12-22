@@ -167,6 +167,29 @@ public partial class GameHostTests
         });
     }
 
+    // A host with no frames of its own - a served world's, which draws only when a client asks for a picture -
+    // has nothing to carry a capture along, so whoever asked for the picture must be able to wait for the file
+    // itself. Without this, an answer naming the file would name one not written yet, or not there at all.
+    [Test]
+    public void WaitForEveryPicture_AfterCapturingAView_ReturnsOnlyOnceTheFileIsWritten()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var host = new GameHost(log, new RendererSettings(2, 2, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
+        using var white = WhiteTexture(host);
+        host.OpenView(Panel, frame => Fill(frame, white, Red));
+        var file = Path.Combine(_pictures, "waited.png");
+        host.TryCaptureView(Panel, 4, 4, Backdrop, file, _ => { }, out _, out _);
+
+        host.WaitForEveryPicture();
+
+        var picture = new PngDecoder().Read(File.ReadAllBytes(file), file);
+        Assert.Multiple(() =>
+        {
+            Assert.That((picture.Width, picture.Height), Is.EqualTo((4, 4)));
+            Assert.That(At(picture, 0, 0), Is.EqualTo(Red));
+        });
+    }
+
     // A colour no other tick gives, so a picture drawn from the wrong publication cannot pass for the right one.
     private static Rgba ColourOfTick(long tick) => new(0, (byte)(100 + tick), 0, 255);
 

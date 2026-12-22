@@ -121,6 +121,19 @@ public sealed partial class GameHost
         return _captures.TryCapture(_viewPicture, path, captured);
     }
 
+    /// <summary>
+    /// Waits until every picture this host began is on disk. A host whose frames go on never needs this: the
+    /// capture tells its caller on its own thread. A host that draws only when it is asked to - a served
+    /// world's - has nothing to wait behind, so this is how a request that must name a finished file waits
+    /// for one.
+    /// </summary>
+    /// <exception cref="IOException">A picture could not be written, or its caller could not be told.</exception>
+    public void WaitForEveryPicture()
+    {
+        RequireOwner();
+        _captures?.WaitForEveryCapture();
+    }
+
     private DrawView DrawOf(NamespacedId view)
     {
         foreach (var open in _views)
