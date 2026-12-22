@@ -709,3 +709,56 @@ of this PC), guard scan 3.6 s.
 
 - `HostControl` names its pictures `screenshot-<n>-tick<t>.png` and `RunFiles` names view pictures its own way;
   one naming for both would spare a reader the question. A T6 follow-up this task did not widen.
+
+## 2026-12-22 — T8: Capture a mod's registered view by ID
+
+**What changed.** `TestMod.Presentation.FloorView.Open` now registers the floor view with no caller-supplied
+texture and lays itself out from `frame.Size` instead of `host.Size`: it makes its own 1×1 texel in its first
+draw (a texture is made through a frame's renderer, and a host that only takes pictures runs no frame before
+the first request) and builds its camera from the frame it is handed. Both were needed for a serve: a serve
+builds its host at 1×1 (`NoPictureOfItsOwn`), so a view laid out from the host's own size draws the floor
+outside the camera and the request is refused.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` → `GREEN in 65.6s` (build 18.8 s, fast tests 43.4 s,
+guard scan 3.3 s; the 3 s fast-test limit was not judged, other programs used 26 % of this PC).
+
+- `ServedScreenshotTests.Screenshot_OfAModsOwnView_HoldsTheWarmthTheModsWorldPublished` drives
+  `econ serve` with the mod's module and the mod's own view, runs three ticks and asks for the view by ID,
+  then decodes the PNG and asserts the stove cell, a cell two rings out and the far corner each hold the red
+  the mod's own `WarmthAfter(3)` says. Criteria 1 and 2.
+- `PresentationArchitectureTests` (43 tests) still pass, and `grep -rni testmod src/` finds nothing.
+  Criterion 3.
+- Proved the test catches the real bug: reverting `frame.Size` to `host.Size` fails it (exit code 3, the
+  serve refusing a view whose sprites fall outside a 1×1 camera).
+
+**Looked at it.** Copied the picture the served request wrote out of the run folder and decoded its red
+channel by hand (8×5): the stove cell at (5,1) is 39, each Chebyshev ring falls by 3, the far corner is 24 —
+exactly `WarmthPerTickAt × 3`, alpha 255, green and blue 0 everywhere. The picture is the mod's published
+numbers and nothing else. Only the public path exists: no `src/` file names the mod, and the views reach
+`Program.Run` as the `OpenViews` delegates any game composition hands it.
+
+**Notes for review added by this task.**
+
+- `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt : changed (the declared public API)` — `Open` lost
+  its `Texture white` parameter, because a view that only takes pictures must make its own texel; the file
+  records the new signature.
+
+**Test changed, with its reason.** `GameHostTests.MappedOrder` passes no texture to `floor.Open` any more,
+and gained a `TheFloorsTexelOnTheGpu` warm-up before its strict frames: a texture's pixels reach the GPU over
+the frames after it is made, and the frames until then skip the sprites that use it, so a windowed test that
+asserts the floor's pixel on its very first frame has to let the mod's own texel land first. The warm-up sits
+where no input is in flight, so the frame, latency and marker expectations below it are untouched. No
+expectation was loosened.
+
+**Decisions.** Chose the served path (`ServedScreenshotTests`) over a direct `GameHost` test for T8's proof:
+that project already loads the mod's module through a scenario and its presentation assembly through
+`OpenViews`, which is the composition a real game and mod use, so the test proves the public path rather than
+an internal one. Chose a texel made in the view's own first draw over an optional texture parameter: a host
+behind a serve runs no frame before the first picture, so no caller can hand one in, and an unused optional
+parameter would be bloat.
+
+**Follow-ups** (not tasks):
+
+- A view's own textures are freed with the device the host shuts down; `FloorView` relies on that rather than
+  releasing `_white` itself. Fine for a test mod, but a real mod's view may want a way to drop a texture while
+  the host lives.

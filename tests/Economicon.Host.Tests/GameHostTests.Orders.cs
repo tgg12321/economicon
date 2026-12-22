@@ -68,7 +68,7 @@ public partial class GameHostTests
         Action? afterPump = null;
         probe.Connect = world =>
         {
-            floor.Open(host, world, white);
+            floor.Open(host, world);
             host.OpenView(id, buffer, () => world.Subscribe(id, publication), () => world.Unsubscribe(id),
                 (frame, lease) =>
                 {
@@ -96,6 +96,7 @@ public partial class GameHostTests
         Applied(host, rate == 0 ? 20 : rate, 0);
         clock.Add(interval);
         clock.Settle();
+        TheFloorsTexelOnTheGpu(host);
         try
         {
             if (rate == 0)
@@ -199,6 +200,26 @@ public partial class GameHostTests
             Picture(host, target + 1, 127, payload, closed: true);
             Assert.That(SpinWait.SpinUntil(() => host.TryReadTarget(out _), 2000), Is.True);
         }
+    }
+
+    // The mod's floor view makes its own texel in its first draw, and a texture's pixels reach the GPU over
+    // the frames after that, so the frames until then skip the floor's sprites (Economicon.Render,
+    // IRenderer). Drawn here, before a press is in flight, so the strict frames below see the whole floor.
+    private static void TheFloorsTexelOnTheGpu(GameHost host)
+    {
+        var pixels = new byte[8 * 8 * 4];
+        Assert.That(
+            SpinWait.SpinUntil(
+                () =>
+                {
+                    host.NextFrame(new Rgba(0, 0, 0, 255));
+                    host.WaitForFrame();
+                    host.ReadPixels(pixels);
+                    return pixels[0] != 0;
+                },
+                10000),
+            Is.True,
+            "the floor's texel reached the GPU");
     }
 
     private static void Pixel(IRenderer renderer, Texture white, int x, byte channel) =>

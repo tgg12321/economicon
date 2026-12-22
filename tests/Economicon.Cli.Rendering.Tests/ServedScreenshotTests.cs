@@ -9,6 +9,7 @@ using Economicon.Core.Tests;
 using Economicon.Render;
 using NUnit.Framework;
 using TestMod;
+using TestMod.Presentation;
 
 namespace Economicon.Cli.Rendering.Tests;
 
@@ -42,6 +43,13 @@ public class ServedScreenshotTests
           "ticks": 3
         }
         """;
+
+    // Three buffers, as a mod's own view of a world keeps: one being filled, one being drawn and one spare.
+    private const int BuffersOfTheFloor = 3;
+
+    // Enough ticks that no two rings of the stove's warmth share a colour, and few enough that the warmest
+    // cell is still under the 255 a byte holds, so every pixel asserted is the mod's own number.
+    private const int TicksOfHeating = 3;
 
     private static readonly NamespacedId Panel = new("test:panel");
     private static readonly Rgba Red = new(255, 0, 0, 255);
@@ -84,6 +92,49 @@ public class ServedScreenshotTests
             Assert.That(At(picture, 0, 0), Is.EqualTo(Red), "the first pixel the view painted");
             Assert.That(
                 At(picture, PictureWidth - 1, PictureHeight - 1), Is.EqualTo(Red), "the last pixel it painted");
+            Assert.That(StopAndWaitFor(serving), Is.EqualTo(Ok), serving.Problems);
+        });
+    }
+
+    // A mod's own view, registered by the mod's presentation assembly through the public host API and
+    // drawing what the mod's module published, must come back as a picture through the same request any
+    // other view does: no engine knowledge of the mod, no screenshot path of its own (goal.md, Moddability).
+    // The decoded pixels are the proof - the floor's stove cell is the warmest and its far corner the
+    // coolest - so a black picture, a picture of the wrong view or one laid out for the host's own size
+    // cannot pass for it.
+    [Test]
+    public void Screenshot_OfAModsOwnView_HoldsTheWarmthTheModsWorldPublished()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        var floor = new FloorView(BuffersOfTheFloor);
+        using var serving = StartServing(scenarios.Write(FloorWorld), floor.Open);
+
+        // The view subscribes when the first picture builds the host, and a world publishes only to readers
+        // already listening, so the warmth it draws is that of the ticks asked for after this one.
+        TheAnswerTo(
+            "call", "world:screenshot", "--view", FloorModule.WarmthView.ToString(),
+            "--width", Pixels(FloorModule.Width), "--height", Pixels(FloorModule.Height), "--runs", _runs.Path);
+        TheAnswerTo("call", "world:run-to", "--tick",
+            TicksOfHeating.ToString(CultureInfo.InvariantCulture), "--runs", _runs.Path);
+        var answered = TheAnswerTo(
+            "call", "world:screenshot", "--view", FloorModule.WarmthView.ToString(),
+            "--width", Pixels(FloorModule.Width), "--height", Pixels(FloorModule.Height), "--runs", _runs.Path);
+
+        using var parsed = JsonDocument.Parse(answered);
+        var result = parsed.RootElement.GetProperty("result");
+        var picture = PngFile.Read(File.ReadAllBytes(result.GetProperty("path").GetString()!));
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.GetProperty("view").GetString(), Is.EqualTo(FloorModule.WarmthView.ToString()));
+            Assert.That(result.GetProperty("tick").GetInt64(), Is.EqualTo(TicksOfHeating), "ticks run");
+            Assert.That(
+                result.GetProperty("shownTick").GetInt64(),
+                Is.EqualTo(TicksOfHeating - 1),
+                "the tick the picture shows, which a world counts from zero");
+            Assert.That((picture.Width, picture.Height), Is.EqualTo((FloorModule.Width, FloorModule.Height)));
+            Assert.That(At(picture, 5, 1), Is.EqualTo(WarmthAt(5, 1)), "the stove's own cell");
+            Assert.That(At(picture, 0, 4), Is.EqualTo(WarmthAt(0, 4)), "the floor's far corner");
+            Assert.That(At(picture, 7, 0), Is.EqualTo(WarmthAt(7, 0)), "a cell two away from the stove");
             Assert.That(StopAndWaitFor(serving), Is.EqualTo(Ok), serving.Problems);
         });
     }
@@ -136,6 +187,10 @@ public class ServedScreenshotTests
                     new Sprite(Vector2.Zero, new Vector2(width, height), new TexelRect(0, 0, 1, 1), Red));
             });
         };
+
+    // What the mod's own arithmetic says a cell holds after the heating, in the red its view paints with.
+    private static Rgba WarmthAt(int x, int y) => new(
+        byte.CreateSaturating(FloorModule.WarmthAfter(TicksOfHeating)[(y * FloorModule.Width) + x]), 0, 0, 255);
 
     private static string Pixels(int side) => side.ToString(CultureInfo.InvariantCulture);
 
