@@ -169,3 +169,43 @@ to the scene module's command for the colour; which key and which button do eith
 binding defs, so a mod moves both without touching code.
 **To change it later:** small for the marker (it is one read inside the view's frame), larger for the colour:
 a command mapping removed is a command the sim no longer sees.
+
+## A6 (T7, 2026-12-22): The sample's mod ships as two packs, one of files and one of defs
+**Question:** Where do the data mod's four replacements live, given that one of its packs is already loaded
+by checks that register simulation def types alone?
+**Options:**
+1. (chosen) Two packs. The existing data-only pack (`samples/SampleDataMod/pack`) gains the file
+   replacements - the figure picture at the base picture's path and the heavier font at the look pack's font
+   path, with its licence notice - and a new pack beside the look pack (`samples/SampleSceneModPack`, id
+   `sample.scene.mod`) carries the two def patches: the ground material's colour and the recolour action's
+   key. The modded run loads both after the base packs.
+2. One pack, the existing one, carrying the def patches too. Fewer folders, but `PackRulesTrail` and the
+   scenario `samples/SampleDataMod/scenarios/pack-and-mod.json` open that pack with simulation def
+   registries alone, where a material or a binding def is an unknown def type and the load fails outright.
+   Every one of those callers would have to register presentation def types it has no use for.
+3. One new pack carrying everything, leaving the old one as it was. Nothing would then show that file
+   replacement and def patching reach the same run from different packs, and the pack the engine's own
+   checks already exercise would stop being the mod the sample ships.
+**Chosen:** option 1. It keeps a pack's def types inside the registries its loaders have, and it is closer to
+how a player's mod folder looks: one mod may replace files, another may patch defs, and the run layers both.
+**To change it later:** small: the def file moves into whichever pack the callers can load, once they
+register the def types it holds.
+
+## A7 (T7, 2026-12-22): A pressed capture runs the simulation on to the tick the key's command was scheduled for
+**Question:** How does a capture show a bound key's effect in the simulation, when the command the press
+submits runs some ticks later and the capture clock stops at the tick that was asked for?
+**Options:**
+1. (chosen) The run presses the key, reads the tick the session scheduled the command for, raises the capture
+   clock's target to that tick, draws until the scene has published it, and then presses once more for the
+   picture it keeps. The report's `publicationTick` says which tick the picture shows, so what the key did is
+   readable beside it.
+2. Draw a fixed number of extra frames after the press. Shorter, but nothing says the command had run when
+   the picture was taken: at a different speed or on a busier PC the picture would be of an earlier tick and
+   the proof would be silent about it.
+3. Leave the picture at the tick asked for and prove the effect from the report alone. The capture would then
+   show the marker a frame draws and never the simulation's own answer, which is half of what the goal asks a
+   picture to show.
+**Chosen:** option 1. It makes the picture a picture of a known tick, which is also what lets the test
+compare it against a quiet capture of that same tick: the figures walk every tick, so two pictures of
+different ticks differ everywhere and prove nothing.
+**To change it later:** small: the run-on lives in the capture path of the sample program alone.

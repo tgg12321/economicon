@@ -768,3 +768,93 @@ A program that has to name a key for a player to see is the other caller this an
   keep the failing run's test results instead of deleting them.
 - `SceneView` now holds both markers and the recolour mapping; if a third bound action is added it is worth
   giving the markers their own file.
+
+## 2026-12-22 — T7: the data mod replaces a picture, a colour, a font and a key
+
+**What changed**
+- `samples/SampleDataMod/pack` gained the two file replacements: `art/sample/figure.png` (8x8, an opaque
+  black border around a white centre, so the mod's figures are unmistakable beside the base pack's plain
+  square) and `fonts/sample/syncopate.ttf` replaced by the Ultra face with its licence notice beside it, at
+  the path the look pack's font def names. Nothing in either pack's manifest or in any engine assembly says
+  which file a mod replaced: the layered lookup resolves the path to whichever pack loaded last.
+- `samples/SampleSceneModPack` (`sample.scene.mod`, no code) patches two defs: the ground material's colour
+  to (200, 40, 90, 255) and the recolour action's binding to the R key.
+- `samples/SampleScene.Run` loads both after the base packs for `--variant modded`; the base and modded runs
+  are the same executable, the same modules and the same presentation code, and differ only in pack order.
+- `--press` now runs the simulation on to the tick the pressed key's command was scheduled for before it
+  keeps a picture (assumption A7), so a capture shows the key's effect in the simulation and not only the
+  marker the frame draws.
+- Engine fix in the text pipeline, found through this task's captures (decision below).
+
+### Decision: when does a glyph page stop counting as one a frame is waiting for? (T7, 2026-12-22)
+**Options:**
+1. (chosen) A page counts as waiting from the moment a glyph is rasterized onto it until its rows have been
+   handed to the renderer. `GlyphAtlas` now holds a per-page flag that `MarkWritten` sets and a new
+   `RowsSentToTheGpu` clears, which `TextDrawer.Send` calls after `CreateTexture`/`WriteTexture`; the write
+   the renderer is carrying keeps the page waiting from there (`Texture.IsCarryingAWrite`), so the wait is
+   unbroken from the glyph's placement to its pixels landing.
+2. Clear the flag when the sender takes the rows (`TryTakeWrittenRows`), which is where this task first put
+   it. Between taking the rows and handing them over the page says it is waiting for nothing while its
+   newest glyph exists only in the atlas, and a frame thread that reads readiness in that window gets a
+   picture without the glyph in it.
+3. Leave the readiness report alone and have the sample draw extra frames after it is ready. It would hide
+   the same race behind a number of frames, and any other program that waits for the text to settle - a
+   screenshot tool, a game's loading screen - would still be told the text had landed when it had not.
+**Evidence:** the race is measurable, not theoretical. Before the fix, eight `--press` captures at
+320x192 wrote no tick digit at all (`0 ink px below y=160` in 4 base and 4 modded runs), while the same runs
+with a line of stderr tracing in the sending path - which perturbs the timing - wrote it in 4 of 4. After the
+fix, the same eight runs all write it (49 ink px base, 52 modded; the two fonts ink the digit differently).
+`TextDrawerRefillTests.Report_WhileAGlyphsRowsAreHandedToTheRenderer_CountsThatPageWaiting` pins it: a
+renderer that passes everything through to the real one reads the drawer's own report at the moment a write
+is handed over, and counted 0 pages waiting before the fix and 1 after.
+**Chosen:** option 1. It keeps the claim the report makes ("no page is waiting") true for every caller, and
+it costs one volatile write per send.
+
+**Evidence**
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 90.6s (build 46.9s, fast tests 36.2s, guard scan 7.5s).
+- `GameHostTests.SampleSceneView_LoadedWithTheDataMod_DrawsTheModsPictureAndThePatchedGroundColour`: the
+  mod's border pixel and the patched ground colour are both in the frame's picture.
+- `GameHostTests.SampleSceneView_LoadedWithTheDataMod_WritesTheTickInTheFontTheModShips`: the widest tick is
+  laid out to a different width than the base face gives it, and every row the mod's face gives the digit is
+  drawn - a run that read the base font by mistake fails both halves.
+- `GameHostTests.SampleSceneRecolour_LoadedWithTheDataMod_AnswersTheKeyTheModBindsAndNotTheOneItReplaced`:
+  the mod's key produces the recolour at its scheduled tick and the key it replaced submits nothing.
+- `SampleSceneContentTests.SampleSceneProgram_AskedToPressTheBoundKey_AnswersItInTheCapturedPicture`, both
+  variants: each run is given the same command line and presses whichever key its own packs bind. The
+  pressed picture carries the marker, the quiet one does not, the figures one colour covers in a quiet
+  picture of the same tick are exactly the ones the next colour covers in the pressed one, and the pressed
+  picture inks the tick in the same pixels as the quiet picture of that tick.
+- All 17 `Economicon.UI.Rendering.Tests` pass, including the two text-settling tests this task added.
+
+**The pictures I opened**
+Commands (from the repo root, the program built in Debug):
+`dotnet run --project samples/SampleScene.Run -c Debug -- --capture tmp/t7h/<variant>.png --seed 3 --tick 2
+--size 2560x1440 --variant <base|modded> --press`, then `python -I tmp/crop.py <picture> <crop> x y w h scale`
+to zoom. Both runs exited 0 and reported `publicationTick` 3, `figuresDrawn` 9, `spritesSkipped` 0,
+`refusedOrders` 0 and `pumpedFrame == responseFrame == hostFrame`; the modded run's `packs` are
+`["sample", "sample.scene", "sample.mod", "sample.scene.mod"]`.
+- `tmp/t7h/base.png` and `tmp/t7h/base-figures.png` (0,0 180x100 at 6x): figures as flat squares in their
+  tint colours over blue (40, 90, 200) ground tiles.
+- `tmp/t7h/modded.png` and `tmp/t7h/modded-figures.png`: the same nine figures at the same places, each now
+  a thick black frame around a small tinted centre - the mod's picture - over crimson (200, 40, 90) ground
+  tiles. Two of the three visual replacements in one picture.
+- `tmp/t7h/base-tick.png` and `tmp/t7h/modded-tick.png` (0,1405 150x32 at 6x): both write "3", the tick the
+  press's command ran in, and the modded one is visibly the heavier, squarer face the mod ships. The third
+  visual replacement.
+- `tmp/t7h/base-marker.png` and `tmp/t7h/modded-marker.png` (2544,0 16x16 at 12x): the press marker in its
+  own colour (255, 0, 255, 255) in the top right corner of both, drawn through each run's own figure picture,
+  so the modded marker carries the mod's border and the base one does not.
+- The rebound key's effect in the simulation is the tick these pictures are of: tick 2 was asked for and both
+  reports say the picture is of tick 3, the tick the pressed key's command was scheduled for.
+
+**Notes for review**
+- No new ones. The API-file notes and the macOS gate note are T3's, T4's and T5's and have their reasons
+  there; this task changed no public API (the atlas and drawer changes are internal).
+
+**Follow-ups**
+- `WhereTheTickIsInked` in the content test reads the bottom two text-sizes' worth of rows, because the test
+  cannot ask a pack's face how tall its line is without loading the pack. If a scene ever writes something
+  else down there, the helper needs the face.
+- The engine fix is the sample's bug as much as the text drawer's: nothing but a capture, which reads a
+  picture the instant it is ready, is tight enough to see it. A headless text-settling check in the UI tests
+  would catch the next one of these without a 2560x1440 capture.
