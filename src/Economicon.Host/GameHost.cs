@@ -238,6 +238,9 @@ public sealed partial class GameHost : IDisposable
         _driver?.CheckFault();
         Report.ResponseLatency = null;
         Report.RefusedOrders = 0;
+        Report.BindingChanges = 0;
+        Report.RowsCompared = 0;
+        Report.RowsRebuilt = 0;
         PumpInput();
         Report.ResponseFrame = null;
         Report.Shown.Clear();

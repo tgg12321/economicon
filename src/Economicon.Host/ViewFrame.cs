@@ -22,6 +22,21 @@ public readonly ref struct ViewFrame
         _report.ResponseFrame = _report.PumpedFrame;
     }
 
+    /// <summary>
+    /// Report what binding a view model to this picture cost: the row values it applied from the newest
+    /// publication, the positions it compared, and the visible rows it read again. A frame's counts are the
+    /// sum over its views, so an agent reads a frame's binding work out of the report as JSON.
+    /// </summary>
+    public void ReportBinding(int changesApplied, int rowsCompared, int rowsRebuilt)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(changesApplied);
+        ArgumentOutOfRangeException.ThrowIfNegative(rowsCompared);
+        ArgumentOutOfRangeException.ThrowIfNegative(rowsRebuilt);
+        _report.BindingChanges += changesApplied;
+        _report.RowsCompared += rowsCompared;
+        _report.RowsRebuilt += rowsRebuilt;
+    }
+
     private readonly HostFrameReport _report;
 
     /// <summary>The active drawing surface. Only the host begins and ends frames.</summary>

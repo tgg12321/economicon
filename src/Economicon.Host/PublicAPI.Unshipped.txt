@@ -56,3 +56,7 @@ Economicon.Host.ViewLease<T>.ViewLease() -> void
 virtual Economicon.Host.DrawView.Invoke(Economicon.Host.ViewFrame frame) -> void
 virtual Economicon.Host.SubmitOrder.Invoke(int slot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> long
 const Economicon.Host.GameHost.DefaultEventCapacity = 1024 -> int
+Economicon.Host.HostFrameReport.BindingChanges.get -> int
+Economicon.Host.HostFrameReport.RowsCompared.get -> int
+Economicon.Host.HostFrameReport.RowsRebuilt.get -> int
+Economicon.Host.ViewFrame.ReportBinding(int changesApplied, int rowsCompared, int rowsRebuilt) -> void
