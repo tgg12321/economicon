@@ -16,9 +16,11 @@ public class HostLoadScenarioTests
         using var suite = new PresentationSuite();
         var name = rate == 0 ? "presentation:host-paused" : FormattableString.Invariant($"presentation:host-{rate}");
         var scenario = suite.Scenarios().Single(one => string.Equals(one.Name, name, StringComparison.Ordinal));
-        var run = scenario.Start(TimeProvider.System);
-        var bytes = Testing.Allocation.Measure(scenario.WarmUpTicks, scenario.MeasuredTicks, i => run(i));
-        Assert.That(bytes, Is.Zero);
+        // Measured the way the bench verb measures it, rather than by driving the tick here: the pass ends
+        // with frames still in flight, and only that path drains them, which is what attributes the last
+        // press and lets the pass judge its own counts below.
+        var measurement = ScenarioMeasurement.Of(scenario, TimeProvider.System);
+        Assert.That(measurement.AllocatedBytes, Is.Zero);
         using var json = JsonDocument.Parse(scenario.LastTickJson!());
         var report = json.RootElement;
         Assert.That(report.GetProperty("backend").GetString(), Is.Not.Empty);
@@ -28,7 +30,11 @@ public class HostLoadScenarioTests
         Assert.That(report.GetProperty("appliedRate").GetInt32(), Is.EqualTo(rate));
         Assert.That(report.GetProperty("paused").GetBoolean(), Is.EqualTo(rate == 0));
         Assert.That(report.GetProperty("publicationWaits").GetInt64(), Is.Zero);
-        Assert.That(report.GetProperty("responses").GetInt32(), Is.Positive);
+        // Every measured press is answered and counted: none was discarded, averaged away or taken for a
+        // warm-up one. The pass itself faults on any other count; what the times cost is judged by the bench
+        // verb's own run and not here, where the machine is shared with whatever else runs the tests.
+        Assert.That(report.GetProperty("presses").GetInt32(), Is.EqualTo(HostLoad.MeasuredPresses));
+        Assert.That(report.GetProperty("responses").GetInt32(), Is.EqualTo(HostLoad.MeasuredPresses));
         if (rate != 0)
         {
             Assert.That(report.GetProperty("slowTickMilliseconds").GetDouble(), Is.GreaterThanOrEqualTo(50));
@@ -39,15 +45,32 @@ public class HostLoadScenarioTests
         Assert.That(frame.GetProperty("publicationTicks").GetProperty("bench:host").GetInt64(), Is.GreaterThanOrEqualTo(0));
         Assert.That(frame.GetProperty("responseFrame").GetInt64(), Is.EqualTo(id));
         Assert.That(frame.GetProperty("pumpedFrame").GetInt64(), Is.EqualTo(id));
-        // The pass no longer drains the queue per frame, so the last press is still in flight: its latency is
-        // attributed on a later frame, against its own submission number (the pass throws if it is not), and
-        // the measured presses are reported as responses with the slowest one's submission.
-        Assert.That(frame.GetProperty("responseSubmission").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        // The pass no longer drains the queue per frame, so the last press was still in flight when its frame
+        // ended: its latency is attributed against its own submission number on the drain that ends the pass
+        // (the pass throws if it is attributed to any other), and that submission is the one reported here.
         var render = frame.GetProperty("render");
+        var attributed = frame.GetProperty("responseSubmission").GetInt64();
+        Assert.That(attributed, Is.Positive);
+        Assert.That(attributed, Is.LessThanOrEqualTo(render.GetProperty("submittedFrame").GetInt64()));
+        // The pass's own drain is the last thing it does, so by the time its report is read nothing is left
+        // in flight. That it ran undrained while it was measuring is what the fence trace below shows.
         Assert.That(render.GetProperty("completedFrame").GetInt64(),
-            Is.LessThan(render.GetProperty("submittedFrame").GetInt64()));
+            Is.EqualTo(render.GetProperty("submittedFrame").GetInt64()));
         Assert.That(report.GetProperty("maximumLatencyFrame").GetInt64(), Is.Positive);
         Assert.That(report.GetProperty("maximumLatencyMilliseconds").GetDouble(), Is.Positive);
+
+        // How late the engine's own sighting of each completion was, which a reader of the pass needs to tell
+        // an observer's delay from the GPU's time (work/m4-d3d12-frame-budget/goal.md, Performance).
+        var observation = render.GetProperty("fenceObservation");
+        var observed = observation.GetProperty("frames").GetInt64();
+        var mean = observation.GetProperty("meanDelayMilliseconds").GetDouble();
+        var longest = observation.GetProperty("longestDelayMilliseconds").GetDouble();
+        Assert.That(observed, Is.Positive);
+        Assert.That(observation.GetProperty("delayMilliseconds").GetDouble(), Is.GreaterThanOrEqualTo(0));
+        Assert.That(mean, Is.GreaterThanOrEqualTo(0));
+        Assert.That(longest, Is.GreaterThanOrEqualTo(mean));
+        TestContext.Out.WriteLine(FormattableString.Invariant(
+            $"{name}: fence observation delay, mean {mean:F4} ms, longest {longest:F4} ms over {observed} frames"));
     }
 
     /// <summary>
@@ -75,6 +98,10 @@ public class HostLoadScenarioTests
         var completed = report.GetProperty("frame").GetProperty("render").GetProperty("completedFrame").GetInt64();
 
         Assert.That(report.GetProperty("framesInFlight").GetInt32(), Is.EqualTo(framesInFlight));
+        // Driven by hand, so the pass never reached its final drain: the queue the row measures is still
+        // full, which is the depth a game keeps and not a drained one.
+        Assert.That(completed, Is.LessThan(
+            report.GetProperty("frame").GetProperty("render").GetProperty("submittedFrame").GetInt64()));
         Assert.That(stamped, Is.GreaterThanOrEqualTo(Frames));
         Assert.That(rows, Has.Length.EqualTo(stamped));
         Assert.That(rows.Select(row => row.GetProperty("startMilliseconds").GetDouble()), Is.Ordered);
