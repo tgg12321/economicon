@@ -128,6 +128,24 @@ internal sealed class TableLoad
     /// <summary>The area the tree is laid out in, in logical units.</summary>
     internal (int Width, int Height) Area => (_size.AreaWidth, _size.AreaHeight);
 
+    /// <summary>The rows the last frame laid out and drew.</summary>
+    internal int RowsLaidOut => _table.RowsLaidOut;
+
+    /// <summary>The cells whose text the last frame laid out again, which is its glyph runs rebuilt.</summary>
+    internal int CellTextsRebuilt => _table.CellTextsRebuilt;
+
+    /// <summary>The widgets the last frame laid out again.</summary>
+    internal int WidgetsLaidOutAgain => _tree.WidgetsLaidOutAgain;
+
+    /// <summary>The sorts the frames so far ran.</summary>
+    internal long SortsRun => _sortsRun;
+
+    /// <summary>Where the view is, in logical units down the table.</summary>
+    internal int ScrollOffset => _table.ScrollOffset;
+
+    /// <summary>The number of the frame last run, or -1 before the first one.</summary>
+    internal long LastFrame => _lastFrame;
+
     /// <summary>What a pass did, in one line, for whoever reads a report of it.</summary>
     internal string Produced => FormattableString.Invariant(
         $"{_framesRun} frames of {_size.Rows} rows by {Columns} columns, {_rowsLaidOut} rows laid out a frame, {_widgetsLaidOutAgain} widgets laid out a frame, {_sortsRun} sorts, {_cellTextsRebuilt} cell texts read again");
@@ -200,6 +218,23 @@ internal sealed class TableLoad
             ["otherFrameMedianNanoseconds"] = others.Median,
             ["otherFrameMaximumNanoseconds"] = others.Maximum,
         };
+    }
+
+    /// <summary>
+    /// Forgets the frames run so far, so the next one is the pass's first: a caller that had to run frames
+    /// before the pass (a drawn scene fills its glyph atlas over real frames) reports the pass's counts and
+    /// not theirs. The layout, the sorted order and the cell text stay as they are, which is the point of
+    /// having run them.
+    /// </summary>
+    internal void Restart()
+    {
+        Array.Clear(_frameCosts);
+        _lastFrame = -1;
+        _framesRun = 0;
+        _sortsRun = 0;
+        _cellTextsRebuilt = 0;
+        _rowsLaidOut = 0;
+        _widgetsLaidOutAgain = 0;
     }
 
     /// <summary>
