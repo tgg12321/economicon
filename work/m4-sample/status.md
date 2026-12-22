@@ -1,3 +1,3 @@
-**Now:** Drawing the scene's ground from a colour the pack sets; text comes next
+**Now:** The scene now writes its tick over the picture in a font the pack ships
 **Health:** on-track
-**Updated:** 2026-12-22T04:48:39Z
+**Updated:** 2026-12-22T05:09:22Z

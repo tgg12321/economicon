@@ -5,6 +5,8 @@ using Economicon.Content;
 using Economicon.Core;
 using Economicon.Render;
 using Economicon.Sim;
+using Economicon.UI;
+using Economicon.UI.Tests;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using SampleBasePack;
@@ -29,7 +31,7 @@ public partial class GameHostTests
         using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
         using var packs = PackSet.Open(SampleScenePacks);
         Assert.That(packs.Errors, Is.Empty);
-        var view = new SceneView(figures: 2, PublicationHandover<PublishedSceneFigure>.MinimumBufferCount, TheSampleLook(packs));
+        var view = new SceneView(figures: 2, PublicationHandover<PublishedSceneFigure>.MinimumBufferCount, TheSampleLook(packs, log));
         using var host = new GameHost(
             log,
             new RendererSettings(2, 2, RendererSettings.DefaultUploadBytesPerFrame),
@@ -71,7 +73,7 @@ public partial class GameHostTests
         using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
         using var packs = PackSet.Open(SampleScenePacks);
         Assert.That(packs.Errors, Is.Empty);
-        var view = new SceneView(figures: 2, PublicationHandover<PublishedSceneFigure>.MinimumBufferCount, TheSampleLook(packs));
+        var view = new SceneView(figures: 2, PublicationHandover<PublishedSceneFigure>.MinimumBufferCount, TheSampleLook(packs, log));
         using var host = new GameHost(
             log,
             new RendererSettings(2, 2, RendererSettings.DefaultUploadBytesPerFrame),
@@ -102,6 +104,45 @@ public partial class GameHostTests
         Assert.That(PixelAt(moved, SceneView.FigurePixels + 4, SceneView.FigurePixels + 4), Is.EqualTo(SampleSceneGround));
     }
 
+    /// <summary>
+    /// The tick the frame drew, written over the scene in a font a pack ships, in the pass overlays belong
+    /// in. It is read back as pixels in the band below the figures: the digits are there, they change when
+    /// the published tick changes, and the scene underneath is untouched by them.
+    /// </summary>
+    [Test]
+    public void SampleSceneView_DrawsTheShownTickInPackFontTextOverTheScene_AndRewritesItWhenTheTickChanges()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var packs = PackSet.Open(SampleScenePacks);
+        Assert.That(packs.Errors, Is.Empty);
+        var view = new SceneView(
+            figures: 2, PublicationHandover<PublishedSceneFigure>.MinimumBufferCount, TheSampleLook(packs, log));
+        using var host = new GameHost(
+            log,
+            new RendererSettings(2, 2 + SceneView.MostTickCharacters, RendererSettings.DefaultUploadBytesPerFrame),
+            32,
+            TallEnoughForTheTick,
+            art: new PackArt(packs.Lookup).Open);
+        view.Open(host, () => { }, () => { });
+
+        Publish(view.Handover, tick: 7, east: 0, north: 0, tint: 1);
+        var seven = DrawUntilTheTickIsOnScreen(host, view);
+
+        Publish(view.Handover, tick: 8, east: 0, north: 0, tint: 1);
+        var eight = DrawUntilTheTickIsOnScreen(host, view);
+
+        Assert.That(InkOfTheTick(seven), Is.GreaterThan(0), "the digits of tick 7 are on screen");
+        Assert.That(InkOfTheTick(eight), Is.GreaterThan(0), "and so are the digits of tick 8");
+        Assert.That(
+            TheTickBand(eight),
+            Is.Not.EqualTo(TheTickBand(seven)),
+            "a different tick is a different picture, so the text follows what was published");
+        Assert.That(
+            PixelAt(eight, 4, 4),
+            Is.EqualTo(SceneView.ColourOf(1)),
+            "and the overlay left the scene below it alone");
+    }
+
     private static Rgba SampleSceneBackground => new(12, 12, 12, 255);
 
     /// <summary>The colour the look pack's tile def declares, read back from the picture unchanged.</summary>
@@ -114,13 +155,29 @@ public partial class GameHostTests
         Path.Combine(AppContext.BaseDirectory, "samples", "SampleScenePack"),
     ];
 
-    private static PackMaterials TheSampleLook(PackSet packs)
+    /// <summary>
+    /// What the committed packs give the scene: the bound material defs and the font a pack ships, read the
+    /// way the sample's own program reads them.
+    /// </summary>
+    private static SceneLook TheSampleLook(PackSet packs, JsonLinesLog log)
     {
         IModule[] modules = [new EngineDefsModule(), new SampleModule(), new SampleLookModule()];
-        var look = new PackMaterials();
-        var load = ContentLoad.Of(packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), look.Load);
+        var materials = new PackMaterials();
+        var load = ContentLoad.Of(packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), materials.Load);
         Assert.That(load.Ok, Is.True, string.Join(", ", load.Errors));
-        return look;
+
+        var fonts = new FontLibrary(TrueTypeFonts.Read, LargestFontBytes, log.CreateLogger("engine:text"));
+        var registered = fonts.RegisterFromPacks(packs.Lookup, SceneView.TickFont);
+        Assert.That(registered.Error, Is.Null, "the scene's font is read from a pack");
+
+        // The library refuses to read a font on the thread that draws the frames, which this thread becomes
+        // as soon as the host opens one (design section 4.2).
+        new ThreadOfItsOwn(() => fonts.Load()).Join();
+        Assert.That(fonts.TryFace(registered.Font, out var face), Is.True, "the font was read");
+        var glyphs = new GlyphSupply(
+            new GlyphAtlas(AtlasPageSize, pageCount: 1, padding: 1), fonts, GlyphPixelsPerFrame,
+            log.CreateLogger("engine:text"));
+        return new SceneLook(materials, glyphs, registered.Font, face!);
     }
 
     private static void Publish(PublicationHandover<PublishedSceneFigure> handover, long tick, float east, float north, long tint)
@@ -152,6 +209,67 @@ public partial class GameHostTests
 
         return report;
     }
+
+    /// <summary>
+    /// Tall enough that the tick's text has a band of its own below the figures and the ground they stand
+    /// on, so what the text drew can be read back without anything else in those rows.
+    /// </summary>
+    private static int TallEnoughForTheTick => 48;
+
+    /// <summary>The rows the tick's text is drawn in: everything below the ground under a figure at north 0.</summary>
+    private static int FirstRowOfTheTick => SceneView.FigurePixels * 2;
+
+    /// <summary>Room for a font file of any size a pack here ships; the sample's is far smaller.</summary>
+    private static int LargestFontBytes => 1 << 20;
+
+    /// <summary>One atlas page, wide enough for the digits of a tick at the size the scene draws them.</summary>
+    private static int AtlasPageSize => 256;
+
+    /// <summary>Enough coverage for every digit in one go, so a glyph never waits more than a frame.</summary>
+    private static int GlyphPixelsPerFrame => 4096;
+
+    /// <summary>
+    /// Draws until the glyphs the frame asked for have been rasterized, sent and drawn, rasterizing and
+    /// sending between frames where a game's loading thread would, and answers the picture.
+    /// </summary>
+    private static byte[] DrawUntilTheTickIsOnScreen(GameHost host, SceneView view)
+    {
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        do
+        {
+            host.NextFrame(SampleSceneBackground);
+            var report = view.TextReport;
+            if (report.GlyphsDrawn > 0 && report.GlyphsPending == 0 && report.PagesWaitingForTheGpu == 0)
+            {
+                host.NextFrame(SampleSceneBackground);
+                return Pixels(host);
+            }
+
+            new ThreadOfItsOwn(() => view.SendGlyphsToTheGpu()).Join();
+        }
+        while (waited.Elapsed < LongestUploadWait);
+
+        Assert.Fail("The tick's glyphs never reached the picture.");
+        return [];
+    }
+
+    /// <summary>How many pixels of the tick's band the text changed, which is what a reader of it sees.</summary>
+    private static int InkOfTheTick(byte[] pixels)
+    {
+        var ink = 0;
+        for (var y = FirstRowOfTheTick; y < TallEnoughForTheTick; y++)
+        {
+            for (var x = 0; x < 32; x++)
+            {
+                ink += PixelAt(pixels, x, y) == SampleSceneBackground ? 0 : 1;
+            }
+        }
+
+        return ink;
+    }
+
+    private static byte[] TheTickBand(byte[] pixels) =>
+        pixels[(FirstRowOfTheTick * 32 * 4)..(TallEnoughForTheTick * 32 * 4)];
 
     private static byte[] Pixels(GameHost host)
     {

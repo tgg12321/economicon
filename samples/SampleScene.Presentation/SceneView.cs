@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Numerics;
 using Economicon.Core;
 using Economicon.Host;
 using Economicon.Render;
 using Economicon.Sim;
+using Economicon.UI;
 using SampleBasePack;
 
 namespace SampleScene.Presentation;
@@ -22,24 +24,31 @@ public sealed class SceneView
     private const int GroundIndices = 6;
 
     private readonly Publication<PublishedSceneFigure> _reader;
-    private readonly PackMaterials _look;
+    private readonly SceneLook _look;
+
+    // The tick's text as the layout placed it, laid out again only when the tick a frame draws changes, so
+    // the frames between cost nothing but the drawing.
+    private readonly LaidOutGlyph[] _tick = new LaidOutGlyph[MostTickCharacters];
+    private int _tickGlyphs;
+    private long? _laidOutTick;
     private ArtTexture? _figure;
     private Mesh? _ground;
     private Task? _groundUpload;
+    private TextDrawer? _text;
 
     /// <summary>
     /// Keeps <paramref name="bufferCount"/> buffers of <paramref name="figures"/> rows, each with room for
     /// the tick before's values as well, which is what the scene's publication hands over.
     /// </summary>
-    /// <paramref name="look"/> holds the material defs a loaded pack declared, <see cref="GroundMaterial"/>
-    /// among them; the view prepares it on its first frame, so a caller reads the packs and hands it over
-    /// loaded but unprepared.
+    /// <paramref name="look"/> is what the packs give the scene to draw with, read off the frame thread and
+    /// handed over: the view prepares the pictures its materials name and builds its text drawer on the first
+    /// frame, and reads nothing from a file itself.
     /// <exception cref="ArgumentNullException"><paramref name="look"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Fewer buffers than the hand-over needs (<see cref="PublicationHandover{T}.MinimumBufferCount"/>), or
     /// fewer than one figure.
     /// </exception>
-    public SceneView(int figures, int bufferCount, PackMaterials look)
+    public SceneView(int figures, int bufferCount, SceneLook look)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(figures, 1);
         ArgumentNullException.ThrowIfNull(look);
@@ -62,6 +71,28 @@ public sealed class SceneView
     /// picture, is the def's and a mod's business: nothing here says it.
     /// </summary>
     public static NamespacedId GroundMaterial => new("sample.scene:tile");
+
+    /// <summary>
+    /// The font the tick is written in, which a pack ships and a later pack may replace. A caller registers
+    /// it under this ID and hands over the number it was given in <see cref="SceneLook"/>.
+    /// </summary>
+    public static NamespacedId TickFont => new("sample:syncopate");
+
+    /// <summary>How tall the tick's digits are drawn, in pixels.</summary>
+    public static int TickPixels => 12;
+
+    /// <summary>
+    /// The most glyphs the tick can take, which is every digit of the longest tick a game can reach, with
+    /// its sign. A caller sizes its renderer for this many sprites on top of the figures it shows.
+    /// </summary>
+    public static int MostTickCharacters => 20;
+
+    /// <summary>
+    /// What the last frame's text did: how many glyphs it drew, how many it is still waiting for and how
+    /// many atlas pages the GPU has yet to be given, so what a picture shows can be told without opening a
+    /// window. Empty until the first frame has run.
+    /// </summary>
+    public TextFrameReport TextReport => _text?.Report ?? default;
 
     /// <summary>The buffers a frame takes the scene's figures from and gives back once it has drawn them.</summary>
     public PublicationHandover<PublishedSceneFigure> Handover { get; }
@@ -107,9 +138,13 @@ public sealed class SceneView
         ArgumentNullException.ThrowIfNull(unsubscribe);
         var (width, height) = host.Size;
         var camera = OrthographicCamera.OverPixels(width, height);
+
+        // The pen sits at the left edge on a baseline just off the bottom, so the tick is written under the
+        // scene whatever size the picture is.
+        var tick = new Vector2(1, height - 2);
         host.OpenView(
             SampleSceneModule.Figures, this.Handover, subscribe, unsubscribe,
-            (frame, lease) => this.Draw(frame, lease, camera));
+            (frame, lease) => this.Draw(frame, lease, camera, tick));
     }
 
     /// <summary>
@@ -123,6 +158,14 @@ public sealed class SceneView
         ArgumentNullException.ThrowIfNull(world);
         world.Subscribe(SampleSceneModule.Figures, _reader);
     }
+
+    /// <summary>
+    /// Rasterizes the glyphs the frames asked for and sends the atlas pages to the GPU, answering how many
+    /// glyphs were rasterized. It is heavy one-off work, so it runs on a thread of the caller's own and
+    /// never on the thread that draws (design section 4.2); a frame that finds a glyph missing draws
+    /// without it rather than waiting. Nothing to do until the first frame has built the drawer.
+    /// </summary>
+    public int SendGlyphsToTheGpu() => _text?.SendGlyphsToTheGpu() ?? 0;
 
     /// <summary>A tint that changes nothing, so a material's own colour is what reaches the picture.</summary>
     private static Rgba Unchanged => new(255, 255, 255, 255);
@@ -149,7 +192,7 @@ public sealed class SceneView
                 new Vector3[GroundCorners],
                 new Vector2[GroundCorners],
                 new uint[] { 0, 1, 2, 0, 2, 3 });
-            _look.Prepare(frame.Renderer);
+            _look.Materials.Prepare(frame.Renderer);
         }
         else if (_groundUpload is { IsCompleted: true } upload)
         {
@@ -160,7 +203,8 @@ public sealed class SceneView
         }
     }
 
-    private void Draw(ViewFrame frame, ViewLease<PublishedSceneFigure> lease, OrthographicCamera camera)
+    private void Draw(
+        ViewFrame frame, ViewLease<PublishedSceneFigure> lease, OrthographicCamera camera, Vector2 tickOrigin)
     {
         frame.Renderer.UseCamera(RenderPass.Scene, camera);
         this.ShownTick = lease.Tick;
@@ -173,7 +217,7 @@ public sealed class SceneView
 
         // All the ground first, as one run of the one mesh and the one material, so it reaches the GPU as a
         // single batch of instances and every figure is drawn over its own patch.
-        if (_ground is not null && _look.TryResolve(GroundMaterial, out var material))
+        if (_ground is not null && _look.Materials.TryResolve(GroundMaterial, out var material))
         {
             var square = Matrix4x4.CreateScale(FigurePixels, FigurePixels, 1);
             for (var row = 0; row < figures.Length; row++)
@@ -199,5 +243,43 @@ public sealed class SceneView
                     new TexelRect(0, 0, FigureTexels, FigureTexels),
                     ColourOf(figures[row].Tint)));
         }
+
+        this.DrawTheTick(frame, lease.Tick, camera, tickOrigin);
+    }
+
+    /// <summary>
+    /// Writes the tick the frame is drawing over the scene, in the pass overlays belong in, so it sits over
+    /// the figures whatever they cover. Digits alone: what else a screen says is the game's business.
+    /// </summary>
+    private void DrawTheTick(ViewFrame frame, long tick, OrthographicCamera camera, Vector2 origin)
+    {
+        // Built on the first frame, as the mesh is, because a drawer owns renderer resources and the host
+        // hands a renderer over nowhere else.
+        _text ??= new TextDrawer(frame.Renderer, _look.Glyphs);
+        _text.StartFrame();
+        if (_laidOutTick != tick)
+        {
+            this.LayOutTheTick(tick);
+        }
+
+        frame.Renderer.UseCamera(RenderPass.Ui, camera);
+        _text.Draw(RenderPass.Ui, _tick.AsSpan(0, _tickGlyphs), _look.Font, TickPixels, origin, Unchanged);
+    }
+
+    // Writes the tick into the glyph buffer the drawing reads, which allocates nothing: the digits are
+    // formatted into the stack and the layout writes into the buffer the view already holds.
+    private void LayOutTheTick(long tick)
+    {
+        Span<char> digits = stackalloc char[MostTickCharacters];
+        if (!tick.TryFormat(digits, out var written, provider: CultureInfo.InvariantCulture))
+        {
+            throw new InvalidOperationException(
+                FormattableString.Invariant($"Tick {tick} does not fit in {MostTickCharacters} characters."));
+        }
+
+        var laidOut = TextLayout.Of(
+            digits[..written], _look.Face, TickPixels, wrapWidth: int.MaxValue, _tick);
+        _tickGlyphs = laidOut.GlyphCount;
+        _laidOutTick = tick;
     }
 }

@@ -19,6 +19,8 @@ namespace SampleScene.Run;
 /// <param name="SpritesDrawn">How many sprites the last frame put on the GPU.</param>
 /// <param name="SpritesSkipped">How many it skipped, a picture not having reached the GPU yet.</param>
 /// <param name="PublicationTick">The tick whose figures the last frame showed, or null if none had arrived.</param>
+/// <param name="GlyphsDrawn">How many glyphs of the shown tick the last frame wrote over the scene.</param>
+/// <param name="GlyphsPending">How many it could not write yet, their pictures not being rasterized.</param>
 internal sealed record SampleSceneReport(
     string ContentRoot,
     IReadOnlyList<string> Packs,
@@ -27,7 +29,9 @@ internal sealed record SampleSceneReport(
     int Frames,
     int SpritesDrawn,
     int SpritesSkipped,
-    long? PublicationTick)
+    long? PublicationTick,
+    int GlyphsDrawn,
+    int GlyphsPending)
 {
     /// <summary>The report as one line of JSON, written by hand so no reflecting serializer is needed.</summary>
     public string ToJson()
@@ -58,6 +62,8 @@ internal sealed record SampleSceneReport(
                 json.WriteNull("publicationTick");
             }
 
+            json.WriteNumber("glyphsDrawn", this.GlyphsDrawn);
+            json.WriteNumber("glyphsPending", this.GlyphsPending);
             json.WriteEndObject();
         }
 

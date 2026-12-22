@@ -10,6 +10,7 @@ using Economicon.Net;
 using Economicon.Render;
 using Economicon.Session;
 using Economicon.Sim;
+using Economicon.UI;
 using SampleBasePack;
 using SampleScene.Presentation;
 
@@ -27,6 +28,15 @@ internal static class SampleSceneRun
 
     /// <summary>How tall the picture is, in pixels.</summary>
     public const int Height = 128;
+
+    /// <summary>Room for a font file of any size a pack beside this program ships.</summary>
+    public const int LargestFontBytes = 1 << 20;
+
+    /// <summary>How wide and tall one page of the glyph atlas is, in pixels: enough for the tick's digits.</summary>
+    public const int AtlasPageSize = 256;
+
+    /// <summary>How much glyph coverage one pass may rasterize, in pixels: every digit of a tick in one go.</summary>
+    public const int GlyphPixelsPerFrame = 4096;
 
     /// <summary>What the picture is painted over where no figure stands.</summary>
     public static Rgba Background => new(12, 12, 12, 255);
@@ -70,15 +80,21 @@ internal static class SampleSceneRun
         var view = new SceneView(
             SampleSceneModule.DefaultFigures,
             PublicationHandover<PublishedSceneFigure>.MinimumBufferCount,
-            TheLookOfTheScene(packs));
+            TheLookOfTheScene(packs, log));
         using var host = new GameHost(
             log,
-            new RendererSettings(FramesInFlight: 2, SpritesPerFrame: SampleSceneModule.DefaultFigures, RendererSettings.DefaultUploadBytesPerFrame),
+            new RendererSettings(
+                FramesInFlight: 2,
+                SpritesPerFrame: SampleSceneModule.DefaultFigures + SceneView.MostTickCharacters,
+                RendererSettings.DefaultUploadBytesPerFrame),
             Width,
             Height,
             art: new PackArt(packs.Lookup).Open);
+
+        // After the host, so it stops before the renderer whose atlas pages its passes write to goes.
+        using var loading = new SceneLoadingThread(() => view.SendGlyphsToTheGpu());
         host.StartSimulation(1, 16, 128, jobs => Start(host, view, log, metrics, jobs));
-        var report = DrawUntilDrawn(host, view, frames, longestWait);
+        var report = DrawUntilDrawn(host, view, loading, frames, longestWait);
         return new SampleSceneReport(
             ContentRoot,
             [.. packs.Packs.Select(pack => pack.Manifest.Id)],
@@ -87,7 +103,9 @@ internal static class SampleSceneRun
             frames,
             report.SpritesDrawn,
             report.SpritesSkipped,
-            view.ShownTick);
+            view.ShownTick,
+            view.TextReport.GlyphsDrawn,
+            view.TextReport.GlyphsPending);
     }
 
     // The view is opened where the world is built, on the thread that owns it, which is where a module's own
@@ -120,12 +138,13 @@ internal static class SampleSceneRun
 
     // Reads the look of the scene out of the packs, as any game reads its content: the defs are bound and
     // checked here, on the thread that opened the packs, and the table a frame resolves a material from comes
-    // out of that. The pictures a def names are asked for later, on the view's first frame.
-    private static PackMaterials TheLookOfTheScene(PackSet packs)
+    // out of that. The pictures a def names are asked for later, on the view's first frame; the font file is
+    // read now, because the layout cannot measure the tick without the face it gives.
+    private static SceneLook TheLookOfTheScene(PackSet packs, JsonLinesLog log)
     {
         IModule[] modules = [new EngineDefsModule(), new SampleModule(), new SampleLookModule()];
-        var look = new PackMaterials();
-        var load = ContentLoad.Of(packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), look.Load);
+        var materials = new PackMaterials();
+        var load = ContentLoad.Of(packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), materials.Load);
         if (!load.Ok)
         {
             throw new InvalidOperationException(
@@ -133,10 +152,32 @@ internal static class SampleSceneRun
                 + string.Join("; ", load.Errors.Select(error => error.Message)));
         }
 
-        return look;
+        var fonts = new FontLibrary(TrueTypeFonts.Read, LargestFontBytes, log.CreateLogger("engine:text"));
+        var registered = fonts.RegisterFromPacks(packs.Lookup, SceneView.TickFont);
+        if (registered.Error is { } error)
+        {
+            throw new InvalidOperationException($"The sample's font could not be found in its packs: {error}.");
+        }
+
+        SceneLoadingThread.Once(() => fonts.Load());
+        if (!fonts.TryFace(registered.Font, out var face))
+        {
+            throw new InvalidOperationException("The sample's font was registered but never read.");
+        }
+
+        return new SceneLook(
+            materials,
+            new GlyphSupply(
+                new GlyphAtlas(AtlasPageSize, pageCount: 1, padding: 1),
+                fonts,
+                GlyphPixelsPerFrame,
+                log.CreateLogger("engine:text")),
+            registered.Font,
+            face);
     }
 
-    private static FrameReport DrawUntilDrawn(GameHost host, SceneView view, int frames, TimeSpan longestWait)
+    private static FrameReport DrawUntilDrawn(
+        GameHost host, SceneView view, SceneLoadingThread loading, int frames, TimeSpan longestWait)
     {
         var waited = Stopwatch.StartNew();
         FrameReport report;
@@ -145,11 +186,28 @@ internal static class SampleSceneRun
         {
             report = host.NextFrame(Background);
             drawn++;
+
+            // The frame asks for the glyphs it could not draw and goes on; the next frames draw them once
+            // the thread that rasterizes them has caught up.
+            loading.Wake();
         }
-        while ((drawn < frames || report.SpritesDrawn == 0 || view.ShownTick is null)
+        while ((drawn < frames || report.SpritesDrawn == 0 || view.ShownTick is null || !TheTickIsDrawn(view))
             && report.TexturesFailed == 0
+            && loading.Failure is null
             && waited.Elapsed < longestWait);
+
+        if (loading.Failure is { } failure)
+        {
+            throw new InvalidOperationException("The sample's glyphs could not be sent to the GPU.", failure);
+        }
 
         return report;
     }
+
+    // Every glyph the tick asked for is in the atlas and the pages holding them are on the GPU, so what the
+    // picture shows is the text and not a frame that was early.
+    private static bool TheTickIsDrawn(SceneView view) =>
+        view.TextReport.GlyphsDrawn > 0
+        && view.TextReport.GlyphsPending == 0
+        && view.TextReport.PagesWaitingForTheGpu == 0;
 }

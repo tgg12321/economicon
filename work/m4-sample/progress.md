@@ -332,3 +332,70 @@ pictures on its first frame).
 
 **Still to do in T3:** the pack-font text in the same frame (commit 2), the allocation and pending-resource
 tests (commit 3), and the program and command-line wiring (commit 4).
+
+## 2026-12-21 — T3 (part 2 of 4): the tick's digits in a pack font, in the frame the scene draws
+
+The view now draws text in the same frame as the sprites and the ground: the tick it is showing, in the font
+the base pack ships (`sample:syncopate`), in the UI pass over the scene. Rasterizing happens off the frame
+thread, as design section 4.2 requires.
+
+**What changed**
+- `SceneLook` (new, presentation): the loaded material defs, the glyph supply, the font number and the font
+  face, all read before a frame and handed to the view. The view's constructor takes one of these instead of
+  the bare materials, so what the packs give the scene arrives in one piece.
+- `SceneView` lays the tick out into a reused `LaidOutGlyph[20]` buffer only when the tick changes, builds its
+  `TextDrawer` on the first frame (A3's reason: the host hands a renderer over nowhere else), points the UI
+  pass at the same camera and draws. It also exposes `SendGlyphsToTheGpu()` and `TextReport` so a caller can
+  do the glyph work between frames and see what reached the picture.
+- `SceneLoadingThread` (new, in the sample program): one background thread that does a pass of glyph work when
+  woken. Modelled on the repo's own `src/Economicon.Cli/TextWorkThread.cs`, with a `ManualResetEventSlim`
+  rather than a poll because `Thread.Sleep` is a banned symbol. `Once` runs the one-off font read before the
+  first frame, which `FontLibrary.Load` refuses to do on the frame thread.
+- The sample program reads the font from the packs, builds the atlas and glyph supply, wakes the loading
+  thread after each frame, and waits for the tick to be drawn as well as for the sprites.
+- The report gained `glyphsDrawn` and `glyphsPending`, so an agent reading the one JSON line can see whether
+  the text reached the picture at all (visibility rule). It is also what found the exit-code bug below.
+
+**Evidence**
+- New test `SampleSceneView_DrawsTheShownTickInPackFontTextOverTheScene_AndRewritesItWhenTheTickChanges`
+  (Economicon.Host.Tests): reads the pixels of the band under the figures, asserts there is ink for tick 7 and
+  for tick 8, that the two bands are different pictures, and that the scene above is untouched. The counts are
+  never the assertion. `dotnet test tests/Economicon.Host.Tests --filter "FullyQualifiedName~SampleSceneView"`
+  → Passed: 3, Failed: 0, 650 ms.
+- Looked at the thing itself: `dotnet run --project samples/SampleScene.Run` printed
+  `{"...","spritesDrawn":2,"spritesSkipped":0,"publicationTick":-1,"glyphsDrawn":2,"glyphsPending":0}` and
+  exited 0 — the two digits of the tick reached the GPU with none pending.
+- `scripts/check.ps1` GREEN in 118.4s (build 72.2s, fast tests 42.4s, guard scan 3.7s) on a quiet machine. Two
+  later runs were red on fast-test durations alone, with no failed assertion and a different set of unrelated
+  tests each time, while the owner's game was the busiest process on the PC. That is the already-open Q1 and
+  needed no change here.
+
+**A bug this part found and fixed:** `Program.Main` decided the exit code with
+`report.SpritesDrawn == DefaultFigures`. Glyphs come out of the same per-frame sprite budget, so a correct run
+that drew the tick would have exited 1. The figures are now a floor, and the glyph counts are checked beside
+them.
+
+**The sprite budget is shared.** `RendererSettings.SpritesPerFrame` covers glyphs too
+(`src/Economicon.Render/RendererSettings.cs:26`), so a renderer for this view needs
+`figures + SceneView.MostTickCharacters`. `MostTickCharacters` is public for exactly that reason; a caller that
+sized its renderer by the figures alone threw "A frame of this renderer draws at most 2 sprites".
+
+**Routine choices:** the text is the tick's digits and nothing else (no wording, so nothing creative is being
+decided here); the layout is cached and redone only when the tick changes, because a per-frame layout would
+allocate nothing but would cost work for an unchanged string; `SceneLook` is a record of four loaded things
+rather than four constructor parameters, which keeps the view's constructor at three.
+
+**Notes for review added by this part:** `samples/SampleScene.Presentation/PublicAPI.Unshipped.txt` — the new
+`SceneLook` record, the view's new constructor, `SendGlyphsToTheGpu`, `TextReport`, `TickFont`, `TickPixels`
+and `MostTickCharacters` are the surface a caller needs to load the look and do the glyph work off the frame.
+`tests/Economicon.Host.Tests/Economicon.Host.Tests.csproj` links `ThreadOfItsOwn.cs` from the UI tests rather
+than growing a second copy of a six-line helper.
+
+**Follow-up noticed:** `SceneView` owns renderer resources (the ground mesh, and now a `TextDrawer` whose
+`Dispose` releases its atlas page textures) and is not disposable, so they are released only when the process
+ends. Making it disposable needs the right order against the host that owns the renderer, which no test
+reaches today; it is a shutdown question, not a drawing one, so T3 left it and it goes to the owner as a
+follow-up.
+
+**Still to do in T3:** the allocation and pending-resource tests (commit 3), and the program and command-line
+wiring (commit 4).

@@ -15,7 +15,7 @@ internal static class Program
     /// <summary>How long a run waits for the figures' picture to reach the GPU before it gives up.</summary>
     public static TimeSpan LongestUploadWait => TimeSpan.FromSeconds(30);
 
-    /// <summary>Zero when the run drew every figure, one when it drew fewer, two when given arguments.</summary>
+    /// <summary>Zero when the run drew every figure and the tick, one when it drew less, two when given arguments.</summary>
     public static int Main(string[] args)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -27,6 +27,11 @@ internal static class Program
 
         var report = SampleSceneRun.Draw(Frames, LongestUploadWait);
         Console.Out.WriteLine(report.ToJson());
-        return report.SpritesDrawn == SampleBasePack.SampleSceneModule.DefaultFigures ? 0 : 1;
+        // The glyphs of the tick are sprites too, so the figures are a floor and not the whole count.
+        return report.SpritesDrawn >= SampleBasePack.SampleSceneModule.DefaultFigures
+            && report.GlyphsDrawn > 0
+            && report.GlyphsPending == 0
+            ? 0
+            : 1;
     }
 }
