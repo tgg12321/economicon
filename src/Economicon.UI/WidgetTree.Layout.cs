@@ -202,20 +202,32 @@ public sealed partial class WidgetTree
             return;
         }
 
-        if (holder.Kind != RowKind && holder.Kind != ColumnKind)
+        if (holder.Kind != RowKind && holder.Kind != ColumnKind && holder.Kind != ScrollKind)
         {
             throw new InvalidOperationException(
                 $"Widget {widget} is of kind {_kinds.IdOf(holder.Kind)}, which lays no children out. "
-                + $"Only {Row} and {Column} do.");
+                + $"Only {Row}, {Column} and {Scroll} do.");
         }
 
-        var padding = holder.Layout.Padding;
-        var inside = new LaidOutRect(
-            holder.Rectangle.X + padding.Left,
-            holder.Rectangle.Y + padding.Top,
-            AtLeastNothing(holder.Rectangle.Width - padding.Left - padding.Right),
-            AtLeastNothing(holder.Rectangle.Height - padding.Top - padding.Bottom));
-        _layout.Arrange(_widgets, holder, inside, holder.Kind == RowKind);
+        var scrolled = holder.Kind == ScrollKind ? _scrollOffsets[holder.Payload] : 0;
+        var reached = _layout.Arrange(
+            _widgets, holder, ContentBoxOf(widget), holder.Kind == RowKind, scrolled);
+        if (holder.Kind == ScrollKind)
+        {
+            _scrollOffsets[holder.Payload] = reached;
+        }
+    }
+
+    /// <summary>The box a widget's children are laid out in: its own rectangle, inside its padding.</summary>
+    private LaidOutRect ContentBoxOf(int widget)
+    {
+        var box = _widgets[widget].Rectangle;
+        var padding = _widgets[widget].Layout.Padding;
+        return new LaidOutRect(
+            box.X + padding.Left,
+            box.Y + padding.Top,
+            AtLeastNothing(box.Width - padding.Left - padding.Right),
+            AtLeastNothing(box.Height - padding.Top - padding.Bottom));
     }
 
     private int WithTheChildrenOf(int widget, int waiting)

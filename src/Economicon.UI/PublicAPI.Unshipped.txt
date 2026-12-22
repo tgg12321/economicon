@@ -359,6 +359,7 @@ Economicon.UI.WidgetTree
 Economicon.UI.WidgetTree.Add(int parent, int kind, Economicon.UI.WidgetLayout layout, int payload = -1) -> int
 Economicon.UI.WidgetTree.ChildCountOf(int widget) -> int
 Economicon.UI.WidgetTree.ChildOf(int widget, int child) -> int
+Economicon.UI.WidgetTree.ClipOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.Count.get -> int
 Economicon.UI.WidgetTree.IdOfKind(int kind) -> Economicon.Core.NamespacedId
 Economicon.UI.WidgetTree.KindFor(Economicon.Core.NamespacedId id) -> int
@@ -370,6 +371,9 @@ Economicon.UI.WidgetTree.PayloadOf(int widget) -> int
 Economicon.UI.WidgetTree.PixelRectangleOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.RectangleOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.ReportChanged(int widget) -> void
+Economicon.UI.WidgetTree.ScrollByWheel(int widget, int notches, int stepInLogicalUnits) -> void
+Economicon.UI.WidgetTree.ScrollOffsetOf(int widget) -> int
+Economicon.UI.WidgetTree.ScrollTo(int widget, int offset) -> void
 Economicon.UI.WidgetTree.SetLayout(int widget, Economicon.UI.WidgetLayout layout) -> void
 Economicon.UI.WidgetTree.StaleSweeps.get -> int
 Economicon.UI.WidgetTree.WasLaidOutAgain(int widget) -> bool
@@ -457,6 +461,7 @@ static Economicon.UI.WidgetLayout.operator !=(Economicon.UI.WidgetLayout left, E
 static Economicon.UI.WidgetLayout.operator ==(Economicon.UI.WidgetLayout left, Economicon.UI.WidgetLayout right) -> bool
 static Economicon.UI.WidgetTree.Column.get -> Economicon.Core.NamespacedId
 static Economicon.UI.WidgetTree.Row.get -> Economicon.Core.NamespacedId
+static Economicon.UI.WidgetTree.Scroll.get -> Economicon.Core.NamespacedId
 static Economicon.UI.WidgetTree.Table.get -> Economicon.Core.NamespacedId
 virtual Economicon.UI.FontFileReader.Invoke(System.ReadOnlyMemory<byte> file) -> Economicon.UI.IFontFace!
 ~override Economicon.UI.AtlasGlyph.Equals(object obj) -> bool

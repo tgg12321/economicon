@@ -17,9 +17,12 @@ internal sealed class FlexibleLayout
 
     /// <summary>
     /// Gives every child of <paramref name="holder"/> its rectangle inside <paramref name="inside"/>, the
-    /// container's content box. <paramref name="alongX"/> says the container's axis runs left to right.
+    /// container's content box, moved back along the axis by <paramref name="scrollOffset"/> logical units.
+    /// <paramref name="alongX"/> says the container's axis runs left to right. Answers the offset the content
+    /// actually reached: an offset above the first child or past the last one stops at that end, so a
+    /// container whose content no longer fills it comes back to its start.
     /// </summary>
-    internal void Arrange(Widget[] widgets, Widget holder, LaidOutRect inside, bool alongX)
+    internal int Arrange(Widget[] widgets, Widget holder, LaidOutRect inside, bool alongX, int scrollOffset)
     {
         if (_sized.Length < holder.ChildCount)
         {
@@ -28,8 +31,17 @@ internal sealed class FlexibleLayout
         }
 
         var asked = SizeAlongTheAxis(widgets, holder, inside, alongX);
-        Place(widgets, holder, inside, alongX, Share(widgets, holder, alongX, asked));
+        var leftOver = Share(widgets, holder, alongX, asked);
+
+        // Whatever the children did not take is what the content runs short of the container, so what it runs
+        // past the container is that shortfall the other way round, and that is as far as it can be scrolled.
+        var offset = Math.Clamp(scrollOffset, 0, Math.Max(0, -leftOver));
+        Place(widgets, holder, MovedBack(inside, alongX, offset), alongX, leftOver);
+        return offset;
     }
+
+    private static LaidOutRect MovedBack(LaidOutRect inside, bool alongX, int offset) =>
+        alongX ? inside with { X = inside.X - offset } : inside with { Y = inside.Y - offset };
 
     /// <summary>
     /// Gives each child the size it asks for along the container's axis, clamped to its own minimum and
