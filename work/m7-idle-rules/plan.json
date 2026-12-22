@@ -79,7 +79,7 @@
         "The shipped scenario gives the same hash recorded and replayed and between two and four in-process peers, through the sweeps that already walk `scenarios/` (outcome 4)."
       ],
       "depends": ["T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

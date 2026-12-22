@@ -419,3 +419,68 @@ an ID tie-break.
 test, matching the untested refusals beside it; the throw for an upgrade whose effect names a value the game
 does not bind cannot be reached from any pack the repo loads, since the only values a pack may name are the
 ones the module registers.
+
+## 2026-12-22 — T5: starting the run over, and the scenario `econ run` plays
+
+**What changed.** The player can start a run over for a bonus that lasts, and the repository ships the scenario
+that plays a whole game through one. `idle:restart` is a command like the others: it is refused with
+`idle:no-such-restart` for a row no restart def holds and with `idle:too-little-earned` until the run has earned
+the coins its def asks for, and changes nothing either time. When it is accepted it clears the stockroom, the
+coins, the sales tally and the owned upgrades, takes every standing workshop out of the world, puts each
+workshop kind back at its def's starting count and base cost, stands the starting workshops again, and counts
+itself in a new `idle:restarts` store (times taken, and the tick the run it ended ended on). A restart's bonus is
+rule-value effects on its def, laid over the base numbers each tick before the owned upgrades lay theirs; the
+effect-laying machinery T4 wrote for upgrades moved into `LaidEffects`, which both now share, and gained the
+"times taken" multiplier the closed form needs (A12). The working system does nothing on the tick a run ended
+(A13), because the ended run's workshops only leave the world at that tick's structural-change phase. The pack
+ships one restart, `idle:new-venture`, at 250 coins for one more unit of output per run (A12), and
+`scenarios/idle-restart.json` plays 320 ticks from an empty start: auto-sell on, a second dig site, an upgrade,
+auto-sell off, a sale by hand, auto-sell on again, and the restart on tick 271.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 173.7s (build 56.4s, fast tests 106.7s, guard
+scan 10.5s), the two standing notes and no new one. `tests/IdleGame.Tests`: 68 passed, including six
+`RestartTests` — refused below the threshold and for a row no restart holds, the run cleared and counted, the
+bonus on every later run, the bonus once per restart taken, and nothing in the cleared stockroom on a delivery
+tick. That last one was vacuous at first: with the guard reverted it still passed, because tick 5 is not a
+delivery tick; a throwaway probe printed the ore per tick (deliveries land on 4, 8, 12), and at tick 4 the test
+fails without the guard ("Expected: 0, But was: 2"). Two new `IdleRestartScenarioTests` cover the shipped file:
+one reads it and holds it to the game's module, its pack and all five player commands, the other runs it through
+`Program.Run` and holds the run to exit 0, no rejected command, every claim passed, and metrics that carry coins
+(peak past the threshold, then down), every good's stock (each held at some point) and the workshops (founded
+and then cleared away) over time — 162 ms, fast tier. Dropping the restart command from the file fails both.
+The sweeps that walk `scenarios/` cover the new file with no new code: 51 tests green in 2m45s, including
+`Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint(idle-restart, 2 peers)` and `(idle-restart,
+4 peers)` and `Replay_…MatchesEveryCheckpointAndTheFinalHash(idle-restart, recorded on 1, played on 8)` and
+`(recorded on 8, played on 1)`.
+
+**What I looked at.** `econ run scenarios/idle-restart.json --snapshot`: 320 of 320 ticks of 7 systems, 7
+commands submitted and 7 applied, no broken rule, pass. `econ inspect <snapshot>` on the world it ends with:
+`idle:restarts/0/0` is 1 and `/0/1` is 271 (taken once, on tick 271); `idle:kinds/0/0` is 1 and `/0/1` is 17
+(the dig sites are back at the starting count and the base cost) while `/0/3` is 2 (the bonus survived, so every
+dig site makes one more than the content's base); `idle:upgrades/2/0` is 0 (the run's upgrade is gone);
+`idle:coins/0/0` and `idle:sales/2/1` are both 158 (everything the new run holds, it earned itself); and
+`idle:auto-sell/2/0` is 1 (the standing instruction carried over, A11). Those nine are the file's own claims.
+An earlier draft bought upgrade row 1 and was refused for too few coins with 377 coins in hand: def rows are
+ordered by ID, not by the order the file lists them, so row 1 is "better prices" at 500 and "bigger batches" is
+row 2 — the reason a payload is written by row and the goods' rows happen to match their file order.
+
+**Decisions.** A10 (the threshold reads the run's own earnings), A11 (what a restart clears and what it keeps,
+marked for owner review), A12 (the restart the pack ships, and the closed-form bonus) and A13 (no output on the
+tick a run is started over). Routine choices: the restart reuses the `Purchase` payload, because its input is a
+row and nothing else; the restart store is written at build time like the market's prices and the workshops'
+costs, with the "ended on" column filled with −1, because commands are applied before any system runs and a
+restart on the first tick would otherwise read a row saying the run it ends already ended on tick nought; the
+laying machinery was extracted rather than copied, now that there are two callers; the bonus is laid before the
+upgrades because it is the floor a run builds on; the scenario's commands are timed by what the economy can
+actually afford, found by running it.
+
+**Notes for review.** The two standing notes are unchanged and both predate this task
+(`.github/macos-gate.slnf` from T1, `src/Economicon.Content/PublicAPI.Unshipped.txt` from T2). This task added
+none. `tests/Economicon.Cli.Tests/CommittedScenarioTests.cs` gained one line, the new file's name in the list of
+shipped scenarios, which is what that test is for.
+
+**Follow-ups (not tasks).** `econ run` crashes with `ReplayRecordedElsewhereException` instead of reporting the
+failure when a claim fails on a scenario that names packs: `ScenarioRun.BundleTheFirstFailure` rebuilds the
+world to bundle the failure without the packs the run was recorded over, and the replay then refuses itself.
+Reproduced while pinning this scenario's claims, by running it with a deliberately wrong claim; worked around by
+reading the report instead. It is an engine bug on the failure path only, so no shipped scenario hits it.

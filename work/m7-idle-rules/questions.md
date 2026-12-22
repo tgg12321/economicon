@@ -131,3 +131,56 @@ becomes a call into the engine instead.
 more for every sale. Their prices sit where a player who has sold for a while can afford the first and has to
 choose; a condition on one of them shows conditions working.
 **To change it later:** The pack's upgrade file alone, and the test expectations that name those numbers.
+
+## A10 (T5, 2026-12-22): Starting over is allowed on what this run has earned, not on a lifetime total
+**Question:** The restart's threshold is stated as the coins earned in total: earned by the run being started
+over, or earned over every run the save has ever played?
+**Options:** A lifetime total would have to survive the restart that clears everything else, and it only ever
+rises, so once a threshold is met it stays met for every later run: the second restart and every one after it
+would be allowed from the first tick, which is not a threshold at all. A per-run total is cleared with the rest
+of the run, so each run must earn its own way to the next restart, and a pack can still raise the bar by
+shipping a second restart def with a higher threshold.
+**Chosen:** The run's own earnings, summed over every good it sold (the sales store's earned column). A restart
+clears that tally along with the stock, the coins and the workshops.
+**To change it later:** A column that the restart does not clear, plus the validation that reads it. The def
+format does not change.
+
+## A11 (T5, 2026-12-22): Owner review: What starting over clears, and what it keeps
+**Question:** The goal says a restart clears stock, coins and workshops. What happens to the rest of the run:
+the upgrades bought, the sales tally, the market's prices and the auto-sell switches?
+**Options:** Clearing the upgrades is what makes the permanent bonus worth taking: a run that kept them would
+start each time further ahead than the bonus itself gives, and the upgrades would pile up for ever. The sales
+tally has to go with the coins (see A10) and because the invariant that ties sold units to earned coins reads
+both. The market's prices are the world's, not the run's, and are already bounded by their own band, so there is
+nothing to reset them to that the next tick would not undo. The auto-sell switches are the player's standing
+instructions rather than progress: clearing them would silently stop the new run's selling, which reads as a
+bug rather than a cost.
+**Chosen:** A restart clears the stockroom, the coins, the sales tally, the owned upgrades and every workshop
+standing, and puts each workshop kind back at the count and the cost its def starts a game at. The market's
+prices and the auto-sell switches carry over untouched.
+**To change it later:** One method on the restart action, and the test that names each thing cleared or kept.
+
+## A12 (T5, 2026-12-22): The restart the base pack ships, and that its bonus is laid once per time taken
+**Question:** What threshold and what bonus should the one restart the pack ships carry, and how does the bonus
+add up over several restarts?
+**Options:** The bonus is written as rule-value effects, exactly as an upgrade's is (A8), so a pack can add a
+restart with no code. Laying an owned effect once per restart taken would cost a pass over the effects per
+restart, and the count grows without bound; adding the effect's result times the number of restarts is the same
+number for an add and the same write for a set, in one pass whatever the count. A threshold of 250 coins is
+reached in roughly 200 ticks of the shipped scenario from an empty start, which keeps a restart in reach of a
+first session without making it free.
+**Chosen:** One restart, "new venture", at 250 coins earned, whose bonus is one more unit of output per run for
+every workshop kind. The bonus is laid in closed form, `target += result * times taken`, before the owned
+upgrades lay theirs, so the bonus is the floor a run's upgrades build on.
+**To change it later:** The def's two fields are data. The closed form is one line in the effect-laying code;
+it only holds for the two effect kinds the rules layer has (set and add).
+
+## A13 (T5, 2026-12-22): Nothing is produced on the tick a run is started over
+**Question:** The workshops of the ended run are only taken out of the world at the end of the tick the restart
+was commanded on. Should they still deliver on that tick?
+**Options:** Letting them work pours the output of a run that is over into a stockroom the restart has just
+emptied, so the new run starts with goods it never made. Skipping the working system on that one tick costs the
+new run nothing, because its own workshops are founded on the same tick and have their whole run ahead of them.
+**Chosen:** The working system does nothing on a tick a restart ended a run on, which the restart store records.
+**To change it later:** The guard in the working system and the test that reverts to a non-empty stockroom
+without it.
