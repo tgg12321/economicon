@@ -33,6 +33,7 @@ internal sealed partial class ServedWorld : IDisposable
             run.Folder.RunId,
             error,
             TheMethodsOverTheRun(),
+            ControlServer.DefaultRequestCapacity,
             listener);
     }
 
@@ -55,19 +56,13 @@ internal sealed partial class ServedWorld : IDisposable
     public void Serve() => _server.Serve();
 
     /// <summary>
-    /// Opens the serve - the connection file clients find this world by, and the thread that accepts them -
-    /// and answers that thread, which <see cref="EndTheServe"/> takes back. For a host that drives the
-    /// world's ticks itself instead of waiting to be asked: what a tick of a served world costs while no
-    /// client is connected is measured that way (<c>engine:core-load-served</c>, ServedAllocationTests).
+    /// Opens the serve: the connection file clients find this world by, and the thread that accepts them.
+    /// For a host that drives the world's ticks itself instead of waiting to be asked: what a tick of a
+    /// served world costs while no client is connected is measured that way (<c>engine:core-load-served</c>,
+    /// ServedAllocationTests). Disposing the world closes the serve again.
     /// </summary>
     /// <exception cref="IOException">The connection file cannot be written.</exception>
-    public Thread OpenTheServe() => _server.OpenTheServe();
-
-    /// <summary>
-    /// Closes what <see cref="OpenTheServe"/> opened: no more requests are taken, the address goes back to
-    /// the operating system, every client still connected is let go and the connection file is removed.
-    /// </summary>
-    public void EndTheServe(Thread listening) => _server.EndTheServe(listening);
+    public void OpenTheServe() => _server.OpenTheServe();
 
     public void Dispose() => _server.Dispose();
 }

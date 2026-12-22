@@ -156,12 +156,12 @@ Economicon.Session.ConnectionFile.Token.get -> string!
 Economicon.Session.ConnectionFile.Token.init -> void
 Economicon.Session.ControlServer
 Economicon.Session.ControlServer.ClientCount.get -> int
-Economicon.Session.ControlServer.ControlServer(string! runFolder, string! runId, System.IO.TextWriter! error, System.Collections.Generic.IReadOnlyList<(string! Name, Economicon.Session.ControlMethod! Method)>! methods, Economicon.Net.ControlListener? listener = null) -> void
+Economicon.Session.ControlServer.ControlServer(string! runFolder, string! runId, System.IO.TextWriter! error, System.Collections.Generic.IReadOnlyList<(string! Name, Economicon.Session.ControlMethod! Method)>! methods, int requestCapacity, Economicon.Net.ControlListener? listener = null) -> void
 Economicon.Session.ControlServer.Dispose() -> void
-Economicon.Session.ControlServer.EndTheServe(System.Threading.Thread! listening) -> void
+Economicon.Session.ControlServer.EndTheServe() -> void
 Economicon.Session.ControlServer.Endpoint.get -> string!
 Economicon.Session.ControlServer.Failed.get -> string?
-Economicon.Session.ControlServer.OpenTheServe() -> System.Threading.Thread!
+Economicon.Session.ControlServer.OpenTheServe() -> void
 Economicon.Session.ControlServer.Serve() -> void
 Economicon.Session.ControlServer.Stop() -> void
 const Economicon.Session.ConnectionFile.Format = 1 -> int
@@ -177,3 +177,6 @@ static Economicon.Session.ConnectionFile.Remove(string! runFolder) -> void
 static Economicon.Session.ConnectionFile.Write(string! runFolder, string! runId, string! endpoint, string! token) -> void
 static Economicon.Session.ConnectionFile.operator !=(Economicon.Session.ConnectionFile? left, Economicon.Session.ConnectionFile? right) -> bool
 static Economicon.Session.ConnectionFile.operator ==(Economicon.Session.ConnectionFile? left, Economicon.Session.ConnectionFile? right) -> bool
+const Economicon.Session.ControlServer.DefaultRequestCapacity = 16 -> int
+Economicon.Session.ControlServer.RequestsWaiting.get -> int
+Economicon.Session.ControlServer.RunWhatArrived() -> void

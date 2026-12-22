@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Text.Json;
+using Economicon.Testing;
 using NUnit.Framework;
 
 namespace Economicon.Session.Tests;
@@ -11,6 +13,8 @@ namespace Economicon.Session.Tests;
 /// API (work/m4-control-screenshots/goal.md, outcomes 1 and 2).
 /// </summary>
 [TestFixture]
+// The allocation test below measures exactly, which the runtime cannot do while other fixtures run beside it.
+[NonParallelizable]
 internal sealed class ControlServerTests
 {
     private const string RunId = "20261222-000000-abc123";
@@ -37,7 +41,7 @@ internal sealed class ControlServerTests
     public void OpenTheServe_WritesWhereTheWorldIsReachedAndWithWhatToken()
     {
         using var server = NewServer(out _);
-        var listening = server.OpenTheServe();
+        server.OpenTheServe();
 
         var published = ConnectionFile.ReadFrom(_folder);
 
@@ -50,7 +54,7 @@ internal sealed class ControlServerTests
             Assert.That(published.Token, Has.Length.EqualTo(43));
         });
 
-        server.EndTheServe(listening);
+        server.EndTheServe();
     }
 
     [Test]
@@ -100,9 +104,186 @@ internal sealed class ControlServerTests
         });
     }
 
+    [Test]
+    public void RunWhatArrived_RunsTheRequestsThatArrivedOnTheThreadThatCallsIt()
+    {
+        using var server = NewServer(out _);
+        server.OpenTheServe();
+        var published = ConnectionFile.ReadFrom(_folder)!;
+
+        using (var connection = ControlClients.ConnectTo(published.Endpoint))
+        {
+            var answer = AskedInTheBackground(connection, published.Token, "play:ran-on");
+            Assert.That(
+                SpinWait.SpinUntil(() => server.RequestsWaiting == 1, TimeSpan.FromSeconds(5)),
+                Is.True,
+                "the request never reached the handover");
+
+            server.RunWhatArrived();
+
+            Assert.That(answer.Join(TimeSpan.FromSeconds(5)), Is.True, "the request was never answered");
+            Assert.That(
+                answer.Answer,
+                Is.EqualTo(
+                    $$"""{"jsonrpc":"2.0","id":1,"result":{{Environment.CurrentManagedThreadId.ToString(CultureInfo.InvariantCulture)}}}"""));
+        }
+
+        server.EndTheServe();
+    }
+
+    [Test]
+    public void RunWhatArrived_WithNothingWaiting_AllocatesNothing()
+    {
+        using var server = NewServer(out _);
+
+        Assert.That(Allocation.Measure(10, 64, _ => server.RunWhatArrived()), Is.Zero);
+    }
+
+    [Test]
+    public void RunWhatArrived_WhenAsManyRequestsWaitAsItTakes_RefusesTheNextAndStillRunsTheOnesWaiting()
+    {
+        using var server = NewServer(out var asked, requestCapacity: 1);
+        server.OpenTheServe();
+        var published = ConnectionFile.ReadFrom(_folder)!;
+
+        using var connection = ControlClients.ConnectTo(published.Endpoint);
+        var answer = AskedInTheBackground(connection, published.Token, "play:counted");
+        Assert.That(
+            SpinWait.SpinUntil(() => server.RequestsWaiting == 1, TimeSpan.FromSeconds(5)),
+            Is.True,
+            "the request never reached the handover");
+
+        string refused;
+        using (var tooMany = ControlClients.ConnectTo(published.Endpoint))
+        {
+            refused = tooMany.Asks(published.Token, "play:counted", id: 7);
+        }
+
+        server.RunWhatArrived();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused, Does.Contain("as many requests as it takes at once (1)"));
+            Assert.That(answer.Join(TimeSpan.FromSeconds(5)), Is.True, "the request waiting was never answered");
+            Assert.That(answer.Answer, Is.EqualTo("""{"jsonrpc":"2.0","id":1,"result":1}"""));
+            Assert.That(asked(), Is.EqualTo(1), "the refused request was run anyway");
+        });
+
+        server.EndTheServe();
+    }
+
+    [Test]
+    public void EndTheServe_WithARequestStillWaiting_TellsTheClientTheWorldHasStopped()
+    {
+        using var server = NewServer(out var asked);
+        server.OpenTheServe();
+        var published = ConnectionFile.ReadFrom(_folder)!;
+
+        using var connection = ControlClients.ConnectTo(published.Endpoint);
+        var answer = AskedInTheBackground(connection, published.Token, "play:counted");
+        Assert.That(
+            SpinWait.SpinUntil(() => server.RequestsWaiting == 1, TimeSpan.FromSeconds(5)),
+            Is.True,
+            "the request never reached the handover");
+
+        server.EndTheServe();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(answer.Join(TimeSpan.FromSeconds(5)), Is.True, "the client was left waiting");
+            Assert.That(answer.Answer, Does.Contain("this world has stopped and takes no more requests"));
+            Assert.That(asked(), Is.Zero, "a request handed over after the stop was run anyway");
+        });
+    }
+
+    [Test]
+    public void Serve_WhenAClientCarriesAnotherRunsToken_RunsNothingItAsksFor()
+    {
+        using var server = NewServer(out var asked);
+        var host = ServingOn(server);
+        var published = ConnectionFile.ReadFrom(_folder)!;
+
+        using (var connection = ControlClients.ConnectTo(published.Endpoint))
+        {
+            Assert.That(
+                connection.Asks(ConnectionFile.NewToken(), "play:counted"),
+                Does.Contain("the request carried no token, or not this run"));
+        }
+
+        using (var connection = ControlClients.ConnectTo(published.Endpoint))
+        {
+            _ = connection.Asks(published.Token, "play:stop");
+        }
+
+        Assert.That(host.Join(TimeSpan.FromSeconds(5)), Is.True, "the serve did not end");
+        Assert.That(asked(), Is.Zero, "a request without this run's token was run");
+    }
+
+    [Test]
+    public void OpenTheServe_ForTwoWorldsInOneProcess_GivesEachItsOwnAddressAndToken()
+    {
+        var otherFolder = Path.Combine(_folder, "other-run");
+        _ = Directory.CreateDirectory(otherFolder);
+        using var server = NewServer(out _);
+        using var other = new ControlServer(
+            otherFolder,
+            "20261222-000000-def456",
+            _error,
+            [("play:counted", (in ControlRequest _, Utf8JsonWriter result) => result.WriteNumberValue(0))],
+            ControlServer.DefaultRequestCapacity);
+        server.OpenTheServe();
+        other.OpenTheServe();
+
+        var published = ConnectionFile.ReadFrom(_folder)!;
+        var otherPublished = ConnectionFile.ReadFrom(otherFolder)!;
+
+        using (var connection = ControlClients.ConnectTo(otherPublished.Endpoint))
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(otherPublished.Endpoint, Is.Not.EqualTo(published.Endpoint));
+                Assert.That(otherPublished.Token, Is.Not.EqualTo(published.Token));
+                Assert.That(
+                    connection.Asks(published.Token, "play:counted"),
+                    Does.Contain("the request carried no token, or not this run"));
+            });
+        }
+
+        other.EndTheServe();
+        server.EndTheServe();
+    }
+
+    [Test]
+    public void Serve_WhenItHasEnded_LeftTheTokenInNothingButTheConnectionFile()
+    {
+        using var server = NewServer(out _);
+        var host = ServingOn(server);
+        var published = ConnectionFile.ReadFrom(_folder)!;
+
+        using (var connection = ControlClients.ConnectTo(published.Endpoint))
+        {
+            _ = connection.Asks(ConnectionFile.NewToken(), "play:counted");
+        }
+
+        using (var connection = ControlClients.ConnectTo(published.Endpoint))
+        {
+            _ = connection.Asks(published.Token, "play:stop");
+        }
+
+        Assert.That(host.Join(TimeSpan.FromSeconds(5)), Is.True, "the serve did not end");
+        Assert.Multiple(() =>
+        {
+            Assert.That(_error.ToString(), Does.Not.Contain(published.Token));
+            Assert.That(
+                Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories),
+                Is.Empty,
+                "the run folder kept a file the token could be read out of");
+        });
+    }
+
     // The server reaches the world through the method table alone, so the table a test gives it counts its
     // own calls and stops the serve, and no world is needed to prove either.
-    private ControlServer NewServer(out Func<int> counted)
+    private ControlServer NewServer(out Func<int> counted, int requestCapacity = ControlServer.DefaultRequestCapacity)
     {
         var calls = 0;
         counted = () => Volatile.Read(ref calls);
@@ -111,6 +292,8 @@ internal sealed class ControlServerTests
         [
             ("play:counted", (in ControlRequest _, Utf8JsonWriter result) =>
                 result.WriteNumberValue(Interlocked.Increment(ref calls))),
+            ("play:ran-on", (in ControlRequest _, Utf8JsonWriter result) =>
+                result.WriteNumberValue(Environment.CurrentManagedThreadId)),
             ("play:stop", (in ControlRequest _, Utf8JsonWriter result) =>
             {
                 server!.Stop();
@@ -118,9 +301,14 @@ internal sealed class ControlServerTests
             }),
         ];
 
-        server = new ControlServer(_folder, RunId, _error, methods);
+        server = new ControlServer(_folder, RunId, _error, methods, requestCapacity);
         return server;
     }
+
+    // A request the host thread has not run yet: the client's own thread is waiting in the handover, which
+    // is where a test looks at what the handover does when it is full or when the world stops.
+    private static BackgroundAsk AskedInTheBackground(Stream connection, string token, string method) =>
+        new(connection, token, method);
 
     private Thread ServingOn(ControlServer server)
     {
@@ -132,5 +320,24 @@ internal sealed class ControlServerTests
             Is.True,
             "the serve never published where it can be reached");
         return host;
+    }
+
+    private sealed class BackgroundAsk
+    {
+        private readonly Thread _thread;
+
+        public BackgroundAsk(Stream connection, string token, string method)
+        {
+            _thread = new Thread(() => Answer = connection.Asks(token, method))
+            {
+                IsBackground = true,
+                Name = "control server test client",
+            };
+            _thread.Start();
+        }
+
+        public string? Answer { get; private set; }
+
+        public bool Join(TimeSpan patience) => _thread.Join(patience);
     }
 }
