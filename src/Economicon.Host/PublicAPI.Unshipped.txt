@@ -51,3 +51,5 @@ Economicon.Host.GameHost.GpuBackend.get -> string?
 Economicon.Host.GameHost.WaitForFrame() -> void
 Economicon.Host.HostFrameReport.ResponseLatency.get -> System.TimeSpan?
 Economicon.Host.GameHost.GpuDevice.get -> string?
+Economicon.Host.GameHost.Fences.get -> Economicon.Render.FenceTrace?
+Economicon.Host.GameHost.Fences.set -> void

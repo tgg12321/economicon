@@ -324,3 +324,5 @@ Economicon.Render.FenceTrace.Stamped.get -> int
 Economicon.Render.FenceTrace.ToJson() -> string!
 Economicon.Render.Renderer.Fences.get -> Economicon.Render.FenceTrace?
 Economicon.Render.Renderer.Fences.set -> void
+const Economicon.Render.RendererSettings.FewestFramesInFlight = 1 -> int
+const Economicon.Render.RendererSettings.MostFramesInFlight = 3 -> int

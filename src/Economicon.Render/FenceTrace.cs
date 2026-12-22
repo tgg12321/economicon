@@ -57,10 +57,13 @@ public sealed class FenceTrace
         Stamped = index + 1;
     }
 
-    /// <summary>The frame thread's own first query of this frame's fence that saw it signalled.</summary>
+    /// <summary>
+    /// The first moment the frame thread itself saw this frame finished, whether by querying the fence or by
+    /// retiring a frame the watcher had already observed. Later sightings of the same frame are not kept.
+    /// </summary>
     internal void Polled(long frame, long polled)
     {
-        if (Keeps(frame))
+        if (Keeps(frame) && _polled[frame - 1] == 0)
         {
             _polled[frame - 1] = polled;
         }

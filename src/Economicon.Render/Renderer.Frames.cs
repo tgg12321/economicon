@@ -122,7 +122,14 @@ public sealed unsafe partial class Renderer
             _latestTime = Stopwatch.GetElapsedTime(_previousFinish, slot.Finished);
             slot.Elapsed = _latestTime;
             _previousFinish = slot.Finished;
-            Fences?.Finished(_retired + 1, slot.Finished);
+            if (Fences is { } trace)
+            {
+                // A frame the watcher saw before the gate asked for it is retired with no poll of its own, so
+                // retiring it is the first time this thread sees it finished.
+                trace.Polled(_retired + 1, Stopwatch.GetTimestamp());
+                trace.Finished(_retired + 1, slot.Finished);
+            }
+
             SDL_ReleaseGPUFence(_app.Device, slot.Fence);
             _uploads.FrameFinished(index);
             _retired++;

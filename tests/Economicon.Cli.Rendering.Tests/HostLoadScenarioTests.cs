@@ -42,4 +42,56 @@ public class HostLoadScenarioTests
         Assert.That(frame.GetProperty("responseLatencyMilliseconds").GetDouble(), Is.Positive);
         Assert.That(frame.GetProperty("render").GetProperty("completedFrame").GetInt64(), Is.EqualTo(id));
     }
+
+    /// <summary>
+    /// Where a host frame's time went, at each queue depth the rows are measured at: every frame the pass
+    /// retired carries the stamp of its submit, of the frame thread's own poll of its fence, and of the
+    /// watcher that observed the completion (work/m4-d3d12-frame-budget, T2).
+    /// </summary>
+    [Test]
+    [Category("Slow")]
+    public void HostGpu_WithAFenceTrace_StampsEveryFrameItRetiredAtEitherQueueDepth(
+        [Values(1, 2)] int framesInFlight)
+    {
+        const int Frames = 64;
+        using var suite = new PresentationSuite { FramesInFlight = framesInFlight, TraceFences = true };
+        var scenario = suite.Scenarios().Single(
+            one => string.Equals(one.Name, "presentation:host-40", StringComparison.Ordinal));
+        var run = scenario.Start(TimeProvider.System);
+        Drive(run, Frames);
+
+        using var json = JsonDocument.Parse(scenario.LastTickJson!());
+        var report = json.RootElement;
+        var trace = report.GetProperty("fenceTrace");
+        var stamped = trace.GetProperty("stamped").GetInt32();
+        var rows = trace.GetProperty("frames").EnumerateArray().ToArray();
+        var completed = report.GetProperty("frame").GetProperty("render").GetProperty("completedFrame").GetInt64();
+
+        Assert.That(report.GetProperty("framesInFlight").GetInt32(), Is.EqualTo(framesInFlight));
+        Assert.That(stamped, Is.GreaterThanOrEqualTo(Frames));
+        Assert.That(rows, Has.Length.EqualTo(stamped));
+        Assert.That(rows.Select(row => row.GetProperty("startMilliseconds").GetDouble()), Is.Ordered);
+        Assert.That(rows.Select(row => row.GetProperty("submitMilliseconds").GetDouble()), Is.All.GreaterThanOrEqualTo(0));
+
+        // Every frame the pass retired carries both the frame thread's own sighting of the completion and the
+        // watcher's; only the frames still in flight when it stopped are left without them.
+        var retired = rows.Where(row => row.GetProperty("frame").GetInt64() <= completed).ToArray();
+        Assert.That(retired, Has.Length.GreaterThanOrEqualTo(stamped - framesInFlight));
+        Assert.That(
+            retired.Select(row => row.GetProperty("executeMilliseconds").ValueKind),
+            Is.All.Not.EqualTo(JsonValueKind.Null));
+        Assert.That(
+            retired.Select(row => row.GetProperty("observeMilliseconds").ValueKind),
+            Is.All.Not.EqualTo(JsonValueKind.Null));
+    }
+
+    // The pass is driven by hand rather than measured, because what is read here is the stamps of its frames
+    // and not how long they took.
+    private static void Drive(Action<long> run, int frames)
+    {
+        for (var frame = 0; frame < frames; frame++)
+        {
+            run(frame);
+        }
+    }
 }

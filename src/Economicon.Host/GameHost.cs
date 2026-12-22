@@ -293,6 +293,13 @@ public sealed class GameHost : IDisposable
     /// <summary>The name the graphics driver gives the device, for reports only: its form differs by driver.</summary>
     public string? GpuDevice => _app.GpuDevice;
 
+    /// <summary>Where each frame's time goes, off unless a diagnostic sets a trace before the first frame.</summary>
+    public FenceTrace? Fences
+    {
+        get => _renderer.Fences;
+        set => _renderer.Fences = value;
+    }
+
     /// <summary>Drain GPU work between frames and attribute the last submission's response. For measurement only.</summary>
     public void WaitForFrame()
     {

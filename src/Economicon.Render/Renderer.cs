@@ -26,8 +26,6 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
 
     // The range SDL documents for frames in flight. SDL was seen to accept 99 without complaint, so the
     // range is judged here rather than left to it (work/m4-render-core/progress.md, T2).
-    private const int FewestFramesInFlight = 1;
-    private const int MostFramesInFlight = 3;
 
     private readonly App _app;
     private readonly JsonLinesLogger _logger;
@@ -96,12 +94,14 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
 
     private static void CheckTheSettings(RendererSettings settings)
     {
-        if (settings.FramesInFlight is < FewestFramesInFlight or > MostFramesInFlight)
+        if (settings.FramesInFlight is < RendererSettings.FewestFramesInFlight
+            or > RendererSettings.MostFramesInFlight)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(settings),
                 settings.FramesInFlight,
-                $"A renderer runs between {FewestFramesInFlight} and {MostFramesInFlight} frames in flight, the range SDL allows.");
+                $"A renderer runs between {RendererSettings.FewestFramesInFlight} and "
+                + $"{RendererSettings.MostFramesInFlight} frames in flight, the range SDL allows.");
         }
 
         if (settings.SpritesPerFrame < 1)

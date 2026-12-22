@@ -17,9 +17,15 @@ namespace Economicon.Cli;
 
 // One session, publication and mapped order. Hold a real Update open across the pass.
 // The wait is on the simulation thread alone. A paused session keeps its last publication.
-internal sealed class HostLoad(int rate) : IModule, ISystem, IPublicationWriter<long>, IDisposable
+internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) : IModule, ISystem, IPublicationWriter<long>, IDisposable
 {
     internal const int Warmup = 128;
+
+    /// <summary>The frames a measured pass runs, which a fence trace must keep room for.</summary>
+    internal const int Measured = 1024;
+
+    // The frames Start() spends carrying the white pixel to the GPU, so the trace covers the whole pass.
+    private const int Startup = 64;
     private const int Workers = 2;
     private const int Width = 2560;
     private const int Height = 1440;
@@ -30,6 +36,7 @@ internal sealed class HostLoad(int rate) : IModule, ISystem, IPublicationWriter<
     private readonly ManualResetEventSlim _entered = new();
     private readonly ManualResetEventSlim _release = new();
     private GameHost _host = null!;
+    private FenceTrace? _fences;
     private Texture? _white;
     private FrameReport _render = null!;
     private int _applied;
@@ -50,16 +57,7 @@ internal sealed class HostLoad(int rate) : IModule, ISystem, IPublicationWriter<
 
     internal Action<long> Start()
     {
-        _host = new GameHost(_log, new RendererSettings(1, 2, RendererSettings.DefaultUploadBytesPerFrame), Width, Height);
-        InputFrameBindings.LoadInto(_host.Bindings);
-        var upload = new NamespacedId("bench:upload");
-        _host.OpenView(upload, frame => _white ??= frame.Renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 }));
-        Until(() =>
-        {
-            _host.NextFrame(default);
-            return _white!.IsReady;
-        });
-        _host.CloseView(upload);
+        OpenTheHost();
         _host.StartSimulation(Workers, 80, 1, jobs =>
         {
             var world = new WorldBuilder([this])
@@ -94,6 +92,31 @@ internal sealed class HostLoad(int rate) : IModule, ISystem, IPublicationWriter<
         return new FramePass(Frame, () => _render.SubmittedFrame, () => _render.CompletedFrame,
             id => id == _render.CompletedFrame ? _render.FrameTime : throw new InvalidOperationException("Expired host frame."),
             _host.WaitForFrame).Tick;
+    }
+
+    // The frames this spends carrying the white pixel to the GPU are the Startup the trace keeps room for.
+    private void OpenTheHost()
+    {
+        _host = new GameHost(
+            _log,
+            new RendererSettings(framesInFlight, 2, RendererSettings.DefaultUploadBytesPerFrame),
+            Width,
+            Height);
+        if (traceFences)
+        {
+            _fences = new FenceTrace(Startup + Warmup + Measured);
+            _host.Fences = _fences;
+        }
+
+        InputFrameBindings.LoadInto(_host.Bindings);
+        var upload = new NamespacedId("bench:upload");
+        _host.OpenView(upload, frame => _white ??= frame.Renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 }));
+        Until(() =>
+        {
+            _host.NextFrame(default);
+            return _white!.IsReady;
+        });
+        _host.CloseView(upload);
     }
 
     private static void Until(Func<bool> done)
@@ -230,7 +253,7 @@ internal sealed class HostLoad(int rate) : IModule, ISystem, IPublicationWriter<
             json.WriteString("device", _host.GpuDevice);
             json.WriteString("sdlVersion", App.SdlVersion);
             json.WriteString("presentMode", "offscreen");
-            json.WriteNumber("framesInFlight", 1);
+            json.WriteNumber("framesInFlight", framesInFlight);
             json.WriteNumber("workers", Workers);
             json.WriteNumber("requestedRate", rate);
             json.WriteNumber("appliedRate", _applied);
@@ -246,6 +269,11 @@ internal sealed class HostLoad(int rate) : IModule, ISystem, IPublicationWriter<
             json.WriteNumber("maximumLatencyMilliseconds", _maximum.TotalMilliseconds);
             json.WritePropertyName("frame");
             json.WriteRawValue(_host.Report.ToJson());
+            if (_fences is { } fences)
+            {
+                json.WritePropertyName("fenceTrace");
+                json.WriteRawValue(fences.ToJson());
+            }
             json.WriteEndObject();
         }
 
