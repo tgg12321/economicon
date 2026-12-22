@@ -165,3 +165,8 @@ order list; keeping the fixture pack with the tests that use it avoids both.
 
 **Follow-ups (not tasks).** `econ inspect` names an entity component's rows by entity ID only, so reading a
 workshop needs its ID rather than its row; fine for one workshop, worth a thought when T2 has thousands.
+Also: one fast-check run after this task's commits failed in the engine's served-world tests, where stopping
+the serve answered "Unable to read beyond the end of the stream" instead of stopping it, on a PC 19% busy with
+other work. Those tests pass on their own (14 of 14) and the next full fast check was green in 67.5s, and this
+task touches neither serving nor the host, so it reads as a race between a call and the file a serve writes to
+say where it is listening. Worth an engine goal of its own; nothing here can fix it.
