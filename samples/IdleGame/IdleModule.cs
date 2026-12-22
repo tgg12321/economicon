@@ -16,8 +16,14 @@ public sealed class IdleModule : IModule
     /// <summary>The column of <see cref="Stock"/> holding how many units of that good the game has.</summary>
     public const int StockCount = 0;
 
+    /// <summary>The column of <see cref="Coins"/> holding how many coins the game has to spend.</summary>
+    public const int CoinCount = 0;
+
     /// <summary>The store holding the game's stock, one row per good in the order the load numbers them.</summary>
     public static readonly NamespacedId Stock = new("idle:stock");
+
+    /// <summary>The store holding the game's coins, in its one row.</summary>
+    public static readonly NamespacedId Coins = new("idle:coins");
 
     /// <summary>Which kind of workshop an entity is, as the number the load gives that kind.</summary>
     public static readonly NamespacedId WorkshopKind = new("idle:workshop-kind");
@@ -30,6 +36,9 @@ public sealed class IdleModule : IModule
 
     /// <summary>The system that works every standing workshop for a tick.</summary>
     public static readonly NamespacedId Working = new("idle:working");
+
+    /// <summary>The rule that the game never holds less than nothing of a good or in coins.</summary>
+    public static readonly NamespacedId NothingOwed = new("idle:nothing-owed");
 
     /// <summary>The stock row of a def that is no good, and so holds no stock.</summary>
     internal const int NoStockRow = -1;
@@ -52,6 +61,7 @@ public sealed class IdleModule : IModule
         ArgumentNullException.ThrowIfNull(builder);
         var goods = builder.Defs.AllOf<GoodDef>();
         var stock = builder.AddTableStore(Stock, goods.Length, typeof(long));
+        var coins = builder.AddTableStore(Coins, 1, typeof(long));
         var workshops = new Workshops(builder, stock, StockRowOfEachDef(builder.Defs, goods));
         builder.AddSystem(
             new SystemDeclaration(Founding, SystemPhase.PreUpdate, new FoundingSystem(workshops))
@@ -64,6 +74,11 @@ public sealed class IdleModule : IModule
                 After = [Founding],
                 Reads = [WorkshopKind],
                 Writes = [WorkshopProgress, Stock],
+            });
+        builder.AddInvariant(
+            new InvariantDeclaration(NothingOwed, new NothingOwedInvariant(stock, coins, GoodIds(goods)))
+            {
+                Reads = [Stock, Coins],
             });
     }
 
@@ -86,6 +101,18 @@ public sealed class IdleModule : IModule
         return rows;
     }
 
+    // The goods in stock row order, so a broken rule can name the good whose count went wrong.
+    private static NamespacedId[] GoodIds(IReadOnlyList<(NamespacedId Id, GoodDef Def)> goods)
+    {
+        var ids = new NamespacedId[goods.Count];
+        for (var row = 0; row < ids.Length; row++)
+        {
+            ids[row] = goods[row].Id;
+        }
+
+        return ids;
+    }
+
     private static InvalidOperationException Missing(NamespacedId good) =>
         new($"The good '{good}' is in the loaded content but has no slot of its own.");
 
@@ -99,5 +126,31 @@ public sealed class IdleModule : IModule
     private sealed class WorkingSystem(Workshops workshops) : ISystem
     {
         public void Run(in SystemContext context) => workshops.Work(in context);
+    }
+
+    // The rule that nothing the game holds ever falls below nothing. A count only goes negative where the
+    // game has given away what it never had, so the world is stopped rather than left to carry the mistake.
+    private sealed class NothingOwedInvariant(TableStore stock, TableStore coins, NamespacedId[] goods)
+        : IInvariant
+    {
+        public void Check(in InvariantContext context)
+        {
+            var counts = stock.Read<long>(StockCount);
+            for (var row = 0; row < counts.Length; row++)
+            {
+                if (counts[row] < 0)
+                {
+                    context.Fail(
+                        FormattableString.Invariant(
+                            $"The game holds {counts[row]} of the good '{goods[row]}'."));
+                }
+            }
+
+            var purse = coins.Read<long>(CoinCount)[0];
+            if (purse < 0)
+            {
+                context.Fail(FormattableString.Invariant($"The game holds {purse} coins."));
+            }
+        }
     }
 }

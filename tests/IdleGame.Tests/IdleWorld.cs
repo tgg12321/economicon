@@ -11,7 +11,9 @@ namespace IdleGame.Tests;
 /// <summary>
 /// A world of the idle game with everything a host hands one, made once for a test and disposed with it: the
 /// game's own pack and whatever packs a test loads after it, a seed, a log nobody reads, and the job
-/// scheduler its systems split their work with.
+/// scheduler its systems split their work with. It checks the world's rules every tick, and guards its
+/// stores unless a test asks it not to: a test that puts the game in a state only a bug could reach has to
+/// write a store with no system running, which a guarded world refuses.
 /// </summary>
 internal sealed class IdleWorld : IDisposable
 {
@@ -24,7 +26,8 @@ internal sealed class IdleWorld : IDisposable
         DefDatabase defs,
         ulong seed = 20_261_222,
         int threads = 1,
-        int mostLiveEntityIds = 256)
+        int mostLiveEntityIds = 256,
+        bool guardsItsStores = true)
     {
         _log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
         _metrics = new MetricSampler(capacity: 8, ticksPerSample: 1);
@@ -41,6 +44,8 @@ internal sealed class IdleWorld : IDisposable
             Defs = defs,
             ChunkSize = 16,
             MaximumLiveEntityIds = mostLiveEntityIds,
+            ChecksStoreAccess = guardsItsStores,
+            CheckInterval = 1,
             TimedTickCapacity = 8,
         }.Build();
     }
@@ -76,6 +81,20 @@ internal sealed class IdleWorld : IDisposable
     {
         var stock = (TableStore)World.GetStore(IdleModule.Stock);
         return stock.Read<long>(IdleModule.StockCount)[RowOf(Defs, good)];
+    }
+
+    /// <summary>Puts the game's stock of <paramref name="good"/> at <paramref name="count"/>.</summary>
+    internal void SetStock(NamespacedId good, long count)
+    {
+        var stock = (TableStore)World.GetStore(IdleModule.Stock);
+        stock.Write<long>(IdleModule.StockCount)[RowOf(Defs, good)] = count;
+    }
+
+    /// <summary>Puts the game's coins at <paramref name="coins"/>.</summary>
+    internal void SetCoins(long coins)
+    {
+        var purse = (TableStore)World.GetStore(IdleModule.Coins);
+        purse.Write<long>(IdleModule.CoinCount)[0] = coins;
     }
 
     /// <summary>What the series called <paramref name="series"/> held on the last tick sampled.</summary>
