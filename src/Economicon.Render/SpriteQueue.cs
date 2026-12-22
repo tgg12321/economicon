@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using Economicon.Platform;
 using SDL;
 using static SDL.SDL3;
@@ -41,6 +42,12 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
     private SDL_GPUTransferBuffer* _staging;
     private SDL_GPUBuffer* _instances;
     private int _count;
+
+    // What the frame's draws spent inside SDL, for the frame trace: the pipeline and uniform binds, the whole
+    // batch (its buffer and sampler binds included) and the draw call alone. The frame thread owns all three.
+    private long _bindTicks;
+    private long _drawCallTicks;
+    private long _primitiveTicks;
 
     /// <summary>Creates the pipeline, the samplers and the buffers for a frame of at most that many sprites.</summary>
     /// <exception cref="PlatformException">SDL could not create one of them.</exception>
@@ -108,6 +115,16 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
     /// pass before any of the frame's drawing.
     /// </summary>
     /// <exception cref="PlatformException">SDL could not map or upload the frame's sprite records.</exception>
+    /// <summary>Reads the SDL time this frame's draws spent and starts the next frame's count.</summary>
+    internal (long Bind, long DrawCalls, long Primitives) TakeDrawTicks()
+    {
+        var spent = (_bindTicks, _drawCallTicks, _primitiveTicks);
+        _bindTicks = 0;
+        _drawCallTicks = 0;
+        _primitiveTicks = 0;
+        return spent;
+    }
+
     internal void Upload(SDL_GPUCommandBuffer* commands)
     {
         _order.Take(_keys.AsSpan(0, _count + _meshCount), _itemsPerPass);
@@ -214,8 +231,9 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
     private static bool SharesABatchWith(in Batched one, in Batched other) =>
         ReferenceEquals(one.Texture, other.Texture) && one.Material == other.Material;
 
-    private void DrawBatch(SDL_GPURenderPass* pass, in Batched batched, int firstSprite, int sprites)
+    private long DrawBatch(SDL_GPURenderPass* pass, in Batched batched, int firstSprite, int sprites)
     {
+        var batching = Stopwatch.GetTimestamp();
         // A batch is where in the instance buffer the pass starts reading: T1 measured this against pushing
         // the first sprite's index as uniform data and chose the binding offset.
         var records = new SDL_GPUBufferBinding
@@ -231,7 +249,11 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
             sampler = batched.Material.Filter == TextureFilter.Linear ? _linear : _nearest,
         };
         SDL_BindGPUFragmentSamplers(pass, first_slot: 0, &picture, 1);
+        var primitives = Stopwatch.GetTimestamp();
         SDL_DrawGPUPrimitives(pass, CornersPerSprite, (uint)sprites, first_vertex: 0, first_instance: 0);
+        var drawn = Stopwatch.GetTimestamp();
+        _primitiveTicks += drawn - primitives;
+        return drawn - batching;
     }
 
     private SDL_GPUGraphicsPipeline* CreatePipeline(bool scene)

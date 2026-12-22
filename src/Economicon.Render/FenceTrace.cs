@@ -12,9 +12,10 @@ namespace Economicon.Render;
 /// how long SDL took to hand out a command buffer, how long the frame took to record into it, how long the
 /// hand-over itself took, how long the GPU then ran, and how much later the fence watcher saw what the frame
 /// thread could already see. The record span is split again across the frame's own queueing and clears, its
-/// texture and mesh uploads, its sprite records and its four passes. A temporary diagnostic for the
+/// texture and mesh uploads, its sprite records and its four passes, and the passes again across beginning
+/// them and the draws inside them. A temporary diagnostic for the
 /// Direct3D 12 frame budget: give a renderer one through <see cref="Renderer.Fences"/> and read
-/// <see cref="ToJson"/> once the run is over. Stamping a frame writes nine timestamps into arrays the trace
+/// <see cref="ToJson"/> once the run is over. Stamping a frame writes nine timestamps and two durations into arrays the trace
 /// already holds and allocates nothing; frames past the room it was given are not kept.
 /// </summary>
 public sealed class FenceTrace
@@ -26,6 +27,11 @@ public sealed class FenceTrace
     private readonly long[] _queued;
     private readonly long[] _uploaded;
     private readonly long[] _drawn;
+    private readonly long[] _beginning;
+    private readonly long[] _drawing;
+    private readonly long[] _binding;
+    private readonly long[] _drawCalls;
+    private readonly long[] _primitives;
     private readonly long[] _recorded;
     private readonly long[] _submitted;
     private readonly long[] _polled;
@@ -41,6 +47,11 @@ public sealed class FenceTrace
         _queued = new long[frames];
         _uploaded = new long[frames];
         _drawn = new long[frames];
+        _beginning = new long[frames];
+        _drawing = new long[frames];
+        _binding = new long[frames];
+        _drawCalls = new long[frames];
+        _primitives = new long[frames];
         _recorded = new long[frames];
         _submitted = new long[frames];
         _polled = new long[frames];
@@ -56,9 +67,13 @@ public sealed class FenceTrace
     /// <summary>
     /// Where the frame thread was inside the record span: when it finished queueing the frame's own draws and
     /// the clear passes the frame began with, when the frame's textures and meshes were recorded, and when the
-    /// frame's sprite records were. The four passes run from there to the hand-over.
+    /// frame's sprite records were. The four passes run from there to the hand-over, and of that span
+    /// <paramref name="beginning"/> and <paramref name="drawing"/> are the ticks spent beginning the passes
+    /// and recording the draws inside them; what is left is spent ending them.
     /// </summary>
-    internal void Recording(long frame, long queued, long uploaded, long drawn)
+    internal void Recording(
+        long frame, long queued, long uploaded, long drawn, long beginning, long drawing,
+        (long Bind, long DrawCalls, long Primitives) draws)
     {
         if (!Keeps(frame))
         {
@@ -69,6 +84,11 @@ public sealed class FenceTrace
         _queued[index] = queued;
         _uploaded[index] = uploaded;
         _drawn[index] = drawn;
+        _beginning[index] = beginning;
+        _drawing[index] = drawing;
+        _binding[index] = draws.Bind;
+        _drawCalls[index] = draws.DrawCalls;
+        _primitives[index] = draws.Primitives;
     }
 
     internal void Submitted(long frame, long begun, long acquired, long recorded, long submitted)
@@ -146,6 +166,11 @@ public sealed class FenceTrace
         json.WriteNumber("uploadMilliseconds", Span(_queued[index], _uploaded[index]));
         json.WriteNumber("spriteMilliseconds", Span(_uploaded[index], _drawn[index]));
         json.WriteNumber("passMilliseconds", Span(_drawn[index], _recorded[index]));
+        json.WriteNumber("passBeginMilliseconds", Milliseconds(_beginning[index]));
+        json.WriteNumber("passDrawMilliseconds", Milliseconds(_drawing[index]));
+        json.WriteNumber("bindMilliseconds", Milliseconds(_binding[index]));
+        json.WriteNumber("drawCallMilliseconds", Milliseconds(_drawCalls[index]));
+        json.WriteNumber("primitiveMilliseconds", Milliseconds(_primitives[index]));
         json.WriteNumber("submitMilliseconds", Span(_recorded[index], _submitted[index]));
         WriteSpan(json, "executeMilliseconds", _submitted[index], _polled[index]);
         WriteSpan(json, "observeMilliseconds", _polled[index], _finished[index]);
@@ -165,6 +190,8 @@ public sealed class FenceTrace
             json.WriteNumber(name, Span(from, to));
         }
     }
+
+    private static double Milliseconds(long ticks) => Stopwatch.GetElapsedTime(0, ticks).TotalMilliseconds;
 
     // Signed: the watcher sometimes sees a fence before the frame thread's own query does.
     private static double Span(long from, long to) =>

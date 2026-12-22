@@ -225,14 +225,21 @@ public sealed unsafe partial class Renderer
         var uploaded = Stopwatch.GetTimestamp();
         _sprites.Upload(commands);
         var drawn = Stopwatch.GetTimestamp();
+        var beginning = 0L;
+        var drawing = 0L;
         for (var pass = 0; pass < SpriteQueue.PassCount; pass++)
         {
-            var drawing = pass == (int)RenderPass.Scene ? target.BeginScene(commands) : target.BeginLoadedPass(commands);
-            passes[pass] = _sprites.Draw(drawing, commands, (RenderPass)pass, _cameras.WorldToClip((RenderPass)pass));
-            SDL_EndGPURenderPass(drawing);
+            var before = Stopwatch.GetTimestamp();
+            var recording = pass == (int)RenderPass.Scene ? target.BeginScene(commands) : target.BeginLoadedPass(commands);
+            var begun = Stopwatch.GetTimestamp();
+            passes[pass] = _sprites.Draw(recording, commands, (RenderPass)pass, _cameras.WorldToClip((RenderPass)pass));
+            var drew = Stopwatch.GetTimestamp();
+            SDL_EndGPURenderPass(recording);
+            beginning += begun - before;
+            drawing += drew - begun;
         }
 
-        Fences?.Recording(_submitted + 1, queued, uploaded, drawn);
+        Fences?.Recording(_submitted + 1, queued, uploaded, drawn, beginning, drawing, _sprites.TakeDrawTicks());
         ReportMeshes(passes);
         return uploadedBytes;
     }

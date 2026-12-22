@@ -344,6 +344,55 @@ public class RendererTests
             Is.EqualTo(rows.Select(row => Span(row, "recordMilliseconds"))).Within(0.001));
     }
 
+    // Which of the calls a pass is made of spends the pass span: beginning the pass, the draws inside it, or
+    // ending it (work/m4-d3d12-frame-budget, T3).
+    [Test]
+    public void Frame_WithAFenceTrace_SplitsThePassSpanAcrossBeginningPassesAndDrawing()
+    {
+        const int Frames = 4;
+        using var renderer = new Renderer(_app, new RendererSettings(2, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        var fences = new FenceTrace(Frames);
+        renderer.Fences = fences;
+        using var target = renderer.CreateOffscreenTarget(160, 90);
+        DrainEveryFrame(renderer, target, Frames);
+
+        using var json = JsonDocument.Parse(fences.ToJson());
+        var rows = json.RootElement.GetProperty("frames").EnumerateArray().ToArray();
+        double Span(JsonElement row, string name) => row.GetProperty(name).GetDouble();
+
+        Assert.That(rows.Select(row => Span(row, "passBeginMilliseconds")), Is.All.GreaterThanOrEqualTo(0));
+        Assert.That(rows.Select(row => Span(row, "passDrawMilliseconds")), Is.All.GreaterThanOrEqualTo(0));
+        Assert.That(
+            rows.Select(row => Span(row, "passBeginMilliseconds") + Span(row, "passDrawMilliseconds")),
+            Is.All.LessThanOrEqualTo(rows.Max(row => Span(row, "passMilliseconds")) + 0.001));
+    }
+
+    // Which SDL calls inside the draws spend the pass: binding the sprite pipeline and its uniforms, or the
+    // draw calls themselves (work/m4-d3d12-frame-budget, T3).
+    [Test]
+    public void Frame_WithAFenceTrace_SplitsTheDrawSpanAcrossBindingAndDrawCalls()
+    {
+        const int Frames = 4;
+        using var renderer = new Renderer(_app, new RendererSettings(2, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        var fences = new FenceTrace(Frames);
+        renderer.Fences = fences;
+        using var target = renderer.CreateOffscreenTarget(160, 90);
+        DrainEveryFrame(renderer, target, Frames);
+
+        using var json = JsonDocument.Parse(fences.ToJson());
+        var rows = json.RootElement.GetProperty("frames").EnumerateArray().ToArray();
+        double Span(JsonElement row, string name) => row.GetProperty(name).GetDouble();
+
+        Assert.That(rows.Select(row => Span(row, "bindMilliseconds")), Is.All.GreaterThanOrEqualTo(0));
+        Assert.That(rows.Select(row => Span(row, "drawCallMilliseconds")), Is.All.GreaterThanOrEqualTo(0));
+        Assert.That(
+            rows.Select(row => Span(row, "bindMilliseconds") + Span(row, "drawCallMilliseconds")),
+            Is.All.LessThanOrEqualTo(rows.Max(row => Span(row, "passDrawMilliseconds")) + 0.001));
+        Assert.That(
+            rows.Select(row => Span(row, "primitiveMilliseconds")),
+            Is.All.LessThanOrEqualTo(rows.Max(row => Span(row, "drawCallMilliseconds")) + 0.001));
+    }
+
     // The host rows wait for every frame they submit, which is what gives each frame a poll of its own fence.
     private static void DrainEveryFrame(Renderer renderer, OffscreenTarget target, int frames)
     {
