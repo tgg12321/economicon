@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using System.Text.Json;
@@ -35,6 +35,11 @@ public class EveryScenarioAsPeersTests
 
     // The peer counts the goal names for every shipped scenario.
     private static readonly int[] PeerCountsTheGoalNames = [2, 4];
+
+    // The two files the sample scene ships, one per content variant. Named here rather than searched for,
+    // so a file renamed or no longer published is a failure and not a silently smaller sweep.
+    private static readonly string[] TheSampleScenesScenarioFiles =
+        ["sample-scene-modded.json", "sample-scene.json"];
 
     private static readonly DateTimeOffset Now = new(2026, 12, 15, 21, 0, 0, TimeSpan.Zero);
 
@@ -90,6 +95,27 @@ public class EveryScenarioAsPeersTests
                 Is.Not.Empty,
                 "no shipped scenario loads another pack over the base pack");
         });
+    }
+
+    /// <summary>
+    /// Both content variants of the sample scene - the world the sample's window and its captures draw - are
+    /// in the set the sweep plays, each at every peer count the goal names. A folder or a copy rule that
+    /// stopped shipping either file would leave the rendered sample with no multi-peer check at all, and
+    /// every other file still in the folder would sweep green regardless.
+    /// </summary>
+    [Test]
+    public void TheSweep_PlaysBothContentVariantsOfTheSampleScene_AtEveryPeerCount()
+    {
+        var played = EveryScenarioAsTwoAndFourPeers()
+            .Select(played => (Path.GetFileName((string)played.Arguments[0]!), (int)played.Arguments[1]!))
+            .ToArray();
+
+        Assert.That(
+            played,
+            Is.SupersetOf(
+                from file in TheSampleScenesScenarioFiles
+                from peers in PeerCountsTheGoalNames
+                select (file, peers)));
     }
 
     /// <summary>
