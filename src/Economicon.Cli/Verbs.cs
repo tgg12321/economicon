@@ -357,7 +357,8 @@ internal static partial class Verbs
                     "a system threw while the world ticked, or the serve stopped listening before a client "
                         + "stopped it; the report says where"),
             ],
-            (options, host) => ServeCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
+            (options, host) => ServeCommand.Run(
+                options, host.Output, host.Error, host.Time, host.Catalog, host.Presentation)),
         new(
             "sweep",
             "Runs one scenario file once per seed of a range, every world in this process on one worker "

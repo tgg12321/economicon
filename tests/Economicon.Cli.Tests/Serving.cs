@@ -23,9 +23,9 @@ internal sealed class Serving : IDisposable
     private readonly StringWriter _problems = new();
     private int _exitCode = -1;
 
-    private Serving(string[] options, TimeProvider time, ModuleCatalog catalog) =>
+    private Serving(string[] options, TimeProvider time, ModuleCatalog catalog, OpenViews[] views) =>
         _thread = new Thread(() =>
-            _exitCode = Program.Run(options, _written, _problems, time, catalog))
+            _exitCode = Program.Run(options, _written, _problems, time, catalog, views))
         {
             IsBackground = true,
             Name = "econ serve under test",
@@ -36,12 +36,18 @@ internal sealed class Serving : IDisposable
 
     public string Problems => _problems.ToString();
 
-    public static Serving Start(string[] options, RunsFolder runs, TimeProvider time, ModuleCatalog catalog)
+    /// <summary>
+    /// Starts a serve and waits for the connection file clients find it by. Presentation views handed in
+    /// here are the ones a client can then ask the served world for a picture of; handed none, the serve
+    /// answers no picture and loads no graphics.
+    /// </summary>
+    public static Serving Start(
+        string[] options, RunsFolder runs, TimeProvider time, ModuleCatalog catalog, params OpenViews[] views)
     {
         // The run folders that were there already: a second serve in the same runs folder has to find
         // the run it started itself, not the one a serve before it left behind.
         var before = runs.Runs().ToHashSet(StringComparer.Ordinal);
-        var serving = new Serving(options, time, catalog);
+        var serving = new Serving(options, time, catalog, views);
         serving._thread.Start();
         serving.Folder = serving.WaitForTheConnectionFile(runs, before);
         return serving;

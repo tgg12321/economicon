@@ -50,6 +50,10 @@
          a run through Program.Run and a catalog alone, and their tests reach them here
          (work/m2-run-reports/progress.md, T2). -->
     <InternalsVisibleTo Include="Economicon.Cli.Tests" />
+    <!-- The serve tests that need a GPU device live in a project of their own (the macOS gate leaves it
+         out), and they drive a serve with the same helpers the others do: the client that ships, over the
+         connection file in a run folder (work/m4-control-screenshots/progress.md, T7). -->
+    <InternalsVisibleTo Include="Economicon.Cli.Rendering.Tests" />
     <!-- EconProcessTests reads the one verb table to say which commands an unknown verb is answered with,
          so adding a verb cannot leave a second list of them behind (work/m2-control-api/progress.md, T10). -->
     <InternalsVisibleTo Include="Economicon.Quality.Tests" />

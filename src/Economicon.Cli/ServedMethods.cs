@@ -194,7 +194,9 @@ internal static class ServedMethods
         "Saves the picture a game host is showing into this run's folder, drawing no frame for it, and "
             + "answers where that picture is, how big it is, which view it is of and which frame and tick it "
             + "holds. Named a view and a size, it draws that one view alone at that size instead, leaving "
-            + "the window's own views as they were. A served world draws nothing and so has no picture to save.");
+            + "the window's own views as they were. A world under 'econ serve' answers this only where "
+            + "presentation views were handed in with it, and then only for a named view at a named size: a "
+            + "serve has no window of its own to picture.");
 
     public static readonly ServedMethod SetTunable = new(
         "world:set-tunable",
@@ -242,7 +244,8 @@ internal static class ServedMethods
 
     /// <summary>
     /// The methods a world under <c>econ serve</c> answers, in the order a request name sorts in, as the
-    /// host's own table is ordered.
+    /// host's own table is ordered. <see cref="Screenshot"/> is not among them: a serve answers it only
+    /// where presentation views were handed in with the world, which the <c>econ</c> binary hands none of.
     /// </summary>
     public static readonly IReadOnlyList<ServedMethod> OfAServedWorld =
     [

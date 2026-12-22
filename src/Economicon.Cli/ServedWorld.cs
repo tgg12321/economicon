@@ -19,15 +19,18 @@ internal sealed partial class ServedWorld : IDisposable
 
     /// <summary>
     /// Takes the address the world will be served on, which <see cref="Serve"/> then writes into the run
-    /// folder for clients to find.
+    /// folder for clients to find. The presentation views handed in, if any, are what a client can ask this
+    /// world for a picture of; handed none, the world answers no picture and loads no graphics.
     /// </summary>
     /// <exception cref="IOException">The listener cannot be opened.</exception>
-    public ServedWorld(ScenarioRun run, TextWriter error, ControlListener? listener = null)
+    public ServedWorld(
+        ScenarioRun run, TextWriter error, OpenViews[]? views = null, ControlListener? listener = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(error);
 
         _run = run;
+        _views = views ?? [];
         _server = new ControlServer(
             run.Folder.Path,
             run.Folder.RunId,
@@ -64,5 +67,9 @@ internal sealed partial class ServedWorld : IDisposable
     /// <exception cref="IOException">The connection file cannot be written.</exception>
     public void OpenTheServe() => _server.OpenTheServe();
 
-    public void Dispose() => _server.Dispose();
+    public void Dispose()
+    {
+        _server.Dispose();
+        _host?.Dispose();
+    }
 }

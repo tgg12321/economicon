@@ -31,4 +31,10 @@ internal sealed record VerbHost(TextWriter Output, TextWriter Error, TimeProvide
     /// </summary>
     public Func<BenchmarkHost>? Machine { get; init; }
 
+    /// <summary>
+    /// The presentation views <c>serve</c> opens on a host of its own, so a client can ask the served world
+    /// for a picture of one of them. None handed in, a serve builds no host and loads no graphics at all.
+    /// </summary>
+    public OpenViews[] Presentation { get; init; } = [];
+
 }

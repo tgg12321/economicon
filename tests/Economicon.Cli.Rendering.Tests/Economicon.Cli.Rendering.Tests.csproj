@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Economicon.Cli.Rendering.Tests</RootNamespace>
     <!-- While a background collection runs, an allocation test can read bytes nobody allocated. -->
@@ -13,6 +13,14 @@
     <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
     <Compile Include="../Economicon.Cli.Tests/MaterialJson.cs" Link="MaterialJson.cs" />
     <Compile Include="../Economicon.Cli.Tests/PackMaterialFixture.cs" Link="PackMaterialFixture.cs" />
+    <!-- A serve is driven here exactly as the serve tests drive one - started on a thread, found by its
+         connection file, asked through 'econ call', stopped by a request - so the same helpers do it, rather
+         than a second set that could drift from them (the CLI makes its internals visible here for them). -->
+    <Compile Include="../Economicon.Cli.Tests/ControlCaller.cs" Link="ControlCaller.cs" />
+    <Compile Include="../Economicon.Cli.Tests/FakeClock.cs" Link="FakeClock.cs" />
+    <Compile Include="../Economicon.Cli.Tests/RunsFolder.cs" Link="RunsFolder.cs" />
+    <Compile Include="../Economicon.Cli.Tests/ScenarioFolder.cs" Link="ScenarioFolder.cs" />
+    <Compile Include="../Economicon.Cli.Tests/Serving.cs" Link="Serving.cs" />
     <!-- The atlas pictures a scenario writes are read back here the way the other tests of them read them:
          the PNG reader that trusts nothing the encoder wrote, and the folder that refuses to delete anything
          but a page picture. -->

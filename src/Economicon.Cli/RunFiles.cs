@@ -77,6 +77,16 @@ internal static class RunFiles
         FormattableString.Invariant($"field-{ordinal}-{AsAFileName(store.ToString())}-{column}-tick{tick}.png");
 
     /// <summary>
+    /// A picture of one presentation view, drawn on its own when a control client asks a served world for
+    /// one; the size it was drawn at is in the answer, not in the file.
+    /// </summary>
+    /// <param name="view">The <c>pack:name</c> of the view drawn.</param>
+    /// <param name="tick">The tick the world was at.</param>
+    /// <param name="ordinal">Which file of the serve this is.</param>
+    public static string ScreenshotOf(NamespacedId view, long tick, int ordinal) =>
+        FormattableString.Invariant($"screenshot-{ordinal}-{AsAFileName(view.ToString())}-tick{tick}.png");
+
+    /// <summary>
     /// The bundle of the run's first failure, written only by a run that failed (design section 9): the
     /// replay, the snapshot of the world as it stood before the failing tick, the last of the log and the
     /// hash trail, in one file a reader can hand back for a replay of the failure
