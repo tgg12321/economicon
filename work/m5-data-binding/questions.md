@@ -158,3 +158,19 @@ be given a bigger buffer of its own when it is opened.
 the new one, and the two tests that read what a full buffer kept would flip. It is a handful of lines either
 way, so this is cheap to reverse; the default size is a number given when a buffer is opened and costs nothing
 to change.
+
+## A9 (T5, 2026-12-22): A screen's list can be asked how often each of its rows changed
+
+**Question:** How does a table widget outside the engine's own screen code tell a row whose values moved from
+one that stood still?
+
+**Options:** Keep the count of changes per row inside the engine, so only the engine's own table can read it,
+and give anything else no way to ask. Or make the count readable by anyone holding the list, which is one
+read-only number per row and nothing a caller can set.
+
+**Chosen:** The count is readable. A table written by a mod has to decide what to lay out again exactly as the
+engine's own table does, and a mod that cannot ask is a feature a mod cannot reach. It also let the test that
+runs a real game with its simulation on its own thread check the counts from outside.
+
+**To change it later:** Hiding it again would be a breaking change for anything that reads it, and the engine's
+own table would be the only kind of table that can avoid re-laying out rows that did not move.

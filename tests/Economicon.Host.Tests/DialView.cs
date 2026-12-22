@@ -6,8 +6,8 @@ namespace Economicon.Host.Tests;
 
 /// <summary>The screen's view of the dials, filled from the publication the simulation hands over.</summary>
 [ViewModel]
-internal sealed partial class GaugeView
+internal sealed partial class DialView
 {
     [Bound]
-    public partial RowsOf<Gauge> Gauges { get; }
+    public partial RowsOf<Dial> Dials { get; }
 }

@@ -451,3 +451,87 @@ for exactly this). The other two notes (`src/Economicon.UI/PublicAPI.Unshipped.t
   carries the reason.
 - A buffer opened after the simulation started receives nothing, since the callback is bound at
   `StartSimulation`. Nothing in the repo opens one late and the doc comment says to open it first.
+
+## 2026-12-22 — T5: fill a view model from a publication and report the rows that changed
+
+`RowsOf<TRow>.Take(ReadOnlySpan<TRow>)` now takes the rows presentation read from a publication, works out
+which positions hold a different value than the last take, and reports those through `ReportChanged` as runs.
+The view-model generator writes the comparison into each list property's nested row source as a field-by-field
+loop (`ViewModelSource.Rows.cs`, `MovedRowsOf`), so a row costs no call and padding is never read.
+
+### Decision: how a frame learns which rows changed (T5, 2026-12-22)
+**Options:**
+- *Compare row bytes on the frame thread.* One `SequenceEqual` per row over the copy both sides already hold.
+  Needs no sim-side work and survives any number of skipped ticks, because it compares what the frame last
+  showed against what it is showing now. Reads padding, so a row type with a gap between its members reports
+  changes that did not happen; `Gauge` in the UI tests is exactly such a type.
+- *Mark rows in `IPublicationWriter<T>` on the simulation thread.* The writer knows which store rows it wrote,
+  so it could set a flag per row. Fails a skipped tick: a mark is relative to the tick that made it and rides
+  in a buffer the frame may never take, so the marks of every publication the frame skipped are lost with the
+  buffer. Making it survive needs a monotonic per-row version column instead of a flag — 8 bytes a row
+  (~80 KB at the goal's 10,000 rows), published every tick, plus the same comparison on the frame side anyway,
+  and the comparison the sim does to maintain it lands inside the sim's own 0.5 ms budget.
+- *Compare row members on the frame thread* (chosen). Same place and same skipped-tick behaviour as the byte
+  compare, but the generator writes `was[row].Field != now[row].Field || ...` for the columns it already knows,
+  so padding bytes cannot read as a change and the comparison is a tight loop over two spans.
+**Sources:** a local microbenchmark written and run this session (`dotnet run compare.cs -c Release`, scratch
+outside the repo), 10,000 rows of 8 `long` columns = a 64-byte row, 625 KB a copy, 1,000 scattered rows
+changed, 200 warm-up and 2,000 timed runs. **The PC was busy** (other programs used 30–64% of it during this
+session's runs), so these are comparisons between the three, not a baseline:
+
+```
+row bytes compared on the frame thread  : median 0.0560 ms, best 0.0520 ms, found 1000
+row members compared on the frame thread: median 0.0177 ms, best 0.0160 ms, found 1000
+columns compared on the sim thread      : median 0.0576 ms, best 0.0450 ms, found 1000
+```
+
+All three found exactly the 1,000 changed rows. **Chosen:** members on the frame thread — about three times
+faster than bytes at this shape, the only one of the three that cannot be fooled by padding, and it needs
+nothing of the simulation thread, whose 0.5 ms budget is the tighter one.
+
+A per-row virtual `ValuesDiffer(in TRow, in TRow)` on `RowsOf<TRow>` was rejected before measuring: 10,000
+calls that cannot inline would give back the speed the member compare won, and RCS1242 bans `in` parameters of
+a non-readonly struct, which a row written field by field by a publication writer has to be. The seam is one
+call per take instead: `protected abstract void MarkRowsThatMoved(ReadOnlySpan<TRow> was, ReadOnlySpan<TRow>
+now, Span<bool> moved)`.
+
+**What reporting by position costs, at this goal's shape:** with no row added or removed, exactly the rows
+whose values moved are reported — the 1,000 changed rows of the performance scene cost 1,000 reports, and only
+the visible ones are re-laid out. A row added or removed at position *p* shifts every later row, so all
+10,000 − *p* of them report changed: 9,000 extra at the front, about 5,000 extra for a change in the middle,
+none at the end. goal.md's *Approach* asks for position first because it is always correct; a later goal can
+cut the shift by matching on the entity column, which every row keeps (`Dial.Sensor` in the host test,
+`Reading.Entity` in the UI tests).
+
+**Evidence.** `GREEN in 127.6s` (build 55.3s, fast tests 64.0s, guard scan 8.2s). Tests:
+`RowsOfTests` (9) covers rows that stood still, scattered rows that moved, a row whose entity changed, a
+publication that grew and one that shrank, a row removed from the middle, the entity column still readable at
+its new position, and gap bytes that differ while no value moved; `RowsOfAllocationTests.Take_RowsOfASizeAlreadyHeld_AllocatesNothing`
+holds the 0-bytes-a-frame budget once the buffer has grown; `GameHostTests.BoundRowsShowTheNewestPublicationAndReportOnlyTheRowsThatMoved`
+runs a real `GameHost` with the simulation on its own thread, shows the first frame the only tick published so
+far, lets the simulation run to tick 4 so the next frame skips ticks, and asserts the view holds that
+publication's values, that the pinned row is never reported changed, that the turning rows are, and that
+`ReaderWaits + SimWaits` is 0 after `Dispose`. That last test fails (dial 0 reported changed) when `Take` is
+made to report every row, which is the bug it catches.
+
+**Looked at.** The frame side has no CLI or control-API surface yet: `econ` has no screen or widget verb
+(`grep` over `Economicon.Cli`, `Economicon.Session`, `Economicon.Host` finds none), because screens become a
+readable widget tree in the widgets goal (T7/T8). What could be looked at was the publishing side:
+`econ run scenarios/diag-load.json --snapshot --json` (pass, 10 ticks, 11 systems) and
+`econ inspect runs/20261222-195724-ac4069/world.snapshot --json` (tick 10, the store list and hashes). The
+real `GameHost` run is in the host test above. Follow-up: when T7 adds the widget tree, a bound list's rows
+and their change counts should be readable from it, so an agent can see a screen's rows without a test.
+
+**Notes for review added by this task:**
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` — two lines: `RowsOf<TRow>.MarkRowsThatMoved`, the seam the
+  generator overrides, and `RowSource.ChangeCountOf`, which went from internal to public so a widget outside
+  `Economicon.UI` (a mod's own table, or a host-level test) can tell a row that moved from one that stood still.
+- `tests/Economicon.Analyzers.Tests/ViewModelGenerator.WarmthView.verified.txt` — the golden now holds the
+  `MarkRowsThatMoved` override the generator writes; the only change in it.
+- `tests/Economicon.UI.Tests/Gauge.cs:12` — the guard reads `[StructLayout(LayoutKind.Explicit, Size = 24)]`
+  as a skip or retry. It is neither: it is the row type with a gap between its members that acceptance item 5
+  needs, and the gap is the whole point of the test.
+
+**Follow-ups:** none blocking. `src/Economicon.Analyzers/ViewModelSource.cs` reached the 400-line limit and was
+split into `ViewModelSource.Rows.cs` (the nested row source: columns, cells, the comparison); nothing else
+moved.

@@ -77,7 +77,7 @@
         "A row type with padding bytes between its members reports no change when no member's value moved."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
