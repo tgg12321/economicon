@@ -155,3 +155,86 @@ auto-fit cannot be done without reading rows nothing is drawing.
   the storage decision says that descent must not be a method call per widget.
 - `WrittenRows`, the test source, takes its columns as an `object[]` and not a `params` list: a lone
   `string[]` would otherwise become the list itself and look like one column per character slot.
+
+### Decision: How does a table find the first visible row? (T2, 2026-12-21)
+**Options:**
+- **Divide the scroll offset by the uniform row height.** One integer divide a frame, no state to keep and
+  nothing to rebuild when the source changes size. Costs: it only works while every row is the same height,
+  so `m5-layout-tree` would have to replace it to get rows of differing height.
+- **Binary search a prefix array of row offsets.** Works for rows of any height, which is what
+  `m5-layout-tree` would need. Costs: an `int` per row (40 KB at 10,000 rows) that has to be rebuilt whenever
+  the row count or any row's height changes, and a scattered read per search step rather than one divide.
+
+**Sources:** an experiment run on this PC (`tmp/t2-visible-rows`, not committed), Release, 10,000 rows of
+height 24 in a 1440-high area, 1,000,000 lookups per option after a 100,000-lookup warm-up:
+
+| | per frame |
+|---|---|
+| divide | 0.83 ns |
+| binary search (14 steps) | 10.61 ns |
+| rebuilding the offsets array after a size change | 1.98 µs |
+
+**Chosen:** the divide. Both are far inside the 1 ms frame, so the numbers do not decide it; what decides it
+is the 40 KB array and its 2 µs rebuild, which buy nothing while rows are all one height — and rows of
+differing height are out of this goal (goal.md, *Scope*). The two sit behind the same two lines of `LayOut`,
+so `m5-layout-tree` swaps the divide for a search over its own offsets without touching the cell loop; what
+it would also have to add then is the invalidation that keeps that array right, which is why it is not built
+here for a case nothing reaches.
+
+## 2026-12-21 — T2 done: only the visible rows, at every scroll position
+
+**What changed**
+- `TableWidget.RowsLaidOut`: how many rows the last layout laid cells out for, so a frame's virtualization can
+  be asserted and reported without dividing the cell count by a column count that may be zero.
+- The scroll offset is clamped at layout, not in the setter: `ScrollOffset` takes any value and `LayOut`
+  brings it inside `[0, RowCount × RowHeight − areaHeight]`, writing the clamped value back. Scrolling past
+  either end now lands on the furthest valid offset instead of throwing (above the first row) or laying out
+  nothing (past the last). A source that shrinks under a table scrolled to its end is pulled back in on the
+  next layout, and a source shorter than the area scrolls to its top.
+- A row's y is computed from its distance to the first visible row and the part-row remainder
+  (`(row − firstRow) × RowHeight − ScrollOffset % RowHeight`) instead of `row × RowHeight − ScrollOffset`.
+  The same number, without an intermediate that grows with the row index.
+
+**Evidence**
+- `pwsh scripts/check.ps1`: `GREEN in 53.0s` (build ok, tests (fast) ok, guard scan ok).
+- `TableVirtualizationTests`, at the `table-load` shape (10,000 rows × 8 columns of 320, row height 24, area
+  2560×1440, so 60 visible rows): `LayOut_AtTheTopOfTenThousandRows_LaysOutTheRowsTheAreaShows` (60 rows,
+  0–59), `..._InTheMiddleOf...` (60 rows, 5000–5059), `..._AtTheEndOf...` (60 rows, 9940–9999),
+  `LayOut_PartWayIntoARow_LaysOutOneRowMoreThanTheAreaShows` (61 rows, 5000–5060); each asserts
+  `RowsLaidOut ≤ 62` and the first and last source row.
+- Source size: `LayOut_AnEmptySource_LaysOutNoRowAndNoCell`, `LayOut_ASourceOfOneRow_LaysOutThatRow`,
+  `LayOut_ASourceThatShrankWhileScrolledToTheEnd_PullsTheScrollOffsetBackIntoTheSource`,
+  `LayOut_ASourceThatGrewWhileScrolledToTheEnd_KeepsLayingOutTheRowsTheAreaShows`,
+  `LayOut_ASourceShorterThanTheArea_ScrollsToTheTop`.
+- Clamping: `LayOut_ScrolledPastTheLastRow_LaysOutTheSameCellsAsAtTheFurthestValidOffset` and
+  `LayOut_ScrolledAboveTheFirstRow_LaysOutTheSameCellsAsAtTheTop` compare the whole cell array against the
+  valid offset's, with `int.MaxValue` and `int.MinValue` as the asked offsets.
+- `LayOut_ARepeatedLayOutWhileTheSourceChangesSize_AllocatesNothing`: 100 frames that each shrink the source
+  by a row and scroll by a row, 0 bytes.
+- Looked at it, not only the tests: a scratch program (`tmp/t2-look`, not committed) laid the same shape out
+  and printed each position as JSON. Top 60 rows 0–59, middle 60 rows from 5000 at y 0, 7 units into a row 61
+  rows from 5000 at y −7, end 60 rows 9940–9999; `int.MaxValue` reports offset 238560 and the same last 60
+  rows, `int.MinValue` reports 0 and rows 0–59; shrinking the source to 100 then 1 then 0 reports 60, 1 and 0
+  rows laid out with the offset back at 0.
+
+**Notes for review**
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` changed: `RowsLaidOut` is the count this task's *Done when* item
+  is asserted against, so it is public and the analyzer requires the line.
+- Two tests are gone because T2 replaces the behaviour they asserted, each with a clamp test in their place:
+  `ScrollOffset_SetBelowZero_Throws` (a negative offset now clamps instead of throwing) and
+  `LayOut_ScrolledPastTheLastRow_LaysOutNoCell` (past the end now clamps to the furthest valid offset).
+
+**Decisions**
+- The decision record above (how the first visible row is found).
+- Clamping at layout rather than in the setter: the setter does not know the area, and one clamp against the
+  area and the row count covers both ends and a source that changed size, in one place. Chose that over a
+  setter that clamps the low end and a layout that clamps the high end (two places, and a stale clamp
+  whenever the area or the row count changes after the set).
+- `RowsLaidOut` as its own counter rather than `Cells.Length / ColumnCount`: a source of zero columns would
+  divide by zero, and the count a budget is written against should not be arithmetic a caller has to get right.
+
+**Follow-ups (not tasks)**
+- A table over rows of differing height needs the prefix array the decision record measured, plus the
+  invalidation that keeps it right; `m5-layout-tree` is where that belongs.
+- The clamp needs the area, so `ScrollOffset` is only right after a layout. If a later child wants to scroll
+  and read the offset back without laying out, the table will need to remember its last area.
