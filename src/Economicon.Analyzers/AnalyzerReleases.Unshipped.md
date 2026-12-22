@@ -20,3 +20,4 @@ ECON0112 | Logging | Error | LogMessageGenerator, a log method's template does n
 ECON0120 | ByteFormat | Error | ByteFormatGenerator, a [ByteFormat] struct's member is of a type with no fixed size in the byte format
 ECON0121 | ByteFormat | Error | ByteFormatGenerator, a [ByteFormat] struct's member cannot be set by the generated reader
 ECON0122 | ByteFormat | Error | ByteFormatGenerator, a [ByteFormat] struct's declaration is not one the build can write into
+ECON0130 | ViewModel | Error | ViewModelGenerator, a [ViewModel] class's declaration is not one the build can write into

@@ -383,3 +383,7 @@ override Economicon.UI.TableTints.GetHashCode() -> int
 ~override Economicon.UI.TableTints.ToString() -> string
 static Economicon.UI.TableTints.operator !=(Economicon.UI.TableTints left, Economicon.UI.TableTints right) -> bool
 static Economicon.UI.TableTints.operator ==(Economicon.UI.TableTints left, Economicon.UI.TableTints right) -> bool
+Economicon.UI.BoundAttribute
+Economicon.UI.BoundAttribute.BoundAttribute() -> void
+Economicon.UI.ViewModelAttribute
+Economicon.UI.ViewModelAttribute.ViewModelAttribute() -> void
