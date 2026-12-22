@@ -50,3 +50,23 @@ TestMod.Presentation.FencePosts.IsPending.get -> bool
 TestMod.Presentation.FencePosts.ResizeAsync(float halfHeight) -> System.Threading.Tasks.Task!
 TestMod.Presentation.FencePosts.Draw(Economicon.Render.IRenderer! renderer, Economicon.Render.MeshMaterial material) -> void
 TestMod.Presentation.FencePosts.Dispose() -> void
+TestMod.Presentation.WarmthReading
+TestMod.Presentation.WarmthReading.WarmthReading() -> void
+TestMod.Presentation.WarmthReading.Cell -> long
+TestMod.Presentation.WarmthReading.Warmth -> long
+TestMod.Presentation.WarmthReadings
+TestMod.Presentation.WarmthReadings.WarmthReadings(int bufferCount) -> void
+TestMod.Presentation.WarmthReadings.Handover.get -> Economicon.Sim.PublicationHandover<TestMod.Presentation.WarmthReading>!
+TestMod.Presentation.WarmthReadings.Tick.get -> long
+TestMod.Presentation.WarmthReadings.Cells.get -> Economicon.UI.RowsOf<TestMod.Presentation.WarmthReading>!
+TestMod.Presentation.WarmthReadings.Subscribe(Economicon.Sim.World! world) -> void
+TestMod.Presentation.WarmthReadings.TakeTheNewest() -> bool
+TestMod.Presentation.WarmthReadings.TableOf(string! name, System.ReadOnlySpan<int> columnWidths, int rowHeight, Economicon.UI.IFontFace! face, int pixelSize) -> Economicon.UI.TableWidget!
+TestMod.Presentation.WarmthReadings.Write(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values, System.Span<TestMod.Presentation.WarmthReading> rows) -> void
+TestMod.Presentation.WarmthReadings.Write(System.ReadOnlySpan<Economicon.Core.EntityId> ids, System.Span<TestMod.Presentation.WarmthReading> rows) -> void
+TestMod.Presentation.WarmthReadings.Write(int column, System.ReadOnlySpan<long> values, System.Span<TestMod.Presentation.WarmthReading> rows) -> void
+TestMod.Presentation.WarmthReadings.VersionOf(int property) -> int
+TestMod.Presentation.WarmthReadings.Rows(int property) -> Economicon.UI.RowSource!
+static TestMod.Presentation.WarmthReadings.TryPropertyNamed(string! name, out int property) -> bool
+static TestMod.Presentation.WarmthReadings.KindOf(int property) -> Economicon.UI.BoundKind
+static TestMod.Presentation.WarmthReadings.TryCommandNamed(string! name, out int command) -> bool
