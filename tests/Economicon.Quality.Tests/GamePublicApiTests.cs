@@ -1,0 +1,95 @@
+﻿// SPDX-License-Identifier: AGPL-3.0-only
+
+using NUnit.Framework;
+
+namespace Economicon.Quality.Tests;
+
+/// <summary>
+/// What a game in its own repository may reach. A game references the engine's assemblies, not its projects,
+/// and an assembly reference carries only the public API: the engine names no game in its
+/// <c>InternalsVisibleTo</c> list, so a game that compiles this way is a game that reached nothing else. The
+/// sample game is built here exactly that way, source file by source file, away from the solution that gives
+/// its own project the engine as a project reference.
+/// </summary>
+[Category("Slow")]
+public class GamePublicApiTests
+{
+    // An internal class of the assembly whose module API the game is written against. The probe below reaches
+    // for it to show this test has teeth: were the engine to let a game see its internals, the build it asks
+    // for would succeed.
+    private const string AnEngineInternal = "Economicon.Sim.ArchetypeTable";
+
+    // What the compiler says about a name it can see in metadata but may not use.
+    private const string Inaccessible = "CS0122";
+
+    /// <summary>Every project committed beside the engine under samples, by the folder its sources sit in.</summary>
+    private static string[] TheGamesSourceFolders() =>
+    [
+        .. Directory.EnumerateFiles(Path.Combine(Worktree.Root, "samples"), "*.csproj", SearchOption.AllDirectories)
+            .Select(project => Path.GetDirectoryName(project)!)
+            .Order(StringComparer.Ordinal),
+    ];
+
+    [Test]
+    [TestCaseSource(nameof(TheGamesSourceFolders))]
+    public async Task Build_OfAGameOutsideTheSolution_AgainstTheEnginesAssemblies_Compiles(string sources)
+    {
+        using var folder = ScratchFolder.Create();
+        var project = WriteTheGame(folder, sources, probe: null);
+
+        var build = await DotnetBuild.RunAsync(project, FixtureProject.BuildTimeout, []);
+
+        Assert.That(build.Errors, Is.Empty, build.Output);
+        Assert.That(build.ExitCode, Is.Zero, build.Output);
+    }
+
+    [Test]
+    [TestCaseSource(nameof(TheGamesSourceFolders))]
+    public async Task Build_OfAGameOutsideTheSolution_ReachingPastThePublicApi_Fails(string sources)
+    {
+        using var folder = ScratchFolder.Create();
+        var project = WriteTheGame(folder, sources, probe: $"internal static class Probe {{ private static readonly object Reached = new {AnEngineInternal}(); }}");
+
+        var build = await DotnetBuild.RunAsync(project, FixtureProject.BuildTimeout, []);
+
+        Assert.That(build.ExitCode, Is.Not.Zero, build.Output);
+        Assert.That(build.Output, Does.Contain(Inaccessible));
+    }
+
+    // The game as its own project: its committed sources compiled against the engine assemblies the gate built
+    // beside these tests, under an assembly name the engine grants no internals to. A fixture build never
+    // builds into src/, which is why the engine arrives as built files rather than project references
+    // (FixtureProject).
+    private static string WriteTheGame(ScratchFolder folder, string sources, string? probe)
+    {
+        if (probe is not null)
+        {
+            folder.Write("Probe.cs", probe);
+        }
+
+        var references = string.Join(
+            Environment.NewLine,
+            TheEngineAssembliesAGameCompilesAgainst.Select(assembly =>
+                $"""    <Reference Include="{assembly}" HintPath="{Path.Combine(AppContext.BaseDirectory, assembly + ".dll")}" />"""));
+
+        return folder.Write("GameOutsideTheSolution.csproj", $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <EconomiconSimTier>L</EconomiconSimTier>
+                <EconomiconAnalyzersAssembly>{FixtureProject.RulesAssembly}</EconomiconAnalyzersAssembly>
+              </PropertyGroup>
+              <ItemGroup>
+                <Compile Include="{sources.Replace('\\', '/')}/*.cs" />
+            {references}
+              </ItemGroup>
+            </Project>
+            """);
+    }
+
+    // The engine's public API uses the logging package's types, so a game compiling against the engine needs
+    // that assembly as well, exactly as the engine's own projects do.
+    private static readonly string[] TheEngineAssembliesAGameCompilesAgainst =
+    [
+        "Economicon.Core", "Economicon.Content", "Economicon.Sim", "Microsoft.Extensions.Logging.Abstractions",
+    ];
+}
