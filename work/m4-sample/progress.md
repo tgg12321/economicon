@@ -945,3 +945,68 @@ in tick 0.
 - The NativeAOT replay loop now plays both files, which this goal did not plan for (the goal leaves the AOT
   publication job to `m4-sample-ci`). It needs nothing: the loop reads each file's packs itself. The first
   CI run on this branch is what proves it on Linux, and it is the one thing in this task no local run covers.
+
+## 2026-12-22 - Adversary round 1
+
+**Verdict: FIX FIRST.** Reviewed at `5c66391c` (plus the status commit `docs: mark the sample scene as in
+final review`). The review played both scenarios at 2, 4 and 8 peers, captured at 320x192, 2560x1440 and
+4096x4096 in both variants, mutated the engine's glyph-page fix to prove the test catches it, modded the
+Release output with no source at hand, and probed the argument and tick boundaries. Thirteen probes held; two
+findings are real bugs, both in `samples/SampleScene.Run`. They become T9 and T10.
+
+**Finding 1 (bug, a task: T9). `FiguresDrawn` counts the press marker as a figure.**
+`SampleSceneRun.FiguresDrawn` is `report.SpritesDrawn - view.TextReport.GlyphsDrawn`, and its comment says the
+tick's glyphs share the figures' sprite pass. The press marker is a sprite too, and it is not subtracted, so
+every `--press` run reports `figuresDrawn: 9` for an eight-figure scene. The same reports already carry the
+right number in their pass rows (`scene` 8 sprites, `ui` 2). Worse than a wrong number: `SampleSceneReport.Complete`
+gates the exit code on `FiguresDrawn >= Figures`, so a pressed run that drew 7 figures and 1 marker exits 0 and
+writes its picture - the "no rendering failure reported as a successful empty picture" item of *One program runs
+windowed and offscreen*, and the counts of *Reports and gates make the result reviewable*. The slack is bounded
+at 2 (`MostMarkers`). Untested on both sides: the pressed-capture test in `SampleSceneContentTests` asserts the
+marker pixel, the recolour and the tick ink but never `figuresDrawn`, and `Complete` has no test of its own.
+
+**Finding 2 (bug, a task: T10). An unwritable capture destination throws instead of reporting.**
+`Program.Run` catches `DllNotFoundException` and `PlatformException` (exit 3) and `InvalidOperationException`
+and `IOException` (exit 1), but not `UnauthorizedAccessException`, which `File.WriteAllBytes` throws for a
+directory path or a denied target. `--capture <a folder> --size 320x192` printed an unhandled exception and a
+stack trace and left the process on exit code 127, outside the program's own 0/1/2/3 scheme. The neighbouring
+case, a destination colliding with an open file, is handled cleanly with a readable message and exit 1, so the
+handling was meant to cover this. Against the "clear errors and nonzero exits" item of *One program runs
+windowed and offscreen*.
+
+**The full gate: red on a loaded PC, and why that is not a finding.**
+`check.ps1 -Full` on this worktree went `RED in 1,541.0s`, with two failures in the pre-existing
+`Economicon.Quality.Tests/BaseBuildCacheTests`: `Of_ACommit_LeavesNothingInTheWorktreeItRanIn` and
+`Of_ACommitWhoseKeptBuildHasNoEcon_ThrowsNamingThatAndLeavesNoWorktree`, both a `System.TimeoutException` from
+the child `dotnet build` the cache shells out to with a two-minute limit. The adversary's own full gate was
+running on the same PC, and it saw five such timeouts in the same family. All eight tests of that class pass
+alone in Release on this worktree (`dotnet test tests/Economicon.Quality.Tests -c Release --filter
+~BaseBuildCacheTests` -> `Failed: 0, Passed: 8`, 7 m 10 s), and the whole class is 7 minutes even on a quiet
+machine, so the child's two-minute limit is what gives way first under load. This goal touches none of it. The
+gate has to be seen green at the head before the summary; that run belongs to the next finish session.
+
+**Findings I am not turning into tasks** (true, but the goal's own use does not reach them; follow-ups below):
+the `--window --press` combination is accepted and the press silently ignored while the parser rejects other
+bad combinations; a repeated option silently takes its last value (`--variant base --variant modded` ->
+modded); the data mod's replacement font is linked into its pack at build time from `testmods/`, so no font
+file is tracked under `samples/` and the mod pack is not self-contained on disk; `ContentRootsFor` and
+`LoadOrderFor` hard-code the four pack roots, so a new pack root needs a C# edit (goal.md's Scope *Out* lists
+mod discovery, and this is the place a discovery feature rewrites); the capture report carries only the last
+frame's `frameTimeMilliseconds`, with no median, p99 or maximum, so this goal's output cannot show a frame-time
+distribution (`m4-frame-bench` owns that); and `SampleScenePublicationTests` re-implements `PlaceOf` as
+`PlaceOn`, which is deliberate independence but can drift silently.
+
+**The A1 exception, for the owner's eye.** The review agrees the narrowed
+`PresentationAssembly_HasNoStaticFieldOfItsOwn` exception for `samples/SampleScene.Run` is not a crossed
+guardrail: the rule only ever covered the sample program because this same branch added the rule, so no
+pre-existing check was loosened, and a guard test proves other statics still fail. It stays an `Owner review:`
+assumption and goes in the summary.
+
+**Follow-ups from this round**
+- `--window --press` accepts an argument it ignores; the parser should refuse the pair as it refuses the others.
+- A repeated option silently takes its last value instead of being refused.
+- The data mod's font is linked from `testmods/` at build time, so `samples/SampleDataMod/pack` is not
+  self-contained on disk.
+- `ContentRootsFor` and `LoadOrderFor` hard-code the pack roots; mod discovery (Scope *Out*) will rewrite them.
+- The capture report has no frame-time distribution, only the last frame.
+- `SampleScenePublicationTests.PlaceOn` and `SampleSceneModule.PlaceOf` can drift apart with nothing to catch it.

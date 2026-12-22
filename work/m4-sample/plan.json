@@ -134,6 +134,32 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Count only the scene's figures in the capture report and its completeness gate",
+      "acceptance": [
+        "A pressed capture reports figuresDrawn equal to the scene's figure count (8), not 9: the figures are counted from the scene pass rather than from the whole frame's sprites, so the press and click markers in the UI pass can never stand in for a figure.",
+        "A quiet capture still reports figuresDrawn equal to the figure count, and the pass rows, sprite, instance and glyph counts keep their present meaning and order.",
+        "tests/Economicon.Quality.Tests/SampleSceneContentTests.cs asserts figuresDrawn on the pressed capture as well as the quiet one, and the assertion fails when the marker is counted as a figure again.",
+        "SampleSceneReport.Complete gains a test of its own proving a report short one figure while carrying a marker is incomplete, so such a run exits nonzero and writes no picture.",
+        "The comment above the figure count says what is actually true of the passes the glyphs and markers are drawn in, and progress.md records the corrected counts from a pressed 2560x1440 capture in both variants."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Report an unwritable capture destination instead of throwing",
+      "acceptance": [
+        "Capturing to a path that cannot be written (a directory, a read-only or denied target) prints a clear message naming the path and exits with the program's own nonzero code, with no unhandled exception or stack trace.",
+        "tests/SampleScene.Run.Tests/SampleSceneFailureTests.cs gains a case capturing to a directory path, asserting the exit code and that the message names the path; it fails when the handling is reverted.",
+        "The existing failure cases (unavailable rendering, bad arguments, content failures, a destination colliding with an open file) keep their present codes and messages."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
