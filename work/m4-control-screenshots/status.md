@@ -1,3 +1,3 @@
-**Now:** A client can pause, step and inspect a live game window; next is screenshots on request
+**Now:** Screenshots can be taken without the picture ever slowing a frame; 4 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-22T09:34:45Z
+**Updated:** 2026-12-22T10:12:32Z

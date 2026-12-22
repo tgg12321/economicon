@@ -364,3 +364,74 @@ cannot hold the "no frame over 13.9 ms while capture is in progress" budget on a
   GPU copy) but refuses new captures and drains the rest.
 - *AOT.* Only SDL P/Invoke, a `Thread`, `PngEncoder` and a `Stream` - no reflection, no generic virtual
   dispatch, nothing the existing `PictureWrites` path does not already do under NativeAOT.
+
+## 2026-12-22 - T4: Split capture initiation from completion so no frame waits
+
+`FrameCaptures` captures an offscreen target as a PNG without any frame waiting for it. The frame thread does
+only what SDL_gpu requires of the thread that acquired the command buffer: grow the slot's download buffer,
+record the copy pass, submit it with a fence. A thread of its own (`economicon:frame-captures`) waits the
+fence, maps the downloaded pixels without cycling, encodes them with `PngEncoder` straight from the mapped
+span and writes them through the existing `PictureDestination` seam, then tells the caller. No frame path
+calls `OffscreenTarget.ReadPixels` or `PictureWrites.Save`.
+
+Three types, one responsibility each, after the guard scan asked for a split at 400 lines:
+`FrameCaptures` (the slots, the queue, the thread, the bounds and the failure a wait throws), `CaptureSlot`
+(one capture's download buffer, its copy and its fence) and `CaptureWriter` (mapped pixels to a PNG file,
+returning rather than throwing, since an exception on the capture thread would take the process down).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 80.7s (build 30.6s, fast tests 46.5s, guard
+scan 3.5s). 15 tests in `FrameCaptureTests`, 168 ms. The ones that carry the acceptance criteria:
+
+- `Frames_WhileACapturesDownloadIsUnfinished_GoOn_AndTheCaptureStillHoldsItsOwnPixels(1,2,3)` and
+  `Frames_WhileACapturesEncodingIsUnfinished_GoOn_AndTheCaptureStillHoldsItsOwnPixels` hold the two halves
+  separately, at every frames-in-flight depth for the first. While each is held the frames draw a *different*
+  colour over the very target captured; the released capture still holds the pixels the copy was recorded
+  from, which is the bug they catch: a capture that read its target when it encoded would hold the later
+  frames.
+- `TryCapture_WhenEverySlotIsBusy_IsRefused_AndTheFramesAndTheCaptureBeforeItGoOn` (capacity 1, the only slot
+  held): the refusal returns false, writes no file, and neither the frames nor the capture already begun is
+  disturbed.
+- `WaitForEveryCapture_AfterACaptureWhereNoFolderExists_ThrowsNamingThePath_AndTheNextOneIsWritten` and
+  `WaitForEveryCapture_WhenTheCallerCannotBeTold_ThrowsNamingThePath_AndTheNextCaptureIsWritten` (a client
+  that hung up): the failure is thrown once, on the thread that asked, and the next capture is written.
+- `Dispose_WithACaptureInFlight_LeavesACompleteReadablePng` and
+  `TryCapture_AfterDisposing_ThrowsRatherThanTakingASlot` fix the shutdown rule: drain, then free.
+- `Frames_WithNoCaptureAsked_AllocateNothingOnTheFrameThread` is the exact-zero criterion, with captures
+  constructed and idle; it asserts zero on the capture thread too.
+- `TryCapture_ACapture_FinishesItOnAThreadThatIsNotTheOneRunningFrames` and
+  `BytesTheCaptureThreadAllocated_OfCapturesJustCreated_AlreadyHoldWhatStartingTheThreadCost` guard the
+  threading and the start-allocation barrier the allocation tests depend on.
+
+**Capture cost, reported separately** (this PC, backend direct3d12, a 2560x1440 target, 8 measured
+capture-and-wait cycles after 2 warm-ups, throwaway test since deleted): 232 managed bytes on the frame thread
+per capture, of which most is the caller's own path string (the measurement built its path inside the measured
+run), and 4,640 managed bytes on the capture thread per capture, which never touches a frame. Starting the
+capture thread costs 200 bytes, once, counted before the constructor returns. With no capture asked for, both
+numbers are exactly 0.
+
+**Looked at it.** Captured a 320x180 offscreen target cleared to 32,64,128,255 outside the test asserts:
+`begun=True inFlight=1 capacity=2 frameThread=30`, then `told w=320 h=180 failure=none thread=34`, then
+`written=1 inFlight=0 wroteOn=34 captureThreadBytes=248704`, and a 649-byte file that decodes to 320x180 with
+first pixel 32,64,128,255. Opened the PNG itself: a solid blue rectangle of that colour. The same run against
+a path whose folder does not exist reported the failure through the completion and threw it at the wait,
+naming the full path. There is no CLI or control verb for a capture yet; T5 and T6 add them, and these four
+counters (`Capacity`, `CapturesInFlight`, `CapturesWritten`, `BytesTheCaptureThreadAllocated`,
+`ThreadThatWroteTheLastCapture`) are what they will report.
+
+**Notes for review.** `src/Economicon.Render/PublicAPI.Unshipped.txt` changed: criterion 2 asks for a capture
+type that T5 and T6 call from the host, so `FrameCaptures`, `CapturedFrame` and `FrameCaptured` are public
+engine API and the analyzer requires them declared. (The `Economicon.Host` and `Economicon.Session` lines are
+T2's and T3's, already explained in their entries.)
+
+**Routine choices.** Chose a fixed slot array over a transfer buffer per request: creating a buffer is frame
+thread work and per-request buffers bound nothing. Chose returning false over throwing when every slot is
+busy, so a frame that asks too often is not an exception path.
+
+**Follow-ups** (not tasks):
+
+- `TestMod.Presentation.Tests.WidgetSignTests` failed its one-time setup once during a full fast run, waiting
+  the full 200 frames for an upload to reach the GPU, and passed alone and on the next full run. Its bound is
+  tight when another GPU test assembly runs beside it on a busy PC; worth widening when something else touches
+  that fixture.
+- A capture of a window target is not reachable yet: `TryCapture` takes an `OffscreenTarget`. T5 captures the
+  window frame through its own path.

@@ -83,3 +83,16 @@ simulation thread and have it answer between ticks, as speed and step answers al
 answer carries the tick it belongs to, so a client can tell which state it was given.
 **To change it later:** the seam is one constructor argument; another query would follow the same pattern
 rather than replace it.
+
+## A8 (T4, 2026-12-22): A capture refused for want of a slot says so by returning false, not by failing
+
+**Question:** What should asking for a capture when every slot is busy do, and how many slots should there be?
+**Options:** Throw, so the caller cannot ignore it; return false, so the caller chooses; queue it without a
+bound, so nothing is ever refused. An unbounded queue would hold a full-size download buffer per waiting
+capture (10.5 MB at 2560x1440) and give a frame no way to stay ahead of a client asking faster than the disk
+can write.
+**Chosen:** A fixed capacity, chosen by whoever creates `FrameCaptures`, and `TryCapture` returns false when
+every slot is busy, touching nothing. A refusal is an ordinary answer to "not now", and a control client can
+be told to ask again; an exception on the frame path is not.
+**To change it later:** The return type is the only public commitment. Making it throw, or wait for a slot,
+would change `TryCapture`'s signature and the tests that hold a slot busy; nothing else reads the result yet.
