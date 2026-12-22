@@ -50,3 +50,86 @@ Settings, golden and declared-API files these tasks will touch, each the agent's
 progress.md when it happens: `Economicon.slnx` and `.github/macos-gate.slnf` (the new project, appended), the
 trim/AOT marking in `src/Economicon.Mods` and whatever narrow setting it needs, `PublicAPI.Unshipped.txt` for
 `Economicon.Content` and the new assembly, and the canonical-form golden files for the new manifest field.
+
+### Decision: how a pack's assembly is loaded, and against which engine (T1, 2026-12-22)
+
+**Options:**
+- *One `AssemblyLoadContext` per pack whose `Load(AssemblyName)` returns `null`, fed the bytes `ContentPack.Read`
+  returns.* The API docs say `Load` "provides the first chance for the AssemblyLoadContext to resolve, load, and
+  return the assembly", and that when it returns `null` "the loader tries to load the assembly into the
+  `AssemblyLoadContext.Default`" — so every engine assembly the mod references resolves to the host's own copy and
+  nothing in the pack folder is probed. Type identity follows from that: types "are the same type if and only if
+  they come from the same `Assembly` instance", and the documented plugin shape is "an interface defined in an
+  assembly that's only loaded into the default load context", with shared dependencies "loaded into
+  `AssemblyLoadContext.Default`". A context "is limited to loading exactly one version of an `Assembly` per simple
+  assembly name", but there is one context per pack, so two packs each shipping their own version of one private
+  library get one each — the docs call this "multiple versions of the same assembly ... loaded within a single
+  process", isolated "by not finding each other by name". Loading from bytes means the bytes that run are the
+  bytes `ContentPack.Read` produced, which an archive pack and a folder pack produce the same way, and which stay
+  in hand for `m6-code-fingerprint` to hash. Cost: `LoadFromStream` is `[RequiresUnreferencedCode]` (see the
+  marking decision below), and a non-collectible context cannot be unloaded — unloading is out of this goal.
+- *One shared context for every pack.* Same `Load`-returns-`null` trick, one object instead of many. Fails the
+  one-version-per-simple-name limit the docs state: two mods shipping different versions of one private library
+  collide, and the docs add that resolution "will succeed only if the loaded version is equal or higher to the
+  requested version", so the loser silently binds against a version it was not built against. goal.md already
+  rejects this.
+- *`Assembly.LoadFrom` into the default context.* Loads by file path, so an archive pack cannot be read the same
+  way a folder is (it would have to be unpacked to disk first), the bytes that run are not the bytes the loader
+  read, and `LoadFrom` probes the assembly's own directory — which is exactly how a stale engine assembly sitting
+  beside a mod would win over the host's. Also one version per simple name, process-wide.
+- *`AssemblyDependencyResolver` beside a per-pack context.* The tutorial describes it as resolving "based on the
+  `*.deps.json` file for the class library whose path was passed to the ... constructor", so every pack would have
+  to carry a generated `deps.json` the loader cannot verify, and it resolves to paths, not bytes. It also carries
+  `[UnsupportedOSPlatform]` for android, browser, ios, tvos. T6 takes cross-pack dependencies from the manifest,
+  which the loader already reads and can check, so the resolver buys nothing here.
+
+**Sources:** <https://learn.microsoft.com/en-us/dotnet/api/system.runtime.loader.assemblyloadcontext>,
+<https://learn.microsoft.com/en-us/dotnet/core/dependency-loading/understanding-assemblyloadcontext>,
+<https://learn.microsoft.com/en-us/dotnet/core/tutorials/creating-app-with-plugin-support>,
+<https://learn.microsoft.com/en-us/dotnet/api/system.runtime.loader.assemblydependencyresolver>.
+
+**Chosen:** one non-collectible `AssemblyLoadContext` per pack, `Load` returning `null`, loading from the bytes
+`ContentPack.Read` returns. It is the only option that gives all four of: the host's own engine types (so
+`IModule` is one type), a private library per pack at its own version, one read path for folders and archives,
+and the loaded bytes still in hand to hash. What `econ` does differently under the others: with `LoadFrom` it
+would have to publish engine assemblies beside every mod and could not refuse a stale one; with one shared
+context it could not let two mods ship different library versions; with `AssemblyDependencyResolver` every pack
+would need a generated dependency file the loader has no way to trust. Determinism is unaffected either way (a
+load is not simulation), and the per-pack context allocates once per pack at load, never per tick.
+
+### Decision: how `src/Economicon.Mods` is marked for the trim and AOT analysers (T1, 2026-12-22)
+
+**Options:**
+- *No settings change; one `[UnconditionalSuppressMessage]` on the single method that calls `LoadFromStream`.*
+  Measured in this session: a probe project under the repo's inherited `IsAotCompatible=true` raised exactly one
+  error for a `LoadFromStream` call — `IL2026` (trimming) — and **no** `IL3050`, so the AOT analyser has nothing
+  to say about loading from bytes and `econ`'s native publish is untouched. A second probe confirmed the
+  per-member suppression clears that one error while leaving the analysers on: `GetTypes`, `GetType` and
+  `Activator.CreateInstance` each still raised their own `IL2026`/`IL2067` in the same build (those belong to T2).
+  `RuntimeFeature.IsDynamicCodeSupported` raised nothing.
+- *`[RequiresUnreferencedCode]` on the loader's public method.* The documented "bubble up" route: the AOT page
+  says annotating "silences all AOT warnings in the annotated method but will produce a warning whenever someone
+  else calls it", which is the point for a library — but here `Economicon.Sim` and `Economicon.Cli` are the
+  callers and warnings are build errors, so the errors spread out of `src/Economicon.Mods`, which T1 forbids.
+- *`<EnableTrimAnalyzer>false</EnableTrimAnalyzer>` or `<IsTrimmable>false</IsTrimmable>` on the project.* The
+  trimming page names `EnableTrimAnalyzer` as the switch for analysis, and the native-AOT page lists
+  `IsTrimmable`, `EnableTrimAnalyzer`, `EnableSingleFileAnalyzer` and `EnableAotAnalyzer` as what
+  `IsAotCompatible` turns on. Either one turns analysis off for every line of the project, including the
+  reflection T2 will add — far wider than the one call that needs it.
+
+**Sources:** <https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/fixing-warnings>,
+<https://learn.microsoft.com/en-us/dotnet/core/deploying/trimming/prepare-libraries-for-trimming>,
+<https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/>,
+<https://learn.microsoft.com/en-us/dotnet/api/system.runtime.compilerservices.runtimefeature.isdynamiccodesupported>,
+plus the two probe builds above (the rule pages for IL2026 and IL3050 both 404'd and are not cited).
+
+**Chosen:** no settings file changes at all — `src/Economicon.Mods` inherits `IsAotCompatible=true` like every
+other project, and one `[UnconditionalSuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode", ...)]` sits
+on the one method that calls `LoadFromStream`. That is the narrowest marking available: one attribute on one
+method, inside the loader, with every analyser still on everywhere including inside this project, and nothing for
+a reviewer to find in `quality/` or the csproj. The honest residual, which the justification states: the
+suppression is sound because the only trimmed build the engine ships is the native one, and that build refuses a
+pack carrying code before this call is reached (`RuntimeFeature.IsDynamicCodeSupported`); a hypothetical
+trimmed-but-JIT build would reach it with the mod's own types possibly trimmed away. No such build exists or is
+planned. `Economicon.Cli` does not reference `Economicon.Mods` until T4, so T1 leaves the native publish job
+exactly as it was.
