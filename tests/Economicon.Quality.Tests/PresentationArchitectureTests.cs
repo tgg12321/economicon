@@ -91,7 +91,7 @@ public class PresentationArchitectureTests
                 "Economicon.Authority", "Economicon.Content", "Economicon.Core",
                 "Economicon.FloatMath", "Economicon.HotReload", "Economicon.Persistence",
                 "Economicon.Session", "Economicon.Sim", "Economicon.Testing", "SampleBasePack", "TestMod",
-                "TestMod.Authority",
+                "TestMod.Authority", "TestMod.BadDeclaration", "TestMod.NoDeclaration",
             ]));
     }
 

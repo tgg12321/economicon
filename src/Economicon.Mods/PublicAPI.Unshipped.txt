@@ -4,14 +4,17 @@ Economicon.Mods.PackAssemblyResult.Assembly.get -> System.Reflection.Assembly?
 Economicon.Mods.PackAssemblyResult.Assembly.init -> void
 Economicon.Mods.PackAssemblyResult.Bytes.get -> System.ReadOnlyMemory<byte>
 Economicon.Mods.PackAssemblyResult.Bytes.init -> void
-Economicon.Mods.PackAssemblyResult.Deconstruct(out System.Reflection.Assembly? Assembly, out System.ReadOnlyMemory<byte> Bytes, out Economicon.Content.ContentError? Error) -> void
+Economicon.Mods.PackAssemblyResult.Deconstruct(out System.Reflection.Assembly? Assembly, out System.ReadOnlyMemory<byte> Bytes, out Economicon.Core.SimTier? Tier, out System.Collections.Generic.IReadOnlyList<System.Func<Economicon.Sim.IModule!>!>! Modules, out Economicon.Content.ContentError? Error) -> void
 Economicon.Mods.PackAssemblyResult.Equals(Economicon.Mods.PackAssemblyResult other) -> bool
 Economicon.Mods.PackAssemblyResult.Error.get -> Economicon.Content.ContentError?
 Economicon.Mods.PackAssemblyResult.Error.init -> void
+Economicon.Mods.PackAssemblyResult.Modules.get -> System.Collections.Generic.IReadOnlyList<System.Func<Economicon.Sim.IModule!>!>!
+Economicon.Mods.PackAssemblyResult.Modules.init -> void
 Economicon.Mods.PackAssemblyResult.Ok.get -> bool
 Economicon.Mods.PackAssemblyResult.PackAssemblyResult() -> void
-Economicon.Mods.PackAssemblyResult.PackAssemblyResult(System.Reflection.Assembly? Assembly, System.ReadOnlyMemory<byte> Bytes, Economicon.Content.ContentError? Error) -> void
-Economicon.Mods.PackAssemblyResult.TypeNamed(string! name) -> System.Type?
+Economicon.Mods.PackAssemblyResult.PackAssemblyResult(System.Reflection.Assembly? Assembly, System.ReadOnlyMemory<byte> Bytes, Economicon.Core.SimTier? Tier, System.Collections.Generic.IReadOnlyList<System.Func<Economicon.Sim.IModule!>!>! Modules, Economicon.Content.ContentError? Error) -> void
+Economicon.Mods.PackAssemblyResult.Tier.get -> Economicon.Core.SimTier?
+Economicon.Mods.PackAssemblyResult.Tier.init -> void
 Economicon.Mods.PackCode
 Economicon.Mods.PackCode.Load(string! path) -> Economicon.Mods.PackAssemblyResult
 Economicon.Mods.PackCode.PackCode(Economicon.Content.ContentPack! pack) -> void

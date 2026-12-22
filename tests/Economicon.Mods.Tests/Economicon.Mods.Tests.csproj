@@ -11,21 +11,31 @@
     <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Built before these tests, but deliberately not referenced: a reference would put the mod's assembly
+    <!-- Built before these tests, but deliberately not referenced: a reference would put a mod's assembly
          beside the tests, where the default context would find it by name, and would let a test name its
-         types at compile time. The target below puts it inside a pack folder instead, which is the only way
-         a test may reach it. -->
-    <ProjectReference Include="../../testmods/TestMod/TestMod.csproj" ReferenceOutputAssembly="false" />
+         types at compile time. The target below puts each one inside a pack folder of its own, which is the
+         only way a test may reach it. The five are the shapes a loaded assembly comes in: a lockstep mod with
+         modules, an authority-tier mod, a simulation assembly that declares no module, one whose declaration
+         names types that cannot be modules, and a presentation assembly, which carries no tier stamp. -->
+    <ModInAPackFolder Include="../../testmods/TestMod/TestMod.csproj" />
+    <ModInAPackFolder Include="../../testmods/TestMod.Authority/TestMod.Authority.csproj" />
+    <ModInAPackFolder Include="../../testmods/TestMod.NoDeclaration/TestMod.NoDeclaration.csproj" />
+    <ModInAPackFolder Include="../../testmods/TestMod.BadDeclaration/TestMod.BadDeclaration.csproj" />
+    <ModInAPackFolder Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
+    <ProjectReference Include="@(ModInAPackFolder)" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <!-- A new folder per test for the pack a test builds; the same helper Economicon.Content.Tests uses. -->
     <Compile Include="../Economicon.Content.Tests/TestFolder.cs" Link="TestFolder.cs" />
   </ItemGroup>
-  <Target Name="PutTheStandInModInAPackFolder" AfterTargets="Build">
-    <MSBuild Projects="../../testmods/TestMod/TestMod.csproj" Targets="GetTargetPath"
+  <Target Name="PutTheStandInModsInPackFolders" AfterTargets="Build">
+    <MSBuild Projects="@(ModInAPackFolder)" Targets="GetTargetPath"
              Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework)">
-      <Output TaskParameter="TargetOutputs" ItemName="TheStandInMod" />
+      <Output TaskParameter="TargetOutputs" ItemName="TheStandInMods" />
     </MSBuild>
-    <Copy SourceFiles="@(TheStandInMod)" DestinationFolder="$(OutDir)standinmodpack/code" />
+    <!-- One pack folder per mod, named after the mod's assembly, with the assembly in its code folder: the
+         layout PackCodeTests.PackFolderFor reads. -->
+    <Copy SourceFiles="@(TheStandInMods)"
+          DestinationFiles="@(TheStandInMods->'$(OutDir)packs/%(Filename)/code/%(Filename)%(Extension)')" />
   </Target>
 </Project>

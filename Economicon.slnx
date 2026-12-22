@@ -28,6 +28,8 @@
   <Folder Name="/testmods/">
     <Project Path="testmods/TestMod/TestMod.csproj" />
     <Project Path="testmods/TestMod.Authority/TestMod.Authority.csproj" />
+    <Project Path="testmods/TestMod.BadDeclaration/TestMod.BadDeclaration.csproj" />
+    <Project Path="testmods/TestMod.NoDeclaration/TestMod.NoDeclaration.csproj" />
     <Project Path="testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
   </Folder>
   <Folder Name="/tests/">

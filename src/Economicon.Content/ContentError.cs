@@ -79,6 +79,9 @@ public sealed record ContentError
         "field-out-of-range",
         "file-unreadable",
         "host-loads-no-code",
+        "assembly-not-stamped-with-tier",
+        "assembly-declares-no-module",
+        "declared-module-unusable",
     ];
 
     // Indexed by ContentStage, for the same reason: by the stage's value, which is not the order the stages

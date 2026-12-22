@@ -5,6 +5,8 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using Economicon.Content;
+using Economicon.Core;
+using Economicon.Sim;
 
 namespace Economicon.Mods;
 
@@ -54,11 +56,92 @@ public sealed class PackCode
         var file = _pack.Read(path);
         if (file.Error is { } unread)
         {
-            return new PackAssemblyResult(null, default, unread);
+            return new PackAssemblyResult(null, default, null, [], unread);
         }
 
-        return new PackAssemblyResult(LoadFrom(_assemblies, file.Bytes), file.Bytes, null);
+        return WhatItBrings(LoadFrom(_assemblies, file.Bytes), path, file.Bytes);
     }
+
+    private PackAssemblyResult WhatItBrings(Assembly assembly, string path, ReadOnlyMemory<byte> bytes)
+    {
+        // The tier comes from the stamp the build wrote and from nowhere else: a manifest saying "simulation"
+        // is a claim, a stamp is what the assembly was compiled under (design section 5). An assembly with no
+        // stamp is not a simulation assembly at all, so it is refused before its modules matter.
+        if (assembly.GetCustomAttribute<SimAssemblyAttribute>() is not { } stamp)
+        {
+            return Refused(
+                path,
+                ContentErrorKind.AssemblyNotStampedWithTier,
+                "this assembly carries no tier stamp, so nothing says which determinism rules it was built "
+                    + "under; build it from a project that sets a simulation tier");
+        }
+
+        var declared = assembly.GetCustomAttribute<DeclaredModulesAttribute>()?.Modules ?? [];
+        if (declared.Count == 0)
+        {
+            return Refused(
+                path,
+                ContentErrorKind.AssemblyDeclaresNoModule,
+                "this assembly declares no module, so loading it would add nothing to a run; declare the "
+                    + "modules it brings with [assembly: DeclaredModules(typeof(YourModule))]");
+        }
+
+        if (WhatCannotBeAModule(declared) is { } unusable)
+        {
+            return Refused(path, ContentErrorKind.DeclaredModuleUnusable, unusable);
+        }
+
+        var modules = new Func<IModule>[declared.Count];
+        for (var i = 0; i < declared.Count; i++)
+        {
+            modules[i] = MakerOf(declared[i]);
+        }
+
+        return new PackAssemblyResult(assembly, bytes, stamp.Tier, modules, null);
+    }
+
+    // Every fault in one message rather than one load per fault: a modder who declared two wrong types sees
+    // both at once. The declared types are the only ones ever looked at; nothing enumerates the assembly.
+    private static string? WhatCannotBeAModule(IReadOnlyList<Type> declared)
+    {
+        List<string>? faults = null;
+        foreach (var type in declared)
+        {
+            var fault = FaultOf(type);
+            if (fault is not null)
+            {
+                (faults ??= []).Add(fault);
+            }
+        }
+
+        return faults is null ? null : string.Join("; ", faults);
+    }
+
+    [UnconditionalSuppressMessage(
+        "Trimming",
+        "IL2070:UnrecognizedReflectionPattern",
+        Justification = "The type is declared by an assembly loaded at run time from a pack, so no trimmer "
+            + "ever saw it and nothing could have been trimmed from it. See work/m6-mod-loader/progress.md, "
+            + "T1, for why this project carries the suppressions for the whole loader.")]
+    private static string? FaultOf(Type type)
+    {
+        if (!typeof(IModule).IsAssignableFrom(type) || type.IsAbstract || type.IsInterface)
+        {
+            return $"{type.FullName} is not a module";
+        }
+
+        return type.GetConstructor(Type.EmptyTypes) is null
+            ? $"{type.FullName} cannot be made without arguments"
+            : null;
+    }
+
+    [UnconditionalSuppressMessage(
+        "Trimming",
+        "IL2067:UnrecognizedReflectionPattern",
+        Justification = "Same: the declared type comes from a pack's assembly, outside any trimmer's view, "
+            + "and the only trimmed build the engine ships refuses mod code outright (the check above).")]
+    private static Func<IModule> MakerOf(Type type) =>
+        () => (IModule)Activator.CreateInstance(type)!;
 
     // The bytes are the pack's own, read through ContentPack.Read: the pack's folder is never searched for a
     // file, so an assembly sitting beside the mod can never be loaded in place of the host's.
@@ -78,7 +161,7 @@ public sealed class PackCode
     {
         var where = new ContentLocation(_pack.Pack, path, 0, 0);
         var fault = new ContentError(kind, ContentStage.Reading, where, message) { Ids = [_pack.Pack] };
-        return new PackAssemblyResult(null, default, fault);
+        return new PackAssemblyResult(null, default, null, [], fault);
     }
 
     /// <summary>One pack's assemblies, kept apart from every other pack's.</summary>

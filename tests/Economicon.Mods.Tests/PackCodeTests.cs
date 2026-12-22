@@ -9,79 +9,174 @@ using NUnit.Framework;
 namespace Economicon.Mods.Tests;
 
 /// <summary>
-/// Loading the code a pack carries. The assembly these tests load is the stand-in mod, built by the solution
-/// and copied into a pack folder, never referenced: nothing here knows one of its types at compile time.
+/// Loading the code a pack carries. The assemblies these tests load are the stand-in mods, built by the
+/// solution and copied into pack folders, never referenced: nothing here knows one of their types at compile
+/// time, so a module's identity is only ever what the loaded code itself reports.
 /// </summary>
 [TestFixture]
 public sealed class PackCodeTests
 {
-    private const string ModFile = "code/TestMod.dll";
-    private const string ModType = "TestMod.WidgetModule";
+    private const string StandInMod = "TestMod";
 
-    /// <summary>The pack folder the build copied the stand-in mod into, beside these tests.</summary>
-    private static string StandInPackFolder => Path.Combine(AppContext.BaseDirectory, "standinmodpack");
+    // The modules testmods/TestMod declares, in the order its declaration lists them, with the identity each
+    // one is compiled with. A test that loads the mod gets these and nothing else; UndeclaredModule, which the
+    // declaration leaves out, is absent from every one of them.
+    private static readonly NamespacedId[] DeclaredIds =
+    [
+        new("testmod:widgets"),
+        new("testmod:catalogue"),
+        new("testmod:workshop-floor"),
+        new("testmod:workbench"),
+        new("testmod:tills"),
+        new("testmod:mod"),
+        new("testmod:dispatch-desk"),
+        new("testmod:nights"),
+    ];
 
-    private static string StandInModFile => Path.Combine(StandInPackFolder, "code", "TestMod.dll");
+    private static readonly ModuleVersion[] DeclaredVersions =
+    [
+        new(1, 0, 0),
+        new(1, 0, 0),
+        new(1, 0, 0),
+        new(1, 0, 0),
+        new(1, 0, 0),
+        new(2, 1, 0),
+        new(1, 0, 0),
+        new(4, 2, 0),
+    ];
 
-    private static ContentPack OpenTheStandInPack() => OpenPackAt(StandInPackFolder);
-
-    private static ContentPack OpenPackAt(string root)
-    {
-        var opened = FolderPack.Open("standin", root);
-        Assert.That(opened.Error, Is.Null, "the pack holding the stand-in mod should open");
-        return opened.Pack!;
-    }
+    private static readonly NamespacedId[][] DeclaredDependsOn =
+    [
+        [],
+        [],
+        [],
+        [],
+        [],
+        [new("diag:load")],
+        [],
+        [new("engine:core-load")],
+    ];
 
     [Test]
-    public void Load_AssemblyInThePack_GivesBackItsTypes()
+    public void Load_AssemblyInThePack_GivesBackTheModulesItDeclaresAsTheyAreCompiled()
     {
-        var code = new PackCode(OpenTheStandInPack());
+        var loaded = CodeIn(StandInMod).Load(FileOf(StandInMod));
 
-        var loaded = code.Load(ModFile);
+        var made = loaded.Modules.Select(make => make()).ToArray();
 
         Assert.Multiple(() =>
         {
             Assert.That(loaded.Error, Is.Null);
-            Assert.That(loaded.Assembly, Is.Not.Null);
-            Assert.That(loaded.TypeNamed(ModType), Is.Not.Null);
+            Assert.That(made.Select(module => module.Id), Is.EqualTo(DeclaredIds));
+            Assert.That(made.Select(module => module.Version), Is.EqualTo(DeclaredVersions));
+            Assert.That(made.Select(module => module.DependsOn), Is.EqualTo(DeclaredDependsOn));
         });
+    }
+
+    [Test]
+    public void Load_ATypeTheDeclarationLeavesOut_IsNeverMade()
+    {
+        // UndeclaredModule is a public module of the same assembly whose constructor throws, so a loader that
+        // scanned for modules instead of reading the declaration would fail this test rather than pass it
+        // quietly with one module too many.
+        var loaded = CodeIn(StandInMod).Load(FileOf(StandInMod));
+
+        var made = loaded.Modules.Select(make => make()).ToArray();
+
+        Assert.That(made.Select(module => module.Id), Has.No.Member(new NamespacedId("testmod:undeclared")));
     }
 
     [Test]
     public void Load_AssemblyInThePack_KeepsTheBytesItLoadedFrom()
     {
-        var code = new PackCode(OpenTheStandInPack());
+        var loaded = CodeIn(StandInMod).Load(FileOf(StandInMod));
 
-        var loaded = code.Load(ModFile);
+        Assert.That(loaded.Bytes.ToArray(), Is.EqualTo(File.ReadAllBytes(FilePathOf(StandInMod))));
+    }
 
-        Assert.That(loaded.Bytes.ToArray(), Is.EqualTo(File.ReadAllBytes(StandInModFile)));
+    [TestCase(StandInMod, SimTier.L)]
+    [TestCase("TestMod.Authority", SimTier.A)]
+    public void Load_AStampedAssembly_ReportsTheTierOfItsStamp(string assembly, SimTier tier)
+    {
+        var loaded = CodeIn(assembly).Load(FileOf(assembly));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(loaded.Error, Is.Null);
+            Assert.That(loaded.Tier, Is.EqualTo(tier));
+        });
+    }
+
+    [Test]
+    public void Load_AnAssemblyWithNoTierStamp_RefusesNamingThePackAndTheFile()
+    {
+        // The presentation stand-in mod: a real assembly a pack may carry, with no tier stamp because its
+        // project is not a simulation assembly. A manifest calling it one changes nothing (design section 5).
+        var loaded = CodeIn("TestMod.Presentation").Load(FileOf("TestMod.Presentation"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(loaded.Assembly, Is.Null);
+            Assert.That(loaded.Tier, Is.Null);
+            Assert.That(loaded.Modules, Is.Empty);
+            Assert.That(loaded.Error!.Kind, Is.EqualTo(ContentErrorKind.AssemblyNotStampedWithTier));
+            Assert.That(loaded.Error.Where.Pack, Is.EqualTo("testmod-presentation"));
+            Assert.That(loaded.Error.Where.Path, Is.EqualTo(FileOf("TestMod.Presentation")));
+            Assert.That(loaded.Error.Message, Does.Contain("carries no tier stamp"));
+        });
+    }
+
+    [Test]
+    public void Load_AnAssemblyThatDeclaresNoModule_RefusesNamingThePackAndTheFile()
+    {
+        var loaded = CodeIn("TestMod.NoDeclaration").Load(FileOf("TestMod.NoDeclaration"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(loaded.Assembly, Is.Null);
+            Assert.That(loaded.Modules, Is.Empty);
+            Assert.That(loaded.Error!.Kind, Is.EqualTo(ContentErrorKind.AssemblyDeclaresNoModule));
+            Assert.That(loaded.Error.Where.Pack, Is.EqualTo("testmod-nodeclaration"));
+            Assert.That(loaded.Error.Where.Path, Is.EqualTo(FileOf("TestMod.NoDeclaration")));
+            Assert.That(loaded.Error.Message, Does.Contain("declares no module"));
+        });
+    }
+
+    [Test]
+    public void Load_ADeclarationNamingTypesThatCannotBeModules_RefusesSayingWhatIsWrongWithEach()
+    {
+        var loaded = CodeIn("TestMod.BadDeclaration").Load(FileOf("TestMod.BadDeclaration"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(loaded.Assembly, Is.Null);
+            Assert.That(loaded.Modules, Is.Empty);
+            Assert.That(loaded.Error!.Kind, Is.EqualTo(ContentErrorKind.DeclaredModuleUnusable));
+            Assert.That(loaded.Error.Where.Pack, Is.EqualTo("testmod-baddeclaration"));
+            Assert.That(loaded.Error.Message, Does.Contain("System.String is not a module"));
+            Assert.That(
+                loaded.Error.Message,
+                Does.Contain("TestMod.BadDeclaration.SizedFloorModule cannot be made without arguments"));
+        });
     }
 
     [Test]
     public void Load_AModBuiltAgainstTheEngine_BindsToTheHostsOwnTypes()
     {
-        var code = new PackCode(OpenTheStandInPack());
+        var loaded = CodeIn(StandInMod).Load(FileOf(StandInMod));
 
-        var module = code.Load(ModFile).TypeNamed(ModType)!;
+        var first = loaded.Modules[0]();
 
-        Assert.Multiple(() =>
-        {
-            Assert.That(
-                module.GetInterface(typeof(IModule).FullName!),
-                Is.SameAs(typeof(IModule)),
-                "the mod's module interface must be the host's own IModule, not a second copy");
-            Assert.That(
-                module.GetProperty(nameof(IModule.Id))!.PropertyType,
-                Is.SameAs(typeof(NamespacedId)),
-                "and so must every engine type in its signature");
-        });
+        // The mod's module arrives as the host's own IModule, and the ID it reports is the host's own
+        // NamespacedId: against a second copy of the engine neither the cast nor this comparison would hold.
+        Assert.That(first.Id, Is.EqualTo(new NamespacedId("testmod:widgets")));
     }
 
     [Test]
     public void Load_AnEngineAssemblyBesideTheMod_TakesTheHostsCopyAndNeverOpensThePacks()
     {
         using var folder = TestFolder.Create();
-        folder.WriteBytes(ModFile, File.ReadAllBytes(StandInModFile));
+        folder.WriteBytes(FileOf(StandInMod), File.ReadAllBytes(FilePathOf(StandInMod)));
         folder.WriteBytes("code/Economicon.Sim.dll", [0x4D, 0x5A, 0x00, 0x00]);
 
         // Held so no reader could get a byte of it: the host's copy is not merely preferred, the pack's file
@@ -91,27 +186,27 @@ public sealed class PackCodeTests
             FileMode.Open,
             FileAccess.Read,
             FileShare.None);
-        var code = new PackCode(OpenPackAt(folder.Path));
+        var code = new PackCode(OpenPack("beside", folder.Path));
 
-        var module = code.Load(ModFile).TypeNamed(ModType)!;
+        var loaded = code.Load(FileOf(StandInMod));
 
-        Assert.That(module.GetInterface(typeof(IModule).FullName!), Is.SameAs(typeof(IModule)));
+        Assert.That(loaded.Modules[0]().Id, Is.EqualTo(new NamespacedId("testmod:widgets")));
     }
 
     [Test]
     public void Load_OnAHostThatLoadsNoCode_RefusesNamingThePackAndTheFile()
     {
-        var code = new PackCode(OpenTheStandInPack(), dynamicCodeSupported: false);
+        var code = new PackCode(OpenPack(PackIdOf(StandInMod), PackFolderFor(StandInMod)), dynamicCodeSupported: false);
 
-        var loaded = code.Load(ModFile);
+        var loaded = code.Load(FileOf(StandInMod));
 
         Assert.Multiple(() =>
         {
             Assert.That(loaded.Assembly, Is.Null);
             Assert.That(loaded.Bytes.IsEmpty, Is.True);
             Assert.That(loaded.Error!.Kind, Is.EqualTo(ContentErrorKind.HostLoadsNoCode));
-            Assert.That(loaded.Error.Where.Pack, Is.EqualTo("standin"));
-            Assert.That(loaded.Error.Where.Path, Is.EqualTo(ModFile));
+            Assert.That(loaded.Error.Where.Pack, Is.EqualTo("testmod"));
+            Assert.That(loaded.Error.Where.Path, Is.EqualTo(FileOf(StandInMod)));
             Assert.That(loaded.Error.Message, Does.Contain("native build loads no mod code"));
         });
     }
@@ -119,14 +214,35 @@ public sealed class PackCodeTests
     [Test]
     public void Load_AFileThatIsNotInThePack_RefusesWithoutLoadingAnything()
     {
-        var code = new PackCode(OpenTheStandInPack());
-
-        var loaded = code.Load("code/NotHere.dll");
+        var loaded = CodeIn(StandInMod).Load("code/NotHere.dll");
 
         Assert.Multiple(() =>
         {
             Assert.That(loaded.Assembly, Is.Null);
             Assert.That(loaded.Error!.Kind, Is.EqualTo(ContentErrorKind.FileNotInPack));
         });
+    }
+
+    /// <summary>The loader for the pack folder the build copied <paramref name="assembly"/> into.</summary>
+    private static PackCode CodeIn(string assembly) =>
+        new(OpenPack(PackIdOf(assembly), PackFolderFor(assembly)));
+
+    /// <summary>Where a stand-in mod sits inside its pack: the path a manifest would carry.</summary>
+    private static string FileOf(string assembly) => $"code/{assembly}.dll";
+
+    private static string PackFolderFor(string assembly) =>
+        Path.Combine(AppContext.BaseDirectory, "packs", assembly);
+
+    private static string FilePathOf(string assembly) =>
+        Path.Combine(PackFolderFor(assembly), "code", $"{assembly}.dll");
+
+    // A pack ID is lower case with hyphens, so the stand-in mods' assembly names become one each.
+    private static string PackIdOf(string assembly) => assembly.Replace('.', '-').ToLowerInvariant();
+
+    private static ContentPack OpenPack(string id, string root)
+    {
+        var opened = FolderPack.Open(id, root);
+        Assert.That(opened.Error, Is.Null, "the pack holding a stand-in mod should open");
+        return opened.Pack!;
     }
 }

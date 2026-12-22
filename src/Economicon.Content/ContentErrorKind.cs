@@ -209,4 +209,16 @@ public enum ContentErrorKind
     /// <summary>The pack carries code and this host loads none: a native build has no way to load an
     /// assembly, so a pack that needs one cannot be part of the run.</summary>
     HostLoadsNoCode = 61,
+
+    /// <summary>The manifest says the pack's assembly is part of the simulation, but the assembly carries no
+    /// tier stamp, so there is nothing that says which determinism rules it was built under.</summary>
+    AssemblyNotStampedWithTier = 62,
+
+    /// <summary>The pack's assembly declares no module, so loading it would add nothing to a run: a mod's
+    /// code reaches the engine through the modules its assembly declares and through nothing else.</summary>
+    AssemblyDeclaresNoModule = 63,
+
+    /// <summary>A type the assembly declares as one of its modules cannot be used as one: it does not
+    /// implement the module interface, or it cannot be made without arguments.</summary>
+    DeclaredModuleUnusable = 64,
 }

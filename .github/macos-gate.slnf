@@ -24,6 +24,8 @@
       "testmods/TestMod/TestMod.csproj",
       "testmods/TestMod.Authority/TestMod.Authority.csproj",
       "testmods/TestMod.Presentation/TestMod.Presentation.csproj",
+      "testmods/TestMod.NoDeclaration/TestMod.NoDeclaration.csproj",
+      "testmods/TestMod.BadDeclaration/TestMod.BadDeclaration.csproj",
       "tests/Economicon.Analyzers.Tests/Economicon.Analyzers.Tests.csproj",
       "tests/Economicon.Core.Tests/Economicon.Core.Tests.csproj",
       "tests/Economicon.FloatMath.Tests/Economicon.FloatMath.Tests.csproj",
