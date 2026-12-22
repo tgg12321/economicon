@@ -25,6 +25,13 @@ internal struct Widget
     public WidgetLayout Layout;
     public LaidOutRect Rectangle;
 
+    /// <summary>
+    /// The clip this widget was last laid out under: what a widget lays out inside its box depends on the
+    /// part of that box its clip shows, so a clip that moved is as much a reason to lay out again as a box
+    /// that moved.
+    /// </summary>
+    public LaidOutRect LaidOutClip;
+
     /// <summary>This widget must be laid out again.</summary>
     public bool Changed;
 

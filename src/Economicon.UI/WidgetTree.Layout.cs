@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace Economicon.UI;
 
@@ -102,34 +102,53 @@ public sealed partial class WidgetTree
         Descend();
     }
 
-    // The descent walks into a widget only when it or something below it must be laid out again, so a
-    // subtree nothing changed in costs one read of its top widget.
+    // The descent walks into a widget only when it, something below it, or the clip over it moved, so a
+    // subtree nothing changed in costs one read of its top widget. The clip is carried down beside the
+    // widgets still to do rather than worked out from each widget's ancestors, which would cost a walk back
+    // up to the root per widget.
     private void Descend()
     {
         var waiting = 0;
-        _descent[waiting++] = Root;
+        _descent[waiting] = Root;
+        _descentClips[waiting++] = _widgets[Root].Rectangle;
         while (waiting > 0)
         {
-            var widget = _descent[--waiting];
-            var changed = _widgets[widget].Changed;
+            waiting--;
+            var widget = _descent[waiting];
+            var clip = _descentClips[waiting];
+            var clipMoved = clip != _widgets[widget].LaidOutClip;
+            var changed = _widgets[widget].Changed || (clipMoved && ShowsAnotherPartOfItself(widget, clip));
             var changedBelow = _widgets[widget].ChangedBelow;
             _widgets[widget].Changed = false;
             _widgets[widget].ChangedBelow = false;
+            _widgets[widget].LaidOutClip = clip;
 
             if (changed)
             {
                 _widgets[widget].LaidOutAt = _layoutStamp;
                 WidgetsLaidOutAgain++;
-                Arrange(widget);
+                Arrange(widget, clip);
             }
-            else if (!changedBelow)
+            else if (!changedBelow && !clipMoved)
             {
                 continue;
             }
 
-            waiting = WithTheChildrenOf(widget, waiting);
+            waiting = WithTheChildrenOf(widget, waiting, ClipForTheChildrenOf(widget, clip));
         }
     }
+
+    // A widget lays out inside the part of its box its clip shows, so that is what another layout can tell it
+    // something else: a clip that moved somewhere the widget does not reach leaves it the work it already did.
+    private bool ShowsAnotherPartOfItself(int widget, LaidOutRect clip)
+    {
+        var box = _widgets[widget].Rectangle;
+        return box.IntersectedWith(clip) != box.IntersectedWith(_widgets[widget].LaidOutClip);
+    }
+
+    // Only a scroll container cuts its children down; every other container passes its own clip through.
+    private LaidOutRect ClipForTheChildrenOf(int widget, LaidOutRect clip) =>
+        _widgets[widget].Kind == ScrollKind ? clip.IntersectedWith(ContentBoxOf(widget)) : clip;
 
     // Every widget and every table, because a scale reaches all of them and no mark below the root can say so.
     private void MakeEverythingStale()
@@ -189,12 +208,12 @@ public sealed partial class WidgetTree
         || asked.Grow != now.Grow
         || asked.Shrink != now.Shrink;
 
-    private void Arrange(int widget)
+    private void Arrange(int widget, LaidOutRect clip)
     {
         var holder = _widgets[widget];
         if (holder.Kind == TableKind)
         {
-            _tables[holder.Payload].LayOut(holder.Rectangle, ClipOf(widget));
+            _tables[holder.Payload].LayOut(holder.Rectangle, clip);
         }
 
         if (holder.ChildCount == 0)
@@ -230,18 +249,20 @@ public sealed partial class WidgetTree
             AtLeastNothing(box.Height - padding.Top - padding.Bottom));
     }
 
-    private int WithTheChildrenOf(int widget, int waiting)
+    private int WithTheChildrenOf(int widget, int waiting, LaidOutRect clip)
     {
         var first = _widgets[widget].FirstChild;
         var children = _widgets[widget].ChildCount;
         if (waiting + children > _descent.Length)
         {
             Array.Resize(ref _descent, (waiting + children) * 2);
+            Array.Resize(ref _descentClips, _descent.Length);
         }
 
         for (var child = 0; child < children; child++)
         {
-            _descent[waiting++] = first + child;
+            _descent[waiting] = first + child;
+            _descentClips[waiting++] = clip;
         }
 
         return waiting;

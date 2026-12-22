@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 
@@ -48,6 +48,7 @@ public sealed partial class WidgetTree
     private int[] _tableWidgets = [];
     private int[] _scrollOffsets = [];
     private int[] _descent = new int[16];
+    private LaidOutRect[] _descentClips = new LaidOutRect[16];
     private UiScale _scale;
     private int _layoutStamp;
     private readonly FlexibleLayout _layout = new();

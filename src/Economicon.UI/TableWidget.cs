@@ -234,8 +234,8 @@ public sealed class TableWidget
 
     /// <summary>
     /// Whether anything the table shows has moved since it was last laid out: its rows, the order they show
-    /// in, or where it is scrolled to. The area it sits in is not asked about here, because a widget whose
-    /// box changed is already marked for another layout by the tree.
+    /// in, or where it is scrolled to. Neither the area it sits in nor the clip over it is asked about here:
+    /// the tree decides those, and calls this only to ask whether the table's own contents also moved.
     /// </summary>
     internal bool MustLayOutAgain() =>
         _laidOutAtScrollOffset != ScrollOffset
