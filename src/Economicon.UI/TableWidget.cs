@@ -5,8 +5,9 @@ using System.Globalization;
 namespace Economicon.UI;
 
 /// <summary>
-/// A table of a row source, laid out as cells of a fixed height in columns of caller-given widths. Only the
-/// rows the area shows are laid out, so a source of ten thousand rows costs the same as one of fifty.
+/// A table of a row source, laid out as cells of a fixed height in columns of caller-given widths, each with
+/// its value as text. Only the rows the area shows are laid out, so a source of ten thousand rows costs the
+/// same as one of fifty.
 /// </summary>
 public sealed class TableWidget
 {
@@ -17,17 +18,25 @@ public sealed class TableWidget
     private const int RowsBeyondTheArea = 2;
 
     private readonly int[] _columnWidths;
+    private readonly CellText _cellText;
     private LaidOutCell[] _cells = [];
     private int _cellCount;
+    private int _firstRowLaidOut;
 
-    /// <summary>A table of these rows, in these columns, with every row this high.</summary>
+    /// <summary>A table of these rows, in these columns, with every row this high, in this face.</summary>
     /// <param name="rows">Where the cells read their values; one width per column of it.</param>
     /// <param name="columnWidths">The width of each column in logical units, in column order.</param>
     /// <param name="rowHeight">The height of every row in logical units.</param>
-    public TableWidget(RowSource rows, ReadOnlySpan<int> columnWidths, int rowHeight)
+    /// <param name="face">The face every cell's text is laid out in.</param>
+    /// <param name="pixelSize">The pixel size that text is laid out at.</param>
+    public TableWidget(
+        RowSource rows, ReadOnlySpan<int> columnWidths, int rowHeight, IFontFace face, int pixelSize)
     {
         ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(face);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rowHeight);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelSize);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(pixelSize, TextLayout.LargestPixelSize);
         if (columnWidths.Length != rows.ColumnCount)
         {
             throw new ArgumentException(
@@ -47,7 +56,11 @@ public sealed class TableWidget
         Rows = rows;
         RowHeight = rowHeight;
         _columnWidths = columnWidths.ToArray();
+        _cellText = new CellText(rows, face, pixelSize);
     }
+
+    /// <summary>The characters one cell's text can hold; a longer value is cut to it.</summary>
+    public static int CharactersPerCell => CellText.CharactersPerCell;
 
     /// <summary>The rows the table shows.</summary>
     public RowSource Rows { get; }
@@ -76,13 +89,40 @@ public sealed class TableWidget
     public ReadOnlySpan<LaidOutCell> Cells => _cells.AsSpan(0, _cellCount);
 
     /// <summary>
+    /// The text of a cell the last layout laid out, in invariant culture. The span is the table's own buffer:
+    /// the next layout writes over it.
+    /// </summary>
+    /// <param name="cell">A cell of <see cref="Cells"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The last layout did not lay that cell out.</exception>
+    public ReadOnlySpan<char> TextOf(LaidOutCell cell)
+    {
+        ThrowIfNotLaidOut(cell);
+        return _cellText.TextOf(cell.Row, cell.Column);
+    }
+
+    /// <summary>
+    /// The glyphs of a cell's text, placed from the top left corner of <see cref="LaidOutCell.Rectangle"/>:
+    /// a glyph's x grows right from the cell's left edge and its y is the baseline it sits on, measured down
+    /// from the cell's top edge. They are the cell's own, so scrolling the cell does not move them.
+    /// </summary>
+    /// <param name="cell">A cell of <see cref="Cells"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The last layout did not lay that cell out.</exception>
+    public ReadOnlySpan<LaidOutGlyph> GlyphsOf(LaidOutCell cell)
+    {
+        ThrowIfNotLaidOut(cell);
+        return _cellText.GlyphsOf(cell.Row, cell.Column);
+    }
+
+    /// <summary>
     /// Lays the visible rows out in <paramref name="area"/>, which is where the tree put the table. Cell
     /// rectangles are in the tree's coordinates, so a drawer needs nothing but the cell.
     /// </summary>
     internal void LayOut(LaidOutRect area)
     {
         var columns = _columnWidths.Length;
-        EnsureRoomFor(((area.Height / RowHeight) + RowsBeyondTheArea) * columns);
+        var rowSlots = (area.Height / RowHeight) + RowsBeyondTheArea;
+        EnsureRoomFor(rowSlots * columns);
+        _cellText.EnsureRoomFor(rowSlots);
 
         ScrollOffset = ClampedToTheSource(area.Height);
 
@@ -90,6 +130,7 @@ public sealed class TableWidget
         var cells = 0;
         var rows = 0;
         var firstRow = ScrollOffset / RowHeight;
+        _firstRowLaidOut = firstRow;
         for (var row = firstRow; row < Rows.RowCount; row++)
         {
             var y = area.Y + ((row - firstRow) * RowHeight) - (ScrollOffset % RowHeight);
@@ -104,7 +145,9 @@ public sealed class TableWidget
                 _cells[cells++] = new LaidOutCell(
                     row,
                     column,
-                    new LaidOutRect(x, y, _columnWidths[column], RowHeight));
+                    new LaidOutRect(x, y, _columnWidths[column], RowHeight),
+                    _cellText.Build(row, column),
+                    y + _cellText.Ascent);
                 x += _columnWidths[column];
             }
 
@@ -123,6 +166,29 @@ public sealed class TableWidget
     {
         var furthest = (long)Rows.RowCount * RowHeight - areaHeight;
         return furthest <= 0 ? 0 : (int)Math.Clamp(ScrollOffset, 0L, furthest);
+    }
+
+    /// <summary>
+    /// Refuses a cell the last layout did not produce, whose slot now holds another row's text. Cheap because
+    /// the laid-out rows are one run: the row a cell reads is either inside it or not in the buffers at all.
+    /// </summary>
+    private void ThrowIfNotLaidOut(LaidOutCell cell)
+    {
+        if (cell.Row < _firstRowLaidOut
+            || cell.Row >= _firstRowLaidOut + RowsLaidOut
+            || cell.Column < 0
+            || cell.Column >= _columnWidths.Length)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(cell),
+                string.Format(
+                    CultureInfo.InvariantCulture,
+                    "The last layout laid out {0} rows from row {1}, so it did not lay out row {2}, column {3}.",
+                    RowsLaidOut,
+                    _firstRowLaidOut,
+                    cell.Row,
+                    cell.Column));
+        }
     }
 
     private void EnsureRoomFor(int cells)

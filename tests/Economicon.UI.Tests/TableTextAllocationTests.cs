@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+using Economicon.Testing;
+using NUnit.Framework;
+
+namespace Economicon.UI.Tests;
+
+/// <summary>
+/// What a frame of the <c>table-load</c> shape costs the heap: ten thousand rows of eight columns in a
+/// 2560×1440 area, scrolled a row a frame, with every visible cell's value formatted and laid out again.
+/// The budget is 0 bytes a frame, so none of that may touch the heap after the first frame.
+/// </summary>
+// Allocation.Measure counts the bytes of one thread, so nothing else may run beside this fixture.
+[NonParallelizable]
+public class TableTextAllocationTests
+{
+    private const int Rows = 10_000;
+    private const int Columns = 8;
+    private const int RowHeight = 24;
+    private const int AreaWidth = 2560;
+    private const int AreaHeight = 1440;
+    private const int VisibleRows = AreaHeight / RowHeight;
+
+    // Three pixel sizes is the face's line height, so 8 is the largest text a 24-high row holds whole.
+    private const int PixelSize = 8;
+
+    private const int WarmUpFrames = 20;
+    private const int MeasuredFrames = 500;
+
+    private static readonly int[] ColumnWidths = [320, 320, 320, 320, 320, 320, 320, 320];
+
+    private TableWidget _table = null!;
+    private WidgetTree _tree = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _table = new TableWidget(
+            new TableLoadRows(Rows), ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize);
+        _tree = new WidgetTree();
+        _tree.AddTable(WidgetTree.Root, _table);
+    }
+
+    [Test]
+    public void LayOut_AWarmedFrameThatFormatsEveryVisibleCellOfTenThousandRows_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, ScrollARowAndLayOut);
+        var cellsOfTheLastFrame = _table.Cells.Length;
+        ScrollARowAndLayOut(0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+
+            // Every frame landed on a row boundary, so the area showed its whole rows and nothing beyond.
+            Assert.That(cellsOfTheLastFrame, Is.EqualTo(VisibleRows * Columns));
+
+            // Back at the top after five hundred frames, the first row still formats all three kinds.
+            Assert.That(_table.TextOf(_table.Cells[0]).ToString(), Is.EqualTo("Grain"));
+            Assert.That(_table.TextOf(_table.Cells[1]).ToString(), Is.EqualTo("-1"));
+            Assert.That(_table.TextOf(_table.Cells[2]).ToString(), Is.EqualTo("0.0000000000"));
+        });
+    }
+
+    private void ScrollARowAndLayOut(int frame)
+    {
+        _table.ScrollOffset = frame * RowHeight;
+        _tree.LayOut(AreaWidth, AreaHeight);
+    }
+
+    /// <summary>
+    /// The <c>table-load</c> source: eight columns of the three kinds, whose values come from the row so that
+    /// scrolling gives the table different text to format every frame.
+    /// </summary>
+    private sealed class TableLoadRows(int rowCount) : RowSource
+    {
+        public override int RowCount => rowCount;
+
+        public override int ColumnCount => Columns;
+
+        protected override ColumnKind KindOfColumn(int column) => (column % 3) switch
+        {
+            0 => ColumnKind.Text,
+            1 => ColumnKind.Whole,
+            _ => ColumnKind.FixedPoint,
+        };
+
+        protected override ReadOnlySpan<char> TextOf(int row, int column) =>
+            (row % 2) == 0 ? "Grain" : "Iron ore";
+
+        protected override long WholeOf(int row, int column) => -((long)row * column) - 1;
+
+        protected override Fixed64 FixedPointOf(int row, int column) => Fixed64.FromRaw((long)row * column);
+    }
+}

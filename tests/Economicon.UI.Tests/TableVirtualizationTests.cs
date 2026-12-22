@@ -18,6 +18,9 @@ public class TableVirtualizationTests
     private const int AreaHeight = 1440;
     private const int VisibleRows = AreaHeight / RowHeight;
     private const int MostRowsLaidOut = VisibleRows + 2;
+
+    // Three pixel sizes is the face's line height, so 8 is the largest a 24-high row holds whole.
+    private const int PixelSize = 8;
     private static readonly int[] ColumnWidths = [320, 320, 320, 320, 320, 320, 320, 320];
 
     private GrownRows _rows = null!;
@@ -28,7 +31,7 @@ public class TableVirtualizationTests
     public void SetUp()
     {
         _rows = new GrownRows(Rows);
-        _table = new TableWidget(_rows, ColumnWidths, RowHeight);
+        _table = new TableWidget(_rows, ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize);
         _tree = new WidgetTree();
         _tree.AddTable(WidgetTree.Root, _table);
     }
@@ -60,7 +63,7 @@ public class TableVirtualizationTests
     public void LayOut_AnEmptySource_LaysOutNoRowAndNoCell()
     {
         var empty = new GrownRows(0);
-        var table = new TableWidget(empty, ColumnWidths, RowHeight);
+        var table = new TableWidget(empty, ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize);
         var tree = new WidgetTree();
         tree.AddTable(WidgetTree.Root, table);
 
@@ -77,7 +80,7 @@ public class TableVirtualizationTests
     public void LayOut_ASourceOfOneRow_LaysOutThatRow()
     {
         var one = new GrownRows(1);
-        var table = new TableWidget(one, ColumnWidths, RowHeight);
+        var table = new TableWidget(one, ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize);
         var tree = new WidgetTree();
         tree.AddTable(WidgetTree.Root, table);
 
@@ -86,7 +89,11 @@ public class TableVirtualizationTests
         Assert.Multiple(() =>
         {
             Assert.That(table.RowsLaidOut, Is.EqualTo(1));
-            Assert.That(table.Cells[0], Is.EqualTo(new LaidOutCell(0, 0, new LaidOutRect(0, 0, 320, RowHeight))));
+            Assert.That(
+                table.Cells[0],
+                Is.EqualTo(
+                    new LaidOutCell(
+                        0, 0, new LaidOutRect(0, 0, 320, RowHeight), 3 * PixelSize, 2 * PixelSize)));
             Assert.That(table.Cells[^1].Row, Is.Zero);
         });
     }

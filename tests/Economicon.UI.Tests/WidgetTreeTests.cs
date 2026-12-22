@@ -10,6 +10,9 @@ namespace Economicon.UI.Tests;
 /// </summary>
 public class WidgetTreeTests
 {
+    // The rows here are four high, and the face's line height is three pixel sizes, so one is what fits.
+    private const int PixelSize = 1;
+
     private WrittenRows _rows = null!;
     private WidgetTree _tree = null!;
 
@@ -29,7 +32,8 @@ public class WidgetTreeTests
     [Test]
     public void AddTable_UnderTheRoot_AnswersTheWidgetItAdded()
     {
-        var table = _tree.AddTable(WidgetTree.Root, new TableWidget(_rows, [10], 4));
+        var table = _tree.AddTable(
+            WidgetTree.Root, new TableWidget(_rows, [10], 4, new FixedAdvanceFontFace(), PixelSize));
 
         Assert.That(table, Is.EqualTo(1));
         Assert.That(_tree.Count, Is.EqualTo(2));
@@ -38,7 +42,8 @@ public class WidgetTreeTests
     [Test]
     public void LayOut_ATreeOfOneTable_GivesTheRootAndTheTableTheWholeArea()
     {
-        var table = _tree.AddTable(WidgetTree.Root, new TableWidget(_rows, [10], 4));
+        var table = _tree.AddTable(
+            WidgetTree.Root, new TableWidget(_rows, [10], 4, new FixedAdvanceFontFace(), PixelSize));
 
         _tree.LayOut(300, 200);
 
@@ -49,11 +54,13 @@ public class WidgetTreeTests
     [Test]
     public void AddTable_UnderAParentWhoseChildrenAreAlreadyFollowedByAnother_Throws()
     {
-        var first = _tree.AddTable(WidgetTree.Root, new TableWidget(_rows, [10], 4));
-        _tree.AddTable(first, new TableWidget(_rows, [10], 4));
+        var first = _tree.AddTable(
+            WidgetTree.Root, new TableWidget(_rows, [10], 4, new FixedAdvanceFontFace(), PixelSize));
+        _tree.AddTable(first, new TableWidget(_rows, [10], 4, new FixedAdvanceFontFace(), PixelSize));
 
         Assert.That(
-            () => _tree.AddTable(WidgetTree.Root, new TableWidget(_rows, [10], 4)),
+            () => _tree.AddTable(
+                WidgetTree.Root, new TableWidget(_rows, [10], 4, new FixedAdvanceFontFace(), PixelSize)),
             Throws.InstanceOf<InvalidOperationException>());
     }
 
@@ -62,7 +69,7 @@ public class WidgetTreeTests
     public void AddTable_UnderAWidgetTheTreeHasNot_ThrowsNamingTheWidgetAndTheCount(int parent)
     {
         Assert.That(
-            () => _tree.AddTable(parent, new TableWidget(_rows, [10], 4)),
+            () => _tree.AddTable(parent, new TableWidget(_rows, [10], 4, new FixedAdvanceFontFace(), PixelSize)),
             Throws.InstanceOf<ArgumentOutOfRangeException>()
                 .With.Message.Contains("1"));
     }
