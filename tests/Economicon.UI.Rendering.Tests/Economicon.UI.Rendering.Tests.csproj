@@ -21,6 +21,7 @@
     <Compile Include="../Economicon.UI.Tests/FontFiles.cs" Link="FontFiles.cs" />
     <Compile Include="../Economicon.UI.Tests/BoxFontFile.cs" Link="BoxFontFile.cs" />
     <Compile Include="../Economicon.UI.Tests/ThreadOfItsOwn.cs" Link="ThreadOfItsOwn.cs" />
+    <Compile Include="../Economicon.UI.Tests/WrittenRows.cs" Link="WrittenRows.cs" />
     <Compile Include="../Economicon.Render.Tests/Pixels.cs" Link="Pixels.cs" />
     <Compile Include="../Economicon.Render.Tests/PixelBlock.cs" Link="PixelBlock.cs" />
     <Compile Include="../Economicon.Render.Tests/Uploads.cs" Link="Uploads.cs" />
