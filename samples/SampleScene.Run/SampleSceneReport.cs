@@ -3,38 +3,60 @@
 using System.Buffers;
 using System.Text;
 using System.Text.Json;
+using SampleBasePack;
 
 namespace SampleScene.Run;
 
 /// <summary>
-/// What one run of the sample drew, as the only thing it writes: the packs it found, the picture's size, how
-/// many frames it drew, how many sprites reached the GPU and which tick's figures the last of them showed. An
-/// agent reads it to see the run worked without a window being opened (design principle 7).
+/// What one run of the sample drew, as the only thing it writes: what it was asked for, the packs it found,
+/// the picture's size, how many frames it drew, how many sprites reached the GPU and which tick's figures the
+/// last of them showed. An agent reads it to see the run worked without a window being opened (design
+/// principle 7), and matches it against the capture it asked for.
 /// </summary>
 /// <param name="ContentRoot">The folder the run looked for its packs in.</param>
 /// <param name="Packs">The packs it loaded, in load order.</param>
+/// <param name="Variant">Whether the sample's data mod was loaded over its base pack, as the line named it.</param>
+/// <param name="Seed">The world seed the run was given, which is what makes two runs draw the same scene.</param>
 /// <param name="Width">How wide the picture is, in pixels.</param>
 /// <param name="Height">How tall the picture is, in pixels.</param>
 /// <param name="Frames">How many frames the run drew.</param>
+/// <param name="RequestedTick">The earliest tick the run was asked to show.</param>
+/// <param name="PublicationTick">The tick whose figures the last frame showed, or null if none had arrived.</param>
 /// <param name="SpritesDrawn">How many sprites the last frame put on the GPU.</param>
 /// <param name="SpritesSkipped">How many it skipped, a picture not having reached the GPU yet.</param>
 /// <param name="FiguresDrawn">How many of those sprites were figures of the scene rather than glyphs.</param>
-/// <param name="PublicationTick">The tick whose figures the last frame showed, or null if none had arrived.</param>
 /// <param name="GlyphsDrawn">How many glyphs of the shown tick the last frame wrote over the scene.</param>
 /// <param name="GlyphsPending">How many it could not write yet, their pictures not being rasterized.</param>
 internal sealed record SampleSceneReport(
     string ContentRoot,
     IReadOnlyList<string> Packs,
+    string Variant,
+    int Seed,
     int Width,
     int Height,
     int Frames,
+    long RequestedTick,
+    long? PublicationTick,
     int SpritesDrawn,
     int SpritesSkipped,
     int FiguresDrawn,
-    long? PublicationTick,
     int GlyphsDrawn,
     int GlyphsPending)
 {
+    /// <summary>How many figures the scene publishes, which is what a run has to draw to show a whole scene.</summary>
+    public const int Figures = SampleSceneModule.DefaultFigures;
+
+    /// <summary>
+    /// Whether the run drew the scene it was asked for: every figure, the tick over them with no glyph left
+    /// to rasterize, and a publication at or past the tick the line asked to see. Only such a run writes a
+    /// picture, so nothing that failed to render can be read as a scene that happened to be empty.
+    /// </summary>
+    public bool Complete =>
+        this.FiguresDrawn >= Figures
+        && this.GlyphsDrawn > 0
+        && this.GlyphsPending == 0
+        && this.PublicationTick >= this.RequestedTick;
+
     /// <summary>The report as one line of JSON, written by hand so no reflecting serializer is needed.</summary>
     public string ToJson()
     {
@@ -50,12 +72,12 @@ internal sealed record SampleSceneReport(
             }
 
             json.WriteEndArray();
+            json.WriteString("variant", this.Variant);
+            json.WriteNumber("seed", this.Seed);
             json.WriteNumber("width", this.Width);
             json.WriteNumber("height", this.Height);
             json.WriteNumber("frames", this.Frames);
-            json.WriteNumber("spritesDrawn", this.SpritesDrawn);
-            json.WriteNumber("spritesSkipped", this.SpritesSkipped);
-            json.WriteNumber("figuresDrawn", this.FiguresDrawn);
+            json.WriteNumber("requestedTick", this.RequestedTick);
             if (this.PublicationTick is { } tick)
             {
                 json.WriteNumber("publicationTick", tick);
@@ -65,6 +87,9 @@ internal sealed record SampleSceneReport(
                 json.WriteNull("publicationTick");
             }
 
+            json.WriteNumber("spritesDrawn", this.SpritesDrawn);
+            json.WriteNumber("spritesSkipped", this.SpritesSkipped);
+            json.WriteNumber("figuresDrawn", this.FiguresDrawn);
             json.WriteNumber("glyphsDrawn", this.GlyphsDrawn);
             json.WriteNumber("glyphsPending", this.GlyphsPending);
             json.WriteEndObject();

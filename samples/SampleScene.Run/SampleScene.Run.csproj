@@ -29,4 +29,10 @@
     <ProjectReference Include="../SampleBasePack/SampleBasePack.csproj" />
     <ProjectReference Include="../SampleScene.Presentation/SampleScene.Presentation.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The data mod a modded run loads over the base pack. It carries no code, so no project builds it and
+         nothing else would put it beside the program for the run to find. -->
+    <Content Include="../SampleDataMod/pack/**/*.json" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleDataMod/pack/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>
