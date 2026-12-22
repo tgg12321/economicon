@@ -7,6 +7,8 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../Economicon.Session/Economicon.Session.csproj" />
+    <ProjectReference Include="../Economicon.Host/Economicon.Host.csproj" />
     <ProjectReference Include="../Economicon.Render/Economicon.Render.csproj" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Buffers;
+using System.Text;
+using System.Text.Json;
+using Economicon.Core;
+using Economicon.Render;
+
+namespace Economicon.Host;
+
+/// <summary>The last submission, updated in place. Copy values before the next pump.</summary>
+public sealed class HostFrameReport
+{
+    internal HostFrameReport()
+    {
+    }
+
+    internal List<(NamespacedId Id, long? Tick)> Shown { get; } = [];
+
+    internal FrameReport? Render { get; set; }
+
+    /// <summary>One-based pump count.</summary>
+    public long HostFrame { get; internal set; }
+
+    /// <summary>The frame receiving a key or mouse press, null on other frames.</summary>
+    public long? PumpedFrame { get; internal set; }
+
+    /// <summary>The frame where a view reported a visible response, null without one.</summary>
+    public long? ResponseFrame { get; internal set; }
+
+    /// <summary>Mapped orders refused because the queue was full during this frame.</summary>
+    public int RefusedOrders { get; internal set; }
+
+    /// <summary>Pump to observed GPU completion, only after WaitForFrame on a response.</summary>
+    public TimeSpan? ResponseLatency { get; internal set; }
+
+    /// <summary>Serialize outside the frame loop. No publication is represented by null.</summary>
+    public string ToJson()
+    {
+        var bytes = new ArrayBufferWriter<byte>();
+        using (var json = new Utf8JsonWriter(bytes))
+        {
+            json.WriteStartObject();
+            json.WriteNumber("hostFrame", HostFrame);
+            json.WriteNumber("refusedOrders", RefusedOrders);
+            long? common = Shown.Count == 0 ? null : Shown[0].Tick;
+            json.WriteStartObject("publicationTicks");
+            foreach (var view in Shown)
+            {
+                WriteFrame(json, view.Id.ToString(), view.Tick);
+                if (view.Tick != common)
+                {
+                    common = null;
+                }
+            }
+
+            json.WriteEndObject();
+            WriteFrame(json, "publicationTick", common);
+            WriteFrame(json, "pumpedFrame", PumpedFrame);
+            WriteFrame(json, "responseFrame", ResponseFrame);
+            if (ResponseLatency is { } latency)
+            {
+                json.WriteNumber("responseLatencyMilliseconds", latency.TotalMilliseconds);
+            }
+            else
+            {
+                json.WriteNull("responseLatencyMilliseconds");
+            }
+
+            json.WritePropertyName("render");
+            json.WriteRawValue(Render?.ToJson() ?? "null");
+            json.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(bytes.WrittenSpan);
+    }
+
+    private static void WriteFrame(Utf8JsonWriter json, string name, long? frame)
+    {
+        if (frame.HasValue)
+        {
+            json.WriteNumber(name, frame.Value);
+        }
+        else
+        {
+            json.WriteNull(name);
+        }
+    }
+}

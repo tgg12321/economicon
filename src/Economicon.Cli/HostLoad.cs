@@ -1,0 +1,263 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Buffers;
+using System.Diagnostics;
+using System.Numerics;
+using System.Text;
+using System.Text.Json;
+using Economicon.Content;
+using Economicon.Core;
+using Economicon.Host;
+using Economicon.Platform;
+using Economicon.Render;
+using Economicon.Sim;
+using Microsoft.Extensions.Logging;
+
+namespace Economicon.Cli;
+
+// One session, publication and mapped order. Hold a real Update open across the pass.
+// The wait is on the simulation thread alone. A paused session keeps its last publication.
+internal sealed class HostLoad(int rate) : IModule, ISystem, IPublicationWriter<long>, IDisposable
+{
+    internal const int Warmup = 128;
+    private const int Workers = 2;
+    private const int Width = 2560;
+    private const int Height = 1440;
+    private readonly JsonLinesLog _log = new(Stream.Null, 0, LogLevel.Information);
+    private readonly MetricSampler _metrics = new(8);
+    private readonly PublicationHandover<long> _buffer = new(3, 1);
+    private readonly NamespacedId _jump = new("bench-input:jump");
+    private readonly ManualResetEventSlim _entered = new();
+    private readonly ManualResetEventSlim _release = new();
+    private GameHost _host = null!;
+    private Texture? _white;
+    private FrameReport _render = null!;
+    private int _applied;
+    private long _scheduled;
+    private volatile bool _armed;
+    private long _start;
+    private long _tick;
+    private int _frames;
+    private int _responses;
+    private TimeSpan _maximum;
+    private long _maximumFrame;
+    private long _slowStart;
+    private TimeSpan _duration;
+
+    public NamespacedId Id { get; } = new("bench:host");
+    public ModuleVersion Version => new(1, 0, 0);
+    public IReadOnlyList<NamespacedId> DependsOn => [];
+
+    internal Action<long> Start()
+    {
+        _host = new GameHost(_log, new RendererSettings(1, 2, RendererSettings.DefaultUploadBytesPerFrame), Width, Height);
+        InputFrameBindings.LoadInto(_host.Bindings);
+        var upload = new NamespacedId("bench:upload");
+        _host.OpenView(upload, frame => _white ??= frame.Renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 }));
+        Until(() =>
+        {
+            _host.NextFrame(default);
+            return _white!.IsReady;
+        });
+        _host.CloseView(upload);
+        _host.StartSimulation(Workers, 80, 1, jobs =>
+        {
+            var world = new WorldBuilder([this])
+            {
+                Seed = new WorldSeed(1),
+                Time = TimeProvider.System,
+                Log = _log,
+                Metrics = _metrics,
+                Profiler = new Profiler(TimeProvider.System, 8),
+                Jobs = jobs,
+                ChunkSize = 16,
+                MaximumLiveEntityIds = 16,
+                TimedTickCapacity = 1,
+                HashTickCapacity = 64,
+            }.Build();
+            var publication = new Publication<long>(_buffer, this);
+            _host.OpenView(Id, _buffer, () => world.Subscribe(Id, publication), () => world.Unsubscribe(Id), Draw);
+            var session = OnePlayerSession.Over(world, null);
+            return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick);
+        });
+        _host.Commands.Add(_jump, Id, writer => writer.WriteByte(1));
+        Until(() => _host.Tick > 0);
+        _host.QueueSpeed(rate);
+        Until(() => _host.TryReadSpeed(out _applied, out _scheduled));
+        if (rate != 0)
+        {
+            _armed = true;
+            Until(() => _entered.IsSet);
+        }
+
+        _tick = _host.Tick;
+        return new FramePass(Frame, () => _render.SubmittedFrame, () => _render.CompletedFrame,
+            id => id == _render.CompletedFrame ? _render.FrameTime : throw new InvalidOperationException("Expired host frame."),
+            _host.WaitForFrame).Tick;
+    }
+
+    private static void Until(Func<bool> done)
+    {
+        if (!SpinWait.SpinUntil(done, 10000))
+        {
+            throw new TimeoutException("Host setup failed to reach the requested session state.");
+        }
+    }
+
+    private void Frame()
+    {
+        var press = ++_frames % 16 == 0;
+        if (press)
+        {
+            _host.Injection.PressKey(Key.Space);
+        }
+
+        if (_frames % 16 == 1 && _frames > 1)
+        {
+            _host.Injection.ReleaseKey(Key.Space);
+        }
+
+        _render = _host.NextFrame(default);
+        _host.WaitForFrame();
+        if (press)
+        {
+            var latency = _host.Report.ResponseLatency ?? throw new InvalidOperationException("Missing response.");
+            if (_render.CompletedFrame != _host.Report.ResponseFrame || _render.CompletedFrame != _render.SubmittedFrame)
+            {
+                throw new InvalidOperationException("Response and GPU frame differ.");
+            }
+
+            if (_frames > Warmup)
+            {
+                _responses++;
+                if (latency > _maximum)
+                {
+                    _maximum = latency;
+                    _maximumFrame = _render.CompletedFrame;
+                }
+            }
+        }
+
+        if (_frames == Warmup)
+        {
+            _start = Stopwatch.GetTimestamp();
+        }
+
+        if (_frames > Warmup)
+        {
+            _duration = Stopwatch.GetElapsedTime(_start);
+        }
+    }
+
+    private void Draw(ViewFrame frame, ViewLease<long> lease)
+    {
+        frame.Renderer.UseCamera(RenderPass.Overlays, OrthographicCamera.OverPixels(Width, Height));
+        var press = frame.Bindings.Action(_jump).WasPressed;
+        frame.Renderer.DrawSprite(RenderPass.Overlays, _white!, new Material(TextureFilter.Nearest),
+            new Sprite(Vector2.Zero, new Vector2(128), new TexelRect(0, 0, 1, 1),
+                new Rgba((byte)lease.Rows[0], press ? (byte)255 : (byte)0, 100, 255)));
+        if (press)
+        {
+            frame.Respond();
+        }
+    }
+
+    public void RegisterDefTypes(DefTypeRegistry defTypes) { }
+
+    public void Register(ModuleBuilder builder)
+    {
+        var value = new NamespacedId("bench:value");
+        var table = builder.AddTableStore(value, 1, typeof(long));
+        var action = builder.AddAction(new ActionDeclaration<byte>(new NamespacedId("bench:set"), new SetValue(table))
+        {
+            Writes = [value],
+        });
+        builder.AddCommandType(Id, action, static (ref ByteReader reader) => reader.ReadByte("value"));
+        builder.AddPublication(new PublicationDeclaration(Id, new PublishedColumn(value, 0)) { Reads = [value] });
+        builder.AddSystem(new SystemDeclaration(new NamespacedId("bench:slow"), SystemPhase.Update, this));
+    }
+
+    private sealed class SetValue(TableStore store) : IAction<byte>
+    {
+        public ActionVerdict Validate(in SystemContext context, in byte input) => ActionVerdict.Accepted;
+
+        public void Apply(in SystemContext context, in byte input) => store.Write<long>(0)[0] = input;
+    }
+
+    public void Run(in SystemContext context)
+    {
+        if (_armed)
+        {
+            _slowStart = Stopwatch.GetTimestamp();
+            _entered.Set();
+            if (!_release.Wait(60000))
+            {
+                throw new TimeoutException("Host frames did not finish.");
+            }
+        }
+    }
+
+    public void Write(int column, ReadOnlySpan<long> values, Span<long> rows) => values.CopyTo(rows);
+
+    public void Write(int column, ReadOnlySpan<Fixed64> values, Span<long> rows) => throw new NotSupportedException();
+
+    public void Write(ReadOnlySpan<EntityId> ids, Span<long> rows) => throw new NotSupportedException();
+
+    internal IReadOnlyList<string> Faults()
+    {
+        var faults = new List<string>();
+        if (_maximum > TimeSpan.FromMilliseconds(13.9))
+        {
+            faults.Add("Input to GPU completion exceeded 13.9 ms.");
+        }
+
+        if (_buffer.ReaderWaits + _buffer.SimWaits != 0 || _applied != rate || _tick != _host.Tick ||
+            _responses == 0 || (rate != 0 && _duration < TimeSpan.FromMilliseconds(50)))
+        {
+            faults.Add("The host pass missed its publication, speed, input or slow tick requirements.");
+        }
+
+        return faults;
+    }
+
+    internal string Report()
+    {
+        var bytes = new ArrayBufferWriter<byte>();
+        using (var json = new Utf8JsonWriter(bytes))
+        {
+            json.WriteStartObject();
+            json.WriteString("backend", _host.GpuBackend);
+            json.WriteString("presentMode", "offscreen");
+            json.WriteNumber("framesInFlight", 1);
+            json.WriteNumber("workers", Workers);
+            json.WriteNumber("requestedRate", rate);
+            json.WriteNumber("appliedRate", _applied);
+            json.WriteBoolean("paused", _applied == 0);
+            json.WriteNumber("scheduledTick", _scheduled);
+            json.WriteNumber("sessionTick", _tick);
+            json.WriteNumber("slowTickMilliseconds", rate == 0 ? 0 : Stopwatch.GetElapsedTime(_slowStart).TotalMilliseconds);
+            json.WriteNumber("measuredMilliseconds", _duration.TotalMilliseconds);
+            json.WriteNumber("publicationWaits", _buffer.ReaderWaits);
+            json.WriteNumber("simWaits", _buffer.SimWaits);
+            json.WriteNumber("responses", _responses);
+            json.WriteNumber("maximumLatencyFrame", _maximumFrame);
+            json.WriteNumber("maximumLatencyMilliseconds", _maximum.TotalMilliseconds);
+            json.WritePropertyName("frame");
+            json.WriteRawValue(_host.Report.ToJson());
+            json.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(bytes.WrittenSpan);
+    }
+
+    public void Dispose()
+    {
+        _release.Set();
+        _white?.Dispose();
+        _host?.Dispose();
+        _entered.Dispose();
+        _release.Dispose();
+        _metrics.Dispose();
+        _log.Dispose();
+    }
+}

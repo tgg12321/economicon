@@ -15,6 +15,11 @@ public sealed unsafe class InjectedInput
 {
     private readonly SDL_WindowID _window;
 
+    /// <summary>Targets the process event queue without a window, for offscreen hosts.</summary>
+    public InjectedInput()
+    {
+    }
+
     /// <summary>Creates injection for a window, on the thread that window belongs to.</summary>
     public InjectedInput(Window window)
     {

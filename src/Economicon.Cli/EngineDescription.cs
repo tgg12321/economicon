@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Host;
 using Economicon.Platform;
 using Economicon.Sim;
 using Economicon.UI;
@@ -31,6 +32,7 @@ internal sealed record EngineDescription(
             // where reading the App's SDL version would load SDL's native library to ask it.
             EngineAssembly.OfPresentationHolding(typeof(Key)),
             EngineAssembly.OfPresentationHolding(typeof(IFontFace)),
+            EngineAssembly.OfPresentationHolding(typeof(GameHost)),
             EngineAssembly.Holding(typeof(Program)),
         ],
         Cli.JobThreads.Default);

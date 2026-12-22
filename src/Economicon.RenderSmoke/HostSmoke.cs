@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+using Economicon.Host;
+using Economicon.Net;
+using Economicon.Render;
+using Economicon.Session;
+using Economicon.Sim;
+using Microsoft.Extensions.Logging;
+
+namespace Economicon.RenderSmoke;
+
+internal static class HostSmoke
+{
+    public static int Run(bool visible)
+    {
+        using var log = new JsonLinesLog(Console.OpenStandardOutput(), 0, LogLevel.Information);
+        using var metrics = new MetricSampler(8);
+        var settings = new RendererSettings(1, 1, RendererSettings.DefaultUploadBytesPerFrame);
+        using var host = new GameHost(log, settings, 320, 180, "Economicon host check", visible, focusable: false);
+        host.StartSimulation(4, 16, 128, jobs =>
+        {
+            var world = new WorldBuilder([])
+            {
+                Seed = new WorldSeed(1),
+                Time = TimeProvider.System,
+                Log = log,
+                Metrics = metrics,
+                Profiler = new Profiler(TimeProvider.System, 8),
+                Jobs = jobs,
+                ChunkSize = 16,
+                MaximumLiveEntityIds = 16,
+                TimedTickCapacity = 1,
+            }.Build();
+            var network = new LoopbackNetwork(1, PlaySessionBuilder.DefaultMessageByteLimit,
+                LoopbackNetwork.DefaultInboxByteCapacity);
+            var session = new PlaySessionBuilder(world, network.PeerAt(0))
+            {
+                SlotCount = 1,
+                TurnDelay = 1,
+                CommandTypes = [],
+            }.Build();
+            return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick);
+        });
+        var frames = visible ? 45 : 1;
+        if (!CheckPicture(host, new Rgba(32, 64, 128, 255), frames))
+        {
+            return ExitCode.CheckFailed;
+        }
+
+        if (visible)
+        {
+            var before = host.Size;
+            host.Resize(640, 360);
+            if (!CheckPicture(host, new Rgba(32, 160, 112, 255), frames) || host.Size == before)
+            {
+                return ExitCode.CheckFailed;
+            }
+        }
+
+        return CheckInputAndClose(host);
+    }
+
+    private static int CheckInputAndClose(GameHost host)
+    {
+        using (var marker = new InputMarker(host))
+        {
+            if (!marker.CheckInput() || host.StopRequested)
+            {
+                return ExitCode.CheckFailed;
+            }
+        }
+
+        host.Injection.RequestClose();
+        host.NextFrame(default);
+        return host.StopRequested ? ExitCode.Ok : ExitCode.CheckFailed;
+    }
+
+    private static bool CheckPicture(GameHost host, Rgba colour, int frames)
+    {
+        for (var i = 0; i < frames; i++)
+        {
+            host.NextFrame(colour);
+        }
+
+        var (width, height) = host.Size;
+        var pixels = new byte[width * height * OffscreenTarget.BytesPerPixel];
+        host.ReadPixels(pixels);
+        var check = PixelCheck.OfOneColour(
+            $"{width}x{height}", pixels, colour.Red, colour.Green, colour.Blue, colour.Alpha);
+        Console.WriteLine(check);
+        return check.Passed;
+    }
+}

@@ -124,6 +124,10 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         run: dotnet run --project src/Economicon.RenderSmoke -c Release -- --report "$env:RUNNER_TEMP/render-smoke/report.json"
+      - name: Host smoke (hidden window on the main thread)
+        run: dotnet run --project src/Economicon.RenderSmoke -c Release --no-build -- --host
+      - name: Check scheduled host and mod pixels on the main thread
+        run: dotnet run --project tests/Economicon.Host.Tests -c Release
       - name: Upload the render smoke report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7

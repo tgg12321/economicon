@@ -23,7 +23,7 @@ namespace Economicon.Sim;
 /// hand-over keeps the newest, never a queue of them.
 /// </para>
 /// </remarks>
-public sealed class PublicationHandover<T>
+public sealed class PublicationHandover<T> : Core.IViewBuffer<T>
     where T : struct
 {
     /// <summary>
@@ -271,6 +271,27 @@ public sealed class PublicationHandover<T>
     /// Whatever the reader still needs of them it copied; the rows are not to be read after this.
     /// </summary>
     public void Release() => _holding = false;
+
+    private int _claimed;
+
+    void Core.IViewBuffer<T>.ClaimReader()
+    {
+        if (Interlocked.Exchange(ref _claimed, 1) != 0)
+        {
+            throw new InvalidOperationException("A publication reader belongs to one view and world. Use a fresh buffer.");
+        }
+    }
+
+    bool Core.IViewBuffer<T>.TryRead(
+        out long tick, out ReadOnlySpan<T> rows, out long previousTick, out ReadOnlySpan<T> previous)
+    {
+        var taken = TryTake(out var pair);
+        tick = pair.Tick;
+        rows = pair.Rows;
+        previousTick = pair.PreviousTick;
+        previous = pair.Previous;
+        return taken;
+    }
 
     /// <summary>
     /// Forgets the previous values, because the next publication is the first of a new subscription: what

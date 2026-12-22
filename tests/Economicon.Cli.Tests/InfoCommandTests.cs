@@ -27,7 +27,7 @@ public class InfoCommandTests
             {"engine":"{{EngineInfo.Name}}","contractVersion":{{EngineInfo.ContractVersion}},"simulationVersion":{{EngineInfo.SimulationVersion}},
             """;
         var assemblies = $$"""
-            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"Economicon.Platform","tier":null,"presentation":true},{"name":"Economicon.UI","tier":null,"presentation":true},{"name":"econ","tier":null}],"jobThreads":{{JobThreads.Default}}}
+            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"Economicon.Platform","tier":null,"presentation":true},{"name":"Economicon.UI","tier":null,"presentation":true},{"name":"Economicon.Host","tier":null,"presentation":true},{"name":"econ","tier":null}],"jobThreads":{{JobThreads.Default}}}
             """;
         var expected = engine + assemblies + "\n";
         Assert.Multiple(() =>
@@ -54,6 +54,9 @@ public class InfoCommandTests
         Assert.That(
             described!.Assemblies,
             Has.Exactly(1).EqualTo(new EngineAssembly("Economicon.UI", null) { Presentation = true }));
+        Assert.That(
+            described.Assemblies,
+            Has.Exactly(1).EqualTo(new EngineAssembly("Economicon.Host", null) { Presentation = true }));
     }
 
     [Test]

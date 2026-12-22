@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using Economicon.Core;
+using Economicon.Platform;
+using Economicon.Render;
+using Economicon.Testing;
+using Microsoft.Extensions.Logging;
+using NUnit.Framework;
+
+namespace Economicon.Host.Tests;
+
+[NonParallelizable]
+public partial class GameHostTests
+{
+    [Test]
+    public void InputReportTracksTheResponseAndNeverRepeatsHeldPresses()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        var settings = new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame);
+        using var host = new GameHost(log, settings, 8, 8);
+        host.OpenView(new NamespacedId("test:input"), frame =>
+        {
+            if (frame.Input.Frame == 1)
+            {
+                host.Injection.PressMouseButton(MouseButton.Left, 1, 1);
+            }
+
+            if (frame.Input.WasKeyPressed(Key.Space) || frame.Input.WasMouseButtonPressed(MouseButton.Left))
+            {
+                frame.Respond();
+            }
+        });
+        host.Injection.PressKey(Key.Space);
+        for (var i = 1; i <= 3; i++)
+        {
+            var render = host.NextFrame(default);
+            using var document = JsonDocument.Parse(host.Report.ToJson());
+            var root = document.RootElement;
+            Assert.That(root.GetProperty("hostFrame").GetInt64(), Is.EqualTo(i));
+            Assert.That(root.GetProperty("publicationTick").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(root.GetProperty("render").GetProperty("submittedFrame").GetInt64(),
+                Is.EqualTo(render.SubmittedFrame));
+            Assert.That(root.GetProperty("render").GetProperty("completedFrame").GetInt64(),
+                Is.EqualTo(render.CompletedFrame));
+            Assert.That(root.TryGetProperty("responseLatencyMilliseconds", out var latency), Is.True);
+            Assert.That(latency.ValueKind, Is.EqualTo(JsonValueKind.Null));
+            host.WaitForFrame();
+            using var completed = JsonDocument.Parse(host.Report.ToJson());
+            var result = completed.RootElement.GetProperty("responseLatencyMilliseconds");
+            Assert.That(render.CompletedFrame, Is.EqualTo(i));
+            if (i < 3)
+            {
+                Assert.That(result.GetDouble(), Is.Positive);
+            }
+            else
+            {
+                Assert.That(result.ValueKind, Is.EqualTo(JsonValueKind.Null));
+            }
+
+            var expected = i < 3 ? (long?)i : null;
+            var pumped = root.GetProperty("pumpedFrame");
+            Assert.That(pumped.ValueKind == JsonValueKind.Null ? (long?)null : pumped.GetInt64(), Is.EqualTo(expected));
+            Assert.That(root.GetProperty("responseFrame").GetRawText(), Is.EqualTo(pumped.GetRawText()));
+            Assert.That(host.Report.PumpedFrame, Is.EqualTo(expected));
+            Assert.That(host.Report.ResponseFrame, Is.EqualTo(expected));
+        }
+
+        var bytes = Allocation.Measure(10, 32, i =>
+        {
+            host.Injection.ReleaseKey(Key.Space);
+            host.Injection.PressKey(Key.Space);
+            host.NextFrame(default);
+        });
+        Assert.That(bytes, Is.Zero);
+    }
+
+    [Test]
+    public void FirstDrawFailureStillReportsItsSubmission()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        var settings = new RendererSettings(1, 1, RendererSettings.DefaultUploadBytesPerFrame);
+        using var host = new GameHost(log, settings, 8, 8);
+        var id = new NamespacedId("test:failure");
+        host.OpenView(id, _ => throw new InvalidOperationException("draw failed"));
+        host.Injection.PressKey(Key.Space);
+        Assert.Throws<InvalidOperationException>(() => host.NextFrame(default));
+        Assert.That(host.Report.PumpedFrame, Is.EqualTo(1));
+        Assert.That(host.Report.ResponseFrame, Is.Null);
+        using var document = JsonDocument.Parse(host.Report.ToJson());
+        var render = document.RootElement.GetProperty("render");
+        Assert.That(render.ValueKind, Is.EqualTo(JsonValueKind.Object));
+        Assert.That(render.GetProperty("submittedFrame").GetInt64(), Is.EqualTo(1));
+        host.CloseView(id);
+        Assert.That(host.NextFrame(default).SubmittedFrame, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void ViewsSeeOnePumpAndRecoverAfterFailure()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        var settings = new RendererSettings(1, 1, RendererSettings.DefaultUploadBytesPerFrame);
+        using var host = new GameHost(log, settings, 8, 8);
+        var id = new NamespacedId("test:view");
+        long seen = 0;
+        host.OpenView(id, frame => seen = frame.Input.Frame);
+        host.NextFrame(default);
+        Assert.That(seen, Is.EqualTo(1));
+        Assert.Throws<ArgumentException>(() => host.OpenView(id, _ => { }));
+        host.OpenView(new NamespacedId("test:fault"), frame =>
+        {
+            if (frame.Input.Frame == 2)
+            {
+                throw new InvalidOperationException("draw failed");
+            }
+        });
+        Assert.That(Assert.Throws<InvalidOperationException>(() => host.NextFrame(default))!.Message,
+            Is.EqualTo("draw failed"));
+        host.NextFrame(default);
+        Assert.That(seen, Is.EqualTo(3));
+        Assert.That(host.CloseView(id), Is.True);
+        host.NextFrame(default);
+        Assert.That(seen, Is.EqualTo(3));
+    }
+
+    [Test]
+    public void HostOwnsTheOnlyAppUntilDisposedOnItsThread()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        var settings = new RendererSettings(1, 1, RendererSettings.DefaultUploadBytesPerFrame);
+        using var host = new GameHost(log, settings, 8, 8);
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            using var duplicate = new App(createGpuDevice: false);
+        });
+
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                host.Dispose();
+            }
+            catch (InvalidOperationException error)
+            {
+                failure = error;
+            }
+        });
+        thread.Start();
+        thread.Join();
+        Assert.That(failure, Is.Not.Null);
+        Assert.That(host.NextFrame(new Rgba(32, 64, 128, 255)).SubmittedFrame, Is.EqualTo(1));
+        host.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => host.NextFrame(default));
+        using var next = new App(createGpuDevice: false);
+    }
+
+    // As in OffscreenTargetTests, creating the first GPU device can take seconds under load.
+    [OneTimeSetUp]
+    public void AttemptInvalidTarget()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        var settings = new RendererSettings(1, 1, RendererSettings.DefaultUploadBytesPerFrame);
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+        {
+            using var invalid = new GameHost(log, settings, 0, 8);
+        });
+    }
+
+    [Test]
+    public void FailedTargetSetupReleasesApp()
+    {
+        using var next = new App(createGpuDevice: false);
+    }
+}

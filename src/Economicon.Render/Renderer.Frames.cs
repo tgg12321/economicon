@@ -120,6 +120,9 @@ public sealed unsafe partial class Renderer
         _report.Completion(_retired, _latestTime);
     }
 
+    /// <summary>Stopwatch timestamp observed by the fence watcher for the latest retired frame, zero before the first.</summary>
+    public long CompletedTimestamp => _retired == 0 ? 0 : _previousFinish;
+
     internal delegate SDL_GPUFence* SubmitFrame(SDL_GPUCommandBuffer* commands);
 
     internal FrameReport EndFrame(SubmitFrame submit)

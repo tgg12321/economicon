@@ -705,3 +705,8 @@ virtual Economicon.Core.DecimalNumberText.Invoke(Economicon.Core.StoredValueKind
 ~override Economicon.Core.ZoneRecord.ToString() -> string
 const Economicon.Core.Fixed64.LongestText = 22 -> int
 Economicon.Core.Fixed64.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Economicon.Core.IViewBuffer<T>
+Economicon.Core.IViewBuffer<T>.RowCapacity.get -> int
+Economicon.Core.IViewBuffer<T>.ClaimReader() -> void
+Economicon.Core.IViewBuffer<T>.TryRead(out long tick, out System.ReadOnlySpan<T> rows, out long previousTick, out System.ReadOnlySpan<T> previous) -> bool
+Economicon.Core.IViewBuffer<T>.Release() -> void

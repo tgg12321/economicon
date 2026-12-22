@@ -63,7 +63,8 @@ public sealed partial class PresentationSuite : IDisposable
 
     /// <summary>The suite's scenarios, in the order a pass runs them. Nothing of them runs until one starts.</summary>
     public BenchmarkScenario[] Scenarios() =>
-        [InputFrameScenario(), MeshLoadScenario(false), MeshLoadScenario(true), TextLoadScenario(), TextLoadRefillScenario()];
+        [InputFrameScenario(), MeshLoadScenario(false), MeshLoadScenario(true), TextLoadScenario(), TextLoadRefillScenario(),
+         HostScenario(10), HostScenario(20), HostScenario(40), HostScenario(0)];
 
     /// <summary>Closes the window or GPU device of the latest pass and shuts SDL down.</summary>
     public void Dispose() => ReleaseTheLatestPass();
@@ -77,6 +78,8 @@ public sealed partial class PresentationSuite : IDisposable
         _meshLoad?.Dispose();
         _meshLoad = null;
         DisposeTextLoad();
+        _hostLoad?.Dispose();
+        _hostLoad = null;
     }
 
     private BenchmarkScenario InputFrameScenario() =>
