@@ -185,8 +185,18 @@ dictionary, no reflection, no allocation. `econ` has no view-model verb until T8
   Harmless; T2 replaces this method set when the other kinds arrive.
 - goal.md's "names in code are the names in files" allows an attribute argument giving another name; T1's
   attributes take none. T2 generates the full lookup and is where that argument belongs.
-- Flake seen once in this session, in another lane's area and unrelated to T1:
-  `DecimalQueryTests.Inspect_OfASnapshotOfDecimalStateAsText_PrintsTheSameDigits` failed with "Unable to read
-  beyond the end of the stream" from `host:stop` on a busy PC (exit 3); it and its two siblings pass in
-  isolation (3 passed, 298 ms) and the gate was green on the same commit before and after. The serving host's
-  control channel appears to be read as it closes. Belongs to whoever owns `econ serve`.
+- **A flake in `econ serve`, unrelated to T1, with its cause found.** Twice in this session the gate went red
+  on a busy PC (26% and 60% of the machine used by other agents' builds) at
+  `DecimalQueryTests.Inspect_OfASnapshotOfDecimalStateAsText_PrintsTheSameDigits` and then at
+  `ServedQueryTests` "a row the store has not", both in `StopAndWaitFor`: `host:stop` exited 3 with "Unable to
+  read beyond the end of the stream". Each passes in isolation (3 passed, 298 ms) and the gate is green on the
+  same commit. The message is `Stream.ReadExactly`'s, so the client read the response header and then hit the
+  end of the stream: the answer was cut between its header and its content. `ServedWorld.EndTheConnections`
+  (`src/Economicon.Cli/ServedWorld.cs:163`) gives a client thread `AnswerPatience` — 250 ms — to finish writing
+  the answer it is on and then disposes its stream under it, and the thread it cuts off is the one writing the
+  answer to `host:stop`, because running that request is what ends the serve. On a loaded PC 250 ms is not
+  enough. The narrow fix is to give the one connection whose request stopped the world the full `EndPatience`
+  (the host thread knows which `HandedOverRequest` set `_stopping`), leaving idle clients at 250 ms. Not done
+  here: it is another lane's code, no *Done when* item of this goal needs it, and a test that fails when the
+  fix is reverted needs a seam for a slow write that `ServedWorld` does not have today. Worth a task of its
+  own — this test only holds on an idle PC, which the workflow says is wrong.
