@@ -24,7 +24,7 @@
         "PresentationArchitectureTests covers the resulting split: the control library is held apart from presentation, and nothing the game host reaches references the CLI."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

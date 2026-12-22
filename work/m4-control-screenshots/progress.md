@@ -104,3 +104,53 @@ client acceptance and arrival-ordered dispatch, and receives the methods as
 `ScenarioRun` (`ServedWorld.Methods.cs`, `ServedWorld.Queries.cs`, `ServedMethods.cs`, `RunFolder`) stays in
 the CLI. `ServedWorld` keeps its name and surface as the adapter, so the existing CLI tests and the
 `engine:core-load-served` bench scenario are untouched, which is what acceptance item 3 asks for.
+
+### What T1 changed (2026-12-22)
+
+`Economicon.Session` now holds the server: `ControlServer` (lifetime, the connection file, client acceptance,
+arrival-ordered dispatch, the refusals and the shutdown) and `ConnectionFile`, which moved out of the CLI and
+became public with a string run folder and run id in place of the CLI's `RunFolder`. The serializer for it
+moved too, as `ControlJson`, a source-generated context of its own, so the server still works in a NativeAOT
+publish without the CLI's `EconJsonContext`. The CLI's `ServedWorld` keeps its name and its whole surface and
+is now an adapter over `ControlServer`: it hands over `TheMethodsOverTheRun()` and the run folder, and
+`ServedMethods`, `ServedWorld.Methods.cs` and `ServedWorld.Queries.cs` are unchanged except that the served
+`host:stop` now calls `ControlServer.Stop()` where it used to set the server's own flag.
+
+The server takes its methods as `IReadOnlyList<(string Name, ControlMethod Method)>`, not the
+`IReadOnlyDictionary` the decision record named: the sim-tier analyzer (ECON0101) refuses to let tier L code
+enumerate a dictionary at all, even to sort it, and the hosts already have their tables as ordered arrays.
+A departure from the record, not from its boundary: the boundary is still the method table alone.
+
+No `Economicon.slnx` or project-reference change was needed (acceptance item 4): the CLI already referenced
+`Economicon.Session`, and `Economicon.Session` already referenced `Economicon.Net` for `ControlListener`.
+
+`ConnectionFileTests` moved from `Economicon.Cli.Tests` to `Economicon.Session.Tests` with the type it tests
+(one test project per source project, CLAUDE.md *Layout*); it keeps both of its behaviours and now makes its
+own temp folder instead of a `RunFolder`. That and the `Economicon.Cli` to `Economicon.Session` namespace
+imports are the only test changes; every existing CLI serve, call, allocation and failure test is unchanged.
+
+**Notes for review:** `src/Economicon.Session/PublicAPI.Unshipped.txt` grew by 36 appended lines, the declared
+surface of `ControlServer` and of `ConnectionFile` now that a game host outside this repo must reach both.
+
+**New tests:** `ControlServerTests` (3) serves a world that is nothing but a method table, with no scenario
+and no run behind it: `OpenTheServe_WritesWhereTheWorldIsReachedAndWithWhatToken`,
+`Serve_WithAClientCalling_RunsTheMethodItNamesAndAnswersWithWhatItWrote` (two clients, two answers, both ids
+back) and `Serve_WhenAClientAsksItToStop_LeavesNoConnectionFileBehind`. They catch a server that only works
+when a `ScenarioRun` is behind it, which is the whole point of the move. `ControlClients` is their client: a
+framed request over the pipe or loopback address the connection file names. `PresentationArchitectureTests`
+gained `TheControlServer_LivesInAProjectHeldApartFromPresentation` (fails if the server moves back into the
+CLI, which is not on that list) and `TheGameHost_ReachesNoPartOfEcon` (acceptance item 5).
+
+**Evidence:** `scripts/check.ps1` GREEN in 150.9s (build 51.3s, fast tests 86.2s, guard scan 12.8s; the fast
+3s limit was not judged, other programs used 48% of this PC). Looked at it through the CLI, not only the
+tests: four `econ serve scenarios/diag-load.json` runs. The connection file reads
+`{"formatVersion":1,"runId":"20261222-075854-b98199","endpoint":"pipe://economicon-20261222-075854-b98199",
+"token":"..."}`; `econ call world:step` answered `{"tick":1}`, `world:run-to --tick 10` `{"tick":10}`,
+`world:state-hash` `{"tick":10,"stateHash":"e4f564b215f1ab88"}`; `world:query --query diag` refused with
+`-32603` and the message naming the bad store ID; an unknown method listed all 13 methods; `host:stop`
+answered, withdrew `control.json` and finished the run with its report, log, commands and replay, printing
+"Served 'engine:diag-load' to tick 10. Pass."
+
+**Follow-up (not a task):** `ControlClients` in `Economicon.Session.Tests` duplicates a little of the CLI's
+`ControlClient` framing. Folding the test client onto the shipped one would need `ControlClient` itself to
+move into the library, which T3's `econ screenshot` work may want anyway.
