@@ -19,6 +19,7 @@ public sealed class GameHost : IDisposable
     private readonly Window? _window;
     private readonly WindowTarget? _screen;
     private readonly OffscreenTarget? _offscreen;
+    private readonly float _displayScale;
     private readonly List<(NamespacedId Id, DrawView Draw, Action? Close)> _views = [];
     private SimulationDriver? _driver;
     private ActionCommands? _commands;
@@ -37,12 +38,31 @@ public sealed class GameHost : IDisposable
     /// <summary>Load game bindings between frames. The host resolves them after every pump.</summary>
     public InputBindings Bindings { get; } = new();
 
-    /// <summary>Use a null title for offscreen rendering. Windows start hidden unless requested.</summary>
+    /// <summary>
+    /// Use a null title for offscreen rendering. Windows start hidden unless requested. A window reports its
+    /// own display scale, so <paramref name="displayScale"/> is for offscreen hosts alone.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The display scale is not a positive number.</exception>
+    /// <exception cref="ArgumentException">A window was asked for with a display scale of its own.</exception>
     public GameHost(
         JsonLinesLog log, RendererSettings settings, int width, int height,
-        string? windowTitle = null, bool visible = false, bool focusable = true)
+        string? windowTitle = null, bool visible = false, bool focusable = true, float displayScale = 1)
     {
         ArgumentNullException.ThrowIfNull(log);
+        // Not ThrowIfNegativeOrZero: a scale of "not a number" would pass or fail by the sign bit alone.
+        if (!(displayScale > 0))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(displayScale), displayScale, "A display scale is a positive number of pixels per point.");
+        }
+
+        if (windowTitle is not null && displayScale != 1)
+        {
+            throw new ArgumentException(
+                "A window takes its display scale from the display it is on.", nameof(displayScale));
+        }
+
+        _displayScale = displayScale;
         _logger = log.CreateLogger("Host");
         // App defaults to offscreen on Windows and Linux, which cannot supply a swapchain.
         _app = new App(videoDriver: windowTitle is null ? null : "windows,cocoa,wayland,x11");
@@ -220,9 +240,13 @@ public sealed class GameHost : IDisposable
         get
         {
             RequireOwner();
-            return _screen is null ? (_offscreen!.Width, _offscreen.Height) : (_screen.Width, _screen.Height);
+            return PixelSize;
         }
     }
+
+    // The same size, readable while a view is drawing, which the public one is not.
+    private (int Width, int Height) PixelSize =>
+        _screen is null ? (_offscreen!.Width, _offscreen.Height) : (_screen.Width, _screen.Height);
 
     /// <summary>Requests a new logical window size. The next frame uses the actual pixel size.</summary>
     public void Resize(int width, int height)
@@ -255,6 +279,12 @@ public sealed class GameHost : IDisposable
             _commands?.SubmitWhatWasPressed(Bindings);
         }
 
+        return DrawEveryView(clear);
+    }
+
+    // Each view draws into one frame, over a picture cleared to the same colour.
+    private FrameReport DrawEveryView(Rgba clear)
+    {
         if (_screen is null)
         {
             _renderer.BeginFrame(_offscreen!, clear, clears: 1);
@@ -268,7 +298,10 @@ public sealed class GameHost : IDisposable
         FrameReport report;
         try
         {
-            var frame = new ViewFrame(_renderer, _events.Input, Bindings, Report);
+            var frame = new ViewFrame(
+                _renderer, _events.Input, Bindings, Report,
+                _screen is null ? _displayScale : _screen.DisplayScale,
+                PixelSize);
             foreach (var view in _views)
             {
                 view.Draw(frame);

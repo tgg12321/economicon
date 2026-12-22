@@ -335,3 +335,4 @@ static Economicon.Render.ClipRect.operator !=(Economicon.Render.ClipRect left, E
 static Economicon.Render.ClipRect.operator ==(Economicon.Render.ClipRect left, Economicon.Render.ClipRect right) -> bool
 ~override Economicon.Render.ClipRect.Equals(object obj) -> bool
 ~override Economicon.Render.ClipRect.ToString() -> string
+Economicon.Render.WindowTarget.DisplayScale.get -> float
