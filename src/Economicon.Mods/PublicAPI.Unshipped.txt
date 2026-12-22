@@ -18,8 +18,29 @@ Economicon.Mods.PackAssemblyResult.Tier.init -> void
 Economicon.Mods.PackCode
 Economicon.Mods.PackCode.Load(string! path) -> Economicon.Mods.PackAssemblyResult
 Economicon.Mods.PackCode.PackCode(Economicon.Content.ContentPack! pack) -> void
+Economicon.Mods.PackModule
+Economicon.Mods.PackModule.Deconstruct(out string! Pack, out Economicon.Core.NamespacedId Id, out System.Func<Economicon.Sim.IModule!>! New) -> void
+Economicon.Mods.PackModule.Equals(Economicon.Mods.PackModule other) -> bool
+Economicon.Mods.PackModule.Id.get -> Economicon.Core.NamespacedId
+Economicon.Mods.PackModule.Id.init -> void
+Economicon.Mods.PackModule.New.get -> System.Func<Economicon.Sim.IModule!>!
+Economicon.Mods.PackModule.New.init -> void
+Economicon.Mods.PackModule.Pack.get -> string!
+Economicon.Mods.PackModule.Pack.init -> void
+Economicon.Mods.PackModule.PackModule() -> void
+Economicon.Mods.PackModule.PackModule(string! Pack, Economicon.Core.NamespacedId Id, System.Func<Economicon.Sim.IModule!>! New) -> void
+Economicon.Mods.PackModules
+Economicon.Mods.PackModules.Errors.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentError!>
+Economicon.Mods.PackModules.Modules.get -> System.Collections.Immutable.ImmutableArray<Economicon.Mods.PackModule>
+Economicon.Mods.PackModules.Ok.get -> bool
 override Economicon.Mods.PackAssemblyResult.GetHashCode() -> int
+override Economicon.Mods.PackModule.GetHashCode() -> int
 static Economicon.Mods.PackAssemblyResult.operator !=(Economicon.Mods.PackAssemblyResult left, Economicon.Mods.PackAssemblyResult right) -> bool
 static Economicon.Mods.PackAssemblyResult.operator ==(Economicon.Mods.PackAssemblyResult left, Economicon.Mods.PackAssemblyResult right) -> bool
+static Economicon.Mods.PackModule.operator !=(Economicon.Mods.PackModule left, Economicon.Mods.PackModule right) -> bool
+static Economicon.Mods.PackModule.operator ==(Economicon.Mods.PackModule left, Economicon.Mods.PackModule right) -> bool
+static Economicon.Mods.PackModules.Of(Economicon.Content.PackSet! packs) -> Economicon.Mods.PackModules!
 ~override Economicon.Mods.PackAssemblyResult.Equals(object obj) -> bool
 ~override Economicon.Mods.PackAssemblyResult.ToString() -> string
+~override Economicon.Mods.PackModule.Equals(object obj) -> bool
+~override Economicon.Mods.PackModule.ToString() -> string

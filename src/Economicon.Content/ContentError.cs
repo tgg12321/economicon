@@ -84,6 +84,7 @@ public sealed record ContentError
         "declared-module-unusable",
         "code-with-no-assembly-named",
         "assembly-named-without-code",
+        "duplicate-module-id",
     ];
 
     // Indexed by ContentStage, for the same reason: by the stage's value, which is not the order the stages

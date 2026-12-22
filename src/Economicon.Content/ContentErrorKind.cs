@@ -229,4 +229,8 @@ public enum ContentErrorKind
     /// <summary>The manifest names an assembly without saying the pack carries code, so a host deciding by
     /// that field alone would skip code the pack means to run.</summary>
     AssemblyNamedWithoutCode = 66,
+
+    /// <summary>Two packs' assemblies declare a module of one ID, which no world could tell apart, so neither
+    /// pack's code can be part of a run.</summary>
+    DuplicateModuleId = 67,
 }
