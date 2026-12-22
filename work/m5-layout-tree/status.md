@@ -1,3 +1,3 @@
-**Now:** Both load scenes run in the test suite and allocate nothing; 8 of 9 steps done
+**Now:** The test game's own screen draws its table in its own panel; one step left, on hold
 **Health:** on-track
-**Updated:** 2026-12-22T15:14:00Z
+**Updated:** 2026-12-22T15:41:00Z

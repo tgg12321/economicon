@@ -855,3 +855,59 @@ and the four `PublicAPI.Unshipped.txt` files are T7's new public surface. This t
 - The drawn `table-load`'s warm-up still explores characters one tenth of its rows a frame. It held over this
   task's frame counts, but a 10,000-frame pass could still meet a new character mid-pass; worth giving it the
   same full-sweep warm-up when T10 runs it at full size.
+
+## 2026-12-22 — T9: the mod's own table in its own container, and the game repo's full gate
+
+`TestMod.Presentation` now carries a screen of its own, `FloorLedger`, built against the engine's public API
+alone: its own `RowSource` (`FloorRows`, one row a floor cell, the cell's number beside its whole degrees of
+warmth), a scroll container 64 × 48 with 4 units of padding centred on a 96 × 64 picture, and a table of the
+mod's own nested inside it over the mod's own font. Nothing it needs is `internal`: the mod has no
+`InternalsVisibleTo`, so every type and member it touches (`WidgetTree`, `WidgetLayout`, `Padding`,
+`RowSource`, `TableWidget`, `UiDrawList`, `UiDrawer`, `TableTints`, `LaidOutCell`, `UiScale`) is public
+today, and `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt` records the 22 symbols the mod now exposes.
+
+**Evidence.** `scripts/check.ps1` GREEN in 45.3s (build 9.3s, fast tests 32.7s, guard scan 3.3s).
+`FloorLedgerTests` (3 tests, 24 ms):
+`Paint_TheModsOwnTableInItsOwnContainer_LaysItOutInsideTheContainersPadding` checks the hand-computed
+rectangles — container (16, 8, 64, 48), table (20, 12, 56, 400), clip (20, 12, 56, 40), 4 rows laid out;
+`…_PutsEveryCellWhereTheRowAndColumnSay` checks all 8 cells at (20 + 32·column, 12 + 10·row, 32, 10);
+`…_ShowsItsCellsAndGlyphsInsideTheContainerAlone` checks the picture on the software device — every pixel
+above, below, left and right of the content box is the clear colour, no row-background pixel survives inside
+it, glyph pixels do, and 8 glyphs were drawn with none pending.
+
+Reverting the container's padding fails all three with real messages (table (16, 8, 64, 400), clip
+(16, 8, 64, 48), 5 rows, 10 cells, and 224/224/160 painted pixels above/below/left of where the content box
+should be), so each test catches a lost padding rather than only a changed count.
+
+**Looked at.** Painted the ledger and dumped the picture as an ASCII map beside the rectangles:
+`container (16, 8, 64, 48) table (20, 12, 56, 400) clip (20, 12, 56, 40) rows 4 glyphs 8`, with the cell
+boxes filling exactly rows 12–51 and columns 20–75 and the clear colour everywhere else. The right column's
+boxes reach x = 84 in layout and stop at 75 in the picture, which is the panel's clip doing the cutting.
+
+**The game repo's full gate.** `scripts/check.ps1 -Full` in `tradegame-game` with
+`EngineRoot=C:/Users/Trenton/source/repos/economicon--m5-layout-tree/`: GREEN in 11.9s (build 7.1s, tests
+4.7s, guard scan 0.2s), exit 0, wall clock 12.0s. `dotnet msbuild -getProperty:EngineRoot` in that repo with
+the same variable answers the worktree's path, so the run really built against this branch.
+`git status --porcelain` there was empty before and after.
+
+**Decisions.**
+
+- Made `ColumnWidth` a literal 32 rather than deriving it from the content box (28 a column): two 32-unit
+  columns reach past the 56-unit content box, so the picture test proves the panel cuts the right column
+  instead of the table merely fitting.
+- Worked the glyph and sprite counts out in the constructor as locals rather than as `static readonly` fields.
+  The first version used fields and `PresentationAssembly_HasNoStaticFieldOfItsOwn` caught them; they cannot
+  be `const` because `TableWidget.CharactersPerCell` is a property. Constructor locals keep the buffers sized
+  once with no static state.
+- The glyph-upload wait in `[OneTimeSetUp]` asks for "some glyph drawn, none pending, no page waiting" rather
+  than an exact glyph count. With the exact count, a mutation that changes the layout failed the tests through
+  the setup's frame cap instead of through their own assertions.
+
+**Reason for the note the check lists.** `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt` grew by 22
+lines: the mod's new public screen, which this task exists to add. The other six notes are T6's and T7's,
+unchanged.
+
+**Follow-ups.**
+
+- `ReadItsFont` can be called twice and would add a second table widget to the tree. Nothing in the repo calls
+  it twice and `Paint` fails clearly before the table exists, so this is a boundary, not a bug to fix here.

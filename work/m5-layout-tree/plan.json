@@ -132,7 +132,7 @@
         "`scripts/check.ps1 -Full` is green in `tradegame-game` pointed at this worktree with the `EngineRoot` environment variable, that repo's `git status --porcelain` is empty before and after, and the run's time and output are recorded in progress.md."
       ],
       "depends": ["T7"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
