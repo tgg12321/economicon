@@ -976,3 +976,12 @@ would move the numbers the first baseline records.
 
 **No disagreements.** Every finding above is accepted as stated, except that finding 5's engine half is
 answered by the green full run recorded here rather than by a change.
+
+**The fast gate and a gaming PC.** Four `scripts/check.ps1` runs in this session went red purely on the
+3-second fast-test cap, each time on a different set of unrelated graphics, content and CLI tests (5, 5, 2
+then 1 of them), while the owner's games ran; the fifth was GREEN in 64.7s. `QueuedMesh_SurvivesMidFrameDrain`,
+the last one left, runs in 1s on its own (`dotnet test tests/Economicon.Render.Tests --filter
+FullyQualifiedName~QueuedMesh_SurvivesMidFrameDrain` -> 4 passed in 1s), so this is contention inside the
+agent job's cores, not a regression: no test this goal touches was ever among them, and the Release full gate
+was green. Worth a follow-up for the owner: those few tests spawn processes or a device and are the ones that
+brush the cap on a busy PC.
