@@ -4,7 +4,6 @@ using System.Collections.Immutable;
 using System.Reflection;
 using Economicon.Content;
 using Economicon.Core;
-using Economicon.Sim;
 
 namespace Economicon.Mods;
 
@@ -98,21 +97,22 @@ public sealed class PackModules
     {
         foreach (var declaration in declared.Modules)
         {
-            IModule made;
+            PackModule module;
             try
             {
                 // Made once here for the identity it reports, which is the only place a module's ID can come
-                // from: the manifest's word for it would be a claim the code could contradict. This is the
-                // first line of a pack's own code to run, and it may do anything, so it is the boundary the
-                // loader holds for a mod: whatever it throws is one pack's fault and names that pack.
-                made = declaration.New();
+                // from: the manifest's word for it would be a claim the code could contradict. Making it and
+                // asking its ID are the first lines of a pack's own code to run, and they may do anything -
+                // including reaching a private library the runtime then refuses - so both are inside the
+                // boundary the loader holds for a mod: whatever they throw is one pack's fault and names it.
+                var made = declaration.New();
+                module = new PackModule(loaded.Pack, made.Id, declaration.New);
             }
             catch (Exception threw)
             {
                 return CouldNotBeMade(loaded, declaration, threw);
             }
 
-            var module = new PackModule(loaded.Pack, made.Id, declaration.New);
             modules.Add(module);
             if (!string.Equals(module.Id.Pack, loaded.Pack, StringComparison.Ordinal))
             {

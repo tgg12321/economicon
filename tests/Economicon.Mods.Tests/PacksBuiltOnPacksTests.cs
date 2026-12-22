@@ -97,6 +97,30 @@ public sealed class PacksBuiltOnPacksTests
         });
     }
 
+    // A private library is read where the pack's code first asks for it, long after the manifest's own
+    // assemblies were read, so a pack shipping something that is not an assembly under a library's name must
+    // still be refused as a fault naming that pack rather than let the runtime's own refusal out of the load.
+    [Test]
+    public void Of_APackWhoseLibraryIsNotAnAssembly_RefusesNamingThePackAndWhatWentWrong()
+    {
+        using var folder = TestFolder.Create();
+        var only = CodePackAt(folder, "testlibone", NeedsLibrary);
+        folder.WriteBytes($"testlibone/code/{LibraryFile}", "the source, under the build's name"u8.ToArray());
+
+        using var packs = PackSet.Open([only]);
+        var code = LoadedCode.Of(packs);
+        var modules = PackModules.Of(code);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code.Ok, Is.True, Faults(code.Errors));
+            Assert.That(modules.Ok, Is.False);
+            Assert.That(modules.Modules, Is.Empty);
+            Assert.That(modules.Errors.Single().Where.Pack, Is.EqualTo("testlibone"));
+            Assert.That(modules.Errors.Single().Where.Path, Is.EqualTo(FileOf(NeedsLibrary)));
+        });
+    }
+
     private static string Faults(IEnumerable<ContentError> errors) =>
         string.Join("; ", errors.Select(fault => fault.ToString()));
 }
