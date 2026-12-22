@@ -185,3 +185,8 @@ dictionary, no reflection, no allocation. `econ` has no view-model verb until T8
   Harmless; T2 replaces this method set when the other kinds arrive.
 - goal.md's "names in code are the names in files" allows an attribute argument giving another name; T1's
   attributes take none. T2 generates the full lookup and is where that argument belongs.
+- Flake seen once in this session, in another lane's area and unrelated to T1:
+  `DecimalQueryTests.Inspect_OfASnapshotOfDecimalStateAsText_PrintsTheSameDigits` failed with "Unable to read
+  beyond the end of the stream" from `host:stop` on a busy PC (exit 3); it and its two siblings pass in
+  isolation (3 passed, 298 ms) and the gate was green on the same commit before and after. The serving host's
+  control channel appears to be read as it closes. Belongs to whoever owns `econ serve`.
