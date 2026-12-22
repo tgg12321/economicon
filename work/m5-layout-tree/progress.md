@@ -704,3 +704,93 @@ of the batch key, costs no draw call, needs no camera transform in the renderer,
 leaks between passes or frames" a property of the queue's own per-pass state rather than of GPU state that
 must be reset. The cost is a few floating-point comparisons per sprite on the CPU, paid only by sprites that
 straddle a clip edge; a sprite wholly inside takes the uncut path and a sprite wholly outside is never taken.
+
+## 2026-12-22 — T7: Draw the UI draw list through the Ui pass, clipped, batched and over the scene
+
+**What changed.** The renderer can clip a pass and fill a rectangle, a frame's `UiDrawList` is drawn through
+`RenderPass.Ui`, and a view knows the display scale and its target's pixel size.
+
+- *Clipping and filled rectangles.* `ClipRect` (a rectangle in the pass's own world units), `ClipTo` and
+  `DrawRectangle` on `IRenderer`. Each pass holds its own clip edges in `SpriteQueue`, put back to
+  `ClipNothing()` in `Reset()`, so a clip leaks neither into the next pass nor into the next frame.
+  `SpriteInstance.CutTo` cuts a sprite's rectangle and its texture coordinates to those edges. `Renderer`
+  owns a 1x1 opaque white texel (`RectangleTexel`) so nothing outside the renderer needs a texture of its own
+  to fill a rectangle, which is what `testmods/TestMod.Presentation/FloorView.cs` and the CLI's host bench
+  scenario used to do and no longer do.
+- *The Ui pass.* `UiDrawer.Draw(list, scale, font)` in `Economicon.UI` writes every quad and then every glyph
+  run of a frame's draw list into `RenderPass.Ui`, re-issuing `ClipTo` only where the clip changes and leaving
+  the camera to the caller. Glyph runs go through the existing `TextDrawer`, so a run costs one sprite per
+  glyph out of the atlas page's texture.
+- *What a view knows.* `ViewFrame` carries `DisplayScale` and `SizeInPixels`; `GameHost` takes the offscreen
+  display scale and refuses a scale that is not a positive number, and refuses a window plus a scale of its own
+  (the window's display owns that number). `WindowTarget.DisplayScale` reads it from the display.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 60.0s (build 21.5s, fast tests 34.9s, guard
+scan 3.5s). Criterion by criterion:
+
+1. The clip-mechanism decision record is the entry above this one, with the measured draw-call counts (2
+   against 128) and the shader-blob finding.
+2. `ClipTests.DrawRectangle_FillsExactlyThatBlockOfPixels`,
+   `..._ARectangleCrossingItsEdge_DrawsOnlyThePartInside`, `..._ARectangleWhollyOutsideIt_DrawsNothing`,
+   `..._ASpriteCrossingItsEdge_ShowsOnlyTheTexelsInside`, `..._InOnePass_LeavesTheNextPassUnclipped` and
+   `..._InOneFrame_LeavesTheNextFrameUnclipped`. The last two are the leak proof the criterion asks for.
+3. `UiDrawerTests.Draw_AListOfQuadsAndAGlyphRun_DrawsTheQuadsInOrderAndTheGlyphsOverThem` (painter's order on
+   the drawn picture), `..._ManyQuadsAndGlyphRunsUnderOneClip_IsOneBatchPerTexture` and
+   `ClipTests.ClipTo_OnceForEveryCellOfAGrid_IsOneBatchPerTexture` (batching, with the Ui pass's own draw-call
+   count read off `FrameReport.Passes`), `..._AQuadReachingOutOfItsClip_DrawsOnlyThePartInsideAtItsScaledPixels`
+   and `..._AGlyphRunAtAScaleOtherThanOne_PutsItsOriginAtTheScaledPixels`.
+4. `GameHostTests.OpenView_OnAnOffscreenHost_SeesItsDisplayScaleAndTheTargetsPixelSize` (at scales other than
+   1), `..._AtADisplayScaleThatIsNotAPositiveNumber_IsRefused` and
+   `..._WithAWindowAndADisplayScaleOfItsOwn_IsRefusedNamingTheDisplay`.
+5. `TablePictureTests.Draw_ATableInAScrollContainerOverTheScene_ShowsItsCellsAndGlyphsInsideTheClipAlone`
+   (a 6-row table in a 16x16 scroll container on a 32x32 target over a filled scene: 2 rows laid out, 10
+   sprites in the Ui pass, the scene untouched outside the container, each row's cell box under its baseline,
+   every glyph white on its baseline in its cell) and
+   `..._AfterTheAtlasThrowsEveryGlyphOut_ShowsTheTextAgainWithoutRebuildingTheCellText` (one refill, the cell
+   texts not read again, and the second picture identical to the first, pixel for pixel).
+
+**Both picture tests were checked by mutation**, since both passed the moment they were written. Clipping the
+table's entries to the root instead of its container makes the first test fail on the pixels right of the
+container (64 differing where it expects 0); reading the picture one frame after the atlas is cleared instead
+of waiting for the pages makes the second fail on all four glyph boxes and on the comparison, so the refill
+really does evict the glyphs and the wait is doing work.
+
+**Looked at, not only tested.** `econ bench presentation --pictures tmp/t7-pictures`: `presentation:text-load`
+reports the Ui pass drawing 20,000 glyph sprites in 1 draw call out of 1 batch, with 1 atlas page 12.7 % used,
+0 refills and 0 bytes allocated, and writes the page out as a picture; `presentation:mesh-load` and
+`presentation:mesh-upload` still draw their scene and overlay passes (5 and 21 draw calls) and wrote their
+frames out as pictures. `econ bench engine --only engine:table-load`: 10,288 frames of 10,000 rows by 8
+columns, 60 rows laid out a frame, 1 widget laid out again, 0 bytes allocated, inside its budget.
+
+**Reasons for the notes the check lists.**
+
+- `src/Economicon.Render/PublicAPI.Unshipped.txt`: the task's new public surface - `ClipRect`, `ClipTo`,
+  `DrawRectangle` and `WindowTarget.DisplayScale`.
+- `src/Economicon.UI/PublicAPI.Unshipped.txt`: `UiDrawer`, the task's drawer.
+- `src/Economicon.Host/PublicAPI.Unshipped.txt`: `ViewFrame.DisplayScale` and `SizeInPixels`, and the host's
+  display-scale parameter, which criterion 4 asks for by name.
+- `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt`: `FloorView.Open` no longer takes a texture, because
+  the view fills rectangles now.
+- The three renamed `AddTable_*` tests are T6's and are explained in T6's entry.
+
+**Other changes worth a line.** `tests/Economicon.Render.Tests/Uploads.cs` carries the renderer's own texel in
+its upload wait, and five `Uploads.Finish` preconditions were added, because a rectangle drawn before that
+texel reaches the GPU is skipped. `WindowTargetTests` expects 8 uploads where it expected 4: the renderer now
+uploads its texel eagerly, which is behaviour this task adds. `SpriteQueue.Pipeline.cs`, `Renderer.Refusals.cs`
+and `GameHost.Simulation.cs` are splits of files the guard's 400-line limit would otherwise fail, with no
+behaviour moved. `Economicon.UI` grants `InternalsVisibleTo` to the rendering test project so a test can write
+a draw list, and that project links `WrittenRows.cs` from the UI test project for the picture fixture's rows.
+
+**Follow-ups.**
+
+- The host bench scenarios (`presentation:host-10`, `-20`, `-40`, `-paused`) read 2.4 to 3.6 ms against a
+  stored baseline of 61 us on this PC. A paired run proves it is not this task: `econ bench presentation --only
+  presentation:host-paused --against 2644a35e` (the commit before T7) gives base median 3,568,500 ns against
+  head median 3,604,000 ns, ratio 1.010 inside a 5 % tolerance, 12 pairs. The engine suite's 99th percentile
+  and maximum breaches (12 scenarios, every median far inside its budget, 0 bytes) are the same story: this PC
+  was busy. Timings on the owner's quiet PC are T10's, as A4 says.
+- `Call_OfAMethodItLists_IsAnsweredByAServedWorld("host:stop")` failed once under load with "Unable to read
+  beyond the end of the stream" and passed on the re-run and in every check since. The CLI's world-serving IPC
+  looks to have a race when the PC is loaded; worth a look of its own, not this goal's.
+- T6's follow-up still stands: `WidgetTree.WriteDrawList` walks the table widgets rather than descending the
+  tree, which is all the tree holds that writes today.

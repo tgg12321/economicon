@@ -102,3 +102,58 @@ past its 10 % tolerance. Re-recording a baseline is the owner's decision and eve
 for the goal's last task, so the number is recorded and nothing was changed to quiet it.
 **To change it later:** nothing in the code; the baseline is re-recorded with the rest of the held
 measurements, or the owner asks for the clip test to move.
+
+## A5 (T7, 2026-12-22): The caller tells the drawer which font the interface's text is in
+
+**Question:** Where does the font number come from when the drawer writes a glyph run?
+
+**Options:** (a) The caller passes it to `UiDrawer.Draw`, which passes it on to `TextDrawer`. Simple, and it
+matches how a view already picks a font for anything else it draws, but every run of a frame is in one font.
+(b) Put the font on `UiGlyphRun`. A run could then choose its own font, but the draw list is written by the
+layout pass, which has no fonts in it: the widget tree would have to carry font numbers, and the list would
+grow a field nothing in the goal fills.
+
+**Chosen:** (a). The goal's interface is one font (goal.md, *The table*), nothing in the widget tree names a
+font today, and the drawer is where a second font would be cheapest to add later.
+
+**To change it later:** add the field to `UiGlyphRun`, fill it where the draw list is written, and read it in
+the drawer instead of the parameter. The drawer already issues a `TextDrawer.Draw` per run, so no batching
+changes.
+
+## A6 (T7, 2026-12-22): The refill picture test empties the glyph store outright instead of overflowing it
+
+**Question:** How should the picture test force the glyph atlas to refill?
+
+**Options:** (a) Call the atlas's own public `Clear()`, which evicts every glyph, counts a refill and marks the
+pages as needing the GPU again - exactly the state an overflow produces, in one call. (b) Engineer an
+overflow: draw enough distinct glyphs at a large enough pixel size to fill both pages. That is the path a real
+frame takes, but it depends on the test font's glyph sizes and the atlas's packing, so the test would break
+whenever either changed, for reasons that are not the behaviour it is about.
+
+**Chosen:** (a). The behaviour under test is "after the glyphs are gone, the next frames draw the same picture
+without reading the cell texts again", and `Clear()` is the deterministic way to put the atlas in that state.
+`presentation:text-load-refill` already exercises the overflow path under load, and
+`TextDrawerRefillTests` covers the drawing side of an eviction.
+
+**To change it later:** nothing in production code; the test would pick its glyphs and pixel size to overflow
+instead of calling `Clear()`.
+
+## A7 (T7, 2026-12-22): Owner review: the display scale belongs to the host, not to the offscreen target
+
+**Question:** Where does an offscreen host's display scale live - on `GameHost`, or on `OffscreenTarget` and
+`IRenderer.CreateOffscreenTarget`?
+
+**Options:** (a) On `GameHost`, as a constructor parameter, with `WindowTarget.DisplayScale` reading the real
+display when there is a window. The scale is a property of the display the frame is for, which is what the
+host knows; a render target is pixels, and every other consumer of an offscreen target (meshes, text,
+pictures) has no use for a scale. A windowed host plus a scale of its own is refused, so there is one answer
+per frame. (b) On the target, so anything holding a target can ask. That puts a user-interface number on a
+render primitive, forces every `CreateOffscreenTarget` caller to pass one (the render tests make dozens), and
+leaves two sources of truth when a window is involved.
+
+**Chosen:** (a). It keeps the render layer about pixels and makes the host the one place a frame's scale comes
+from, which is also what the tests read.
+
+**To change it later:** the scale would move to `CreateOffscreenTarget` and `OffscreenTarget`, the host would
+read it off the target instead of holding it, and the refusal for a window plus a scale would go away. That is
+a public API change in two assemblies, so it is worth the owner's eye now.

@@ -1,3 +1,3 @@
-**Now:** A table now sits in any panel of a screen and only draws the rows the panel shows; 6 of 10 done
+**Now:** The table draws over the game world, cut to its frame; 7 of 9 steps done
 **Health:** on-track
-**Updated:** 2026-12-22T12:31:00Z
+**Updated:** 2026-12-22T14:19:00Z

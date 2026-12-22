@@ -105,7 +105,7 @@
         "A picture test on the software device finds the expected cell backgrounds and glyphs of a table in a scroll container, nothing outside the clip, and UI over scene content; a second picture, taken after the glyph atlas refills, shows the table's text back without its cell text being rebuilt (goal.md, *Risks and unknowns*, \"Glyph page refills\")."
       ],
       "depends": ["T6"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
