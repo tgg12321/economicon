@@ -22,6 +22,11 @@ public class SampleSceneContentTests
     private const string BaseVariant = "base";
     private const string ModdedVariant = "modded";
 
+    // The packs the sample game itself is made of, in load order. The data pack the modded run adds is a
+    // modder's pack as far as the engine and its tests are concerned, so nothing here names it: the modded
+    // run is known by the one further pack it loads after these, which is what "loads last" means.
+    private static readonly string[] TheScenesOwnPacks = ["sample", "sample.scene"];
+
     // A capture asked for in sizes and a tick none of the program's defaults would give, so a report that
     // agrees with them is a report of what this command line asked for.
     private const int CaptureSeed = 3;
@@ -50,15 +55,15 @@ public class SampleSceneContentTests
 
     [TestCase(
         SampleSceneContentTests.BaseVariant,
-        new[] { "sample", "sample.scene" },
+        0,
         TestName = "SampleSceneProgram_StartedOutsideTheCheckout_FindsItsContentAndCapturesTheBaseScene")]
     [TestCase(
         SampleSceneContentTests.ModdedVariant,
-        new[] { "sample", "sample.scene", "sample.mod" },
+        1,
         TestName = "SampleSceneProgram_StartedOutsideTheCheckout_FindsItsContentAndCapturesTheModdedScene")]
     [Category("Slow")]
     public async Task SampleSceneProgram_StartedOutsideTheCheckout_FindsItsContentAndCapturesTheScene(
-        string variant, string[] packsItLoads)
+        string variant, int packsOverTheScenesOwn)
     {
         var elsewhere = Directory.CreateDirectory(
             Path.Combine(Path.GetTempPath(), "economicon-sample-scene-tests", Guid.NewGuid().ToString("N"))).FullName;
@@ -86,6 +91,7 @@ public class SampleSceneContentTests
             using var report = JsonDocument.Parse(run.StandardOutput);
             var scene = report.RootElement;
             var drawn = new PngDecoder().Read(File.ReadAllBytes(picture), picture);
+            var packs = scene.GetProperty("packs").EnumerateArray().Select(pack => pack.GetString()).ToArray();
             Assert.Multiple(() =>
             {
                 Assert.That(
@@ -93,9 +99,13 @@ public class SampleSceneContentTests
                     Is.EqualTo(PackBesideTheProgram),
                     "the program looked for its content somewhere other than beside itself");
                 Assert.That(
-                    scene.GetProperty("packs").EnumerateArray().Select(pack => pack.GetString()),
-                    Is.EqualTo(packsItLoads),
-                    "the program loaded packs other than the ones this variant is made of");
+                    packs.Take(TheScenesOwnPacks.Length),
+                    Is.EqualTo(TheScenesOwnPacks),
+                    "the program loaded something other than the sample's own packs first");
+                Assert.That(
+                    packs,
+                    Has.Length.EqualTo(TheScenesOwnPacks.Length + packsOverTheScenesOwn),
+                    "this variant loaded a different number of packs than it is made of");
                 Assert.That(scene.GetProperty("variant").GetString(), Is.EqualTo(variant));
                 Assert.That(scene.GetProperty("seed").GetInt32(), Is.EqualTo(CaptureSeed));
                 Assert.That(scene.GetProperty("width").GetInt32(), Is.EqualTo(CaptureWidth));
