@@ -89,9 +89,41 @@ internal sealed class PackFolder : IDisposable
         ArgumentNullException.ThrowIfNull(code);
 
         Write($"{folderName}/pack.json", Manifest(folderName, carriesCode: true));
-        var full = PathOf($"{folderName}/{CodePath}");
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full)!);
-        File.WriteAllBytes(full, code);
+        WriteBytes($"{folderName}/{CodePath}", code);
+        return PathOf(folderName);
+    }
+
+    /// <summary>
+    /// The presentation assembly a pack carrying both halves of a mod names. A headless host skips it, so
+    /// nothing ever reads the bytes written there.
+    /// </summary>
+    public const string PresentationCodePath = "code/screens.dll";
+
+    /// <summary>
+    /// A folder pack of this name whose manifest names a simulation assembly and a presentation one, both
+    /// holding <paramref name="code"/>: what a pack carrying a mod and its screens looks like. The same
+    /// bytes stand in for both, so a tier read off the presentation half would be the simulation half's and
+    /// a listing that leaves it unread is the only one that can say nothing about its tier.
+    /// </summary>
+    public string PackCarryingBothHalves(string folderName, byte[] code)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+
+        Write($"{folderName}/pack.json", $$"""
+            {
+              "id": "{{folderName}}",
+              "version": "1.0.0",
+              "gameVersions": "(,)",
+              "dependencies": [],
+              "carriesCode": true,
+              "assemblies": [
+                { "path": "{{CodePath}}", "runs": "simulation" },
+                { "path": "{{PresentationCodePath}}", "runs": "presentation" }
+              ]
+            }
+            """);
+        WriteBytes($"{folderName}/{CodePath}", code);
+        WriteBytes($"{folderName}/{PresentationCodePath}", code);
         return PathOf(folderName);
     }
 
@@ -144,6 +176,13 @@ internal sealed class PackFolder : IDisposable
         return space < 0
             ? $"\"{dependsOn}\""
             : $"{{ \"id\": \"{dependsOn[..space]}\", \"versions\": \"{dependsOn[(space + 1)..]}\" }}";
+    }
+
+    private void WriteBytes(string relativePath, byte[] bytes)
+    {
+        var full = PathOf(relativePath);
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full)!);
+        File.WriteAllBytes(full, bytes);
     }
 
     private void Write(string relativePath, string text)

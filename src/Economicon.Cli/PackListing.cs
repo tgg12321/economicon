@@ -42,7 +42,7 @@ internal sealed record PackListing(int Total, int Skipped, int Limit, ImmutableA
     }
 
     /// <summary>The word a manifest writes for a half of the engine, which this output writes back.</summary>
-    private static string NameOf(PackAssemblyRuns runs) => runs switch
+    internal static string NameOf(PackAssemblyRuns runs) => runs switch
     {
         PackAssemblyRuns.Presentation => "presentation",
         _ => "simulation",

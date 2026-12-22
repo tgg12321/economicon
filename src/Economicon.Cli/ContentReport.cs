@@ -33,6 +33,13 @@ internal sealed record ContentReport
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public PackListing? Packs { get; init; }
 
+    /// <summary>
+    /// The code packs of the set and what became of each assembly they name. Left out where the code was not
+    /// asked about: every other verb reads content and loads no pack's code.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CodeListing? Code { get; init; }
+
     /// <summary>The layered answer for one path. Left out where no path was asked about.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public LayeredFileAnswer? File { get; init; }
