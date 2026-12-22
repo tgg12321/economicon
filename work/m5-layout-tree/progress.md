@@ -984,3 +984,7 @@ nothing anywhere claiming a budget only T10 measures has been met.
 diff, and the run overlapped the adversary's own Release test runs on the same PC; the adversary re-ran
 exactly those three fixtures on a quieter machine and got 13 passed, 0 failed. The gate is re-run at the next
 `finish-goal`, and CI on an idle runner is the arbiter.
+
+Confirmed in this session: the same three fixtures run alone on the quiet PC give
+`Passed! - Failed: 0, Passed: 13, Skipped: 0, Total: 13, Duration: 11 m 25 s`, exit 0. The red was the two
+Release test runs sharing the machine, not the branch.
