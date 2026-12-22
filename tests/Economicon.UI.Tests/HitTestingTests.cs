@@ -121,6 +121,24 @@ internal sealed class HitTestingTests
     }
 
     [Test]
+    public void WidgetUnder_APixelALaterChildCoversContentOfAnEarlierOneAt_IsTheLaterChild()
+    {
+        var tree = new WidgetTree();
+        var column = tree.KindFor(WidgetTree.Column);
+        var first = tree.Add(WidgetTree.Root, column, new WidgetLayout { Height = 10 });
+        var second = tree.Add(WidgetTree.Root, column, new WidgetLayout { Height = 10 });
+        var overflowing = tree.Add(first, tree.KindFor(WidgetTree.Row), new WidgetLayout { Height = 40 });
+        tree.LayOut(Screen, Screen);
+
+        // The first child is 10 high and holds a row of 40 that nothing clips, so the row reaches under the
+        // second child, which is drawn after it and so covers it.
+        Assert.That(tree.RectangleOf(overflowing), Is.EqualTo(new LaidOutRect(0, 0, Screen, 40)));
+        Assert.That(tree.RectangleOf(second), Is.EqualTo(new LaidOutRect(0, 10, Screen, 10)));
+        Assert.That(tree.WidgetUnder(5, 5), Is.EqualTo(overflowing), "above the second child");
+        Assert.That(tree.WidgetUnder(5, 15), Is.EqualTo(second), "where the two meet");
+    }
+
+    [Test]
     public void WidgetUnder_APointInTheOuterButNotTheInnerOfTwoNestedClips_IsTheOuterWidget()
     {
         var tree = new WidgetTree();
