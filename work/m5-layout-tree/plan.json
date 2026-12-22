@@ -50,7 +50,7 @@
         "A table's column edges follow the same rounding rule, and a test at scale 4/3 proves the columns neither gap nor overlap and that the last column's right edge is the table's own."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

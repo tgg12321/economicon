@@ -32,3 +32,32 @@ in this goal's progress.md.
 
 **Answer:** Merge the waiting table work now. The owner approved going with recommendations on 2026-12-22; the
 table work is on `main` (c5d32241) and this branch already contains it, so the guard scan compares clean.
+
+## A1 (T3, 2026-12-22): Owner review: players may size the interface from half to three times
+**Question:** Is the player's interface-size multiplier limited, and to what range? (goal.md, *Agents decide*)
+
+**Options:**
+- **No limit at all.** Simplest, but a multiplier near zero gives a screen of nothing (a 25-unit row becomes
+  no pixels at all and vanishes), and a very large one makes every panel wider than the window, with the
+  layout permanently overflowing and no way back except a settings file the player cannot reach from a broken
+  screen. Nothing in the conversion would catch either: both are legal ratios.
+- **Half to three times (50% to 300%), checked where the scale is built** (chosen). The useful end of each
+  side is where the two scales cancel: at 50% on a 4K display reporting 2, the net scale is 1, which is the
+  1920x1080 screen this task lays out and the smallest the goal names; at 300% on a 1080p display reporting
+  1, one 305-unit sidebar is 915 of the window's 1920 pixels, so a second panel barely fits beside it. Past
+  either end a screen stops being usable rather than merely small or large. Both ends are the player's own
+  multiplier, not the display's scale, which the same check bounds separately at 16 - far above any display's
+  2 or 3, and there only to keep the ratio search from being handed a nonsense float.
+- **A wider range, say a quarter to eight times.** Costs nothing to allow and would let a player with an
+  unusual display go further, but every value inside it that is not usable is one a support question comes
+  back about, and the layout has no way to tell a deliberate 8x from a mistyped one.
+
+**Chosen:** 50 to 300 percent, as `UiScale.SmallestPlayerMultiplier` and `LargestPlayerMultiplier`, enforced
+in `UiScale.Of` with an `ArgumentOutOfRangeException` naming the range. The multiplier is an integer
+percentage rather than a float so that 1.25 is exactly 5/4 and the scale stays an exact ratio. Tested at both
+ends (`Of_APlayerMultiplierAtEitherEndOfItsRange_IsAllowed`) and just outside both
+(`Of_APlayerMultiplierOutsideItsRange_ThrowsNamingTheRange`).
+
+**To change it later:** two constants and the two test cases that sit just outside them. Nothing else depends
+on the numbers: the conversion itself works for any ratio. A game that wants its own range would clamp before
+calling `Of`.

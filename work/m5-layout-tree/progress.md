@@ -257,3 +257,119 @@ and `AddTable_UnderAParentWhoseChildrenAreAlreadyFollowedByAnother_Throws` becam
 same behaviours when T1 replaced `AddTable` with the one kind-taking `Add`; nothing they asserted was dropped
 (`git show 153ebe51 -- tests/Economicon.UI.Tests`). `src/Economicon.UI/PublicAPI.Unshipped.txt` keeps the
 reason already given in T1's and T2's entries.
+
+## 2026-12-22 — T3: logical units become pixels once, and the three resolutions agree
+
+`UiScale` (src/Economicon.UI/UiScale.cs) is the whole step from logical units to pixels: an exact ratio of
+whole numbers, built by `OfRatio` or by `Of(displayScale, playerMultiplierPercent)`, with `LogicalOf` for the
+screen the target's pixels give and `PixelsOf` for an edge or a rectangle. `WidgetTree.LayOut` now takes the
+target's pixel size and a scale, lays the screen out in `scale.LogicalOf(...)` whole logical units, and
+`WidgetTree.PixelRectangleOf` converts a rectangle afterwards; `LayOut(width, height)` stays as the scale-one
+overload the 90-odd existing call sites use. Layout itself is untouched: it never sees a pixel.
+
+### Decision: what is rounded when a logical edge falls between pixels (T3, 2026-12-22)
+
+**The question.** At 4/3 a 25-unit row is 33 1/3 pixels and a 305-unit sidebar is 406 2/3. Something has to be
+rounded. Rounding the *sizes* is the obvious reading of "scale the layout"; rounding the *absolute edges* and
+taking each size as the difference of two rounded edges is the other.
+
+**Option A - round each width and height, or a running sum of them.** Three stacked 25-unit rows become 33
+pixels each, 99 in all, inside a container whose own 75 units rounded to 100: a one-pixel gap at the bottom
+and the last row's edge a pixel off its container's. Eight 320-unit columns in a 2560-unit table each round to
+427, 3416 in all, while the table's own right edge rounds to 3413: the last column overruns the table by three
+pixels and overlaps whatever is drawn beside it. Truncating instead of rounding loses a third of a pixel per
+row, so after 100 rows the painted content ends at 3300 where the layout put the hundredth row's bottom at
+3333 - one whole 33-pixel row short, and the last row the virtualizer called visible has no pixels left to
+draw in. A running sum fixes the drift but not the mismatch: the sum is the container's rounded size only when
+the container was rounded the same way, which a grown or shrunk child is not.
+
+**Option B (chosen) - round each absolute edge once; a size is the difference of two rounded edges.**
+`pixels = floor((logical * numerator + denominator / 2) / denominator)`, applied to x, y, x+width and y+height.
+Two widgets that share a logical edge convert the *same number*, so they get the same pixel by construction:
+no gap and no overlap can open between them, whatever the scale. Sizes vary by a pixel where the edges fall -
+three 25-unit rows at 4/3 come out 33, 34 and 33, which is exactly the 100 pixels their container has - and a
+run of rows neither drifts nor drops one, because the nth row's bottom is always `round(25n * 4/3)` and never
+a sum of roundings. The same function converts a table's cell rectangles, so a table's column edges follow
+this rule for free: the eight columns above come out 427, 426, 427, 427, 426, 427, 427, 426, summing to 3413,
+which is the table's own rounded right edge.
+
+Half a pixel goes towards positive infinity on both sides of zero (`+ denominator / 2` then floor), so a row
+scrolled above the screen and back lands on the pixel it left; rounding towards zero would move it by one as
+it crossed.
+
+**Sources.** WebKit's LayoutUnit note (https://trac.webkit.org/wiki/LayoutUnit?format=txt) states the rule as
+"the edges are aligned to the nearest pixel and then the size is adjusted accordingly", gives it as
+`width = round(x + width) - round(x)`, and says plainly that "logical widths and heights, as well as right and
+bottom edges should never be rounded" because "rounding a size can result in objects bleeding over the
+boundaries of neighboring renderers" - the overlap of option A. WPF's `UseLayoutRounding`
+(https://learn.microsoft.com/en-us/dotnet/api/system.windows.frameworkelement.uselayoutrounding) rounds "all
+non-integral pixel values that are calculated during the Measure and Arrange passes" and documents the uneven
+sizes this leaves: a 100-wide grid of three star columns becomes "2 columns that have a width of 33 and one
+that has a width of 34", which is the 33/34/33 above and the evidence that uneven sizes are the expected
+outcome rather than a defect. WPF's layout overview
+(https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/layout?view=netframeworkdesktop-4.8) gives the
+reason to snap at all: "these artifacts, typically seen as blurry or semi-transparent edges, can occur when
+the location of an edge falls in the middle of a device pixel instead of between device pixels."
+
+**Chosen:** option B, as `UiScale.PixelsOf`.
+
+### Decision: the scale is an exact ratio, not a float (T3, 2026-12-22)
+
+SDL reports the display scale as a `float`, and a float cannot hold 4/3: it arrives as 1.3333334f. Multiplying
+by it and rounding would put an edge a pixel out somewhere down a long screen, at a place that depends on how
+the machine rounds, which the goal's "the same result on every machine" rule does not allow. So `UiScale`
+keeps numerator and denominator and does every conversion in `long` whole numbers through `DMath.FloorDivide`.
+The float is turned into the ratio it meant once, outside layout, by its continued fraction taken as far as a
+denominator of 1000 - each step of a continued fraction is the best approximation there is for its
+denominator, so the last one that fits is the nearest ratio that small. 4f/3f gives 4/3, 1.25f gives 5/4,
+1.5f gives 3/2 (`Of_TheScalesADisplayAndAPlayerReallyGive_AnswersThemExactly`). The player's multiplier is an
+integer percentage for the same reason, so 125% is exactly 5/4 and the product is exact too.
+
+**Boundary (workflow doc, *Keep the goal the size it was approved at*).** The inputs here cannot all be
+listed, so they get a boundary rather than completeness: a display scale that is not finite, or is outside the
+range the ratio search can answer (below a thousandth, above 16), is refused by the name of the thing that was
+wrong rather than failing further in (`Of_ADisplayScaleNoDisplayCouldHave_ThrowsNamingTheDisplayScale`), as is a multiplier outside 50 to 300 percent, and
+`default(UiScale)`'s 0/0 ratio throws an `InvalidOperationException` saying which factory to call. Each has a
+test.
+
+**Reflow, not stretch.** The two acceptance criteria read together this way: the layout is always in logical
+units, and the target's pixels decide how many units there are. 1920x1080 at scale 1, 2560x1440 at 4/3 and
+3840x2160 at 2 are all 1920x1080 logical units, so the three resolutions lay out the same screen and only the
+pixels differ. A 1.25 multiplier at 1920x1080 gives a 1536x864 logical screen instead: the same stated sizes
+take more of it, so the layout reflows inside an unchanged window, and in pixels every size is 1.25 times what
+it was. goal.md's note that "`ViewFrame` needs the scale and the target's pixel size" is the same shape.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` **GREEN in 47.7s** (`[ok] build 9.3s`,
+`[ok] tests (fast) 35.3s`, `[ok] guard scan 3.0s`). 32 new tests in `UiScaleTests` and `ScaledLayoutTests`:
+`LayOut_TheSameScreenAtTheThreeResolutions_LaysTheSameLogicalScreenOutEveryTime` (the same six widgets, the
+same logical rectangles and the same 44 visible rows at all three),
+`PixelRectangleOf_TheSameScreenAtTheThreeResolutions_FillsEachTargetExactly`,
+`PixelRectangleOf_EveryWidgetAtFourThirds_IsItsLogicalRectangleTimesTheScaleWithinOnePixel`,
+`PixelRectangleOf_NeighboursThatTouchInLogicalUnits_NeitherGapNorOverlapAtFourThirds` (the sidebar's right
+edge and the table's left are both 407; the body starts at the header's rounded bottom),
+`PixelsOf_ATablesColumnEdgesAtFourThirds_NeitherGapNorOverlapAndEndAtTheTablesOwnEdge` (the eight edges above,
+ending at the table's own 3413), `LayOut_APlayerMultiplierOfOneAndAQuarter_ReflowsInsideTheSameWindow`, and
+`PixelsOf_ARectangleWhoseSizeWouldRoundTheOtherWay_TakesItsSizeFromItsEdges`, which is the test that fails if
+anyone ever rounds a size on its own.
+
+**Looked at, not only tested.** `dotnet run -c Release --project src/Economicon.Cli -- bench engine --only
+engine:table-load --json` - the only path that drives the widget tree from the CLI today - still passes:
+10,288 frames of 10,000 rows by 8 columns, median 6,700 ns against a 6,500 ns baseline (+3.1 %, inside
+budget), 0 allocated bytes, 0 hitches, 60 rows laid out a frame and `lastTick` showing 540 quads and 480 glyph
+runs as before. The scale-one overload is what that scenario calls, so the conversion costs it nothing.
+
+**Assumption logged.** A1 in questions.md, as an `Owner review:` entry: the player's multiplier is limited to
+50 to 300 percent.
+
+**Notes for review.** `src/Economicon.UI/PublicAPI.Unshipped.txt`: the new `UiScale` and its members, plus
+`WidgetTree.PixelRectangleOf` and the scale-taking `LayOut` overload; the old
+`LayOut(int width, int height)` line became `LayOut(int widthInPixels, int heightInPixels)` because the
+parameters now name pixels rather than units. No test was removed, skipped or loosened. (The three
+`AddTable_*` renames listed by the scan are T1's, with the reason in the entry above.)
+
+**Follow-ups.** `UiScale` is reachable only by a caller that already has the tree; nothing yet hands a view
+the display scale, which is breakdown item 6 and T7's work (`ViewFrame` carries neither today). A screen still
+cannot be read as a widget tree from the CLI, so pixel rectangles are visible only through a bench scenario -
+the follow-up noted under T2 covers it. `TableWidget.LayOut` takes a logical rectangle and the cells it lays
+out are converted by whoever draws them; when T7 writes the draw list through the Ui pass, that conversion
+belongs in one place rather than at each call.

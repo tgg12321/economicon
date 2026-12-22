@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using System.Runtime.InteropServices;
@@ -29,21 +29,24 @@ public readonly record struct UiScale
 {
     /// <summary>The smallest and largest the player may scale the interface, as a percentage.</summary>
     /// <remarks>
-    /// Half size still leaves the smallest text readable on a 4K display; three times fills a 1080p screen
-    /// with one panel. Outside that a screen either cannot be read or cannot be fitted on.
+    /// Each end is where the player's multiplier cancels the display's: half on a 4K display reporting 2
+    /// gives the 1920x1080 screen the layout is built for, and three times on a 1080p display leaves one
+    /// 305-unit sidebar taking 915 of the window's 1920 pixels, so a second panel barely fits beside it.
     /// </remarks>
     public const int SmallestPlayerMultiplier = 50;
 
     /// <inheritdoc cref="SmallestPlayerMultiplier"/>
     public const int LargestPlayerMultiplier = 300;
 
-    // No display reports more than a few times: 4 covers a 4K laptop panel at its highest setting, and the
-    // bound keeps the search below from being handed a number it would have to loop a long way through.
-    private const float LargestDisplayScale = 16f;
-
     // The display scale arrives as a float and is turned into the ratio it meant. A denominator this size
     // holds every scale a display reports (4/3, 5/4, 7/4, 9/8 ...) with room to spare.
     private const int LargestDenominator = 1000;
+
+    // No display reports anything near either end: these are only wide enough to keep the search below from
+    // being handed a number it has no ratio for. Below the smallest there is no ratio this denominator can
+    // hold, and above the largest the search would loop a long way through whole numbers.
+    private const float SmallestDisplayScale = 1f / LargestDenominator;
+    private const float LargestDisplayScale = 16f;
 
     private UiScale(int numerator, int denominator)
     {
@@ -193,14 +196,17 @@ public readonly record struct UiScale
 
     private static void ThrowIfNoDisplayCouldHaveIt(float displayScale)
     {
-        if (!float.IsFinite(displayScale) || displayScale <= 0f || displayScale > LargestDisplayScale)
+        if (!float.IsFinite(displayScale)
+            || displayScale < SmallestDisplayScale
+            || displayScale > LargestDisplayScale)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(displayScale),
                 displayScale,
                 string.Format(
                     CultureInfo.InvariantCulture,
-                    "A display scales by more than nothing and at most {0}.",
+                    "A display scales by at least {0} and at most {1}.",
+                    SmallestDisplayScale,
                     LargestDisplayScale));
         }
     }

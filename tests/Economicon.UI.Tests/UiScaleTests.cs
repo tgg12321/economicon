@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using NUnit.Framework;
 
@@ -80,9 +80,12 @@ public class UiScaleTests
     [TestCase(-1f)]
     [TestCase(float.NaN)]
     [TestCase(float.PositiveInfinity)]
-    public void Of_ADisplayScaleNoDisplayCouldHave_Throws(float displayScale)
+    [TestCase(0.0005f)]
+    public void Of_ADisplayScaleNoDisplayCouldHave_ThrowsNamingTheDisplayScale(float displayScale)
     {
-        Assert.That(() => UiScale.Of(displayScale, 100), Throws.InstanceOf<ArgumentOutOfRangeException>());
+        var thrown = Assert.Throws<ArgumentOutOfRangeException>(() => UiScale.Of(displayScale, 100));
+
+        Assert.That(thrown!.ParamName, Is.EqualTo("displayScale"));
     }
 
     [Test]
