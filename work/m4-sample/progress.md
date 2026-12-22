@@ -136,10 +136,13 @@ executable is the entry point from T2 on, and T5 gives it the JSON report. If th
 reachable from `econ`, that is a separate change with a fingerprint move the owner sees.
 
 ### Gate note: the fast-tier time limit comes and goes with the PC's load
-Three fast runs this session: `GREEN in 71.2s` (the run that gated the code commit), then `RED in 132.6s`
-after the bookkeeping edits, then `GREEN in 50.5s` on the next run over the same files. The red run failed on
-the 3 s time rule alone, on two *passing* tests from other lanes: `PumpAndDrawDuringWaitAndTick` at 6.6s and
-`ShutdownWhilePaused("close")` at 3.6s. No assertion failed, build and guard scan were green, and nothing was
-changed in response: no test marked `[Category("Slow")]`, no limit raised, no setting touched. The planning
-entry recorded 7 of 7 runs red the same way, each with a different set of over-limit tests, so the condition
-tracks what else is running on the PC, not the code. Q1 is still open and still blocks no task.
+Six fast runs this session over the same code: `GREEN in 71.2s` (the run that gated the code commit),
+`RED in 132.6s`, `GREEN in 50.5s`, then `RED in 142.4s`, `RED in 107.9s`, `RED in 81.0s` and `GREEN in 65.8s`.
+Every red failed on the 3 s time rule alone, never on an assertion, and never on a test this task added: the
+over-limit tests were other lanes' passing render, pump and host tests, a different set each run
+(`PumpAndDrawDuringWaitAndTick` 6.6s, `ShutdownWhilePaused("close")` 3.6s, `SpeedControlsAtSlowTickBoundary`
+3.4s, `FramesAlongsidePool(4)` 5.4s, `MappedOrder(0,False)` 5.6s and others). Build and guard scan were green
+in all of them. Nothing was changed in response: no test marked `[Category("Slow")]`, no limit raised, no
+setting touched. `Get-Process` during the red stretch showed the owner playing Elden Ring with a browser and
+two more games' launchers up, which is the condition exactly: the planning entry recorded 7 of 7 runs red the
+same way. Q1 is still open and still blocks no task.
