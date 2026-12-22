@@ -272,3 +272,82 @@ Follow-ups: a declared module type that is nested or generic is caught only if i
 parameterless constructor; nothing in the repo declares one, and T7 is where the refusal kinds are enumerated.
 `DeclaredModulesAttribute` lives in `Economicon.Sim` beside `IModule`; if a later goal splits the module API
 out, it moves with it.
+
+## 2026-12-22 - T3: pack.json names the assemblies a pack carries
+
+`pack.json` now reads an `assemblies` field: a flat array whose entries are
+`{ "path": "<path inside the pack>", "runs": "simulation" | "presentation" }`, both fields required. It reads
+through the position-keeping reader, so every entry keeps its own line and column, and the order written is
+the order kept (`PackAssembly(string Path, PackAssemblyRuns Runs, ContentLocation Where)`, mirroring
+`PackDependency`). Reading lives in a new `PackManifest.Assemblies.cs`; the canonical writer writes the array
+after `carriesCode`; `econ content validate` lists it per pack in JSON and on the text line as
+`code:<path>@<runs>,...`.
+
+Faults, each with a test: `code-with-no-assembly-named` (new kind 65) when `carriesCode` is true and nothing
+is named, at the line `carriesCode` was written on; `assembly-named-without-code` (new kind 66) when an
+assembly is named without `carriesCode`, at the first entry's line; `path-not-inside-pack` for an absolute
+path, a drive path, a rooted path, `..`, a backslash or an empty path; `file-not-in-pack` when the pack holds
+no file there (checked in `ReadFrom`, by binary search over `ContentPack.Files`, which is in ordinal order);
+and the shape faults (missing `path`, missing `runs`, an unknown `runs` word, an unknown entry field, wrong
+types).
+
+**Evidence:** `scripts/check.ps1` green in 43.4s (build 13.8s, fast tests 32.8s, guard 2.6s).
+`PackManifestTests` 83/83, `tests/Economicon.Content.Tests --filter "CanonicalContentTests|ContentErrorTests|PackManifestTests"`
+100/100, `ContentCommandTests` 51/51. Key tests: `Read_APackCarryingCode_ReadsTheAssembliesItNames`,
+`Read_CarriesCodeWithNoAssemblyNamed_IsAFaultAtTheFieldsLine`,
+`Read_AnAssemblyNamedWithoutCarriesCode_IsAFaultAtTheEntrysLine`,
+`ReadFrom_AnAssemblyThePackDoesNotHold_IsAFaultNamingThePath`,
+`Of_APackNamingTheAssembliesItCarries_WritesAManifestThatReadsBackToTheSameAssemblies`.
+
+**Looked at it through the CLI:** `econ content validate testmods/packs/testpack-base-game testmods/packs/testpack-mod-sorting-last --json`
+reports `"ok":true` with the mod's one assembly listed as `code/testpack.z-mod.dll` / `simulation`; the text
+form prints `2 testpack.z-mod 0.3.1 follows-dependency testpack.base code:code/testpack.z-mod.dll@simulation needs:testpack.base`.
+A hand-made pack saying `carriesCode: true` with nothing named gave
+`{"stage":"reading","kind":"code-with-no-assembly-named","pack":"badpack","path":"pack.json","line":5,"column":3,...}`,
+so the fault names the pack, the file and the line a player would look at.
+
+### Decision: how a manifest names the assemblies a pack carries (T3, 2026-12-22)
+**Options:**
+- *Scan a folder for DLLs* (RimWorld: `About.xml` never names a DLL; "The `Assemblies` folder can be used to
+  add custom code to RimWorld... Properly compiled assemblies will be automatically loaded"). Ruled out by the
+  goal's *No scanning* item and design §4.6, and it gives no place to mark presentation code.
+- *Group by side* (Fabric: `fabric.mod.json` keys `entrypoints` by side and has a mod-level `environment` of
+  `*`/`client`/`server`; nested jars are `"jars": [{ "file": "..." }]`). Loses the written order across groups,
+  which is the load order, and needs an extra fault for a path listed in both groups.
+- *A flat list, each entry marked* (chosen). Mirrors `dependencies`, which this reader already handles the same
+  way; every entry keeps its own line, so a fault points at the entry; written order is load order.
+**Sources:** https://wiki.fabricmc.net/documentation:fabric_mod_json_spec,
+https://rimworldwiki.com/wiki/Modding_Tutorials/About.xml, https://rimworldwiki.com/wiki/Modding_Tutorials/Assemblies
+(both opened this session).
+**Chosen:** the flat marked list. Both fields are required: no shorthand string form and no default mark, so a
+typo in `runs` is a fault rather than presentation code silently loaded into the simulation.
+
+Chose two new error kinds (`code-with-no-assembly-named`, `assembly-named-without-code`) over reusing
+`MissingField`/`UnknownField`: the fault is the two fields disagreeing, not one field being absent, and a mod
+screen wants to say which. Path faults reuse the existing `PathNotInsidePack` and `FileNotInPack` rather than
+new kinds, because they mean exactly what they already mean elsewhere.
+
+**Notes for review, with reasons:**
+- `src/Economicon.Content/PublicAPI.Unshipped.txt`: 22 declarations for the new public surface
+  (`PackAssembly`, `PackAssemblyRuns`, `PackManifest.Assemblies` and the widened constructor) - a manifest
+  field a host and a mod screen read has to be public.
+- `tests/Economicon.Cli.Tests/ContentValidate.SampleBasePack.Json.verified.txt` and
+  `SampleDataMod.ValidateJson.verified.txt`: re-recorded, one line each. The only change is an
+  `"assemblies":[]` per listed pack, which is the field this task adds; neither sample pack carries code. The
+  canonical-form goldens did not change, because no pack whose canonical form is pinned carries code.
+- `testmods/packs/testpack-mod-sorting-last/pack.json` now names the assembly it already held. It is the only
+  committed pack that says `carriesCode: true`, and the agreement rule (itself an acceptance item) makes a
+  manifest that says it carries code and names nothing a fault. Every other committed pack loads unchanged
+  with no new field, which `CommittedPackTests` proves.
+- `src/Economicon.Content/PackManifest.Reading.cs` grew past the 400-line guard limit, so the assembly reading
+  moved to `src/Economicon.Content/PackManifest.Assemblies.cs` (a new file of the same partial class); the
+  reading file is back to 363 lines. No behavior moved with it.
+
+A9 applies to paths: the reader keeps a string's escapes as written, so a manifest writing `"bin\\Mod.dll"`
+is a `path-not-inside-pack` fault that quotes the two-character sequence back as written. That is what the
+pack author typed, so the message still points at the typo.
+
+Follow-ups: the same path named twice in one manifest is not yet a fault (T7 enumerates the duplicate-ID
+refusals and is the natural place for it); `PackListing` spells the two `runs` words again rather than sharing
+`PackManifest.NameOf`, which is internal to `Economicon.Content` - if a third writer of those words appears,
+make one of them public.

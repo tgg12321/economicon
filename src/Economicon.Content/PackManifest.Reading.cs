@@ -18,7 +18,6 @@ public sealed partial class PackManifest
         "a list of the packs this pack needs, each a pack ID in quotes or an object with a pack ID and the "
         + "versions of that pack this one works with";
 
-
     private static PackManifestResult Interpret(ContentFile file)
     {
         var root = file.Root;

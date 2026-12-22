@@ -51,7 +51,7 @@
         "`src/Economicon.Content/PublicAPI.Unshipped.txt` holds the new public members, with the reason in progress.md."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
