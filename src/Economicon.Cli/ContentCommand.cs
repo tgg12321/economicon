@@ -304,8 +304,14 @@ internal static partial class ContentCommand
     {
         var place = pack.Follows is { } follows ? $"{pack.Reason} {follows}" : pack.Reason;
         var needs = pack.Dependencies.IsEmpty ? "-" : string.Join(",", pack.Dependencies.Select(OneWordFor));
-        return $"{pack.Id} {pack.Version} {place} code:{(pack.CarriesCode ? "yes" : "no")} needs:{needs}";
+        var code = pack.CarriesCode ? string.Join(",", pack.Assemblies.Select(OneWordFor)) : "no";
+        return $"{pack.Id} {pack.Version} {place} code:{code} needs:{needs}";
     }
+
+    // One assembly on the pack's line: its path and the half of the engine it runs in, written the way a
+    // dependency's range is, after an '@'. A path may itself hold an '@', so what reads this takes the half
+    // from the last one; the JSON form keeps the two apart and is what a tool should read.
+    private static string OneWordFor(AssemblyListed assembly) => $"{assembly.Path}@{assembly.Runs}";
 
     /// <summary>
     /// One dependency on the pack's line: its ID alone when the manifest asked for no versions of it, and
