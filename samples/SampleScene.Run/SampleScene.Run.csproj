@@ -10,9 +10,12 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt beside the project:
-         the program's composition is what its own tests drive, so what they compile against is written down. -->
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt beside the project.
+         The program is a composition, not an API: nothing outside it consumes a type of its own, so those
+         files stay empty and anything that leaks out of the composition fails the build. -->
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <!-- Its own tests drive its command line and its failures from inside, as econ's tests drive econ's. -->
+    <InternalsVisibleTo Include="SampleScene.Run.Tests" />
   </ItemGroup>
   <ItemGroup>
     <!-- What a game's own executable composes: the host that owns the window and the frame, the session the

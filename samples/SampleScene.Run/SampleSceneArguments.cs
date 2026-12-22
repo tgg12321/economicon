@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+
+namespace SampleScene.Run;
+
+/// <summary>
+/// What a command line asks a run of the sample for. A null <see cref="Capture"/> means the run opens a
+/// window instead of writing a picture; the two are the only ways to run it and exactly one is asked for.
+/// </summary>
+/// <param name="Capture">The file the picture is written to, or null for a windowed run.</param>
+/// <param name="Seed">The world seed, so two runs of the same line draw the same scene.</param>
+/// <param name="Tick">The tick the picture must show, at the earliest.</param>
+/// <param name="Width">How wide the picture is, in pixels.</param>
+/// <param name="Height">How tall the picture is, in pixels.</param>
+/// <param name="Modded">Whether the sample's data mod is loaded over its base pack.</param>
+internal sealed record SampleSceneArguments(
+    string? Capture, int Seed, long Tick, int Width, int Height, bool Modded)
+{
+    /// <summary>How the program is called, printed with every refusal.</summary>
+    public const string Usage =
+        "Usage: SampleScene.Run (--window | --capture <file.png>) [--seed <whole number>]"
+        + " [--tick <whole number>] [--size <width>x<height>] [--variant base|modded]";
+
+    /// <summary>The seed a run takes when the line does not name one.</summary>
+    public const int DefaultSeed = 1;
+
+    /// <summary>The smallest seed a run takes: a seed is a whole number and zero is one of them.</summary>
+    public const int SmallestSeed = 0;
+
+    /// <summary>How wide the picture is when the line does not name a size: the scene's box with room around it.</summary>
+    public const int DefaultWidth = 256;
+
+    /// <summary>How tall the picture is when the line does not name a size.</summary>
+    public const int DefaultHeight = 128;
+
+    /// <summary>The smallest picture a run draws: a test target may be tiny, but not empty.</summary>
+    public const int SmallestSide = 1;
+
+    /// <summary>
+    /// The largest picture a run draws, in pixels on a side. Past the 2560x1440 the engine's frame budget is
+    /// stated at, with room for a larger screen, and inside what every supported GPU takes as a texture.
+    /// </summary>
+    public const int LargestSide = 4096;
+
+    /// <summary>The word that asks for the sample's data mod on top of its base pack.</summary>
+    public const string ModdedVariant = "modded";
+
+    /// <summary>The word that asks for the sample's base pack alone.</summary>
+    public const string BaseVariant = "base";
+
+    /// <summary>
+    /// Reads one command line, or gives null and sets <paramref name="error"/> to a message naming the part
+    /// that was wrong. <paramref name="error"/> is empty when a line was read.
+    /// </summary>
+    public static SampleSceneArguments? Parse(ReadOnlySpan<string> args, out string error)
+    {
+        var arguments = new SampleSceneArguments(
+            Capture: null, DefaultSeed, Tick: 0, DefaultWidth, DefaultHeight, Modded: false);
+        var window = false;
+        while (args.Length > 0)
+        {
+            if (string.Equals(args[0], "--window", StringComparison.Ordinal))
+            {
+                window = true;
+                args = args[1..];
+                continue;
+            }
+
+            if (args.Length < 2 || !IsAValue(args[1]))
+            {
+                error = $"'{args[0]}' needs a value. {Usage}";
+                return null;
+            }
+
+            if (Read(args[0], args[1], ref arguments) is { } refusal)
+            {
+                error = $"{refusal} {Usage}";
+                return null;
+            }
+
+            args = args[2..];
+        }
+
+        if (window == (arguments.Capture is not null))
+        {
+            error = $"A run needs exactly one of --window and --capture <file.png>. {Usage}";
+            return null;
+        }
+
+        error = string.Empty;
+        return arguments;
+    }
+
+    /// <summary>The variant's own word, as the line names it, for a report a reader has to match to a run.</summary>
+    public string Variant => this.Modded ? ModdedVariant : BaseVariant;
+
+    // What was wrong with one option and its value, or null when it was read into arguments.
+    private static string? Read(string option, string value, ref SampleSceneArguments arguments)
+    {
+        switch (option)
+        {
+            case "--capture":
+                arguments = arguments with { Capture = value };
+                return null;
+            case "--seed" when TryReadWholeNumber(value, out var seed, SmallestSeed):
+                arguments = arguments with { Seed = seed };
+                return null;
+            case "--seed":
+                return $"--seed needs a whole number of 0 or more. Got: '{value}'.";
+            case "--tick" when TryReadWholeNumber(value, out var tick):
+                arguments = arguments with { Tick = tick };
+                return null;
+            case "--tick":
+                return $"--tick needs a whole number of 0 or more. Got: '{value}'.";
+            case "--size" when TryReadSize(value, out var width, out var height):
+                arguments = arguments with { Width = width, Height = height };
+                return null;
+            case "--size":
+                return $"--size needs <width>x<height>, each from {SmallestSide} to {LargestSide} pixels. Got: '{value}'.";
+            case "--variant" when value is BaseVariant or ModdedVariant:
+                arguments = arguments with { Modded = string.Equals(value, ModdedVariant, StringComparison.Ordinal) };
+                return null;
+            case "--variant":
+                return $"--variant needs '{BaseVariant}' or '{ModdedVariant}'. Got: '{value}'.";
+            default:
+                return $"The option '{option}' is not one a run takes.";
+        }
+    }
+
+    // An option's value and not the next option: a missing value would otherwise be read as one. A negative
+    // number is a value, so that a run that asked for one is told the number is wrong, not that it gave none.
+    private static bool IsAValue(string text) =>
+        text.Length > 0 && (text[0] != '-' || (text.Length > 1 && char.IsAsciiDigit(text[1])));
+
+    // Digits only: no sign, no spaces, no separators, so a negative or fractional number is refused here.
+    private static bool TryReadWholeNumber(string text, out long number) =>
+        long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out number);
+
+    // The same, where what is read has to fit the whole number a seed and a side of a picture are kept as.
+    private static bool TryReadWholeNumber(string text, out int number, int smallest) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out number) && number >= smallest;
+
+    private static bool TryReadSize(string size, out int width, out int height)
+    {
+        (width, height) = (0, 0);
+        return size.Split('x') is [var first, var second]
+            && TryReadWholeNumber(first, out width, SmallestSide)
+            && TryReadWholeNumber(second, out height, SmallestSide)
+            && width <= LargestSide
+            && height <= LargestSide;
+    }
+}

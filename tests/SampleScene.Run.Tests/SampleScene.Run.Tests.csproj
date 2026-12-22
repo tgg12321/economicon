@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>SampleScene.Run.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The sample's program, whose command line and failures these tests drive. Its packs arrive beside
+         these binaries through its own references, so a run here finds content exactly as the program does. -->
+    <ProjectReference Include="../../samples/SampleScene.Run/SampleScene.Run.csproj" />
+    <!-- The assembly that declares SDL's own P/Invokes, which is where a resolver that refuses to load the
+         native library is set. Already the engine's SDL package; nothing new. -->
+    <PackageReference Include="ppy.SDL3-CS" />
+  </ItemGroup>
+</Project>
