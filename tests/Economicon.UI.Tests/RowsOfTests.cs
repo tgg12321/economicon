@@ -176,4 +176,33 @@ public class RowsOfTests
 
         return gauges;
     }
+
+    [Test]
+    public void Take_ASecondCopyOfTheSameSize_CountsEveryRowComparedAndOnlyTheMovedOnesApplied()
+    {
+        var rows = new WarmthView().Readings;
+        rows.Take([Reading(1, 10), Reading(2, 20), Reading(3, 30), Reading(4, 40)]);
+
+        rows.Take([Reading(1, 10), Reading(2, 21), Reading(3, 30), Reading(4, 44)]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rows.RowsCompared, Is.EqualTo(4));
+            Assert.That(rows.ChangesApplied, Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public void Take_TheFirstCopy_ComparesNothingAndAppliesEveryRow()
+    {
+        var rows = new WarmthView().Readings;
+
+        rows.Take([Reading(1, 10), Reading(2, 20), Reading(3, 30)]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rows.RowsCompared, Is.Zero);
+            Assert.That(rows.ChangesApplied, Is.EqualTo(3));
+        });
+    }
 }

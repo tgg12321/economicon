@@ -401,3 +401,6 @@ Economicon.UI.RowsOf<TRow>.RowsOf() -> void
 Economicon.UI.RowsOf<TRow>.Rows.get -> System.ReadOnlySpan<TRow>
 Economicon.UI.RowsOf<TRow>.Take(System.ReadOnlySpan<TRow> rows) -> void
 override sealed Economicon.UI.RowsOf<TRow>.RowCount.get -> int
+Economicon.UI.RowsOf<TRow>.RowsCompared.get -> int
+Economicon.UI.RowsOf<TRow>.ChangesApplied.get -> int
+Economicon.UI.TableWidget.RowsRebuilt.get -> int

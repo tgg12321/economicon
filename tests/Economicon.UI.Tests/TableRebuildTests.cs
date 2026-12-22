@@ -182,6 +182,36 @@ public class TableRebuildTests
         Assert.That(thrown.Message, Does.Contain("Rows 0 to 0").And.Contain("0 rows"));
     }
 
+    [Test]
+    public void LayOut_TheFirstLayout_CountsEveryVisibleRowReLaidOut()
+    {
+        LayOut();
+
+        Assert.That(_table.RowsRebuilt, Is.EqualTo(3));
+    }
+
+    [Test]
+    public void LayOut_AFrameInWhichNothingChanged_CountsNoRowReLaidOut()
+    {
+        LayOut();
+
+        LayOut();
+
+        Assert.That(_table.RowsRebuilt, Is.Zero);
+    }
+
+    [Test]
+    public void LayOut_AFrameInWhichOneVisibleRowChanged_CountsThatRowAloneReLaidOut()
+    {
+        LayOut();
+        _stock[1] = 5L;
+        _rows.Changed(1, 1);
+
+        LayOut();
+
+        Assert.That(_table.RowsRebuilt, Is.EqualTo(1));
+    }
+
     private void LayOut() => _tree.LayOut(AreaWidth, AreaHeight);
 
     /// <summary>The cells of the last layout whose text it built, as row and column, in layout order.</summary>

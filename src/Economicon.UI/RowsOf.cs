@@ -18,6 +18,18 @@ public abstract class RowsOf<TRow> : RowSource
     /// <inheritdoc/>
     public sealed override int RowCount => _rowCount;
 
+    /// <summary>
+    /// How many positions the last <see cref="Take"/> compared, which is the rows both copies had. An agent
+    /// reads it beside <see cref="ChangesApplied"/> to see what a frame's binding cost.
+    /// </summary>
+    public int RowsCompared { get; private set; }
+
+    /// <summary>
+    /// How many rows the last <see cref="Take"/> reported changed: the compared positions whose values moved,
+    /// and every row past the old count, which is new and so changed.
+    /// </summary>
+    public int ChangesApplied { get; private set; }
+
     /// <summary>The rows held, for the derived source that reads a cell out of one.</summary>
     protected ReadOnlySpan<TRow> Rows => _rows.AsSpan(0, _rowCount);
 
@@ -41,12 +53,15 @@ public abstract class RowsOf<TRow> : RowSource
 
         rows.CopyTo(_rows);
         _rowCount = rows.Length;
+        RowsCompared = held;
+        ChangesApplied = 0;
 
         ReportMarkedRows(held);
 
         if (_rowCount > held)
         {
             ReportChanged(held, _rowCount - held);
+            ChangesApplied += _rowCount - held;
         }
     }
 
@@ -72,6 +87,7 @@ public abstract class RowsOf<TRow> : RowSource
             if (run > 0)
             {
                 ReportChanged(row - run, run);
+                ChangesApplied += run;
                 run = 0;
             }
         }
@@ -79,6 +95,7 @@ public abstract class RowsOf<TRow> : RowSource
         if (run > 0)
         {
             ReportChanged(marked - run, run);
+            ChangesApplied += run;
         }
     }
 }
