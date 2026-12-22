@@ -1,0 +1,119 @@
+{
+  "goal": "m6-mod-sdk",
+  "outcomes": [
+    "`dotnet pack` produces the SDK package and the engine packages it depends on, with the same version and an AGPL-3.0-only licence expression. CI packs them on every push and uploads them; nothing is published.",
+    "**A mod builds from packages alone.** A test creates a project in a temporary folder outside the repository, with one package reference, a local feed and no path into the checkout, and builds a tier L module with a store and a system. Run in CI on all three systems.",
+    "**The rules travel.** In that project, each of these fails the build with the same diagnostic ID as in the engine: a banned call (`DateTime.Now`), `float` in tier L state, enumerating a `Dictionary` in sim code, mutable static state, `async` in sim code. The same float code builds as tier A.",
+    "**The tier is stamped** on the assembly from the project's one property; a simulation mod without it fails with a message that says what to add.",
+    "**The engine's house style does not travel:** a mod with its own naming, no documentation comments and a compiler warning still builds. Only the determinism rules are errors.",
+    "**No duplicate copies.** The build output holds the mod's own assembly and private libraries, and no engine assembly.",
+    "**A pack comes out.** Building lays out a pack folder (manifest, content, assemblies) that `econ content validate` accepts.",
+    "**One source.** The package takes the analyzers and the banned-symbol lists from the files the engine builds with, and a test fails if they differ. Package IDs and the version are each defined in one place."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Pack the SDK and the engine assemblies a mod compiles against",
+      "acceptance": [
+        "progress.md records the decision with options and sources: how many packages, their IDs under today's engine name, the version scheme, and where the packaging settings live.",
+        "`dotnet pack` on the solution produces a package for the SDK and one for each engine assembly a mod compiles against, and for no other project.",
+        "Every produced package carries the same version and the licence expression AGPL-3.0-only; a test reads both out of the packages.",
+        "The package IDs and the version are each read from one file, so the coming rename stays mechanical; a test fails if a project declares its own.",
+        "No produced package holds a path from the build machine or any file from outside the build's own output (test)."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Build a mod from the packages alone, outside the repository",
+      "acceptance": [
+        "A test creates a project in a temporary folder outside the repository, with its own restore settings, a local feed holding the packed output and no path into the checkout.",
+        "That project has one package reference and builds a tier L module with a store and a system against the engine's public API, with no build error.",
+        "`DateTime.Now` in that project fails the build with the same diagnostic ID as in the engine, although the project names no analyzer package: the third-party banned-API rules arrive through the SDK package alone.",
+        "The packed feed and the built project are made once for the whole fixture, so the added gate time stays in seconds per assertion; the measured added time goes in progress.md.",
+        "The test is marked slow and runs in the quality half of the gate."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Travel the determinism rules from the engine's own rule files",
+      "acceptance": [
+        "In the out-of-repo project each of these fails the build with the same diagnostic ID as in the engine: `float` in tier L state, enumerating a `Dictionary` in sim code, mutable static state, `async` in sim code.",
+        "The same float code builds with no error when the project asks for tier A.",
+        "The SDK package carries the determinism analyzer assembly and both banned-symbol lists taken from the files the engine itself builds with; a test fails if a packaged copy differs from the engine's file."
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Keep the engine's house style out of a mod's build",
+      "acceptance": [
+        "In the out-of-repo project, a mod with its own naming, no documentation comments and code that raises a compiler warning builds with no error.",
+        "A test names the settings and analyzer packages the SDK hands a mod and fails if a house-style one reaches it (warnings as errors, code style in build, the documentation file, the style and metrics analyzers).",
+        "The engine's own build keeps every one of those settings: the existing quality tests stay green and a test asserts the split between what the engine builds with and what the SDK ships.",
+        "Changing the shared quality settings is this task's own change, with a one-line reason in progress.md."
+      ],
+      "depends": ["T3"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Stamp the tier from the mod project's one property, and refuse a mod without it",
+      "acceptance": [
+        "progress.md records how the build tells a simulation mod from a presentation one, with the options considered.",
+        "The out-of-repo build stamps the tier on the assembly from the project's one property; a test reads the attribute off the built file.",
+        "A simulation mod that sets no tier fails the build with a message naming the property to add and the values it takes.",
+        "A tier value the engine does not know fails the build with the same message."
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Leave every engine assembly out of a mod's build output",
+      "acceptance": [
+        "The out-of-repo build's output holds the mod's own assembly and a private library it references, and no engine assembly.",
+        "The dependency file the build writes names no engine assembly as a file to load, so a loaded mod cannot resolve its own copy.",
+        "The mod still compiles against the engine's public API: the reference is compile-only, proved by the same project still building."
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Lay out a pack folder from the mod project's build",
+      "acceptance": [
+        "progress.md records the pack layout chosen, with the options considered and why it leaves the manifest's own fields to the loader goal.",
+        "Building the out-of-repo mod project lays out a pack folder holding the modder's own manifest unchanged, the mod's content files and its assemblies.",
+        "`econ content validate` accepts that folder (test).",
+        "A rebuild after a content file is renamed leaves no stale copy in the pack folder."
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Pack and upload on every push, and build the mod on all three systems",
+      "acceptance": [
+        "CI packs the packages on every push and uploads them as a download; nothing is published to any feed.",
+        "The out-of-repo build test runs on Windows, Linux and macOS, the Mac in the place this repo's CI layout gives it.",
+        "A test over the workflow files asserts both, so neither step can be dropped without a failure.",
+        "The CI change is this task's own, with a one-line reason and the measured added CI time in progress.md."
+      ],
+      "depends": ["T1", "T2"],
+      "passes": false,
+      "blocked_by": null
+    }
+  ]
+}

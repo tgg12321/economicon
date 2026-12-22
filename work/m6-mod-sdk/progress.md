@@ -30,3 +30,36 @@ Lanes run in parallel, up to five at a time on this PC. To keep merges clean:
 Mac runs it in that same place; the Mac result comes after the merge and is not a wait or an owner question. Say so in
 the summary. Quality tests are their own CI job (`check.ps1 -Tests Engine|Quality|All`); keep added CI time small, for
 example by sharing one scratch build between assertions.
+
+## 2026-12-22 — Planned 8 tasks
+
+The eight tasks cover the eight *Done when* items one for one, and each is a slice a mod build can be seen
+doing: pack (T1), build from the packages alone (T2), the determinism rules (T3), the house style staying
+behind (T4), the tier stamp (T5), the output holding no engine assembly (T6), the pack folder (T7), CI
+packing and the three systems (T8).
+
+What the reading of the repo found, and what the plan rests on:
+
+- **Nothing in the repo packs today.** `IsPackable` appears once, as `false`, in `quality/Economicon.Tests.props`;
+  no project sets a package ID and no version is defined anywhere in `src/` or `quality/`. T1 therefore
+  introduces the packaging settings, the IDs and the version, and goal.md leaves all three to the agent.
+- **What a mod compiles against** is `Economicon.Core`, `Economicon.Content` and `Economicon.Sim` (Sim
+  references the other two), plus the two packages they expose: `Microsoft.Extensions.Logging.Abstractions`
+  and `System.IO.Hashing`. `Economicon.UI` is out of reach for now: it references `Economicon.Render`, which
+  brings SDL.
+- **The rules reach a project through `quality/Economicon.props`**, which hands every project the determinism
+  analyzer assembly, `Economicon.globalconfig`, `BannedSymbols.txt`, `BannedSymbols.Sim.txt` and
+  `CodeMetricsConfig.txt`, and sets the house style (warnings as errors, code style in build, the
+  documentation file, Meziantou and Roslynator). T3 and T4 are the two halves of splitting that file: what a
+  mod gets and what stays the engine's.
+- **The risk goal.md names first** — the third-party banned-symbol analyzer arriving in a mod's build with the
+  right licence and without the modder adding it — is proved in T2, the first task that produces a green
+  package, by a `DateTime.Now` refusal in a project that names no analyzer package. If it cannot travel, the
+  goal is in trouble while only one task has been spent.
+- **The gate-time risk** is answered by the existing fixture machinery
+  (`tests/Economicon.Quality.Tests`: `ScratchFolder`, `DotnetBuild`, `FixtureProject`, `RepoCopy`), which
+  already builds dozens of scratch projects. Note that `ScratchFolder` writes under the repo's own `tmp/`, so
+  a project there inherits `Directory.Build.props`, `Directory.Packages.props` and `global.json`: T2 needs a
+  scratch folder outside the checkout, which is new machinery and part of that task.
+- **`econ content validate <pack>...`** already exists (`src/Economicon.Cli/ContentCommand.cs`), so T7 proves
+  the pack folder with the tool the owner would use.
