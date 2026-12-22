@@ -93,7 +93,7 @@
         "Any public member the game needed is listed in the engine's `PublicAPI.Unshipped.txt` (appended) with its own test and a line in progress.md (goal.md *Scope*)."
       ],
       "depends": ["T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

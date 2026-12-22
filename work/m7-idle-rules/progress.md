@@ -484,3 +484,85 @@ failure when a claim fails on a scenario that names packs: `ScenarioRun.BundleTh
 world to bundle the failure without the packs the run was recorded over, and the replay then refuses itself.
 Reproduced while pinning this scenario's claims, by running it with a deliberately wrong claim; worked around by
 reading the report instead. It is an engine bug on the failure path only, so no shipped scenario hits it.
+
+## 2026-12-22 — T6: a modder's pack adds, changes and removes the game's content
+
+**What changed.** `samples/IdleGameMod/pack` is a pack beside the game that does all four operations to every
+kind of content the game defines. It adds a good, a recipe, a workshop kind and an upgrade; replaces a good, a
+recipe, a workshop kind and an upgrade whole; patches one field apiece on a good's price ceiling, a recipe's
+ticks, a workshop kind's cost curve and an upgrade's cost; and removes a good, its recipe, its workshop kind and
+its upgrade. `scenarios/idle-mod.json` plays 400 ticks of the game with that pack over it and claims the changes
+in the run. Three test files prove it: `tests/IdleGame.Tests/IdleGameModTests.cs` (the load and the sim),
+`tests/Economicon.Cli.Tests/IdleGameModScenarioTests.cs` (the shipped scenario) and
+`tests/Economicon.Quality.Tests/GamePublicApiTests.cs` (the game builds outside the solution against the engine's
+assemblies, and fails when it reaches past the public API).
+
+**Evidence.** `GREEN in 259.1s` (build 89.4s, fast tests 146.6s, guard scan 22.9s; the 3s fast-test limit was
+not judged because other programs used 49% of this PC). The slow tier for the new file was run on its own:
+`dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~GamePublicApiTests"` → Passed! 4/4 in
+11s. Key tests: `Load_...HoldsEveryDefTheModAdds`, `...HoldsNoDefTheModRemoves`,
+`...TakesAReplacedDefWholeFromTheMod`, `...PatchesOnlyTheFieldsThePatchNames`,
+`Buy_OfTheKindWhoseCostCurveTheModPatched_ChargesWhatThePatchSays`,
+`Advance_WithTheWorkshopTheModAdds_MakesTheGoodItAdds_AndSellingItEarns`,
+`Fingerprint_OfTheGameAndTheModTogether_DiffersFromTheGameAlone`,
+`TheShippedIdleModScenario_NamesTheGamesPackAndTheModOverIt_AndNoModuleOfItsOwn`,
+`Run_OnTheShippedIdleModScenario_PlaysTheGoodTheModAdds_WithoutTheOneItRemoves`,
+`Build_OfAGameOutsideTheSolution_AgainstTheEnginesAssemblies_Compiles`,
+`Build_OfAGameOutsideTheSolution_ReachingPastThePublicApi_Fails`.
+
+**What I looked at.** `econ run scenarios/idle-mod.json --runs tmp/t6 --snapshot` → "Ran 'idle:play-the-mod':
+400 of 400 ticks of 7 systems, seed 7. Pass.", 13 of 13 claims passing, 0 rejected commands, and
+"World built from 2 packs: idle 1.0.0, idle.mod 1.0.0". `econ inspect` of that snapshot, with both packs named,
+shows the mod in the state: prices `plate 9.91, gem 54.72, ore 4.96` (the added good trades, the replaced ore
+sits at its new band); sales `plate 348/3736, gem 136/7825`; workshops `pressworks 3 owned / next 480 / 4 ticks`
+(the patched cost curve and the patched recipe), `cutter 2 / 576 / 6 ticks` (the added kind), `digsite 1 / 75 /
+2 ticks / 4 output` (the replaced kind and recipe); coins 10421. The run's metric list is `idle:coins`,
+`idle:stock.idle.mod.gem`, `idle:stock.idle.ore`, `idle:stock.idle.plate` and the workshop counts — no
+`idle:stock.idle.tool`, which is how the removal shows in a run, and what the scenario test asserts on.
+
+**Criterion 5: no public member was needed.** `git diff main --stat -- '*PublicAPI*'` shows one appended engine
+line on this branch, `Economicon.Content.DefDatabase.AllOf<TDef>()` from T2, already covered by
+`DefDatabaseTests.AllOf_TheDefTypeTheLoadHolds_GivesEveryDefWithItsNameInSlotOrder` and
+`AllOf_ADefTypeNoPackDeclared_GivesNothing` and already recorded above. T6 added none: the mod is data, and the
+fingerprint test reaches `PackSet.Open`, `ContentLoad.Of`, `ModuleDefTypes.Of`, `ModuleRuleValues.Of` and
+`ContentFingerprint.Of`, all public already. The out-of-solution build is what proves there is nothing else.
+
+### Decision: how to prove the game only uses the engine's public API (T6, 2026-12-22)
+**Options:** (a) an in-solution project reference from a test project — proves nothing, because the engine
+names `*.Tests` in `InternalsVisibleTo`, so internals are visible to exactly the assembly doing the proving;
+(b) a copy of the repo built out of tree (the `RepoCopy` approach `GameOutsideTheSolutionTests` uses for a
+whole-repo build) — correct but slow, and it still carries the engine's own `InternalsVisibleTo` entries, so
+an assembly named `*.Tests` in the copy would still see internals; (c) assembly references: write a project in
+scratch, under a name no `InternalsVisibleTo` entry lists, compiling the game's sources against the built
+engine DLLs by path.
+**Sources:** the engine's `InternalsVisibleTo` entries, read in this session, list only `*.Tests` projects plus
+`Economicon.Sim` (into Core and Content) and `Economicon.Render` (into Platform) — no game and no scratch name;
+the existing `tests/Economicon.Quality.Tests/FixtureProject.cs` and `ScratchFolder.cs` already build scratch
+projects this way, and `GameOutsideTheSolutionTests` shows what the slower copy costs. Measurement: the four
+new cases build in 11s total; the `RepoCopy` tests take minutes.
+**Chosen:** (c). The compiler applies `InternalsVisibleTo` by assembly name, so a reference from an assembly
+nothing names cannot see an internal: the negative case proves it, failing with `CS0122` on a probe that
+touches `Economicon.Sim.ArchetypeTable`. Both sample source folders are found on disk by their project files,
+so a game committed later is covered without naming it.
+
+**Routine choices.** The mod lives at `samples/IdleGameMod/pack` with ID `idle.mod`, because only
+`samples/*/pack/**` travels into the CLI's build output, which a shipped scenario needs, and the engine's
+sample-pack tests find a data mod by that shape (a sample folder with a pack and no project). The mod's numbers
+were picked so each operation shows in a run rather than only in a load: the patched press cost and ticks, the
+replaced ore band and the added gem all move money. The scenario's commands are timed by what the economy can
+afford, found by running it, as T5's were.
+
+**Notes for review.** The two standing notes are unchanged and both predate this task
+(`.github/macos-gate.slnf` from T1, `src/Economicon.Content/PublicAPI.Unshipped.txt` from T2). This task added
+none. Two existing files changed for a reason: `tests/Economicon.Quality.Tests/CommittedPackTests.cs`, whose
+load-order list is a fact about the committed packs — a new pack that depends on `idle` and sorts ahead of
+`idlegame.added-upgrade` moves that pack's place from "follows its dependency" to an ID tie-break, and the
+list now inserts each sample data mod after the pack its own manifest depends on, read off disk, because no
+test but the mod's own may name one; and `tests/Economicon.Cli.Tests/CommittedScenarioTests.cs`, which gained
+the new scenario's file name, which is what that list is for. `tests/IdleGame.Tests/IdleGame.Tests.csproj` gained
+a content glob that copies the packs committed beside the game, matched by shape and not by name, for the same
+naming rule.
+
+**Follow-ups (not tasks).** `CommittedPackTests.TheSamplesDataMods` assumes each sample data mod declares
+exactly one dependency, and would throw an unclear error if one declared none or two; nothing committed does,
+and the fix is a clearer message when a second mod of a pack arrives.
