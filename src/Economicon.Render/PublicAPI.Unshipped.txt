@@ -326,3 +326,23 @@ Economicon.Render.Renderer.Fences.get -> Economicon.Render.FenceTrace?
 Economicon.Render.Renderer.Fences.set -> void
 const Economicon.Render.RendererSettings.FewestFramesInFlight = 1 -> int
 const Economicon.Render.RendererSettings.MostFramesInFlight = 3 -> int
+Economicon.Render.FenceObservation
+Economicon.Render.FenceObservation.Deconstruct(out long Frames, out System.TimeSpan Delay, out System.TimeSpan Total, out System.TimeSpan Longest) -> void
+Economicon.Render.FenceObservation.Delay.get -> System.TimeSpan
+Economicon.Render.FenceObservation.Delay.init -> void
+Economicon.Render.FenceObservation.Equals(Economicon.Render.FenceObservation other) -> bool
+Economicon.Render.FenceObservation.FenceObservation() -> void
+Economicon.Render.FenceObservation.FenceObservation(long Frames, System.TimeSpan Delay, System.TimeSpan Total, System.TimeSpan Longest) -> void
+Economicon.Render.FenceObservation.Frames.get -> long
+Economicon.Render.FenceObservation.Frames.init -> void
+Economicon.Render.FenceObservation.Longest.get -> System.TimeSpan
+Economicon.Render.FenceObservation.Longest.init -> void
+Economicon.Render.FenceObservation.Mean.get -> System.TimeSpan
+Economicon.Render.FenceObservation.Total.get -> System.TimeSpan
+Economicon.Render.FenceObservation.Total.init -> void
+Economicon.Render.FrameReport.Observation.get -> Economicon.Render.FenceObservation
+override Economicon.Render.FenceObservation.GetHashCode() -> int
+static Economicon.Render.FenceObservation.operator !=(Economicon.Render.FenceObservation left, Economicon.Render.FenceObservation right) -> bool
+static Economicon.Render.FenceObservation.operator ==(Economicon.Render.FenceObservation left, Economicon.Render.FenceObservation right) -> bool
+~override Economicon.Render.FenceObservation.Equals(object obj) -> bool
+~override Economicon.Render.FenceObservation.ToString() -> string

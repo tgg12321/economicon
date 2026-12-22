@@ -14,6 +14,7 @@ public sealed unsafe partial class Renderer
     private struct Slot
     {
         internal SDL_GPUFence* Fence;
+        internal long Unsignalled;
         internal long Finished;
         internal TimeSpan Elapsed;
     }
@@ -29,6 +30,7 @@ public sealed unsafe partial class Renderer
     private long _retired;
     private long _previousFinish;
     private TimeSpan _latestTime;
+    private FenceObservation _observation;
     private long _watcherBytes;
 
     /// <summary>
@@ -61,11 +63,18 @@ public sealed unsafe partial class Renderer
             }
 
             ref var slot = ref _slots[Index(_observed)];
+
+            // The last moment this thread knew the fence was not signalled yet. Taken before each query, so a
+            // query that comes back signalled cannot place the signal earlier than it happened, and a watcher
+            // the OS took off its core leaves the gap it was away in the frame's delay.
+            var unsignalled = Stopwatch.GetTimestamp();
             while (!SDL_QueryGPUFence(_app.Device, slot.Fence))
             {
                 Thread.SpinWait(32);
+                unsignalled = Stopwatch.GetTimestamp();
             }
 
+            slot.Unsignalled = unsignalled;
             slot.Finished = Stopwatch.GetTimestamp();
             Volatile.Write(ref _watcherBytes, GC.GetAllocatedBytesForCurrentThread());
             lock (_gate)
@@ -123,6 +132,12 @@ public sealed unsafe partial class Renderer
             _latestTime = Stopwatch.GetElapsedTime(_previousFinish, slot.Finished);
             slot.Elapsed = _latestTime;
             _previousFinish = slot.Finished;
+            var delay = Stopwatch.GetElapsedTime(slot.Unsignalled, slot.Finished);
+            _observation = new FenceObservation(
+                _retired + 1,
+                delay,
+                _observation.Total + delay,
+                delay > _observation.Longest ? delay : _observation.Longest);
             if (Fences is { } trace)
             {
                 // A frame the watcher saw before the gate asked for it is retired with no poll of its own, so
@@ -154,7 +169,7 @@ public sealed unsafe partial class Renderer
     public void WaitForSubmittedFrames()
     {
         RetireThrough(_submitted);
-        _report.Completion(_retired, _latestTime);
+        _report.Completion(_retired, _latestTime, _observation);
     }
 
     /// <summary>
@@ -308,7 +323,7 @@ public sealed unsafe partial class Renderer
 
         Retire(finished);
         _report.Submission(_submitted, unfinished);
-        _report.Completion(_retired, _latestTime);
+        _report.Completion(_retired, _latestTime, _observation);
         return Stopwatch.GetElapsedTime(_started, submitted);
     }
 }

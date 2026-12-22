@@ -31,11 +31,15 @@ public sealed class FrameReport
         UnfinishedFrames = unfinished;
     }
 
-    internal void Completion(long frame, TimeSpan elapsed)
+    internal void Completion(long frame, TimeSpan elapsed, FenceObservation observation)
     {
         CompletedFrame = frame;
         FrameTime = elapsed;
+        Observation = observation;
     }
+
+    /// <summary>How late the engine saw each GPU completion it has retired (<see cref="FenceObservation"/>).</summary>
+    public FenceObservation Observation { get; private set; }
 
     /// <summary>
     /// Zero until a completion is observed. For the latest completed frame,
@@ -124,6 +128,12 @@ public sealed class FrameReport
             json.WriteNumber("unfinishedFrames", UnfinishedFrames);
             json.WriteNumber("frameTimeMilliseconds", FrameTime.TotalMilliseconds);
             json.WriteNumber("cpuTimeToSubmitMilliseconds", CpuTimeToSubmit.TotalMilliseconds);
+            json.WriteStartObject("fenceObservation");
+            json.WriteNumber("frames", Observation.Frames);
+            json.WriteNumber("delayMilliseconds", Observation.Delay.TotalMilliseconds);
+            json.WriteNumber("meanDelayMilliseconds", Observation.Mean.TotalMilliseconds);
+            json.WriteNumber("longestDelayMilliseconds", Observation.Longest.TotalMilliseconds);
+            json.WriteEndObject();
             json.WriteNumber("targetWidth", TargetWidth);
             json.WriteNumber("targetHeight", TargetHeight);
             json.WriteNumber("drawCalls", DrawCalls);
