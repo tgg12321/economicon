@@ -170,3 +170,86 @@ the serve answered "Unable to read beyond the end of the stream" instead of stop
 other work. Those tests pass on their own (14 of 14) and the next full fast check was green in 67.5s, and this
 task touches neither serving nor the host, so it reads as a race between a call and the file a serve writes to
 say where it is listening. Worth an engine goal of its own; nothing here can fix it.
+
+## 2026-12-22 — T2: the goods chain, worked in chunks
+
+**What changed.** The base pack now holds the three goods of the chain (`idle:ore`, `idle:plate`, `idle:tool`),
+the three recipes that join them (dig: 4 ticks, nothing in, 1 ore; press: 8 ticks, 3 ore, 1 plate; assemble:
+12 ticks, 2 plates, 1 tool) and the three workshop kinds that run them, each starting with one workshop. The
+working system no longer walks the workshops one by one: it cuts them into chunks of the world's chunk size,
+works each chunk on the scheduler's threads without touching the stock, folds each chunk's output and its
+starts into the stock in chunk order, and then writes the progress back in a second chunked pass. Two metric
+series, `idle:workshops.worked` and `idle:workshops.chunks`, say how many workshops a tick worked and into how
+many chunks. The game keeps a one-row coin store, and a new world rule, `idle:nothing-owed`, fails the world
+when any good's count or the coin count falls below nothing; every count now moves through `DMath`, so a count
+that would not fit fails the tick instead of wrapping.
+
+**Evidence.** Fast check GREEN in 241.2s (`[ok] build 139.9s`, `[ok] tests (fast) 97.7s`, `[ok] guard scan
+3.5s`), with only the two "Notes for review" lines T1 already explained. 20 tests in `IdleGame.Tests`, the ones
+that carry this task being `Chain_OfThreeWorkshopKinds_TurnsRawMaterialIntoTheFinishedItem`,
+`Workshop_WhoseRecipeTakesOneTick_AddsItsOutputEveryTick`,
+`Tick_OverAThousandWorkshops_SplitsThemIntoChunksOfTheWorldsChunkSize`,
+`Tick_OverEightThreads_SplitsTheWorkTheSameWayAsOverOne`, `Run_OverSeveralThreads_EndsOnTheHashOfOne` (2, 8 and
+32 threads over the 1,000-workshop pack), `Tick_OverAThousandWorkshops_AllocatesNothing`,
+`World_HoldingLessThanNothingOfAGood_FailsItsInvariant`, `World_HoldingLessThanNothingInCoins_FailsItsInvariant`
+and `Workshop_WhoseOutputWouldNotFitTheCount_FailsTheWorldRatherThanWrapping`.
+
+**What I looked at, not only the tests.** Two scratch scenarios under `tmp/` (not committed), run through
+`econ run` and read with `econ inspect`:
+- The pack alone, 64 ticks, 4 threads: pass, no broken rule. `econ inspect world.snapshot` lists the five
+  stores with their hashes, and `idle:stock` reads `[[0], [0], [1]]` — the ore and the plates are gone into one
+  finished tool, which is the chain end to end. `idle:coins` reads `[[0]]`.
+- The pack with the 1,000-workshop mod pack over it, 64 ticks: pass, no broken rule, `idle:stock` reads
+  `[[702], [200], [750]]`, and the run report carries `idle:workshops.worked` (last 1,000) and
+  `idle:workshops.chunks`, so both series reach the CLI as the visibility rule asks. Run again at 1 and at 32
+  threads, the last checkpoint hash was `f4fc04e20b37439e` all three times.
+- `econ run` cannot set a world's chunk size (the scenario settings have no such field), so the CLI runs saw
+  one chunk of 1,000; the chunk split itself is covered by the tests, which build worlds of chunk size 16.
+
+### Decision: how a tick's workshops are split and their stock changes combined (T2, 2026-12-22)
+**Options:**
+- *Two chunked passes with a per-chunk partial, folded in chunk order* (chosen). Pass one works the chunks
+  with no sight of the stock, writing what each chunk made and how many of its idle workshops want to start
+  into slices keyed by `Chunk.Index`; the fold applies one chunk's slice at a time on the calling thread, in
+  chunk order, taking the inputs it can pay for; pass two writes the progress back. `ChunkReduction<TPartial>`
+  (`src/Economicon.Core/Jobs/ChunkReduction.cs`, read this session) guarantees `Combine` runs once per chunk,
+  in chunk order, on the calling thread, which is what makes the result the single-threaded one.
+- *One pass with a stock snapshot per chunk.* Each chunk takes inputs from its own copy of the stock and the
+  fold adds the differences. Cheaper to write, but two chunks can each spend the same unit and the combined
+  stock then goes below nothing — the very thing `idle:nothing-owed` now fails the world for.
+- *Advance progress unconditionally and take the inputs when a run finishes.* No contention at all, but
+  goal.md says a workshop without its inputs waits, and this makes it work and pay later.
+- *Do the per-workshop loop inside the fold.* Deterministic and simple, but the fold runs on the calling
+  thread, so nothing is parallel and the chunked job is a job in name only.
+**Sources:** `src/Economicon.Core/Jobs/ChunkReduction.cs` and the `JobScheduler` remarks beside it (chunking
+follows the element count and the chunk size, never the worker count; what a job computes may depend on the
+chunk size); the hash runs above (`f4fc04e20b37439e` at 1, 4 and 32 threads over 1,000 workshops) and
+`Tick_OverAThousandWorkshops_AllocatesNothing` (0 bytes a tick after warm-up) as the measurements.
+**Chosen:** the first. It is the only one of the four that is both parallel and exactly the single-threaded
+result, and the per-chunk slices are reused between ticks, so the tick allocates nothing once the chunk count
+has settled.
+
+**Routine choices.** A recipe of one tick is finished in the tick it starts, so its output lands in the fold
+rather than in pass one, and its workshops are never left part way through a run; the alternative, letting
+progress reach the tick count and be cleared by pass two, makes such a recipe produce every second tick.
+Workshops that finish a run go idle in pass two and start again on the next tick, as they did before the
+split. A recipe input must ask for at least one unit, which the load now refuses, because the grant divides
+the stock by that count.
+
+**Reasons for the changes outside `samples/`:**
+- `tests/Economicon.Quality.Tests/CommittedPackTests.cs`: the fixture packs `idlegame.many` and `idlegame.quick`
+  appended to the load-order list that test holds, as a new committed pack has to be; the `chain` fixture pack
+  of T1, which the base pack's own goods replace, removed from it.
+- `tests/IdleGame.Tests/WorkshopTests.cs`: `Workshop_OverSeveralRuns_AddsItsOutputOnceARun` now advances 9
+  ticks for 2 ore instead of 13 for 3. The ore is no longer idle stock: the pressworks of the shipped chain
+  takes three of it at tick 12, so the old expectation measured the chain, not the digsite.
+- `tests/IdleGame.Tests/IdleWorld.cs`: the harness takes `guardsItsStores`, and the three rule tests build a
+  world with the store guard off. A test that puts the game in a state only a bug could reach (a negative
+  count, a count at `long.MaxValue`) has to write a store with no system running, which a guarded world
+  refuses, and the engine offers a module no way to reach another module's store, so a fixture module cannot
+  write the coins either.
+
+**Follow-ups (not tasks).** `econ run` has no scenario setting for the world's chunk size, so a scenario cannot
+show the work split over more than one chunk; an engine goal, and the tests cover the split meanwhile. The
+1,000-workshop allocation test stands in for the 100,000-workshop *Done when* item, which T9 measures on the
+owner's PC.

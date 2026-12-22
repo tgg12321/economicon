@@ -37,7 +37,7 @@
         "An invariant fails the world when any stock or coin count goes negative, and overflow of a count or of coins fails rather than wrapping (outcome 6)."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

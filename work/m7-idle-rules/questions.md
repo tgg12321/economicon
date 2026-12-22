@@ -52,3 +52,17 @@ second digsite, so a founded workshop and a bought one cannot drift apart. The c
 happening at the very start of a run, which no player notices and every test documents.
 **To change it later:** the founding system would move into world build; the tick counts in the game's tests
 would each drop by one.
+
+## A4 (T2, 2026-12-22): When the stock cannot feed every workshop, the earliest ones start
+**Question:** Which workshops of a kind start when more of them are idle than the stock can pay for?
+**Options:**
+- The earliest ones in the order the world holds them. The chunks are worked in order and each chunk's starts
+  are granted as its partial is folded, so the workshops that come first take the stock and the rest wait a
+  tick. It costs nothing and is the same on every machine.
+- A share spread over all of them, or the ones that have waited longest. Both need state per workshop (a
+  queue position or a wait count) and a rule for ties, and neither changes how much the chain makes: the same
+  number of runs start either way.
+**Chosen:** the first. Nothing a player sees depends on which of a thousand identical workshops idles this
+tick, only on how many do, and that is the same under all three rules.
+**To change it later:** the grant per kind would become a grant per workshop, which pass two would read; the
+chunk fold and the per-chunk slices stay as they are.
