@@ -1055,3 +1055,54 @@ tells us not to add.
 a row number reused for a different thing reads as changed once rather than as new. Unchanged by this task and
 harmless for a table (it rebuilds the text either way); worth saying out loud if a later screen ever treats a
 change count as news about a particular thing rather than about a row number.
+
+## 2026-12-22 — T10: the three unpinned behaviours now have tests that die with them
+
+Review round 1 found three behaviours the suite did not hold: each could be removed and all 362 UI tests
+stayed green. Each now has a test, and each test was proved by making exactly that change, running it, and
+reverting.
+
+**The row tie-break.** `SortBy_TheSameColumnAgainOverChangedValues_BreaksTiesByTheRow` (four cases: the text
+and whole-number columns, each direction). A source of 200 rows over 12 values, so every tie group is long;
+sorted, every value rewritten, the change reported, sorted again on the same column and direction, compared
+with `OrderBy(...).ThenBy(row => row)`. The second sort reuses the order the first left behind, so without
+the tie-break the stable merge keeps each tie group in the order the *previous* values ranked it.
+The new generator mixes the row into the stepped state before the remainder (`Stepped(state + row)`), which is
+what makes the two generations fall into different tie groups; the linear key the review warned about
+(`row * prime % values`) gives both generations the same groups, where the previous order and the row order
+agree and the tie-break costs nothing.
+Mutation: `return order != 0 ? order : left.CompareTo(right)` → `return order` in `RowOrder.ByNumber`
+(line 234) and `RowOrder.ByText` (line 247). Both removed: all four cases fail. Only `ByText`: the two text
+cases fail, the two number cases pass. Only `ByNumber`: the reverse. Each comparer is pinned on its own.
+
+**The grown-source guard on the reuse fast path.**
+`SortBy_TheSameColumnAfterTheSourceGrew_OrdersEveryRowExactlyOnce`. Sort 5 rows, grow the source to 200, sort
+the same column the same way again with no layout in between (a layout would rebuild through `Current()` and
+never reach the fast path), then assert the order is 200 long and holds `0..199` once each.
+Mutation: drop `&& _rowCount == _rows.RowCount` from `reuseTheOrder` in `RowOrder.SortBy`. The reused order
+is five rows long inside a buffer grown to 200, the identity fill is skipped, and the sort runs over 195
+entries that were never written: the test fails on `Order()` (`Expected: 1, But was: 0`).
+
+**The two rows of slack past the area.**
+`LayOut_PartWayIntoARowOfAnAreaThatIsNotAWholeNumberOfRows_LaysOutTwoRowsMoreThanTheAreaShows`, at 1450 and
+143 pixels high (60 rows and 10 over, 5 rows and 23 over) with the scroll offset 23 into a row, which is the
+deepest a 24-high row goes. Each lays out two rows more than the area holds whole: 62 and 7.
+Mutation: `RowsBeyondTheArea = 2` → `1` in `TableWidget`. Before this task that change left all 362 tests
+green while the layout wrote past `_cells`; now both new cases fail with `IndexOutOfRangeException`, which is
+the write the review predicted. Every other virtualization case is a whole number of rows high (1440 is 60
+exactly), where the deepest offset needs only one row of slack, so none of them could ever see it.
+
+**A comment corrected.** `SortBy_ASourceOfManyEqualValuesSortedAgainAndAgain_GivesTheIdenticalOrderEveryTime`
+claimed its third sort starts from a non-identity order left by the switch to another column. It does not:
+switching column makes `reuseTheOrder` false and the order is refilled as identity, so stability alone
+reproduces the source order there and the tie-break is never exercised. The comment now says that, and points
+at the test above as the one that does exercise it.
+
+**Evidence.** `pwsh scripts/check.ps1` GREEN in 91.2s (build 51.3s, tests fast 35.8s, guard scan 4.1s); the
+UI suite is 372 tests, 0 failed (362 before T9, 365 after it, 372 with T10's seven cases). The two
+"Notes for review" lines are the public-API files earlier tasks in this goal changed; their reasons are in
+those tasks' entries.
+
+**Routine choice.** Wrote the second generation over the same arrays `WrittenRows` already holds, rather than
+building a second source: the table under test has to be the one that sorted the first generation, since the
+whole point is the order it kept. One line, no new helper type.
