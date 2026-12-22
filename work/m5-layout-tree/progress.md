@@ -63,7 +63,15 @@ suite's scenario list and `benchmarks/baselines.jsonl` by appending (T10). No pr
 project is added, so the shared solution filters stay as they are. Public API files conflict with the
 `m5-data-binding` lane by text only: keep both sides.
 
-**Nothing is parked.** No *Done when* item needs a creative decision or crosses a guardrail. Two open choices
+**The guard scan is red on this branch, from its topology, not from this goal.** The branch was cut from
+`goal/m5-table-spike`, so it carries that goal's 36 commits including `work/m5-table-spike/goal.md`, and the
+guard exempts only the branch's own goal statement (scripts/check.ps1:265). That is parked as Q1: only the
+owner can clear it, by merging the spike's open pull request (#63) to `main`, after which `git merge
+origin/main` here makes it green. Build and the fast tests are green; this is the one violation. The planning
+commit is not its cause — `git show --stat ca0764f1` touched only `work/m5-layout-tree/`.
+
+**One question is parked (Q1, above).** No *Done when* item needs a creative decision or crosses a
+guardrail; the parked question is the branch's red guard scan. Two open choices
 are the agent's and are logged as `Owner review:` assumptions when they are made: the player multiplier's
 range (T3, goal.md asks for it by name) and the clip mechanism if it would mean regenerating compiled shaders
 (T7).
