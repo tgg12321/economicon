@@ -573,3 +573,56 @@ for through `DrawUntilUploaded`. Five consecutive runs of the sample's six host 
 - The tick's pen is computed once in `Open` from the height the host was created with, so a resizable window
   would leave it stale. Nothing resizes today (the host's windows are not resizable).
 - Base and modded captures stay pixel-identical until the mod task adds its visible replacements.
+
+### Decision: How a capture chooses the publication it draws (T5, 2026-12-22)
+**Options:**
+- *A capture clock the run owns.* `GameHost.StartSimulation` already takes a `TimeProvider`
+  (`src/Economicon.Host/GameHost.cs:78`), and the driver reads it only on its own thread
+  (`src/Economicon.Host/SimulationDriver.cs:38-64`, the `Run` loop). A clock that jumps a whole interval per
+  read while the session's next tick is at or before the target, and freezes once it passes it, makes the sim
+  run exactly to the target and stop there, whatever the frame thread is doing. No frame ever waits, the clock
+  allocates nothing and is a plain `sealed` class (AOT-safe). It must follow the session's own tick, not
+  `GameHost.Tick`: `_driver` is assigned only after the driver's constructor returns, while the sim thread is
+  already running, so `host.Tick` reads 0 for the first ticks and would let the sim run past the target.
+- *Pause the session at the target with `QueueSpeed(0)`.* The speed change applies at the next session
+  boundary and the frame thread can only notice the tick after it has been published, so the sim keeps running
+  while the frame thread decides; there is no step API to advance exactly one tick.
+- *Free-run and capture the frame whose shown tick equals the target.* The view buffer holds one publication
+  and overwrites it (`src/Economicon.Host/ViewReader.cs`), so at 20 ticks a second the target's publication can
+  be replaced before any frame reads it, and the run would never finish.
+- *Freeze the clock and bump it one interval per tick.* The driver waits on its event for the remaining
+  **real** milliseconds, so each tick would cost a real interval (~50 ms) of wall time.
+**Sources:** Read this session: `SimulationDriver.cs` (the `Run` loop's `remaining`/`_wake` logic and the
+constructor's ordering), `GameHost.cs:78-104`, `ViewReader.cs`, `World.cs:183-188` (`Tick` is the tick
+`Advance` runs next, so running tick T publishes T). Experiment, Debug build, `--variant base --seed 3`:
+six captures at `--tick 20 --size 320x192` were byte-identical, six at `--tick 1 --size 2560x1440` were
+byte-identical, and four at `--tick 0` taken while twelve busy loops loaded the PC all reported the requested
+tick. So today's rule (stop at the first frame whose shown tick is at or past the target) wins its race on
+this machine; it is not guaranteed to, and it is the rule, not the race, that lets a capture overshoot.
+**Chosen:** the capture clock. It is the only option that makes the drawn tick a fact of the run rather than
+the outcome of a race, it keeps the frame path non-blocking, and it is confined to the sample's own program.
+
+### Decision: How a capture establishes that its art, meshes and glyphs are ready (T5, 2026-12-22)
+**Options:**
+- *A prepare loop outside the capture, then one final frame that is the picture.* Frames are drawn in a loop
+  that never blocks, until the view reports every resource ready and the shown tick is the target, bounded by
+  a timeout that names what is unfinished or failed. The captured picture is one further frame, submitted
+  strictly after the last atlas write landed.
+- *Trust the frame report of the last drawn frame* (today's rule: glyphs drawn, none pending, no page waiting).
+  The report is read after `NextFrame` returns, but a glyph added to a settled page "draws straight away"
+  (`src/Economicon.UI/TextFrameReport.cs`, doc on `PagesWaitingForTheGpu`), so the page write can reach the GPU
+  after that frame's draws sampled the page. The experiment caught exactly this: of six captures at
+  `--tick 0`, one differed from the other five in 50 of 61440 pixels, with the tick's digit missing from the
+  picture while its report said no glyph was pending and no page was waiting.
+- *Wait for readiness on the frame path.* Blocking `NextFrame` on uploads breaks the non-blocking frame policy
+  that the windowed run shares with the capture, for a guarantee only the capture needs.
+- *Draw a fixed number of extra frames.* Cheap, but it is a guess: a slow texture decode or font read on a busy
+  PC still captures an unfinished picture, and there is no error naming what was not ready.
+**Sources:** the experiment above (1 capture in 6 wrong, 50 pixels, the digit absent) and, read this session,
+`TextFrameReport`'s own documentation of the settled-page case, `TextDrawer.cs:118-160` (a glyph counts as
+drawn once its page may be drawn from), `PackMaterials.cs:49-79` (`TryResolve` fails while a texture is
+pending or failed, `Failure` names it), `ArtTexture.cs` and `Mesh.cs:33-45` (`IsReady`, `Failure`).
+**Chosen:** the prepare loop plus one final captured frame, with readiness asked of the view as a value
+(`SceneReadiness`) that names the figure art, the ground mesh and material, and the tick's glyphs. It is the
+only option that both fixes the picture the experiment caught and keeps every frame non-blocking; reading it
+allocates nothing, so the allocation test can read it inside its measured region.
