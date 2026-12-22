@@ -28,6 +28,11 @@ public sealed class IdleModule : IModule
     /// <summary>The column of <see cref="Sales"/> holding what selling that good has earned the run.</summary>
     public const int EarnedCoins = 1;
 
+    /// <summary>
+    /// The column of <see cref="AutoSell"/> holding whether that good is sold into the market every tick.
+    /// </summary>
+    public const int SellingEachTick = 0;
+
     /// <summary>The column of <see cref="Kinds"/> holding how many workshops of that kind stand.</summary>
     public const int WorkshopsOwned = 0;
 
@@ -47,6 +52,11 @@ public sealed class IdleModule : IModule
     public static readonly NamespacedId Sales = new("idle:sales");
 
     /// <summary>
+    /// The store holding which goods sell themselves every tick, one row per good, numbered as the stock is.
+    /// </summary>
+    public static readonly NamespacedId AutoSell = new("idle:auto-sell");
+
+    /// <summary>
     /// The store holding what each kind of workshop stands at, one row per kind in the order the load
     /// numbers them.
     /// </summary>
@@ -57,6 +67,9 @@ public sealed class IdleModule : IModule
 
     /// <summary>The action, and the command, that stands another workshop of a kind for its cost in coins.</summary>
     public static readonly NamespacedId BuyWorkshop = new("idle:buy-workshop");
+
+    /// <summary>The action, and the command, that switches a good's auto-sell on or off.</summary>
+    public static readonly NamespacedId SwitchAutoSell = new("idle:switch-auto-sell");
 
     /// <summary>Why a sale of a good the loaded content does not hold is refused.</summary>
     public static readonly NamespacedId NoSuchGood = new("idle:no-such-good");
@@ -87,6 +100,9 @@ public sealed class IdleModule : IModule
 
     /// <summary>The system that works every standing workshop for a tick.</summary>
     public static readonly NamespacedId Working = new("idle:working");
+
+    /// <summary>The system that sells a tick's stock of every good whose auto-sell is on.</summary>
+    public static readonly NamespacedId AutoSelling = new("idle:auto-selling");
 
     /// <summary>The system that opens the market and moves every price for a tick.</summary>
     public static readonly NamespacedId Trading = new("idle:trading");
@@ -127,10 +143,31 @@ public sealed class IdleModule : IModule
         var coins = builder.AddTableStore(Coins, 1, typeof(long));
         var market = new Market(builder.AddTableStore(Prices, goods.Length, typeof(Fixed64)), goods);
         var sales = builder.AddTableStore(Sales, goods.Length, typeof(long), typeof(long));
+        var orders = builder.AddTableStore(AutoSell, goods.Length, typeof(long));
         var kinds = builder.AddTableStore(
             Kinds, builder.Defs.AllOf<WorkshopKindDef>().Length, typeof(long), typeof(long));
         var workshops = new Workshops(builder, stock, kinds, StockRowOfEachDef(builder.Defs, goods));
-        var reporting = new Reporting(builder, stock, coins, workshops, goods);
+        var selling = new SellAction(market, stock, coins, sales);
+        AddSystems(
+            builder,
+            workshops,
+            market,
+            new AutoSelling(selling, orders, stock),
+            new Reporting(builder, stock, coins, workshops, goods));
+        AddCommands(builder, selling, workshops, coins, orders);
+        AddRules(builder, market, stock, coins, sales, goods);
+    }
+
+    // The systems of a tick, in the order they run: the workshops a new game starts with, a tick's work in
+    // every standing one, what the tick's standing orders sell, the drift of the prices after it, and the
+    // reading the tick leaves behind.
+    private static void AddSystems(
+        ModuleBuilder builder,
+        Workshops workshops,
+        Market market,
+        AutoSelling autoSelling,
+        Reporting reporting)
+    {
         builder.AddSystem(
             new SystemDeclaration(Founding, SystemPhase.PreUpdate, new FoundingSystem(workshops))
             {
@@ -144,8 +181,15 @@ public sealed class IdleModule : IModule
                 Writes = [WorkshopProgress, Stock],
             });
         builder.AddSystem(
+            new SystemDeclaration(AutoSelling, SystemPhase.PostUpdate, new AutoSellingSystem(autoSelling))
+            {
+                Reads = [AutoSell],
+                Writes = [Stock, Coins, Sales, Prices],
+            });
+        builder.AddSystem(
             new SystemDeclaration(Trading, SystemPhase.PostUpdate, new TradingSystem(market))
             {
+                After = [AutoSelling],
                 Writes = [Prices],
             });
         builder.AddSystem(
@@ -153,8 +197,19 @@ public sealed class IdleModule : IModule
             {
                 Reads = [Stock, Coins, WorkshopKind, WorkshopProgress],
             });
+    }
+
+    // Everything a player can ask of a tick: selling stock, standing another workshop, and switching a
+    // good's auto-sell on or off.
+    private void AddCommands(
+        ModuleBuilder builder,
+        SellAction selling,
+        Workshops workshops,
+        TableStore coins,
+        TableStore orders)
+    {
         var sell = builder.AddAction(
-            new ActionDeclaration<Sale>(Sell, new SellAction(market, stock, coins, sales))
+            new ActionDeclaration<Sale>(Sell, selling)
             {
                 Reads = [Prices],
                 Writes = [Prices, Stock, Coins, Sales],
@@ -167,7 +222,12 @@ public sealed class IdleModule : IModule
                 Writes = [Kinds, Coins, WorkshopKind, WorkshopProgress],
             });
         builder.AddCommandType(BuyWorkshop, buy, ReadPurchase);
-        AddRules(builder, market, stock, coins, sales, goods);
+        var switchAutoSell = builder.AddAction(
+            new ActionDeclaration<StandingOrder>(SwitchAutoSell, new SwitchAutoSellAction(orders))
+            {
+                Writes = [AutoSell],
+            });
+        builder.AddCommandType(SwitchAutoSell, switchAutoSell, ReadStandingOrder);
     }
 
     // The rules a tick of the game must leave standing, each naming the good whose numbers went wrong.
@@ -203,6 +263,8 @@ public sealed class IdleModule : IModule
     private Sale ReadSale(ref ByteReader reader) => Sale.Read(ref reader);
 
     private Purchase ReadPurchase(ref ByteReader reader) => Purchase.Read(ref reader);
+
+    private StandingOrder ReadStandingOrder(ref ByteReader reader) => StandingOrder.Read(ref reader);
 
     /// <inheritdoc />
     public void RegisterDefTypes(DefTypeRegistry defTypes) => IdlePack.Register(defTypes);
@@ -248,6 +310,12 @@ public sealed class IdleModule : IModule
     private sealed class WorkingSystem(Workshops workshops) : ISystem
     {
         public void Run(in SystemContext context) => workshops.Work(in context);
+    }
+
+    // The system that sells a tick's stock of every good whose auto-sell is on.
+    private sealed class AutoSellingSystem(AutoSelling selling) : ISystem
+    {
+        public void Run(in SystemContext context) => selling.Sell(in context);
     }
 
     // The system that opens the market and moves every price for a tick.

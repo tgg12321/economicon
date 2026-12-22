@@ -23,6 +23,7 @@ internal sealed class IdleWorld : IDisposable
     private readonly JobScheduler _jobs;
     private long _sales;
     private long _purchases;
+    private long _orders;
 
     internal IdleWorld(
         DefDatabase defs,
@@ -146,6 +147,19 @@ internal sealed class IdleWorld : IDisposable
             sequence: _sales++,
             new Sale(good, count),
             Sale.Write);
+
+    /// <summary>Asks the next tick to switch <paramref name="good"/>'s auto-sell on or off.</summary>
+    internal void AutoSell(NamespacedId good, bool on) => AutoSellRow(RowOf(Defs, good), on);
+
+    /// <summary>Asks the next tick to switch a row of the goods, whether a good holds that row or not.</summary>
+    internal void AutoSellRow(int good, bool on) =>
+        World.Submit(
+            IdleModule.SwitchAutoSell,
+            playerSlot: 0,
+            World.Tick,
+            sequence: _orders++,
+            new StandingOrder(good, on),
+            StandingOrder.Write);
 
     /// <summary>How many workshops of <paramref name="kind"/> the game has standing.</summary>
     internal long Workshops(NamespacedId kind)
