@@ -170,3 +170,73 @@ is listed too, but is not this branch's change: it came with the branch point.)
 
 **Follow-ups.** None beyond what the plan already holds: sizing beyond a fixed size is T2, the cached layout
 and its counters are T4, and the table becoming a container laid out by its parent is T6.
+
+## 2026-12-22 — T2: grow, shrink, minimum and maximum sizes, and alignment on both axes
+
+**What changed.** `WidgetLayout` now carries `Grow`, `Shrink`, `MinimumWidth`, `MinimumHeight`,
+`MaximumWidth`, `MaximumHeight`, `MainAlignment` and `CrossAlignment` beside its size, padding and gap, and
+the sizing itself moved out of `WidgetTree` into `FlexibleLayout` (with the widget struct in `Widget.cs`), so
+the tree holds the tree and one type holds the layout rule. A container sizes every child at what it asks for,
+clamped to its own bounds, then shares what is left over among the children that grow or takes what it is
+short of back from the children that shrink, a round at a time: a child the clamp moves is settled at that
+size and the units it could not take or give go round again among the rest. What is still over is placed by
+the container's main-axis alignment, and each child's cross size and position come from the container's
+cross alignment, `Stretch` filling the content box. Two new enums, `MainAlignment` (start, centre, end) and
+`CrossAlignment` (stretch, start, centre, end), with stretch at zero so a container stretches by default.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: build ok, fast tests ok (417 in the UI project, 0
+failed), guard scan red only on `work/m5-table-spike/goal.md`, which is Q1 and no agent may clear. New tests:
+`FlexibleLayoutTests`, 25 cases, every rectangle hand-computed — grow by different weights in a row and a
+column (including the odd unit), shrink in proportion, a row whose children all refuse to shrink overflowing
+(the second child reaching 30 units past the row's right edge), a child clamped on both axes, a growing child
+stopping at its maximum while the 14 units it gives up are shared again, a shrinking child stopping at its
+minimum, main-axis start/centre/end in a row and a column (the column's centre landing on a half unit),
+cross-axis start/centre/end/stretch in both, a stretched child stopping at its maximum, and both
+minimum-above-maximum throws asserted on their message.
+
+**Looked at it.** `econ bench engine --only engine:table-load --json` (Release), once: `passes: true`,
+`allocatedBytes` 0, median 6,800 ns against the stored 6,500 ns, and `lastTick` reports 60 rows laid out, 540
+quads and 480 glyph runs — the table still gets its rectangle from the tree now that the table widget grows
+into it. Against the orchestrator note above this is one short scenario run, not a measurement: the +4.6 %
+median is not read as a regression and no baseline was recorded. There is no CLI verb that dumps a widget
+tree yet, so the bench's `lastTick` is still the only way to see a layout from outside; see the follow-up.
+
+**Decisions.**
+- **The odd unit goes to the earliest child that grows or shrinks** (acceptance 1 asks for this rule in
+  writing). Integer division truncates towards zero, so each weighted child loses under a unit; the units the
+  division dropped are counted and handed out one each from the first weighted child onwards. The whole
+  leftover is therefore always placed exactly, and the result is the same on every machine because nothing
+  rounds. Chosen over spreading the remainder to the largest weights or to the last child: both need a sort or
+  a second rule, and "the earliest child" is what a reader can predict from the markup order.
+- **A half unit goes to the start side** on both centre alignments, as a floor halving
+  (`space >= 0 ? space / 2 : (space - 1) / 2`) rather than `space / 2`, which rounds towards zero and would put
+  the half unit on the *end* side for a container its children overflow. Centring is now one rule either way.
+- **Shrink is weighted plainly, not scaled by each child's base size** as CSS flexbox does. Acceptance 2 says
+  "in proportion to their shrink weights", and the plain rule is the one the hand-computed tests state.
+- **Alignment lives on the container, not the child.** No `align-self`: nothing in the goal needs a child to
+  disagree with its container, and adding it later costs one property and one lookup.
+- **A maximum of zero means no maximum**, so `default` is unbounded and a widget only states the bounds it
+  has. The alternative, `int.MaxValue` as "no maximum", makes every default layout state a number that means
+  nothing.
+- **A zero width or height means no size of its own**, replacing T1's provisional "the container's content
+  box on that axis" (T1's entry said T2 would answer this). Across the axis a `Stretch` child still takes the
+  content box, which is the same result; along the axis a child now has nothing until it grows, because the
+  old rule gave the first child the whole axis and left nothing to share. The cost is that a widget meant to
+  fill the screen states `Grow = 1`: `TableLoad.cs`, the table tests' `Trees.WithTable` helper and four
+  `ContainerLayoutTests` cases now do, with their expected rectangles unchanged.
+- Split `WidgetTree.cs` (489 lines against the 400-line file limit) by moving the sizing and placing into
+  `FlexibleLayout` and the widget struct into `Widget.cs`, rather than leaving the tree to hold both jobs.
+
+**Notes for review.** `src/Economicon.UI/PublicAPI.Unshipped.txt`: `WidgetLayout` gained the eight sizing and
+alignment members and the two new enums, and lost the positional constructor and `Deconstruct` that the
+record's parameter list used to generate. `tests/Economicon.UI.Tests/ContainerLayoutTests.cs`: this task
+changes what a zero size means along a container's axis, so
+`LayOut_AChildWithNoSizeOfItsOwn_TakesItsContainersContentBox` is renamed to
+`..._StretchesAcrossItsContainerAndGrowsAlongIt` and states `Grow = 1`, three more cases state it, and
+`LayOut_AChildWithNoSizeOfItsOwnThatDoesNotGrow_HasNoSizeAlongItsContainersAxis` covers the other half of the
+new rule. (`src/Economicon.Core/PublicAPI.Unshipped.txt` is listed again but came with the branch point.)
+
+**Follow-ups.** A screen cannot yet be read as a widget tree from the CLI (`econ inspect` has no screen verb),
+so a layout is only visible through a bench scenario's `lastTick`; worth a verb when T6 puts the table on the
+general tree. Wrapping onto several lines, `align-self` and a basis separate from the stated size are not in
+this goal and are not needed by it.

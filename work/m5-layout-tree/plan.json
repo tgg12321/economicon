@@ -36,7 +36,7 @@
         "A widget whose minimum is above its maximum throws when the tree is laid out, with a message naming the widget and both numbers; a test asserts the message, and `scripts/check.ps1` is green."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
