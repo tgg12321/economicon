@@ -392,3 +392,89 @@ unchanged from the pre-change baseline.
 **Follow-ups noticed.** `AnalysisLevel` (`10.0-recommended`) is arguably house style too, but is not one of the
 parts T4's acceptance names, so it is not in the asserted list. Adding it would mean deciding whether a mod
 should get the .NET analyzers at their recommended level at all, which is a question in its own right.
+
+## 2026-12-22 - T5: stamp the tier from the mod project's one property, and refuse a mod without it
+
+**What changed.** The packed targets (`src/Economicon.ModSdk/build/Economicon.ModSdk.targets`) now canonicalise
+`EconomiconSimTier` into a private `_EconomiconModTier` by an ordinal match against `L`, `A` and `P`, and
+everything downstream reads the canonical value: the determinism bans and the `[assembly: SimAssembly(...)]`
+stamp come in for `L` and `A`, and a `P` mod gets the universal bans only and no stamp. A mod whose tier does
+not canonicalise - empty, `l`, `Lockstep`, anything else - fails before `CoreCompile` with `ECON0002`, naming
+the property and all three values it takes. `ECON0001` (a tier with no `Economicon.Core` reference) is the
+engine's own; `ECON0002` is the next free code.
+
+**Tests.** `ModOutsideTheRepositoryTests.ModsAssembly_CarriesTheTierItsProjectNames` reads the attribute off
+the built `.dll` with `PEReader`/`MetadataReader` through a new `TierStamp.Of` helper (three cases: `L`, `A`,
+and presentation, which must carry no stamp at all);
+`ModOfThePresentationTier_BuildsWithNoError` builds a `P` mod holding the same floating-point state the `L`
+mod is refused for; `ModNamingNoTier_FailsWithTheMessageNamingThePropertyAndItsValues` and
+`ModNamingATierTheEngineDoesNotKnow_FailsWithTheSameMessage` assert the single `ECON0002` error and that its
+message contains `EconomiconSimTier` and each of `L (`, `A (`, `P (`. The unknown-tier case uses `l`, so it is
+also the guard on MSBuild's case-insensitive comparison.
+
+**Evidence.** Fast check green in 66.6 s (build 15.8 s, fast tests 47.0 s, guard scan 3.7 s).
+`ModOutsideTheRepositoryTests`: 12 passed, 0 failed. `HouseStyle` + `ShippedPackages` (they read the packed
+targets this task changed): 39 passed, 0 failed.
+
+**Seen red first.** Before the targets change the four new cases failed: the two stamp-reading cases for `L`
+and `A` passed (so `TierStamp` reads a real stamp), the presentation case failed with
+`FileNotFoundException` on `screen/bin/Debug/net10.0/Screen.dll` - tier `P` was stamped as an enum member that
+does not exist, so nothing built - and both message cases failed for lack of any error.
+
+**Looked at what was built, not only the tests.** Evaluated the packed targets directly over every tier value
+(`dotnet msbuild -p:EconomiconSimTier=...` on a scratch project importing the targets, since the engine's own
+`econ` CLI reports tiers only for engine assemblies it reaches by type):
+
+```
+tier 'L' -> canonical=[L] bans=[BannedSymbols;BannedSymbols.Sim] stamp=[Economicon.Core.SimTier.L]
+tier 'A' -> canonical=[A] bans=[BannedSymbols;BannedSymbols.Sim] stamp=[Economicon.Core.SimTier.A]
+tier 'P' -> canonical=[P] bans=[BannedSymbols]                   stamp=[]
+tier 'l', '', 'Lockstep' -> error ECON0002: look does not name a determinism tier the engine knows
+  (EconomiconSimTier is 'l'). Set EconomiconSimTier in the project file to L (the sim ticks this mod and
+  every machine must reach the same result), A (the sim ticks it on one machine) or P (it only draws, and
+  the sim never ticks it).
+```
+
+That is the message a modder reads, and it is the whole of what the build says.
+
+**Added gate time.** Three more builds in the shared out-of-repo fixture, about 4 s; its restore is still one.
+
+**Notes for review.** This task added none. The eight lines `check.ps1` lists are still T1's and T2's; one of
+them moved from `Economicon.ModSdk.targets:32` to `:55` because this change inserted lines above it.
+
+**Follow-ups noticed.** The engine's own projects still treat a missing tier as presentation by review
+(`quality/Economicon.props`), unlike a mod, which must say so with `P`. Making the engine's own build demand
+the property too would touch every project in the repository and is not something any *Done when* item needs.
+
+### Decision: how the build tells a simulation mod from a presentation one (T5, 2026-12-22)
+
+**Options.**
+- *(a) Require the one property of every mod, with `P` for presentation.* MSBuild can read a property before
+  the compile, so the failure is a build error naming the property and its values rather than anything about
+  generated code. Costs the modder one line in every project, presentation mods included, and the engine's
+  own convention (no property means presentation) stops holding for mods.
+- *(b) Infer the tier from a reference to `Economicon.Sim`.* Needs nothing of the modder. But the repository's
+  own presentation testmod references `Economicon.Sim` too
+  (`testmods/TestMod.Presentation/TestMod.Presentation.csproj`), so the reference does not separate the two:
+  reading a view model or a published buffer is exactly what a presentation mod does.
+- *(c) An analyzer that fires when a type implements `IModule` or `ISystem` in an unstamped assembly.* It sees
+  types, which MSBuild cannot, so it could tell a simulation mod from a presentation one with no property at
+  all. But the analyzer travels to a mod through the same package as the determinism rules, and it would have
+  to be scoped to mods only or it fires across the engine's own test projects, which register modules in
+  assemblies that carry no stamp on purpose.
+
+**Sources.** The repository itself: `testmods/TestMod.Presentation/TestMod.Presentation.csproj` (a presentation
+assembly that references `Economicon.Sim`), `quality/Economicon.props:103-129` (how the engine's own projects
+are stamped, and `ECON0001`), `src/Economicon.Sim/World.cs:229` (`GetSystemTier` returns null for an unstamped
+assembly, which the sim treats as a test's or a tool's system). The MSBuild experiment above, plus a probe
+showing that a plain `'$(X)' == 'L'` condition matches `l` while
+`$([System.String]::CompareOrdinal('l', 'L'))` returns 32 (`System.String.Equals` with a comparison argument is
+not resolvable from a condition: MSB4186).
+
+**Chosen:** (a). What is at stake is not a build error but a desync: a mod the sim ticks, built with none of
+the determinism rules on it and no stamp, loads and runs, and `World.GetSystemTier` reads it as a test's
+system. (b) cannot see the difference at all and (c) sees it only after the compile, in the one place the
+engine deliberately leaves assemblies unstamped. One line in a project file is a small price for a build that
+cannot produce an unstamped simulation mod, and it is also where the modder learns the tiers exist. Matching
+ordinally, rather than letting MSBuild's case-insensitive comparison through, is what keeps `l` an `ECON0002`
+with the property named in it instead of a compiler error about generated assembly info.

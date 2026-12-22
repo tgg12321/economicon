@@ -5,23 +5,46 @@
     item group of a .props imported above the body would see no tier at all.
   -->
 
+  <!--
+    The tier the mod declares, as the engine spells it: L (lockstep), A (authority) or P (presentation, which
+    the sim never ticks and which therefore carries no tier stamp). MSBuild compares strings
+    case-insensitively, so each value is matched ordinally instead: 'l' is no member of SimTier, and a mod
+    that writes it has to be told so here rather than through the compiler's error about the generated stamp.
+    Unlike the engine's own projects, where a project with no tier is presentation by review
+    (quality/Economicon.props), a mod says which of the three it is: silence would otherwise build a mod the
+    sim ticks with none of the determinism rules on it and no stamp for the engine to read at load.
+  -->
+  <PropertyGroup>
+    <_EconomiconModTier Condition="$([System.String]::CompareOrdinal('$(EconomiconSimTier)', 'L')) == 0">L</_EconomiconModTier>
+    <_EconomiconModTier Condition="$([System.String]::CompareOrdinal('$(EconomiconSimTier)', 'A')) == 0">A</_EconomiconModTier>
+    <_EconomiconModTier Condition="$([System.String]::CompareOrdinal('$(EconomiconSimTier)', 'P')) == 0">P</_EconomiconModTier>
+  </PropertyGroup>
+
+  <!-- Before the compile, so the message is not read among a compile's own errors, and no build output of a
+       mod whose tier the engine cannot read is ever written. -->
+  <Target Name="EconomiconModNeedsATier" BeforeTargets="CoreCompile" Condition="'$(_EconomiconModTier)' == ''">
+    <Error Code="ECON0002"
+           Text="$(MSBuildProjectName) does not name a determinism tier the engine knows (EconomiconSimTier is '$(EconomiconSimTier)'). Set EconomiconSimTier in the project file to L (the sim ticks this mod and every machine must reach the same result), A (the sim ticks it on one machine) or P (it only draws, and the sim never ticks it)." />
+  </Target>
+
   <!-- What nothing built on this engine may call, a mod no more than the engine itself. -->
   <ItemGroup>
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
   </ItemGroup>
 
   <!-- A mod the sim ticks (<EconomiconSimTier>L or A</EconomiconSimTier>) gets the determinism bans too. -->
-  <ItemGroup Condition="'$(EconomiconSimTier)' != ''">
+  <ItemGroup Condition="'$(_EconomiconModTier)' == 'L' or '$(_EconomiconModTier)' == 'A'">
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.Sim.txt" />
     <!--
       The tier stamp, written exactly as quality/Economicon.props writes it for the engine's own projects:
       [assembly: SimAssembly(SimTier.L)] in the generated assembly info. It is what tells the determinism
       rules which tier they are judging - each of them reads it off the compilation it is given - and what
       the engine reads at run time, so a mod cannot be simulation code to one and not to the other. The tier
-      is emitted as an enum member, so a value the engine does not know fails the compile.
+      goes in as the member name of the enum, which is why it is the value matched above and not the
+      modder's text.
     -->
     <AssemblyAttribute Include="Economicon.Core.SimAssemblyAttribute">
-      <_Parameter1>Economicon.Core.SimTier.$(EconomiconSimTier)</_Parameter1>
+      <_Parameter1>Economicon.Core.SimTier.$(_EconomiconModTier)</_Parameter1>
       <_Parameter1_IsLiteral>true</_Parameter1_IsLiteral>
     </AssemblyAttribute>
   </ItemGroup>
