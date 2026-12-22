@@ -300,3 +300,64 @@ switches with only a throw.
 - `RowsOf<TRow>.Take` of an empty span after a non-empty one shrinks the source without reporting a change.
   Nothing reads it wrongly today — a table lays out only rows below `RowCount` — but T5, which fills a list
   from a publication, should confirm it.
+
+## 2026-12-22 — T3: Refuse misuse with diagnostics that point at the line
+
+Every way of misusing `[ViewModel]` and `[Bound]` is now a build error on the offending line, and a refused
+class is not written at all.
+
+**What changed.** `ViewModelRefusal` grew from one diagnostic to six (`ECON0130`–`ECON0135`, category
+`ViewModel`, all errors), each with a message naming the type and the member it is about. `ViewModelMembers.Of`
+returns its refusals beside the properties and commands; `ViewModelSource.Of` returns a `ViewModelMade`, which
+carries either the file to add or the refusals, never both. `SourcePlace` (new) holds where a refusal points as
+a path and two spans, so a refusal keeps nothing of the compilation it was read from — the same reason
+`ByteFormatRefusal` does it. The generator combines the attribute-driven reads with
+`CompilationProvider.Select(SimTierOfAssembly.Of)` so that a view model in a tier L or A assembly is refused,
+and so that a project becoming simulation code re-runs the refusal in an editor; reading the tier inside the
+transform would have gone stale. The documented example on `[ViewModel]` now shows a `partial` property, which
+T3 makes the only form that compiles.
+
+**Evidence.** `GREEN in 298.2s` (build 154.0s, fast tests 121.5s, guard scan 22.6s); 377 analyzer tests pass.
+New `ViewModelRefusalTests` covers each ID, its message and the line and column it reported, that nothing is
+written, that a bad member does not hide the next one
+(`Generate_EveryBadMemberOfOneViewModel_IsReportedRatherThanOnlyTheFirst`), and the three row shapes that are
+*not* refused (both column kinds, a `const` field, a `static` field).
+`Generate_AViewModelThatIsNotPartial_RefusesItAndWritesNothing` now asserts the line too. The two caching tests
+grew a second refused view model, so a refusal located from a symbol is proved cached as well as one located
+from the class: six outputs stay `Cached` when an unrelated file changes.
+
+**Looked at it.** Built `tests/Economicon.UI.Tests` with a deliberately misused view model in it (a non-partial
+bound property and a `partial double Rate`) and read the compiler's own output: `ScratchMisuse.cs(11,17):
+error ECON0131: View model 'ScratchMisuseView' binds 'Warmth', which the build cannot write: it is not
+partial, …` and `(14,27): error ECON0132: … binds 'Rate' of type 'double', which the lookup has no kind for:
+…`. The file was deleted afterwards. `ECON0135` cannot be shown this way inside this repo: a tiered project
+would have to reference `Economicon.UI`, which references the tiers, so the stamped-compilation test is the
+evidence for it.
+
+**Routine choices.** Chose a getter-only property and an explicit constructor over a positional record for
+`SourcePlace` and `ViewModelMade`: netstandard2.0 has no `IsExternalInit`, so a positional record does not
+compile, and the compiler still writes value equality, which is what the caching needs. Escaped the braces in
+`ECON0131`'s message (`{{ get; set; }}`): a literal brace in a diagnostic's format string makes
+`string.Format` throw, and the build then prints the format string with `{0}` in it, which the first run of
+the tests caught.
+
+**Two tests written and then dropped.** One read `AnalyzerReleases.Unshipped.md` from disk to prove each ID is
+listed; the Roslyn release-tracking analyzers already make a missing or mismatched entry a build error, which
+is stronger, and the test's path walked five levels up out of the artifacts folder. One asserted that a view
+model in an assembly with no tier is written, which
+`Generate_AViewModelOfEveryKind_WritesAFileThatCompiles` already proves.
+
+**One test rewritten.** `Generate_WhatItWritesInATierLAssembly_BreaksNoneOfTheSixDeterminismRules` assumed a
+view model may sit in a tier L assembly, which goal.md line 80 says it may not. It is now
+`Generate_WhatItWritesReadAsTierLCode_…`: the file is generated with no tier and then read as tier L code, so
+it still proves the generated source breaks no determinism rule.
+
+**Notes for review.** The check's two notes (`src/Economicon.UI/PublicAPI.Unshipped.txt` and
+`ViewModelGenerator.WarmthView.verified.txt`) are T2's, with reasons in its entry; T3 added none.
+
+**Follow-ups (not tasks).**
+
+- A `[Bound]` method with parameters, or one that returns a value, is left out of the lookup silently. T8 is
+  where a widget invokes a command and is the place to decide whether that is a refusal.
+- A `[Bound]` field or event is ignored rather than refused: nothing in the repo writes one, and the boundary
+  T3 draws is over properties and methods.

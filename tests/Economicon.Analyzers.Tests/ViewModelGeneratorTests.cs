@@ -104,7 +104,7 @@ public class ViewModelGeneratorTests
         var run = Generated(NotPartial);
 
         Assert.That(run.Reported, Is.EqualTo(["ECON0130"]));
-        Assert.That(run.Messages, Does.Contain("WarmthView").And.Contain("not partial"));
+        Assert.That(run.Messages, Does.Contain("WarmthView").And.Contain("not partial").And.Contain("(4,23)"));
         Assert.That(run.Written, Is.Empty);
     }
 

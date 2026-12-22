@@ -99,3 +99,41 @@ so one value never answers to two names and a screen file cannot drift onto the 
 moves. The cost is that a widget bound to a list and not reading rows sees nothing change.
 
 **To change it later:** one arm of the generated version switch, and a counter on the list base class.
+
+## A6 (T3, 2026-12-22): Misusing a screen's data tags stops the build, with the mistake's own message
+
+**Question:** What does the generator do when a marked class, property, command or row field is one it cannot
+write a lookup for?
+
+**Options:** (a) leave the member out of the lookup silently, which is what T2 did: the build is green and the
+screen asks for a name that is not there, so the mistake surfaces as a missing value at runtime; (b) one
+diagnostic for every kind of misuse, which says little about which mistake was made; (c) one diagnostic ID per
+kind of misuse, reported on the offending member's own line, each naming the type and the member.
+
+**Chosen:** (c). Six IDs: `ECON0130` the class's declaration, `ECON0131` a bound property's declaration (not
+partial, no setter, a list with a setter, a value already written by hand), `ECON0132` a bound property of a
+type the lookup has no kind for, `ECON0133` a row field no table column can show, `ECON0134` one name bound
+twice, `ECON0135` a view model in an assembly that holds simulation code. A refused class produces no
+generated file, so the author reads the refusal rather than a wall of errors from a half-written lookup. The
+kind is checked before the declaration, so `partial RowSource Rows { get; }` is reported as a type the lookup
+cannot hold, which is the mistake, not as a declaration problem.
+
+**To change it later:** the IDs are in the analyzer's release list and in the warm-up; changing one means
+editing both and the tests that assert it. Turning a refusal back into a silent omission would mean deleting
+its descriptor and its tests.
+
+## A7 (T3, 2026-12-22): A value and a button may share one name; two values or two buttons may not
+
+**Question:** Does binding one name twice always refuse, when the two members are a property and a command?
+
+**Options:** (a) one set of names for everything, so a property and a command can never share a name; (b) a set
+per kind of member, because a screen looks a value up with one call and a button with another, so the two can
+never be confused.
+
+**Chosen:** (b). The generated lookup has separate `TryPropertyNamed` and `TryCommandNamed`, so the name is
+only ever resolved against one of the two sets: `Warmth` as a value and `Warmth` as a button resolve without
+ambiguity. Two values or two commands under one name stay a build error, because the second would overwrite
+the first in the lookup.
+
+**To change it later:** one shared `HashSet` in `ViewModelMembers.Of` and one test to flip; it would make a
+view model that compiles today stop compiling, so it is cheaper to do now than later.

@@ -49,7 +49,7 @@
         "Each refusal's message names the type and the member it is about, so the build output says what to fix without opening the generator, proved by a test reading the message."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
