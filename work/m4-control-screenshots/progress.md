@@ -57,3 +57,50 @@ Dependency waits at planning time: `m4-sample`, `m4-sample-ci` and `m4-d3d12-fra
 not started (no `plan.json`, and `samples/` holds no executable project), so T9 and T10 are marked blocked.
 `m4-game-host` and `m4-pack-art` have landed: `src/Economicon.Host` and `PictureWrites` are present on this
 branch. T1 to T8 are independent of every wait.
+
+## 2026-12-22 — T1 Extract the reusable control server into a headless library
+
+### Decision: which headless library takes the control server, and where it splits from the run (T1, 2026-12-22)
+**Options:**
+- `Economicon.Net`, which already holds `ControlListener` (`src/Economicon.Net/ControlListener.cs`): the
+  listener is there, but the server's dispatch types — `ControlConnection`, `ControlMethod`,
+  `ControlRequest`, `ControlRefusal` — are in `Economicon.Session`, which references Net. Net would have to
+  reference back up the stack, which the design doc's dependency rule forbids
+  (`docs/design/2026-12-04-engine-design.md:121-123`). Moving the dispatch types *down* into Net instead
+  would put JSON request handling in the transport project and rewrite the public surface of four shipped
+  types for no gain.
+- A new `Economicon.Control` project: a clean single-purpose home, but the design doc names the headless
+  stack exactly — Core → Content → Sim → Persistence → Net → Session — and assigns "server" to Session
+  (`docs/design/2026-12-04-engine-design.md:106`). "Projects appear when needed" licenses creating a project
+  the diagram already contains, not one it does not; a new row is a departure from the design doc, which the
+  workflow puts under *Stop for the owner*. It would also cost a second slnx entry, a second PublicAPI pair
+  and another line in every architecture test's project lists.
+- `Economicon.Session`: already the home of every control dispatch type, already tier `L`, already in
+  `ProjectsHeldApartFromPresentation`
+  (`tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs`), and already referenced by the
+  executable that will host the game in T2.
+
+**Sources (opened this session):** `docs/design/2026-12-04-engine-design.md` §3 lines 96-126 (the diagram and
+the dependency rule) and line 106 (`Session (headless) Economicon.Session: lockstep, loopback, server`), line 436
+(`econ serve` and the local control API); `quality/BannedSymbols.Sim.txt` — tier `L` bans
+`DateTime.Now`/`UtcNow`, `Stopwatch`, `Environment.TickCount*`/`ProcessorCount`, `System.Random`,
+`Guid.NewGuid`, `System.Math`/`MathF`, `Tasks.Parallel`, `Task.Run(Action)`, `ThreadLocal<T>` and
+`System.Console`, and bans none of what the server uses (`Thread`, `BlockingCollection<T>`,
+`ManualResetEventSlim`, `CancellationTokenSource`, `TimeSpan.From*`, `RandomNumberGenerator`, `FileStream`);
+`src/Economicon.Cli/ServedWorld.cs`, `ServedWorld.Methods.cs`, `ConnectionFile.cs`, `RunFolder.cs`,
+`ServeCommand.cs`, `EconJsonContext.cs`; `src/Economicon.Session/Economicon.Session.csproj`,
+`ControlConnection.cs`; `src/Economicon.Net/ControlListener.cs`.
+
+**Chosen:** `Economicon.Session`. The design doc already places the server there, the protocol types it
+reuses are there, nothing tier `L` bans stands in the way, and it is held apart from presentation by a test
+that already exists, so T2 can serve from the game's executable without a new project or a new architecture
+rule.
+
+**The smallest boundary:** the method table. `ServedWorld` reaches the run in exactly one place —
+`private (string Name, ControlMethod Method)[] TheMethodsOverTheRun()` in `ServedWorld.Methods.cs` — and
+through `_run.Folder` for the connection file. So the library takes server lifetime, connection discovery,
+client acceptance and arrival-ordered dispatch, and receives the methods as
+`IReadOnlyDictionary<string, ControlMethod>` plus a plain folder path and run id; everything that touches
+`ScenarioRun` (`ServedWorld.Methods.cs`, `ServedWorld.Queries.cs`, `ServedMethods.cs`, `RunFolder`) stays in
+the CLI. `ServedWorld` keeps its name and surface as the adapter, so the existing CLI tests and the
+`engine:core-load-served` bench scenario are untouched, which is what acceptance item 3 asks for.
