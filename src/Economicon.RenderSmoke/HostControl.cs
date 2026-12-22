@@ -35,24 +35,38 @@ internal static class HostControl
             folder.FullName,
             folder.Name,
             error,
-            [
-                ("host:state", (in ControlRequest _, Utf8JsonWriter result) =>
-                {
-                    result.WriteStartObject();
-                    result.WriteNumber("tick", tick());
-                    result.WriteNumber("framesDrawn", framesDrawn());
-                    result.WriteEndObject();
-                }),
-                ("host:stop", (in ControlRequest _, Utf8JsonWriter result) =>
-                {
-                    stop();
-                    result.WriteStartObject();
-                    result.WriteBoolean("stopping", true);
-                    result.WriteEndObject();
-                }),
-            ],
+            MethodsFor(tick, framesDrawn, stop),
             ControlServer.DefaultRequestCapacity);
         server.OpenTheServe();
         return server;
+    }
+
+    /// <summary>
+    /// What a client may ask a hosted run to do. The names are ones <c>econ call</c> already knows, so the
+    /// shipped client reaches a game host without a list of its own.
+    /// </summary>
+    public static IReadOnlyList<(string Name, ControlMethod Method)> MethodsFor(
+        Func<long> tick, Func<long> framesDrawn, Action stop)
+    {
+        ArgumentNullException.ThrowIfNull(tick);
+        ArgumentNullException.ThrowIfNull(framesDrawn);
+        ArgumentNullException.ThrowIfNull(stop);
+        return
+        [
+            ("world:tick", (in ControlRequest _, Utf8JsonWriter result) =>
+            {
+                result.WriteStartObject();
+                result.WriteNumber("tick", tick());
+                result.WriteNumber("framesDrawn", framesDrawn());
+                result.WriteEndObject();
+            }),
+            ("host:stop", (in ControlRequest _, Utf8JsonWriter result) =>
+            {
+                stop();
+                result.WriteStartObject();
+                result.WriteBoolean("stopping", true);
+                result.WriteEndObject();
+            }),
+        ];
     }
 }
