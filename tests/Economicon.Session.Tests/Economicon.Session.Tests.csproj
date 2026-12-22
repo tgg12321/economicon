@@ -26,5 +26,8 @@
     <!-- The authority-tier module a lockstep session must refuse: the engine ships none, so the refusal is
          proved against a module built under that tier's rules (work/m2-multi-peer-checks/questions.md, A6). -->
     <ProjectReference Include="../../testmods/TestMod.Authority/TestMod.Authority.csproj" />
+    <!-- The sample pack's scene module: the published entity world the sample draws is tested here, where the
+         session machinery it is advanced through already lives (work/m4-sample/progress.md, T1). -->
+    <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
   </ItemGroup>
 </Project>
