@@ -579,3 +579,89 @@ on his PC is held for T10: it is listed as an open measurement there.
 moves either axis, so a scrolling row is a kind away. `UiDrawList.ClipTo` searches its clips linearly, which
 is right for the handful a frame has and would want a different shape at hundreds. Nothing yet hands a view
 the display scale, so `PixelInTheWindow` has no caller outside the tests until T7 puts it on `ViewFrame`.
+
+## 2026-12-22 — T6: Move the table onto the general tree, keeping every behaviour the spike proved
+
+**What changed.** A table is now an ordinary widget of the general tree, laid out in the box its container
+leaves it and drawn under the clip of the scroll containers above it.
+
+- `NestedTableTests` pins a table beside a 200-wide sidebar under a 30-high header on an 800x600 screen: the
+  three boxes and the table's first, second and last cells are checked against hand-computed rectangles. Both
+  tests passed the moment they were written: T1 to T4 had already built the behaviour, and these pin it.
+- `Trees.WithTable` now adds a row under the root and the table inside that row, so every carried-over table
+  test (draw list, virtualization, rebuild counts, sorting, text allocation, layout cache, widget tree: 15
+  call sites) drives a *nested* table rather than one that is the whole screen. The two-step form
+  (`BodyUnderTheRoot` then `TableIn`) exists because a widget's children must be added together.
+- `WidgetTree.PixelsOf(LaidOutRect)` answers where a logical rectangle of the screen sits in pixels, rounding
+  each edge once through T3's scale, and `PixelRectangleOf` now goes through it. This is the single place the
+  T3 follow-up asked for: a table's cells are in the tree's logical units and this is how they reach pixels.
+- `TableWidget.LayOut(area, clip)` works on `area.IntersectedWith(clip)`: the row buffers are sized from the
+  shown height, the first row laid out is the first the clip reaches, and a clip that does not reach the table
+  at all lays out nothing. `WidgetTree.WriteDrawList(list, tints)` walks the table widgets in tree order and
+  sets `list.ClipTo(ClipOf(widget))` before each one writes.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 84.7s (build 44.0s, fast tests 37.2s, guard
+scan 3.5s; the 3s fast-test limit was not judged because other programs used 15% of this PC). 537 UI tests
+pass, 0 skipped. Criterion by criterion: a table in a container is
+`NestedTableTests.LayOut_ATableBesideASidebarUnderAHeader_GivesEachTheBoxItsContainerLeaves` and
+`..._LaysTheCellsOutInsideTheTablesBox`; the carried-over behaviour is the whole table suite running through
+the nested `Trees.WithTable`; logical units through T3's rounding is
+`ScaledTableTests.LayOut_AtFourPixelsForThree_RoundsEachCellsEdgesSoTheRowsNeitherGapNorOverlap` (no seam
+between any two cells at scale 4/3, where rows come out 33 and 34 pixels high),
+`..._StartsAtThatRowPartlyAboveTheTable` (offset 30 inside a 25-high row: first row is position 1 at pixel y
+-7) and `..._FillsTheTablesPixelsWithTheColumns`; the clip bound is
+`ScrolledTableTests.LayOut_ATableTallerThanItsScrollContainer_LaysOutOnlyTheRowsTheClipShows` (a 1000-high
+table in a 100-high container lays out 5 rows, not 50),
+`..._AContainerScrolledPartWayIntoARow_StartsAtThatRow` (6 rows, at most 7) and
+`WriteDrawList_ATableInAScrollContainer_WritesEveryEntryUnderTheContainersClip` (every quad and every glyph
+run carries the container's clip, 15 quads and 10 runs rather than the 150 and 100 of the whole table).
+
+**Looked at, not only tested.** `dotnet run -c Release --project src/Economicon.Cli -- bench engine --only
+engine:table-load --json`: the 10,000-row scene now draws through `WidgetTree.WriteDrawList` and reports the
+same shape as before the change - 60 rows laid out a frame, 1 widget laid out again a frame, 540 quads (60
+rows of one background and eight cells), 480 glyph runs, 3,420 glyphs, `allocatedBytes` 0.
+
+That same run reports `passes: false` on its timing, as T5's did: median 13,600 ns against the 6,500 ns
+baseline, 99th percentile 332,700 ns against a 300,000 ns budget, maximum 35.5 ms against 3 ms, six hitches.
+Other agents are working on this PC and the owner's note at the top of this file holds heavy performance runs,
+so these numbers are not a measurement of the engine; they are listed as the open measurement for T10, where
+the scene is timed on a free PC. No budget and no baseline was touched.
+
+**The one carried-over test that had to change.** `TableLayoutCacheTests`' SetUp adds a footer under the root
+beside the table. With the table now inside a container of its own, the footer has to be added before the
+table goes into that container, or the root's children are not one span and `Add` throws. Only the order of
+three setup lines changed; no assertion did (they count `_tree.Count` and `_table.Cells.Length`, both of which
+survive the extra container widget).
+
+**Notes for review.** `src/Economicon.UI/PublicAPI.Unshipped.txt` changed: `WidgetTree.PixelsOf` and
+`WidgetTree.WriteDrawList` were added and `TableWidget.WriteDrawList` was removed from it, because the tree is
+now the public way to draw a screen and the table's own writer became internal so that no public caller can
+write a table without its clip.
+
+### Decision: how a clip bounds what a table lays out (T6, 2026-12-22)
+**Question:** a table 1,000 units tall inside a 100-unit scroll container must lay out and draw about five
+rows, not fifty. Where does the bound come from?
+**Options:** (a) the scroll container passes the table a smaller area, which would be a lie - the table's box
+is what makes the container scrollable in the first place, and the offset of every row inside it comes from
+that box; (b) the table intersects its area with `ClipOf(widget)` and lays out only the rows inside the
+result; (c) the table lays out its whole area and the draw list drops what the clip does not reach, which is
+already true but leaves 50 rows of cell text read and 150 quads written.
+**Sources:** measured here. Option (c) on the scrolled scene of `ScrolledTableTests` lays out 50 rows and
+writes 150 quads where 5 and 15 are seen; the same test under (b) reports `RowsLaidOut` 5 and 15 quads.
+**Chosen:** (b). The bound belongs where the rows are generated, the clip is already the one thing that knows
+what is seen, and it composes: a table nested in two scroll containers gets the intersection of both for free
+because `ClipOf` walks every scroll ancestor. (c) stays as the backstop for entries that straddle the clip.
+**The arithmetic:** how far the area's top is hidden above the clip is added to the scroll offset when the
+first row is chosen (`scrolled = ScrollOffset + shown.Y - area.Y`), so a container scrolled part way into a
+row starts at that row with its top above the clip, exactly as the table's own scrolling does. The row
+buffers are sized from the shown height rather than the area height, which also keeps the slot count steady
+while the container scrolls - `CellText.EnsureRoomFor` invalidates every slot when the count changes, so
+sizing from the area would have made the rebuild counts and the allocation test jump the moment a clip
+narrowed.
+
+**Follow-ups.** `WidgetTree.WriteDrawList` walks the table widgets rather than descending the tree, which is
+the same order while tables are the only kind that draws; T7 turns it into a descent when rows, columns and
+scroll containers get backgrounds of their own, and that is where draw order between siblings gets tested. The
+table's own `ScrollOffset` is still clamped to its own area height, so a table that is both taller than its
+container and scrollable itself can be scrolled past what the container shows; nothing in the repo builds that
+shape yet (`engine:scroll` moves the table instead), and goal.md does not ask for it.

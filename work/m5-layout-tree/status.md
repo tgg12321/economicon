@@ -1,3 +1,3 @@
-**Now:** Lists now scroll inside their panel and a click finds the thing under it; 5 of 10 steps done
+**Now:** A table now sits in any panel of a screen and only draws the rows the panel shows; 6 of 10 done
 **Health:** on-track
-**Updated:** 2026-12-22T12:03:01Z
+**Updated:** 2026-12-22T12:31:00Z

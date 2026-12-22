@@ -91,7 +91,7 @@
         "A table inside a scroll container writes its rows under that container's clip, and rows laid out and drawn stay at most the visible rows + 2 with the clip narrower and shorter than the table (goal.md, *Performance*); a test counts both."
       ],
       "depends": ["T4", "T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
