@@ -1,0 +1,170 @@
+{
+  "goal": "m5-table-spike",
+  "outcomes": [
+    "**A table shows a row source.** Tests build a small retained widget tree holding a table over a source of rows read by index, with text, `long` and `Fixed64` columns, and check the laid-out position and text of every visible cell.",
+    "**Only visible rows are worked on.** At the top, middle and end of 10,000 rows, and when scrolled part-way into a row, the count of rows laid out is at most the visible rows + 2. Empty sources, one row, and a source that grows or shrinks while scrolled to the end are tested.",
+    "**Sorting is stable and follows changes.** Sorting by any column, ascending or descending, gives the order of a reference sort with ties broken the same way every time, before and after changed rows are reported.",
+    "**Cell text is rebuilt only on change.** Tests count rebuilds: a frame with no changes rebuilds none; a reported row range rebuilds only the visible cells whose value changed; scrolling rebuilds only cells that came into view.",
+    "**The table produces a UI draw list.** The list holds quads and glyph runs in draw order. Tests check its content for a small table, and that an unchanged tree gives the same list again.",
+    "**`table-load` meets its budget.** `econ bench` runs the scenario in *Performance* on the owner's PC in Release: median \u2264 1 ms, 0 bytes per frame, rows laid out \u2264 visible rows + 2; its JSON reports these, and its first baseline is recorded. An allocation test proves 0 bytes per warmed frame, including frames that sort.",
+    "**The base for the next child is recorded.** `progress.md` holds decision records on widget storage, change tracking, and sorting, each comparing at least two options with measurements, and says what `m5-layout-tree` should keep or replace.",
+    "The full gate is green in `economicon`, and in `tradegame-game` unchanged; CI is green on all three systems."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Add the fixed-advance test font, the row source and the retained tree a table lays itself out in",
+      "acceptance": [
+        "progress.md holds the decision record for widget storage, written before the tree is built: at least two real options for how the retained tree holds its widgets (for example a flat array of structs with child spans against reference nodes with child lists), compared against this goal's constraints (zero allocation per frame, no static state of our own, AOT, readability), with a measurement of building and walking a tree of the `table-load` shape for each option on this PC, and the choice with its reason; the same entry records the row source's API (rows by index, column kinds, changed-row ranges) and the column width rule, each with the option it was chosen over.",
+        "A fixed-advance font face implements the existing `IFontFace` in `Economicon.UI.Tests`, with every advance, ascent, descent and line gap an exact multiple of the pixel size, so a test can state a cell's text width in whole units; tests show two different strings of the same length lay out to the same width and that its metrics are exact at several pixel sizes.",
+        "A public row source in `Economicon.UI` reports a row count, reads a row's value for a column by index, and declares each column as text, `long` or `Fixed64`; reading past the row count or naming an unknown column throws an exception that names the index and the count, with a test each.",
+        "A retained widget tree in `Economicon.UI` holds a table widget over a row source with text, `long` and `Fixed64` columns, and a test of a small table (a handful of rows and columns) asserts the exact laid-out rectangle of every visible cell, with the column x positions from the column widths and the row y positions from the row height and the scroll offset.",
+        "`pwsh scripts/check.ps1` is green and the new public types are in `src/Economicon.UI/PublicAPI.Unshipped.txt` with the reason in progress.md."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Lay out only the visible rows, at every scroll position and on sources that change size",
+      "acceptance": [
+        "progress.md holds the decision record for how visible rows are found: at least two real options (for example dividing the scroll offset by a uniform row height against a binary search over row offsets), compared on cost at 10,000 rows and on what each would cost `m5-layout-tree` when rows differ in height, with a measurement for each on this PC and the choice with its reason.",
+        "The table reports how many rows it laid out for a frame, and with 10,000 rows in a 2560\u00d71440 area that count is at most the visible rows + 2 at the top, in the middle, at the end and when scrolled part-way into a row, with a test for each position that also asserts which source rows those were.",
+        "An empty source lays out no rows and draws no cell, a source of one row lays out that row, and a source that grows or shrinks while the table is scrolled to the end keeps the scroll offset inside the source and lays out at most the visible rows + 2, with a test for each.",
+        "Scrolling past the last row and above the first row clamps rather than throwing, with a test that the laid-out rows at the clamped offset are the same as at the furthest valid offset.",
+        "`pwsh scripts/check.ps1` is green."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Build cell text for the visible cells without allocating, and cache it",
+      "acceptance": [
+        "progress.md holds the decision record for cell-text caching: at least two real options (for example one character buffer per visible cell slot reused as rows scroll against a cache keyed by row and column), compared on bytes held, cost per frame at the `table-load` size and what `m5-layout-tree` would keep, with a measurement for each on this PC and the choice with its reason; it also records where `Fixed64` is formatted (a `TryFormat` on `Fixed64` in `Economicon.Core`, which is a declared public API change with its reason, or formatting from `Fixed64.Raw` inside `Economicon.UI`) and why.",
+        "Text, `long` and `Fixed64` cell values are formatted into the table's own character buffers in invariant culture, and an allocation test under `Allocation.Measure` shows 0 bytes for a warmed frame that formats every visible cell of a 10,000-row table.",
+        "The text of every visible cell of the small table from T1 is laid out through `TextLayout` with the fixed-advance face, and a test asserts the exact text and the exact laid-out width and baseline of each one, including a negative `long`, `long.MinValue`, a negative `Fixed64` and a `Fixed64` whose fraction rounds.",
+        "A value too long for its column is handled by the rule the record chose (clipped or truncated), with a test that states the resulting text and width, and a test that a cell with an empty string lays out no glyph.",
+        "`pwsh scripts/check.ps1` is green."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Rebuild cell text only for cells that changed or came into view",
+      "acceptance": [
+        "progress.md holds the decision record for change tracking: at least two real options (for example changed-row ranges the source reports against a per-row version counter the table compares), compared on cost per frame with 1,000 of 10,000 rows changing, on bytes held and on what `m5-layout-tree` would keep, with a measurement for each on this PC and the choice with its reason.",
+        "The table counts the cell texts it rebuilt in a frame, and a frame in which nothing is reported changed and nothing scrolled rebuilds 0 of them, with a test.",
+        "A reported changed-row range rebuilds only the visible cells in that range whose value actually changed: a test reports a range that covers rows outside the view and rows whose values are unchanged, and asserts the exact count and which cells were rebuilt.",
+        "Scrolling by one row rebuilds only the cells of the row that came into view, with a test that asserts the count and that the cells already on screen kept their text.",
+        "A reported range that lies outside the source, and a reported range on an empty source, are refused with an exception naming the range and the row count, or ignored by the rule the record chose, with a test each; `pwsh scripts/check.ps1` is green."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Turn the laid-out table into a UI draw list of quads and glyph runs",
+      "acceptance": [
+        "progress.md holds the decision record for the draw list's shape: at least two real options (for example one array of commands tagged by kind against separate quad and glyph-run arrays with a draw order), compared on cost per frame at the `table-load` size, on zero allocation per frame and on what the GPU side in `m5-layout-tree` will need, with a measurement for each on this PC and the choice with its reason.",
+        "The table writes a UI draw list holding quads (row backgrounds and cell boxes) and glyph runs in draw order, into buffers the caller owns, and an allocation test under `Allocation.Measure` shows 0 bytes for a warmed frame that builds the list for a 10,000-row table.",
+        "A test on the small table from T1 asserts the whole content of the list: every quad's rectangle and tint and every glyph run's position, glyph count and first glyphs, in draw order, so a reordered or dropped item fails it.",
+        "Building the list again from an unchanged tree gives an identical list, with a test that compares the two lists item by item; a list built after a scroll differs only in the items that moved.",
+        "`pwsh scripts/check.ps1` is green and the draw list's public types are in `src/Economicon.UI/PublicAPI.Unshipped.txt`."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Sort by any column, stably, and keep the order right after rows change",
+      "acceptance": [
+        "progress.md holds the decision record for sorting: the sort method and the tie-break, and a full re-sort compared with one that reuses the previous order, measured on 10,000 rows for each of the three column kinds on this PC (median and worst of repeated sorts, and bytes allocated), with the choice, its reason and what it costs to change later (goal.md, *Risks*).",
+        "Sorting by any column, ascending or descending, gives the order of a reference sort (`OrderBy` in a test, never in the engine) over the same rows, with a test per column kind in both directions; sort order is presentation state and a test shows the source's own row order is untouched.",
+        "Ties break the same way every time: a source with many equal values sorted repeatedly, and sorted after being rebuilt from the same seed, gives the identical order every run, with a test that states the order and a property test over generated sources.",
+        "After a changed-row range is reported, the order is that of a reference sort over the new values, with a test that changes values that move rows across the view and asserts the visible rows and their text both before and after.",
+        "Sorting a warmed table allocates 0 bytes under `Allocation.Measure`, and sorting an empty source or a source of one row is a no-op with a test; `pwsh scripts/check.ps1` is green."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Run `table-load` in `econ bench`, report its numbers as JSON and record its first baseline",
+      "acceptance": [
+        "`src/Economicon.Cli/EngineSuite.TableLoad.cs` holds the scenario of goal.md's *Performance* shape - one table of 10,000 rows \u00d7 8 columns of text, `long` and `Fixed64` values, 1,000 rows' values changing every frame, scrolling one row a frame, re-sorted by a changing column every 144 frames, the fixed-advance test font, a 2560\u00d71440 area and at least 10,000 measured frames, timing layout, sorting, cell text and the draw list - appended to the engine suite's scenario list and nothing else of a shared list changed, with its size and budget in `EngineSuite.Budgets.cs`.",
+        "`econ bench engine:table-load --json` reports the median, 99th percentile, maximum, bytes per frame, visible rows, rows laid out, cell texts rebuilt and the cost of a sorting frame as distinct from the other frames, and a test runs the command, parses the JSON back and asserts those fields are there and consistent with what the pass really ran (goal.md, *Visibility*).",
+        "A fast allocation test under `Allocation.Measure` shows 0 bytes per warmed frame of that shape, including the frames that sort, and the scenario is declared to allow no bytes a frame so a stray allocation fails the pass.",
+        "In Release on the owner's PC the pass exits 0 within the budget (median at most 1 ms, 0 bytes a frame, rows laid out at most the visible rows + 2), its first baseline is recorded in `benchmarks/baselines.jsonl` by appending, and progress.md records the machine, what else was running and the median, 99th percentile, maximum and sorting-frame cost.",
+        "If the median or the maximum misses, nothing is loosened: the measurements and the reason are parked as a question for the owner with its owner layer, this task is left `blocked_by` it, status.md is rewritten with Health `slowed`, and progress.md says what the next child should do about a maximum over 6.9 ms (goal.md, *Performance*)."
+      ],
+      "depends": [
+        "T4",
+        "T5",
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Record what `m5-layout-tree` keeps or replaces, and prove the game repo's full gate",
+      "acceptance": [
+        "progress.md holds one entry naming, for widget storage, change tracking and sorting, what `m5-layout-tree` should keep and what it should replace, each pointing at the measurement in this goal that says so, and what changes when rows differ in height, a scale factor arrives and the list is drawn on the GPU.",
+        "`pwsh scripts/check.ps1 -Full` is run in `../tradegame-game` with its engine pointed at this worktree and is green, with no file in that repo changed; progress.md records the command, the engine root, the result and the machine.",
+        "A failure in that run which is this goal's doing becomes a new task appended to plan.json; one that is not is recorded in progress.md as a follow-up for the owner's summary.",
+        "`pwsh scripts/check.ps1` is still green here."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Grow the sort and change-count arrays geometrically so a source that grows allocates nothing a frame",
+      "acceptance": [
+        "A failing allocation test comes first: `TableVirtualizationTests` gains a growing case beside `LayOut_ARepeatedLayOutWhileTheSourceChangesSize_AllocatesNothing` (which only shrinks today), with the source's row count raised by one each frame, as `[TestCase]`s for an unsorted and a sorted table; it asserts 0 bytes and fails on the current code (the review measured 7,964,752 bytes unsorted and 15,926,728 bytes sorted over 100 growing frames).",
+        "`RowOrder`'s `_order`, `_merging`, `_numbers`, `_texts` and `_textLengths`, and `RowSource`'s `_changeCounts`, grow geometrically with a separate used length, the way `WidgetTree._widgets` already doubles, so one added row a frame reallocates nothing after the first growth; every array the frame path can grow is checked, including `CellText`'s slot and length arrays and `TableWidget._cells`, and progress.md says which grow with the row count and which with the visible cells.",
+        "The new allocation tests are green, the existing allocation tests (`Allocation.Measure`, the `table-load` 0-bytes test and the sorting-frame test) stay green, and the table-load bench still reports 0 bytes a frame with its counts unchanged (`econ bench engine --only engine:table-load --json`).",
+        "progress.md records the bug the review found, the fix and the measured before and after bytes for a growing source, sorted and unsorted.",
+        "`pwsh scripts/check.ps1` is green."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Pin the sort tie-break, the grown-source guard and the visible-rows slack with tests that fail when each is reverted",
+      "acceptance": [
+        "`TableSortTests` gains a test that sorting the same column again after a changed-row range is reported keeps the row tie-break, for a number column and a text column in both directions: a source of many tied values whose tie groups differ between generations (mix the row with a per-generation constant, then take a remainder; a linear generator such as `(row * 7919) % 50` gives both generations the same tie groups and hides the bug), sorted, changed, reported and sorted again, compared with a reference `OrderBy(...).ThenBy(row => row)`. It fails when the `left.CompareTo(right)` tie-break is removed from either comparer in `RowOrder` (today all 362 UI tests stay green when both are removed) and passes on the current code.",
+        "`TableSortTests` gains a test that sorting the same column after the source grew orders every row exactly once (length and `Order()` against `Enumerable.Range`), which fails when the `_rowCount == _rows.RowCount` guard on the reuse fast path is dropped.",
+        "`TableVirtualizationTests` covers at least two area heights that are not a whole number of rows (for example 1450 and 143) with a partial scroll offset, asserting rows laid out is at most the visible rows + 2; today setting `RowsBeyondTheArea` to 1 leaves all 362 tests green while the layout writes past `_cells`, so the test must fail under that change.",
+        "The comment at `TableSortTests` that says a switched column starts from a non-identity order is corrected: switching column resets the order to identity, so stability alone reproduces the source order there.",
+        "progress.md records each test with the mutation it kills; `pwsh scripts/check.ps1` is green."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

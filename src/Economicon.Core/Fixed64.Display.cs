@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using System.Globalization;
 
 namespace Economicon.Core;
@@ -10,6 +11,15 @@ public readonly partial struct Fixed64
     // places would print neighbours alike and ten cannot: it is the fewest that gives every one of the 2⁶⁴
     // values its own text (work/m1-fixed-math/questions.md, A30).
     private const string PaddedToTenPlaces = "D10";
+
+    private const int DecimalPlaces = 10;
+
+    /// <summary>
+    /// The characters the longest text takes: a sign, the ten digits of the lowest whole number, the point
+    /// and the ten decimal places. A buffer this long always fits a value, so a caller that formats without
+    /// allocating sizes its own buffer by it.
+    /// </summary>
+    public const int LongestText = 1 + 10 + 1 + DecimalPlaces;
 
     // The first ten decimal digits of a fraction are its raw count times 10¹⁰ over 2³², and 10¹⁰/2³² is
     // 5¹⁰/2²², which a ulong holds all the way: 2³²·10¹⁰ is four times past ulong.MaxValue while 2³²·5¹⁰ is
@@ -24,15 +34,51 @@ public readonly partial struct Fixed64
     /// </summary>
     public override string ToString()
     {
+        Span<char> text = stackalloc char[LongestText];
+        var fitted = TryFormat(text, out var written);
+        Debug.Assert(fitted, "A buffer of LongestText fits every value.");
+        return new string(text[..written]);
+    }
+
+    /// <summary>
+    /// Writes the same text as <see cref="ToString"/> to <paramref name="destination"/> without allocating,
+    /// for a frame or a tick that formats values into a buffer of its own. Answers false and writes nothing
+    /// when the buffer is too short; a buffer of <see cref="LongestText"/> is always long enough.
+    /// </summary>
+    /// <param name="destination">The characters the text is written to.</param>
+    /// <param name="charsWritten">How many characters it took, 0 when it did not fit.</param>
+    public bool TryFormat(Span<char> destination, out int charsWritten)
+    {
+        charsWritten = 0;
         var negative = Raw < 0;
 
         // Unchecked: the lowest value's magnitude is 2⁶³, which no long holds and every ulong does.
         var magnitude = negative ? unchecked((ulong)-Raw) : (ulong)Raw;
-        var sign = negative ? "-" : string.Empty;
 
-        return string.Create(
-            CultureInfo.InvariantCulture,
-            $"{sign}{magnitude >> 32}.{TenPlacesOf(magnitude & uint.MaxValue).ToString(PaddedToTenPlaces, CultureInfo.InvariantCulture)}");
+        // Written into a buffer of its own first, so a destination too short for the whole text is left
+        // untouched rather than half filled.
+        Span<char> text = stackalloc char[LongestText];
+        var at = 0;
+        if (negative)
+        {
+            text[at++] = '-';
+        }
+
+        _ = (magnitude >> 32).TryFormat(text[at..], out var wholeDigits, default, CultureInfo.InvariantCulture);
+        at += wholeDigits;
+        text[at++] = '.';
+        _ = TenPlacesOf(magnitude & uint.MaxValue).TryFormat(
+            text[at..], out var places, PaddedToTenPlaces, CultureInfo.InvariantCulture);
+        at += places;
+
+        if (destination.Length < at)
+        {
+            return false;
+        }
+
+        text[..at].CopyTo(destination);
+        charsWritten = at;
+        return true;
     }
 
     /// <summary>
