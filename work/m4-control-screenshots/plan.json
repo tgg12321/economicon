@@ -1,0 +1,174 @@
+{
+  "goal": "m4-control-screenshots",
+  "outcomes": [
+    "**One reusable headless control server serves both hosts.**\n  - Move the reusable orchestration out of `src/Economicon.Cli/ServedWorld*.cs` into a headless\n    library, or an appropriate existing headless library. Reuse `ControlListener`,\n    `ControlConnection`, `ControlRequest`, `ControlMethod` and the existing refusal semantics.\n  - Separate server lifecycle and request dispatch from CLI-specific `ScenarioRun` operations.\n    The game host references no CLI project; the control library references no presentation project.\n  - Preserve `econ serve` and `econ call` compatibility, including existing methods, connection-file\n    discovery, authentication, concurrent-client ordering, errors and shutdown cleanup.\n  - Preserve query, watch, snapshot, field-image and reload behaviour through the CLI's adapter;\n    do not move unrelated scenario or reporting infrastructure merely to extract the server.\n  - New public surfaces are declared and AOT-compatible. Extend\n    `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs` to cover the resulting split.",
+    "**The live sample exposes control only when requested.**\n  - The sample's windowed executable accepts `--control`; it is off by default.\n    Without it, no control listener, token file or control-serving thread is created.\n  - With it, use the existing named-pipe or loopback transport and a fresh per-run token,\n    preserving connection-file access restrictions and cleanup. Never log the token.\n  - The existing client attaches using the documented connection discovery path.\n    A wrong or absent token cannot execute a request; independent runs have independent endpoints.\n  - Network reading, request parsing, response serialization and client waits stay off the frame\n    thread. Work crosses to the owning thread through a bounded handoff with explicit refusal\n    or failure at capacity.\n  - Closing the window or stopping through control ends outstanding requests clearly, joins\n    workers and removes discovery information without leaving clients waiting indefinitely.",
+    "**Pause, step, run-to and query work on the running instance.**\n  - Route controls through the host's simulation owner and existing session. No control thread\n    calls `World.Advance`, runs a second simulation loop or reads live stores concurrently.\n  - Pause acknowledges a defined completed tick boundary. Rendering and event pumping continue.\n    Once acknowledged, gameplay ticks remain fixed until another control permits progress.\n  - From that boundary, ten steps advance exactly ten ticks and leave the instance paused.\n    Run-to reaches the requested future tick exactly; a past target is refused without mutation.\n    Reuse existing single-step semantics where ten individual calls are sufficient.\n  - Tick and state queries execute at a safe simulation boundary and identify the state answered.\n    Querying does not advance gameplay.\n  - Tests control an in-progress tick and competing requests, proving acknowledgement order,\n    no extra tick after a completed step/run-to, continued frames while paused, and no duplicate\n    session advancement. Preserve the host's scheduled speed/pause and input-command behaviour.",
+    "**The screenshot call saves the current window frame.**\n  - Extend the existing control method table and `econ call` argument handling with screenshot\n    support; no new top-level CLI verb or second protocol is added.\n  - Current-frame mode captures an actual frame at the window's pixel size. Define which completed\n    presented frame a request selects and record that rule. Do not silently substitute a newly\n    drawn offscreen view for the window's picture.\n  - The response is JSON containing the PNG path, width, height and shown tick, plus enough frame\n    identity to associate the answer with the pixels. Image bytes are never inline.\n  - Send success only after the PNG is complete and readable. Decode it with the shared reader\n    and verify dimensions and tick-associated pixels in tests.\n  - Resize during capture cannot mix old dimensions with new pixels. Retain capture resources\n    until their GPU copy and background consumers finish; ordinary rendering can reuse its own\n    frame slots safely.",
+    "**A registered view can be captured offscreen by ID.**\n  - Screenshot parameters select a registered `NamespacedId` and explicit pixel width and height.\n    Use the same registration and drawing contract as hosted views, through public APIs.\n  - Draw the selected view through the existing renderer and completed publication data.\n    Capture preparation follows the sample's readiness and repeatable-tick rules; it does not\n    block normal frames waiting for resources or the simulation.\n  - The requested dimensions are honoured, including 2560x1440 and small non-square test sizes.\n    Invalid sizes and existing renderer/PNG limits produce clear errors before unbounded allocation.\n  - Unknown IDs name the missing view and fail. Capturing one view does not close, replace or\n    corrupt the window's open views or publication subscriptions.\n  - The JSON answer uses the same path, dimensions, shown tick and frame association as current-frame\n    capture, additionally identifying the selected view.",
+    "**Capture does not stall drawing.**\n  - Split capture initiation from completion. Necessary graphics recording stays on the program's\n    starting thread under SDL's rules; GPU readback waiting, CPU pixel transfer, PNG encoding,\n    JSON serialization and file writing run off the frame thread.\n  - Do not call the existing blocking `ReadPixels` or `PictureWrites.Save` from a running frame.\n    Reuse the shared `PngEncoder` and existing writer machinery, extending their boundary narrowly\n    where needed rather than introducing another encoder.\n  - Capture storage and outstanding requests are bounded. Define capacity, resource ownership,\n    cancellation and shutdown behaviour; excess requests fail clearly without stopping frames.\n  - Controlled tests hold download completion and encoding separately. Frames continue in both\n    cases, retained pixels remain correct, and a failed write or disconnected client cannot wedge\n    subsequent captures or resource disposal.\n  - With no screenshot requested, the warmed frame path allocates exactly 0 managed bytes.\n    Capture costs and permitted background allocations are reported separately.\n  - On the owner's PC in Release, a 2560x1440 capture completes on disk within 1 second and no\n    frame exceeds 13.9 ms while it is taken. Include completion through file close in that interval.",
+    "**`econ serve` renders views supplied by presentation modules.**\n  - A caller hands presentation registrations in-process alongside the world's modules.\n    `econ serve` can screenshot their registered views by ID offscreen at the requested size.\n    No reflection-based discovery or mod loader is introduced.\n  - Keep presentation optional and lazily initialized. Serving and querying a world without\n    requesting rendering still works without loading SDL or requiring graphics libraries.\n  - Graphics initialization and drawing obey starting-thread ownership on macOS as well as\n    Windows and Linux; the listener does not become the graphics owner.\n  - On a machine that cannot render, or for an unregistered view ID, the screenshot request\n    returns a clear failure and its `econ call` invocation exits with code 3. A rendering invocation\n    that must terminate `econ serve` also exits 3; no empty PNG is reported as success.\n  - Tests prove successful named-view rendering, unknown-view refusal and unavailable-renderer\n    refusal, without requiring a physically broken GPU to exercise the latter.",
+    "**Mods use the same screenshot surface.**\n  - `testmods/TestMod.Presentation` registers a view through the public host/presentation boundary.\n    Capture it by ID and prove its drawn contribution through decoded pixels.\n  - The mod view consumes its published data and uses the ordinary renderer; no engine implementation\n    file names either test mod.\n  - Capture the sample's base and startup data-mod variants using the same executable and control\n    path. Reuse the sample's existing texture, material, font and rebound-key demonstration.",
+    "**End-to-end proof runs on three OSes and the owner's PC.**\n  - On Windows x64, Linux x64 and macOS ARM64, start the actual sample with `--control` and a hidden\n    window through the established runner setup. Attach with the existing client, pause, step ten\n    ticks, read the tick, query state, run to a specified tick and capture both screenshot modes.\n  - Compare base and modded sample captures with the corresponding OS's stored references using\n    `m4-sample-ci`'s comparator and tolerance. Align dimensions, seed, tick, resources, input state\n    and interpolation with its capture specification; do not alter references to conceal a mismatch.\n  - Exercise the mod-registered view and `econ serve` rendering/refusals in the three-OS path.\n    Graphics execute on the starting thread. No platform silently skips.\n  - Upload available PNGs, JSON replies, frame reports and comparison/error output, including after\n    failures. Functional CI checks impose no owner-PC GPU frame-time budget on software drivers.\n  - Repeat the live attach/step/capture sequence once on native Windows with a visible sample.\n    Record default-selected Direct3D 12 timing after its correction lands, capture latency and\n    GPU-inclusive frame evidence covering each screenshot.\n  - Open the saved sample and mod-view pictures and record what they demonstrate.",
+    "**Gates and handoff are complete.**\n  - `pwsh scripts/check.ps1 -Full` is green here and in unchanged `../tradegame-game` built against\n    this worktree. Three-OS, NativeAOT, hash comparison, multi-peer and existing sample checks remain green.\n  - The extracted server and screenshot serialization are exercised by an AOT-compatible executable;\n    extend existing publication coverage narrowly where needed. Preserve `m4-sample-ci`'s native\n    sample publication rather than rebuilding that job.\n  - The summary gives exact startup and client commands, connection discovery, request/response\n    examples, view IDs, output locations, run links, timing evidence, assumptions and full-gate\n    time before and after."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Extract the reusable control server into a headless library",
+      "acceptance": [
+        "Before moving code, progress.md records which headless library takes the server, the smallest boundary between server lifecycle/dispatch and ScenarioRun operations, the alternatives compared and the sources opened.",
+        "Server lifetime, connection discovery, client acceptance and arrival-ordered dispatch live in that headless library, reusing ControlListener, ControlConnection, ControlRequest, ControlMethod and the existing refusals; it references no presentation project, and the CLI keeps its ScenarioRun methods behind an adapter.",
+        "econ serve and econ call behave exactly as before: existing methods, connection-file discovery, authentication, concurrent-client ordering, errors, shutdown cleanup and the query, watch, snapshot, field-image and reload answers, proved by the existing CLI tests unchanged.",
+        "New public surface is declared in PublicAPI files and stays AOT-compatible; Economicon.slnx and project references are updated with a one-line reason in progress.md.",
+        "PresentationArchitectureTests covers the resulting split: the control library is held apart from presentation, and nothing the game host reaches references the CLI."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Serve control from the game host, opt in and off by default",
+      "acceptance": [
+        "Control is created only when asked for: with it off, no listener, no token file and no serving thread exist, proved by a test that finds no connection file and no extra thread.",
+        "With it on, the server uses the existing named-pipe or loopback transport and a fresh per-run token, writes the connection file with its existing access restrictions and removes it at shutdown; no log line or artifact contains the token.",
+        "The existing client attaches through the documented discovery path and runs a request; a wrong or absent token cannot execute one, and two controlled hosts in one process have independent endpoints.",
+        "Reading, parsing, serializing and client waiting stay off the frame thread: requests cross to the owning thread through a bounded handoff that refuses clearly at capacity while frames keep running, proved by a test at capacity.",
+        "Stopping through control or closing the host ends outstanding requests with a clear answer, joins the workers and removes the discovery file, with a test proving no client waits indefinitely."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Pause, step exactly, run to a tick and query the live session",
+      "acceptance": [
+        "Pause acknowledges a defined completed tick boundary through the host's simulation owner; after the acknowledgement the tick stays fixed until another control permits progress, while frames and event pumping continue.",
+        "From that boundary ten steps advance exactly ten ticks and leave the instance paused, with no extra tick after a step or run-to is answered; run-to reaches a requested future tick exactly and refuses a past target without mutating the world.",
+        "Tick and state queries answer at a safe simulation boundary and identify the state they answered without advancing gameplay; no control thread calls World.Advance, runs a second loop or reads live stores concurrently.",
+        "Tests drive a request arriving during an in-progress tick and competing requests, proving acknowledgement order and no duplicate session advancement.",
+        "The host's existing scheduled speed, pause and input-command behaviour still passes unchanged."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Split capture initiation from completion so no frame waits",
+      "acceptance": [
+        "Before implementing, progress.md records the capture ownership and threading decision: the asynchronous download arrangements compared against SDL's rules, frame timing, bounded storage, resource lifetime and AOT, with the sources opened and a measurement or experiment.",
+        "Graphics recording for a capture stays on the program's starting thread, while fence waiting, pixel transfer, PNG encoding, JSON serialization and file writing run off the frame thread, reusing PngEncoder and the existing writer machinery; no frame path calls the blocking ReadPixels or PictureWrites.Save.",
+        "Controlled tests hold download completion and encoding separately: frames continue in both cases and the retained pixels are still correct once completion is released.",
+        "Capture storage and outstanding requests are bounded with a stated capacity, resource ownership, cancellation and shutdown rule; excess requests fail clearly without stopping frames, and a failed write or a disconnected client leaves later captures and resource disposal working.",
+        "With no capture requested the warmed frame path allocates exactly 0 managed bytes; capture cost and permitted background allocations are reported separately."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Answer a screenshot of the current window frame",
+      "acceptance": [
+        "The existing control method table and econ call argument handling gain screenshot support with no new verb and no second protocol; method discovery and CLI help describe its parameters and refusals.",
+        "Current-frame mode captures an actual completed presented frame at the window's pixel size by a rule recorded in progress.md, and never substitutes a newly drawn offscreen view for the window's picture.",
+        "The JSON answer carries the PNG path, width, height, shown tick and enough frame identity to tie the answer to the pixels, never image bytes, and success is sent only after the file is complete and readable.",
+        "A test decodes the PNG with the shared reader and checks its dimensions and tick-associated pixels against the reported tick.",
+        "A resize during capture cannot mix old dimensions with new pixels: capture resources are retained until their GPU copy and background consumers finish while ordinary rendering keeps reusing its own frame slots, proved by a mid-capture resize test."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Capture a registered view offscreen by ID",
+      "acceptance": [
+        "Screenshot parameters select a registered NamespacedId with explicit pixel width and height, drawn through the same public registration and drawing contract as hosted views, from completed publication data.",
+        "The requested dimensions are honoured, including 2560x1440 and small non-square sizes; fast tests use small sizes and full-size capture runs as a slow check.",
+        "Invalid sizes and the existing renderer and PNG limits produce clear errors before unbounded allocation, and an unknown ID names the missing view and fails.",
+        "Capturing a view does not close, replace or corrupt the window's open views or publication subscriptions, and does not block ordinary frames waiting for resources or the simulation.",
+        "The answer uses the same path, dimensions, shown tick and frame association as current-frame capture and additionally identifies the selected view."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Render presentation views from econ serve",
+      "acceptance": [
+        "A caller hands presentation registrations in-process beside the world's modules, and econ serve screenshots their registered views by ID offscreen at the requested size; no reflection-based discovery or mod loader is introduced.",
+        "Presentation stays optional and lazily initialized: serving and querying a world without requesting rendering loads no SDL and needs no graphics libraries, covered by the existing without-SDL test.",
+        "Graphics initialization and drawing obey starting-thread ownership on Windows, Linux and macOS; the listener never becomes the graphics owner.",
+        "An unregistered view ID or a machine that cannot render returns a clear structured failure whose econ call invocation exits 3, a rendering invocation that must end econ serve also exits 3, and no empty PNG is reported as success; the unavailable-renderer case is exercised without a broken GPU.",
+        "An AOT-published econ executable exercises the extracted server and the screenshot serialization, extending existing publication coverage narrowly with a reason in progress.md."
+      ],
+      "depends": [
+        "T1",
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Capture a mod's registered view by ID",
+      "acceptance": [
+        "testmods/TestMod.Presentation registers a view through the public host and presentation boundary, consuming its published data and drawing with the ordinary renderer.",
+        "Capturing that view by ID produces a PNG whose decoded pixels prove the mod's drawn contribution.",
+        "No file under src/ names either test mod, and the presentation architecture tests still pass."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Prove live control and both capture modes on three OSes",
+      "acceptance": [
+        "The sample's windowed executable accepts --control, off by default, and starts with a hidden window through m4-sample-ci's runner setup on Windows x64, Linux x64 and macOS ARM64.",
+        "On each OS the existing client attaches, pauses, steps ten ticks, reads the tick, queries state, runs to a specified tick and captures both screenshot modes; graphics run on the starting thread and no platform silently skips.",
+        "Base and modded sample captures are compared with that OS's stored references through m4-sample-ci's comparator and tolerance, aligning dimensions, seed, tick, resources, input state and interpolation with its capture specification, with no reference altered.",
+        "The mod-registered view and the econ serve rendering and refusal cases run in the same three-OS path.",
+        "PNGs, JSON replies, frame reports and comparison or error output are uploaded even after failures, with no owner-PC GPU frame-time budget imposed on software drivers; the agent opens the saved sample and mod-view pictures and records what they demonstrate."
+      ],
+      "depends": [
+        "T3",
+        "T7",
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m4-sample` and `m4-sample-ci` reaching main"
+    },
+    {
+      "id": "T10",
+      "title": "Record visible-window capture timing on the owner's PC",
+      "acceptance": [
+        "Once on native Windows in Release with the default-selected Direct3D 12 backend, the visible sample is attached to, paused, stepped ten ticks, run to a tick and captured in both screenshot modes.",
+        "A 2560x1440 capture is readable on disk within 1 second of the accepted request measured through file close, and no frame exceeds 13.9 ms while a capture is in progress, with GPU-inclusive frame evidence covering each screenshot.",
+        "progress.md records the machine, backend, settings, capture latencies and frame evidence; a miss is repeated in a quieter window before it counts, every failure and condition is recorded, and no budget is loosened and no baseline re-recorded."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m4-d3d12-frame-budget` reaching main and on the owner's PC being free for performance runs"
+    }
+  ]
+}
