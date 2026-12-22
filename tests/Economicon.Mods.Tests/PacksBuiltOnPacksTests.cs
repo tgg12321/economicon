@@ -19,6 +19,7 @@ public sealed class PacksBuiltOnPacksTests
 {
     private static readonly string[] TheWiderShelfsModuleIds = ["testshelf:shelf", "testwideshelf:shelf"];
     private static readonly string[] TheBorrowerAndTheLender = ["testwideshelf", "testshelf"];
+    private static readonly string[] TheLibrarysOwnModuleId = ["testlibone:shelf"];
 
     // The proof a dependency's types are one type and not two: the widened shelf is cut from the shelf of the
     // pack it depends on, so a loader that had read that pack's assembly twice would hand the two packs two
@@ -97,9 +98,9 @@ public sealed class PacksBuiltOnPacksTests
         });
     }
 
-    // A private library is read where the pack's code first asks for it, long after the manifest's own
-    // assemblies were read, so a pack shipping something that is not an assembly under a library's name must
-    // still be refused as a fault naming that pack rather than let the runtime's own refusal out of the load.
+    // A private library is read while its pack is still open, with the manifest's own assemblies, so a pack
+    // shipping something that is not an assembly under a library's name is refused there: a fault naming the
+    // pack and the file, never the runtime's own refusal thrown out of the load.
     [Test]
     public void Of_APackWhoseLibraryIsNotAnAssembly_RefusesNamingThePackAndWhatWentWrong()
     {
@@ -109,15 +110,49 @@ public sealed class PacksBuiltOnPacksTests
 
         using var packs = PackSet.Open([only]);
         var code = LoadedCode.Of(packs);
-        var modules = PackModules.Of(code);
 
+        Assert.That(code.Ok, Is.False);
+        var fault = code.Errors.Single();
         Assert.Multiple(() =>
         {
-            Assert.That(code.Ok, Is.True, Faults(code.Errors));
-            Assert.That(modules.Ok, Is.False);
-            Assert.That(modules.Modules, Is.Empty);
-            Assert.That(modules.Errors.Single().Where.Pack, Is.EqualTo("testlibone"));
-            Assert.That(modules.Errors.Single().Where.Path, Is.EqualTo(FileOf(NeedsLibrary)));
+            Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.FileIsNotAnAssembly));
+            Assert.That(fault.Where.Pack, Is.EqualTo("testlibone"));
+            Assert.That(fault.Where.Path, Is.EqualTo($"code/{LibraryFile}"));
+            Assert.That(PackModules.Of(code).Modules, Is.Empty);
+        });
+    }
+
+    // A host makes its modules and closes the pack set (src/Economicon.Cli/ScenarioCode.cs does exactly
+    // that), and only then runs them. A zip pack's files are unreachable once it is closed, so a private
+    // library first asked for at that point would be read from a pack that is no longer there: the bytes of
+    // everything a pack's code is built on have to be taken while the pack is still open.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void Of_APackCarryingAPrivateLibrary_StillMakesItsModuleAfterTheSetIsClosed(bool zipped)
+    {
+        using var folder = TestFolder.Create();
+        CodePackAt(folder, "testlatelibrary", LateLibrary);
+        LibraryInPackAt(folder, "testlatelibrary", "one");
+        var only = zipped ? ZippedUp(folder, "testlatelibrary") : folder.PathOf("testlatelibrary");
+
+        PackModules modules;
+        using (var packs = PackSet.Open([only]))
+        {
+            modules = PackModules.Of(LoadedCode.Of(packs));
+        }
+
+        Assert.That(modules.Ok, Is.True, Faults(modules.Errors));
+        var module = modules.Modules.Single().New();
+        Assert.Multiple(() =>
+        {
+            Assert.That(module.Id.ToString(), Is.EqualTo("testlatelibrary:shelf"));
+            Assert.That(module.Version, Is.EqualTo(new ModuleVersion(3, 0, 0)));
+
+            // What it depends on is the one thing this module reads out of its private library, so an answer
+            // at all says the pack's own build of the library was there to be asked.
+            Assert.That(
+                module.DependsOn.Select(on => on.ToString()),
+                Is.EqualTo(TheLibrarysOwnModuleId));
         });
     }
 

@@ -73,27 +73,16 @@ internal sealed class PackCodeSet
     /// otherwise the first pack of the run that carries a file of that name. Null when no pack carries one,
     /// which leaves the load to fail the way a missing reference always does.
     /// </summary>
-    internal Assembly? Lend(PackAssemblies asking, AssemblyName name)
-    {
-        if (name.Name is not { } named)
-        {
-            return null;
-        }
-
-        var file = named + ".dll";
-        if (asking.FileNamed(file) is { } own)
-        {
-            return asking.Take(own);
-        }
-
-        return LenderOf(file, asking) is { } lender ? lender.Context.Take(lender.Path) : null;
-    }
+    internal Assembly? Lend(PackAssemblies asking, AssemblyName name) =>
+        WhatWouldServe(asking, name) is { } whose ? whose.Context.Take(whose.Path) : null;
 
     /// <summary>
-    /// The pack whose assembly <paramref name="assembly"/> is built on without <paramref name="pack"/> having
-    /// declared a dependency on it, and the file it would be taken from, or null when every pack it is built
-    /// on was declared. Read before any of the pack's code runs, so a run is refused rather than started and
-    /// then broken by the pack a player turned off.
+    /// Reads everything the assembly at <paramref name="path"/> is built on out of the packs that carry it,
+    /// and gives back the first fault that stops <paramref name="pack"/> loading: a pack it is built on
+    /// without having declared it, or a file it carries that the runtime will not load. Null when it is
+    /// built on nothing but the host, the packs it declared and its own libraries, and by then all of those
+    /// are loaded. This is the moment a pack's own libraries are read, because it is the last moment they can
+    /// be: a host closes its packs as soon as its modules are made, and a closed pack's files are gone.
     /// </summary>
     [UnconditionalSuppressMessage(
         "Trimming",
@@ -102,48 +91,131 @@ internal sealed class PackCodeSet
             + "come from a pack's bytes at run time, not from the build. The one trimmed build the engine "
             + "ships is the native one, which refuses a pack carrying code before any of this is reached. See "
             + "work/m6-mod-loader/progress.md, T1.")]
-    internal (string Pack, string Path)? Undeclared(string pack, Assembly assembly)
+    internal ContentError? CannotBeBuiltOn(string pack, string path, Assembly assembly)
     {
         if (At(pack) is not { } asking || asking.Context is not { } context)
         {
             return null;
         }
 
-        foreach (var reference in assembly.GetReferencedAssemblies())
+        // A private library may be built on a library of its own, so the walk goes to the end of what the
+        // pack carries. In reference order, each assembly once, so a run reports the same fault on every
+        // machine.
+        var walked = new HashSet<Assembly> { assembly };
+        var ahead = new Queue<Assembly>();
+        ahead.Enqueue(assembly);
+        while (ahead.Count > 0)
         {
-            if (reference.Name is not { } named)
+            foreach (var reference in ahead.Dequeue().GetReferencedAssemblies())
             {
-                continue;
-            }
+                var (fault, own) = BuiltOn(asking, context, path, reference);
+                if (fault is { } stops)
+                {
+                    return stops;
+                }
 
-            var file = named + ".dll";
-            if (context.FileNamed(file) is not null || LenderOf(file, context) is not { } lender)
-            {
-                // The pack's own library, the host's own assembly, or one nobody has: a reference no pack of
-                // the run could lend is not this fault, and a missing one fails where it is used.
-                continue;
-            }
-
-            if (lender.Context.Take(lender.Path) is null)
-            {
-                // The lending pack's file cannot be read. Its own load says so; saying it twice, about the
-                // wrong pack, would only bury it.
-                continue;
-            }
-
-            // Asking the context settles who would really serve the reference: the host still wins over a
-            // pack that happens to carry a file of that name, and only a pack's own context is a borrow.
-            var resolved = context.LoadFromAssemblyName(reference);
-            if (AssemblyLoadContext.GetLoadContext(resolved) is PackAssemblies from
-                && !ReferenceEquals(from, context)
-                && !Declares(asking, from.Pack))
-            {
-                return (from.Pack, lender.Path);
+                if (own is not null && walked.Add(own))
+                {
+                    // The pack's own library, read and loaded; what it is built on is read the same way.
+                    ahead.Enqueue(own);
+                }
             }
         }
 
         return null;
     }
+
+    // Where one reference of a pack's assembly comes from, resolved and read while the pack is open: nothing
+    // when no pack of the run serves it, the fault that stops the load, or the pack's own library, whose own
+    // references are walked next.
+    private (ContentError? Fault, Assembly? Own) BuiltOn(
+        PackInASet asking,
+        PackAssemblies context,
+        string path,
+        AssemblyName reference)
+    {
+        if (WhatWouldServe(context, reference) is not { } whose)
+        {
+            // The host's own assembly, or one nobody of the run carries: a reference no pack could serve is
+            // not this pack's fault, and a missing one fails where it is used.
+            return (null, null);
+        }
+
+        if (!ReferenceEquals(whose.Context, context) && whose.Context.Take(whose.Path) is null)
+        {
+            // The lending pack's file cannot be read. Its own load says so; saying it twice, about the wrong
+            // pack, would only bury it.
+            return (null, null);
+        }
+
+        var (resolved, refused) = Resolve(context, reference, whose);
+        if (resolved is null || AssemblyLoadContext.GetLoadContext(resolved) is not PackAssemblies from)
+        {
+            return (refused, null);
+        }
+
+        if (ReferenceEquals(from, context))
+        {
+            return (null, resolved);
+        }
+
+        return Declares(asking, from.Pack)
+            ? (null, null)
+            : (Borrows(asking.Pack, path, from.Pack, whose.Path), null);
+    }
+
+    // Asking the context settles who would really serve the reference, and reads the bytes now, while the
+    // pack is still open: the host still wins over a pack that happens to carry a file of that name, and only
+    // a pack's own context is a borrow. A pack carries whatever the modder put in it, so the file behind the
+    // reference may be anything; the runtime refusing it is the only thing that can say so, and that refusal
+    // belongs in the fault list beside every other content fault rather than escaping the load.
+    private static (Assembly? Loaded, ContentError? Refused) Resolve(
+        PackAssemblies context,
+        AssemblyName reference,
+        (PackAssemblies Context, string Path) whose)
+    {
+        try
+        {
+            return (context.LoadFromAssemblyName(reference), null);
+        }
+        catch (BadImageFormatException refusedByTheRuntime)
+        {
+            return (null, Fault(
+                whose.Context.Pack,
+                whose.Path,
+                ContentErrorKind.FileIsNotAnAssembly,
+                "this pack's code is built on this file, which is not a .NET assembly the runtime can load: "
+                    + (refusedByTheRuntime.InnerException ?? refusedByTheRuntime).Message));
+        }
+        catch (FileNotFoundException)
+        {
+            // Nothing served the reference after all. A file a pack of the run carries reaches here only when
+            // that pack could not read it, and the pack says why (too large, unreadable, closed) far better
+            // than this place could. Null means it reads after all, so the reference stays unresolved and
+            // fails where the code uses it, as a reference to a file nobody carries does.
+            return (null, whose.Context.WhyItCannotBeRead(whose.Path));
+        }
+    }
+
+    // Both packs and the file, because fixing it means editing one pack's manifest to name the other: the
+    // pack at fault is where the fault is reported, the pack it leans on is the second place.
+    private static ContentError Borrows(string pack, string path, string lender, string file)
+    {
+        var fault = Fault(
+            pack,
+            path,
+            ContentErrorKind.CodeFromAnUndeclaredPack,
+            $"this assembly is built on {lender}'s {file}, which {pack} may only use by naming {lender} "
+                + "among its dependencies");
+        return fault with
+        {
+            Also = new ContentLocation(lender, file, 0, 0),
+            Ids = [pack, lender],
+        };
+    }
+
+    private static ContentError Fault(string pack, string path, ContentErrorKind kind, string message) =>
+        new(kind, ContentStage.Reading, new ContentLocation(pack, path, 0, 0), message) { Ids = [pack] };
 
     private static bool LeftOut(ImmutableArray<string> without, string id)
     {
@@ -187,6 +259,23 @@ internal sealed class PackCodeSet
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The file that would serve <paramref name="reference"/> and the context it loads into: the asking
+    /// pack's own copy first, because a private library belongs to the pack that ships it, and otherwise the
+    /// first pack of the run that carries a file of that name. Null when no pack of the run carries one,
+    /// which leaves the reference to the host and, failing that, to fail where it is used.
+    /// </summary>
+    private (PackAssemblies Context, string Path)? WhatWouldServe(PackAssemblies asking, AssemblyName reference)
+    {
+        if (reference.Name is not { } named)
+        {
+            return null;
+        }
+
+        var file = named + ".dll";
+        return asking.FileNamed(file) is { } own ? (asking, own) : LenderOf(file, asking);
     }
 
     private (PackAssemblies Context, string Path)? LenderOf(string file, PackAssemblies asking)

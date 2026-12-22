@@ -68,6 +68,13 @@ internal sealed class PackAssemblies : AssemblyLoadContext
         return file.Error is null ? Take(path, file.Bytes) : null;
     }
 
+    /// <summary>
+    /// Why the pack refuses the file at <paramref name="path"/>, or null when it reads. Asked when a load
+    /// that went through <see cref="Take(string)"/> came back empty, so the fault the run reports is the
+    /// pack's own words about its own file.
+    /// </summary>
+    internal ContentError? WhyItCannotBeRead(string path) => _pack.Read(path).Error;
+
     /// <summary>The same, from bytes the caller has already read.</summary>
     internal Assembly Take(string path, ReadOnlyMemory<byte> bytes)
     {

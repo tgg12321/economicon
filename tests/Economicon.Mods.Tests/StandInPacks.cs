@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.IO.Compression;
 using Economicon.Content;
 using Economicon.Content.Tests;
 
@@ -27,6 +28,12 @@ internal static class StandInPacks
     public const string WideShelf = "TestMod.WideShelf";
 
     public const string NeedsLibrary = "TestMod.NeedsLibrary";
+
+    /// <summary>
+    /// A mod whose private library nothing touches until a host asks its module what it depends on, which is
+    /// long after the modules were made and the packs were closed.
+    /// </summary>
+    public const string LateLibrary = "TestMod.LateLibrary";
 
     /// <summary>A mod whose one module throws when it is made.</summary>
     public const string ThrowsWhenMade = "TestMod.Throws";
@@ -74,6 +81,18 @@ internal static class StandInPacks
     /// </summary>
     public static void LibraryInPackAt(TestFolder folder, string id, string build) =>
         folder.WriteBytes($"{id}/code/{LibraryFile}", File.ReadAllBytes(TheStandInLibrary(build)));
+
+    /// <summary>
+    /// The pack folder of this ID zipped up beside it, which a run must load exactly as it loads the folder.
+    /// A zip pack holds its files open only while the pack is, so it is the shape that shows whether the
+    /// loader took what it needed while it still could.
+    /// </summary>
+    public static string ZippedUp(TestFolder folder, string id)
+    {
+        var zipped = folder.PathOf($"{id}.zip");
+        ZipFile.CreateFromDirectory(folder.PathOf(id), zipped);
+        return zipped;
+    }
 
     /// <summary>Where a stand-in mod sits inside its pack: the path its manifest carries.</summary>
     public static string FileOf(string mod) => $"code/{mod}.dll";

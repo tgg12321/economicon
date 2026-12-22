@@ -99,9 +99,11 @@ public sealed class PackCode
                     + "under; build it from a project that sets a simulation tier");
         }
 
-        // A pack may be built on a pack it declared, and on nothing else of the run.
-        return _set.Undeclared(_pack.Pack, assembly) is { } lender
-            ? Borrows(path, lender)
+        // A pack may be built on a pack it declared, on the libraries it carries itself, and on nothing else
+        // of the run. Those libraries are read there and then, because a host closes its packs as soon as its
+        // modules are made and a closed pack has no files left to read.
+        return _set.CannotBeBuiltOn(_pack.Pack, path, assembly) is { } fault
+            ? new PackAssemblyResult(path, null, default, null, fault)
             : new PackAssemblyResult(path, assembly, bytes, stamp.Tier, null);
     }
 
@@ -193,27 +195,6 @@ public sealed class PackCode
             + "and the only trimmed build the engine ships refuses mod code outright (the check above).")]
     private static Func<IModule> MakerOf(Type type) =>
         () => (IModule)Activator.CreateInstance(type)!;
-
-    // Both packs and the file, because fixing it means editing one pack's manifest to name the other: the
-    // pack at fault is where the fault is reported, the pack it leans on is the second place.
-    private PackAssemblyResult Borrows(string path, (string Pack, string Path) lender)
-    {
-        var fault = Fault(
-            path,
-            ContentErrorKind.CodeFromAnUndeclaredPack,
-            $"this assembly is built on {lender.Pack}'s {lender.Path}, which {_pack.Pack} may only use by "
-                + $"naming {lender.Pack} among its dependencies");
-        return new PackAssemblyResult(
-            path,
-            null,
-            default,
-            null,
-            fault with
-            {
-                Also = new ContentLocation(lender.Pack, lender.Path, 0, 0),
-                Ids = [_pack.Pack, lender.Pack],
-            });
-    }
 
     private PackAssemblyResult Refused(string path, ContentErrorKind kind, string message) =>
         new(path, null, default, null, Fault(path, kind, message));
