@@ -153,3 +153,121 @@ built against one alpha loading beside the next. One line to reverse.
 alongside the licence, `IsPackable` derived from one list there, and `ContinuousIntegrationBuild` only while
 packing. A tag-derived version stays open until the owner decides on publishing, and would then be one
 property to replace.
+
+## 2026-12-22 - T2: build a mod from the packages alone, outside the repository
+
+**What changed.** The mod SDK package now carries what a mod's build is held to, and a slow fixture proves a
+mod builds from the packages and nothing else.
+
+- `src/Economicon.ModSdk/build/Economicon.ModSdk.targets`: the import NuGet puts into a mod's build. It adds
+  `quality/BannedSymbols.txt` as an `AdditionalFiles`, adds `BannedSymbols.Sim.txt` when
+  `$(EconomiconSimTier)` is set, and puts `RS0030` in `WarningsAsErrors`.
+- `src/Economicon.ModSdk/Economicon.ModSdk.csproj`: packs that import plus the two lists into `build/`, taken
+  from `quality/` where the engine itself reads them, and lets the banned-API analyzer's *analyzer* assets
+  flow on (`PrivateAssets="none" IncludeAssets="analyzers"`), which is this package's whole job.
+- `tests/Economicon.Quality.Tests/PackedFeed.cs`, `PackedFeedRemoval.cs`: the pack of the shipped packages,
+  moved out of `ShippedPackagesTests` so one pack serves every fixture that needs it, with a `[SetUpFixture]`
+  removing it at the end of the run (the fixtures run in parallel, so no one of them can own the folder).
+  `PackedFeed` also copies the engine's own package dependencies into a second feed folder.
+- `tests/Economicon.Quality.Tests/ModOutsideTheRepositoryTests.cs`: writes a modder's folder in the temp
+  directory with its own `NuGet.config`, one package reference and two projects - a tier L module with a
+  table store and a system, and a file reading `DateTime.Now` - and builds both once for the fixture.
+- `tests/Economicon.Quality.Tests/ScratchFolder.cs`: a factory for a folder outside the checkout, and `Write`
+  now creates subfolders.
+
+**Evidence.** `check.ps1` GREEN in 133.1 s (build 23.7 s, fast tests 93.9 s, guard scan 13.8 s).
+`ModOutsideTheRepositoryTests` and `ShippedPackagesTests`: 24 passed, 0 failed, 66 s wall.
+
+Acceptance, each against the test that proves it:
+1. outside the repository, own restore settings, no path into the checkout -
+   `ModFolder_NamesNoPathIntoTheCheckout` reads every project, config, source, props, targets and asset file
+   the build wrote and asserts none of them names the worktree root;
+2. one package reference, a tier L module with a store and a system -
+   `ModWithAStoreAndASystem_BuildsFromTheOnePackageReference`;
+3. `DateTime.Now` fails with the engine's own diagnostic ID, with no analyzer package named -
+   `ModReadingTheWallClock_FailsWithTheRuleTheEngineIsHeldTo` asserts the build failed, that `RS0030` is the
+   only error, and that its message names `'DateTime.Now'`. `DateTime.Now` is banned only in
+   `BannedSymbols.Sim.txt`, so this also proves the tier-conditioned list travels, not just the base one;
+4. made once for the whole fixture - one `[OneTimeSetUp]` does the pack and both builds; see the times below;
+5. slow, in the quality half - `[Category("Slow")]` on a fixture in `Economicon.Quality.Tests`.
+
+**Added gate time.** The shared pack is about 60 s and T1 already pays it; this task adds 13 s of restore and
+build on top (three assertions read those two builds, so about 4 s an assertion). Measured on the owner's PC
+with other programs using 42% of it: the two fixtures together 66 s wall, `ShippedPackagesTests` alone 70 s.
+
+**Looked at the artifact, not only the tests.** Unpacked
+`Economicon.ModSdk.0.1.0-alpha.nupkg` and read its entries and its nuspec: it holds
+`build/BannedSymbols.Sim.txt`, `build/BannedSymbols.txt`, `build/Economicon.ModSdk.targets` and nothing under
+`lib/`, and declares `Microsoft.CodeAnalysis.BannedApiAnalyzers`
+`exclude="Runtime,Compile,Build,Native,BuildTransitive"` - analyzers and nothing else. Then built a tier L
+project by hand in a temp folder against that package and saw
+`error RS0030: The symbol 'DateTime.Now' is banned in this project: Sim time is the tick counter`, the
+engine's own wording from its own list.
+
+**Notes for review added by this task.**
+- `src/Economicon.ModSdk/Economicon.ModSdk.csproj:31,32`: the two `None Include` items that pack
+  `BannedSymbols.txt` and `BannedSymbols.Sim.txt`. Packing the engine's own list files is the task; the guard
+  flags them because their text names a banned-symbols file.
+- `src/Economicon.ModSdk/build/Economicon.ModSdk.targets:21`: a comment naming `TreatWarningsAsErrors` to say
+  why the package does *not* export it. The line changes nothing.
+- `ShippedPackagesTests.ModSdkPackage_CarriesNoAssemblyOfItsOwn` renamed to
+  `ModSdkPackage_CarriesTheRulesAModIsHeldTo_AndNoAssemblyOfItsOwn`: the package now has contents, so the
+  test's `Is.Empty` became the list of the three files it must carry. This task is what changes that
+  behaviour.
+
+**Routine choices.** `build/` over `buildTransitive/`: a mod references this package itself. A `.targets`
+over a `.props`: NuGet imports a props above the project body, where the mod has not yet declared its tier,
+and the targets import is after it. `WarningsAsErrors;RS0030` over shipping a `.globalconfig` with per-rule
+severities: the smallest thing that makes a banned call an error without exporting the engine's
+`TreatWarningsAsErrors` house style, which T4 forbids; a `.globalconfig` is one file to add later if T3 needs
+per-rule severities.
+
+### Decision: how a build outside the repository gets the packages it needs (T2, 2026-12-22)
+
+**Question:** the mod's folder restores `Economicon.*` from the local feed, but the engine's own dependencies
+(logging, hashing, the banned-API analyzer) are not in that feed. Where do they come from without letting
+anything of the machine's shadow the feed?
+
+**Options:**
+- *A private `globalPackagesFolder` plus the machine's package cache as a `fallbackPackageFolders` entry.*
+  Tried first, and it silently gave the wrong answer: NuGet reads a fallback folder **before** any source, so
+  a `Economicon.ModSdk 0.1.0-alpha` left in `~/.nuget/packages` by an earlier hand experiment satisfied the
+  reference and the feed was never opened. The test passed its first two cases against a stale package and
+  the banned-call case failed with no diagnostic at all - the worst shape of failure, because a green run
+  would have meant nothing. Confirmed by reading `obj/WallClock.csproj.nuget.g.targets`, which held no import
+  from the package, and `NuGetPackageFolders`, which listed the cache.
+- *Name the third-party packages the feed must also carry.* Exact only until a dependency changes; the list
+  would drift, and it needs the nuspec framework-group rules to be reimplemented to know which dependencies
+  a given target framework actually pulls.
+- *A second feed folder, filled from the engine's own restore* (chosen). `PackedFeed` reads
+  `src/Economicon.Sim/obj/project.assets.json` in the copy it packed and copies the `.nupkg` of every
+  resolved package out of that restore's own package folders. The mod's `NuGet.config` then clears
+  `fallbackPackageFolders` entirely and names two sources, the shipped packages and these dependencies. The
+  restore is hermetic: no network, no machine cache, nothing of the repository's.
+
+**Sources:** the experiment above, run in this session: the same wall-clock project built clean under the
+fallback-folder settings (exit 0, no diagnostic) and failed with `RS0030` under the two-source settings, with
+nothing else changed.
+
+**Chosen:** the second feed folder. The resolved restore is the only list that cannot drift, and it is eight
+packages and twenty lines. The cost is a copy of a few megabytes into the pack folder, once a run.
+
+### Decision: one pack for every fixture, or one per fixture (T2, 2026-12-22)
+
+**Question:** `ShippedPackagesTests` packed its own copy of the worktree in `[OneTimeSetUp]`. T2 needs the
+same packages, and so will T3, T5 and T6.
+
+**Options:** a pack per fixture is simpler to read and each fixture owns its folder, but the pack builds the
+whole solution from cold (about a minute), the quality fixtures run in parallel
+(`quality/TestAssemblyInfo.cs` sets `ParallelScope.Fixtures`), and two or four cold builds of the solution at
+once on a PC the owner is gaming on is minutes of gate time for no new coverage. One shared pack costs a
+`Lazy<Task<PackedFeed>>` and a `[SetUpFixture]` for the teardown, because no single parallel fixture can own
+the folder.
+
+**Sources:** measured in this session: `ShippedPackagesTests` alone 70 s wall, both fixtures together 66 s -
+the second fixture adds nothing but its own restores and builds.
+
+**Chosen:** one shared pack. The `Lazy<Task<...>>` is also what keeps a second fixture from starting a pack
+while the first one is running.
+
+**Follow-ups noticed.** None for T2; T3 adds the test that a packaged list matches the engine's own file.

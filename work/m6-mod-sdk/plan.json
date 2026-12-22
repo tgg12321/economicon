@@ -35,8 +35,10 @@
         "The packed feed and the built project are made once for the whole fixture, so the added gate time stays in seconds per assertion; the measured added time goes in progress.md.",
         "The test is marked slow and runs in the quality half of the gate."
       ],
-      "depends": ["T1"],
-      "passes": false,
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
       "blocked_by": null
     },
     {
@@ -47,7 +49,9 @@
         "The same float code builds with no error when the project asks for tier A.",
         "The SDK package carries the determinism analyzer assembly and both banned-symbol lists taken from the files the engine itself builds with; a test fails if a packaged copy differs from the engine's file."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -60,7 +64,9 @@
         "The engine's own build keeps every one of those settings: the existing quality tests stay green and a test asserts the split between what the engine builds with and what the SDK ships.",
         "Changing the shared quality settings is this task's own change, with a one-line reason in progress.md."
       ],
-      "depends": ["T3"],
+      "depends": [
+        "T3"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -73,7 +79,9 @@
         "A simulation mod that sets no tier fails the build with a message naming the property to add and the values it takes.",
         "A tier value the engine does not know fails the build with the same message."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -85,7 +93,9 @@
         "The dependency file the build writes names no engine assembly as a file to load, so a loaded mod cannot resolve its own copy.",
         "The mod still compiles against the engine's public API: the reference is compile-only, proved by the same project still building."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -98,7 +108,9 @@
         "`econ content validate` accepts that folder (test).",
         "A rebuild after a content file is renamed leaves no stale copy in the pack folder."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -111,7 +123,10 @@
         "A test over the workflow files asserts both, so neither step can be dropped without a failure.",
         "The CI change is this task's own, with a one-line reason and the measured added CI time in progress.md."
       ],
-      "depends": ["T1", "T2"],
+      "depends": [
+        "T1",
+        "T2"
+      ],
       "passes": false,
       "blocked_by": null
     }
