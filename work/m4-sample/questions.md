@@ -24,6 +24,9 @@ switch driven by measured machine load would be the narrowest fix. Three ways ou
 owner: the gate script is a process file, raising the limit is loosening a budget, and marking the tests
 `[Category("Slow")]` is weakening a check to get green on tests that belong to other lanes.
 
+**Answer (owner, 2026-12-22):** Yes, the recommended choice. It is on `main` and merged here: `scripts/check.ps1` skips
+the fast-test time limit while the PC is busy (`scripts/machine-load.ps1`). Every test still runs and must pass.
+
 ## Q2 (T3, 2026-12-22): May the sample program hold the engine's reader for look settings?
 **Decision:** May the small sample program carry the engine's reader for colour and texture settings, as the
 engine's own tool already does?

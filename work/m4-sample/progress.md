@@ -1,5 +1,24 @@
 # Progress
 
+## Orchestrator note (2026-12-22): lanes beside this one, and no heavy performance runs
+**Owner, 2026-12-22: no intensive performance runs for now, because other agents are using this PC.** Until a later
+note lifts this:
+- Do not run `econ bench` suites, soaks, full-size load scenarios or repeated 1440p timing runs, and record no
+  baseline. Allocation tests, the fast check and short functional runs are fine.
+- Build and test everything else. Put owner-PC timing acceptance in tasks of its own, last, and mark them blocked
+  with "waits on the owner's PC being free for performance runs". That is a wait, not an owner question, and it
+  never counts as passed: the budgets in goal.md stand unchanged.
+
+**Owner, 2026-12-22: do not stop on an open choice.** Take the option you would recommend, log it in questions.md
+as an assumption headed "Owner review:", and keep going. The guardrails (never weaken a check, budget or test;
+process files) still stand.
+
+Commits and pull requests carry no attribution lines.
+
+The quick check no longer judges test times while the PC is busy (Q1, answered; merged from main). Lanes beside this
+one: `m4-control-screenshots` (control server, screenshots) and the `m5` interface goals (`src/Economicon.UI`).
+Only append to shared lists.
+
 ## Orchestrator note (2026-12-21): lanes running beside this one
 `m4-game-host` is on `main` and in this branch. Three lanes run at once: `m5-table-spike`, `m4-sample` and
 `m4-d3d12-frame-budget`. To keep merges clean:
