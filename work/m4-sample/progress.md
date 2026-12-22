@@ -48,3 +48,13 @@ No `.png` is committed anywhere in the repo today; sprite scenes generate their 
 (`src/Economicon.Cli/GeneratedArt.cs`), while `.ttf` fonts are committed. The goal needs pack art to ship as
 content, so whether the sample's art bytes are committed PNGs or generated into the pack at build time is
 decided in T3 and recorded there.
+
+### Gate at planning time: every test passes, the fast-tier time limit does not hold under game load
+Planning changed no code, only this goal's folder. The fast gate was run seven times in a row after the
+commit: build and guard scan green every time, no test ever failed an assertion, but each run reported a
+different handful of passing tests over the 3 s fast-tier limit (10, then 4, 1, 2, 6, 6, 6 of them; never the
+same set twice). The slow ones move around the whole suite - host, render mesh, hot-reload, CLI, peers - which
+is load, not a regression. `Get-Process` showed the owner's game and launcher plus Chrome as the heaviest
+processes, and two other lanes share this PC. The limit is a gate setting and the tests belong to other lanes,
+so neither is touched here: no test was marked `[Category("Slow")]`, no limit was raised and
+`ECON_GATE_NESTED` was not set. Recorded for the owner; T1 starts from the same code.
