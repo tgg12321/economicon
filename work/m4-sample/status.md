@@ -1,3 +1,3 @@
-**Now:** The sample's mod now changes its picture, colour, lettering and key; the captures show it
+**Now:** The sample's world is now played on two and four machines at once, and they agree
 **Health:** on-track
-**Updated:** 2026-12-22T12:09:00Z
+**Updated:** 2026-12-22T13:08:00Z

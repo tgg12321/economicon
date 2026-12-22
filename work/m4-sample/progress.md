@@ -858,3 +858,90 @@ to zoom. Both runs exited 0 and reported `publicationTick` 3, `figuresDrawn` 9, 
 - The engine fix is the sample's bug as much as the text drawer's: nothing but a capture, which reads a
   picture the instant it is ready, is tight enough to see it. A headless text-settling check in the UI tests
   would catch the next one of these without a 2560x1440 capture.
+
+## 2026-12-22 - T8: the sample scene played headless as two and four peers
+
+**What changed.** The sample scene's world now ships as two headless scenarios, `scenarios/sample-scene.json`
+(`sample:scene-base`, the base content) and `scenarios/sample-scene-modded.json` (`sample:scene-modded`, the
+base content with the data mod over it). Both name `engine:defs`, `sample:base` and `sample:scene`, seed 1,
+8 ticks, 1 slot, and the one recolour command the window's key submits
+(`sample:scene-recolour`, step 1, after tick 1) - the same module, seed, content and tick-scheduled command
+the rendered sample composes in `samples/SampleScene.Run/SampleSceneRun.cs`. `SampleSceneModule` joined
+`ModuleCatalog.OfTheEngine`, which is what lets a scenario name `sample:scene`; it is a lockstep-tier module
+whose project references Core, Content and Sim alone, so nothing of the scene's look is in the headless path.
+Nothing was added to the multi-peer job, the peers runner, the hash comparison or the session transport: both
+jobs that sweep the shipped folder (the multi-peer job and the NativeAOT replay loop) walk it themselves and
+picked the two files up with no workflow change.
+
+**Why 8 ticks and a late claim.** A command submitted after tick 1 applies at tick 2 in a single run and at
+tick 3 in a peered one, because a peered run uses the session's longest turn delay (2). The claims therefore
+read the tint of figure `3#1` at tick 0 (3, the colour the fill gives it) and at tick 7 (0, the colour the
+recolour moves it to), so they hold under either delay and still fail if the recolour never applied.
+
+**Decision: which packs the headless scenarios load.** Recorded as A8 in questions.md: the packs the
+simulation reads, not the look packs, because the look packs' def types (`engine:material`,
+`engine:input-binding`) live in Render and Platform and loading them headless would need render modules in
+`econ`'s catalog (A2) - and `samples/SampleScenePack` is deliberately shaped so the CLI's pack trail never
+finds it.
+
+**Evidence**
+- `EveryScenarioAsPeersTests.TheSweep_PlaysBothContentVariantsOfTheSampleScene_AtEveryPeerCount` (new, fast):
+  the set the in-process sweep plays holds both files at 2 and at 4 peers. Red before the files existed
+  (`Missing items: <("sample-scene-modded.json", 2), ... ("sample-scene.json", 4)>`), green after.
+- `CommittedScenarioTests` gained the two file names, so a file that stopped being published or was renamed
+  fails rather than shrinking the sweep silently. That is the one test-list change this task makes, and the
+  task is what adds the two files.
+- `Run_WithAScenarioTheRepoShips_AsPeers_AgreesAtEveryCheckpoint` for the four new cases: all pass, in
+  61 ms, 118 ms, 11 ms and 109 ms in Release (`dotnet test -c Release --filter ~EveryScenarioAsPeers -v n`).
+  The whole sweep is 29 tests, green in 1 m 09 s in Debug.
+- The CI command itself, against the Release output of `econ`:
+  `pwsh ./.github/peered-scenarios.ps1 -Econ src/Economicon.Cli/bin/Release/net10.0/econ.dll -Folder
+  scenarios -Peers 2,4 -Threads 2` -> `Every peered run passed`, with
+  `Ran 'sample:scene-base' as 2 peers at turn delay 2: 8 of 8 ticks of 5 systems, seed 1. Pass. / Compared 8
+  checkpoints of every peer's state: they agree.` and the same for 4 peers and for `sample:scene-modded`.
+- `econ run <file> --peers 2|4 --threads 2 --json` for both files: `pass: true`, `turnDelay: 2`,
+  `checkpointsCompared: 8`, `checkpointsAgreed: true`, `mismatches: []`, `ticksRun: 8`, and 4 claims with
+  0 failed for every peer (2 peers and 4 peers alike).
+- The replay loop's own path, run locally the way the NativeAOT job runs it (record with the Release JIT
+  build, play back with the packs read out of the scenario file): both replays `pass: true` with 8 of 8
+  checkpoints compared. The variants are different worlds: final hashes `378bf52b3989c7b7` (base) and
+  `8d5913a715b2fe17` (modded). No equality is demanded between them anywhere.
+
+**What I looked at**
+`econ run scenarios/sample-scene.json --runs tmp/inspect --snapshot --json`, then `econ inspect` on the
+`world.snapshot` that run wrote, asking for `sample:scene-kind/0#1/0` and `sample:scene-tint/0#1/0` and the
+same for figures 1, 2, 3 and 7, with `--pack samples/SampleBasePack/pack`. They read back kind 0, 1, 2, 3, 7
+and tint 1, 2, 3, 0, 0 - every figure one colour on from the fill's `kind % 4`, which is the recolour of
+step 1 having applied to all eight. A watch cannot be used here and the scenarios do not try: `econ run
+--watch` is refused for an entity that is not alive when the watch is set, and the scene spawns its figures
+in tick 0.
+
+**The gate**
+- Fast check: `GREEN in 48.9s` (build 12.0s, fast tests 33.8s, guard scan 3.1s).
+- Full check on this worktree, after: `GREEN in 1,032.6s` (build 45.8s, tests 983.8s, guard scan 3.1s).
+- Full check at the commit before this task (`2bee2f10`, detached in the same worktree, nothing else running):
+  `GREEN in 861.5s` (build 58.5s, tests 800.0s, guard scan 3.0s).
+- The 171 s between them is the machine, not this task: the four cases this task adds to the slow sweep take
+  0.30 s together in Release (times above). The owner games on this PC while the gate runs, and the two runs
+  were 20 minutes apart.
+- `../tradegame-game`'s gate against this worktree: that repo on `main` at `ea0ed96`, `git status --porcelain`
+  empty before the run, the environment variable `EngineRoot` set to this worktree's path with its trailing
+  slash, `pwsh -NoProfile -File scripts/check.ps1 -Full` from that repo -> `GREEN in 14.1s` (build 8.7s,
+  tests 5.2s, guard scan 0.1s), exit 0, and `git -C ../tradegame-game status --porcelain` empty afterwards:
+  no file there changed and no commit was made there. That it was this worktree's engine: the game's
+  `Economicon.Core.dll` under its Release output is byte for byte this worktree's build (both MD5
+  `0e26600cd35ad9bb2e2a67eda9591a6a`), where the main checkout's copy is `5cf31e66cc811939a7fc1d597de461fc`.
+
+**Notes for review**
+- No new ones. The seven notes the fast and full checks print are T3's, T4's and T5's (the macOS gate file and
+  six public-API files) and have their reasons in those entries; this task changed no public API, no setting
+  and no analyzer.
+
+**Follow-ups**
+- The two scenarios' `settings` ask for `maximumEntities: 8`, the scene's figure count, and the rendered
+  sample sets the same limit in code. If the scene ever spawns more figures, both files and the window's
+  world builder have to learn the new number, and nothing ties them together. A def the scene reads for its
+  figure count would.
+- The NativeAOT replay loop now plays both files, which this goal did not plan for (the goal leaves the AOT
+  publication job to `m4-sample-ci`). It needs nothing: the loop reads each file's packs itself. The first
+  CI run on this branch is what proves it on Linux, and it is the one thing in this task no local run covers.

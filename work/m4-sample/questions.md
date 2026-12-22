@@ -209,3 +209,26 @@ submits runs some ticks later and the capture clock stops at the tick that was a
 compare it against a quiet capture of that same tick: the figures walk every tick, so two pictures of
 different ticks differ everywhere and prove nothing.
 **To change it later:** small: the run-on lives in the capture path of the sample program alone.
+
+## A8 (T8, 2026-12-22): The headless scene scenarios load the content the simulation reads, not the look packs
+**Question:** The rendered sample loads four packs in its modded variant (the base content, the scene's look,
+the data mod, the look mod). Which of those should the headless scenarios the multi-peer job plays load, so
+that they are the same world as the rendered sample and still load no graphics library?
+**Options:**
+1. (chosen) The packs the simulation itself reads: `samples/SampleBasePack/pack` for the base variant and
+   that plus `samples/SampleDataMod/pack` for the modded one, with the same module (`sample:scene`), the same
+   seed (1) and the same recolour command the window's key submits. The look packs are left out.
+2. Load all four packs and teach the engine's catalog the def types the look packs hold
+   (`engine:material`, `engine:input-binding`). Those types live in Render and Platform, so the headless
+   binary would then have to register render modules: it contradicts A2 and the goal's "loads no graphics
+   library", and `econ` would refuse every one of those packs today with `unknown-def-type`.
+3. Ship a third, trimmed copy of the scene's content for headless use. A second content source for one world,
+   which would drift from the one the window draws and prove nothing about it.
+**Chosen:** option 1. The look packs hold only material colours, a font face, a figure picture and a key
+binding - nothing a tick reads - so a peered run that loaded them would compare the same checkpoints it
+compares now, and `samples/SampleScenePack` is deliberately shaped so the CLI's pack trail never finds it
+(A2). Evidence that the two variants are different worlds all the same: the data mod changes the simulation,
+and the replay of the base variant ends at hash `378bf52b3989c7b7` where the modded one ends at
+`8d5913a715b2fe17`.
+**To change it later:** small, and only worth doing when a def type of the look belongs to the simulation: the
+scenarios' `packs` lists are two lines of JSON.
