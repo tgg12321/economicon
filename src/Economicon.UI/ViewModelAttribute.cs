@@ -13,7 +13,7 @@ namespace Economicon.UI;
 /// internal sealed partial class WarmthView
 /// {
 ///     [Bound]
-///     public long Warmth { get; set; }
+///     public partial long Warmth { get; set; }
 ///
 ///     [Bound]
 ///     public void Cool() => Warmth--;

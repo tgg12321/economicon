@@ -26,11 +26,22 @@ public sealed class ViewModelGenerator : IIncrementalGenerator
             static (node, _) => node is TypeDeclarationSyntax,
             static (found, _) => ViewModelSource.Of(found));
 
+        // The tier is read from the compilation and reduced to its name at once: the compilation is a new
+        // object after every keystroke, so a step that held it would run again each time, while the name it
+        // yields compares equal and leaves everything below it alone. Reading it inside the transform above
+        // would be worse than slow: that transform runs for the marked class only, so a project becoming
+        // simulation code would not re-run it and the refusal would never appear until the class was touched.
+        var tier = context.CompilationProvider.Select(static (compilation, _) => SimTierOfAssembly.Of(compilation));
+
+        var made = read
+            .Combine(tier)
+            .Select(static (pair, _) => pair.Right is { } tier ? pair.Left.RefusedInASimAssembly(tier) : pair.Left);
+
         // One file a view model, so a change to one leaves the files of the others as the compiler already
         // has them. What reaches each output is compared by value (two strings, or a refusal of plain
         // values), which is what lets an edit elsewhere leave it alone.
         context.RegisterSourceOutput(
-            read.Select(static (made, _) => made.Writes),
+            made.Select(static (made, _) => made.Writes),
             static (output, file) =>
             {
                 if (file is var (name, text))
@@ -40,7 +51,7 @@ public sealed class ViewModelGenerator : IIncrementalGenerator
             });
 
         context.RegisterSourceOutput(
-            read.SelectMany(static (made, _) => made.Refuses),
+            made.SelectMany(static (made, _) => made.Refuses),
             static (output, refusal) => output.ReportDiagnostic(refusal.AsDiagnostic()));
     }
 }

@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Text;
 
 namespace Economicon.Analyzers;
 
 /// <summary>
 /// Why the view model generator will not write a marked class, as the build error it reports. A refusal is an
 /// error rather than a warning because a screen that binds to a view model whose lookup was not written fails
-/// with a message about a missing method instead of about the declaration that caused it.
-/// A record of plain values, for the reason <see cref="ByteFormatRefusal"/> gives.
+/// with a message about a missing method instead of about the declaration that caused it, and a bound member
+/// quietly left out of the lookup fails while the game runs, at the name a screen asked for.
+/// A record of plain values, for the reason <see cref="SourcePlace"/> gives.
 /// </summary>
 internal sealed record ViewModelRefusal
 {
@@ -19,36 +19,106 @@ internal sealed record ViewModelRefusal
     /// <summary>A declaration the generator cannot write the by-name lookup into.</summary>
     public const string DeclarationId = "ECON0130";
 
+    /// <summary>A bound property whose own declaration the generator cannot write.</summary>
+    public const string PropertyDeclarationId = "ECON0131";
+
+    /// <summary>A bound property of a type the lookup has no kind for.</summary>
+    public const string PropertyTypeId = "ECON0132";
+
+    /// <summary>A field of a bound list's row that no table column can show.</summary>
+    public const string RowFieldId = "ECON0133";
+
+    /// <summary>One name bound by two properties or by two commands.</summary>
+    public const string NameTwiceId = "ECON0134";
+
+    /// <summary>A view model in an assembly that holds simulation code.</summary>
+    public const string SimTierId = "ECON0135";
+
     private static readonly DiagnosticDescriptor Declaration = Describe(
         DeclarationId,
         "A [ViewModel] class's declaration is not one the build can write into",
         "The by-name lookup of view model '{0}' cannot be written: {1}. A [ViewModel] class is declared "
         + "'partial class Name', with every type around it partial too.");
 
-    private ViewModelRefusal(DiagnosticDescriptor rule, Location where, string type, string because)
+    private static readonly DiagnosticDescriptor PropertyDeclaration = Describe(
+        PropertyDeclarationId,
+        "A [Bound] property's declaration is not one the build can write",
+        "View model '{0}' binds '{1}', which the build cannot write: {2}. A bound value is declared "
+        + "'public partial <type> Name {{ get; set; }}' and a bound list 'public partial RowsOf<TRow> Name "
+        + "{{ get; }}', with no body: the build writes the part that holds the value and moves its change "
+        + "version when a screen sets it.");
+
+    private static readonly DiagnosticDescriptor PropertyType = Describe(
+        PropertyTypeId,
+        "A [Bound] property is of a type the by-name lookup has no kind for",
+        "View model '{0}' binds '{1}' of type '{2}', which the lookup has no kind for: a bound property is a "
+        + "string, a long, a bool, a Fixed64, or a RowsOf<TRow> for a list. Convert anything else where the "
+        + "view model is filled, so a screen reads a kind it can lay out.");
+
+    private static readonly DiagnosticDescriptor RowField = Describe(
+        RowFieldId,
+        "A [Bound] list's row holds a field no table column can show",
+        "Row '{0}' holds '{1}' of type '{2}', which no table column can show: a row's field is a long or a "
+        + "Fixed64, one column each in the order they are declared. A row is copied as plain bytes, so it "
+        + "holds no text; convert anything else where the rows are filled.");
+
+    private static readonly DiagnosticDescriptor NameTwice = Describe(
+        NameTwiceId,
+        "A [ViewModel] class binds one name twice",
+        "View model '{0}' binds the name '{1}' twice, again on '{2}': a screen binds by name, so each bound "
+        + "property has a name of its own and so does each bound command. Give one of them another name with "
+        + "[Bound(\"name\")].");
+
+    private static readonly DiagnosticDescriptor SimTier = Describe(
+        SimTierId,
+        "A [ViewModel] class is in an assembly that holds simulation code",
+        "View model '{0}' is in an assembly with simulation tier {1}: a view model lives on the frame thread, "
+        + "holds what the simulation published, and is never saved or hashed. Move it to an assembly that "
+        + "sets no EconomiconSimTier.");
+
+    private ViewModelRefusal(
+        DiagnosticDescriptor rule, SourcePlace where, string type, string about, string of)
     {
         _rule = rule;
-        _path = where.SourceTree?.FilePath ?? "";
-        _span = where.SourceSpan;
-        _lines = where.GetLineSpan().Span;
+        _where = where;
         _type = type;
-        _because = because;
+        _about = about;
+        _of = of;
     }
 
     private readonly DiagnosticDescriptor _rule;
-    private readonly string _path;
-    private readonly TextSpan _span;
-    private readonly LinePositionSpan _lines;
+    private readonly SourcePlace _where;
     private readonly string _type;
-    private readonly string _because;
+    private readonly string _about;
+    private readonly string _of;
 
     /// <summary><paramref name="because"/> says what about the declaration cannot be written into.</summary>
-    public static ViewModelRefusal OfADeclaration(string type, Location where, string because) =>
-        new(Declaration, where, type, because);
+    public static ViewModelRefusal OfADeclaration(string type, SourcePlace where, string because) =>
+        new(Declaration, where, type, because, "");
+
+    /// <summary><paramref name="because"/> says what about the property's own declaration cannot be written.</summary>
+    public static ViewModelRefusal OfAPropertyDeclaration(string type, ISymbol property, string because) =>
+        new(PropertyDeclaration, SourcePlace.Of(property), type, property.Name, because);
+
+    /// <summary>A bound property of a type with no kind, named with its type.</summary>
+    public static ViewModelRefusal OfAPropertyType(string type, ISymbol property, ITypeSymbol of) =>
+        new(PropertyType, SourcePlace.Of(property), type, property.Name, of.ToDisplayString());
+
+    /// <summary>A field of a row that no column can show, named with its type.</summary>
+    public static ViewModelRefusal OfARowField(string row, ISymbol field, ITypeSymbol of) =>
+        new(RowField, SourcePlace.Of(field), row, field.Name, of.ToDisplayString());
+
+    /// <summary>The second member to bind <paramref name="name"/>, which is where the error points.</summary>
+    public static ViewModelRefusal OfANameTwice(string type, ISymbol member, string name) =>
+        new(NameTwice, SourcePlace.Of(member), type, name, member.Name);
+
+    /// <summary>A view model the tier of its assembly turns away, whatever else it is.</summary>
+    public static ViewModelRefusal OfASimTier(string type, SourcePlace where, string tier) =>
+        new(SimTier, where, type, tier, "");
 
     /// <summary>The build error, ready to report.</summary>
     public Diagnostic AsDiagnostic() =>
-        Diagnostic.Create(_rule, Location.Create(_path, _span, _lines), _type, _because);
+        Diagnostic.Create(_rule, _where.AsLocation(), _type, _about, _of);
 
     private static DiagnosticDescriptor Describe(string id, string title, string message) =>
         new(id, title, message, Category, DiagnosticSeverity.Error, isEnabledByDefault: true);

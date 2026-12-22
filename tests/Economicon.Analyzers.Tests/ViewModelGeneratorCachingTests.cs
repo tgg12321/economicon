@@ -28,14 +28,23 @@ public class ViewModelGeneratorCachingTests
         }
         """;
 
-    // A refused class is an output too: its build error is kept, not made again.
-    private const string AndARefusedViewModel = """
+    // A refused class is an output too: its build error is kept, not made again. One refusal is of the class's
+    // own declaration and one of a bound member, because the generator reads where to report the two from
+    // different places: a declaration from the syntax it was handed, a member from its symbol.
+    private const string AndTwoRefusedViewModels = """
 
         [ViewModel]
         internal sealed class PriceView
         {
             [Bound]
             public long Price { get; set; }
+        }
+
+        [ViewModel]
+        internal sealed partial class CrateView
+        {
+            [Bound]
+            public partial double Mass { get; set; }
         }
         """;
 
@@ -44,10 +53,10 @@ public class ViewModelGeneratorCachingTests
     {
         var outputs = GeneratorRun.OutputsOfASecondRun(
             new ViewModelGenerator(),
-            TwoViewModels + AndARefusedViewModel,
+            TwoViewModels + AndTwoRefusedViewModels,
             static first => first.AddSyntaxTrees(CSharpSyntaxTree.ParseText("internal sealed class Elsewhere { public long Count; }")));
 
-        Assert.That(outputs, Has.Exactly(4).Items);
+        Assert.That(outputs, Has.Exactly(6).Items);
         Assert.That(outputs, Is.All.EqualTo(IncrementalStepRunReason.Cached));
     }
 
@@ -58,11 +67,11 @@ public class ViewModelGeneratorCachingTests
     {
         var outputs = GeneratorRun.OutputsOfASecondRun(
             new ViewModelGenerator(),
-            TwoViewModels + AndARefusedViewModel,
+            TwoViewModels + AndTwoRefusedViewModels,
             static first => WithItsSource(
-                first, TwoViewModels + AndARefusedViewModel + "\ninternal sealed class Elsewhere { public long Count; }"));
+                first, TwoViewModels + AndTwoRefusedViewModels + "\ninternal sealed class Elsewhere { public long Count; }"));
 
-        Assert.That(outputs, Has.Exactly(4).Items);
+        Assert.That(outputs, Has.Exactly(6).Items);
         Assert.That(outputs, Is.All.EqualTo(IncrementalStepRunReason.Cached));
     }
 

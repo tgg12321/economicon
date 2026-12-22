@@ -8,8 +8,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Economicon.Analyzers;
 
 /// <summary>
-/// The bound members of one marked view model, in declaration order. Only strings and enums leave here, so
-/// nothing a compilation owns is held between runs of the generator.
+/// The bound members of one marked view model, in declaration order, and what it refuses. Only strings,
+/// enums and plain values leave here, so nothing a compilation owns is held between runs of the generator.
 /// </summary>
 internal static class ViewModelMembers
 {
@@ -25,15 +25,24 @@ internal static class ViewModelMembers
             SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 
     /// <summary>
-    /// The bound properties and the names of the bound commands. Declaration order is the index: an index
-    /// never leaves the build it was made in, because a widget resolves a name through this lookup against
-    /// the same generated source it reads values from, so the stable key is the name.
+    /// The bound properties, the names of the bound commands, and the build errors the view model's members
+    /// earn. Declaration order is the index: an index never leaves the build it was made in, because a widget
+    /// resolves a name through this lookup against the same generated source it reads values from, so the
+    /// stable key is the name.
     /// </summary>
-    public static (ImmutableArray<BoundProperty> Properties, ImmutableArray<string> Commands) Of(
-        INamedTypeSymbol type)
+    public static (
+        ImmutableArray<BoundProperty> Properties,
+        ImmutableArray<string> Commands,
+        ImmutableArray<ViewModelRefusal> Refuses) Of(INamedTypeSymbol type)
     {
         var properties = ImmutableArray.CreateBuilder<BoundProperty>();
         var commands = ImmutableArray.CreateBuilder<string>();
+        var refuses = ImmutableArray.CreateBuilder<ViewModelRefusal>();
+
+        // Properties and commands are looked up apart, so each has its own set of names and one name may
+        // belong to a property and to a command at once.
+        var propertyNames = new HashSet<string>(StringComparer.Ordinal);
+        var commandNames = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var member in type.GetMembers())
         {
@@ -42,17 +51,21 @@ internal static class ViewModelMembers
                 continue;
             }
 
-            if (member is IMethodSymbol)
+            if (!(member is IMethodSymbol ? commandNames : propertyNames).Add(name))
+            {
+                refuses.Add(ViewModelRefusal.OfANameTwice(type.Name, member, name));
+            }
+            else if (member is IMethodSymbol)
             {
                 commands.Add(name);
             }
-            else if (member is IPropertySymbol property && Read(property, name) is { } read)
+            else if (member is IPropertySymbol property && Read(type.Name, property, name, refuses) is { } read)
             {
                 properties.Add(read);
             }
         }
 
-        return (properties.ToImmutable(), commands.ToImmutable());
+        return (properties.ToImmutable(), commands.ToImmutable(), refuses.ToImmutable());
     }
 
     // The attribute's own name wins outright, so a view model publishes exactly one name per member.
@@ -75,19 +88,24 @@ internal static class ViewModelMembers
         return null;
     }
 
-    private static BoundProperty? Read(IPropertySymbol property, string name)
+    private static BoundProperty? Read(
+        string type, IPropertySymbol property, string name, ImmutableArray<ViewModelRefusal>.Builder refuses)
     {
-        // A partial property has one declaration while the generator runs, because the implementing part is
-        // what the generator is about to write. T3 reports a bound property the generator cannot write; until
-        // then one that is not partial, or whose type has no kind, is left out so that the rest still builds.
-        if (property.DeclaringSyntaxReferences.Length != 1
-            || property.DeclaringSyntaxReferences[0].GetSyntax() is not PropertyDeclarationSyntax declared
-            || !declared.Modifiers.Any(SyntaxKind.PartialKeyword)
-            || KindOf(property.Type) is not { } kind)
+        // The kind is read first, so a property of a type the lookup cannot hold is reported as that and not
+        // as whatever its declaration would also have had to be.
+        if (KindOf(property.Type) is not { } kind)
         {
+            refuses.Add(ViewModelRefusal.OfAPropertyType(type, property, property.Type));
             return null;
         }
 
+        if (WhyItsValueCannotBeWritten(property, kind) is { } cannot)
+        {
+            refuses.Add(ViewModelRefusal.OfAPropertyDeclaration(type, property, cannot));
+            return null;
+        }
+
+        var declared = (PropertyDeclarationSyntax)property.DeclaringSyntaxReferences[0].GetSyntax();
         var row = kind == BoundKind.Rows ? ((INamedTypeSymbol)property.Type).TypeArguments[0] : null;
 
         return new BoundProperty(
@@ -98,20 +116,65 @@ internal static class ViewModelMembers
             property.SetMethod is not null,
             kind,
             row?.ToDisplayString(Declaration),
-            row is null ? [] : ColumnsOf(row));
+            row is null ? [] : ColumnsOf(row, refuses));
     }
 
-    // A row is a plain struct, so it can hold no text; a field of any other type has no column kind yet and
-    // is left out of the columns, which T3 turns into a report.
-    private static ImmutableArray<BoundColumn> ColumnsOf(ITypeSymbol row) =>
-    [
-        .. row.GetMembers()
-            .OfType<IFieldSymbol>()
-            .Where(field => !field.IsStatic && !field.IsImplicitlyDeclared)
-            .Select(field => (Field: Named(field), Kind: KindOf(field.Type)))
-            .Where(column => column.Kind is BoundKind.Whole or BoundKind.FixedPoint)
-            .Select(column => new BoundColumn(column.Field, column.Kind!.Value)),
-    ];
+    // The generated part holds the value and is the property's only implementation, so what it writes has to
+    // be a declaration the author left for it: partial, written nowhere else, and with the accessors the kind
+    // reads and fills.
+    private static string? WhyItsValueCannotBeWritten(IPropertySymbol property, BoundKind kind)
+    {
+        if (property.PartialImplementationPart is not null || property.DeclaringSyntaxReferences.Length != 1)
+        {
+            return "its value is already written by hand in another part of the class";
+        }
+
+        if (property.DeclaringSyntaxReferences[0].GetSyntax() is not PropertyDeclarationSyntax declared
+            || !declared.Modifiers.Any(SyntaxKind.PartialKeyword))
+        {
+            return "it is not partial, so the build has nowhere to write the value it holds";
+        }
+
+        if (kind == BoundKind.Rows)
+        {
+            return property.SetMethod is null
+                ? null
+                : "it is a list, whose rows the build makes and holds, so it has no setter";
+        }
+
+        return property.GetMethod is not null && property.SetMethod is not null
+            ? null
+            : "a bound value is read by a screen and filled by presentation, and this one has no "
+                + (property.SetMethod is null ? "setter" : "getter");
+    }
+
+    // A row is a plain struct copied as bytes, so it can hold no text: each field is one column of numbers,
+    // and a field of any other type is a column a screen could not show.
+    private static ImmutableArray<BoundColumn> ColumnsOf(
+        ITypeSymbol row, ImmutableArray<ViewModelRefusal>.Builder refuses)
+    {
+        var columns = ImmutableArray.CreateBuilder<BoundColumn>();
+
+        foreach (var field in row.GetMembers().OfType<IFieldSymbol>())
+        {
+            if (field.IsStatic || field.IsImplicitlyDeclared)
+            {
+                continue;
+            }
+
+            var kind = KindOf(field.Type);
+            if (kind is BoundKind.Whole or BoundKind.FixedPoint)
+            {
+                columns.Add(new BoundColumn(Named(field), kind.Value));
+            }
+            else
+            {
+                refuses.Add(ViewModelRefusal.OfARowField(row.Name, field, field.Type));
+            }
+        }
+
+        return columns.ToImmutable();
+    }
 
     private static BoundKind? KindOf(ITypeSymbol declared) => declared switch
     {

@@ -27,27 +27,36 @@ internal static class ViewModelSource
         "/// <exception cref=\"global::System.ArgumentOutOfRangeException\">No bound property has that index.</exception>";
 
     /// <summary>
-    /// What the generator makes of one marked class: the file to add, under its name, or the refusal to
+    /// What the generator makes of one marked class: the file to add, under its name, or the build errors to
     /// report.
     /// </summary>
-    public static ((string File, string Text)? Writes, ImmutableArray<ViewModelRefusal> Refuses) Of(
-        GeneratorAttributeSyntaxContext found)
+    public static ViewModelMade Of(GeneratorAttributeSyntaxContext found)
     {
         // The attribute goes on classes only, so anything else is already the compiler's own error (CS0592).
-        if (found.TargetSymbol is not INamedTypeSymbol type || found.TargetNode is not TypeDeclarationSyntax node)
-        {
-            return (null, []);
-        }
+        var type = (INamedTypeSymbol)found.TargetSymbol;
+        var node = (TypeDeclarationSyntax)found.TargetNode;
+        var declared = SourcePlace.Of(node.Identifier.GetLocation());
 
         if (WhyItCannotBeWrittenInto(node) is { } cannot)
         {
-            return (null, [ViewModelRefusal.OfADeclaration(type.Name, node.Identifier.GetLocation(), cannot)]);
+            return new ViewModelMade(
+                type.Name, declared, null, [ViewModelRefusal.OfADeclaration(type.Name, declared, cannot)]);
         }
 
-        var (properties, commands) = ViewModelMembers.Of(type);
+        var (properties, commands, refuses) = ViewModelMembers.Of(type);
+
+        // A view model with a refused member gets no file at all: one holding a lookup that member is missing
+        // from is what a screen would bind against and fail on while the game runs.
+        if (refuses.Length > 0)
+        {
+            return new ViewModelMade(type.Name, declared, null, refuses);
+        }
+
         var name = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat).Replace("global::", "");
 
-        return (
+        return new ViewModelMade(
+            type.Name,
+            declared,
             (
                 $"{name}.ViewModel.g.cs",
                 PartialTypeSource.Of(

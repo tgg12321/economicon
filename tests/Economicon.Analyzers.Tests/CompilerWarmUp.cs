@@ -112,16 +112,86 @@ public class CompilerWarmUp
         """;
 
     // One view model, for the view model generator's own first run: finding Economicon.UI's attribute in
-    // metadata, reading a class's properties and methods, and parsing a file of switch expressions.
+    // metadata, reading a class's properties and methods, and parsing a file of switch expressions. One bound
+    // member of every kind, because a kind left out of here is a reader whose first run is paid by whichever
+    // test meets it first.
     private const string AViewModel = """
         [Economicon.UI.ViewModel]
         internal sealed partial class WarmUpView
         {
             [Economicon.UI.Bound]
-            public long Warmth { get; set; }
+            public partial string Place { get; set; }
+
+            [Economicon.UI.Bound]
+            public partial long Warmth { get; set; }
+
+            [Economicon.UI.Bound]
+            public partial bool Freezing { get; set; }
+
+            [Economicon.UI.Bound]
+            public partial Economicon.Core.Fixed64 Mean { get; set; }
+
+            [Economicon.UI.Bound]
+            public partial Economicon.UI.RowsOf<WarmUpReading> Readings { get; }
 
             [Economicon.UI.Bound]
             public void Cool() => Warmth--;
+        }
+
+        internal struct WarmUpReading
+        {
+            public long Entity;
+            public Economicon.Core.Fixed64 Degrees;
+        }
+        """;
+
+    // And one view model for every refusal the generator makes but the one the tier earns, so the first
+    // build error of each is worded here: a class declaration it cannot write into, a bound property's own
+    // declaration it cannot write, a property and a row field of types the lookup has no kind for, and one
+    // name bound twice.
+    private const string RefusedViewModels = """
+
+        [Economicon.UI.ViewModel]
+        internal sealed class WarmUpClosedView
+        {
+            [Economicon.UI.Bound]
+            public long Warmth { get; set; }
+        }
+
+        [Economicon.UI.ViewModel]
+        internal sealed partial class WarmUpWrittenView
+        {
+            [Economicon.UI.Bound]
+            public long Warmth { get; set; }
+        }
+
+        [Economicon.UI.ViewModel]
+        internal sealed partial class WarmUpUnknownView
+        {
+            [Economicon.UI.Bound]
+            public partial double Rate { get; set; }
+        }
+
+        [Economicon.UI.ViewModel]
+        internal sealed partial class WarmUpTallyView
+        {
+            [Economicon.UI.Bound]
+            public partial Economicon.UI.RowsOf<WarmUpTally> Tallies { get; }
+        }
+
+        internal struct WarmUpTally
+        {
+            public bool Counted;
+        }
+
+        [Economicon.UI.ViewModel]
+        internal sealed partial class WarmUpTwiceView
+        {
+            [Economicon.UI.Bound]
+            public partial long Warmth { get; set; }
+
+            [Economicon.UI.Bound("Warmth")]
+            public partial long Degrees { get; set; }
         }
         """;
 
@@ -136,6 +206,10 @@ public class CompilerWarmUp
         // The generator's own first run: starting the compiler's generator driver and parsing what it wrote.
         GeneratedByLogMessages.Over(ALogMethod, tier: "L");
         GeneratorRun.Of(new ByteFormatGenerator(), AMarkedStruct, tier: "L");
+        GeneratorRun.Of(new ViewModelGenerator(), AViewModel + RefusedViewModels, tier: null);
+
+        // A tier of its own, for the refusal the assembly earns rather than the class: nothing else the
+        // generator reports is made for a view model in simulation code, so no other run words it.
         GeneratorRun.Of(new ViewModelGenerator(), AViewModel, tier: "L");
 
         // A second run over an edited file, with the compiler recording what each step did, as the caching

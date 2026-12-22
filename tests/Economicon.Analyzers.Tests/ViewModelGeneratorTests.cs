@@ -44,17 +44,20 @@ public class ViewModelGeneratorTests
             Does.Not.Match(@"\b(float|double|decimal|Single|Double|Decimal|Math|Random|Reflection|typeof|GetType|Activator|Dictionary|FrozenDictionary)\b"));
     }
 
-    // Every determinism rule reads generated code too, so what the generator writes into a tier L assembly
-    // must be clean under them. A view model lives on the frame thread, but a mod may hold one in an
-    // assembly that also carries simulation code.
+    // Every determinism rule reads generated code too, so nothing the generator writes may break one. The
+    // generator itself refuses a view model in a simulation assembly (ViewModelRefusalTests), so what it
+    // wrote is stamped with the tier afterwards and the rules are held over that: the rules are what guards
+    // the written code, whatever assembly a later change lets a view model live in.
     [Test]
-    public void Generate_WhatItWritesInATierLAssembly_BreaksNoneOfTheSixDeterminismRules()
+    public void Generate_WhatItWritesReadAsTierLCode_BreaksNoneOfTheSixDeterminismRules()
     {
-        var run = Generated(ViewModelSources.OfEveryKind, tier: "L");
+        var run = Generated(ViewModelSources.OfEveryKind);
 
         Assert.That(run.Errors, Is.Empty);
         Assert.That(
-            ReportedByRule.Over(EveryDeterminismRule.Instances, run.Grown).Select(found => found.ToString()),
+            ReportedByRule
+                .Over(EveryDeterminismRule.Instances, StampedCompilation.AsTier(run.Grown, "L"))
+                .Select(found => found.ToString()),
             Is.Empty);
     }
 

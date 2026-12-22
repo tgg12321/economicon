@@ -21,3 +21,8 @@ ECON0120 | ByteFormat | Error | ByteFormatGenerator, a [ByteFormat] struct's mem
 ECON0121 | ByteFormat | Error | ByteFormatGenerator, a [ByteFormat] struct's member cannot be set by the generated reader
 ECON0122 | ByteFormat | Error | ByteFormatGenerator, a [ByteFormat] struct's declaration is not one the build can write into
 ECON0130 | ViewModel | Error | ViewModelGenerator, a [ViewModel] class's declaration is not one the build can write into
+ECON0131 | ViewModel | Error | ViewModelGenerator, a [Bound] property's declaration is not one the build can write
+ECON0132 | ViewModel | Error | ViewModelGenerator, a [Bound] property is of a type the by-name lookup has no kind for
+ECON0133 | ViewModel | Error | ViewModelGenerator, a [Bound] list's row holds a field no table column can show
+ECON0134 | ViewModel | Error | ViewModelGenerator, a [ViewModel] class binds one name twice
+ECON0135 | ViewModel | Error | ViewModelGenerator, a [ViewModel] class is in an assembly that holds simulation code
