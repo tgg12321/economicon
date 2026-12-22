@@ -1,0 +1,125 @@
+{
+  "goal": "m6-mod-loader",
+  "outcomes": [
+    "**A pack's module runs.** `econ run` on a scenario whose packs include a folder pack with a built mod assembly runs that pack's module; the final state hash equals the same module compiled into the catalog. No engine file names the mod.",
+    "**The manifest says what to load.** `pack.json` names the assemblies the pack carries, by path inside the pack, and marks each as simulation or presentation. `carriesCode` without an assembly, and an assembly without `carriesCode`, are each a content fault with pack, file and line. Existing packs load unchanged.",
+    "**Headless hosts skip presentation code.** `econ run` loads the simulation assemblies only; a presentation assembly is listed as skipped and its file is not opened.",
+    "**No scanning.** An assembly declares its modules explicitly; the loader makes those and looks at no other type. An assembly that declares none is refused.",
+    "**Order and dependencies.** Packs load code in the resolved load order. A mod may use types from a pack it declares a dependency on, and both see the same type. Using another pack's assembly without declaring the dependency is refused, naming both packs. Two mods that each ship a different version of one private library both work.",
+    "**One engine.** A mod always gets the host's own copy of an engine assembly, also when the pack ships one (test: a mod folder with a stale engine assembly beside it).",
+    "**Precise refusals**, each naming the pack and the file, each with a test, and no world built: missing file; a file that is not a .NET assembly; a path that leaves the pack folder; an engine member the mod needs and this engine lacks; a module whose constructor throws; a module ID outside the pack's own ID; two packs giving one module ID; a simulation assembly with no tier stamp; a native build of the host.",
+    "**The host can show it.** A public read lists each code pack with its ID, version, assemblies, tier and whether each was loaded, before any of that code runs, so a game can ask the player first and leave a pack out. `econ content` prints the same as JSON.",
+    "**One place loads code.** An architecture test shows `Economicon.Mods` is the only engine assembly that uses the runtime's assembly loading. The NativeAOT CI job stays green with no new suppression outside that project."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Load a pack's assembly in a context of its own, against the host's own engine",
+      "acceptance": [
+        "progress.md holds the decision record, written before the loader is built, for the two things goal.md names under *Risks and unknowns* and *Agents decide*: (a) the load-context design, comparing at least two real options (one collectible `AssemblyLoadContext` per pack with engine assemblies resolved to the host's, against one shared context for every pack, against `Assembly.LoadFrom` with the default context), each judged against this project's constraints (two packs shipping different versions of one private library, determinism, AOT, readability, what a later goal needs to hash the bytes), with links to what was opened this session (the runtime's own documentation and source for `AssemblyLoadContext`, `AssemblyDependencyResolver` and the default-context fallback) and what `econ` would have to do differently under each; (b) how `src/Economicon.Mods` is marked for the trim and AOT analysers, which are build errors everywhere, and how `econ` reaches it without those errors spreading, with the reason for the narrowest marking found and the setting it was chosen over.",
+        "`src/Economicon.Mods` and `tests/Economicon.Mods.Tests` exist, are listed in `Economicon.slnx` and in `.github/macos-gate.slnf` (appended, per the lane note), and `pwsh -NoProfile -File scripts/check.ps1` is green with every analyser on and no suppression anywhere outside `src/Economicon.Mods`; the settings files the marking needed are named in progress.md with a one-line reason each.",
+        "A public call in `Economicon.Mods` takes an opened `ContentPack` and a path inside it and loads that assembly from the bytes read through the pack (`ContentPack.Read`, so an archive pack reads the same way a folder does), keeping those bytes available to a caller that will hash them (design: *the bytes that are loaded are read once and kept available to hash*); a test loads the built `testmods/TestMod` assembly out of a pack folder, with no project reference to it in the loader or its tests, and gets its types back.",
+        "An engine type the loaded assembly names is the host's own: a test asserts the `Type` object the loaded assembly reports for `Economicon.Sim.IModule` and for `Economicon.Core.NamespacedId` is reference-equal to the host's, and a second test puts a stale copy of an engine assembly in the mod's pack folder beside it and shows the host's copy is what the mod got and the pack's file was never opened.",
+        "On a host that cannot load code (no dynamic code: a NativeAOT build), a pack that carries code is refused with a message naming the pack and saying a native build loads no mod code, and nothing of a world is built; the test drives the same decision the loader makes rather than naming a test build."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Make the modules an assembly declares, and no other type, with the tier from its stamp",
+      "acceptance": [
+        "progress.md records how an assembly declares its modules, with the option it was chosen over (for example an assembly-level attribute listing the module types against a well-known entry type the loader looks up by name), judged against: no reflection scanning (design section 4.6), what a modder has to write, and what a wrong declaration can be told about.",
+        "`testmods/TestMod` declares its modules that way and nothing else about it changes; a test loads it from a pack folder and gets exactly the declared modules, each one's `Id`, `Version` and `DependsOn` as the compiled-in module reports them.",
+        "The loader makes only the declared types: a test adds a public `IModule` type to the loaded assembly that the declaration leaves out, and shows it is not made and that the loader examined no type other than the declared ones.",
+        "An assembly that declares no module at all is refused with a message naming the pack and the file, and nothing of a world is built.",
+        "The tier of a loaded assembly is read from its `[SimAssembly]` stamp and never from the manifest (design section 5): a test shows the tier the loader reports for the tier L and the tier A test mods, and an assembly the manifest marks as simulation with no stamp is refused, naming the pack and the file."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Let pack.json name the assemblies a pack carries, as simulation or presentation",
+      "acceptance": [
+        "`pack.json` reads a list of the assemblies the pack carries, each a path inside the pack and a mark of simulation or presentation, through the position-keeping reader, so every entry keeps the line it was written on; the field names and entry shape are recorded in progress.md with what they were chosen over.",
+        "`carriesCode` with no assembly named, and an assembly named without `carriesCode`, are each a content fault naming the pack, the file and the line the field was written on, with a test each.",
+        "A named path that leaves the pack folder, names a file the pack does not hold, or is otherwise not a path inside a pack is a content fault naming the pack, the file and the line, with a test each.",
+        "Every pack already in the repository (`testmods/packs/*`, `samples/*/pack`) loads unchanged with no new field, and the canonical writer round-trips a manifest that names assemblies: a test writes one out and reads it back to the same manifest, and the committed golden files of the canonical form record the change with the reason in progress.md.",
+        "`src/Economicon.Content/PublicAPI.Unshipped.txt` holds the new public members, with the reason in progress.md."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Build the run's modules from the packs, in load order, so econ run runs a pack's module",
+      "acceptance": [
+        "A public call in `Economicon.Mods` takes a resolved pack set and gives back the modules its code packs bring, loading each pack's assemblies in the resolved load order (`PackOrder`), so two runs over the same packs make the same modules in the same order on every machine, with a test over three packs whose dependency order differs from the order they were handed in.",
+        "`econ run` hands those modules to the run beside the catalog it already has: a test runs a scenario whose `packs` include a folder pack holding a built mod assembly, and the run's own module list names the pack's module.",
+        "The final state hash of that run equals the hash of the same scenario run with the module compiled into the catalog, with a test asserting the two hashes are equal.",
+        "No engine file names the mod: the existing architecture test that searches `src/` and the sample base pack for the stand-in mod stays green, and a test shows the loader's own sources name no mod either.",
+        "Two packs whose code gives one module ID are refused, naming both packs, and nothing of a world is built."
+      ],
+      "depends": ["T2", "T3"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Show the code packs before their code runs, and skip presentation code in a headless host",
+      "acceptance": [
+        "A public read in `Economicon.Mods` lists each code pack of a resolved pack set with its ID, version, the assemblies it names, each assembly's tier and whether it was loaded or skipped and why, and a test proves the list can be read before any of that code runs (no module of the pack is made, no declared type is touched) so a game can ask the player first.",
+        "A host can leave a pack out from that list: a test loads a set with two code packs, leaves one out by ID, and shows only the other's module reaches the run and the left-out pack's file was never opened.",
+        "`econ run` loads the simulation assemblies only: a test over a pack naming one simulation and one presentation assembly shows the presentation assembly listed as skipped with its reason and its file never opened (asserted on the file, not on a flag the loader sets).",
+        "`econ content` prints the same listing as JSON, with each code pack's assemblies, tier and loaded-or-skipped state, bounded and paged the way the pack listing already is, and the printed shape is covered by a test.",
+        "The run report's JSON says how long loading the pack's code took, with a test; there is no budget on it (goal.md, *Performance*)."
+      ],
+      "depends": ["T4"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Let a pack use a pack it depends on, and two packs ship different versions of one library",
+      "acceptance": [
+        "A mod may use types from a pack it declares a dependency on: two new test mod packs, the second declaring a dependency on the first and naming its types, both load, and a test shows a type they both name is one `Type` object in both.",
+        "A pack that uses another pack's assembly without declaring the dependency is refused, naming both packs and the file, and nothing of a world is built.",
+        "Two packs that each ship a different version of one private library both work: two test mod packs each carrying its own build of a small library of the same name at different versions load together, each sees its own version, and a test reads a value from each that only that version gives.",
+        "The test mods and library builds this needs live under `testmods/`, are reached from pack folders rather than by reference (goal.md, *Moddability*), and no engine file names them."
+      ],
+      "depends": ["T4"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Refuse precisely, naming the pack and the file, and build no world",
+      "acceptance": [
+        "Each of the refusals goal.md lists that earlier tasks have not already covered has a test showing the message names the pack and the file and that nothing of a world was built: a file the pack does not hold; a file that is not a .NET assembly (truncated bytes, text, a zip); an engine member the mod needs and this engine lacks (a mod built against a member removed since); a module whose constructor throws, with the pack, the file and the module named and the cause kept.",
+        "A module whose ID is not under the pack's own ID is refused, naming the pack, the file, the module ID and the ID it would have had to be under, with a test.",
+        "Every refusal of the loader is one kind of fault reported the way content faults already are (pack, file, line where there is one), so a host and `econ` report a code fault beside a content fault without a second shape; a test enumerates the refusal kinds and shows each carries a pack and a file.",
+        "A refusal of one pack does not take the run down silently: a test over a set with one broken code pack and one good one shows the fault names the broken pack alone and nothing of a world was built."
+      ],
+      "depends": ["T4"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Hold the loader to one place, prove a loaded system allocates nothing per tick, and write the docs",
+      "acceptance": [
+        "An architecture test shows `Economicon.Mods` is the only engine assembly that uses the runtime's assembly loading (`AssemblyLoadContext`, `Assembly.Load*`, `Assembly.ReflectionOnly*` and the rest of the set the test names), with the companion test that proves the search finds the loader's own use, so the test cannot pass on a search that matched nothing.",
+        "A zero-allocation tick test runs a world whose schedule holds a loaded mod's system (loaded from a pack folder, not compiled in) and asserts 0 bytes allocated per warmed tick.",
+        "The docs say plainly that mod code is not sandboxed and runs with the game's permissions (design section 7.1), beside what a pack has to declare to carry code and what the loader refuses.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green and a local NativeAOT publish of `econ` succeeds, with no suppression outside `src/Economicon.Mods` anywhere in the diff."
+      ],
+      "depends": ["T5", "T6", "T7"],
+      "passes": false,
+      "blocked_by": null
+    }
+  ]
+}
