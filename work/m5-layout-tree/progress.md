@@ -922,3 +922,65 @@ free. So `finish-goal` runs now with T10 open:
   the owner's PC is not measured yet, that the goal is not finished until it is, and what the numbers must be.
 - The stored table-scene baseline (A4, reads about a third high) stays as it is and is listed in the summary.
 - Problems the review finds become tasks as usual; the next sessions do them and then run `finish-goal` again.
+
+## Adversary round 1 (2026-12-22, commit 398ee31d)
+
+**Verdict: FIX FIRST.** Four findings, all becoming tasks (T11 to T14). The review confirmed the rest of the
+goal: eight mutations killed, 0 managed bytes per frame at 5,000, 20,000 and 80,000 widgets, layout cost
+linear in widget count (worst-case full sweep 0.54 ms at the scene's 5,000 widgets), rectangles identical
+whatever order the kinds were registered in, 1,000-deep nesting safe, the kind tag open to a mod and
+`UiDrawList` write access internal as goal.md requires, and the tree's counters readable as JSON from the
+CLI. It found no guardrail crossed, every "Notes for review" line explained, the owner layers clean, and
+nothing anywhere claiming a budget only T10 measures has been met.
+
+**Findings.**
+
+1. *A changed clip does not re-lay out what it clips* (`WidgetTree.Layout.cs:191`, `TableWidget.cs:240`). A
+   widget's layout can depend on its clip as well as its box — `TableWidget.LayOut(area, clip)` decides how
+   many rows exist from the area intersected with the clip — but the tree marks a widget for another layout
+   only when its own box changes. A table of a fixed height in a scroll container keeps the same box when the
+   screen height or a clipping ancestor's padding changes, so it keeps the row set the old, smaller clip
+   revealed and the rest of the screen is silently blank. A scale change hides it (everything goes stale);
+   a window resize at the same scale, or a second 100 % monitor, does not. Five probes, e.g. a 200-row table
+   laid out at 300×100 then 300×500 stays at 5 rows laid out where 27 are now visible, and its draw list's
+   lowest painted edge stays at 100. → **T11**.
+2. *The three-resolution pictures the owner is told he can look at do not exist* (goal.md, *How the owner will
+   check it*, bullet 2). Nothing renders a screen at 1920×1080, 2560×1440 or 3840×2160: the picture tests draw
+   a 32×32 and a 96×64 target, the goal added no image file, and `econ bench --pictures` writes glyph atlas
+   pages, not the laid-out screen. The three resolutions are tested as rectangles only. The owner's own
+   acceptance step cannot be performed. → **T12**.
+3. *Content that overflows a plain container is drawn but not hit* (`WidgetTree.HitTesting.cs:51`). The
+   descent enters a child only when the child's own rectangle holds the point, so an ancestor that does not
+   hold it prunes everything below. Overflow outside a scroll container is a case *Done when* 1 requires the
+   layout to support and nothing clips, so drawing and hit testing disagree about the same pixel; it also
+   contradicts the method's documented contract and T5's decision record. Probe: a 60-high row inside a
+   20-high column, the point (5, 40) answers the root instead of the row. → **T13**.
+4. *Painter's order in hit testing is unprotected* (`WidgetTree.HitTesting.cs:51`). Reversing the child scan
+   from last-first to first-last — the mutation that breaks "a widget drawn over another is the one found" —
+   leaves all 537 UI tests green, because no test puts two siblings over the same pixel. *Done when* 4 asks
+   for the topmost widget. → **T14**.
+
+**Follow-ups the review raised (not tasks; nothing in the repo reaches them).**
+
+- `WidgetTree` has no public `Remove` or `Clear`, so a mod can build a tree up but not tear part of it down.
+  Nothing exposes a shared tree yet; the goal that puts a screen in `GameHost` will need it.
+- `WriteDrawList` walks `_tableWidgets` in registration order, not tree order, so two overlapping tables
+  would paint in the order they were added. One table today.
+- `PayloadForTable` called twice over one `TableWidget` quietly makes a second table widget over the same
+  instance (the `ReadItsFont` half of this is already listed above).
+- `_layoutStamp` is bumped unchecked, so after 2^32 layouts `WasLaidOutAgain` is wrong for one layout; worth
+  a word in the doc comment rather than a fix.
+- A table widget given children throws at layout rather than at `Add`, so the error names the widget a frame
+  late.
+- `LayOut` takes the logical size as `scale.LogicalOf(widthInPixels)`, so a window whose pixel size is not a
+  whole multiple of the scale leaves a sub-pixel strip unpainted on the right and bottom. Correct by the
+  whole-logical-units rule, but a real letterbox at odd window sizes.
+- `UiDrawList.ClipTo` searches its clips linearly (already a follow-up above).
+
+**The full gate on this commit was red, from the machine, not the branch.** `scripts/check.ps1 -Full` RED in
+1,244.1s with six failures, all in `Economicon.Quality.Tests`
+(`BaseBuildCacheTests`, `PassBaselinesTests`, `DesktopOnlySdlRuntimesTests`), every one a
+`System.TimeoutException: dotnet build … was stopped after 00:02:00`. None of those files is in this goal's
+diff, and the run overlapped the adversary's own Release test runs on the same PC; the adversary re-ran
+exactly those three fixtures on a quieter machine and got 13 passed, 0 failed. The gate is re-run at the next
+`finish-goal`, and CI on an idle runner is the arbiter.

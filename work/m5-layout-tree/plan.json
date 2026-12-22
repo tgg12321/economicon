@@ -35,7 +35,9 @@
         "Alignment on the main axis (start, centre, end) and on the cross axis (start, centre, end, stretch) places children as hand-computed in both a row and a column, including a cross-axis centre that lands on a half unit.",
         "A widget whose minimum is above its maximum throws when the tree is laid out, with a message naming the widget and both numbers; a test asserts the message, and `scripts/check.ps1` is green."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -49,7 +51,9 @@
         "At a player multiplier of 1.25 every size is 1.25 times larger and the layout reflows inside the same window (a test shows the changed child sizes and the unchanged root rectangle); the multiplier's allowed range is enforced, tested at both ends, and logged in questions.md as an `A<n> (T3, <date>): Owner review:` assumption (goal.md, *Agents decide*).",
         "A table's column edges follow the same rounding rule, and a test at scale 4/3 proves the columns neither gap nor overlap and that the last column's right edge is the table's own."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -63,7 +67,9 @@
         "A scale change marks all built layout and every built cell text stale exactly once: a test counts one invalidation sweep, proves the next layout rebuilds every rectangle and every cell text, and proves a second layout at the same scale rebuilds nothing (the spike's handover says the per-row change counts cannot see a scale change).",
         "A widget that starts showing another item compares that item's change count at the moment it is realized, so no stale text is drawn from a slot another item now owns; a test scrolls one row out of a slot and a different row into it after the row that left changed, and `scripts/check.ps1` is green."
       ],
-      "depends": ["T3"],
+      "depends": [
+        "T3"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -77,7 +83,9 @@
         "Hit testing answers the topmost widget under a point at scales 1, 4/3 and 2, converting a mouse position in window units to pixels (`m4-platform-input`, summary); tests cover a point over overlapping siblings, a point in a container's padding, and a point outside the tree.",
         "A point on an edge two widgets share belongs to exactly one of them, by a rule recorded in progress.md, and a test walks every shared edge of a small nested tree proving each such point is claimed once."
       ],
-      "depends": ["T3"],
+      "depends": [
+        "T3"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -90,7 +98,10 @@
         "The table takes its row height and column widths in logical units and turns them into pixels through T3's scale and rounding rule, with a test at scale 4/3 proving the rows neither gap nor overlap and that the first visible row is right when the scroll offset lands inside a row.",
         "A table inside a scroll container writes its rows under that container's clip, and rows laid out and drawn stay at most the visible rows + 2 with the clip narrower and shorter than the table (goal.md, *Performance*); a test counts both."
       ],
-      "depends": ["T4", "T5"],
+      "depends": [
+        "T4",
+        "T5"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -104,7 +115,9 @@
         "`ViewFrame` carries the display scale and the target's pixel size, taken from the host's window or offscreen target (`GameHost` keeps its window private today); a test reads both from a view at a display scale other than 1, and the `PublicAPI.Unshipped.txt` files of `Economicon.Host` and `Economicon.Render` record the new members with a reason in progress.md.",
         "A picture test on the software device finds the expected cell backgrounds and glyphs of a table in a scroll container, nothing outside the clip, and UI over scene content; a second picture, taken after the glyph atlas refills, shows the table's text back without its cell text being rebuilt (goal.md, *Risks and unknowns*, \"Glyph page refills\")."
       ],
-      "depends": ["T6"],
+      "depends": [
+        "T6"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -118,7 +131,9 @@
         "Functional runs prove the counts in goal.md, *Performance*: widgets re-laid out at most the changed widget, its ancestors and the siblings they move, and 0 when nothing changed; rows laid out and drawn at most the visible rows + 2.",
         "Both scenes report as JSON the widgets laid out, the rows laid out and drawn, the glyph runs rebuilt and the draw calls in the UI pass, with a test on the JSON of each."
       ],
-      "depends": ["T7"],
+      "depends": [
+        "T7"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -131,7 +146,9 @@
         "A picture test of the mod's screen on the software device shows its cell backgrounds and glyphs inside its container and nothing outside it.",
         "`scripts/check.ps1 -Full` is green in `tradegame-game` pointed at this worktree with the `EngineRoot` environment variable, that repo's `git status --porcelain` is empty before and after, and the run's time and output are recorded in progress.md."
       ],
-      "depends": ["T7"],
+      "depends": [
+        "T7"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -144,9 +161,67 @@
         "`engine:table-load` still meets the tightened CPU budget it carries on `main` with the table in the general tree, measured on the owner's PC.",
         "The first baseline of each new scenario is appended to `benchmarks/baselines.jsonl` (one line each, an agent change with a reason in progress.md)."
       ],
-      "depends": ["T8", "T9"],
+      "depends": [
+        "T8",
+        "T9"
+      ],
       "passes": false,
       "blocked_by": "waits on the owner's PC being free for performance runs, and on m4-frame-bench reaching main for the presentation suite"
+    },
+    {
+      "id": "T11",
+      "title": "Re-lay out a widget whose clip changed, not only one whose box changed",
+      "acceptance": [
+        "A widget whose laid-out clip changes is laid out again even when its own rectangle is identical: the tree either keeps the clip each clip-dependent widget was laid out at and compares it where the fresh clip is known, or continues the descent into children of a container whose content box changed and lets each clip-dependent widget decide; the choice and why is one line in progress.md.",
+        "The adversary's probe holds: a 200-row table of a fixed height in a scroll container, laid out at 300x100 and then at 300x500, lays out the rows the bigger clip now shows (5 rows, then 27 - the 25 that fit plus the two beyond the area) instead of staying at 5, and its draw list paints a row background down to the new clip's lowest edge instead of stopping at 100.",
+        "The same screen laid out at 1920x1080 and then 2560x1440 at the same scale shows more rows at the taller size - the window-resize-at-equal-scale case, which a scale change was hiding because everything went stale.",
+        "Setting padding on a scroll container lays out again what that container clips: a child whose box is unchanged but whose clip shrank from 100 to 40 units reports that it was laid out again, with a test.",
+        "`MustLayOutAgain`'s doc comment no longer states the assumption that was wrong (that a widget whose area changed is already marked by the tree), the counters the goal's *Performance* item names still hold - 0 widgets re-laid out when nothing changed, and at most the changed widget, its ancestors and the siblings it moves after one text change - with the existing tests green, and `scripts/check.ps1` is green."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Render the test screen at the three resolutions as pictures the owner can look at",
+      "acceptance": [
+        "A rendering test draws one nested screen of numbered rows and neutral colours to an offscreen target at 1920x1080 scale 1, 2560x1440 scale 4/3 and 3840x2160 scale 2, through the same layout and draw path the scenes use (goal.md, *How the owner will check it*, bullet 2).",
+        "Each of the three is written as an image file to a path the test reports and the summary can link, and the test asserts on the picture - the expected cell backgrounds and glyphs, nothing outside the clip, and UI over scene content - so a broken picture fails rather than only being written.",
+        "The three pictures show the same widgets and the same visible rows, matching what `ScaledLayoutTests` already proves about the rectangles; a test states that correspondence rather than leaving the pictures unchecked against the layout.",
+        "The scene sizes used for the pictures are not the compile-time constants of the load scenes (`SceneWidth`, `SceneHeight`): the resolution is a parameter, with a test at each of the three.",
+        "progress.md records where the pictures are written and the summary links them, and `scripts/check.ps1` is green."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Hit test what is drawn, so content overflowing a plain container is found",
+      "acceptance": [
+        "Hit testing and drawing agree about every pixel: the descent enters a child's subtree whenever the point is inside the child's clip (which is what decides what is drawn) and answers the deepest child whose own box holds the point - or, if instead the pruning is kept as the contract, `Arrange` refuses overflow outside a scroll container and the refusal is tested; the choice and why is a decision record in progress.md.",
+        "The adversary's probe holds: a 60-high row inside a 20-high column with no scroll container, laid out at 40x100, answers the row for the point (5, 40) rather than the root; content larger than its container is a case *Done when* 1 requires the layout to support.",
+        "`DeepestChildUnder`'s documented contract and T5's decision record in progress.md both describe the rule the code now follows, and the T5 tests that already cover a point over overlapping siblings, a point in a container's padding and a point outside the tree stay green.",
+        "Hit testing still answers correctly at scales 1, 4/3 and 2, a point on a shared edge still belongs to exactly one widget, and nested clips still intersect, with the existing tests green and `scripts/check.ps1` green."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T14",
+      "title": "Test that hit testing answers the topmost widget",
+      "acceptance": [
+        "A test puts two siblings over the same pixel - a later child covering an earlier one - and asserts the later, topmost one is answered (goal.md, *Done when* 4).",
+        "The test fails when the child scan in `DeepestChildUnder` is reversed from last-first to first-last: that mutation leaves all 537 UI tests green today, which is why *Done when* 4's painter's order is unprotected.",
+        "progress.md records the probe and that reverting the scan now fails it, and `scripts/check.ps1` is green."
+      ],
+      "depends": [
+        "T13"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
