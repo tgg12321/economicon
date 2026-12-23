@@ -363,6 +363,7 @@ public sealed partial class TextLibrary
                     numbers,
                     ids.ToImmutable(),
                     byLanguage,
+                    NumberTextsOf(declared),
                     new bool[ids.Count],
                     theDefault,
                     chosen == NoLanguage ? theDefault : chosen));

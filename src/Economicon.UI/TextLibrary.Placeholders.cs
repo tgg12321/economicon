@@ -20,7 +20,8 @@ public sealed partial class TextLibrary
     /// <summary>
     /// Writes the text of <paramref name="number"/> into <paramref name="into"/>, with each
     /// <c>{name}</c> replaced by the value of that name among <paramref name="values"/>, and answers how many
-    /// characters it wrote. A slot no value names is written out with its braces, so a wording the code does
+    /// characters it wrote. A value that is a number is written by the <see cref="NumberText"/> of the
+    /// language in use. A slot no value names is written out with its braces, so a wording the code does
     /// not fill is visible rather than silent. A result longer than <paramref name="into"/> is cut to fit and
     /// counted in <see cref="CutTexts"/>.
     /// </summary>
@@ -41,7 +42,9 @@ public sealed partial class TextLibrary
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(number, loaded.Ids.Length, nameof(number));
 
         var parts = WordingOf(loaded, number);
-        return parts.IsDefault ? Cut(loaded.Ids[number], into) : Filled(parts, into, values);
+        return parts.IsDefault
+            ? Cut(loaded.Ids[number], into)
+            : Filled(parts, into, values, NumberTextOf(loaded));
     }
 
     /// <summary>
@@ -137,8 +140,14 @@ public sealed partial class TextLibrary
         Fault(def, ValueField, ContentErrorKind.MalformedPlaceholder, $"'{written}' holds {reason}");
 
     private int Filled(
-        ImmutableArray<TextPart> parts, Span<char> into, scoped ReadOnlySpan<TextValue> values)
+        ImmutableArray<TextPart> parts,
+        Span<char> into,
+        scoped ReadOnlySpan<TextValue> values,
+        NumberText numbers)
     {
+        // One buffer for every number of this text, outside the loop: a stackalloc inside one would take its
+        // own room per part and so grow the stack with the wording.
+        Span<char> number = stackalloc char[LongestNumberText];
         var written = 0;
         var fits = true;
         foreach (var part in parts)
@@ -149,27 +158,30 @@ public sealed partial class TextLibrary
                 continue;
             }
 
-            if (ValueOf(values, part.Text) is { } value)
+            if (ValueOf(values, part.Text) is not { } value)
             {
-                fits &= Copy(value, into, ref written);
+                fits &= Copy("{", into, ref written);
+                fits &= Copy(part.Text, into, ref written);
+                fits &= Copy("}", into, ref written);
                 continue;
             }
 
-            fits &= Copy("{", into, ref written);
-            fits &= Copy(part.Text, into, ref written);
-            fits &= Copy("}", into, ref written);
+            fits &= value.Text is { } text
+                ? Copy(text, into, ref written)
+                : numbers(value.Number, number, out var digits)
+                    && Copy(number[..digits], into, ref written);
         }
 
         return fits ? written : WasCut(into, written);
     }
 
-    private static string? ValueOf(scoped ReadOnlySpan<TextValue> values, string name)
+    private static TextValue? ValueOf(scoped ReadOnlySpan<TextValue> values, string name)
     {
         foreach (var value in values)
         {
             if (string.Equals(value.Name, name, StringComparison.Ordinal))
             {
-                return value.Value;
+                return value;
             }
         }
 

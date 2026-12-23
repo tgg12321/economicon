@@ -8,8 +8,9 @@ namespace Economicon.UI;
 
 /// <summary>
 /// Writes a text library's loaded set as JSON, so an agent can see which languages a load brought, which one
-/// is in use, which one every text falls back to, and the wording of each text in each language with the pack,
-/// file and line it came from, without a window to look at.
+/// is in use, which one every text falls back to, whose writing each language's numbers are shown in, and the
+/// wording of each text in each language with the pack, file and line it came from, without a window to look
+/// at.
 /// </summary>
 public static class LoadedTextsJson
 {
@@ -47,6 +48,10 @@ public static class LoadedTextsJson
             writer.WriteStartObject();
             writer.WriteString("code", language.Code);
             writer.WriteBoolean("isDefault", language.IsDefault);
+
+            // Whose digits a number of this language is shown in: the engine's invariant writing, or one a
+            // game or a mod registered for it.
+            writer.WriteBoolean("ownNumberFormat", texts.FormatsNumbersItself(language.Code));
             WriteWhere(writer, language.Id, language.Where);
             writer.WriteEndObject();
         }

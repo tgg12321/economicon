@@ -83,6 +83,25 @@ internal sealed class TextAllocationTests
     }
 
     [Test]
+    public void Fill_ANumberFilledOverAndOver_AllocatesNothing()
+    {
+        var number = _texts.NumberOf(new NamespacedId("testpack.themes:with-a-name"));
+        var price = Fixed64.One / 3;
+        var written = 0;
+
+        var allocated = Allocation.Measure(
+            WarmUpReads,
+            MeasuredReads,
+            _ => written = _texts.Fill(number, _into, TextValue.Of("name", price)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(written, Is.EqualTo("Test text for 0.3333333333.".Length));
+        });
+    }
+
+    [Test]
     public void Fill_ATextWithNoWording_AllocatesNothingWhileItShowsItsId()
     {
         var number = _texts.NumberOf(new NamespacedId("testpack.themes:nothing-words-this"));

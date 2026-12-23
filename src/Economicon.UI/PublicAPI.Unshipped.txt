@@ -769,14 +769,12 @@ Economicon.UI.TextLibrary.NumberOf(Economicon.Core.NamespacedId text) -> int
 Economicon.UI.TextLibrary.TextLibrary(Economicon.Core.JsonLinesLogger! logger) -> void
 Economicon.UI.TextLibrary.Texts.get -> System.Collections.Immutable.ImmutableArray<Economicon.UI.PackText!>
 Economicon.UI.TextValue
-Economicon.UI.TextValue.Deconstruct(out string! Name, out string! Value) -> void
 Economicon.UI.TextValue.Equals(Economicon.UI.TextValue other) -> bool
 Economicon.UI.TextValue.Name.get -> string!
-Economicon.UI.TextValue.Name.init -> void
+Economicon.UI.TextValue.Number.get -> Economicon.UI.TextNumber
+Economicon.UI.TextValue.Text.get -> string?
 Economicon.UI.TextValue.TextValue() -> void
-Economicon.UI.TextValue.TextValue(string! Name, string! Value) -> void
-Economicon.UI.TextValue.Value.get -> string!
-Economicon.UI.TextValue.Value.init -> void
+Economicon.UI.TextValue.TextValue(string! name, string! text) -> void
 override Economicon.UI.TextDef.Equals(object? obj) -> bool
 override Economicon.UI.TextDef.GetHashCode() -> int
 override Economicon.UI.TextDef.ToString() -> string!
@@ -791,3 +789,26 @@ static Economicon.UI.TextValue.operator ==(Economicon.UI.TextValue left, Economi
 ~override Economicon.UI.TextValue.ToString() -> string
 Economicon.UI.LoadedTextsJson
 static Economicon.UI.LoadedTextsJson.Write(Economicon.UI.TextLibrary! texts, System.IO.Stream! output) -> void
+Economicon.UI.NumberText
+virtual Economicon.UI.NumberText.Invoke(Economicon.UI.TextNumber number, System.Span<char> into, out int written) -> bool
+Economicon.UI.TextNumber
+Economicon.UI.TextNumber.Deconstruct(out long Raw, out bool IsExactFraction) -> void
+Economicon.UI.TextNumber.Equals(Economicon.UI.TextNumber other) -> bool
+Economicon.UI.TextNumber.ExactFraction.get -> Economicon.Core.Fixed64
+Economicon.UI.TextNumber.IsExactFraction.get -> bool
+Economicon.UI.TextNumber.IsExactFraction.init -> void
+Economicon.UI.TextNumber.Raw.get -> long
+Economicon.UI.TextNumber.Raw.init -> void
+Economicon.UI.TextNumber.TextNumber() -> void
+Economicon.UI.TextNumber.TextNumber(long Raw, bool IsExactFraction) -> void
+override Economicon.UI.TextNumber.GetHashCode() -> int
+static Economicon.UI.TextNumber.Of(Economicon.Core.Fixed64 fraction) -> Economicon.UI.TextNumber
+static Economicon.UI.TextNumber.Of(long whole) -> Economicon.UI.TextNumber
+static Economicon.UI.TextNumber.operator !=(Economicon.UI.TextNumber left, Economicon.UI.TextNumber right) -> bool
+static Economicon.UI.TextNumber.operator ==(Economicon.UI.TextNumber left, Economicon.UI.TextNumber right) -> bool
+~override Economicon.UI.TextNumber.Equals(object obj) -> bool
+~override Economicon.UI.TextNumber.ToString() -> string
+static Economicon.UI.TextValue.Of(string! name, Economicon.Core.Fixed64 fraction) -> Economicon.UI.TextValue
+static Economicon.UI.TextValue.Of(string! name, long whole) -> Economicon.UI.TextValue
+Economicon.UI.TextLibrary.FormatNumbersOf(string! language, Economicon.UI.NumberText! numbers) -> void
+Economicon.UI.TextLibrary.FormatsNumbersItself(string! language) -> bool

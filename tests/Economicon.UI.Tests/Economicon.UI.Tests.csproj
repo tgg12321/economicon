@@ -4,6 +4,9 @@
     <!-- While a background collection runs, an allocation test can read bytes nobody allocated
          (work/m1-measurement/progress.md, T2). -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- WhileTheCultureIs.WhereNumbersReadDifferently makes a named culture, which InvariantGlobalization
+         forbids unless this is off (TextNumberTests), as the other test projects already ask. -->
+    <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
   </PropertyGroup>
   <ItemGroup>
     <!-- Property tests over every glyph size the packing must hold for. -->

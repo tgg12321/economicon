@@ -76,10 +76,9 @@ internal static class TextPacks
         return texts.Texts.Single(text => string.Equals(text.Id.ToString(), id, StringComparison.Ordinal));
     }
 
-    /// <summary>The text of that ID, filled with the values given, as a string a test compares against.</summary>
+    /// <summary>The text of that ID, filled with the characters given, as a string a test compares against.</summary>
     internal static string Filled(TextLibrary texts, string text, params (string Name, string Value)[] values)
     {
-        ArgumentNullException.ThrowIfNull(texts);
         ArgumentNullException.ThrowIfNull(values);
         var filled = new TextValue[values.Length];
         for (var at = 0; at < values.Length; at++)
@@ -87,8 +86,15 @@ internal static class TextPacks
             filled[at] = new TextValue(values[at].Name, values[at].Value);
         }
 
+        return FilledWith(texts, text, filled);
+    }
+
+    /// <summary>The text of that ID, filled with the values given, as a string a test compares against.</summary>
+    internal static string FilledWith(TextLibrary texts, string text, params TextValue[] values)
+    {
+        ArgumentNullException.ThrowIfNull(texts);
         Span<char> into = new char[Buffer];
-        var written = texts.Fill(texts.NumberOf(new NamespacedId(text)), into, filled);
+        var written = texts.Fill(texts.NumberOf(new NamespacedId(text)), into, values);
         return new string(into[..written]);
     }
 

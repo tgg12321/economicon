@@ -28,7 +28,7 @@ public sealed partial class TextLibrary
     // ID is a typo still has a number to read by, and what it shows is that ID.
     private readonly Dictionary<NamespacedId, int> _askedFor = [];
 
-    private Loaded _loaded = new([], [], [], [], [], [], NoLanguage, NoLanguage);
+    private Loaded _loaded = new([], [], [], [], [], [], [], NoLanguage, NoLanguage);
     private string[] _askedForIds = [];
     private string? _chosen;
     private int _cutTexts;
@@ -194,6 +194,7 @@ public sealed partial class TextLibrary
     /// The parsed wording of each text in each language, at <c>number * Languages.Length + language</c>, and
     /// nothing where that language has no wording for that text.
     /// </param>
+    /// <param name="NumberTexts">How each language writes a number, by the number that language is read at.</param>
     /// <param name="Logged">Whether a text with no wording at all has been reported to the log already.</param>
     /// <param name="Default">Where the language every text falls back to sits, or -1 when none is loaded.</param>
     /// <param name="Chosen">Where the language in use sits, or -1 when none is loaded.</param>
@@ -203,6 +204,7 @@ public sealed partial class TextLibrary
         Dictionary<NamespacedId, int> Numbers,
         ImmutableArray<string> Ids,
         ImmutableArray<TextPart>[] ByLanguage,
+        ImmutableArray<NumberText> NumberTexts,
         bool[] Logged,
         int Default,
         int Chosen);

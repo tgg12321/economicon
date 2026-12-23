@@ -63,6 +63,33 @@ public class LoadedTextsJsonTests
         Assert.That(numbers, Is.EqualTo(Enumerable.Range(0, numbers.Count)), "one number each, from zero");
     }
 
+    [Test]
+    public void Write_ALanguageAGameWritesNumbersForItself_SaysSoAndLeavesTheOthersOnTheDefault()
+    {
+        using var log = TextPacks.Log();
+        var texts = TextPacks.Library(log);
+        TextPacks.Loaded(texts, TextPacks.CommittedPack);
+        texts.FormatNumbersOf("xx", static (TextNumber number, Span<char> into, out int written) =>
+        {
+            written = 0;
+            return false;
+        });
+
+        var written = new MemoryStream();
+        LoadedTextsJson.Write(texts, written);
+
+        var languages = JsonDocument.Parse(written.ToArray()).RootElement.GetProperty("languages");
+        Assert.Multiple(() =>
+        {
+            Assert.That(TheLanguage(languages, "en").GetProperty("ownNumberFormat").GetBoolean(), Is.False);
+            Assert.That(TheLanguage(languages, "xx").GetProperty("ownNumberFormat").GetBoolean(), Is.True);
+        });
+    }
+
+    private static JsonElement TheLanguage(JsonElement languages, string code) =>
+        languages.EnumerateArray()
+            .Single(each => string.Equals(each.GetProperty("code").GetString(), code, StringComparison.Ordinal));
+
     private static JsonElement TheText(JsonElement written, string text) =>
         written.GetProperty("texts").EnumerateArray()
             .Single(each => string.Equals(each.GetProperty("text").GetString(), text, StringComparison.Ordinal));
