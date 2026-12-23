@@ -35,6 +35,10 @@ public sealed partial class InputBindings
     // Every binding, in the order the packs declared them, each pointing at its action's index.
     private Binding[] _bindings = [];
 
+    // The same bindings as places in _bindings, gathered by the input they are on and, within an input, the
+    // one naming the most modifiers first. Built when the content loads, so a frame walks it as it is.
+    private int[] _byInput = [];
+
     /// <summary>
     /// The def type ID the engine's binding def is registered under: what a def file writes in its
     /// <c>type</c> field, in the engine's own pack.
@@ -71,14 +75,10 @@ public sealed partial class InputBindings
             _state[at].BeginFrame();
         }
 
-        foreach (var binding in _bindings)
+        var next = 0;
+        while (next < _byInput.Length)
         {
-            if (taken.PointerIsTaken && binding.Kind is BoundInput.MouseButton or BoundInput.MouseWheel)
-            {
-                continue;
-            }
-
-            ReadInto(ref _state[binding.Action], binding, input);
+            next = ReadOneInput(next, input, taken);
         }
 
         for (var at = 0; at < _state.Length; at++)
@@ -86,6 +86,60 @@ public sealed partial class InputBindings
             _state[at].EndFrame();
         }
     }
+
+    /// <summary>
+    /// Reads the run of bindings on one input, starting at <paramref name="from"/> in the gathered order,
+    /// and answers where the next input's run starts. Of the bindings on that input, only those naming as
+    /// many held modifiers as the most any of them holds act: that is what keeps Shift+Tab from also firing
+    /// whatever bare Tab is bound to. Allocates nothing.
+    /// </summary>
+    private int ReadOneInput(int from, InputState input, TakenInput taken)
+    {
+        var first = _bindings[_byInput[from]];
+        var past = from;
+        while (past < _byInput.Length && OnTheSameInput(_bindings[_byInput[past]], first))
+        {
+            past++;
+        }
+
+        if (taken.PointerIsTaken && first.Kind is BoundInput.MouseButton or BoundInput.MouseWheel)
+        {
+            return past;
+        }
+
+        // The run is ordered by how many modifiers each names, most first, so the first one whose modifiers
+        // are held says how long a match this frame allows on this input.
+        var longest = -1;
+        for (var at = from; at < past; at++)
+        {
+            if (Held(_bindings[_byInput[at]].Modifiers, input))
+            {
+                longest = _bindings[_byInput[at]].ModifierCount;
+                break;
+            }
+        }
+
+        for (var at = from; at < past && longest >= 0; at++)
+        {
+            var binding = _bindings[_byInput[at]];
+            if (binding.ModifierCount < longest)
+            {
+                break;
+            }
+
+            // Two bindings may name as many modifiers as each other and not the same ones, so each is still
+            // asked whether this frame held its own.
+            if (Held(binding.Modifiers, input))
+            {
+                ReadInto(ref _state[binding.Action], binding, input);
+            }
+        }
+
+        return past;
+    }
+
+    private static bool OnTheSameInput(Binding binding, Binding other) =>
+        binding.Kind == other.Kind && binding.Code == other.Code;
 
     /// <summary>
     /// What the action looked like over the latest frame resolved. An action no loaded binding names reads
@@ -192,7 +246,11 @@ public sealed partial class InputBindings
     }
 
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct Binding(int Action, BoundInput Kind, int Code);
+    private readonly record struct Binding(int Action, BoundInput Kind, int Code, KeyModifier Modifiers)
+    {
+        /// <summary>How many modifiers the binding names, which decides its input against the others on it.</summary>
+        public int ModifierCount { get; } = Count(Modifiers);
+    }
 
     // One action's frame, written in place: the bindings that name it are read into it one by one, and what
     // the frame came to is worked out once they all have been.

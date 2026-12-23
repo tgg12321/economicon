@@ -31,6 +31,11 @@ public class EventPumpAllocationTests(LogLevel level)
     private static readonly NamespacedId Fire = new($"{BindingPack.Id}:fire");
     private static readonly NamespacedId Steer = new($"{BindingPack.Id}:steer");
 
+    // Two actions on one key, one of them naming a modifier the burst holds: the frame has to pick the
+    // longer match of the two, which is the work a key carrying modifiers adds to resolving (T3).
+    private static readonly NamespacedId Sprint = new($"{BindingPack.Id}:sprint");
+    private static readonly NamespacedId Creep = new($"{BindingPack.Id}:creep");
+
     // The action a command is given for, and the mod-like command type it gives: Space goes down and comes
     // up in every frame of the burst, so a command is submitted in every measured frame.
     private static readonly NamespacedId Give = new($"{BindingPack.Id}:give");
@@ -192,6 +197,11 @@ public class EventPumpAllocationTests(LogLevel level)
             Assert.That(_bindings.Action(Fire).WasReleased, Is.True);
             Assert.That(_bindings.Action(Fire).IsHeld, Is.False);
             Assert.That(_bindings.Action(Steer).Value, Is.EqualTo(1f).Within(1f / 32767f));
+
+            // The longer match on E won it, so the measured frames really ran the modifier path rather
+            // than falling through it: the bare binding on that key stayed off while Control was held.
+            Assert.That(_bindings.Action(Sprint).IsHeld, Is.True, "Control and E are both held every frame");
+            Assert.That(_bindings.Action(Creep).IsHeld, Is.False, "the bare binding on E lost the key to it");
         });
     }
 
@@ -238,6 +248,11 @@ public class EventPumpAllocationTests(LogLevel level)
         _injected.PressKey(Key.Space);
         _injected.ReleaseKey(Key.Space);
         _injected.ReleaseKey(Key.LeftShift);
+
+        // Held through the whole burst, so every measured frame has a key with two bindings on it and a
+        // modifier down that one of them names.
+        _injected.PressKey(Key.LeftControl);
+        _injected.PressKey(Key.E);
 
         _injected.MoveMouse(x: 56, y: 24, movementX: 4, movementY: 2);
         _injected.MoveMouse(x: 60, y: 26, movementX: 2, movementY: 1);
@@ -291,7 +306,11 @@ public class EventPumpAllocationTests(LogLevel level)
               { "type": "{{InputBindings.DefType}}", "id": "{{BindingPack.Id}}:steer-on-left-x",
                 "action": "{{Steer}}", "device": "gamepad", "input": "LeftX" },
               { "type": "{{InputBindings.DefType}}", "id": "{{BindingPack.Id}}:give-on-space",
-                "action": "{{Give}}", "device": "keyboard", "input": "Space" }
+                "action": "{{Give}}", "device": "keyboard", "input": "Space" },
+              { "type": "{{InputBindings.DefType}}", "id": "{{BindingPack.Id}}:sprint-on-control-e",
+                "action": "{{Sprint}}", "device": "keyboard", "input": "E", "modifiers": ["control"] },
+              { "type": "{{InputBindings.DefType}}", "id": "{{BindingPack.Id}}:creep-on-e",
+                "action": "{{Creep}}", "device": "keyboard", "input": "E" }
             ]
             """);
         var bindings = new InputBindings();

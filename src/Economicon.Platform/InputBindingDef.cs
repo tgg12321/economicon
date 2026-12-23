@@ -30,4 +30,14 @@ public sealed record InputBindingDef
     /// <c>LeftX</c> on a gamepad, where a gamepad's buttons and its sticks and triggers are named together.
     /// </summary>
     public required string Input { get; init; }
+
+    /// <summary>
+    /// Which modifier keys must be down with the input, from <c>shift</c>, <c>control</c>, <c>alt</c>,
+    /// <c>gui</c> (the Windows or Command key) and <c>shortcut</c>, which is the key a machine's own
+    /// shortcuts use: Command on macOS and Control everywhere else. The left and right key of a pair count
+    /// the same. On one input the binding naming the most of them that are held is the only one that acts,
+    /// so Shift+Tab does not also fire what Tab is bound to; a binding that leaves the field out acts
+    /// whatever else is held.
+    /// </summary>
+    public string[]? Modifiers { get; init; }
 }
