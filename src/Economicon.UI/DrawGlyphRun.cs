@@ -18,6 +18,11 @@ namespace Economicon.UI;
 /// <param name="GlyphCount">How many of them there are. Never 0: a cell with nothing to draw has no run.</param>
 /// <param name="PixelSize">The size the glyphs were laid out at, which the drawer looks them up by.</param>
 /// <param name="Tint">The colour the glyphs are drawn in, alpha premultiplied.</param>
+/// <param name="Clip">Which of <see cref="UiDrawList.Clips"/> the run is drawn under.</param>
+/// <param name="Texture">
+/// Which of <see cref="UiDrawList.Textures"/> the glyphs are drawn from, which is
+/// <see cref="UiDrawList.GlyphPages"/>.
+/// </param>
 [StructLayout(LayoutKind.Auto)]
 public readonly record struct DrawGlyphRun(
-    int X, int Y, int FirstGlyph, int GlyphCount, int PixelSize, Rgba Tint);
+    int X, int Y, int FirstGlyph, int GlyphCount, int PixelSize, Rgba Tint, int Clip, int Texture);

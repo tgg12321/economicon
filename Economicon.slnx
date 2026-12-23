@@ -24,6 +24,8 @@
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/SampleBasePack/SampleBasePack.csproj" />
+    <Project Path="samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
+    <Project Path="samples/SampleScene.Run/SampleScene.Run.csproj" />
   </Folder>
   <Folder Name="/testmods/">
     <Project Path="testmods/TestMod/TestMod.csproj" />
@@ -67,5 +69,6 @@
     <Project Path="tests/Economicon.UI.Tests/Economicon.UI.Tests.csproj" />
     <Project Path="tests/Economicon.UI.Rendering.Tests/Economicon.UI.Rendering.Tests.csproj" />
     <Project Path="tests/Economicon.Mods.Tests/Economicon.Mods.Tests.csproj" />
+    <Project Path="tests/SampleScene.Run.Tests/SampleScene.Run.Tests.csproj" />
   </Folder>
 </Solution>

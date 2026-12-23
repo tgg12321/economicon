@@ -1,0 +1,76 @@
+#nullable enable
+SampleScene.Presentation.PublishedSceneFigure
+SampleScene.Presentation.PublishedSceneFigure.East -> float
+SampleScene.Presentation.PublishedSceneFigure.Entity -> Economicon.Core.EntityId
+SampleScene.Presentation.PublishedSceneFigure.Kind -> long
+SampleScene.Presentation.PublishedSceneFigure.North -> float
+SampleScene.Presentation.PublishedSceneFigure.PublishedSceneFigure() -> void
+SampleScene.Presentation.PublishedSceneFigure.Tint -> long
+SampleScene.Presentation.PublishedSceneWriter
+SampleScene.Presentation.PublishedSceneWriter.PublishedSceneWriter() -> void
+SampleScene.Presentation.PublishedSceneWriter.Write(System.ReadOnlySpan<Economicon.Core.EntityId> ids, System.Span<SampleScene.Presentation.PublishedSceneFigure> rows) -> void
+SampleScene.Presentation.PublishedSceneWriter.Write(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values, System.Span<SampleScene.Presentation.PublishedSceneFigure> rows) -> void
+SampleScene.Presentation.PublishedSceneWriter.Write(int column, System.ReadOnlySpan<long> values, System.Span<SampleScene.Presentation.PublishedSceneFigure> rows) -> void
+SampleScene.Presentation.SceneLook
+SampleScene.Presentation.SceneLook.<Clone>$() -> SampleScene.Presentation.SceneLook!
+SampleScene.Presentation.SceneLook.Deconstruct(out Economicon.Render.PackMaterials! Materials, out Economicon.UI.GlyphSupply! Glyphs, out int Font, out Economicon.UI.IFontFace! Face) -> void
+SampleScene.Presentation.SceneLook.Equals(SampleScene.Presentation.SceneLook? other) -> bool
+SampleScene.Presentation.SceneLook.Face.get -> Economicon.UI.IFontFace!
+SampleScene.Presentation.SceneLook.Face.init -> void
+SampleScene.Presentation.SceneLook.Font.get -> int
+SampleScene.Presentation.SceneLook.Font.init -> void
+SampleScene.Presentation.SceneLook.Glyphs.get -> Economicon.UI.GlyphSupply!
+SampleScene.Presentation.SceneLook.Glyphs.init -> void
+SampleScene.Presentation.SceneLook.Materials.get -> Economicon.Render.PackMaterials!
+SampleScene.Presentation.SceneLook.Materials.init -> void
+SampleScene.Presentation.SceneLook.SceneLook(Economicon.Render.PackMaterials! Materials, Economicon.UI.GlyphSupply! Glyphs, int Font, Economicon.UI.IFontFace! Face) -> void
+SampleScene.Presentation.SceneReadiness
+SampleScene.Presentation.SceneReadiness.Deconstruct(out bool FigurePicture, out bool Ground, out bool TickText, out System.Exception? Failure) -> void
+SampleScene.Presentation.SceneReadiness.Equals(SampleScene.Presentation.SceneReadiness other) -> bool
+SampleScene.Presentation.SceneReadiness.Failure.get -> System.Exception?
+SampleScene.Presentation.SceneReadiness.Failure.init -> void
+SampleScene.Presentation.SceneReadiness.FigurePicture.get -> bool
+SampleScene.Presentation.SceneReadiness.FigurePicture.init -> void
+SampleScene.Presentation.SceneReadiness.Ground.get -> bool
+SampleScene.Presentation.SceneReadiness.Ground.init -> void
+SampleScene.Presentation.SceneReadiness.Ready.get -> bool
+SampleScene.Presentation.SceneReadiness.SceneReadiness() -> void
+SampleScene.Presentation.SceneReadiness.SceneReadiness(bool FigurePicture, bool Ground, bool TickText, System.Exception? Failure) -> void
+SampleScene.Presentation.SceneReadiness.TickText.get -> bool
+SampleScene.Presentation.SceneReadiness.TickText.init -> void
+SampleScene.Presentation.SceneReadiness.Unfinished() -> string!
+SampleScene.Presentation.SceneView
+SampleScene.Presentation.SceneView.Handover.get -> Economicon.Sim.PublicationHandover<SampleScene.Presentation.PublishedSceneFigure>!
+SampleScene.Presentation.SceneView.Open(Economicon.Host.GameHost! host, Economicon.Sim.World! world) -> void
+SampleScene.Presentation.SceneView.Open(Economicon.Host.GameHost! host, System.Action! subscribe, System.Action! unsubscribe) -> void
+SampleScene.Presentation.SceneView.Readiness.get -> SampleScene.Presentation.SceneReadiness
+SampleScene.Presentation.SceneView.SceneView(int figures, int bufferCount, SampleScene.Presentation.SceneLook! look) -> void
+SampleScene.Presentation.SceneView.SendGlyphsToTheGpu() -> int
+SampleScene.Presentation.SceneView.ShownTick.get -> long?
+SampleScene.Presentation.SceneView.Subscribe(Economicon.Sim.World! world) -> void
+SampleScene.Presentation.SceneView.TextReport.get -> Economicon.UI.TextFrameReport
+override SampleScene.Presentation.SceneLook.Equals(object? obj) -> bool
+override SampleScene.Presentation.SceneLook.GetHashCode() -> int
+override SampleScene.Presentation.SceneLook.ToString() -> string!
+override SampleScene.Presentation.SceneReadiness.GetHashCode() -> int
+static SampleScene.Presentation.SceneLook.operator !=(SampleScene.Presentation.SceneLook? left, SampleScene.Presentation.SceneLook? right) -> bool
+static SampleScene.Presentation.SceneLook.operator ==(SampleScene.Presentation.SceneLook? left, SampleScene.Presentation.SceneLook? right) -> bool
+static SampleScene.Presentation.SceneReadiness.operator !=(SampleScene.Presentation.SceneReadiness left, SampleScene.Presentation.SceneReadiness right) -> bool
+static SampleScene.Presentation.SceneReadiness.operator ==(SampleScene.Presentation.SceneReadiness left, SampleScene.Presentation.SceneReadiness right) -> bool
+static SampleScene.Presentation.SceneView.ColourOf(long tint) -> Economicon.Render.Rgba
+static SampleScene.Presentation.SceneView.FigureArt.get -> Economicon.Core.NamespacedId
+static SampleScene.Presentation.SceneView.FigurePixels.get -> int
+static SampleScene.Presentation.SceneView.FigureTexels.get -> int
+static SampleScene.Presentation.SceneView.GroundMaterial.get -> Economicon.Core.NamespacedId
+static SampleScene.Presentation.SceneView.MapTheRecolour(Economicon.Platform.ActionCommands! commands) -> void
+static SampleScene.Presentation.SceneView.MarkerPixels.get -> int
+static SampleScene.Presentation.SceneView.MostMarkers.get -> int
+static SampleScene.Presentation.SceneView.MostTickCharacters.get -> int
+static SampleScene.Presentation.SceneView.PointAction.get -> Economicon.Core.NamespacedId
+static SampleScene.Presentation.SceneView.PointMarkerColour.get -> Economicon.Render.Rgba
+static SampleScene.Presentation.SceneView.PressMarkerColour.get -> Economicon.Render.Rgba
+static SampleScene.Presentation.SceneView.RecolourStep.get -> long
+static SampleScene.Presentation.SceneView.TickFont.get -> Economicon.Core.NamespacedId
+static SampleScene.Presentation.SceneView.TickPixels.get -> int
+~override SampleScene.Presentation.SceneReadiness.Equals(object obj) -> bool
+~override SampleScene.Presentation.SceneReadiness.ToString() -> string

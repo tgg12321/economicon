@@ -10,7 +10,7 @@
 #
 # -Required names the lines the comparison would otherwise be able to pass without. Identical files are
 # identical whether or not a line was ever appended to them, so a producing step that stopped running would
-# leave four trails that agree about nothing: every arrived file must carry each required line with a value.
+# leave trails that agree about nothing: every arrived file must carry each required line with a value.
 # A line's value is whatever follows its name - under a key, as the fingerprint lines write it, or as the
 # line's last field, as the pack-rules lines write it - and an empty key counts as no value. The hash itself
 # must be there too, as the sixteen hexadecimal digits the engine writes a 64-bit value in, with or without

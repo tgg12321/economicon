@@ -6,7 +6,7 @@ using NUnit.Framework;
 namespace Economicon.Quality.Tests;
 
 /// <summary>
-/// What the workflow files must keep saying. A gate that is allowed to fail is worse than no gate: the run
+/// What the workflow files, and the actions they share, must keep saying. A gate that is allowed to fail is worse than no gate: the run
 /// goes green and nobody reads the step. The checks a workflow's own logic needs are in CompareTrailsTests.
 /// </summary>
 public class CiWorkflowTests
@@ -14,6 +14,9 @@ public class CiWorkflowTests
     // The whole of what the nightly benchmark may say after the suite: a comparison and a machine-readable
     // report, and nothing that narrows what is measured.
     private static readonly string[] NightlyBenchOptions = ["--against", "--json"];
+
+    // The comparison waits for as many files as the script that chose the machines says, never a number of its own.
+    private const string TrailsOfTheRun = "${{ needs.machines.outputs.trails }}";
 
     [Test]
     public void Workflows_LetNoStepOrJobFailWithoutFailingTheRun()
@@ -103,35 +106,35 @@ public class CiWorkflowTests
         });
     }
 
-    // Four fingerprint files are the same bytes whether or not the sample lines were ever appended to them,
+    // Fingerprint files are the same bytes whether or not the sample lines were ever appended to them,
     // so the comparison has to be told to require them by name. Without that, a producing step that stopped
     // running would leave the job green having compared nothing about the pack the engine ships or about
     // that pack under the sample data mod (goal.md, "The fingerprint gate is complete").
     [Test]
-    public void CheckWorkflow_HoldsTheFingerprintComparisonToBothSampleLinesOnFourMachines()
+    public void CheckWorkflow_HoldsTheFingerprintComparisonToBothSampleLinesOnEveryMachine()
     {
-        var step = StepNamed("The four content fingerprints are the same bytes");
+        var step = StepNamed("The content fingerprints are the same bytes");
 
         Assert.Multiple(() =>
         {
-            Assert.That(step, Does.Contain("-Expected 4"));
+            Assert.That(step, Does.Contain($"-Expected {TrailsOfTheRun}"));
             Assert.That(step, Does.Contain($"-Required \"{SampleFingerprintLines.Required}\""));
         });
     }
 
-    // The same hole on the engine's own trail: four trails that all lost the pack-rules section are the same
+    // The same hole on the engine's own trail: trails that all lost the pack-rules section are the same
     // bytes as each other, so the comparison would be green having said nothing about the rules a pack of
     // files alone brings - the half of the trail that moves when a machine reads those rules differently.
     // Both loads are required by name, so a section that stopped being written, or only wrote the base pack's
     // line, is red (goal.md, *Done when*, "The content scenario runs as peers").
     [Test]
-    public void CheckWorkflow_HoldsTheTrailComparisonToBothPackRulesLinesOnFourMachines()
+    public void CheckWorkflow_HoldsTheTrailComparisonToBothPackRulesLinesOnEveryMachine()
     {
-        var step = StepNamed("The four trails are the same bytes");
+        var step = StepNamed("The trails are the same bytes");
 
         Assert.Multiple(() =>
         {
-            Assert.That(step, Does.Contain("-Expected 4"));
+            Assert.That(step, Does.Contain($"-Expected {TrailsOfTheRun}"));
             Assert.That(step, Does.Contain($"-Required \"{PackRulesTrail.RequiredLines}\""));
         });
     }
@@ -156,9 +159,9 @@ public class CiWorkflowTests
     }
 
     // The content loads the goal names are played as peers by the job that sweeps the shipped folder, so what
-    // the job is held to is the folder it walks, both peer counts and all three systems. A sweep pointed at
-    // one file, or at one peer count, or a system dropped from the matrix, would leave a peer that drifts
-    // there unseen while the job stayed green (goal.md, *Done when*, "The content scenario runs as peers").
+    // the job is held to is the folder it walks, both peer counts and every machine of the run (CiMachinesTests
+    // says which those are). A sweep pointed at one file, or at one peer count, or a system dropped from the
+    // matrix, would leave a peer that drifts there unseen while the job stayed green (goal.md, *Done when*, "The content scenario runs as peers").
     [Test]
     public void CheckWorkflow_PlaysTheShippedScenariosAsBothPeerCountsOnEverySystem()
     {
@@ -166,10 +169,41 @@ public class CiWorkflowTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(job, Does.Contain("os: [windows-latest, ubuntu-latest, macos-latest]"));
+            Assert.That(job, Does.Contain("os: ${{ fromJSON(needs.machines.outputs.systems) }}"));
             Assert.That(job, Does.Contain("-Folder scenarios"));
             Assert.That(job, Does.Contain("-Peers 2,4"));
         });
+    }
+
+    // On Windows and Linux x64 the check job leaves the quality tests to this one. A job that went missing, or lost
+    // a system, would take half the gate away from that system with every remaining job green.
+    [Test]
+    public void CheckWorkflow_RunsTheQualityHalfOnTheSystemsWhoseCheckJobLeavesItOut()
+    {
+        var check = JobNamed("check");
+        var quality = JobNamed("quality");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(check, Does.Contain("include: ${{ fromJSON(needs.machines.outputs.check) }}"));
+            Assert.That(check, Does.Contain("uses: ./.github/actions/gate with: tests: ${{ matrix.tests }} solution: ${{ matrix.gate-solution }}"));
+            Assert.That(quality, Does.Contain("os: [windows-latest, ubuntu-latest]"));
+            Assert.That(quality, Does.Contain("uses: ./.github/actions/gate with: tests: Quality"));
+        });
+    }
+
+    // Branches run no Mac job, so main's push and the nightly run are where a Mac-only fault is seen.
+    [Test]
+    public void CheckWorkflow_RunsOnEveryPush_EveryNight_AndByHand()
+    {
+        var triggers = WorkflowLines()
+            .Where(line => string.Equals(line.File, "ci.yml", StringComparison.Ordinal))
+            .Select(line => line.Text)
+            .SkipWhile(text => !string.Equals(text, "on:", StringComparison.Ordinal))
+            .TakeWhile(text => !string.Equals(text, "env:", StringComparison.Ordinal))
+            .Select(text => text.Trim());
+
+        Assert.That(triggers, Is.SupersetOf(["push:", "schedule:", "workflow_dispatch:"]));
     }
 
     // The step is the script's exit code or it is nothing: a run ending in a pipe reports the last command's
@@ -281,7 +315,7 @@ public class CiWorkflowTests
 
     private static IEnumerable<(string File, int Number, string Text)> WorkflowLines() =>
         from path in Directory
-            .EnumerateFiles(Path.Combine(Worktree.Root, ".github", "workflows"), "*.yml")
+            .EnumerateFiles(Path.Combine(Worktree.Root, ".github"), "*.yml", SearchOption.AllDirectories)
             .Order(StringComparer.Ordinal)
         from line in File.ReadAllLines(path).Select((text, index) => (Number: index + 1, Text: text))
         select (Path.GetFileName(path), line.Number, line.Text);

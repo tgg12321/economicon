@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>SampleScene.Presentation</RootNamespace>
+    <!-- No EconomiconSimTier: this is the reader's side of the sample's scene, where the floating point a
+         frame draws from is allowed and every simulation assembly's is not (design section 5, ECON0100).
+         A game ships exactly this shape, so the architecture tests hold it to the engine's own rules. -->
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt beside the project:
+         an undeclared, removed or changed public member fails the build. The sample declares its API as the
+         engine does, so what its own program and tests compile against is written down. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The engine assemblies a game's presentation side sees, and only their public API: Core's numbers, IDs
+         and structured log, Sim's publications and world, the host's views, and the public render API the
+         sprites go through. Economicon.Platform arrives through the render reference, as it does for any
+         other caller of the renderer. -->
+    <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
+    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
+    <!-- The text side of the same renderer: the font library a pack's font is registered with, the glyph
+         atlas it fills and the drawer a frame lays glyphs down through. -->
+    <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
+    <!-- The sample's own simulation side, for the IDs and columns of the publication it reads. The reference
+         runs this way only: a simulation assembly never reaches presentation (design section 3). -->
+    <ProjectReference Include="../SampleBasePack/SampleBasePack.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The pack that holds the scene's look, shipped beside the binaries by the project that draws it, so
+         whatever opens the sample finds it next to itself exactly as it finds the base pack. -->
+    <Content Include="../SampleScenePack/**/*.json" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleScenePack/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The two halves of the data mod a modded run loads over those packs. They carry no code, so no project
+         builds them and nothing else would put them beside the program. They ship from here, with the code that
+         draws the scene, because everything that draws it needs them: the program and the pixel tests alike. -->
+    <Content Include="../SampleDataMod/pack/**/*.json;../SampleDataMod/pack/**/*.png"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleDataMod/pack/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="../SampleSceneModPack/**/*.json" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleSceneModPack/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The font the mod puts at the base pack's font path, so the scene's text is laid out with other metrics
+         while the scene goes on asking for the same font by name. These are the Ultra bytes the font tests
+         already replace a base font with: linked rather than copied so the bytes exist once, and the Apache-2.0
+         notice has to travel with them. -->
+    <Content Include="../../testmods/packs/testpack-mod-fonts/fonts/testpack.fonts-base/real.ttf"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleDataMod/pack/fonts/sample/syncopate.ttf" />
+    <Content Include="../../testmods/packs/testpack-mod-fonts/fonts/testpack.fonts-base/LICENSE.txt"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleDataMod/pack/fonts/sample/syncopate-LICENSE.txt" />
+    <Content Include="../../testmods/packs/testpack-mod-fonts/fonts/testpack.fonts-base/README.md"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleDataMod/pack/fonts/sample/syncopate-README.md" />
+  </ItemGroup>
+</Project>

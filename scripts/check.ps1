@@ -6,6 +6,7 @@
 #
 #   pwsh scripts/check.ps1            # fast tier: between TDD steps, and the Stop hook
 #   pwsh scripts/check.ps1 -Full      # CI runs this at every push; locally once, when a goal finishes
+#   ... -Tests Engine | Quality       # one half of the tests, so that CI can run the halves on two machines
 #
 # Run from anywhere inside the repo to check. The repo is found with git; the quality settings come from the
 # engine checkout this script lives in.
@@ -13,7 +14,10 @@
 [CmdletBinding()]
 param(
     [switch]$Full,
-    [string]$Solution
+    [string]$Solution,
+    # Engine is every test outside the quality tests, Quality is the quality tests; All runs both, one after the other.
+    [ValidateSet('All', 'Engine', 'Quality')]
+    [string]$Tests = 'All'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -140,8 +144,10 @@ function Test-Suite {
     # makes it wait for a core instead: 7 ms and 86 ms there against 0.35 ms alone, on a 5 ms budget. It is a slow
     # test, so only the full gate has it to run, last and on its own. Owner decision, 2026-12-22.
     $roundTripTest = 'FullyQualifiedName~Economicon.Cli.Tests.ServedRoundTripTests.'
-    $passes = @("FullyQualifiedName!~Economicon.Quality.Tests.&$($roundTripTest.Replace('~', '!~'))", $qualityTests)
-    if ($Full) { $passes += $roundTripTest }
+    $passes = @()
+    if ($Tests -ne 'Quality') { $passes += "FullyQualifiedName!~Economicon.Quality.Tests.&$($roundTripTest.Replace('~', '!~'))" }
+    if ($Tests -ne 'Engine') { $passes += $qualityTests }
+    if ($Full -and $Tests -ne 'Quality') { $passes += $roundTripTest }
     # Put back afterwards: a caller who dot-sources the gate keeps its own environment.
     $nestedBefore = [Environment]::GetEnvironmentVariable($NestedGateVariable)
     $nodeReuseBefore = $env:MSBUILDDISABLENODEREUSE
@@ -180,7 +186,8 @@ function Test-Suite {
     if ($testProjects -and $report.Executed -eq 0) { $problems += 'No tests ran.' }
 
     $ok = $problems.Count -eq 0
-    Write-Step ($(if ($Full) { 'tests (all)' } else { 'tests (fast)' })) $ok $timer
+    $half = if ($Tests -eq 'All') { '' } else { ", $Tests half only" }
+    Write-Step ($(if ($Full) { "tests (all$half)" } else { "tests (fast$half)" })) $ok $timer
     if ($nested -and -not $Full) {
         Write-Host "  The ${FastTestLimitSeconds}s fast-test time limit is not judged: this gate runs nested inside another gate."
     }

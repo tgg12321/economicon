@@ -17,6 +17,9 @@
          engine's API, not the arrays it keeps them in. Its own tests check that it never answers one glyph,
          pair or size with another's measurement, which no test above it could see. -->
     <InternalsVisibleTo Include="Economicon.UI.Tests" />
+    <!-- A draw list is written by widgets alone, so its writers stay internal; the tests that draw one
+         through the renderer build their lists the same way a widget does. -->
+    <InternalsVisibleTo Include="Economicon.UI.Rendering.Tests" />
   </ItemGroup>
   <ItemGroup>
     <!-- The atlas writes its pages as PNG through Economicon.Core's shared encoder, so an agent can open

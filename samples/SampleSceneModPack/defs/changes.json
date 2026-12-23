@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What this mod does to the look of the scene: the colour its ground is drawn in and the key that recolours
+// its figures. Both are defs of the pack below, patched by their names there, and the scene's own code names
+// neither the colour nor the key.
+[
+  {
+    // The colour alone: the shader, the texture and the opacity the look pack wrote stay as they are, so the
+    // ground goes on being drawn by the same material through the same path.
+    "type": "engine:material",
+    "id": "sample.scene:tile",
+    "patch": { "colour": [200, 40, 90, 255] }
+  },
+  {
+    // The same action on another key. A binding def names an action and the input that reaches it; patching
+    // the input is all a mod has to do to rebind, and the key the base pack named stops reaching anything.
+    "type": "engine:input-binding",
+    "id": "sample.scene:recolour-on-a-key",
+    "patch": { "input": "R" }
+  }
+]
