@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
 using Economicon.Render;
 
 namespace Economicon.Cli;
@@ -20,10 +21,15 @@ internal sealed class FramePass(
     // most it allows holds every submission from the frame that made it until its own completion has been
     // consumed. A completion whose slot a newer frame has taken faults rather than reporting that frame's
     // numbers (progress.md, T1).
+    // What the whole CPU frame is recorded under: everything a frame does, the host's own stages among them
+    // (Economicon.Host.FrameZones), falls inside this one zone.
+    private const string FrameZone = "frame";
+
     private readonly FrameEvidence[] _inFlight = new FrameEvidence[RendererSettings.MostFramesInFlight + 1];
     private long _submitted;
     private long _first;
     private int _count;
+    private FrameHitches? _hitches;
 
     internal static Action<long> Bind(Action draw, Func<FrameReport> report, Renderer renderer, TimeProvider time) =>
         new FramePass(
@@ -46,10 +52,37 @@ internal sealed class FramePass(
     /// <summary>Measured completions consumed, each exactly once and in order.</summary>
     internal int Completions => _count;
 
+    /// <summary>
+    /// The frame thread's profiler, which the pass opens <see cref="FrameZone"/> in around every frame: a
+    /// scene hands it to its host, and whatever a view of that host opens is recorded inside that zone
+    /// (<see cref="Economicon.Host.GameHost.Profiler"/>). It records nothing until the pass is asked to
+    /// capture hitches, and a zone opened while it records nothing reads no clock.
+    /// </summary>
+    internal Profiler Zones { get; } = new(time, FrameHitches.ZonesAFrame);
+
+    /// <summary>
+    /// The frames of the pass that went over the threshold, with their zones; none until the pass has been
+    /// asked to capture them.
+    /// </summary>
+    internal FrameHitches? Hitches => _hitches;
+
+    /// <summary>
+    /// Keeps the CPU zones of every completed frame longer than <paramref name="threshold"/>, and switches
+    /// the frame thread's zones on. Called before the warm-up, so every measured frame is capturable.
+    /// </summary>
+    internal void CaptureHitchesOver(TimeSpan threshold)
+    {
+        _hitches = new FrameHitches(Zones, threshold);
+        Zones.Capturing = true;
+    }
+
     internal void Tick(long _)
     {
         var started = time.GetTimestamp();
-        draw();
+        using (Zones.OpenZone(FrameZone))
+        {
+            draw();
+        }
 
         // The whole CPU frame and not the renderer's part of it: the event pump, the input state, the
         // published rows a view reads and whatever a scene moves before IRenderer.BeginFrame are CPU work the
@@ -60,6 +93,7 @@ internal sealed class FramePass(
         var frame = submission() with { CpuFrameTime = cpuFrameTime };
         _submitted = frame.SubmittedFrame;
         _inFlight[(int)(_submitted % _inFlight.Length)] = frame;
+        _hitches?.Submitted(_submitted, started);
     }
 
     internal void Collect(long[] times, int submitted, bool final)
@@ -97,6 +131,7 @@ internal sealed class FramePass(
             }
 
             times[_count] = interval.Ticks;
+            _hitches?.Completed(frame, evidence, interval, latest);
             if (interval > SlowestFrameTime)
             {
                 SlowestFrameTime = interval;

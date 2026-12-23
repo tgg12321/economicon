@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
+using Economicon.Core;
 using Economicon.Render;
 
 namespace Economicon.Host;
@@ -8,11 +9,65 @@ namespace Economicon.Host;
 /// <summary>The frame path: one pump, one picture, and the completions it attributes.</summary>
 public sealed partial class GameHost
 {
+    /// <summary>
+    /// The profiler the frame path records its stages in, under the names <see cref="FrameZones"/> gives
+    /// them: set it between frames to see where a frame's CPU time went, and leave it at none - the default -
+    /// for a frame that records nothing. A frame opens its zones on the thread that owns the host, so the
+    /// profiler is that thread's own.
+    /// </summary>
+    public Profiler? Profiler { get; set; }
+
     /// <summary>Pumps events and submits a picture. The report is reused on the next frame.</summary>
     public FrameReport NextFrame(Rgba clear)
     {
         RequireOwner();
         _driver?.CheckFault();
+        using (OpenZone(FrameZones.Pump))
+        {
+            Pump();
+        }
+
+        FrameReport report;
+        try
+        {
+            using (OpenZone(FrameZones.Views))
+            {
+                BeginPicture(clear);
+                _drawing = true;
+                var frame = new ViewFrame(
+                    _renderer, _events.Input, Bindings, Report,
+                    _screen is null ? _displayScale : _screen.DisplayScale,
+                    PixelSize);
+                foreach (var view in _views)
+                {
+                    view.Draw(frame);
+                }
+            }
+        }
+        finally
+        {
+            _drawing = false;
+            using (OpenZone(FrameZones.Submit))
+            {
+                // Finish even a partial picture so a failed draw never strands an open command buffer.
+                report = _renderer.EndFrame();
+                Report.Render = report;
+                RecordSubmission(report);
+            }
+        }
+
+        AttributeCompletedResponse(report);
+        return report;
+    }
+
+    // A frame of a host that records nothing opens a zone that holds no ring: closing it does nothing and
+    // neither opening nor closing it reads the clock (Economicon.Core.Zone).
+    private Zone OpenZone(string name) => Profiler is null ? default : Profiler.OpenZone(name);
+
+    // The platform's events, the bindings they resolve to and the orders they became: what the frame knows
+    // about the world outside it before it draws anything.
+    private void Pump()
+    {
         Report.ResponseLatency = null;
         Report.ResponseSubmission = null;
         Report.RefusedOrders = 0;
@@ -32,32 +87,6 @@ public sealed partial class GameHost
         {
             _commands?.SubmitWhatWasPressed(Bindings);
         }
-
-        BeginPicture(clear);
-        _drawing = true;
-        FrameReport report;
-        try
-        {
-            var frame = new ViewFrame(
-                _renderer, _events.Input, Bindings, Report,
-                _screen is null ? _displayScale : _screen.DisplayScale,
-                PixelSize);
-            foreach (var view in _views)
-            {
-                view.Draw(frame);
-            }
-        }
-        finally
-        {
-            _drawing = false;
-            // Finish even a partial picture so a failed draw never strands an open command buffer.
-            report = _renderer.EndFrame();
-            Report.Render = report;
-            RecordSubmission(report);
-        }
-
-        AttributeCompletedResponse(report);
-        return report;
     }
 
     private void BeginPicture(Rgba clear)
