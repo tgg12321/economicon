@@ -271,6 +271,20 @@ Economicon.UI.MainAlignment
 Economicon.UI.MainAlignment.Centre = 1 -> Economicon.UI.MainAlignment
 Economicon.UI.MainAlignment.End = 2 -> Economicon.UI.MainAlignment
 Economicon.UI.MainAlignment.Start = 0 -> Economicon.UI.MainAlignment
+Economicon.UI.NavigationAction
+Economicon.UI.NavigationAction.Activate = 10 -> Economicon.UI.NavigationAction
+Economicon.UI.NavigationAction.Cancel = 11 -> Economicon.UI.NavigationAction
+Economicon.UI.NavigationAction.FocusTheNext = 0 -> Economicon.UI.NavigationAction
+Economicon.UI.NavigationAction.FocusThePrevious = 1 -> Economicon.UI.NavigationAction
+Economicon.UI.NavigationAction.MoveDown = 3 -> Economicon.UI.NavigationAction
+Economicon.UI.NavigationAction.MoveDownAPage = 9 -> Economicon.UI.NavigationAction
+Economicon.UI.NavigationAction.MoveLeft = 4 -> Economicon.UI.NavigationAction
+Economicon.UI.NavigationAction.MoveRight = 5 -> Economicon.UI.NavigationAction
+Economicon.UI.NavigationAction.MoveToTheFirst = 6 -> Economicon.UI.NavigationAction
+Economicon.UI.NavigationAction.MoveToTheLast = 7 -> Economicon.UI.NavigationAction
+Economicon.UI.NavigationAction.MoveUp = 2 -> Economicon.UI.NavigationAction
+Economicon.UI.NavigationAction.MoveUpAPage = 8 -> Economicon.UI.NavigationAction
+Economicon.UI.NavigationActions
 Economicon.UI.PackFontResult
 Economicon.UI.PackFontResult.Deconstruct(out int Font, out Economicon.Content.ContentError? Error) -> void
 Economicon.UI.PackFontResult.Equals(Economicon.UI.PackFontResult other) -> bool
@@ -369,8 +383,10 @@ Economicon.UI.TableTints.Text.init -> void
 Economicon.UI.TableWidget
 Economicon.UI.TableWidget.CellTextsRebuilt.get -> int
 Economicon.UI.TableWidget.Cells.get -> System.ReadOnlySpan<Economicon.UI.LaidOutCell>
+Economicon.UI.TableWidget.FocusedColumn.get -> int
 Economicon.UI.TableWidget.GlyphsOf(Economicon.UI.LaidOutCell cell) -> System.ReadOnlySpan<Economicon.UI.LaidOutGlyph>
 Economicon.UI.TableWidget.HeaderHeight.get -> int
+Economicon.UI.TableWidget.HeaderIsFocused.get -> bool
 Economicon.UI.TableWidget.HeaderOf(int column) -> Economicon.UI.LaidOutRect
 Economicon.UI.TableWidget.RowHeight.get -> int
 Economicon.UI.TableWidget.Rows.get -> Economicon.UI.RowSource!
@@ -583,6 +599,7 @@ Economicon.UI.WidgetTree.KindOf(int widget) -> int
 Economicon.UI.WidgetTree.LayOut(int widthInPixels, int heightInPixels) -> void
 Economicon.UI.WidgetTree.LayOut(int widthInPixels, int heightInPixels, Economicon.UI.UiScale scale) -> void
 Economicon.UI.WidgetTree.MillisecondsHovered.get -> int
+Economicon.UI.WidgetTree.Navigate(Economicon.UI.NavigationAction action) -> int
 Economicon.UI.WidgetTree.PixelRectangleOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.PixelsOf(Economicon.UI.LaidOutRect logical) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.PointerIsTaken.get -> bool
@@ -691,6 +708,8 @@ static Economicon.UI.LaidOutText.operator ==(Economicon.UI.LaidOutText left, Eco
 static Economicon.UI.LaidOutTextJson.Write(Economicon.UI.LaidOutText laidOut, System.ReadOnlySpan<Economicon.UI.LaidOutGlyph> glyphs, System.IO.Stream! output) -> void
 static Economicon.UI.ListTints.operator !=(Economicon.UI.ListTints left, Economicon.UI.ListTints right) -> bool
 static Economicon.UI.ListTints.operator ==(Economicon.UI.ListTints left, Economicon.UI.ListTints right) -> bool
+static Economicon.UI.NavigationActions.IdOf(Economicon.UI.NavigationAction action) -> Economicon.Core.NamespacedId
+static Economicon.UI.NavigationActions.TryOf(Economicon.Core.NamespacedId id, out Economicon.UI.NavigationAction action) -> bool
 static Economicon.UI.PackFontResult.operator !=(Economicon.UI.PackFontResult left, Economicon.UI.PackFontResult right) -> bool
 static Economicon.UI.PackFontResult.operator ==(Economicon.UI.PackFontResult left, Economicon.UI.PackFontResult right) -> bool
 static Economicon.UI.Padding.operator !=(Economicon.UI.Padding left, Economicon.UI.Padding right) -> bool
@@ -746,6 +765,7 @@ virtual Economicon.UI.WidgetType.ChildShown(Economicon.UI.WidgetTree! tree, int 
 virtual Economicon.UI.WidgetType.Clicked(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.PointerFrame frame) -> void
 virtual Economicon.UI.WidgetType.DrawnOverEverything.get -> bool
 virtual Economicon.UI.WidgetType.MakeStale(Economicon.UI.WidgetTree! tree, int widget) -> void
+virtual Economicon.UI.WidgetType.Navigate(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.NavigationAction action) -> bool
 virtual Economicon.UI.WidgetType.StartLayout(Economicon.UI.WidgetTree! tree, int widget) -> bool
 virtual Economicon.UI.WidgetType.TakeTheWheel(Economicon.UI.WidgetTree! tree, int widget, int notches, int stepInLogicalUnits) -> bool
 virtual Economicon.UI.WidgetType.TakesFocus(Economicon.UI.WidgetTree! tree, int widget) -> bool

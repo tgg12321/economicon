@@ -26,6 +26,9 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
     protected internal override void Clicked(WidgetTree tree, int widget, PointerFrame frame) =>
         tree.StateOf<TableWidget>(widget).ClickedAt(tree, frame.XInPixels, frame.YInPixels);
 
+    protected internal override bool Navigate(WidgetTree tree, int widget, NavigationAction action) =>
+        tree.StateOf<TableWidget>(widget).Navigate(action);
+
     protected internal override bool StartLayout(WidgetTree tree, int widget)
     {
         var table = tree.StateOf<TableWidget>(widget);

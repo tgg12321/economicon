@@ -54,6 +54,15 @@ public abstract class WidgetType
     protected internal virtual bool TakesFocus(WidgetTree tree, int widget) => false;
 
     /// <summary>
+    /// Offered one navigation action while this widget holds the focus: an arrow, Home, End, a page key,
+    /// activating it or leaving it, whichever key the player's bindings put each on. A kind answers true when
+    /// the action is its own, which keeps the key inside the widget, and false to leave it to the host. A
+    /// kind with nothing to navigate - a label, a button that only activates - answers false to the rest.
+    /// Called once per key event, the system's repeats of a held key among them, so a kind needs no timer.
+    /// </summary>
+    protected internal virtual bool Navigate(WidgetTree tree, int widget, NavigationAction action) => false;
+
+    /// <summary>
     /// Told that a click landed on this widget: the pointer was pressed on it and released over it again,
     /// which is where a kind that answers clicks changes its own state. <paramref name="frame"/> is the frame
     /// the release arrived in, so a kind that cares where the click landed reads the pointer from it. A kind

@@ -128,6 +128,29 @@ public sealed class TabsWidget
         return glyphs;
     }
 
+    /// <summary>
+    /// Answers one navigation action while the strip holds the focus, and whether the strip took it: the
+    /// sideways arrows choose the tab beside the chosen one and wrap round the strip, as the W3C's tab
+    /// pattern has it, and Home and End choose the first and the last. A tabs widget takes nothing else: up
+    /// and down and the page keys belong to whatever the chosen tab holds, which Tab reaches.
+    /// </summary>
+    internal bool Navigate(NavigationAction action) => action switch
+    {
+        NavigationAction.MoveLeft => ChooseTheTabBeside(-1),
+        NavigationAction.MoveRight => ChooseTheTabBeside(1),
+        NavigationAction.MoveToTheFirst => ChooseTheTab(0),
+        NavigationAction.MoveToTheLast => ChooseTheTab(TabCount - 1),
+        _ => false,
+    };
+
+    private bool ChooseTheTabBeside(int tabs) => ChooseTheTab((Chosen + tabs + TabCount) % TabCount);
+
+    private bool ChooseTheTab(int tab)
+    {
+        Chosen = tab;
+        return true;
+    }
+
     /// <summary>Whether the chosen tab or any header's label has moved since the last layout.</summary>
     internal bool MustLayOutAgain()
     {

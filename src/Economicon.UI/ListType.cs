@@ -47,6 +47,9 @@ internal sealed class ListType() : WidgetType(WidgetTree.List)
     protected internal override void Clicked(WidgetTree tree, int widget, PointerFrame frame) =>
         tree.StateOf<ListWidget>(widget).SelectTheRowAt(tree, frame.XInPixels, frame.YInPixels);
 
+    protected internal override bool Navigate(WidgetTree tree, int widget, NavigationAction action) =>
+        tree.StateOf<ListWidget>(widget).Navigate(action);
+
     protected internal override bool TakeTheWheel(
         WidgetTree tree, int widget, int notches, int stepInLogicalUnits) =>
         tree.StateOf<ListWidget>(widget).TakeTheWheel(notches, stepInLogicalUnits);

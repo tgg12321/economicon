@@ -55,6 +55,9 @@ internal sealed class TabsType() : WidgetType(WidgetTree.Tabs)
     protected internal override void Clicked(WidgetTree tree, int widget, PointerFrame frame) =>
         tree.StateOf<TabsWidget>(widget).ChooseTheHeaderAt(tree, frame.XInPixels, frame.YInPixels);
 
+    protected internal override bool Navigate(WidgetTree tree, int widget, NavigationAction action) =>
+        tree.StateOf<TabsWidget>(widget).Navigate(action);
+
     protected internal override int ChildShown(WidgetTree tree, int widget, out LaidOutRect box)
     {
         var tabs = tree.StateOf<TabsWidget>(widget);

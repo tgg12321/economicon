@@ -114,6 +114,13 @@ public sealed class ListWidget
     internal int PixelSize { get; }
 
     /// <summary>
+    /// Answers one navigation action while the list holds the focus, and whether the list took it. The rows
+    /// are the table's, so the arrows, Home, End and the page keys are the table's answer over one column
+    /// and no headers: the sideways arrows and activating are left to whoever asked.
+    /// </summary>
+    internal bool Navigate(NavigationAction action) => _table.Navigate(action);
+
+    /// <summary>
     /// Whether anything the list shows has moved since it was last laid out, which is the table's own answer
     /// over its rows, their order and where they are scrolled to.
     /// </summary>
