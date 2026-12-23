@@ -421,3 +421,80 @@ reference is tied to the run that drew it. `.github/workflows/ci.yml`: the two c
 00:00:30" — a 30 s save budget missed on a loaded hosted runner, in a path no commit on this branch touches.
 Watch whether the next run repeats it. Nothing yet proves the *comparison step* is red end to end in CI when a
 picture changes; T7's deliberate red is where that is proved.
+
+## 2026-12-23, T6: the sample published with NativeAOT, captured from its own output and compared both ways
+
+**What changed** The `native-aot` job now publishes `samples/SampleScene.Run` for its Linux x64 runner with
+`-p:PublishAot=true` and runs the published binary itself: four captures (both variants on the regular
+runtime and both from the published output, the latter with the published folder as their working directory),
+two comparisons of the native pictures with this machine's committed references, and two runs of a new
+`.github/sample-builds.ps1`, which holds the native capture to the regular-runtime capture of the same run -
+the pictures under the reference rule, and the two reports field by field. Both helpers gained a `-Build`
+parameter: it marks a capture's four file names and the two files a comparison writes beside it
+(`sample-linux-x64-aot-base.*`), never the reference, which stays one picture per machine and variant. Each
+variant uploads as `sample-linux-x64-aot-<variant>` with both builds' files in it.
+
+**Evidence** `scripts/check.ps1` GREEN in 160.5s (build 18.8s, fast tests 125.8s, guard scan 15.4s; the 3s
+fast-test limit was not judged, other programs were busy on this PC). New tests: 22 in
+`SampleNativeStepsTests` (the job publishes the sample for its own runner and keeps the four publication
+checks it had; both variants captured from the published binary with the build marked and the published
+folder as the working directory, with no `-Assembly`; both captured on the regular runtime too; no capture
+asks for a seed, tick, width or height of its own; both native pictures compared with the committed
+references with no `-References` of their own; both builds compared for pictures and reports; one capture
+folder read by every comparison; every step unconditioned, bounded and unpiped; the driver installed before
+the first capture; one artifact per variant carrying both builds, uploading after a failure, red when it
+finds nothing; comparisons before uploads), 22 in `SampleBuildsTests` (ten fields that must agree - seed,
+size, variant, both ticks, backend, a drawing count, the pass order, the packs loaded - and eight that may
+differ - two kinds of elapsed time, both paths, four frame numbers - plus a missing capture and an unreadable
+report), one in `SampleCaptureTests` and two in `SampleComparisonTests` for the `-Build` mark.
+
+**What the shipped build actually drew** Published locally for `win-x64` with `-p:PublishAot=true`: exit 0
+with no trim or ahead-of-time warning (every warning in this repository is an error), and the output holds
+`SampleScene.Run.exe`, `SDL3.dll` and `samples/Sample*Pack/`, so publication supplies the packs, the font and
+its notices. Ran the whole path by hand on this PC: both variants on the regular runtime, both from the
+published folder as the working directory, both compared with the committed Windows references, both builds
+compared. Eight exits of 0. The native captures printed
+`sha256 21a70e6f7b7af9cc5c856a5a09894d7d73eb9e090b4d770d7876a86dd99c4971 of 18735 bytes` (base) and
+`d65cb70da1f43027ed6bb5df5a734101d3b71d8550c16d5f21d3bc9c8e301ecd of 18704 bytes` (modded) - the bytes of the
+two committed references, drawn by the build games ship as. The native run's report names
+`tmp/sample-aot/samples/SampleBasePack/pack` as its content root against the regular build's
+`bin/Release/net10.0/samples/SampleBasePack/pack`: the published copies are what it loaded. Teeth: put the
+modded native picture where the base one goes and both the reference comparison and the builds comparison
+exited 1, each with its own difference picture (`…aot-base.difference.png` and
+`…aot-base.builds.difference.png`, 4748 of 3686400 pixels).
+
+### Decision: how the shipped build's captures are told apart and proved equal (T6, 2026-12-23)
+**Options:** (a) mark the native capture's name with the build and take both builds' captures in this one job,
+into one folder - both pictures, both reports and every comparison result side by side, each named for the
+build that drew it, and the job needs no other job to answer whether the two builds of this commit agree;
+(b) one name per variant and a folder per build - no helper change, but two files called the same thing,
+which the capture naming exists to avoid, and the two comparisons of the native capture would overwrite each
+other's report; (c) capture only the native build here and download the check job's Linux captures - no
+second capture, but `native-aot` would then wait on `check`, and a failure there would leave this comparison
+saying nothing.
+**Sources:** the experiment above, run in this session: the two builds' pictures were byte-identical on this
+PC while their reports differed in exactly the four kinds of field a run may differ in (content root, capture
+path, frame times, host frame number 10 against 73). The repository's own precedent for the word: the
+`trail-linux-x64-aot` and `fingerprint-linux-x64-aot` artifacts of this same job.
+**Chosen:** (a). The marked name is two lines in each helper, every file of a variant lands in one folder for
+one upload glob, and the job stays self-contained, which is what makes a red native job readable on its own.
+
+**Routine choices** The report comparison leaves out what may differ (paths, anything in milliseconds, the
+host's frame numbers) and compares everything else, rather than listing the fields to compare: a field the
+sample gains later is then held to agreement until someone says otherwise, instead of silently unchecked.
+`Compare-Object` over one line per field path, so a disagreement names the field (`.host.render.passes[1].pass`).
+
+**Reasons for the notes for review** `.github/workflows/ci.yml`: the sample's publication, four captures, four
+comparisons and two uploads in the `native-aot` job, and that job's timeout raised from 30 to 45 minutes
+because they were added to a job that took about 3 minutes (the two "removes a line" notes are that timeout
+line and its comment). `.github/sample-capture.ps1` and `.github/sample-comparison.ps1`: the `-Build` mark.
+`.github/sample-builds.ps1`: the new check that the two builds agree. All are CI, which
+`quality/protected-paths.txt` marks `open`.
+
+**Follow-ups** Publishing the sample into the worktree (`tmp/sample-aot`) turns `check.ps1` red:
+`CommittedPackTests` reads every `pack.json` under the worktree except under `bin/` and `obj/`, so published
+copies of the packs are read as committed content and fault as duplicate pack ids. CI publishes into
+`$RUNNER_TEMP` and is unaffected; anybody publishing by hand should publish outside the worktree. The native
+job now builds the sample twice (a regular build and an AOT publish), which is most of the time it added;
+if the job grows too long, the regular-runtime capture is the part a downloaded check-job artifact could
+replace, at the cost of a dependency between the jobs.

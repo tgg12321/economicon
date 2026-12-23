@@ -115,3 +115,30 @@ once; the Mac job's four capture and comparison steps then prove the comparison 
 (b) The owner allows this session to push a temporary branch (or to run `gh workflow run`), and the agent
 proves it the same way it obtained the captures. (c) Accept the merge to `main` as the first Mac comparison.
 **Answer:** _(owner)_
+
+## A6 (T6, 2026-12-23): The shipped build's pictures are named after it and checked beside the normal ones
+
+**Question:** How does the job that builds the sample the way games ship it tell its two pictures apart from
+the ordinary build's, and what is it that proves the two agree?
+
+**Options:** (a) Mark the shipped build's capture with a word in its name (`sample-linux-x64-aot-base`) and
+take both builds' pictures in the same job, into one folder: both builds' pictures, reports and every
+comparison result sit side by side, each download says which build drew it, and the job answers "do these two
+builds of this commit draw the same scene" without waiting for another job. It matches how the repository
+already names this build's other evidence (`trail-linux-x64-aot`, `fingerprint-linux-x64-aot`). (b) Keep one
+name and put each build's capture in a folder of its own: no helper changes, but two files called the same
+thing, and a download of several of them can no longer sit in one place, which is exactly what the naming is
+for. (c) Take only the shipped build's picture here and download the ordinary build's from the job that
+already captures it: no second capture to run, but the job then waits on that one, and a failure there stops
+this check from saying anything.
+
+**Chosen:** (a). Measured here before choosing: the ordinary and the shipped build of this commit drew the
+two Windows pictures to the same bytes (sha256 `21a70e6f…` and `d65cb70d…`, the committed references), while
+their reports differed exactly in the fields two runs are allowed to differ in - where the packs were read
+from (`…/bin/Release/net10.0/…` against `…/sample-aot/…`), where the picture went, how long a frame took and
+the host's own frame number (10 against 73). So the pictures are compared under the reference rule and the
+reports field by field with those left out.
+
+**To change it later:** the word is one parameter of the capture helper and one of the comparison helper, and
+the steps that pass it; the check that the two builds agree is one script with its own tests. Nothing stored
+carries the word: the references are one picture per machine and variant, however the sample was built.
