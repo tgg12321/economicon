@@ -7,8 +7,8 @@ namespace Economicon.UI;
 
 /// <summary>
 /// The <c>engine:checkbox</c> kind: a square box at the left of the widget, a mark inside it while the
-/// checkbox is on, and the label in whatever the box and the gap leave. A click turns it; a disabled one
-/// takes no pointer, so it is drawn neither hovered nor turned by the pointer.
+/// checkbox is on, and the label in whatever the box and the gap of its style leave. A click turns it; a
+/// disabled one takes no pointer, so it is drawn neither hovered nor turned by the pointer.
 /// </summary>
 internal sealed class CheckboxType() : WidgetType(WidgetTree.Checkbox)
 {
@@ -19,11 +19,13 @@ internal sealed class CheckboxType() : WidgetType(WidgetTree.Checkbox)
     /// </summary>
     private const int BorderAroundTheTick = 4;
 
-    // The looks reach a widget only as it is drawn, so the label wraps at the whole content width and the box
-    // and the gap are taken off it in the draw, as a button's padding is.
+    // The label wraps at the whole content width and the box and the gap are taken off it in the draw, as a
+    // button's padding is.
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
-        tree.StateOf<CheckboxWidget>(widget).Label.LayOut(tree.ContentBoxOf(widget).Width);
+        var checkbox = tree.StateOf<CheckboxWidget>(widget);
+        checkbox.Label.DrawAt(tree.StyleOf(widget).FontSize);
+        checkbox.Label.LayOut(tree.ContentBoxOf(widget).Width);
         return 1;
     }
 
@@ -49,20 +51,26 @@ internal sealed class CheckboxType() : WidgetType(WidgetTree.Checkbox)
             TextType.ThrowIfThereIsNoRoom(list, glyphs);
         }
 
-        var box = BoxOf(tree, widget, looks.Checkbox);
-        list.AddQuad(box, BoxFillOf(tree, widget, checkbox, looks.Checkbox));
+        ref readonly var style = ref tree.StyleOf(widget);
+        var box = BoxOf(tree, widget, style);
+        list.AddQuad(box, BoxFillOf(tree, widget, checkbox, style));
         if (checkbox.Checked)
         {
             list.AddQuad(
-                TickInside(box), checkbox.Enabled ? looks.Checkbox.Tick : looks.Checkbox.DisabledTick);
+                TickInside(box),
+                checkbox.Enabled
+                    ? style.Accent ?? NeutralLook.Tick
+                    : style.DisabledForeground ?? NeutralLook.DisabledText);
         }
 
         if (glyphs > 0)
         {
             list.AddGlyphRun(
-                LabelBoxOf(tree, widget, looks),
+                LabelBoxOf(tree, widget, style),
                 checkbox.Label.PixelSize,
-                checkbox.Enabled ? looks.Checkbox.Label : looks.Checkbox.DisabledLabel,
+                checkbox.Enabled
+                    ? style.Foreground ?? NeutralLook.Text
+                    : style.DisabledForeground ?? NeutralLook.DisabledText,
                 checkbox.Label.Glyphs);
         }
     }
@@ -83,21 +91,24 @@ internal sealed class CheckboxType() : WidgetType(WidgetTree.Checkbox)
         tree.StateOf<CheckboxWidget>(widget).Label.MakeStale();
 
     private static Rgba BoxFillOf(
-        WidgetTree tree, int widget, CheckboxWidget checkbox, CheckboxLooks looks)
+        WidgetTree tree, int widget, CheckboxWidget checkbox, in ResolvedStyle style)
     {
         if (!checkbox.Enabled)
         {
-            return looks.DisabledBox;
+            return style.DisabledSurface ?? NeutralLook.DisabledSurface;
         }
 
-        return tree.IsHovered(widget) ? looks.HoveredBox : looks.Box;
+        return tree.IsHovered(widget)
+            ? style.HoveredSurface ?? NeutralLook.HoveredSurface
+            : style.Surface ?? NeutralLook.Surface;
     }
 
-    /// <summary>The box itself, at the left of the widget's content and as tall as the looks make it.</summary>
-    private static LaidOutRect BoxOf(WidgetTree tree, int widget, CheckboxLooks looks)
+    /// <summary>The box itself, at the left of the widget's content and as tall as its style makes it.</summary>
+    private static LaidOutRect BoxOf(WidgetTree tree, int widget, in ResolvedStyle style)
     {
         var content = tree.ContentBoxOf(widget);
-        var size = Math.Min(looks.BoxSize, Math.Min(content.Width, content.Height));
+        var asked = style.Height ?? NeutralLook.CheckboxSize;
+        var size = Math.Min(asked, Math.Min(content.Width, content.Height));
         return new LaidOutRect(content.X, content.Y, size, size);
     }
 
@@ -109,10 +120,10 @@ internal sealed class CheckboxType() : WidgetType(WidgetTree.Checkbox)
     }
 
     /// <summary>What the box and the gap after it leave of the widget's content for the label.</summary>
-    private static LaidOutRect LabelBoxOf(WidgetTree tree, int widget, WidgetLooks looks)
+    private static LaidOutRect LabelBoxOf(WidgetTree tree, int widget, in ResolvedStyle style)
     {
         var content = tree.ContentBoxOf(widget);
-        var taken = BoxOf(tree, widget, looks.Checkbox).Width + looks.Checkbox.Gap;
+        var taken = BoxOf(tree, widget, style).Width + (style.Gap ?? NeutralLook.CheckboxGap);
         return new LaidOutRect(
             content.X + taken, content.Y, Math.Max(0, content.Width - taken), content.Height);
     }

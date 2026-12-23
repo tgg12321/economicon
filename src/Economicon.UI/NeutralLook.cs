@@ -31,4 +31,16 @@ internal static class NeutralLook
 
     /// <summary>How far a button's label sits inside its face, in logical units.</summary>
     internal static Padding ButtonPadding => new(6, 3, 6, 3);
+
+    /// <summary>
+    /// The mark inside a checkbox that is on, which is the ink of text until a theme gives the kind an
+    /// accent of its own: the engine ships one accent, for the pressed state.
+    /// </summary>
+    internal static Rgba Tick => Text;
+
+    /// <summary>How wide and how tall a checkbox's box is, in logical units.</summary>
+    internal static int CheckboxSize => 14;
+
+    /// <summary>How far a checkbox's label sits from its box, in logical units.</summary>
+    internal static int CheckboxGap => 6;
 }
