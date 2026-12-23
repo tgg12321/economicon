@@ -1,0 +1,148 @@
+{
+  "goal": "m5-themes-text",
+  "outcomes": [
+    "**The format question is logged on day one** as an \"Owner review:\" assumption (see *Decisions already made*), with one short example each of a style, a text and a patch, and what a change would cost later.",
+    "**Themes load from packs and resolve.** Tests load a theme with colours, fonts, sizes and spacing per widget type and style class, and check the resolved style of each widget for: type only, type and class, a class that overrides some fields, a missing class, and a theme built on another. Each value's source pack can be asked for.",
+    "**Bad content is refused with its place.** An unknown style value, a malformed colour, an unknown field, an unknown font or icon ID, a duplicate text for one language, an unclosed placeholder, and a translation using a placeholder its fallback lacks are each an error naming pack, file and line. A failed load leaves the current theme and language in use.",
+    "**Text is reached by ID and language.** Tests cover the chosen language, fallback to the default language, a text missing everywhere (its ID is shown and logged once), `{name}` filled from code and from a view model, escaped braces, and a bound value changing rebuilding only the texts that use it.",
+    "**Numbers print the same on every machine.** The default formatter ignores the operating system's culture, proven with `WhileTheCultureIs`; a formatter registered for a language replaces it, and `Fixed64` values print exactly.",
+    "**Switching while running is smooth and complete.** On a running host with a table, switching theme and language loads and validates off the frame thread (proven by thread, not by time), shows old values until everything is ready, and then changes every widget in one frame with no mixed picture. Text lookup by ID and warmed frames allocate 0 bytes.",
+    "**A data mod restyles and rewords.** A test pack with no code patches one colour and one font of a base theme and replaces one text; removing the pack restores the base. Tests check resolved values and pixels. `TestMod.Presentation`'s own widget type gets its style by its type ID.",
+    "The full gate is green in `economicon`, and in `tradegame-game` unchanged; CI is green on all three systems. The summary states full-gate time before and after, and lists every held measurement as open."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Log the format decision and load style and theme defs from packs",
+      "acceptance": [
+        "questions.md holds the format assumption headed `A1 (T1, 2026-12-23): Owner review:`, with one short example each of a style, a text and a patch, and what changing the modder-facing format later would cost.",
+        "A folder pack's style defs load through the def registry: one def per style, carrying colours, a font ID, sizes and spacing, and naming the widget type and optional style class it styles; a theme def collects styles and may name a parent theme.",
+        "A malformed colour, an unknown style field and an unknown value for a choice such as alignment are each reported by this feature's own load stage with the pack, file and line of that value.",
+        "A load that reported a fault publishes nothing: the styles in use before it stay in use.",
+        "progress.md records the def type IDs, field names, how a colour is written, which style fields exist and how theme, type and class form an ID."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Resolve a widget's style from theme, widget type and style class",
+      "acceptance": [
+        "Resolution is tested for type only, type and class, a class that overrides some fields, a missing class, and a theme built on another theme.",
+        "Each resolved value can be asked which pack it came from.",
+        "Resolution runs once per theme change into dense arrays; reading a resolved style per frame is an array read, not a dictionary lookup by string, and allocates 0 bytes after warm-up.",
+        "The resolved theme writes as JSON without a window, listing every widget type, style class, value and source pack, so an agent can check its own work."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Load texts per language, with fallback and placeholders filled from code",
+      "acceptance": [
+        "A text is reached by ID in the chosen language, falls back to the default language when that language lacks it, and a text missing everywhere shows its ID and logs it once.",
+        "A text is parsed once at load into literal parts and slots; `{name}` is filled from code into a fixed buffer, braces are escapable, and a result too long for the buffer is cut and counted.",
+        "A duplicate text for one language, an unclosed placeholder, and a translation using a placeholder its fallback lacks are each an error naming pack, file and line; a failed load leaves the current language in use.",
+        "Text lookup by ID and filling a placeholder allocate 0 bytes after warm-up.",
+        "progress.md records the escape for braces and which language is the default when a pack names none."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Print numbers in text the same on every machine",
+      "acceptance": [
+        "The default number formatter ignores the operating system's culture, proven with `WhileTheCultureIs`.",
+        "A formatter registered for a language replaces the default for that language, through the same public path a mod would use.",
+        "`Fixed64` values print exactly, with no float on the way.",
+        "Formatting a number into a text's buffer allocates 0 bytes."
+      ],
+      "depends": ["T3"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Resolve fonts and icons by ID, drawn through the host's art source",
+      "acceptance": [
+        "A style's font ID resolves to a registered font face through the font library, and an unknown font ID is an error naming pack, file and line.",
+        "A style's icon ID resolves to a texture the renderer loaded by ID, and an unknown icon ID is an error naming pack, file and line.",
+        "A hosted game draws a themed icon through `GameHost`'s art source (the parameter is already on `main`): a test passes a pack's art in and the icon loads by ID instead of throwing.",
+        "Reading a resolved font or icon per frame allocates 0 bytes."
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Load a theme and language off the frame thread and swap whole sets",
+      "acceptance": [
+        "Loading and validating a theme and a language run off the frame thread, proven by which thread ran them and not by time.",
+        "The old theme and language stay in use until the new set is complete, and a load that reported a fault changes nothing.",
+        "The glyphs the new set needs are warmed before the swap, inside a bounded number of frames and without evicting glyphs still on screen; the frames a switch takes are counted and reported.",
+        "A second test font with many distinct characters switches without the table blanking, including across an atlas refill.",
+        "Registering a font while a load runs is proven safe, or the loading path avoids it; progress.md records which and the evidence."
+      ],
+      "depends": ["T5"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Style every widget and the table from the resolved theme",
+      "acceptance": [
+        "Every widget kind takes its colours, sizes and spacing from the resolved style of its type and class instead of values passed in code, the table's tints included.",
+        "A mod's own widget type (`TestMod.Presentation`'s banner) gets its style by its registered type ID.",
+        "A drawn test screen gives different pixels in two neutral themes, checked as a picture.",
+        "Warmed frames allocate 0 bytes with styling in place.",
+        "The change is committed one widget at a time, so the keyboard lane's edits to lists, tabs and the table merge cleanly."
+      ],
+      "depends": ["T2", "T6"],
+      "passes": false,
+      "blocked_by": "waits on m5-widgets reaching main"
+    },
+    {
+      "id": "T8",
+      "title": "Put texts on widgets and fill placeholders from a view model",
+      "acceptance": [
+        "A widget names its text by ID, and the widget tests rerun under a long test language still cope with text wider than the widget's box.",
+        "`{name}` is filled from a view-model property through the binding goal's property lookup, with no second lookup written here.",
+        "A bound value changing rebuilds only the texts that use it, proven by a count.",
+        "Frames after such a rebuild allocate 0 bytes."
+      ],
+      "depends": ["T3", "T4", "T7"],
+      "passes": false,
+      "blocked_by": "waits on m5-widgets and m5-data-binding reaching main"
+    },
+    {
+      "id": "T9",
+      "title": "Switch theme and language in a running host, and restyle it all from a data mod",
+      "acceptance": [
+        "On a running host with a table, switching theme and language changes every widget in one frame with no mixed picture, counted in frames.",
+        "A test pack with no code in `testmods/packs` patches one colour and one font of a base theme and replaces one text; resolved values and pixels both change.",
+        "Removing that pack restores the base theme and text.",
+        "Two mods patching different fields of one style both take effect, and on the same field the later in load order wins.",
+        "progress.md records load time and memory for 10,000 generated texts, and the full gate is green locally with `tradegame-game` built unchanged."
+      ],
+      "depends": ["T6", "T7", "T8"],
+      "passes": false,
+      "blocked_by": "waits on m5-widgets reaching main"
+    },
+    {
+      "id": "T10",
+      "title": "Record the held timings and add the switch scene to the presentation bench",
+      "acceptance": [
+        "The switch scene is added to the `presentation` suite of `econ bench` with its first baseline.",
+        "Every timing in the goal's budget table is measured on the owner's PC in Release at 2560x1440 and recorded in progress.md."
+      ],
+      "depends": ["T9"],
+      "passes": false,
+      "blocked_by": "held: waits on the owner lifting the pause on heavy performance work and on m4-frame-bench reaching main; never counted as passed"
+    }
+  ]
+}
