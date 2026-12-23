@@ -999,3 +999,56 @@ committed, and a debug build of it is new bytes every time the repo is rebuilt. 
 **Follow-up, not a task.** `econ replay --json` still has no field of its own for a code difference (T4's
 follow-up, raised again here): a playback's refusal carries the hashes, but a playback that holds says nothing
 about which build held it. The save path now does both; the replay path does one.
+
+## Adversary round 2 (2026-12-23, commit 9bc4cdc6)
+
+**Verdict: SHIP.** No findings. Round 2 was the confirm round the workflow allows: it re-checked only round
+1's two findings, each with a mutation that turns a named test red, and swept nothing new.
+
+**Finding 1 (the CLI's changed-code line) - confirmed fixed.** Guarded by
+`CodePackSaveTests.Run_LoadingASaveMadeOnTheOtherBuildOfItsMod_SaysWhichPacksCodeChanged`. Baseline over the
+fixture: `Failed: 0, Passed: 6`. Round 1's own mutation - the call deleted from `Say` and
+`SayWhetherTheSavesCodeChanged` deleted - gives `Failed: 1, Passed: 5`, that test. An early
+`if (loaded is not null) { return; }` at the top of the method gives the same. (Two other spellings of the
+early return do not compile here: a bare `return;` trips `IDE0060` on the unused parameters, and a guard on
+`output` narrows it to null and trips `CS8602`.)
+
+**Finding 2 (the save's code in JSON) - confirmed fixed, on the documented path and under test.** The
+adversary built `econ` in its own worktree, staged a second build of the committed code pack and ran
+`econ run <scenario> --load state.esav --json` for real: `savedCode` carries the recorded hash, paged, and
+`codeChanged` carries `what`/`recorded`/`here`; on the build the save was made on `codeChanged` is null with
+the hashes still listed; with no `--load` all three fields are null, which is distinct from the `total: 0` a
+code-free save gives. Each half is covered separately: emptying `SavedCodeListing`'s page gives
+`Failed: 2, Passed: 4` (both JSON cases), suppressing `SavedCodeChanged`'s verdict gives `Failed: 1,
+Passed: 5`. All mutations restored to `Failed: 0, Passed: 6`.
+
+**Nothing round 1 cleared was broken.** `RunSaveTests` and `SampleDataModSaveTests` are unedited in
+`git diff f718f045..HEAD` and pass beside the new cases (`Failed: 0, Passed: 19` over the three fixtures). The
+diff since round 1 removes, skips or loosens no test, raises no budget, re-records no golden and touches no
+process file; the `src` side is additive (two nullable fields on `RunSummary`, three new internal records, so
+no public API moved) plus the corrected `ScenarioPeers.cs` comment.
+
+**The local full gate went red on contention again, and this time we caused it on purpose to find out.** The
+run at HEAD came back `RED in 1,554.8s` with build and guard scan green and five failures, every one a
+child-process `TimeoutException` (`EconsReleaseBuild_*` setup, `BaseBuildCacheTests`,
+`SampleSceneProgram_...`) - the signature round 1 diagnosed. The adversary's 32-minute `Economicon.Cli.Tests`
+pass ran beside it. No assertion about this goal's behaviour failed. The gate was re-run alone afterwards on a
+quiet machine; its result is the check summary line in summary.md.
+
+**Notes it raised, none blocking.**
+- T9's acceptance says the test "runs a scenario over the committed code pack"; it uses two staged debug
+  rebuilds instead, for the reason T9's entry records (the committed-pack cases are slow-tier child-process
+  runs). The adversary walked the committed pack by hand through the real binary, so this is plan.json wording
+  against the same behaviour, not a gap.
+- T10's acceptance item about re-recording goldens had nothing to do: no committed golden carries the run
+  summary, as T10's entry says.
+- Pre-existing, outside this goal:
+  `PatchedContentLoadTests.Profile_PatchedLoad_StaysWithinTheMeasuredLiveMemoryCeiling` breaches its ceiling
+  in Debug (46,970,440 against 33,400,000) and passes in Release, which is what the gate and CI run. The file
+  is untouched on this branch. Anyone running that project without `-c Release` sees red for a reason that is
+  not theirs.
+- Pre-existing, outside this goal: a scenario's relative `packs` entries resolve against the process's working
+  directory rather than the scenario file, so a scenario outside the repo root fails as a missing module
+  rather than a missing pack.
+
+**Nothing disagreed with.**
