@@ -762,3 +762,30 @@ parameter would be bloat.
 - A view's own textures are freed with the device the host shuts down; `FloorView` relies on that rather than
   releasing `_white` itself. Fine for a test mod, but a real mod's view may want a way to drop a texture while
   the host lives.
+
+## Orchestrator note (2026-12-23): both open tasks can go
+**First step: merge `origin/main`** (61bcbb12 or later) into this branch. It holds `m4-sample`, `m4-sample-ci`,
+`m4-d3d12-frame-budget` and `m5-widgets`, so T9 and T10 have nothing left to wait for. The conflicts, and what each is:
+- `.github/workflows/ci.yml`: keep your three native steps, then `main`'s wording of the trail step's comment.
+- `ServedWorld.cs` and `Verbs.cs`: you moved the server out of the CLI and split the verb list; `main` changed the old
+  code in place. Carry every change `main` made since your last merge into the new homes; do not bring the old code back.
+- `GameHost.cs`: `NextFrame` lives in `GameHost.Frames.cs` on `main`, with `GameHost.Input.cs` beside it. Put
+  `BeginPicture`, `_frameShown` and the size handed to the views there, and keep `_inputStep` and `Fences`.
+- `ViewFrame.cs`: `main` has `DisplayScale` and `SizeInPixels`; your `Size` is the same thing, so use `SizeInPixels`.
+- `FloorView.cs`, `GameHostTests.Orders.cs`: `main` draws filled rectangles, not a stretched texel.
+- `PublicAPI.Unshipped.txt` (host, render, test mod): both sides, without duplicates or what no longer exists.
+Look for left-over conflict markers in every file, then run `check.ps1` on the merge before T9.
+ `m4-sample-ci` left the sample's captures and comparisons in CI on all three systems: read
+its summary and extend that path, do not build a second one. A session cannot start a run by hand; a push starts
+nothing and the full run comes with the pull request, without the Mac. If T9 needs a Mac run before that, mark it
+blocked with "waits on the orchestrator starting a run" and say which branch.
+
+**Performance (T10).** The PC has been quiet since 22:00 on 2026-12-22, apart from the other agents. Take the timing one
+at a time and note how busy the PC was. If other agents' builds make it unreliable, mark T10 blocked with "waits on the
+orchestrator pausing the other lanes" and say how many minutes it needs.
+
+**Timeouts.** This session runs with `ECONOMICON_CI_TIMEOUT_SCALE=3`, the scale CI uses. It changes no check or budget.
+
+**Cleaning up.** Before a recursive delete, resolve the target to an absolute path, list what it holds and confirm it
+is the scratch folder you made. Pass that absolute path: never a bare glob, a variable that could be empty, or a
+delete after a `cd`. If it holds anything you do not recognise, leave it and say so.

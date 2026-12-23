@@ -154,7 +154,7 @@
         "T8"
       ],
       "passes": false,
-      "blocked_by": "waits on `m4-sample` and `m4-sample-ci` reaching main"
+      "blocked_by": null
     },
     {
       "id": "T10",
@@ -168,7 +168,7 @@
         "T9"
       ],
       "passes": false,
-      "blocked_by": "waits on `m4-d3d12-frame-budget` reaching main and on the owner's PC being free for performance runs"
+      "blocked_by": null
     }
   ]
 }
