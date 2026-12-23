@@ -8,6 +8,7 @@
 
 **Before you merge:**
 - Confirm a rebuilt mod should still let an old save load, with a warning and not a refusal
+- One of twelve automated checks went red on a known wobble; please press run again on it
 
 ## Details
 
@@ -136,6 +137,19 @@ changed, each with its reason in progress.md (T5, T6).
   timeouts threefold and is green.
 
 ### Checks
+
+**The automated checks on this branch: 11 of 12 green, 1 red on a known wobble.** Run 51396823747 at
+`9e9455db`: `machines`, `native-aot`, `full-size-acceptance`, `quality (windows-latest)`,
+`quality (ubuntu-latest)`, all three `multi-peer` jobs and `check` on Linux x64 and Linux arm64 are green;
+`check (windows-latest, windows-x64, Engine)` is red on one test,
+`BenchPackFixture`'s `Folder_TheLoadEveryPassMeasures_IsOneFixedFolderUnderTheMachinesTemporaryFolder`, with
+`IOException: The process cannot access the file '...\economicon-bench-content-read\defs\span.json' because
+it is being used by another process`. That fixture writes into one fixed folder under the machine's temporary
+folder and two test classes reached it at once; `src/Economicon.Cli/BenchPackFixture.cs` is untouched on this
+whole branch, the same job was green at `f718f045` and `9bc4cdc6`, and the same test passes in the green local
+full check. It is the same family of shared-temp-folder wobble `main` is already tracking as load-sensitive
+tests. **An agent cannot re-run a CI job** - `gh run rerun` is reserved to the owner - so this one is handed
+over as it stands. Pushing this summary starts a fresh run, so read the newest one.
 
 `pwsh -NoProfile -File scripts/check.ps1 -Full` **GREEN in 1,469.2s** at `90bc0bba` on a quiet machine
 (build 66.5s, tests (all) 1,397.4s, guard scan 5.3s).

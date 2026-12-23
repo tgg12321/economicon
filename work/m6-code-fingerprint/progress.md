@@ -1092,3 +1092,30 @@ The branch stays behind main otherwise, which is the owner's merge to resolve.
 **What the gate's own notes say.** The nine "Notes for review" lines are unchanged from round 1 and each has
 its reason above (three `PublicAPI.Unshipped.txt`, four `.github/` files, `Economicon.slnx`, and the one
 replaced `ci.yml` line). No test was removed, skipped or loosened and no budget moved in this session.
+
+## 2026-12-23, finish-goal: CI at the branch head
+
+**Run 51396823747 at `9e9455db`: 11 of 12 jobs green, one red.** Both `quality` jobs are green now - the
+render flake that reddened `quality (ubuntu-latest)` at `9bc4cdc6` was the one `d454473c` fixes, and the
+cherry-pick above took it out on CI as well as locally.
+
+The red one is `check (windows-latest, windows-x64, Engine)`, on a single test:
+`Folder_TheLoadEveryPassMeasures_IsOneFixedFolderUnderTheMachinesTemporaryFolder`, with
+`System.IO.IOException : The process cannot access the file
+'C:\Users\runneradmin\AppData\Local\Temp\economicon-bench-content-read\defs\span.json' because it is being
+used by another process` at `BenchPackFixture.AlreadyThere` (`src/Economicon.Cli/BenchPackFixture.cs:68`).
+`[ok ] guard scan 5.3s`; nothing else failed.
+
+**Why it is not this goal's.** The fixture stages its pack into one fixed folder under the machine's
+temporary folder - which is what that very test asserts - so two classes reaching it at once collide on the
+file. `BenchPackFixture.cs` is untouched on the whole branch
+(`git diff $(git merge-base HEAD origin/main)..HEAD` does not list it), the same job was green at `f718f045`
+and at `9bc4cdc6`, and the test passes in the local full check that went green at `90bc0bba`. `main`'s
+`quality (windows-latest)` hit the sibling of this at `9bc4cdc6`
+(`economicon-bench-pack-order`, `DirectoryNotFoundException`), and `main` is recording this family as
+load-sensitive tests (`e65544ed`, `031c2193`).
+
+**It is handed over red rather than re-run.** `gh run rerun` is outside the set an agent may use here and goes
+to the owner, so this session did not re-run the job and did not push anything whose purpose was to start a
+fresh run. The summary says so under *Before you merge*. This was the second adversary round, so by the
+workflow no task is added for it.
