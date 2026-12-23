@@ -77,16 +77,22 @@ public sealed class WidgetsLoadTests
         {
             Assert.That(frame.GetProperty("widgets").GetInt32(), Is.EqualTo(Widgets));
             Assert.That(frame.GetProperty("panels").GetInt32(), Is.EqualTo(_load.Panels));
+            // Every panel's list and its table lay out the rows they show. The last panel's table is the one
+            // exception: the labels that make the widget count exact leave its tabs less room.
             Assert.That(
                 frame.GetProperty("rowsLaidOut").GetInt32(),
-                Is.InRange(1, _load.Panels * 2 * (WidgetsLoad.RowsShown + 2)),
+                Is.InRange(
+                    (((2 * _load.Panels) - 1) * WidgetsLoad.RowsShown) + 1,
+                    2 * _load.Panels * WidgetsLoad.RowsShown),
                 "the rows the lists and the tables laid out");
             Assert.That(
                 frame.GetProperty("tabsLaidOut").GetInt32(),
                 Is.EqualTo(_load.Panels * WidgetsLoad.TabsPerPanel),
                 "the tab headers the screen laid out");
-            Assert.That(frame.GetProperty("uiDrawCalls").GetInt32(), Is.GreaterThan(0));
-            Assert.That(frame.GetProperty("hitTests").GetInt32(), Is.GreaterThan(0));
+            // The whole screen is two draw calls, its quads and then the glyphs over them, and a pointer that
+            // only moved costs the one hit test that found what it is over.
+            Assert.That(frame.GetProperty("uiDrawCalls").GetInt32(), Is.EqualTo(2), "the draw calls");
+            Assert.That(frame.GetProperty("hitTests").GetInt32(), Is.EqualTo(1), "the hit tests");
         });
     }
 

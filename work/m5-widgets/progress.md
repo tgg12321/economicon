@@ -649,3 +649,63 @@ and `m5-ui-control` is where a screen's own change count would belong. The butto
 still flat fields on `WidgetLooks` while every other widget's are a nested group (noticed in T4, T5 and T6).
 A tooltip is placed under its owner, so a screen whose rows are closer together than a tooltip is tall has
 the tooltip cover the row below; the pictures' screen leaves room for one on purpose.
+
+## 2026-12-23 - T8: the widget load, and a frame of it that allocates nothing
+
+**What changed:** `widgets-load`, the scene the budget is measured on: 2,000 widgets of every kind the engine
+has, as a grid of 198 panels (a label, a button, a checkbox, a list, tabs holding a table in a scroll
+container, and a tooltip the button owns), with the pointer hovering another widget every frame and a tooltip
+opening every thirtieth frame. A frame reports the pointer to the screen, lays it out, writes its draw list
+and draws it, in that order, because a response belongs in the first frame begun after the event. The scene
+runs at reduced size in the fast tier the way `layout-load` does, through the same code, and reports what
+each frame cost as JSON (widgets and rows laid out, tab headers, glyph runs rebuilt, draw calls, hit tests).
+It is in three files because one would be over the 400-line limit: the scene, how the screen is built, and
+what a frame reports.
+
+The widget count is exact: a whole panel is ten widgets and a grid row costs one more, so the largest number
+of whole panels that fits is taken and the few widgets left over are labels in the last panel (A21).
+
+**Evidence:** `GREEN` on the fast check (build 9.6s, fast tests 82.3s, guard scan 39.0s; other programs used
+37% of this PC, so the fast-test time limit was not judged). 8 new tests: `WidgetsLoadTests` (the JSON before
+the first frame, a warmed frame over tooltip openings allocating nothing on the frame thread and on the
+others, what a frame reports, the shape the budget names, three refusals of a scene too small or a cycle too
+short to rest the pointer) and `WidgetsLoadCountTests` (what a cycle of frames lays out again).
+
+Numbers at reduced size (100 widgets, 9 panels, 640x240): `{"widgets":100,"panels":9,"widgetsLaidOut":0,`
+`"widgetsLaidOutOnTheFirstLayout":91,"rowsLaidOut":53,"tabsLaidOut":18,"glyphRunsRebuilt":0,"uiDrawCalls":2,`
+`"hitTests":1,"quads":182,"glyphRuns":150,"glyphs":795}`. The first layout lays out every widget but the
+nine notes, whose boxes come from the boxes of the buttons they belong to and so are laid out on the next
+layout; after that a frame the pointer moved in, and the frame a tooltip opens in, lay out nothing at all.
+
+Each new test was checked against a mutation of the code it covers: a cycle that never rests the pointer
+fails three assertions (no tooltip opens, none is open on the frame it should be, and the frame's quads do
+not grow by the note's); a frame that lays the whole screen out again fails both counts, at 47 widgets where
+0 is named.
+
+**Looked at, not only the tests:** the full-size scene run by hand, at the shape the budget names, on this
+PC's Direct3D 12 device (not a measurement; the timings are T9's and held). 2,000 widgets in 198 panels,
+64 warmed frames, **0 bytes allocated on the frame thread and 0 on the upload and glyph threads**, and the
+frame's own report: 1,802 widgets laid out on the first layout, 0 on a warmed frame, 1,185 rows laid out,
+396 tab headers, 0 glyph runs rebuilt, 1 hit test, 4,045 quads and 17,676 glyphs in **2 interface draw
+calls**. The pointer walking the tree widget by widget, and the notes opening, cost no layout at any size.
+
+Looking at the per-frame numbers is what found the one real fault of this task: the scene's warm-up cycled
+the pointer from one panel's button to the next, so no two frames of it hovered the same widget, so no
+tooltip ever opened and the letter "p" of the notes - the one character no other label on the screen holds -
+was still being rasterized on the fourth measured frame, which allocated 3,928 bytes on the glyph thread. The
+warm-up now rests the pointer on one button for the whole fill, so a note is open from its second frame.
+
+**Decisions:** chose a grid of panels holding every kind over a screen of mostly containers: the containers
+would reach 2,000 widgets with a fraction of the text and hit-test work and understate the budget (A21).
+Chose to size the draw list by what a table cell may hold (32 characters) rather than by what this scene's
+rows actually draw: a buffer too small throws naming the shortage, and the sources could change. The cost is
+a glyph buffer about seven times what a frame uses (120,384 against 17,676).
+
+**Notes for review (reasons):** this task added none; no protected file changed.
+
+**Follow-ups (not tasks):** a note is laid out one layout after the screen it belongs to, because its box
+comes from its owner's and no layout knows that yet; nothing sees it, since a hover needs frames before a
+note can open. `layout-load` still builds its JSON by hand rather than through `UiFrameReport`, and so does
+this scene, because a scenario's report wants the scene's own numbers (panels, rows, tooltips) beside the
+four the tree counts. The engine CLI shows neither scene; registering `widgets-load` in the presentation
+suite is T9 and held with the timings.

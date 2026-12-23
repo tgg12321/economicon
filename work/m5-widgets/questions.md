@@ -338,3 +338,24 @@ smallest behaviour that proves it.
 
 **To change it later:** one method on the bar and the kind's click, both in the test mod; no engine code
 names them.
+
+## A21 (T8, 2026-12-23): The widget load is a grid of panels, each one holding every kind at once
+
+**Question:** goal.md names a load of 2,000 widgets of every kind but not how they are arranged. A load scene
+has to pick a shape, and the shape decides what a frame really costs: how deep the tree is, how many boxes a
+hit test walks, and how much text a frame draws.
+
+**Options:** a grid of panels, each panel a column holding a label, a button, a checkbox, a list, tabs over a
+table and a tooltip of its own (ten widgets), repeated until the count is reached, which puts every kind in
+the load in the proportions a game screen has and nests the tree six deep; or one of each kind and the rest
+made up of containers, which would reach the count with far less text and hit-test work and understate the
+budget; or one widget of each kind at a time in a long flat row, which no real screen looks like and which
+would leave the scroll container, the clip and the tooltip's placement barely exercised.
+
+**Chosen:** the grid of panels. The full-size screen is 198 panels, ten grid rows and nine labels that make
+the count exactly 2,000: 2,000 widgets, 396 tab headers, 1,185 rows laid out, 4,045 quads and 17,676 glyphs
+in two interface draw calls. The labels are there because a whole panel is ten widgets and a grid row costs
+one more, so no number of whole panels lands on 2,000 exactly; they go in the last panel.
+
+**To change it later:** the panel's parts and the two numbers that count its quads and glyphs, all in the
+scene's own files, and the three reduced-size tests that name the rows and the tabs.
