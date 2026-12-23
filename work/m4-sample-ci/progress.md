@@ -258,3 +258,11 @@ the compiler was handed the files. `Verbs.Named.cs`'s `Names` became expression-
 `AcceptanceRecordTests.BinaryVerbs` read verb names out of `Verbs.cs` alone and so saw only five after the
 split; it now reads every `Verbs*.cs`. That is a test the layout change invalidated, not one weakened to get
 green: it failed loudly first ("econ has no inspect verb"), which is what a scrape of a moved table should do.
+
+**Follow-up: a flaky stop in the served-world tests** One gate run after this task went red on
+`ServedOrdersTests.SubmitCommand_OfWhatTheWorldCannotApply_IsRefused_AndNothingIsQueued` with "Unable to read
+beyond the end of the stream" while stopping the served world (exit 3 where 0 was expected), on a PC other
+programs were using half of. The gate was green before it and green again after, and the ten served-orders
+tests pass on their own in 6s, so nothing in this task's change is implicated: the stop handshake reads the
+reply stream without tolerating the server closing it first. The engine's own rule says a check that only
+holds on an idle PC is wrong, so this belongs to whoever owns the serve verbs, not to a retry here.
