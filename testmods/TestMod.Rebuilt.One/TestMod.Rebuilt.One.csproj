@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Both builds of this mod carry one assembly name, one module ID and one version on purpose: a modder
+         who rebuilt a mod without touching its version is what the code fingerprint has to tell apart. Only
+         what the module answers differs, so a test can tell which build a pack carries. -->
+    <AssemblyName>TestMod.Rebuilt</AssemblyName>
+    <RootNamespace>TestMod.Rebuilt</RootNamespace>
+    <EconomiconSimTier>L</EconomiconSimTier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Core for the tier stamp the property asks for (ECON0001), Sim for the module API. -->
+    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+  </ItemGroup>
+</Project>

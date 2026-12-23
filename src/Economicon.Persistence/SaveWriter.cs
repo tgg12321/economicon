@@ -19,7 +19,10 @@ namespace Economicon.Persistence;
 /// </remarks>
 public static class SaveWriter
 {
-    /// <summary>The version of the layout this build writes.</summary>
+    /// <summary>
+    /// The newest version of the layout this build writes, which is what a save carrying the code of its
+    /// packs is written at. A save whose packs brought no code is written at the version before it.
+    /// </summary>
     public const int Format = SaveFormat.Version;
 
     /// <summary>
@@ -47,7 +50,7 @@ public static class SaveWriter
     {
         var head = new ByteWriter(SaveFormat.HeadByteLimit);
         head.WriteRawBytes(SaveFormat.Magic);
-        head.WriteByte(SaveFormat.Version);
+        head.WriteByte(VersionOf(contents.Content));
         head.WriteUInt32(EngineInfo.SimulationVersion);
 
         // The snapshot carries the tick too; the head names it so that listing a folder of saves costs their
@@ -99,7 +102,26 @@ public static class SaveWriter
             head.WriteInt32(pack.Version.Minor);
             head.WriteInt32(pack.Version.Patch);
         }
+
+        if (content.Code.IsEmpty)
+        {
+            return;
+        }
+
+        head.WriteCount(content.Code.Length);
+        foreach (var assembly in content.Code)
+        {
+            head.WriteText(assembly.PackId);
+            head.WriteText(assembly.Path);
+            head.WriteUInt64(assembly.Hash);
+        }
     }
+
+    // A save is written at the lowest version that can hold it, so one whose packs brought no code is the
+    // save the version before the code part wrote, in every byte, and a game with no code mods sees nothing
+    // of this at all (goal.md, "Nothing moves without code mods").
+    private static byte VersionOf(ContentFingerprint? content) =>
+        content is { Code.IsEmpty: false } ? (byte)SaveFormat.Version : (byte)SaveFormat.VersionBeforeCode;
 
     // The snapshot writes itself into chunks of this file, as it does into a replay: a reader joins the
     // snapshot chunks back into the bytes a saved world reads from, so one form serves a save and a replay.

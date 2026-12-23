@@ -35,6 +35,20 @@ internal static partial class ContentCommand
             {
                 output.WriteLine($"      {OneLineOf(assembly)}");
             }
+
+            WriteHashes(pack.Hashed, output);
+        }
+    }
+
+    // The hash of every file of the pack whose bytes became an assembly, under its own count: a reader
+    // joining this to the list above does it by path, which is the same word in both.
+    private static void WriteHashes(HashedAssemblyListing hashed, TextWriter output)
+    {
+        output.WriteLine($"    {Counted.Line(
+            hashed.Total, "hashed file", hashed.Skipped, hashed.Shown.Length)}");
+        foreach (var file in hashed.Shown)
+        {
+            output.WriteLine($"      {file.Path} {file.Hash}");
         }
     }
 

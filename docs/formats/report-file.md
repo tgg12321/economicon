@@ -46,7 +46,8 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
     "replay": "replay.erpl",
     "trace": null,
     "snapshot": "world.snapshot",
-    "codeLoadNanoseconds": 0
+    "codeLoadNanoseconds": 0,
+    "code": []
   },
   "scenario": {
     "name": "engine:diag-load",
@@ -118,6 +119,7 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
     "registered": [{ "invariant": "testmod:within-capacity", "module": "testmod:mod" }]
   },
   "storesOfDecimalNumbers": [],
+  "singleMachine": { "is": false, "why": null, "systems": [] },
   "reloads": { "applied": 0, "last": null },
   "brokenRules": [],
   "errors": [],
@@ -149,7 +151,7 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
 |-------|------------|
 | `formatVersion` | The format the file is written in, read before anything else, as the scenario file's is. This engine writes `1`. |
 | `engine` | The engine's name and the version of the data contract it exposes to games (bumped on breaking changes). |
-| `run` | The run's ID, the folder it wrote into, and the files it holds. `commands` is the run's command log, always written. `trace` is `null` when the run was not asked for one, and `snapshot` is `null` unless the run was asked to keep the world it ended with - the `snapshot` at the end of the report says whether it really left one. `codeLoadNanoseconds` is what reading the code the run's packs carry cost, and 0 for a run whose scenario named no pack or whose packs carry no code; it is load time, once, before the first tick, and no budget stands over it. |
+| `run` | The run's ID, the folder it wrote into, and the files it holds. `commands` is the run's command log, always written. `trace` is `null` when the run was not asked for one, and `snapshot` is `null` unless the run was asked to keep the world it ended with - the `snapshot` at the end of the report says whether it really left one. `codeLoadNanoseconds` is what reading the code the run's packs carry cost, and 0 for a run whose scenario named no pack or whose packs carry no code; it is load time, once, before the first tick, and no budget stands over it. `code` is which build of which mod the run was made with: one entry per pack that brought code, by pack, each with the files of that pack whose bytes became an assembly, by path, and a hash over exactly those bytes. It holds a private library a pack's code turned out to need as well as the assemblies its manifest names, and it is the code part of the content fingerprint the run took, so two runs of one scenario over the same packs have the same list. `[]` for a run whose packs brought no code. |
 | `scenario` | The scenario as the run read it: its `pack:name`, the file it came from, the seed, the tick count, its modules with the exact versions the run used, and the settings that were in force (the file's, or the engine's default where the file was silent). `settings.workerThreads` is the count the run really ran on, which is the verb's `--threads` where it was given, so the times beside it say which threads they were measured on. |
 | `hashTrail` | The world's state as one number at every checkpoint tick and at the run's last tick, oldest first. A checkpoint tick is one whose number is a multiple of `checkpointInterval`, tick 0 first. `hash` is the sixteen lower-case hexadecimal digits of a 64-bit xxHash3 of every store's hash, which is what `econ hash-trail` writes too. |
 | `pass` | Whether the run held: no engine error stopped it, no rule of the world was broken, and every assertion it made was true. |
@@ -162,6 +164,7 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
 | `metrics` | Every metric series the run's modules registered, in ordinal order of their names: the value of its last sample, and the least and greatest value it was sampled at over the whole run. |
 | `invariants` | The rules the world is held to: `interval` is how many ticks apart it checked them (0 for a world that never did), `checks` is how many checks ran, the one that found a broken rule included, `total` is how many rules it has, and `registered` lists every one with its ID and the module that registered it, in the world's check order. `settings.checkInterval` says what the scenario asked for, which may be nothing; `interval` is what the world really did. |
 | `storesOfDecimalNumbers` | The stores of the world that hold decimal numbers, by `pack:name`, in the ordinal order of their names, and empty for a world whose state is whole numbers only. A world with one of them reaches the same state only on the machine and the build that ran it (design section 5), so two reports to be compared across machines are comparable only where this is empty. A table store of a `float` or `double` column and a component of such a field are both here; the entity IDs of a world never are. |
+| `singleMachine` | Whether no two peers of a lockstep game could run this world, and why. `is` is true where the world runs a system built to the authority tier or holds decimal numbers: either way its state is the same only on the machine and build that ran it (design section 5), and a session start refuses it (`a system of the authority tier`, `a store of decimal numbers`). `systems` names every authority-tier system in the world's run order, by `pack:name`, whatever brought it - the engine's own code or a mod's, read off the assembly the loader opened - and `storesOfDecimalNumbers` above names the other cause. `why` is the first cause as a sentence, the tier before the store, as a start refuses it; `null` where `is` is false. Written for every run, so no reader has to tell a lockstep world from a report that predates the field. |
 | `reloads` | The content reloads the run applied: `applied` is how many, and `last` is the last one with the `tick` it was applied at, the `number` of the staging the host named in it and the 16-digit `fingerprint` of the content in use from that tick on. `last` is `null` for a run whose content never changed, which is every run that was given no reload. A reload is applied as a command at the start of a tick and is in `commands.ecmd` and the replay with the rest of that tick's commands, so the report and the command log name the same reload. |
 | `brokenRules` | The rules the world broke, in the check order of the check that found them: `invariant` is the rule's ID, `source` the part of the world it came out of, `module` that part's module, `tick` the tick, and `message` what was said. A number a tick could not hold is here as the engine's own rule `engine:overflow` broken, with the system it came out of as its `source` and the operation's own message (design section 5); the original exception is the inner one of the failure the world threw. A run with any of these and no error exits 1. |
 | `errors` | The engine errors the run met, each with the tick, the system, that system's module and what the exception said. A bug inside an invariant is one of these, and then `system` is that invariant's ID. A run with any of these exits 3. |
@@ -210,8 +213,8 @@ but for:
   computed.
 
 Everything else - the format, the engine, the scenario, `pass`, `assertions`, `commands`,
-`rejectedCommands`, `metrics`, `hashTrail`, `invariants`, `storesOfDecimalNumbers`, `reloads`,
-`brokenRules` and `errors` - is the run's result and is the same on every run and every machine. `storesOfDecimalNumbers` is
+`rejectedCommands`, `metrics`, `hashTrail`, `invariants`, `storesOfDecimalNumbers`, `singleMachine`,
+`reloads`, `brokenRules` and `errors` - is the run's result and is the same on every run and every machine. `storesOfDecimalNumbers` is
 the exception's own list: where it names a store, the run's state - and so `hashTrail`, and any claim about a
 hash - is the same only on the machine and build that ran it.
 

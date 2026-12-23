@@ -5,16 +5,16 @@ using System.Collections.Immutable;
 using System.Text;
 using Economicon.Content;
 using Economicon.Core;
-using static Economicon.Sim.ContentDifference;
 using static System.FormattableString;
 
 namespace Economicon.Sim;
 
 /// <summary>
-/// What content a run was made with, as one number and the three parts it is made of: the packs with their
-/// versions in load order, the modules with their versions, and a hash over the canonical form of every
-/// resolved def. Two runs that agree on all three run the same rules, so a save, a replay or a joining
-/// client compares the number first and the parts to say what differs.
+/// What content a run was made with, as one number and the four parts it is made of: the packs with their
+/// versions in load order, the modules with their versions, the code those packs brought with a hash over
+/// the bytes of every assembly that was loaded, and a hash over the canonical form of every resolved def.
+/// Two runs that agree on all four run the same rules, so a save, a replay or a joining client compares the
+/// number first and the parts to say what differs.
 /// <para>
 /// What the sim does not depend on stays out: where the packs lie on disk, which file of a pack declared a
 /// def, the order the file system lists those files, where a rule sat in its file, why the load order came
@@ -23,17 +23,19 @@ namespace Economicon.Sim;
 /// load.
 /// </para>
 /// </summary>
-public sealed class ContentFingerprint
+public sealed partial class ContentFingerprint
 {
     private ContentFingerprint(
         ImmutableArray<FingerprintedPack> packs,
         ImmutableArray<FingerprintedModule> modules,
+        ImmutableArray<FingerprintedCode> code,
         ulong contentHash)
     {
         Packs = packs;
         Modules = modules;
+        Code = code;
         ContentHash = contentHash;
-        Value = ValueOf(packs, modules, contentHash);
+        Value = ValueOf(packs, modules, code, contentHash);
     }
 
     /// <summary>The packs of the load, with their versions, in the order they were loaded in.</summary>
@@ -45,25 +47,36 @@ public sealed class ContentFingerprint
     /// </summary>
     public ImmutableArray<FingerprintedModule> Modules { get; }
 
+    /// <summary>
+    /// Every assembly the run's packs brought, held by pack and then by file: a load's own order is the
+    /// packs' load order, which the pack list already carries, so the order it hands them in here must not
+    /// move the number. Empty where no pack of the run brought code, which is every run without code mods.
+    /// </summary>
+    public ImmutableArray<FingerprintedCode> Code { get; }
+
     /// <summary>A hash over the canonical form of every resolved def of every registered def type.</summary>
     public ulong ContentHash { get; }
 
-    /// <summary>The three parts as one number, which is what two runs compare first.</summary>
+    /// <summary>The four parts as one number, which is what two runs compare first.</summary>
     public ulong Value { get; }
 
     /// <summary>
     /// The fingerprint of a load that read <paramref name="packs"/> with <paramref name="defTypes"/>, run by
-    /// a host that registered <paramref name="modules"/>. The same three inputs the canonical form is taken
-    /// over, so a caller cannot fingerprint one load's content against another's packs.
+    /// a host that registered <paramref name="modules"/> and loaded <paramref name="code"/>. The same three
+    /// inputs the canonical form is taken over, so a caller cannot fingerprint one load's content against
+    /// another's packs. <paramref name="code"/> is empty for a host that loads no pack code at all, and for
+    /// every run whose packs carry none: that run's number is the number it was before the part existed.
     /// </summary>
     public static ContentFingerprint Of(
         ContentLoad content,
         PackSet packs,
         DefTypeRegistry defTypes,
-        IReadOnlyList<FingerprintedModule> modules)
+        IReadOnlyList<FingerprintedModule> modules,
+        IReadOnlyList<FingerprintedCode> code)
     {
         ArgumentNullException.ThrowIfNull(packs);
         ArgumentNullException.ThrowIfNull(modules);
+        ArgumentNullException.ThrowIfNull(code);
         var form = CanonicalContent.Of(content, packs, defTypes);
         var listed = ImmutableArray.CreateBuilder<FingerprintedPack>(packs.Packs.Length);
         foreach (var pack in packs.Packs)
@@ -71,22 +84,26 @@ public sealed class ContentFingerprint
             listed.Add(new FingerprintedPack(pack.Manifest.Id, pack.Manifest.Version));
         }
 
-        return new ContentFingerprint(listed.MoveToImmutable(), ById(modules), HashOf(form));
+        return new ContentFingerprint(
+            listed.MoveToImmutable(), ById(modules), ByPackAndFile(code), HashOf(form));
     }
 
     /// <summary>
-    /// The fingerprint of the three parts themselves, for a fingerprint that arrives as its parts: out of a
-    /// save, off a joining peer's claim. The number is computed from the parts here as it is anywhere else,
-    /// so a peer cannot claim a number its parts do not add up to.
+    /// The fingerprint of the parts themselves, for a fingerprint that arrives as its parts: out of a save,
+    /// off a joining peer's claim. The number is computed from the parts here as it is anywhere else, so a
+    /// peer cannot claim a number its parts do not add up to. <paramref name="code"/> is empty where the
+    /// format being read holds no code part, which is every save and replay written before it existed.
     /// </summary>
     public static ContentFingerprint Of(
         IReadOnlyList<FingerprintedPack> packs,
         IReadOnlyList<FingerprintedModule> modules,
+        IReadOnlyList<FingerprintedCode> code,
         ulong contentHash)
     {
         ArgumentNullException.ThrowIfNull(packs);
         ArgumentNullException.ThrowIfNull(modules);
-        return new ContentFingerprint([.. packs], ById(modules), contentHash);
+        ArgumentNullException.ThrowIfNull(code);
+        return new ContentFingerprint([.. packs], ById(modules), ByPackAndFile(code), contentHash);
     }
 
     /// <summary>
@@ -103,31 +120,14 @@ public sealed class ContentFingerprint
             listed[at] = new FingerprintedModule(modules[at].Id, modules[at].Version);
         }
 
-        return new ContentFingerprint([], ById(listed), StateHash.Of([]));
+        return new ContentFingerprint([], ById(listed), [], StateHash.Of([]));
     }
 
     /// <summary>The number as a save, a log line or a mismatch message carries it: always sixteen digits.</summary>
     public override string ToString() => Invariant($"0x{Value:X16}");
 
     /// <summary>
-    /// Why this fingerprint is not <paramref name="other"/>, naming the first of the three parts that
-    /// differs and the first difference in it, or null when all three agree.
-    /// </summary>
-    public string? ReasonItDiffersFrom(ContentFingerprint other) => FirstDifferenceFrom(other)?.Reason;
-
-    /// <summary>
-    /// The first of the three parts that differs from <paramref name="other"/> and what each side has there,
-    /// or null when all three agree. The parts are walked in the order they are listed in - packs, modules,
-    /// then the content hash - so a difference in the hash means the two hold the same packs and modules.
-    /// </summary>
-    public ContentDifference? FirstDifferenceFrom(ContentFingerprint other)
-    {
-        ArgumentNullException.ThrowIfNull(other);
-        return ThePackDifferenceFrom(other) ?? TheModuleDifferenceFrom(other) ?? TheContentDifferenceFrom(other);
-    }
-
-    /// <summary>
-    /// The number with all three parts spelled out, as a refusal carries the content of each side: what the
+    /// The number with its parts spelled out, as a refusal carries the content of each side: what the
     /// comparison saw, on one line, without a reader having to load either side's packs.
     /// </summary>
     public string WithItsParts()
@@ -137,16 +137,29 @@ public sealed class ContentFingerprint
         AppendList(text, Packs.Length, at => Invariant($"'{Packs[at].Id}' {Packs[at].Version}"));
         text.Append("; modules: ");
         AppendList(text, Modules.Length, at => Invariant($"'{Modules[at].Id}' {Modules[at].Version}"));
+
+        // Named only where a pack brought code: a run without code mods has no code to spell out, and its
+        // refusals read exactly as they read before the part existed (goal.md, *Nothing moves without code
+        // mods*).
+        if (!Code.IsEmpty)
+        {
+            text.Append("; code: ");
+            AppendList(
+                text, Code.Length, at => Invariant($"'{Code[at].PackId}' '{Code[at].Path}' 0x{Code[at].Hash:X16}"));
+        }
+
         return text.Append(Invariant($"; content 0x{ContentHash:X16})")).ToString();
     }
 
     /// <summary>
-    /// The three parts as one number. The parts are written out as the short text a mismatch message would
-    /// read, so what went into the number is exactly what the comparison can name.
+    /// The four parts as one number. The parts are written out as the short text a mismatch message would
+    /// read, so what went into the number is exactly what the comparison can name. An empty code part writes
+    /// no line at all, so a load with no code mod hashes the bytes it hashed before the part existed.
     /// </summary>
     private static ulong ValueOf(
         ImmutableArray<FingerprintedPack> packs,
         ImmutableArray<FingerprintedModule> modules,
+        ImmutableArray<FingerprintedCode> code,
         ulong contentHash)
     {
         var text = new StringBuilder();
@@ -159,6 +172,12 @@ public sealed class ContentFingerprint
         {
             text.Append("module ").Append(module.Id.ToString()).Append(' ')
                 .Append(module.Version.ToString()).Append('\n');
+        }
+
+        foreach (var assembly in code)
+        {
+            text.Append("code ").Append(assembly.PackId).Append(' ').Append(assembly.Path).Append(' ')
+                .Append(Invariant($"0x{assembly.Hash:X16}")).Append('\n');
         }
 
         text.Append("content ").Append(Invariant($"0x{contentHash:X16}")).Append('\n');
@@ -176,6 +195,28 @@ public sealed class ContentFingerprint
         }
 
         Array.Sort(ids, sorted);
+        return [.. sorted];
+    }
+
+    /// <summary>
+    /// The code in the one order a fingerprint holds it in (<see cref="FingerprintedCode.CompareTo"/>): a
+    /// load lists it in pack load order and a save or a claim in whatever order it was written in, and none
+    /// of those may move the number.
+    /// </summary>
+    private static ImmutableArray<FingerprintedCode> ByPackAndFile(IReadOnlyList<FingerprintedCode> code)
+    {
+        if (code.Count == 0)
+        {
+            return [];
+        }
+
+        var sorted = new FingerprintedCode[code.Count];
+        for (var at = 0; at < code.Count; at++)
+        {
+            sorted[at] = code[at];
+        }
+
+        Array.Sort(sorted);
         return [.. sorted];
     }
 
@@ -214,135 +255,4 @@ public sealed class ContentFingerprint
         }
     }
 
-    // Positions as a reader counts them, from one, and with the length beside each so two lists of
-    // different lengths read as what they are.
-    private static string AtPosition(FingerprintedPack pack, int at, int of) =>
-        Invariant($"pack '{pack.Id}' {pack.Version} at position {at + 1} of {of}");
-
-    private static string NoPackAtPosition(int at, int of) =>
-        Invariant($"no pack at position {at + 1} of {of}");
-
-    private static string Text(FingerprintedModule module) =>
-        Invariant($"module '{module.Id}' version {module.Version}");
-
-    private static string NoModule(NamespacedId id) => Invariant($"no module '{id}'");
-
-    /// <summary>
-    /// A pack one side loaded and the other did not, named with its version on the side that has it,
-    /// whatever position it sits at: one added mod reads as that mod, not as every pack after it moving.
-    /// </summary>
-    private static ContentDifference? ThePackEitherSideIsMissing(
-        ImmutableArray<FingerprintedPack> here, ImmutableArray<FingerprintedPack> there, bool mine)
-    {
-        foreach (var pack in here)
-        {
-            if (!Holds(there, pack.Id))
-            {
-                var named = Invariant($"pack '{pack.Id}' {pack.Version}");
-                var missing = Invariant($"pack '{pack.Id}' missing");
-                return new ContentDifference(ThePackList, mine ? named : missing, mine ? missing : named);
-            }
-        }
-
-        return null;
-    }
-
-    private static bool Holds(ImmutableArray<FingerprintedPack> packs, string id)
-    {
-        foreach (var pack in packs)
-        {
-            if (string.Equals(pack.Id, id, StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private ContentDifference? ThePackDifferenceFrom(ContentFingerprint other) =>
-        ThePackEitherSideIsMissing(Packs, other.Packs, mine: true)
-            ?? ThePackEitherSideIsMissing(other.Packs, Packs, mine: false)
-            ?? ThePackOutOfPlaceIn(other);
-
-    // Both sides hold the same pack IDs by here, so a difference is a pack in another place in the load order
-    // or at another version: the position tells a reader which it is. The lengths are equal for any list a
-    // load produced, but one read off the wire may hold a pack twice, so the walk stops at the shorter list
-    // and whatever is past its end is the difference.
-    private ContentDifference? ThePackOutOfPlaceIn(ContentFingerprint other)
-    {
-        var shared = int.Min(Packs.Length, other.Packs.Length);
-        for (var at = 0; at < shared; at++)
-        {
-            if (Packs[at] != other.Packs[at])
-            {
-                return new ContentDifference(
-                    ThePackList,
-                    AtPosition(Packs[at], at, Packs.Length),
-                    AtPosition(other.Packs[at], at, other.Packs.Length));
-            }
-        }
-
-        if (Packs.Length == other.Packs.Length)
-        {
-            return null;
-        }
-
-        var longer = Packs.Length > other.Packs.Length;
-        var named = longer
-            ? AtPosition(Packs[shared], shared, Packs.Length)
-            : AtPosition(other.Packs[shared], shared, other.Packs.Length);
-        var none = NoPackAtPosition(shared, longer ? other.Packs.Length : Packs.Length);
-        return new ContentDifference(ThePackList, longer ? named : none, longer ? none : named);
-    }
-
-    /// <summary>
-    /// The first module ID one side registered and the other did not, or the first they both registered at
-    /// different versions. Both lists are held by ID, so one walk over the two finds it.
-    /// </summary>
-    private ContentDifference? TheModuleDifferenceFrom(ContentFingerprint other)
-    {
-        int here = 0, there = 0;
-        while (here < Modules.Length && there < other.Modules.Length)
-        {
-            var order = Modules[here].Id.CompareTo(other.Modules[there].Id);
-            if (order < 0)
-            {
-                return new ContentDifference(
-                    TheModuleList, Text(Modules[here]), NoModule(Modules[here].Id));
-            }
-
-            if (order > 0)
-            {
-                return new ContentDifference(
-                    TheModuleList, NoModule(other.Modules[there].Id), Text(other.Modules[there]));
-            }
-
-            if (Modules[here].Version != other.Modules[there].Version)
-            {
-                return new ContentDifference(TheModuleList, Text(Modules[here]), Text(other.Modules[there]));
-            }
-
-            here++;
-            there++;
-        }
-
-        if (here < Modules.Length)
-        {
-            return new ContentDifference(TheModuleList, Text(Modules[here]), NoModule(Modules[here].Id));
-        }
-
-        return there < other.Modules.Length
-            ? new ContentDifference(
-                TheModuleList, NoModule(other.Modules[there].Id), Text(other.Modules[there]))
-            : null;
-    }
-
-    private ContentDifference? TheContentDifferenceFrom(ContentFingerprint other) =>
-        ContentHash == other.ContentHash
-            ? null
-            : new ContentDifference(
-                TheContentHash,
-                Invariant($"0x{ContentHash:X16}"),
-                Invariant($"0x{other.ContentHash:X16}"));
 }

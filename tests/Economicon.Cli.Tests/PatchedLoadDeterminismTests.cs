@@ -63,7 +63,7 @@ public class PatchedLoadDeterminismTests
         }
         Assert.That(ids, Has.None.Null);
         var bytes = Encoding.UTF8.GetBytes(string.Join("\n", ids));
-        return (ContentFingerprint.Of(load, packs, types, []).ToString(), Convert.ToHexString(SHA256.HashData(bytes)));
+        return (ContentFingerprint.Of(load, packs, types, [], []).ToString(), Convert.ToHexString(SHA256.HashData(bytes)));
     }
 
     private static string Faults(PatchedContentLoad fixture)

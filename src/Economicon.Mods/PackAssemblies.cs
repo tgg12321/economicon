@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.Loader;
 using Economicon.Content;
+using Economicon.Sim;
 
 namespace Economicon.Mods;
 
@@ -19,6 +21,11 @@ internal sealed class PackAssemblies : AssemblyLoadContext
     // The pack a file comes from is the pack that holds it here, so a pack that lends an assembly to another
     // lends the same one it loads for itself.
     private readonly Dictionary<string, Assembly> _taken = new(StringComparer.Ordinal);
+
+    // The hash of the bytes each of those files was loaded from, taken once, where the bytes are: a file is
+    // read for the fingerprint exactly when it is read to be run, so the two can never disagree, and a pack
+    // closed after its modules were made leaves nothing to re-read.
+    private readonly Dictionary<string, ulong> _hashed = new(StringComparer.Ordinal);
 
     // A pack's systems run on the job scheduler's worker threads, and a system may be the first thing to
     // touch one of the pack's private libraries, so two threads can ask for two of a pack's files in the same
@@ -93,9 +100,33 @@ internal sealed class PackAssemblies : AssemblyLoadContext
             {
                 already = LoadFrom(bytes);
                 _taken.Add(path, already);
+                _hashed.Add(path, StateHash.Of(bytes.Span));
             }
 
             return already;
+        }
+    }
+
+    /// <summary>
+    /// Every file of this pack whose bytes became an assembly, with the hash of those bytes, sorted by path.
+    /// Sorted rather than in the order the files were asked for, because a pack's own library may be asked
+    /// for by a system on a worker thread, and two machines must list the same files the same way.
+    /// </summary>
+    internal ImmutableArray<HashedAssembly> Hashed()
+    {
+        lock (_oneTakerAtATime)
+        {
+            var hashed = new HashedAssembly[_hashed.Count];
+            var paths = new string[_hashed.Count];
+            var at = 0;
+            foreach (var (path, hash) in _hashed)
+            {
+                paths[at] = path;
+                hashed[at++] = new HashedAssembly(path, hash);
+            }
+
+            Array.Sort(paths, hashed, StringComparer.Ordinal);
+            return [.. hashed];
         }
     }
 
