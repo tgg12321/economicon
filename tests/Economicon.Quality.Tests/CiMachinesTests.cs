@@ -12,9 +12,6 @@ namespace Economicon.Quality.Tests;
 [Category("Slow")]
 public class CiMachinesTests
 {
-    /// <summary>Starting pwsh takes about a second; half a minute means something is stuck.</summary>
-    private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
-
     // The last value is whether the machine captures the sample scene, which is the machines whose reference
     // pictures are committed and no others: Linux ARM64 is here for the x64/ARM64 comparison and has none
     // (work/m4-sample-ci/goal.md, *Done when*, "Six stored references and a stated comparison rule").
@@ -33,7 +30,7 @@ public class CiMachinesTests
     [TestCase("refs/heads/goal/main", "push")]
     public async Task CiMachines_OnABranch_AreWindowsAndBothLinuxProcessors(string gitRef, string eventName)
     {
-        var chosen = await ChooseAsync(gitRef, eventName);
+        var chosen = await CiMachines.ChooseAsync(gitRef, eventName);
 
         AssertChosen(chosen, BranchMachines, trails: "4");
     }
@@ -43,7 +40,7 @@ public class CiMachinesTests
     [TestCase("refs/heads/goal/some-goal", "workflow_dispatch")]
     public async Task CiMachines_OnMainOrStartedByHand_HaveTheMacToo_RunningBothHalvesOfTheGate(string gitRef, string eventName)
     {
-        var chosen = await ChooseAsync(gitRef, eventName);
+        var chosen = await CiMachines.ChooseAsync(gitRef, eventName);
 
         AssertChosen(chosen, MainMachines, trails: "5");
     }
@@ -66,29 +63,4 @@ public class CiMachinesTests
 
     // As JSON writes each value, so a machine's flags read the same way as its names.
     private static IEnumerable<string> Values(IEnumerable<JsonNode?> nodes) => nodes.Select(node => node!.ToString());
-
-    /// <summary>What the script handed GitHub, by output name.</summary>
-    private static async Task<Dictionary<string, string>> ChooseAsync(string gitRef, string eventName)
-    {
-        using var folder = ScratchFolder.Create();
-        var outputs = folder.PathOf("outputs.txt");
-        var run = await Command.RunAsync(
-            Worktree.Root,
-            RunTimeout,
-            "pwsh",
-            "-NoProfile",
-            "-File",
-            Path.Combine(Worktree.Root, ".github", "ci-machines.ps1"),
-            "-Ref",
-            gitRef,
-            "-EventName",
-            eventName,
-            "-Outputs",
-            outputs);
-        Assert.That(run.ExitCode, Is.Zero, run.Output);
-
-        return (await File.ReadAllLinesAsync(outputs))
-            .Select(line => line.Split('=', 2))
-            .ToDictionary(pair => pair[0], pair => pair[1], StringComparer.Ordinal);
-    }
 }

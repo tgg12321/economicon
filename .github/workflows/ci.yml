@@ -173,6 +173,28 @@ jobs:
           pwsh -NoProfile -File .github/sample-capture.ps1
           -Sample dotnet -Assembly samples/SampleScene.Run/bin/Release/net10.0/SampleScene.Run.dll
           -Variant modded -Into "$env:RUNNER_TEMP/sample-captures"
+      # Each picture against this machine's own committed reference (.github/sample-references), one step per
+      # variant, after both captures and before the uploads: the comparison report, and the difference
+      # picture a failure leaves, are written beside the capture, so the variant's artifact carries them.
+      # The helper finds this machine's references itself and no step may point it elsewhere, so no job can
+      # be held to another system's pictures; it reads them and never writes them, so a changed picture is a
+      # red step here and a reference change with a reason in the repository, never a quiet update.
+      - name: Compare the base capture with its reference
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant base -Captures "$env:RUNNER_TEMP/sample-captures"
+      - name: Compare the modded capture with its reference
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant modded -Captures "$env:RUNNER_TEMP/sample-captures"
       # The picture, the report beside it and both streams of the run, one artifact per variant so a failed
       # capture's evidence downloads on its own. The names are the helper's, which are the system, the
       # architecture and the variant - the same words as the trail. `error` because an upload that found
