@@ -219,3 +219,76 @@ are never written over - and a first record for the new line is taken beside the
 not a set of fields and cannot be split back into ones it was never built from. That is why one place composes
 the line for every engine scene and the run appends the clock, so each record the engine writes has the same
 parts in the same order.
+
+## A11 (T9, 2026-12-23): Owner review: the nightly measures every drawn scene, not the host's rate scenes
+**Question:** The goal asks the nightly to run "every presentation scene". The presentation suite also holds
+scenes that measure the host's own tick rates (10, 20 and 40 a second, and paused) and one that measures an
+input frame. Are those part of the nightly too, or is the nightly the drawn inventory the acceptance suite
+already defines?
+**Options:**
+- *The acceptance inventory: every drawn scene of the presentation and rendering suites.* It is the one list
+  the repository already defines as the whole drawn inventory, and a run of it refuses to leave a scene out,
+  so nothing can be skipped quietly. Eight scenes, each over the nightly window, on three software drivers.
+- *Every scenario of the presentation suite as well.* Four more rate scenes and an input frame per platform.
+  What they measure is how often the host comes round, which is a clock and a scheduler, not a frame's cost
+  on a graphics driver; the rates they are held to are the same on any machine, and the every-push check
+  already runs them. On a software driver they would mostly measure how long a software frame takes to draw,
+  which the drawn scenes measure already and far more precisely.
+**Chosen:** the acceptance inventory. It is what "every drawn scene" means in this repository, a run of it
+cannot be narrowed, and the rate scenes' own gate is the one that already runs on every push.
+**To change it later:** one line of the workflow measures a second suite beside the first, and that suite's
+rows need baselines of their own on each runner. Nothing recorded would have to be measured again.
+
+## A12 (T9, 2026-12-23): Owner review: a nightly scene is measured over a twentieth of the owner's window
+**Question:** The owner's acceptance pass measures each scene over 10,240 frames. A hosted runner has no GPU
+and draws with a software driver. Over how many frames does the nightly measure each scene?
+**Options:**
+- *512 frames, a twentieth of the owner's window.* Eight scenes on each of three drivers, inside a night and
+  inside the job limits a hosted runner has. 512 frames still hold a 99th percentile of five frames and a
+  hitch count, which is what the nightly judges.
+- *The owner's own 10,240 frames.* The same window everywhere, so a runner's numbers read beside the owner's
+  without a second thought. Measured: one scene alone took 18 minutes on the Windows software driver and did
+  not finish in 45 minutes on the Linux one, so eight scenes cannot be measured on three drivers in a night.
+- *A window each platform sets for itself.* Each driver measured over as much as it can hold. Every platform
+  would then be a different measurement, and a window is part of a record's identity, so nothing could be
+  compared across platforms even in principle.
+**Chosen:** 512 frames, flat on every platform, and said so in the record's identity, so a nightly number is
+never read against the owner's. The owner's own pass is untouched: it never measures a scene over less than
+the scene asks for.
+**To change it later:** one constant, and every baseline recorded under the old window is re-recorded, because
+the window is part of what the record was measured under and nothing is written over.
+
+## A13 (T9, 2026-12-23): Every run of a runner's first record is measured in the one job that takes it
+**Question:** A stored record is the middle of several runs and each run has to be its own program. A hosted
+runner is a fresh machine each time and the file that gathers the runs until the last arrives is never kept.
+How does a runner get its first records?
+**Options:**
+- *One hand-started run measures the inventory as many times as a record takes, in one job.* The gathering
+  file lives and dies inside that job, exactly as it was built to; the file of records it produces is handed
+  back and the owner commits it. How many runs a record takes is read back from the first run's own report,
+  so the workflow holds no second copy of that number.
+- *One hand-started run per measurement, each handing back the gathering file for the owner to commit.* Five
+  commits of a file the repository deliberately does not keep, in the right order, before the records appear.
+- *Let the nightly take a record whenever one is missing.* Then a bad night becomes the record every good
+  night after it is judged against, which is the one thing the goal forbids.
+**Chosen:** the one job. An ordinary nightly can neither write a record nor replace one: writing happens only
+when the hand-started run is asked for it by name, a stored record is never written over, and a run that
+failed anything but the missing record is not stored at all.
+**To change it later:** the loop is one step of the workflow; nothing recorded depends on it.
+
+## A14 (T9, 2026-12-23): A scene measured over a shorter window than it states is a separate record
+**Question:** A scene states the window it was written for. The nightly measures it over fewer frames than
+that. Should asking for a shorter window be allowed at all, and if so, what keeps the two apart?
+**Options:**
+- *Allow it, and let the window be part of what the record was measured under.* The shorter window is a new
+  identity, so a nightly number can never be read against a record taken over the long one; a run that finds
+  no record for its own window is told so. The window a scene states stays what the owner's pass measures.
+- *Refuse any window shorter than the scene's own.* What the engine did until now. It means a scene cannot be
+  measured on a machine that cannot hold its window, which is every hosted runner.
+- *Give each scene a second, shorter window of its own.* Every scene would carry two numbers and every new
+  scene would have to choose both, for one caller.
+**Chosen:** allow it, with the window in the identity. A window is a fact about the machine a scene was
+written for, not a rule about what may be measured; what must never happen is two unlike windows sharing one
+record, and the identity is what stops that.
+**To change it later:** the guard refuses a shorter window again and the nightly loses its window; the records
+already taken under it stay readable, because each says the window it was measured over.

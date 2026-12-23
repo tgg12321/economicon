@@ -166,8 +166,10 @@ jobs:
           while ($true) {
             dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench presentation-acceptance --nightly $record --baselines benchmarks/runner-baselines.jsonl --json > "$directory/report-$run.json"
             $measured = $LASTEXITCODE
-            $report = Get-Content "$directory/report-$run.json" -Raw | ConvertFrom-Json
-            if (-not $recording) { break }
+            # A pass whose program died mid-frame leaves a report that is not an object yet. The run is over
+            # either way and its exit code is the verdict; the step below prints whatever the file does hold.
+            $report = try { Get-Content "$directory/report-$run.json" -Raw | ConvertFrom-Json } catch { $null }
+            if (-not $recording -or $null -eq $report) { break }
             $takes = ($report.scenarios | ForEach-Object { $_.recorded.ofRuns } | Measure-Object -Maximum).Maximum
             Write-Host "recorded run $run of $takes"
             if ($run -ge $takes) { break }
@@ -180,7 +182,7 @@ jobs:
           # A judging run's verdict is the measurement's own exit code. A recording run's is whether every
           # scene of the inventory came out of it with a baseline written: each of its passes reports the
           # baseline it is recording as still missing, so their exit codes say nothing about recording.
-          if (-not $recording) { exit $measured }
+          if (-not $recording -or $null -eq $report) { exit $measured }
           $unrecorded = @($report.scenarios | Where-Object { $null -eq $_.recorded.baseline })
           if ($unrecorded.Count -gt 0) {
             Write-Host "no baseline was recorded for: $($unrecorded.scenario -join ', ')"
@@ -195,7 +197,16 @@ jobs:
         run: |
           foreach ($file in Get-ChildItem "$env:RUNNER_TEMP/nightly-presentation/report-*.json" | Sort-Object Name) {
             Write-Host $file.Name
-            $report = Get-Content $file -Raw | ConvertFrom-Json
+            # A pass the runner killed, or one whose program died mid-frame, leaves a report that is not an
+            # object yet. Whatever it does hold is printed as it stands: it is the only thing left of a
+            # measurement that cost the whole job.
+            $text = Get-Content $file -Raw
+            $report = try { $text | ConvertFrom-Json } catch { $null }
+            if ($null -eq $report) {
+              Write-Host 'this report is not readable as one object; what it holds follows'
+              Write-Host $text
+              continue
+            }
             foreach ($scenario in $report.scenarios) {
               $gpu = if ($scenario.gpuInclusiveFrames) { $scenario.gpuInclusiveFrames.medianNanoseconds } else { 'none' }
               Write-Host ("{0,-8}{1}: median {2} ns, 99th {3} ns, maximum {4} ns, bytes {5}, GPU-inclusive median {6} ns" -f `

@@ -84,12 +84,21 @@ internal static partial class BenchCommand
 
     // The whole of what a pass was measured under beyond the machine: what the scenario says it drew under
     // and the clock the pass timed it on, which the pass chooses and the scenario cannot know
-    // (ScenarioMeasurement.TimingMetric). None for a scenario that declares no shape, whose identity is its
-    // name and the machine, which is what every committed baseline is stored under.
+    // (ScenarioMeasurement.TimingMetric).
+    //
+    // A scenario that declares no shape is identified by its name and the machine alone, which is what every
+    // baseline committed before shapes existed is stored under (T8) - except under the nightly clock. That
+    // one is the run's choice and not the scenario's, so a pass timed on it says so whether or not the
+    // scenario declares anything: without that, a nightly pass of such a scenario would be read against, and
+    // could record over, the baseline of the clock the scenario is measured on when nothing asks otherwise
+    // (T9).
     private static string? ShapeOf(BenchmarkScenario scenario, ScenarioMeasurement measurement) =>
-        scenario.MeasuredUnder?.Invoke() is { } declared
-            ? $"{declared}, {measurement.TimingMetric}"
-            : null;
+        (scenario.MeasuredUnder?.Invoke(), measurement.TimingMetric) switch
+        {
+            ({ } declared, var clock) => $"{declared}, {clock}",
+            (null, ScenarioMeasurement.TheCpuFrameLessItsWait) => ScenarioMeasurement.TheCpuFrameLessItsWait,
+            _ => null,
+        };
 
     // A scenario that limits its median to a share of another's, or allows it to add a share of another's,
     // is read against what that one measured earlier in this pass, on this machine and under this load: the

@@ -177,6 +177,34 @@ public class BenchNightlyTimingTests
         });
     }
 
+    [Test]
+    public void Bench_ANightlyRunOfASceneThatDeclaresNoShape_IsNotReadAgainstItsOrdinaryClocksBaseline()
+    {
+        // Every baseline committed before this goal was stored with no shape at all, under the clock the
+        // scene is measured on when nothing asks otherwise. The nightly clock is the run's choice and not the
+        // scene's, so a scene that declares no shape must still say which clock a nightly baseline was taken
+        // on: otherwise this entry, which the nightly time would sail through, would be read as its own.
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+        var baselines = BaselineFile.ReadFrom(path);
+        baselines.Record(
+            TestBench.Machine,
+            TheScenario,
+            new ScenarioBaseline(JudgedNanoseconds, JudgedNanoseconds, JudgedNanoseconds),
+            measuredUnder: null);
+
+        var run = TestBench.Run(
+            ["bench", "test", "--json", "--nightly", "--baselines", path],
+            clock => [ADrawnScenario(clock, shape: null)]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(ScenarioFailed), run.Output + run.Error);
+            Assert.That(run.Output, Does.Contain("not comparable with this run"));
+            Assert.That(run.Output, Does.Contain(ScenarioMeasurement.TheCpuFrameLessItsWait));
+        });
+    }
+
     // A path nothing is at, so no stored baseline of this machine takes any part in a run.
     private static readonly string NoBaselines =
         Path.Combine(Path.GetTempPath(), "economicon-nightly-timing-tests", "no-baselines.jsonl");
@@ -208,7 +236,8 @@ public class BenchNightlyTimingTests
     // A drawn scenario on the test rig, whose every frame takes the same three spans: the clock moves on by
     // the whole CPU frame while the frame draws, the evidence says how much of that the GPU made it wait, and
     // the GPU finishes each frame while the next one draws, nine milliseconds after the one before it.
-    private static BenchmarkScenario ADrawnScenario(FakeClock clock, bool allocatingFrames = false) =>
+    private static BenchmarkScenario ADrawnScenario(
+        FakeClock clock, bool allocatingFrames = false, string? shape = TheShape) =>
         new(
             TheScenario,
             TestBench.WarmUpTicks,
@@ -250,7 +279,7 @@ public class BenchNightlyTimingTests
                 return frames.Tick;
             })
         {
-            MeasuredUnder = () => TheShape,
+            MeasuredUnder = shape is null ? null : () => shape,
             TickThreadMustAllocateNothing = true,
         };
 }
