@@ -132,7 +132,7 @@
         "Its timing run on the owner's PC meets the budget, recorded in progress.md with the machine, the scenario and the median, 99th percentile and maximum (goal.md *Performance*)."
       ],
       "depends": ["T7"],
-      "passes": false
+      "passes": true
     },
     {
       "id": "T10",

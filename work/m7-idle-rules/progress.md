@@ -904,3 +904,70 @@ The owner's PC has been free since about 22:00, so T9 may run its timing. Regist
 its own (`--only`), three runs, and note how busy the PC was: other lanes still build on it. A limit missed while
 another build runs is timed again before it is treated as a fault; never loosen it. Then finish the goal.
 From now on GitHub runs the full check on the finished goal's pull request, not on each push.
+
+## T9 (2026-12-23): the large world is a benchmark scenario, and it was timed on the owner's PC
+
+`econ bench idle` is the game's own benchmark suite and `idle:game-load` its one scenario: a tick of the whole
+game - founding, working, auto-selling, trading, reporting - over 100,000 workshops, 1,001 measured ticks after
+100 warm-up ones, on eight threads in chunks of 1,024 (98 chunks a tick). The crowd comes from a pack the load
+writes beside the game's own and patches `startingCount` and `mostOwned` with, so the size the budget is a
+promise about is reached through the path a mod uses and not through a switch in code.
+
+**The timing run.** Owner's PC, AMD Ryzen 9 9950X3D, 16 logical processors the run may use (16-31), Release,
+quiet machine (4 % busy before the first pass), three passes:
+
+| pass | median | 99th percentile | maximum | hitches | bytes |
+|------|--------|-----------------|---------|---------|-------|
+| 1 | 182.0 us | 998.3 us | 3.610 ms | 0 | 0 |
+| 2 | 132.8 us | 188.5 us | 280.4 us | 0 | 0 |
+| 3 | 138.2 us | 187.1 us | 214.7 us | 0 | 0 |
+
+All three passed against the budget of 350 us / 1 ms / 6.9 ms, and every pass of the task allocated 0 bytes,
+on the tick thread and on the eight workers alike. The first pass caught the machine ramping up (34 % busy by
+the time the three were done), which is what its tail shows. Nine earlier quiet passes read medians of 121.3 to
+138.2 us, 99th percentiles of 154.7 to 195.8 us and worst ticks of 177.8 to 317.0 us; the slowest system by
+median is `idle:working` at 62.6 to 101.6 us, two thirds of the tick, which is where the workshops are worked.
+
+**Twelve passes with other lanes building beside them** (about half the machine) read medians of 171.3 to
+222.6 us and 99th percentiles of 181.6 to 1438.0 us - both still inside the budget - and worst ticks of 410 us
+to 31 ms with 2 to 8 hitches, failing the maximum in half of them. The eight worker threads a tick splits over
+wait on the OS scheduler when ten dotnet builds want the same cores; the quiet re-measure above is inside the
+budget by twenty times, so the misses are the load of the moment and not the game (goal.md, *Performance*; a
+limit missed beside another build is timed again before it is treated as a fault, and never loosened).
+
+**Looked at it, not only the tests.** Read the whole report through `econ bench idle --json`: 100,000 under
+`counts.workshopsStanding`, `19646666 units of goods made` under `produced`, zero `allocatedBytes`,
+`parallelWork` of 8 threads x 1,024 x 98 chunks, the seven systems each with their own three times, and the
+final state hash `0x379A8D3B06323868` over 11 stores - the same hash on every pass, which is what says the
+measured ticks did the same work each time.
+
+**Evidence.** Red first: with the suite declared and no branch in the verb's dispatch, `econ bench idle` is an
+unknown suite, which `BenchSuitesTests` catches for every suite the declared scenarios name. Green after: the
+fast check is green (build 101.0 s, fast tests 108.6 s, guard scan 10.2 s), and
+`IdleGameBenchTests.Bench_TheIdleGamesSuite_RunsEveryTickOfTheGame_OverEveryWorkshopWithNoByteAllocated` runs a
+whole pass in-process against a standing clock and holds it to zero bytes and to the 100,000 standing.
+
+### Decision: where a game's benchmark suite lives (T9, 2026-12-23)
+**Options:** (a) a partial file of `EngineSuite` with a scenario named `idle:...`, which the plan's acceptance
+item suggested and which the rendering suite is precedent for - one list of scenarios, two suite names;
+(b) a suite class of its own beside `PresentationSuite`, with its own branch in the verb's dispatch.
+**Sources:** the repository itself, read in this session: `EngineSuite.SpritesLoad.cs` and `BenchSuites.cs` for
+(a), `PresentationSuite.cs` for (b), and the four tests that pin the engine's own list -
+`EngineSuiteTests.Scenarios_TheEngineBrings_AreTwoSuites_AndOnlyTheRenderingOneDraws`,
+`Scenarios_TheEnginesSuite_HoldDiagLoadAtItsM0SizeAndBudget`, `Scenarios_TheOthers_CountNothing` and
+`Scenarios_OfTheEnginesSuiteThatTickAWorld_AllReportTheirSystemsAndTheirStateHashes`. Tried (a) first: all four
+failed, each because a game's scenario had appeared in the engine's own list.
+**Chosen:** (b). Those four tests are the engine saying which scenarios are its own, and a game is not the
+engine; changing all four to let a sample game in would weaken what they check. The game's suite is a class of
+its own, which is also what a game in its own repository would write, and the only lines it adds to shared
+files are the verb's dispatch branch and the name in the message listing the suites.
+
+**Notes for review.** `benchmarks/baselines.jsonl` gained one line, the first baseline of the new scenario,
+recorded from five quiet passes (median 123.3 us, 99th percentile 156.1 us, maximum 186.6 us): a scenario
+without one is reported as having nothing to compare against. Nothing stored was changed or re-recorded. The
+guard scan raised no note of its own for this change; the two notes it lists are the branch's earlier ones.
+
+**Follow-up (not a task).** The 99th percentile budget of 1 ms is five times the worst quiet pass, chosen so
+the scenario does not fail on the load the owner's PC actually carries; a later goal measuring on a reliably
+quiet machine could tighten it toward 0.5 ms. The game's own slow allocation test keeps its own copy of the
+crowd's numbers (`tests/IdleGame.Tests/packs/crowd`); if the shares ever change, both move together.

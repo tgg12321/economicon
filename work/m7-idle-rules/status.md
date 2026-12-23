@@ -1,3 +1,3 @@
-**Now:** All four problems the final review found are fixed; only the speed runs are left
-**Health:** slowed
-**Updated:** 2026-12-23T05:13:00Z
+**Now:** The big world is timed on your PC and comes in well inside its speed limit
+**Health:** on-track
+**Updated:** 2026-12-23T06:20:00Z
