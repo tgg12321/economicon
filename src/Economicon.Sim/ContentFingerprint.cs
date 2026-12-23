@@ -127,7 +127,7 @@ public sealed partial class ContentFingerprint
     public override string ToString() => Invariant($"0x{Value:X16}");
 
     /// <summary>
-    /// The number with all three parts spelled out, as a refusal carries the content of each side: what the
+    /// The number with its parts spelled out, as a refusal carries the content of each side: what the
     /// comparison saw, on one line, without a reader having to load either side's packs.
     /// </summary>
     public string WithItsParts()

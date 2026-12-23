@@ -153,3 +153,101 @@ second build overwrite the first.
 **Follow-up, not a task:** `PackAssemblies.Hashed()` builds three arrays per pack to sort a handful of
 entries. It runs once per pack at load and never on a tick, so it is not worth a sorted structure; if a pack
 ever carried hundreds of libraries it would be.
+
+## 2026-12-23 - T2: the code part in the fingerprint and in its difference text
+
+`ContentFingerprint` grew a fourth part, `Code`: one `FingerprintedCode(PackId, Path, Hash)` per assembly a
+pack of the run brought, held by pack, then file, then hash (`FingerprintedCode.CompareTo`, all three compared
+ordinally). `ValueOf` writes a `code <pack> <path> 0x...` line per entry between the modules and the content
+hash, so an empty part writes nothing and a run without code mods hashes exactly the bytes it hashed before -
+which is what the two pinned fingerprints in the goldens (`0x870B98A4495C5AB3`, `0x2E3C2E0D486B35BD`) say,
+unedited. `WithItsParts()` names the part only where there is code (questions.md, A1). The comparison walks
+packs, modules, code, then the content hash: a rebuilt mod usually carries edited defs too, and the rebuild is
+the thing its player did, so that is what the refusal names. `ContentDifference.ThePackCode` is the new part
+name. The walk first reports a pack that brought code on one side alone ("the code of pack 'x'" against "no
+code from pack 'x'"), then merges the two lists by pack and file, so one added code pack reads as that pack
+and not as every file after it moving.
+
+`LoadedCode.Fingerprinted` turns a load into that part, and `econ run` carries it: `ScenarioCode.AddedTo` now
+hands back the hashes beside the catalog it built from the same load, `ScenarioModules` holds them,
+`RunCommand` passes them to `ScenarioRun.Start`, and `ScenarioContent.LoadedFor` folds them into the number.
+Every other caller of `ContentFingerprint.Of` passes an explicit empty list (questions.md, A2); the ones that
+will fill it in carry a one-line comment naming the task that does (`econ content validate` and the run report
+are T6, a peered start is T5, the save and replay formats are T3 and T4). `ReplayedRun.TheContentHere` takes
+the host's own code part, since the packs and the content hash there are the host's too.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 164.7s (build 69.8s, fast tests 86.5s, guard
+scan 8.4s; other programs used 42% of the PC). New tests: nine in
+`Economicon.Sim.Tests.ContentFingerprintPartsTests` -
+`FirstDifferenceFrom_AModRebuiltUnderTheSameVersion_NamesThePackAndItsFileOnBothSides`,
+`..._ACodePackTheOtherDidNotLoad_NamesThatPackAndNotTheFilesAfterIt`,
+`..._ACodePackThisOneDidNotLoad_NamesItAsNoCodeHere`,
+`..._AFileOnePackGainedWithinTheSamePack_NamesTheFileAndSaysTheOtherHasItNot`,
+`..._TheCodeAndTheContentHashBothChanged_NamesTheCode`, `Of_TheCodeInAnotherOrder_IsTheSameFingerprint`,
+`WithItsParts_AFingerprintOfAPackThatBroughtCode_NamesTheCodeBesideTheOtherParts`,
+`WithItsParts_AFingerprintOfPacksThatBroughtNoCode_LeavesTheCodeOut`,
+`Of_ACodePartAddedToTheSamePacksAndModules_IsADifferentNumber`; three in
+`Economicon.Mods.Tests.CodeFingerprintTests` over real loads -
+`Of_TwoLoadsOfOnePackRebuiltUnderTheSameVersion_AreDifferentFingerprints` (one pack ID under two folders, so
+the pack lists and content hashes are equal and only the code moved),
+`Of_TheCodePartOfALoadRebuiltFromItsPartsAlone_IsTheSameNumber`,
+`Of_ALoadOfAPackCarryingNoCode_HasAnEmptyCodePart`; and one over the `econ run` path,
+`Economicon.Cli.Tests.ScenarioModPackTests.Start_OfAScenarioWhosePackCarriesCode_TakesAFingerprintNamingThatPacksAssembly`.
+Mutation check: making `ScenarioCode` hand back an empty list instead of `code.Fingerprinted` fails exactly
+that last test, so it is what carries the wiring.
+
+**Looked at.** Two pack folders built by hand in `tmp/`, each carrying one of the two builds of the stand-in
+rebuilt mod under one pack ID and one module version, run through `dotnet run --project src/Economicon.Cli --
+run <scenario>`: both ran ("Ran 'test:code-fingerprint-look': 2 of 2 ticks of 1 systems, seed 7. Pass."), and
+a save made with one build loaded back into a run of the same build ("Save made with 1 pack: testrebuilt
+1.0.0") - so nothing of this task refuses a run or a save that should load. The run's own number is not
+printed anywhere yet: the run report holds no fingerprint field and the replay head records only the packs,
+the modules and the content hash, so `econ replay` prints `0x4A61505D5FF3F01B (packs: 'testrebuilt' 1.0.0;
+modules: 'testrebuilt:count' 1.0.0; content 0x7A99888859D714EF)` for both builds. Making the number a reader
+can see carry the code is T6 (the run report and `econ content`) and T3/T4 (the save and replay formats).
+
+### Decision: where the code part sits, and in what order it is compared (T2, 2026-12-23)
+**Options:**
+- *A flat list of (pack, file, hash), sorted.* Keeps `FingerprintedCode` a `record struct` whose value
+  equality works, so the comparison can be one merge walk like the module list's, and a difference can name
+  both the pack and the file. The sort makes the number independent of the packs' load order, which the pack
+  list already carries.
+- *A list per pack (`FingerprintedPack` gaining its assemblies).* Reads closer to how a player thinks about
+  it, but an `ImmutableArray` field inside a record struct compares by reference, which would silently break
+  `Packs[at] != other.Packs[at]` - the comparison the pack part already does
+  (`ContentFingerprint.Differences.cs`).
+- *One folded hash per code pack.* Smallest part, and the difference could still name the pack; but it could
+  not name the file, which T2's own acceptance asks for, and T1 already shaped the load's output as a file
+  list for that reason (progress.md, T1 decision).
+**Sources:** the repo itself - `ContentFingerprint.ById` and `TheModuleDifferenceFrom` are the merge walk this
+copies, `ThePackOutOfPlaceIn` is the reference-equality comparison a nested array would break, and T1's
+decision record above is where the file list came from. No external source: this is a layout inside one type,
+and the engine's own two existing parts are the evidence.
+**Chosen:** the flat sorted list, compared after the modules and before the content hash. Determinism: the
+order is a total order over (pack, file, hash) compared ordinally, so neither the file system's listing, nor
+which thread read a file first, nor the order a save wrote its entries in can move the number. Zero
+allocation: nothing here runs on a tick; `ContentFingerprintLoad`'s per-tick fingerprint has an empty part and
+sorts nothing. Moddability: a modder reads his own file path beside the number. Readability: one more list
+beside the two the type already holds, walked the same way.
+
+**Why a `Comparison<T>` delegate was not used.** The first version sorted with
+`Array.Sort(sorted, static (one, other) => ...)`, which made the compiler cache the delegate in a static field
+and turned `SimStaticStateTests.EconomiconSim_HoldsNoStaticStateAWorldCouldReachOrChange` red - a static field
+is shared by every world in the process (.claude/rules/determinism.md). `FingerprintedCode` implements
+`IComparable<FingerprintedCode>` instead and `Array.Sort(sorted)` needs no delegate, which is what
+`NamespacedId` already does, operators and all (CA1036 requires them).
+
+**Files changed with a reason** (each a "Notes for review" line):
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: declares `FingerprintedCode`, `ContentFingerprint.Code`,
+  `ContentDifference.ThePackCode` and the two `Of` overloads' new parameter - the surface this task adds.
+- `src/Economicon.Mods/PublicAPI.Unshipped.txt`: declares `LoadedCode.Fingerprinted`, the one call that turns
+  a load into the part.
+
+No test expectation was loosened, removed or skipped; 29 call sites gained an explicit `[]` argument
+(questions.md, A2), and `ContentFingerprint.cs` was split at 513 lines (the guard's limit is 400) into itself
+and `ContentFingerprint.Differences.cs`, which holds the whole comparison and nothing else.
+
+**Follow-up, not a task:** a hot reload of a world whose packs brought code loses the code part -
+`ReloadPreparation` fingerprints the reloaded content with an empty one, and nothing threads the running
+world's code through to it. No task of this goal reaches it (`econ`'s reload paths run on worlds with no code
+pack), and the fix is one field on `ReloadPreparation` set where it is constructed.

@@ -16,8 +16,8 @@ public sealed partial class ContentFingerprint
 {
 
     /// <summary>
-    /// Why this fingerprint is not <paramref name="other"/>, naming the first of the three parts that
-    /// differs and the first difference in it, or null when all three agree.
+    /// Why this fingerprint is not <paramref name="other"/>, naming the first of the four parts that
+    /// differs and the first difference in it, or null when all four agree.
     /// </summary>
     public string? ReasonItDiffersFrom(ContentFingerprint other) => FirstDifferenceFrom(other)?.Reason;
 

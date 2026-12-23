@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Economicon.Core.Jobs;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -209,6 +210,37 @@ public class ScenarioModPackTests
             Assert.That(error, Does.Contain("file-is-not-an-assembly").And.Contains(TheBrokenPack));
             Assert.That(error, Does.Not.Contain(ThePackCarryingIt));
             Assert.That(_runs.Runs(), Is.Empty, "a refused pack leaves no run behind");
+        });
+    }
+
+    // The fingerprint a run of this scenario takes is of the code its pack actually brought, not only of
+    // what the pack's manifest and the mod's own version say: the assemblies the loader read are hashed and
+    // carried through to the number a save, a replay and a joining peer compare
+    // (work/m6-code-fingerprint/goal.md, Done when, item 1).
+    [Test]
+    public void Start_OfAScenarioWhosePackCarriesCode_TakesAFingerprintNamingThatPacksAssembly()
+    {
+        using var packs = PackFolder.Create();
+        using var scenarios = ScenarioFolder.Create();
+        var scenario = ScenarioFile.ReadFrom(
+            scenarios.Write(DispatchScenario([packs.PackCarrying(ThePackCarryingIt, TheModsAssembly)])));
+        var modules = ScenarioCode.AddedTo(ModuleCatalog.OfTheEngine, scenario, TimeProvider.System);
+        using var jobs = new JobScheduler(threadCount: 1);
+
+        using var run = ScenarioRun.Start(
+            scenario, modules.Catalog, RunFolder.New(_runs.Path, TimeProvider.System), TimeProvider.System,
+            jobs, writesTrace: false, capturesHitches: false, hashedCode: modules.Hashed);
+
+        var code = run.Fingerprint.Code;
+
+        // Nothing is ticked and the run is not finished: what this test is of is the fingerprint the start
+        // took, and finishing would bundle a run whose claims no tick has met yet.
+        Assert.Multiple(() =>
+        {
+            Assert.That(code.Select(assembly => assembly.PackId), Is.EqualTo(new[] { ThePackCarryingIt }));
+            Assert.That(code.Single().Path, Is.EqualTo(PackFolder.CodePath));
+            Assert.That(code.Single().Hash, Is.Not.Zero);
+            Assert.That(run.Fingerprint.WithItsParts(), Does.Contain($"code: '{ThePackCarryingIt}'"));
         });
     }
 

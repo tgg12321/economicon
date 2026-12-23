@@ -34,8 +34,10 @@
         "The fingerprint spelled out with its parts carries the code part, so a refusal says what each side ran without loading either side's packs.",
         "A fingerprint built from parts alone - out of a save, off a joining peer's claim - takes the code part the same way, and its number is computed here rather than taken on trust."
       ],
-      "depends": ["T1"],
-      "passes": false,
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
       "blocked_by": null
     },
     {
@@ -48,7 +50,9 @@
         "A save whose code mod was removed is refused with the existing precise list of the content it can no longer find.",
         "questions.md carries an `Owner review:` entry saying, in the owner's own words, what the changed-code rule means for a player loading a save after a mod update."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -61,7 +65,9 @@
         "A session start claim carries the code part inside the message limit a claim already has, and a two-peer start where one peer loaded other code is refused, naming the mod.",
         "A claim whose code part is malformed, repeats a pack or runs past its bound is refused by the bounded reader the way every other malformed claim is, with no session built."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -73,7 +79,9 @@
         "The run report of that world says it is single-machine and why, naming the system that makes it so, and the report of a lockstep-only world says it is not.",
         "An agent can see it without a window: the run report's JSON carries it, and the report golden records the new shape with a reason in progress.md."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -86,7 +94,9 @@
         "The run report lists each code pack with its assemblies and their hashes, beside the load cost it already reports.",
         "The goldens these two shapes changed are re-recorded, each with its reason in progress.md."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -100,7 +110,10 @@
         "CI's fingerprint comparison covers a pack that carries code, so a code hash that differs between Windows, Linux and macOS turns CI red.",
         "The full check and the trail comparison are green with the new line in place."
       ],
-      "depends": ["T3", "T6"],
+      "depends": [
+        "T3",
+        "T6"
+      ],
       "passes": false,
       "blocked_by": null
     }
