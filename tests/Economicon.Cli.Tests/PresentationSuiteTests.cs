@@ -297,6 +297,22 @@ public class PresentationSuiteTests
         });
     }
 
+    /// <summary>
+    /// The combined scene saves a picture of what its pass drew. It is the one scene the goal asks the owner
+    /// to look at by eye - the whole inventory in one frame - and <c>econ bench --pictures</c> asks each
+    /// scenario for its own, so a scene that declares none leaves that folder with every row's picture but
+    /// the combined one's (goal.md, *Visibility*, and "Open a saved combined-scene picture").
+    /// </summary>
+    [Test]
+    public void FrameLoad_SavesAPictureOfWhatItsPassDrew()
+    {
+        using var presentation = new PresentationSuite();
+
+        var scenario = ScenarioNamed(presentation, PresentationSuite.FrameLoadName);
+
+        Assert.That(scenario.SavePicture is not null, Is.True);
+    }
+
     private static BenchmarkScenario ScenarioNamed(PresentationSuite suite, string name) =>
         suite.Scenarios().Single(scenario => string.Equals(scenario.Name, name, StringComparison.Ordinal));
 }

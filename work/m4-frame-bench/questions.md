@@ -315,3 +315,58 @@ time once the processor changes, which no allowance could absorb and the separat
 **To change it later:** two numbers in one file, and nothing already recorded has to be measured again. The
 first recorded run of each machine measures the inventory five times, and those five say whether either
 allowance needs to move before any night is judged.
+
+## Q16 (T10, 2026-12-23): Can the PC be left alone for about an hour to take the speed records?
+**Decision:** May the speed records for the new picture scenes be taken in a quiet hour on this PC?
+**Why it matters:** Nothing can say a picture got slower until the first records exist, and a record taken
+while anything else runs is a record of a busy machine that every later run is then judged against.
+**Choices:**
+- **A quiet hour, nothing else running** (recommended): the records come out right the first time and the
+  acceptance run that follows them is the one you read.
+- **Take them while other work runs**: no waiting, but six of the eight scenes already missed their speed
+  limits on a busy machine, so most records would simply not be taken and the hour would be spent twice.
+- **Leave the records untaken for now**: everything else is finished and merged, and the speed checks stay
+  silent until somebody takes them.
+**Recommendation:** The records are written once and never written over, so the one hour they are taken in is
+the hour every later picture is compared against. A busy hour would bake this machine's worst day into them.
+**Question:** When can an exclusive, quiet window be held on the owner's PC so that T10's first baselines and
+acceptance run can be measured with nothing else on the machine?
+**Context:** This session rehearsed every command below against a copy of the baselines under `tmp/dry/`
+(progress.md, 2026-12-23, T10 first half). `benchmarks/baselines.jsonl` still holds exactly the 67 entries it
+held before, and `benchmarks/baselines.recording.jsonl` does not exist - the window must start from that, or
+runs of a different condition would be gathered into one median. Baseline runs are exclusive across epics
+(goal.md, *Dependencies*), so the other lanes stop first.
+**Options:** The window, in order. Run every command from this worktree, **inside the agent job**: the stored
+identity carries the processor count, the job pins a session to processors 16-31, and 66 of the 67 records
+already in the file were taken at 16 logical processors. A run outside the job sees 32 and would be told it
+has no comparable history.
+
+1. `dotnet build src/Economicon.Cli -c Release --nologo` - about 45 s. Needed once; it does not need the
+   window and may be done before it.
+2. Five recording passes, each its own process, each about 3 minutes on a busy PC and less on a quiet one:
+   `dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench presentation-acceptance --record --json > tmp/window/record-<n>.json`
+   for `<n>` 1 to 5. **What must be true:** every pass's only failure a row reports is its missing baseline.
+   A row that misses a time budget in a pass is not stored for that pass at all, and `recorded.ofRuns` says
+   how many runs the baseline still wants. After the fifth, `benchmarks/baselines.jsonl` holds eight new
+   entries, named `presentation-acceptance:` and the scene, and `benchmarks/baselines.recording.jsonl` is
+   gone. Nothing is ever written over: a stored entry refuses a second record.
+3. The acceptance run itself, judged against what step 2 stored, about 3 minutes:
+   `dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench presentation-acceptance --pictures tmp/window/pictures --json > tmp/window/acceptance.json`
+   **What must be true:** it exits 0; `lastTick.backend` is `direct3d12` and `lastTick.device` names the GPU;
+   every row's `judged.baselineIdentity` is found rather than missing; `frame-load` reports
+   `measuredFrames` 10,240, `percentile99Nanoseconds` at most 6,900,000, `maximumNanoseconds` at most
+   13,900,000, `hitches` 0 and `allocatedOnTheTickThread` 0, and every other drawn row the same way.
+   `tmp/window/pictures` then holds `presentation-acceptance-frame-load.png` at 2560x1440 (T12 added it).
+4. The forced-hitch report, about 4 s:
+   `dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench presentation --only presentation:mesh-load --hitch-over 500 --json > tmp/window/hitch.json`
+   **What must be true:** the scene passes its own budgets, `frameHitches.thresholdNanoseconds` is 500,000,
+   `frameHitches.captured` is more than zero and each captured frame carries its CPU zones, while the row's
+   own `hitches` stay counted at the scene's maximum and not at the lowered line (questions.md, A8).
+5. The gates, after the measurements, with the time of each written down:
+   `pwsh -NoProfile -File scripts/check.ps1 -Full` here, and in `../tradegame-game`, unchanged, with
+   `EngineRoot` set to this worktree (`C:/Users/Trenton/source/repos/economicon--m4-frame-bench/`, trailing
+   slash) and the same script path. The game's solution already builds against this worktree that way.
+
+A miss in step 3 is repeated in a quieter window with both runs recorded (goal.md, *Performance*); it is
+never repaired by shortening the run or loosening a budget.
+**Answer:** _(owner)_

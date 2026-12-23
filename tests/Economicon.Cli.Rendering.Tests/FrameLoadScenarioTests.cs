@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Economicon.Core;
 using Economicon.Testing;
 using NUnit.Framework;
 using SampleBasePack;
@@ -343,6 +344,41 @@ public class FrameLoadScenarioTests
         Assert.That(
             () => load.Start(TimeProvider.System),
             Throws.InvalidOperationException.With.Message.Contains("sprites"));
+    }
+
+    /// <summary>
+    /// The picture <c>econ bench --pictures</c> leaves behind for the combined scene: the frame the pass last
+    /// drew, through the engine's own encoder, which our reader decodes back to the scene's own size. It is
+    /// the one picture the goal asks the owner to open, so a scene that saved nothing, or saved a picture of
+    /// another size, would leave him nothing to look at (goal.md, "Open a saved combined-scene picture").
+    /// </summary>
+    [Test]
+    [Category("Slow")]
+    public void SavePicture_AfterAMeasuredFrame_WritesAPngOfTheSceneOurReaderDecodesToItsSize()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"economicon-frame-load-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            using var load = SmallFrameLoad(modded: false);
+            var run = load.Start(TimeProvider.System);
+            DriveFrames(run, WarmupDrivenByHand + MeasuredFramesDrivenByHand);
+            var asked = Path.Combine(folder, "frame-load.png");
+
+            var written = load.SavePicture(asked);
+
+            var picture = new PngDecoder().Read(File.ReadAllBytes(written), written);
+            Assert.Multiple(() =>
+            {
+                Assert.That(written, Is.EqualTo(asked));
+                Assert.That(picture.Width, Is.EqualTo(SmallWidth));
+                Assert.That(picture.Height, Is.EqualTo(SmallHeight));
+            });
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     private FrameLoad SmallFrameLoad(bool modded) =>

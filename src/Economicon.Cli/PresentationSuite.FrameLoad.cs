@@ -71,6 +71,11 @@ public sealed partial class PresentationSuite
             // part of the identity and not only of the report (progress.md, T8).
             MeasuredUnder = () => _frameLoad!.MeasuredUnder(),
 
+            // The one scene the goal asks the owner to look at by eye: the whole inventory in one frame
+            // (goal.md, "Open a saved combined-scene picture").
+            SavePicture = path => (_frameLoad ?? throw new InvalidOperationException(
+                "No combined frame.")).SavePicture(path),
+
             // The frames load a hundred textures, read a font and refill the glyph atlas while they draw, so
             // the threads that do that work allocate by definition and their bytes are reported and judged by
             // no rule. The frame thread is judged all the same, at zero bytes, which is what this row exists

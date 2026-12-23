@@ -1,3 +1,3 @@
-**Now:** Nightly measuring on three machines; the Windows one crashes in its graphics driver
+**Now:** Everything is built and rehearsed; the speed records need a quiet hour on your PC
 **Health:** slowed
-**Updated:** 2026-12-23T20:56:31Z
+**Updated:** 2026-12-23T21:58:07Z

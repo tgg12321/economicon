@@ -3,7 +3,9 @@
 using System.Buffers;
 using System.Text;
 using System.Text.Json;
+using Economicon.Core;
 using Economicon.Platform;
+using Economicon.Render;
 using SampleBasePack;
 
 namespace Economicon.Cli;
@@ -93,6 +95,27 @@ internal sealed partial class FrameLoad
     /// </summary>
     internal string MeasuredUnder() =>
         DrawnUnder.Line(_host.GpuBackend, _width, _height, _buffers.FramesInFlight);
+
+    /// <summary>
+    /// The frame the pass last drew, written as a PNG where <c>econ bench --pictures</c> asked for it, and
+    /// that path back. The whole picture is read off the GPU into a buffer of its own size, so this is the
+    /// last thing a pass does and never part of a measured frame: nothing here runs on the frame path
+    /// (goal.md, *Visibility*).
+    /// </summary>
+    /// <exception cref="IOException">The folder or the file could not be written.</exception>
+    internal string SavePicture(string path)
+    {
+        var pixels = new byte[checked(_width * _height * OffscreenTarget.BytesPerPixel)];
+        _host.ReadPixels(pixels);
+        if (Path.GetDirectoryName(Path.GetFullPath(path)) is { Length: > 0 } folder)
+        {
+            Directory.CreateDirectory(folder);
+        }
+
+        using var destination = File.Create(path);
+        new PngEncoder().WriteRgba(destination, _width, _height, pixels);
+        return path;
+    }
 
     /// <summary>What the pass ran and what it saw, as one JSON object nested under the scenario's row.</summary>
     internal string Report()

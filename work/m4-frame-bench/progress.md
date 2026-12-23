@@ -1517,3 +1517,107 @@ edit, in `nightly.yml`, is in the working tree uncommitted: keep it if it is rig
 opens T10 again for the write-up. Do not record a baseline while other lanes run.
 
 **Do not wait for online runs in a session.** Push, write down which run matters and what to look for, and go on or stop.
+
+## 2026-12-23, T10 (first half) and T12: main merged, the recording rehearsed, the combined scene's picture added
+
+**What this session did.** The first half of the orchestrator's T10 plan, and the one task its dry pass
+turned up (T12). No baseline was recorded: every measurement here wrote to a scratch file under `tmp/`, and
+`benchmarks/baselines.jsonl` is the 67 entries it held before.
+
+**The uncommitted `nightly.yml` edit was kept, with its test.** It leaves the engine comparison job out of a
+dispatch that asks for a runner's presentation baselines. That dispatch exists to hand back five measured
+passes a reader is waiting on, and a run's logs are readable only once every job of it has finished; the
+comparison builds and measures two commits for over an hour and has nothing to say about a baseline. The
+guard is the same shape as the one that keeps the comparison off a `presentation-try/**` push, which run
+51424915394 shows working (`bench :: skipped`). `inputs` is available in a job's `if`
+(https://docs.github.com/en/actions/reference/workflows-and-actions/contexts, the context availability table:
+`jobs.<job_id>.if` | `github, needs, vars, inputs`), and the same input is already dereferenced in this job's
+sibling on a push, where it is unset, without error. New test: `CiWorkflowTests
+.NightlyWorkflow_LeavesTheEngineComparisonOutOfARecordingDispatch`, red when the guard is reverted.
+
+**`origin/main` (786e22e6) merged**, 168 commits, 13 files changed on both sides. Six conflicts:
+
+| File | What was done |
+|---|---|
+| `Verbs.cs` | main moved `bench`, `bisect` and `call` into `Verbs.Worlds.cs` and `Verbs.Results.cs`; this branch's two new bench options (`--hitch-over`, `--nightly`) were carried to the bench verb's new home |
+| `BenchSuites.cs`, `BenchSuitesTests.cs` | the unknown-suite message now names all five suites, main's `idle` among them |
+| `GameHost.Frames.cs` | kept this branch's `Pump`/`Views`/`Submit` zones and took main's `Bindings.Resolve(_events.Input, WhatTheInterfaceTook())` inside `Pump()` |
+| `SampleSceneRun.cs`, `SamplePacks.cs` | main gave the run a content folder of its own; `SamplePacks`, which this branch made the one place that knows the sample's packs, took the parameter instead, so the run and the combined frame still read one list. `FrameLoad.Setup` passes `SamplePacks.BesideTheProgram` |
+| `Economicon.Cli.csproj` | both references kept: main's sample game and this branch's sample scene |
+| `TestMod.Presentation/PublicAPI.Unshipped.txt` | main sorted the file; the mod benchmark's fourteen lines were merged into that order |
+
+`widgets-load`, the scene main brought, is **not** registered in a suite here: it declares no
+`BenchmarkScenario` at all (only `WidgetsLoad.Full()`, which nothing calls), so it is in neither the
+presentation nor the rendering suite and the acceptance inventory - which is those two suites' drawn scenes
+(questions.md, A11) - does not ask for it. Wiring another goal's scene into this goal's acceptance would
+change what the recording window measures. Follow-up, not a task here.
+
+**The dry pass: everything the recording window needs, against a copy of the baselines under `tmp/dry/`.**
+
+| Command | Time | What it showed |
+|---|---|---|
+| `dotnet build src/Economicon.Cli -c Release --nologo` | 45 s | - |
+| `econ bench presentation-acceptance --record --baselines tmp/dry/baselines.jsonl --pictures tmp/dry/pictures --json` | 193 s | the whole inventory, 10,240 measured frames a scene, `direct3d12` on an RTX 3090, 0 bytes on every frame thread |
+| `econ bench presentation --only presentation:mesh-load --hitch-over 500 --baselines tmp/dry/baselines.jsonl --json` | 4 s | 11 hitches held at the lowered line; the scene's own hitch count unchanged |
+| `econ bench presentation --only presentation:frame-load --pictures tmp/dry/pictures2 --json` (after T12) | 138 s | the combined scene's picture, 2560x1440 |
+| `dotnet build TradeGame.Game.slnx` in `../tradegame-game` with `EngineRoot` set to this worktree | - | succeeded |
+
+What the dry pass established for the window, none of it obvious beforehand:
+
+- **All eight acceptance rows need a first baseline.** They are stored under `presentation-acceptance:<scene>`
+  and the file holds none of those names; the underlying scenes' own records (`presentation:mesh-load` and so
+  on) are a different identity and are not read for them.
+- **A baseline is the median of five runs**, each its own process (`recorded.ofRuns` = 5,
+  `BaselineRecording.RunsOfABaseline`), gathered in a transient `benchmarks/baselines.recording.jsonl`. So the
+  window is five recording passes and then a sixth, judging pass - not one run.
+- **`--record` stores nothing for a row that failed anything but its missing baseline.** On this busy PC six
+  of the eight rows missed their time budgets and only `mesh-upload` and `frame-load` were gathered. That is
+  the whole reason the window has to be quiet: a busy pass records a partial set.
+- **The identity carries `logicalProcessors`, and an agent session sees 16 of this PC's 32** (the agent job
+  pins it to processors 16-31; the run reports `allowedProcessors: 16-31`). 66 of the 67 records already in
+  the file were taken at 16, so recording from inside the agent job is what matches them - and a pass run
+  outside the job would be told it has no comparable history rather than being read against these.
+- The six pre-existing drawn scenes carry no backend or size in their shape line and the two this goal adds
+  do, which is exactly what A10 says: only the scenes this goal adds carry a line.
+- "0 managed bytes per frame" is `allocatedOnTheTickThread`, not `allocatedBytes`: `frame-load` and
+  `text-load-refill` load while they draw, so their loading threads' bytes are reported and judged by no rule
+  while the frame thread is held to zero (`ScenarioJudgement.WhatTheZeroByteRuleSays`). Both read 0.
+
+**T12: the combined scene saves a picture.** The dry pass wrote a picture for `sprites-load`, `art-load`,
+`mesh-load` and `mesh-upload` and for the two text scenes' atlas pages, and **none for `frame-load`** - only a
+scenario that declares `SavePicture` gets one, and the combined scene declared none. goal.md asks the owner to
+open a saved combined-scene picture (*How the owner will check it*, 3) and T10's acceptance names it, so the
+recording window needed this first. `FrameLoad.SavePicture` reads the whole picture off the GPU through
+`GameHost.ReadPixels` into a buffer of its own size and writes it with the engine's encoder, after the pass
+and never on the frame path; the scenario hands the path through. Chose the host's readback over
+`PictureWrites` because `PictureWrites.Save` takes an `OffscreenTarget` and the host keeps its own private -
+the sample scene's capture does the same thing the same way.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 140.7s** after the merge, with other programs using
+  32 % of this PC. (An earlier run of the same tree came back red once and its output was lost to a `tail`;
+  the two runs after it were green, and the known flake in this area is the `samples-aside` folder noted as a
+  follow-up in T9.)
+- New tests, each red when its own mechanism is reverted:
+  `CiWorkflowTests.NightlyWorkflow_LeavesTheEngineComparisonOutOfARecordingDispatch`;
+  `PresentationSuiteTests.FrameLoad_SavesAPictureOfWhatItsPassDrew` (the scenario declares a picture);
+  `FrameLoadScenarioTests.SavePicture_AfterAMeasuredFrame_WritesAPngOfTheSceneOurReaderDecodesToItsSize`
+  (slow, GPU: the file is a PNG our decoder reads back at the scene's own size).
+- Looked at through the CLI, not only through tests: the Release `econ bench presentation --only
+  presentation:frame-load --pictures` pass above named its picture in the report
+  (`"picture": ".../presentation-frame-load.png"`) and wrote 4.6 MB of PNG at 2560x1440; opened at a quarter
+  size it is the combined scene - the sprite field's speckle over the whole frame, the mesh instances as the
+  regular dark blocks, and the glyph rows above them - not a cleared buffer.
+
+**Notes for review this change adds.** `samples/SampleScene.Presentation/PublicAPI.Unshipped.txt : changed`:
+`SamplePacks.BasePack` and `RootsFor(bool)` became `BasePackIn(string)`, `BesideTheProgram` and
+`RootsFor(bool, string)` so the merge keeps one place that knows the sample's packs while taking main's
+content-folder parameter. Everything else under the notes came in with the merge or was already there.
+
+**Follow-ups noticed, not done here.**
+
+- `widgets-load` has a full-size factory (`WidgetsLoad.Full()`) that nothing calls and no benchmark scenario.
+  Whichever goal owns that scene should wire it to a suite; it is not this goal's inventory.
+- `heaviest-world` saves no picture either. It is the simulation beside the frames rather than a drawn scene
+  of its own, and goal.md asks only for the combined scene's picture, so it is left as it is.
