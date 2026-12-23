@@ -922,3 +922,36 @@ Economicon.UI.WidgetTree.Type(System.ReadOnlySpan<char> text) -> int
 virtual Economicon.UI.WidgetType.Compose(Economicon.UI.WidgetTree! tree, int widget, System.ReadOnlySpan<char> text, int caret) -> bool
 virtual Economicon.UI.WidgetType.Edit(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.EditAction action, Economicon.Platform.Clipboard! clipboard) -> bool
 virtual Economicon.UI.WidgetType.Type(Economicon.UI.WidgetTree! tree, int widget, System.ReadOnlySpan<char> text) -> bool
+Economicon.UI.NumberFieldWidget
+Economicon.UI.NumberFieldWidget.NumberFieldWidget(Economicon.UI.IFontFace! face, int pixelSize, Economicon.UI.NumberRange range, int mostCharacters = 32) -> void
+Economicon.UI.NumberFieldWidget.Range.get -> Economicon.UI.NumberRange
+Economicon.UI.NumberFieldWidget.Refusal.get -> Economicon.UI.NumberRefusal
+Economicon.UI.NumberFieldWidget.ShowTheStep(Economicon.Core.Fixed64 value) -> void
+Economicon.UI.NumberFieldWidget.ShowTheWholeNumber(long value) -> void
+Economicon.UI.NumberFieldWidget.Step.get -> Economicon.Core.Fixed64
+Economicon.UI.NumberFieldWidget.WholeNumber.get -> long
+Economicon.UI.NumberKind
+Economicon.UI.NumberKind.Step = 1 -> Economicon.UI.NumberKind
+Economicon.UI.NumberKind.WholeNumber = 0 -> Economicon.UI.NumberKind
+Economicon.UI.NumberRange
+Economicon.UI.NumberRange.Equals(Economicon.UI.NumberRange other) -> bool
+Economicon.UI.NumberRange.Kind.get -> Economicon.UI.NumberKind
+Economicon.UI.NumberRange.NumberRange() -> void
+Economicon.UI.NumberRefusal
+Economicon.UI.NumberRefusal.AboveTheHighest = 4 -> Economicon.UI.NumberRefusal
+Economicon.UI.NumberRefusal.BelowTheLowest = 3 -> Economicon.UI.NumberRefusal
+Economicon.UI.NumberRefusal.None = 0 -> Economicon.UI.NumberRefusal
+Economicon.UI.NumberRefusal.NotANumber = 1 -> Economicon.UI.NumberRefusal
+Economicon.UI.NumberRefusal.PastWhatItsTypeHolds = 2 -> Economicon.UI.NumberRefusal
+Economicon.UI.TextFieldLooks.RefusedBackground.get -> Economicon.Render.Rgba
+Economicon.UI.TextFieldLooks.RefusedBackground.init -> void
+const Economicon.UI.NumberFieldWidget.MostCharactersANumberFieldHolds = 32 -> int
+const Economicon.UI.NumberRange.LongestText = 22 -> int
+override Economicon.UI.NumberRange.GetHashCode() -> int
+static Economicon.UI.NumberRange.OfSteps(Economicon.Core.Fixed64 lowest, Economicon.Core.Fixed64 highest) -> Economicon.UI.NumberRange
+static Economicon.UI.NumberRange.OfWholeNumbers(long lowest, long highest) -> Economicon.UI.NumberRange
+static Economicon.UI.NumberRange.operator !=(Economicon.UI.NumberRange left, Economicon.UI.NumberRange right) -> bool
+static Economicon.UI.NumberRange.operator ==(Economicon.UI.NumberRange left, Economicon.UI.NumberRange right) -> bool
+static Economicon.UI.WidgetTree.NumberField.get -> Economicon.Core.NamespacedId
+~override Economicon.UI.NumberRange.Equals(object obj) -> bool
+~override Economicon.UI.NumberRange.ToString() -> string

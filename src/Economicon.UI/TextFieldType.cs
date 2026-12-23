@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.Core;
 using Economicon.Platform;
+using Economicon.Render;
 
 namespace Economicon.UI;
 
@@ -10,7 +12,13 @@ namespace Economicon.UI;
 /// the characters it covers and the caret where it stands while the field holds the keyboard. The pointer
 /// places the caret and drags a selection out; Escape leaves the field.
 /// </summary>
-internal sealed class TextFieldType() : WidgetType(WidgetTree.TextField)
+/// <remarks>
+/// Registered under <c>engine:number-field</c> as well, because a number field is typed in, pointed at and
+/// drawn exactly as this is: all that is its own lives in the state behind it
+/// (<see cref="NumberFieldWidget"/>), whose refused number this paints the field's face by.
+/// </remarks>
+/// <param name="id">Which of the two field kinds this instance is registered as.</param>
+internal sealed class TextFieldType(NamespacedId id) : WidgetType(id)
 {
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
@@ -33,9 +41,7 @@ internal sealed class TextFieldType() : WidgetType(WidgetTree.TextField)
         // at the clip of whatever container it sits in.
         var box = tree.ContentBoxOf(widget);
         list.ClipTo(tree.ClipOf(widget).IntersectedWith(tree.RectangleOf(widget)));
-        list.AddQuad(
-            tree.RectangleOf(widget),
-            field.Enabled ? looksLikeThis.Background : looksLikeThis.DisabledBackground);
+        list.AddQuad(tree.RectangleOf(widget), TheFaceOf(field, looksLikeThis));
         if (field.Editable.HasSelection)
         {
             list.AddQuad(TheSelectionIn(field, box), looksLikeThis.Selection);
@@ -249,6 +255,19 @@ internal sealed class TextFieldType() : WidgetType(WidgetTree.TextField)
         field.StopSelecting();
         field.Editable.Move(step, extendingTheSelection);
         return true;
+    }
+
+    // Which face the field is painted in: a field that cannot be typed in is drawn as disabled whatever it
+    // holds, and a field holding a number its range refuses is marked by a face of its own, so the player
+    // sees which field he has to put right without a message anywhere near it.
+    private static Rgba TheFaceOf(TextFieldWidget field, TextFieldLooks looks)
+    {
+        if (!field.Enabled)
+        {
+            return looks.DisabledBackground;
+        }
+
+        return field.Refused ? looks.RefusedBackground : looks.Background;
     }
 
     private static bool ACaretIsDrawn(bool focused, TextFieldLooks looks) =>

@@ -70,12 +70,14 @@ public readonly record struct WidgetLooks
 
     /// <summary>
     /// What a field of the neutral look is drawn by: a face darker than the screen behind it, so an empty
-    /// field still reads as one, and the caret in the same grey as the text.
+    /// field still reads as one, the caret in the same grey as the text, and the face of a refused number in
+    /// the one warm tone of the neutral look, as dark as the greys around it.
     /// </summary>
     private static TextFieldLooks NeutralFields => new()
     {
         Background = new Rgba(26, 26, 26, 255),
         DisabledBackground = new Rgba(38, 38, 38, 255),
+        RefusedBackground = new Rgba(74, 32, 32, 255),
         Text = new Rgba(222, 222, 222, 255),
         DisabledText = new Rgba(128, 128, 128, 255),
         Selection = new Rgba(58, 78, 108, 255),

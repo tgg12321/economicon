@@ -58,6 +58,12 @@ public sealed partial class WidgetTree
     public static NamespacedId TextField => new("engine:text-field");
 
     /// <summary>
+    /// A widget showing one <see cref="NumberFieldWidget"/>: a text field whose text is read as one of the
+    /// engine's exact numbers, marked while it holds something the field's range does not.
+    /// </summary>
+    public static NamespacedId NumberField => new("engine:number-field");
+
+    /// <summary>
     /// A widget showing one <see cref="TooltipWidget"/>: a note that opens over everything else once the
     /// pointer has rested on the widget it belongs to.
     /// </summary>

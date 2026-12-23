@@ -12,7 +12,7 @@ namespace Economicon.UI;
 /// The text, the glyphs it was laid out into and the buffer behind them are all allocated when the field is
 /// built, so typing into it and drawing it allocate nothing.
 /// </remarks>
-public sealed class TextFieldWidget
+public class TextFieldWidget
 {
     private readonly LaidOutGlyph[] _glyphs;
 
@@ -66,6 +66,11 @@ public sealed class TextFieldWidget
     public bool IsSelecting { get; private set; }
 
     internal ReadOnlySpan<LaidOutGlyph> Glyphs => _glyphs.AsSpan(0, _glyphCount);
+
+    // Whether what the field holds is refused, which the kind that draws it marks the field's face by. A
+    // text field refuses nothing: its text is its value. A number field reads a number out of that text and
+    // answers here (NumberFieldWidget.Refused).
+    internal virtual bool Refused => false;
 
     /// <summary>
     /// How wide the whole text came out, in logical units: where the pen stood after it, which is the width

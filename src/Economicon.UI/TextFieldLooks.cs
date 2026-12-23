@@ -18,6 +18,12 @@ public readonly record struct TextFieldLooks
     /// <summary>The face of a field that cannot be typed in.</summary>
     public Rgba DisabledBackground { get; init; }
 
+    /// <summary>
+    /// The face of a number field holding something its range refuses, which is how a refused number is
+    /// marked (<see cref="NumberRefusal"/>). A text field is never drawn in it.
+    /// </summary>
+    public Rgba RefusedBackground { get; init; }
+
     public Rgba Text { get; init; }
 
     public Rgba DisabledText { get; init; }
