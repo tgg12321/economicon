@@ -263,3 +263,69 @@ frame that writes a new value into both a label and a checkbox allocates 0 bytes
 per-frame refresh covers the scalar kinds alone.
 
 **To change it later:** `BoundValues.Rows` and the few lines of each screen that build a table.
+
+## A14 (T8, 2026-12-23): Owner review: a button and a hotkey give one and the same order
+
+**Question:** How does a click on a bound button turn into an order the simulation runs, when the host's own
+`QueueOrder` throws on a full queue and a click must never throw at the player?
+
+**Options:**
+
+- Give the command through the host's existing map of commands: `ActionCommands.Submit(action)` submits the
+  command an action is mapped to, now, with no key pressed, through the same payload buffer and the same
+  submission the host already wired. That submission counts a full queue in `HostFrameReport.RefusedOrders`
+  instead of throwing, which is what the goal asks for, and a button and the key bound to the same action
+  give the identical order and payload. goal.md names `ActionCommands.Add` as the pattern a command's payload
+  is written to follow.
+- Add a `GameHost.TryQueueOrder` that answers false and counts the refusal, and let each view model write its
+  own payload. A lower seam, but every game repeats the payload writing and holds a byte buffer of its own,
+  and a command would then exist twice over - once for the key, once for the button.
+- Call `GameHost.QueueOrder` from the view model's command and let a full queue throw. It is the member the
+  goal's wording names, but the goal also says a full queue is reported and not thrown out of the click, and
+  those two cannot both hold.
+
+**Chosen:** the first. The order a click gives crosses the host at the same ring `GameHost.QueueOrder` copies
+into, through the submission the host wires when the simulation starts, so a refusal is counted in the frame's
+report (`refusedOrders` in its JSON) and nothing is thrown at the screen. A mapped action no pack binds to a
+key is already allowed, so a command only a button gives needs no binding.
+
+**To change it later:** one method of `ActionCommands`, and the one line of each view model's command. The
+engine's public surface gains one method; a game that maps its commands already calls `Add` beside it.
+
+## A15 (T8, 2026-12-23): A bound button names its command, and the view model's own method runs
+
+**Question:** What does a click on a bound button call, given the command is a method of the view model?
+
+**Options:**
+
+- Have the build write one `Give(int command)` into any view model that has commands, which switches over the
+  index and calls the method. The binding takes it as a method of the view model, exactly as a value's reader
+  is taken (A11), so a view model with no command at all has none to hand over and binding a button to it does
+  not compile. One switch, no delegate held per command, nothing looked up by name after setup.
+- Hold a delegate per command in the view model, built when it is constructed. Every view model would then
+  allocate an array of delegates it may never use, and the build-time refusal above would become a run-time
+  one.
+
+**Chosen:** the generated `Give`. The screen says which widget gives which command by name
+(`BoundValues.Gives`), the binding holds the widget as a handle, and the frame hands over whatever the pointer
+report said was clicked (`BoundValues.Clicked`). A frame that clicks a bound button allocates 0 bytes
+(`BoundValuesAllocationTests`, 2,000 measured frames after warm-up).
+
+**To change it later:** the generator's giver, the golden file, `BoundValues.Gives` and `Clicked`, and the
+one line of each screen that binds a button.
+
+## A16 (T8, 2026-12-23): A screen's button can only be bound to a command a click could really give
+
+**Question:** What happens to a `[Bound]` method that takes arguments, answers a value, is static or generic?
+
+**Options:**
+
+- Refuse it at the build, pointing at the method, with a message saying what a bound command looks like
+  (`ECON0136`). A click has no arguments to give and nothing reads what it answered, so none of those shapes
+  can be called from the generated giver.
+- Leave them out of the lookup, as the generator did while nothing called a command. The author would then
+  see the compiler's own error inside generated code, pointing at a line nobody wrote.
+
+**Chosen:** refuse it, which is how every other misuse of the attribute is already handled (A6).
+
+**To change it later:** one method of `ViewModelMembers`, its diagnostic and the four test cases over it.

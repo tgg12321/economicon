@@ -806,3 +806,94 @@ pre-merge head (51351812075, `e25f993d`) was still going when the session starte
 found three trails where it wants four. The three it found are identical to the byte
 (sha256 `B942614E…205751`, 646,029 bytes each, Linux x64, Linux x64 native and Windows x64), so nothing
 differs between machines. The next session checks the run on `6b4b03f7`.
+
+### T8 - a bound button's command, from the click to the published effect
+A click on a button bound to a view model's command queues an order through the host, and what the
+simulation made of it comes back to the screen in a later publication.
+
+**What was built.**
+- The generator writes `BoundCommandNames` into every view model, and `Give(int command)` into any that has
+  commands: a switch over the index calling the command's own method, so the name a screen bound by is
+  resolved once and the member behind it can be renamed (A15). A view model with no command has no giver, so
+  binding a button to one that could give nothing does not compile.
+- `src/Economicon.UI/BoundCommand.cs`, and `BoundValues.Gives` and `Clicked`: a screen says which widget
+  gives which command by name; the binding holds the widget as a handle, and the frame hands over whatever
+  the pointer report said was clicked. A click on the index a rebuilt screen handed to another widget gives
+  nothing.
+- `ActionCommands.Submit(action)` submits the command an action is mapped to, now, with no key pressed
+  (A14). The host already wires that submission to count a full order queue in `HostFrameReport.RefusedOrders`
+  instead of throwing, so a button and the key bound to the same action give one and the same order.
+- `ECON0136`: a `[Bound]` method a click could not give - one that takes arguments, answers a value, is static
+  or generic - is refused at the line it was written on, rather than breaking inside the generated giver (A16).
+
+**Evidence.** Fast gate `GREEN in 146.6s` (build 75.1s, fast tests 67.5s, guard scan 4.0s; the fast-test time
+limit was not judged, other programs used 23% of this PC). Tests, one per acceptance item:
+- Item 1, the click queues the order in the frame it is pumped in:
+  `BoundButtonsCommandQueuesOneOrderInTheFrameAfterTheClickAndItsEffectComesBackPublished` injects the click,
+  runs one frame and then reads the queued order's target (`host.TryReadTarget`) without running another, so
+  the only frame that can have queued it is the one after the click; a second read answers false, so one click
+  gave one order.
+- Item 2, the effect comes back published: the same test drives frames until the view model's bound value is
+  the 7 crates the command ordered, which it can only have got from a publication of the store the world's
+  action wrote.
+- Item 3, a full queue: `BoundButtonClickedWhileTheOrderQueueIsFull_CountsARefusedOrderAndThrowsNothing`
+  fills the one-order ring, clicks, and reads `refusedOrders` 1 out of the frame report's JSON while the
+  screen still counted the click. Nothing is thrown.
+- Item 4, no allocation: `Clicked_FramesInWhichABoundButtonIsClickedAfterWarmUp_AllocatesNothing` reports a
+  pointer frame carrying a whole click and gives the command, 2,000 measured frames after 20 warm-up: **0
+  bytes**, with the command given in every one of them. `Submit_ACommandGivenByAScreenEveryFrame_Allocates`
+  `Nothing` says the same of the submission itself.
+- The binding: `Clicked_TheButtonACommandIsBoundTo_GivesThatCommand`,
+  `Clicked_AWidgetNoCommandIsBoundTo_GivesNothing`, `Clicked_NoWidgetAtAll_GivesNothing`,
+  `Clicked_TheIndexOfARebuiltScreensButton_GivesNothing`,
+  `Gives_ANameNoCommandOfTheViewModelHas_ThrowsNamingTheViewModelTheNameAndTheNamesItHas`.
+- The generator: `Generate_AViewModelWithCommands_WritesTheirNamesAndOneMethodThatGivesThemByIndex`,
+  `Generate_AViewModelWithNoCommand_WritesNoMethodThatGivesOne`, the golden, and
+  `Generate_ABoundMethodAClickCouldNotGive_NamesTheViewModelTheCommandAndWhy` over four shapes.
+- The submission: `Submit_AMappedAction_SubmitsOneCommandOfThatActionsType` (the same payload bytes the key
+  path writes) and `Submit_AnActionNoCommandIsMappedTo_IsRefused`.
+
+**Both host tests fail when the click gives nothing.** Commenting out the one line in `BoundValues.Clicked`
+that gives the command fails both of them, so neither passes for a reason beside the one it is about.
+
+**Looked at.** The frame report of the refused click, on this PC's D3D12 host, which is how an agent sees a
+click the queue had no room for:
+
+```
+{"hostFrame":2,"refusedOrders":1,"droppedEvents":0,"bindingChanges":0,"rowsCompared":0,"rowsRebuilt":0,
+ "publicationTicks":{},"pumpedFrame":2,...}
+```
+
+And the `bind-load` scene on the GPU after the generator change, since every view model's generated file
+changed (`dotnet test tests/Economicon.Cli.Rendering.Tests --filter "FullyQualifiedName~BindLoadScene"`, 2/2):
+10,000 rows by 8 columns, 3 frames, 2 of them with new rows, 10,000 changes applied, 20,000 rows compared,
+10 rows laid out again, 0 publication waits and 0 sim waits. The binding path is unchanged by this task.
+
+**Notes for review added by this task, each with its reason:**
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` - `BoundCommand`, `BoundValues.Gives` and `Clicked`, and the
+  interface's `BoundCommandNames` and `TryCommandNamed`: the call a screen makes to point a button at a
+  command, and what every view model answers about its commands.
+- `src/Economicon.Platform/PublicAPI.Unshipped.txt` - `ActionCommands.Submit(action)`: how a screen gives a
+  mapped command with no key pressed (A14).
+- `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt` - the mod's view model gained the generated
+  `BoundCommandNames`, which every view model now carries.
+- `tests/Economicon.Analyzers.Tests/ViewModelGenerator.WarmthView.verified.txt` - the generated view model now
+  carries its command names and the giver (A15).
+- `src/Economicon.Host/PublicAPI.Unshipped.txt` and `src/Economicon.Sim/PublicAPI.Unshipped.txt` are the
+  earlier merge's, unchanged by this task.
+
+**Follow-ups noticed (not tasks).**
+- No test mod binds a button yet. A mod reaches all of this through the same public API - the attribute, the
+  generator, `BoundValues.Gives` and `ActionCommands.Submit` - and the view model the host test binds
+  (`StockView`) lives outside the engine's own assemblies and uses nothing else, but a mod's own button over
+  the mod's own command would prove it the way T6 proved the mod's view model.
+- `BoundValues` lets a screen bind two commands, or two values, to one widget; the first bound wins. Binding
+  twice is a screen's own mistake and nothing in the repo does it, so it is not refused.
+- A view model with a bound property called `BoundCommandNames` would clash with the generated static, as
+  T7 noted for `BoundViewName` and `BoundPropertyNames`.
+
+**CI at the end of this session.** Still no run for any commit after `e25f993d`, which is the pre-merge head
+from two sessions ago: the last four pushes, T7's two and this task's, have started nothing. The only run
+that exists is that one, and it is red for the reason T7 recorded - the hosted queue cancelled both macOS
+jobs, so `compare-trails` found three trails where it wants four, and the three it found are identical to the
+byte. Nothing to act on here; the next session checks again.
