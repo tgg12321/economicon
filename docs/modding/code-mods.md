@@ -64,20 +64,68 @@ Until the engine's packages are published, your build has to be told where they 
 </configuration>
 ```
 
-## 3. A module, with a store and a system
+## 3. A def type of your own
 
-Everything a mod adds to a run - stores, systems, commands, def types - is registered by a module. Its ID has
+A mod brings new kinds of content the same way the base game does: a record saying what a def of that kind
+holds. A field a def file must write is `required`, and one it may leave out is nullable. Nothing is found by
+scanning, so one line per def type tells the compiler to write that record's metadata; a def type the compiler
+has not been told about cannot be registered.
+
+```csharp title="PartDef.cs"
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace SampleCodeMod;
+
+/// <summary>
+/// The kind of content this mod brings: one part of what it tallies, which says where that part's tally
+/// starts and what every tick adds to it. A def type is an immutable record, and a field a def file must
+/// write is <c>required</c>. The numbers mean nothing on their own - this mod's content is synthetic - but
+/// they are the mod's own, so a store holding them is a store built from this pack's defs.
+/// </summary>
+public sealed record PartDef
+{
+    /// <summary>What this part's tally holds when the world is built.</summary>
+    public required long Start { get; init; }
+
+    /// <summary>What one tick adds to it.</summary>
+    public required long Step { get; init; }
+}
+```
+
+```csharp title="TallyDefs.cs"
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json.Serialization;
+
+namespace SampleCodeMod;
+
+/// <summary>
+/// The whole of what this mod's def types ask of their author beyond the records themselves: the types this
+/// assembly brings, written once, so the compiler writes their metadata and nothing is collected by
+/// reflection at run time. A mod writes one line per def type it brings.
+/// </summary>
+[JsonSerializable(typeof(PartDef))]
+public sealed partial class TallyDefs : JsonSerializerContext;
+```
+
+## 4. A module, with a store and a system
+
+Everything a mod adds to a run - def types, stores, systems, commands - is registered by a module. Its ID has
 to be inside your pack's own ID, so a mod can never register under another pack's name.
 
-This one adds state of its own and a rule that writes it. The state is a **table store**: rows and typed
-columns the world makes, owns, hashes and saves, exactly as it does the engine's. The rule is a **system**:
-something the world runs once a tick, in the phase you name, over the stores it declares it writes. Declaring
-the stores is not paperwork - it is what lets the world run your system beside others without them treading on
-each other.
+This one declares the def type above, adds state of its own and a rule that writes it. The state is a **table
+store**: rows and typed columns the world makes, owns, hashes and saves, exactly as it does the engine's. The
+rule is a **system**: something the world runs once a tick, in the phase you name, over the stores it declares
+it reads and writes. Declaring the stores is not paperwork - it is what lets the world run your system beside
+others without them treading on each other.
+
+Each row is filled from its own def while the world is built, and no tick asks the database anything after
+that: a system reads its numbers out of the store it was handed.
 
 ```csharp title="TallyModule.cs"
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
 
@@ -89,12 +137,14 @@ namespace SampleCodeMod;
 /// </summary>
 public sealed class TallyModule : IModule
 {
-    /// <summary>The store's one column: what the mod has tallied so far.</summary>
+    /// <summary>The store's first column: what the mod has tallied for that part so far.</summary>
     public const int TalliedColumn = 0;
 
-    // What one tick adds to a tally. The number means nothing on its own - this mod's content is synthetic -
-    // but it is the mod's own, so a store growing by it is a store this mod's system wrote.
-    private const long TalliedPerTick = 3;
+    /// <summary>Its second: what one tick adds to that part, as the part's own def wrote it.</summary>
+    public const int StepColumn = 1;
+
+    /// <summary>The ID of the mod's own def type, as its def file names it.</summary>
+    public static NamespacedId PartType { get; } = new("sample.code:part");
 
     /// <summary>The ID of the mod's store, which is what a query of its state names it by.</summary>
     public static NamespacedId Tallies { get; } = new("sample.code:tallies");
@@ -111,43 +161,81 @@ public sealed class TallyModule : IModule
     /// <summary>The tally needs nothing else of a world: it is the mod's own state alone.</summary>
     public IReadOnlyList<NamespacedId> DependsOn => [];
 
+    // The parts this mod tallies, one row of the store each, in the order a reader of the store counts them.
+    // A store's rows are fixed when the world is built, so the module names the defs it was written for
+    // rather than taking however many a load happens to hold.
+    private static IReadOnlyList<NamespacedId> Parts =>
+        [new("sample.code:part-001"), new("sample.code:part-002")];
+
     /// <summary>
-    /// Registers the tally for the world being built, which makes and owns it, and adds the system that
-    /// writes it as a system of <c>Update</c>.
+    /// Declares the kind of content this mod brings, through the one public call the engine's own def types
+    /// and every other mod's go through.
+    /// </summary>
+    public void RegisterDefTypes(DefTypeRegistry defTypes)
+    {
+        ArgumentNullException.ThrowIfNull(defTypes);
+        defTypes.Add<PartDef>(PartType, TallyDefs.Default);
+    }
+
+    /// <summary>
+    /// Registers the tally for the world being built, which makes and owns it, fills each row from its own
+    /// part's def, and adds the system that writes it as a system of <c>Update</c>.
     /// </summary>
     public void Register(ModuleBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        var tallies = builder.AddTableStore(Tallies, rowCount: 1, typeof(long));
+        var tallies = builder.AddTableStore(Tallies, Parts.Count, typeof(long), typeof(long));
+        FillTheRows(builder.Defs, tallies);
         builder.AddSystem(new SystemDeclaration(Tallying, SystemPhase.Update, new Tally(tallies))
         {
+            Reads = [Tallies],
             Writes = [Tallies],
         });
     }
 
-    // One step onto every row, every tick, so whoever reads the store sees it grow from tick to tick. The
-    // column is written in place, through the span the store hands out, so a tick allocates nothing.
+    // What each part's def says its row starts at and grows by, read once while the world is built, so no
+    // tick asks the database anything. A part no pack of the load declares keeps the zeros the store was made
+    // with, and its row never grows: a world built from no content at all still holds the store.
+    private static void FillTheRows(DefDatabase defs, TableStore tallies)
+    {
+        var tallied = tallies.Write<long>(TalliedColumn);
+        var step = tallies.Write<long>(StepColumn);
+        for (var row = 0; row < Parts.Count; row++)
+        {
+            if (defs.TryGetSlot(Parts[row], out var slot))
+            {
+                var part = defs.Get<PartDef>(slot);
+                tallied[row] = part.Start;
+                step[row] = part.Step;
+            }
+        }
+    }
+
+    // Every row's own step onto its own tally, every tick, so whoever reads the store sees each part grow at
+    // its def's pace. The column is written in place, through the span the store hands out, so a tick
+    // allocates nothing.
     private sealed class Tally(TableStore tallies) : ISystem
     {
         public void Run(in SystemContext context)
         {
             var tallied = tallies.Write<long>(TalliedColumn);
+            var step = tallies.Read<long>(StepColumn);
             for (var row = 0; row < tallied.Length; row++)
             {
-                tallied[row] = checked(tallied[row] + TalliedPerTick);
+                tallied[row] = checked(tallied[row] + step[row]);
             }
         }
     }
 }
 ```
 
-Two rules of tier `L` are visible in that system, and the build enforces both. The tally is a `long` and not a
+Two rules of tier `L` are visible in that system, and the build enforces both. A tally is a `long` and not a
 `double`, because floating-point arithmetic does not give the same answer on every machine; and the addition is
 `checked`, because a number that silently wrapped round would put two machines' worlds out of step with no
 error anywhere.
 
-## 4. Declaring it
+## 5. Declaring it
 
 Nothing is found by scanning. Say once which modules the assembly brings, and the loader makes exactly those.
 
@@ -162,7 +250,7 @@ using SampleCodeMod;
 [assembly: DeclaredModules(typeof(TallyModule))]
 ```
 
-## 5. The pack
+## 6. The pack
 
 Everything a game loads sits under `pack/`, and the manifest is what makes that folder a pack. `carriesCode`
 is a statement your mod makes, not something the engine guesses from your files, and each assembly is named at
@@ -181,17 +269,23 @@ the path the build will lay it at.
 }
 ```
 
-## 6. Content beside the code
+## 7. Content beside the code
 
-Content files go under `pack/` wherever you want them, and the build mirrors the folder as you wrote it.
+Content files go under `pack/` wherever you want them, and the build mirrors the folder as you wrote it. Each
+def says which type it is and what it is called, both inside your pack's own ID.
 
-```json title="pack/defs/tallies.json"
+```json title="pack/defs/parts.json"
 // SPDX-License-Identifier: AGPL-3.0-only
-// The content this pack carries, which the build mirrors into the pack beside the code.
-[]
+// The content this pack carries, which the build mirrors into the pack beside the code. A def file is a list
+// of defs; each one says what type it is and what it is called, and the rest of its fields are its def type's
+// own. Comments and a trailing comma are allowed, because these files are written by hand.
+[
+  { "type": "sample.code:part", "id": "sample.code:part-001", "start": 0, "step": 3 },
+  { "type": "sample.code:part", "id": "sample.code:part-002", "start": 10, "step": 5 },
+]
 ```
 
-## 7. Build it
+## 8. Build it
 
 ```sh
 dotnet build SampleCodeMod.csproj
@@ -201,14 +295,27 @@ The build compiles your code under the determinism rules for the tier you named,
 tier, and lays out the pack: your `pack/` folder copied as it stands, with every assembly your build produced
 added under `code/`. The pack is beside the build output, at `bin/Debug/net10.0/pack`.
 
-## 8. Check the pack
+## 9. Check the pack
 
 ```sh
 econ content validate bin/Debug/net10.0/pack
 ```
 
-This is the same check a game runs when it loads the folder: it reads the manifest, resolves the content, and
-hashes the code without running a line of it. A pack it accepts is a pack a game can load.
+This is the same check a game runs when it loads the folder: it reads the manifest, loads the code your pack
+carries to learn the def types it brings, resolves the content against them, and hashes every assembly. A pack
+it accepts is a pack a game can load. To see what a pack carries before any of its own code is touched, run
+`econ content code` instead: it lists the assemblies and makes no module of them.
+
+## 10. Read your content back
+
+`econ content def` prints one def as the load really read it: its def type, the slot this load gave it, and
+every field beside the pack, file and line its value was written on. The def type is one your own code
+registered and no game knows by itself, so a def printed under it is a def read against the code the pack
+carries.
+
+```sh
+econ content def --id sample.code:part-001 bin/Debug/net10.0/pack
+```
 
 ## Where to go next
 

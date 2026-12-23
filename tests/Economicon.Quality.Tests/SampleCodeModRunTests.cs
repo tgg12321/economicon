@@ -14,9 +14,10 @@ namespace Economicon.Quality.Tests;
 
 /// <summary>
 /// The built sample mod in a run: its pack loaded beside the sample base pack through the mod loader, its
-/// module named by a scenario, and the store its system writes read back out of the run's snapshot with
-/// <c>econ inspect</c> (work/m6-sample-mod/goal.md, *Done when*). Two runs of the same scenario at different
-/// tick counts say what the store does from tick to tick, which one snapshot alone cannot.
+/// module named by a scenario, the def type its own code brings read back with <c>econ content def</c>, and
+/// the store its system writes read out of the run's snapshot with <c>econ inspect</c>
+/// (work/m6-sample-mod/goal.md, *Done when*). Two runs of the same scenario at different tick counts say what
+/// the store does from tick to tick, which one snapshot alone cannot.
 /// </summary>
 // Slow because the pack it reads is built from the packed feed; Allocation.Measure counts the bytes of one
 // thread, so nothing else may run beside this fixture.
@@ -31,19 +32,32 @@ public class SampleCodeModRunTests
     private const int MoreTicks = 7;
 
     /// <summary>
-    /// What the mod's system adds to its tally each tick, as the mod's own source writes it. Held here as a
-    /// number of its own: a run whose tally grew by anything else did not run the system this mod ships.
+    /// What each of the mod's defs says its row starts at and what one tick adds to it, as the mod's own def
+    /// file writes them. Held here as numbers of their own: a run whose tallies grew by anything else did not
+    /// read the defs this mod ships, and two rows growing by one step would not tell a per-row step from a
+    /// single one.
     /// </summary>
-    private const long TalliedPerTick = 3;
+    private static readonly (long Start, long Step)[] TheParts = [(0, 3), (10, 5)];
 
     // Enough ticks that a single byte per tick shows on the count, and few enough that a store of one row
     // runs them in well under a second.
     private const int WarmUpTicks = 100;
     private const int MeasuredTicks = 10_000;
 
-    // The mod's store and the one value of it this reads, written as a state query
+    // The mod's store and the values of it this reads, written as state queries
     // (docs/formats/state-query.md): the store's ID, the row and the column.
-    private const string TheTally = "sample.code:tallies/0/0";
+    private const string TheFirstTally = "sample.code:tallies/0/0";
+
+    private const string TheSecondTally = "sample.code:tallies/1/0";
+
+    /// <summary>The def of the mod's own def type whose numbers the first row of the store starts from.</summary>
+    private const string TheFirstPart = "sample.code:part-001";
+
+    /// <summary>The def type the mod's own code registers, as its def file names it.</summary>
+    private const string ThePartType = "sample.code:part";
+
+    /// <summary>The file of the mod's pack its defs are written in, as the pack holds it.</summary>
+    private const string ThePartsFile = "defs/parts.json";
 
     // The mod's module and store as text: nothing here names a type of the mod's, which is only in its pack.
     private static readonly NamespacedId TheModsModule = new("sample.code:tally");
@@ -60,6 +74,8 @@ public class SampleCodeModRunTests
     private CommandResult _longRun = null!;
     private CommandResult _shortTally = null!;
     private CommandResult _longTally = null!;
+    private CommandResult _secondTally = null!;
+    private CommandResult _thePartsDef = null!;
 
     [OneTimeSetUp]
     public async Task RunTheBuiltModAndReadItsStoreAsync()
@@ -73,8 +89,10 @@ public class SampleCodeModRunTests
 
         _shortRun = await RunAsync(FewTicks);
         _longRun = await RunAsync(MoreTicks);
-        _shortTally = await InspectAsync(FewTicks);
-        _longTally = await InspectAsync(MoreTicks);
+        _shortTally = await InspectAsync(FewTicks, TheFirstTally);
+        _longTally = await InspectAsync(MoreTicks, TheFirstTally);
+        _secondTally = await InspectAsync(MoreTicks, TheSecondTally);
+        _thePartsDef = await ContentDefAsync(TheFirstPart);
     }
 
     [OneTimeTearDown]
@@ -110,8 +128,41 @@ public class SampleCodeModRunTests
         {
             Assert.That(_shortTally.ExitCode, Is.Zero, _shortTally.Output);
             Assert.That(_longTally.ExitCode, Is.Zero, _longTally.Output);
-            Assert.That(TalliedIn(_shortTally), Is.EqualTo(FewTicks * TalliedPerTick), _shortTally.Output);
-            Assert.That(TalliedIn(_longTally), Is.EqualTo(MoreTicks * TalliedPerTick), _longTally.Output);
+            Assert.That(TalliedIn(_shortTally), Is.EqualTo(TalliedAfter(FewTicks, 0)), _shortTally.Output);
+            Assert.That(TalliedIn(_longTally), Is.EqualTo(TalliedAfter(MoreTicks, 0)), _longTally.Output);
+        });
+    }
+
+    [Test]
+    public void InspectOfTheRun_ShowsEachRowStartedFromItsOwnDef()
+    {
+        // The second row starts where its own def says and grows by its own step, which the first row's
+        // numbers do not reach: a module that read one def for every row, or none at all, would be caught
+        // here and nowhere else (goal.md, *Done when*).
+        Assert.That(_build.ExitCode, Is.Zero, _build.Output);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_secondTally.ExitCode, Is.Zero, _secondTally.Output);
+            Assert.That(TalliedIn(_secondTally), Is.EqualTo(TalliedAfter(MoreTicks, 1)), _secondTally.Output);
+            Assert.That(TalliedAfter(MoreTicks, 1), Is.Not.EqualTo(TalliedAfter(MoreTicks, 0)));
+        });
+    }
+
+    [Test]
+    public void ContentOfTheModsPack_ShowsItsOwnDefTypeAndItsDefsWithThePackTheyCameFrom()
+    {
+        // The def type is registered by the mod's own code and by nothing in the binary this runs, so a def
+        // printed under it is a def read against a def type the pack brought with it (goal.md, *Done when*).
+        Assert.That(_build.ExitCode, Is.Zero, _build.Output);
+        using var answer = JsonDocument.Parse(_thePartsDef.StandardOutput);
+        var def = answer.RootElement.GetProperty("def");
+        Assert.Multiple(() =>
+        {
+            Assert.That(_thePartsDef.ExitCode, Is.Zero, _thePartsDef.Output);
+            Assert.That(def.GetProperty("type").GetString(), Is.EqualTo(ThePartType));
+            Assert.That(def.GetProperty("id").GetString(), Is.EqualTo(TheFirstPart));
+            Assert.That(def.GetProperty("pack").GetString(), Is.EqualTo("sample.code"));
+            Assert.That(def.GetProperty("file").GetString(), Is.EqualTo(ThePartsFile));
         });
     }
 
@@ -125,8 +176,13 @@ public class SampleCodeModRunTests
         using var packs = PackSet.Open([TheModsPack]);
         var loaded = PackModules.Of(LoadedCode.Of(packs));
         var tally = loaded.Modules.Single(module => module.Id == TheModsModule).New();
+
+        // The pack's own defs, read against the def type its own code registers, as a run reads them: the
+        // store's rows start from them, so a world built without them would tick a tally of nothing.
+        var content = ContentLoad.Of(packs, ModuleDefTypes.Of(tally), ModuleRuleValues.Of(tally));
+        Assert.That(content.Errors, Is.Empty, string.Join("; ", content.Errors));
         using var host = new WorldUnderTest();
-        var world = host.Build([tally]);
+        var world = host.Build([tally], content);
 
         var allocated = Allocation.Measure(WarmUpTicks, MeasuredTicks, _ => world.Advance());
 
@@ -135,13 +191,20 @@ public class SampleCodeModRunTests
             Assert.That(allocated, Is.Zero);
             Assert.That(world.Tick, Is.EqualTo(WarmUpTicks + MeasuredTicks));
 
-            // The ticks ran the mod's own system and not an empty schedule: its tally has grown by a step
-            // for every one of them.
+            // The ticks ran the mod's own system and not an empty schedule: every row has grown by its own
+            // def's step for every one of them.
             Assert.That(
                 ((TableStore)world.GetStore(TheModsStore)).Read<long>(0).ToArray(),
-                Is.All.EqualTo((WarmUpTicks + MeasuredTicks) * TalliedPerTick));
+                Is.EqualTo(TalliedAfterTheMeasuredTicks()));
         });
     }
+
+    /// <summary>What the row of <paramref name="part"/> holds after <paramref name="ticks"/> ticks.</summary>
+    private static long TalliedAfter(int ticks, int part) =>
+        TheParts[part].Start + (ticks * TheParts[part].Step);
+
+    private static long[] TalliedAfterTheMeasuredTicks() =>
+        [.. TheParts.Select((_, part) => TalliedAfter(WarmUpTicks + MeasuredTicks, part))];
 
     /// <summary>The value <c>econ inspect</c> answered a query of one field with.</summary>
     private static long TalliedIn(CommandResult inspect)
@@ -193,15 +256,24 @@ public class SampleCodeModRunTests
 
     // The snapshot the run kept, answered on with the mod's pack named: the store belongs to the mod's
     // module, so inspect needs the pack's code to build a world that holds it.
-    private async Task<CommandResult> InspectAsync(int ticks) =>
+    private async Task<CommandResult> InspectAsync(int ticks, string query) =>
         await Command.RunAsync(
             Worktree.Root,
             RunTimeout,
             "dotnet",
             [
-                Econ, "inspect", TheSnapshotOf(ticks), TheTally, "--json",
+                Econ, "inspect", TheSnapshotOf(ticks), query, "--json",
                 "--pack", TheBasePack, "--pack", TheModsPack,
             ]);
+
+    // The mod's pack alone: the def type its defs are read against is the one its own code brings, so naming
+    // the base pack beside it would say nothing about where that def type came from.
+    private async Task<CommandResult> ContentDefAsync(string id) =>
+        await Command.RunAsync(
+            Worktree.Root,
+            RunTimeout,
+            "dotnet",
+            [Econ, "content", "def", "--id", id, TheModsPack, "--json"]);
 
     private string TheSnapshotOf(int ticks) => TheRunFile(ticks, "world.snapshot");
 
@@ -229,9 +301,11 @@ public class SampleCodeModRunTests
             _metrics = new MetricSampler(capacity: 8, ticksPerSample: 1);
         }
 
-        public World Build(IReadOnlyList<IModule> modules) =>
+        public World Build(IReadOnlyList<IModule> modules, ContentLoad content) =>
             new WorldBuilder(modules)
             {
+                Defs = content.Database!,
+                Rules = content.Rules,
                 Seed = new WorldSeed(20_261_223),
                 Time = TimeProvider.System,
                 Log = _log,

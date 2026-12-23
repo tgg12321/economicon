@@ -20,8 +20,14 @@ public class ModdingGuideTests
     // program as the .dll the gate built beside these tests.
     private static readonly string Econ = Path.Combine(AppContext.BaseDirectory, "econ.dll");
 
+    /// <summary>The command of the page that checks the pack its earlier steps built.</summary>
+    private const string TheCheck = "econ content validate";
+
+    /// <summary>The command of the page that prints one def of that pack.</summary>
+    private const string TheDefPrinted = "econ content def";
+
     private ScratchFolder _folder = null!;
-    private List<CommandResult> _steps = null!;
+    private List<(string Command, CommandResult Result)> _steps = null!;
 
     [OneTimeSetUp]
     public async Task FollowTheGuideFromAnEmptyFolderAsync()
@@ -46,7 +52,7 @@ public class ModdingGuideTests
         _steps = [];
         foreach (var command in guide.Commands)
         {
-            _steps.Add(await RunAsync(command));
+            _steps.Add((command, await RunAsync(command)));
         }
     }
 
@@ -59,25 +65,53 @@ public class ModdingGuideTests
         Assert.Multiple(() =>
         {
             Assert.That(_steps, Is.Not.Empty, "the guide gives no commands to run");
-            foreach (var step in _steps)
+            foreach (var (command, result) in _steps)
             {
-                Assert.That(step.ExitCode, Is.Zero, step.Output);
+                Assert.That(result.ExitCode, Is.Zero, $"{command}{Environment.NewLine}{result.Output}");
             }
         });
     }
 
     [Test]
-    public void GuidesSteps_LeaveThePackTheLastStepChecks()
+    public void GuidesSteps_LeaveThePackItsCheckAccepts()
     {
-        // The page ends at a built pack folder, and its last command is the check a game runs on one. Reading
-        // the pack's own ID out of that output is what says the folder the steps built is the pack, and not
-        // some other folder the check happened to accept.
+        // The page ends at a built pack folder, and one of its commands is the check a game runs on one.
+        // Reading the pack's own ID out of that output is what says the folder the steps built is the pack,
+        // and not some other folder the check happened to accept.
+        var checking = TheStepRunning(TheCheck);
+
         Assert.Multiple(() =>
         {
             Assert.That(ThePack(), Is.Not.Empty, "the guide's steps laid out no pack");
-            Assert.That(_steps[^1].StandardOutput, Does.Contain("sample.code"), _steps[^1].Output);
-            Assert.That(_steps[^1].StandardOutput, Does.Contain("no faults"), _steps[^1].Output);
+            Assert.That(checking.StandardOutput, Does.Contain("sample.code"), checking.Output);
+            Assert.That(checking.StandardOutput, Does.Contain("no faults"), checking.Output);
         });
+    }
+
+    [Test]
+    public void GuidesSteps_PrintTheModsOwnDefFromThePackTheyBuilt()
+    {
+        // The def type that def is printed under is registered by the mod's own code and by nothing in the
+        // program printing it, so this step says the pack's code was read and its own content checked against
+        // it (goal.md, *Done when*).
+        var printed = TheStepRunning(TheDefPrinted);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(printed.StandardOutput, Does.Contain("sample.code:part"), printed.Output);
+            Assert.That(printed.StandardOutput, Does.Contain("defs/parts.json"), printed.Output);
+        });
+    }
+
+    /// <summary>What the page's command beginning with <paramref name="command"/> printed.</summary>
+    private CommandResult TheStepRunning(string command)
+    {
+        var found = _steps
+            .Where(step => step.Command.StartsWith(command, StringComparison.Ordinal))
+            .ToArray();
+
+        Assert.That(found, Has.Length.EqualTo(1), $"the page gives one '{command}' command");
+        return found[0].Result;
     }
 
     [Test]

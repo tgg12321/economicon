@@ -20,7 +20,7 @@ public class SampleCodeModBuildTests
     private static readonly string[] TheManifestTheContentFileAndTheAssembly =
     [
         Path.Combine("code", "SampleCodeMod.dll"),
-        Path.Combine("defs", "tallies.json"),
+        Path.Combine("defs", "parts.json"),
         "pack.json",
     ];
 

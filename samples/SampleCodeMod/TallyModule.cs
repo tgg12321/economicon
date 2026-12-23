@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
 
@@ -11,12 +12,14 @@ namespace SampleCodeMod;
 /// </summary>
 public sealed class TallyModule : IModule
 {
-    /// <summary>The store's one column: what the mod has tallied so far.</summary>
+    /// <summary>The store's first column: what the mod has tallied for that part so far.</summary>
     public const int TalliedColumn = 0;
 
-    // What one tick adds to a tally. The number means nothing on its own - this mod's content is synthetic -
-    // but it is the mod's own, so a store growing by it is a store this mod's system wrote.
-    private const long TalliedPerTick = 3;
+    /// <summary>Its second: what one tick adds to that part, as the part's own def wrote it.</summary>
+    public const int StepColumn = 1;
+
+    /// <summary>The ID of the mod's own def type, as its def file names it.</summary>
+    public static NamespacedId PartType { get; } = new("sample.code:part");
 
     /// <summary>The ID of the mod's store, which is what a query of its state names it by.</summary>
     public static NamespacedId Tallies { get; } = new("sample.code:tallies");
@@ -33,31 +36,69 @@ public sealed class TallyModule : IModule
     /// <summary>The tally needs nothing else of a world: it is the mod's own state alone.</summary>
     public IReadOnlyList<NamespacedId> DependsOn => [];
 
+    // The parts this mod tallies, one row of the store each, in the order a reader of the store counts them.
+    // A store's rows are fixed when the world is built, so the module names the defs it was written for
+    // rather than taking however many a load happens to hold.
+    private static IReadOnlyList<NamespacedId> Parts =>
+        [new("sample.code:part-001"), new("sample.code:part-002")];
+
     /// <summary>
-    /// Registers the tally for the world being built, which makes and owns it, and adds the system that
-    /// writes it as a system of <c>Update</c>.
+    /// Declares the kind of content this mod brings, through the one public call the engine's own def types
+    /// and every other mod's go through.
+    /// </summary>
+    public void RegisterDefTypes(DefTypeRegistry defTypes)
+    {
+        ArgumentNullException.ThrowIfNull(defTypes);
+        defTypes.Add<PartDef>(PartType, TallyDefs.Default);
+    }
+
+    /// <summary>
+    /// Registers the tally for the world being built, which makes and owns it, fills each row from its own
+    /// part's def, and adds the system that writes it as a system of <c>Update</c>.
     /// </summary>
     public void Register(ModuleBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        var tallies = builder.AddTableStore(Tallies, rowCount: 1, typeof(long));
+        var tallies = builder.AddTableStore(Tallies, Parts.Count, typeof(long), typeof(long));
+        FillTheRows(builder.Defs, tallies);
         builder.AddSystem(new SystemDeclaration(Tallying, SystemPhase.Update, new Tally(tallies))
         {
+            Reads = [Tallies],
             Writes = [Tallies],
         });
     }
 
-    // One step onto every row, every tick, so whoever reads the store sees it grow from tick to tick. The
-    // column is written in place, through the span the store hands out, so a tick allocates nothing.
+    // What each part's def says its row starts at and grows by, read once while the world is built, so no
+    // tick asks the database anything. A part no pack of the load declares keeps the zeros the store was made
+    // with, and its row never grows: a world built from no content at all still holds the store.
+    private static void FillTheRows(DefDatabase defs, TableStore tallies)
+    {
+        var tallied = tallies.Write<long>(TalliedColumn);
+        var step = tallies.Write<long>(StepColumn);
+        for (var row = 0; row < Parts.Count; row++)
+        {
+            if (defs.TryGetSlot(Parts[row], out var slot))
+            {
+                var part = defs.Get<PartDef>(slot);
+                tallied[row] = part.Start;
+                step[row] = part.Step;
+            }
+        }
+    }
+
+    // Every row's own step onto its own tally, every tick, so whoever reads the store sees each part grow at
+    // its def's pace. The column is written in place, through the span the store hands out, so a tick
+    // allocates nothing.
     private sealed class Tally(TableStore tallies) : ISystem
     {
         public void Run(in SystemContext context)
         {
             var tallied = tallies.Write<long>(TalliedColumn);
+            var step = tallies.Read<long>(StepColumn);
             for (var row = 0; row < tallied.Length; row++)
             {
-                tallied[row] = checked(tallied[row] + TalliedPerTick);
+                tallied[row] = checked(tallied[row] + step[row]);
             }
         }
     }
