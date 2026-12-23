@@ -812,3 +812,64 @@ touched, no test removed, skipped or renamed to get green, no budget loosened.
   `DOTNET_CLI_UI_LANGUAGE` and `MSBUILDDISABLENODEREUSE`.
 - No `econ` verb reports an assembly's tier stamp; only the test helper `TierStamp` reads it. goal.md does
   not ask for one and the pack is visible through `econ content validate --json`.
+
+## 2026-12-23 — T9: refuse a simulation mod that turns generated assembly info off
+
+`<GenerateAssemblyInfo>false</GenerateAssemblyInfo>` in a mod that names tier L or A now fails the build with
+`ECON0004`, before the compile, naming both properties: the one that was turned off and the one whose stamp
+rode on it. Added `EconomiconModNeedsTheGeneratedAssemblyInfo` to `Economicon.ModSdk.targets` beside the
+existing tier error. Two fixtures in `ModOutsideTheRepositoryTests`: `no-generated-info` (tier L, the property
+off) and `screen-no-generated-info` (tier P, the property off); `ModProjectFile` grew a
+`writesItsOwnAssemblyInfo` knob for the line.
+
+**Evidence.** Red first: with the fixtures in and no error in the targets, `no-generated-info` built with exit
+code 0 and no errors, so `SimulationModWritingItsOwnAssemblyInfo_FailsWithTheMessageNamingBothProperties`
+failed on all three of its assertions — the defect the adversary reported, reproduced. Green after the target:
+`ModOutsideTheRepositoryTests` 22 passed, `check.ps1` `GREEN in 57.7s`, no new "Notes for review" line.
+`PresentationModWritingItsOwnAssemblyInfo_BuildsWithNoError` and
+`ModsAssembly_CarriesTheTierItsProjectNames(PresentationNoGeneratedInfoProject, null)` hold the other side:
+a tier P mod with the property off still builds and carries no stamp, which is what it carries by design.
+
+**Looked at the message itself,** not only the assertion, by printing the build's error once from the test:
+`NoGeneratedInfo names determinism tier L but has GenerateAssemblyInfo set to 'false'. The tier
+EconomiconSimTier names is stamped on the assembly through the generated assembly info, and the engine reads
+that stamp to know a mod is simulation code, so a mod the sim ticks cannot turn it off. Remove
+GenerateAssemblyInfo (or set it to true) and write any assembly attributes of your own as AssemblyAttribute
+items, or set EconomiconSimTier to P if the sim never ticks this project.` The print was removed again.
+
+### Decision: refuse the combination, or write the stamp by a route that needs no generated assembly info (T9, 2026-12-23)
+**Options:**
+- *An error.* Three lines of targets, no build-time work, and the modder is told which property to put back
+  and what else they can do instead. It refuses a combination that does build today, so a modder who had it
+  working (with no stamp, which is the bug) has to change their project.
+- *Write the stamp ourselves.* Write a small `.cs` into the intermediate folder and add it to `Compile`, the
+  way the SDK's own `CoreGenerateAssemblyInfo` does, under a condition for the property being off. It
+  supports the combination, but it writes a file on every build of every simulation mod, and a modder who
+  turned the property off *because* they hand-write `[assembly: ...]` lines — the usual reason — and who
+  wrote the tier stamp among them would then get a duplicate-attribute compile error from a file they cannot
+  see. Nothing in the targets can tell a hand-written stamp from none.
+**Sources:** `Microsoft.NET.GenerateAssemblyInfo.targets` in the installed SDK (10.0.405), opened in this
+session: line 22 defaults `GenerateAssemblyInfo` to true, lines 57-60 run the `GenerateAssemblyInfo` target
+(and through it `CoreGenerateAssemblyInfo`) only when the property is `true`, and line 199 is the
+`WriteCodeFragment` that turns `@(AssemblyAttribute)` into the file. That is the whole of why the stamp
+disappears, and it confirms the condition: the property is defaulted before any target runs, so anything but
+`true` at execution time means no file is written.
+**Chosen:** the error. The workflow doc's rule for a mechanism whose inputs cannot all be listed is a
+boundary, not completeness, and this is that case: the targets cannot see what a modder's own assembly info
+holds. It is also the cheaper direction to reverse — supporting the combination later only removes an error,
+while taking back a silently injected stamp would break builds that had come to rely on it.
+
+## 2026-12-23 — T10: guard the engine-wide banned list's arrival in a mod's build
+
+`ModForcingACollectionOrSleeping_FailsWhateverTierItNames`: a tier P fixture (`collect`) calling
+`GC.Collect()` and `Thread.Sleep(5)`, asserting two `RS0030` errors and that one names each call. Tier P
+deliberately: the engine-wide list has to arrive with the SDK package itself rather than with a simulation
+tier, and it is the only part of *Done when* 3 that reaches a mod that only draws.
+
+**Evidence.** The test was proved against the line it guards: with
+`<AdditionalFiles Include="...BannedSymbols.txt" />` deleted from `Economicon.ModSdk.targets` the build came
+back clean and the test failed on all three assertions; with the line back, `ModOutsideTheRepositoryTests` 22
+passed. `ShippedPackagesTests` and `HouseStyleStaysOutOfAModsBuildTests` 39 passed, `check.ps1`
+`GREEN in 134.0s`, no new "Notes for review" line.
+
+**Both tasks:** no new notes for review, no process file touched, no test removed, skipped or loosened.
