@@ -1621,3 +1621,29 @@ content-folder parameter. Everything else under the notes came in with the merge
   Whichever goal owns that scene should wire it to a suite; it is not this goal's inventory.
 - `heaviest-world` saves no picture either. It is the simulation beside the frames rather than a drawn scene
   of its own, and goal.md asks only for the combined scene's picture, so it is left as it is.
+
+## 2026-12-23 — T10: the first recording window, spoiled part-way (orchestrator)
+
+Other lanes were frozen from 16:11 to 16:36, inside the agent job (16 logical processors), CPU otherwise 2 to 5 %. The
+owner came back and **started a game at 16:24:30**, near the end of pass 5. From there every drawn scene is slower on
+an idle CPU (sprites-load median 2.91 ms to 4.02, text-load 1.11 to 1.60), so the graphics card was shared. **Nothing
+from this window is stored:** `baselines.jsonl` is back to what is committed, and all reports are in `tmp/window-1/`
+(not in git) as evidence.
+
+What the passes before the game say, p99 / maximum in ms (budgets 6.9 / 13.9):
+
+| scene | pass 1 (owner at the PC) | 2 | 3 | 4 |
+|---|---|---|---|---|
+| frame-load | 7.27 / 619.91 | 6.72 / 8.86 | **7.94 / 20.18** | 6.71 / 8.38 |
+| art-load | 4.17 / **60.30** | 4.64 / **22.00** | 4.36 / 7.35 | 4.43 / 5.98 |
+| mesh-load | 2.22 / 5.21 | 2.10 / **20.14** | 2.12 / 4.09 | 2.26 / 5.33 |
+
+Every other scene met its budgets in all four. **Pass 3 missed on a quiet PC** (user idle 6 minutes, CPU 2 %), so
+frame-load has about 0.2 ms of room in a good run and none in a poor one. That is a finding, not noise to repeat away:
+before the next window, read the captured hitches and zones of `tmp/window-1/record-2.json` and `record-3.json` for
+what the slow frames of frame-load, art-load and mesh-load were doing, and write down what you find. No budget moves.
+
+**The forced-hitch report** (16:36, exit 0): threshold 500,000 ns, 1,001 frames over it, 16 captured. It judges no time,
+so the game beside it does not matter.
+
+**Next session:** that reading first, as part of T10's evidence, then T11. Do not wait for online runs in a session.
