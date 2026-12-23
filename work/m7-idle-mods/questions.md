@@ -25,3 +25,21 @@ answers from outside the game, which is the one registry the console goal says i
 made* ask for when a mod cannot reach something. It costs a declared public engine API.
 **To change it later:** The console goal would absorb the registry; a different shape there means moving the
 mod's one registration and the engine test that covers it.
+
+## A3 (T3, 2026-12-23): The mod's one rate is a constant in its code, not a number in its pack
+**Question:** The mod's heap grows by a fixed amount each tick. Should that amount live in the mod's pack
+data, so a player can change it without rebuilding the mod, or as a constant in the mod's code?
+**Options:** (a) A def type of the mod's own, registered through `IModule.RegisterDefTypes`, with the rate in
+`pack/defs/`. This is the moddable shape (.claude/rules/moddability.md), but `econ content validate` builds
+its def types from the host's modules before a pack's code is read
+(`src/Economicon.Cli/ContentCommand.cs:78`), so a def of a type only the mod brings is a fault: the mod's own
+`ContentCheck_OfTheBuiltPackBesideTheGamesPack_AcceptsBoth` would fail, and the engine fix that is needed is
+its own piece of work. (b) An engine tunable (`ModuleBuilder.AddTunable`), which lives in the world's tunables
+store and is hashed and set by a command - but it needs the engine's tunables module named in every scenario
+that loads the mod, which is a second thing to get right for a number nobody changes yet. (c) A named public
+constant in the mod's code, with its unit and its bound in a comment.
+**Chosen:** (c). The mod's *content* is already in data (the scrap good in `pack/defs/goods.json`); the rate
+is the one number its own mechanism needs, no goal item asks for it to be data, and nothing in the repo reads
+it from outside. The engine gap under (a) is written down as a follow-up in progress.md.
+**To change it later:** Add the def type and move the rate into `pack/defs/`, once `econ content validate`
+reads a pack's own def types; the mod's store and system do not change.

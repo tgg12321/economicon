@@ -249,3 +249,76 @@ adds that one package reference and the strings become members; nothing else her
   content is in the game's def types, so nothing here is blocked. Worth a look if a later mod brings a type.
 - `GamePublicApiTests`'s own words call what it sweeps "every simulation project committed beside the engine
   under samples", which is now a mod as well as a game. The sweep is right either way; the sentence is stale.
+
+## 2026-12-23 - T3: the C# mod's store, its system and its own command
+
+**What changed.** The mod now adds something to a world instead of only loading into one.
+`samples/IdleGameCodeMod/SalvageModule.cs` registers a salvage yard: a table store `idle.code:heap` of one
+row and two whole counts (scrap on the heap, scrap taken off it), a system `idle.code:salvaging` that writes
+it every tick, and a command `idle.code:take-scrap` the game has not got.
+`samples/IdleGameCodeMod/SalvagingSystem.cs` is the tick's work (the town throws scrap on the heap at a steady
+rate, whatever the player does, so the store changes every tick of every run).
+`samples/IdleGameCodeMod/TakeScrapAction.cs` is the order, which checks before it writes: an order for none,
+for less than none, or for more than the heap holds is refused with `idle.code:not-in-the-heap` and changes
+nothing. `samples/IdleGameCodeMod/Haul.cs` is its payload, in the engine's byte format, so a host or a script
+can send the order without this assembly. The readme gained the three new files and a section saying what the
+mod adds and how to see the heap through `econ inspect`.
+
+`tests/Economicon.Quality.Tests/IdleGameCodeModBuildTests.Running.cs`, new: four cases over the pack the
+existing fixture builds, so the gate pays for the feed and the restore once.
+`tests/Economicon.Quality.Tests/ModdedWorld.cs`, new: a world of the game's pack and the built pack, made the
+way a host makes one (packs read for content, the mod's module made from the code its pack carries), naming
+no type of the mod.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 190.2s, no "Notes for review" lines.
+`IdleGameCodeModBuildTests` 9 passed in 7s (the five pack cases of T2 and the four new ones):
+`Run_OfTheGamesPackAndTheMod_WritesTheModsStoreEveryTick`,
+`Command_OfTheModsOwn_TakesTheScrapItAsksForOutOfTheHeap`,
+`Command_AskingForMoreScrapThanTheHeapHolds_IsRefused_AndChangesNothing`,
+`WarmedTick_OfAWorldOfTheGameAndTheMod_AllocatesNothing`.
+
+**The allocation number.** 0 bytes over 100 measured ticks after 100 warm-up ticks, on the calling thread, in
+a world of the game's pack and the built mod with one worker thread. Machine: AMD Ryzen 9 9950X3D (16 cores),
+32 GB, Windows 11 10.0.26300, Debug build, with the owner's other programs using a third to a half of the PC
+during the pass.
+
+**What I looked at, not only the tests.** I built the mod by hand from a packed feed, in a folder outside the
+checkout, and ran the game's own tools over it:
+
+- `econ run` over a scenario naming both packs, with the snapshot kept: "Ran 'idle:play-the-code-mod': 7 of 7
+  ticks of 8 systems, seed 7. Pass. World built from 2 packs: idle 1.0.0, idle.code 1.0.0" - eight systems,
+  which is the game's five plus the mod's one and the engine's own.
+- `econ inspect` on that snapshot for `idle.code:heap`, with both packs named: "store idle.code:heap,
+  columns long long, 1 row, 0 21 0" - 21 units after 7 ticks, and 0 taken. At 13 ticks the same query answers
+  39, which is the store changing from tick to tick.
+- The same run with the order for ten units: the heap ends at 20 and the tally at 10.
+- The same run with an order for a million: "commands {submitted 1, applied 0, rejected 1}" and
+  "rejectedCommands [{tick 6, slot 0, type 'idle.code:take-scrap', reason 'idle.code:not-in-the-heap'}]",
+  with the heap at the 30 the ticks put there and nothing taken.
+
+**Decisions.** Chose a store of one row over one row per good: the mod cannot enumerate the game's goods
+without the game's assembly (`DefDatabase.AllOf<TDef>` is generic over the def type, and the game ships no
+package), so a row per good would have to be a count the mod guesses. Recorded as A3 in questions.md: the
+mod's one rate stays a constant in its code rather than data, with the engine gap that forces it written down
+below. Two settings changed, each because this task measures a tick of the mod's world:
+`tests/Economicon.Quality.Tests/Economicon.Quality.Tests.csproj` gained
+`<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>` and a reference to `Economicon.Testing`,
+which `Economicon.Testing.Allocation` needs to give an exact count; the fixture is `[NonParallelizable]` for
+the same reason. The check found no "Notes for review" lines for either.
+
+**Follow-ups noticed (not tasks).**
+
+- **A failing scenario that loads content packs crashes instead of reporting its failure.** `econ run` bundles
+  the first failure by replaying the run (`src/Economicon.Cli/ScenarioRun.Bundle.cs:91`), and that playback is
+  given the world's defs and rules but no pack list, so its content fingerprint says "packs: none" and
+  `ReplayedRun.RefuseUnlessRecordedHere` throws `ReplayRecordedElsewhereException`. Reproduced on the
+  committed `idle-mod` scenario with one claim changed to fail, so it is nothing to do with code mods: every
+  scenario that fails with packs loaded dies with a stack trace instead of saying what broke. Not in any
+  *Done when* item, so not a task here, but it blinds anyone debugging a scenario of this goal and breaks the
+  "errors say where" rule.
+- `econ content validate` cannot check a def of a type only a pack's own code brings (noted under T2, and now
+  the reason for A3). A mod that wants its numbers in data needs this.
+- A mod's module cannot read a store another module registered: `ModuleBuilder` hands back only the stores the
+  module itself adds, and `WorldPartBuilder` gives a part the world's systems but not its stores. So this
+  mod's heap stands beside the game's stock rather than drawing on it. Nothing in this goal needs it; a mod
+  that wanted to tax the game's coins would.

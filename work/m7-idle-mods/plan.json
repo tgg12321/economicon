@@ -47,8 +47,10 @@
         "An invalid use of the mod's command is refused with a rejection event and changes nothing",
         "A warmed tick of that run allocates 0 bytes, with the number and the machine recorded in progress.md"
       ],
-      "depends": ["T2"],
-      "passes": false,
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
       "blocked_by": null
     },
     {
@@ -60,7 +62,9 @@
         "The command refuses a bad argument with a reason that names the command, and changes nothing",
         "No file under `src/`, and no file of the game's own project or pack, names either mod, in a test that also proves the same search finds what it is pointed at"
       ],
-      "depends": ["T3"],
+      "depends": [
+        "T3"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -74,7 +78,10 @@
         "CI runs the scenario on Windows, Linux and macOS and compares what it printed byte for byte between them; progress.md says which CI file was changed and why",
         "A warmed tick of that run, with both mods on, allocates 0 bytes"
       ],
-      "depends": ["T1", "T3"],
+      "depends": [
+        "T1",
+        "T3"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -87,7 +94,9 @@
         "The content fingerprint differs when the data mod's content changes, when a mod's version changes, and when the C# mod is rebuilt from the same source",
         "Two peers whose mods differ are refused at the start of a shared game, with the mod that differs named"
       ],
-      "depends": ["T5"],
+      "depends": [
+        "T5"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -99,7 +108,9 @@
         "The data mod adds a language, and a test reads that screen's texts in it, falling back to the game's own language where the mod has no text",
         "The mod's readme says how a modder restyles a screen and adds a language"
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": false,
       "blocked_by": "waits on `m7-idle-game` and `m5-themes-text` reaching main"
     },
@@ -111,7 +122,9 @@
         "A driven test opens that screen and the data mod's restyled screen and uses their widgets by ID, with no graphics",
         "A warmed frame with both mods on and the mod's screen open allocates 0 bytes, with the number and the machine recorded in progress.md"
       ],
-      "depends": ["T3"],
+      "depends": [
+        "T3"
+      ],
       "passes": false,
       "blocked_by": "waits on `m7-idle-game`, `m5-data-binding` and `m5-ui-control` reaching main"
     }
