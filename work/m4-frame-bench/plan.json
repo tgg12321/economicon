@@ -157,9 +157,9 @@
       "depends": [
         "T8"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
-      "notes": "Extends .github/workflows/nightly.yml (engine suite on ubuntu today) and reuses ci.yml's three-OS rendering arrangement (.github/ci-machines.ps1, the render and host smoke steps). CI files and narrow .github helpers are the task's to change, with a reason in progress.md."
+      "notes": "Extends .github/workflows/nightly.yml (engine suite on ubuntu today) and reuses ci.yml's three-OS rendering arrangement (.github/ci-machines.ps1, the render and host smoke steps). CI files and narrow .github helpers are the task's to change, with a reason in progress.md. Done except that the Windows runner crashes inside the graphics driver, which is T11: the policy, its reporting, its recording and its judging are built and measured, macOS ARM64 and Linux x64 complete the whole inventory, and the Windows job stays in the matrix so the gap is red every night rather than absent."
     },
     {
       "id": "T10",

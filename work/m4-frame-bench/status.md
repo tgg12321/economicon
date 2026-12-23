@@ -1,3 +1,3 @@
-**Now:** Measuring every drawn scene on the three nightly machines; waiting on their timings
-**Health:** on-track
-**Updated:** 2026-12-23T19:19:52Z
+**Now:** Nightly measuring on three machines; the Windows one crashes in its graphics driver
+**Health:** slowed
+**Updated:** 2026-12-23T20:56:31Z
