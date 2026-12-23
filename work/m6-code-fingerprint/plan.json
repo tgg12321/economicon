@@ -21,7 +21,7 @@
         "progress.md records what hashing cost at load over the stand-in packs, measured, and a test shows the hashing allocates nothing once a world is ticking."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

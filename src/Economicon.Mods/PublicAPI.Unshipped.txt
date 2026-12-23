@@ -17,9 +17,11 @@ Economicon.Mods.CodePack
 Economicon.Mods.CodePack.Assemblies.get -> System.Collections.Immutable.ImmutableArray<Economicon.Mods.CodeAssembly>
 Economicon.Mods.CodePack.Assemblies.init -> void
 Economicon.Mods.CodePack.CodePack() -> void
-Economicon.Mods.CodePack.CodePack(string! Id, Economicon.Content.PackVersion Version, System.Collections.Immutable.ImmutableArray<Economicon.Mods.CodeAssembly> Assemblies) -> void
-Economicon.Mods.CodePack.Deconstruct(out string! Id, out Economicon.Content.PackVersion Version, out System.Collections.Immutable.ImmutableArray<Economicon.Mods.CodeAssembly> Assemblies) -> void
+Economicon.Mods.CodePack.CodePack(string! Id, Economicon.Content.PackVersion Version, System.Collections.Immutable.ImmutableArray<Economicon.Mods.CodeAssembly> Assemblies, System.Collections.Immutable.ImmutableArray<Economicon.Mods.HashedAssembly> Hashed) -> void
+Economicon.Mods.CodePack.Deconstruct(out string! Id, out Economicon.Content.PackVersion Version, out System.Collections.Immutable.ImmutableArray<Economicon.Mods.CodeAssembly> Assemblies, out System.Collections.Immutable.ImmutableArray<Economicon.Mods.HashedAssembly> Hashed) -> void
 Economicon.Mods.CodePack.Equals(Economicon.Mods.CodePack other) -> bool
+Economicon.Mods.CodePack.Hashed.get -> System.Collections.Immutable.ImmutableArray<Economicon.Mods.HashedAssembly>
+Economicon.Mods.CodePack.Hashed.init -> void
 Economicon.Mods.CodePack.Id.get -> string!
 Economicon.Mods.CodePack.Id.init -> void
 Economicon.Mods.CodePack.Version.get -> Economicon.Content.PackVersion
@@ -33,6 +35,15 @@ Economicon.Mods.DeclaredModule.Name.get -> string!
 Economicon.Mods.DeclaredModule.Name.init -> void
 Economicon.Mods.DeclaredModule.New.get -> System.Func<Economicon.Sim.IModule!>!
 Economicon.Mods.DeclaredModule.New.init -> void
+Economicon.Mods.HashedAssembly
+Economicon.Mods.HashedAssembly.Deconstruct(out string! Path, out ulong Hash) -> void
+Economicon.Mods.HashedAssembly.Equals(Economicon.Mods.HashedAssembly other) -> bool
+Economicon.Mods.HashedAssembly.Hash.get -> ulong
+Economicon.Mods.HashedAssembly.Hash.init -> void
+Economicon.Mods.HashedAssembly.HashedAssembly() -> void
+Economicon.Mods.HashedAssembly.HashedAssembly(string! Path, ulong Hash) -> void
+Economicon.Mods.HashedAssembly.Path.get -> string!
+Economicon.Mods.HashedAssembly.Path.init -> void
 Economicon.Mods.LoadedCode
 Economicon.Mods.LoadedCode.Errors.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentError!>
 Economicon.Mods.LoadedCode.Ok.get -> bool
@@ -85,6 +96,7 @@ Economicon.Mods.PackModules.Ok.get -> bool
 override Economicon.Mods.CodeAssembly.GetHashCode() -> int
 override Economicon.Mods.CodePack.GetHashCode() -> int
 override Economicon.Mods.DeclaredModule.GetHashCode() -> int
+override Economicon.Mods.HashedAssembly.GetHashCode() -> int
 override Economicon.Mods.PackAssemblyResult.GetHashCode() -> int
 override Economicon.Mods.PackModule.GetHashCode() -> int
 override Economicon.Mods.PackModuleDeclaration.GetHashCode() -> int
@@ -94,6 +106,8 @@ static Economicon.Mods.CodePack.operator !=(Economicon.Mods.CodePack left, Econo
 static Economicon.Mods.CodePack.operator ==(Economicon.Mods.CodePack left, Economicon.Mods.CodePack right) -> bool
 static Economicon.Mods.DeclaredModule.operator !=(Economicon.Mods.DeclaredModule left, Economicon.Mods.DeclaredModule right) -> bool
 static Economicon.Mods.DeclaredModule.operator ==(Economicon.Mods.DeclaredModule left, Economicon.Mods.DeclaredModule right) -> bool
+static Economicon.Mods.HashedAssembly.operator !=(Economicon.Mods.HashedAssembly left, Economicon.Mods.HashedAssembly right) -> bool
+static Economicon.Mods.HashedAssembly.operator ==(Economicon.Mods.HashedAssembly left, Economicon.Mods.HashedAssembly right) -> bool
 static Economicon.Mods.LoadedCode.Of(Economicon.Content.PackSet! packs, System.Collections.Immutable.ImmutableArray<string!> without = default(System.Collections.Immutable.ImmutableArray<string!>)) -> Economicon.Mods.LoadedCode!
 static Economicon.Mods.PackAssemblyResult.operator !=(Economicon.Mods.PackAssemblyResult left, Economicon.Mods.PackAssemblyResult right) -> bool
 static Economicon.Mods.PackAssemblyResult.operator ==(Economicon.Mods.PackAssemblyResult left, Economicon.Mods.PackAssemblyResult right) -> bool
@@ -108,6 +122,8 @@ static Economicon.Mods.PackModules.Of(Economicon.Mods.LoadedCode! code) -> Econo
 ~override Economicon.Mods.CodePack.ToString() -> string
 ~override Economicon.Mods.DeclaredModule.Equals(object obj) -> bool
 ~override Economicon.Mods.DeclaredModule.ToString() -> string
+~override Economicon.Mods.HashedAssembly.Equals(object obj) -> bool
+~override Economicon.Mods.HashedAssembly.ToString() -> string
 ~override Economicon.Mods.PackAssemblyResult.Equals(object obj) -> bool
 ~override Economicon.Mods.PackAssemblyResult.ToString() -> string
 ~override Economicon.Mods.PackModule.Equals(object obj) -> bool

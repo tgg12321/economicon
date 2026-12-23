@@ -44,6 +44,11 @@
          test decides, so the target below only puts each build somewhere a test can read it. -->
     <ProjectReference Include="../../testmods/TestLibrary.One/TestLibrary.One.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../testmods/TestLibrary.Two/TestLibrary.Two.csproj" ReferenceOutputAssembly="false" />
+    <!-- The two builds of one mod, which carry the same assembly name, module ID and version: the pair the
+         code fingerprint has to tell apart. Like the library builds they share a file name, so they get no
+         pack folder of their own and the target below puts each build where a test can read it. -->
+    <ProjectReference Include="../../testmods/TestMod.Rebuilt.One/TestMod.Rebuilt.One.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../testmods/TestMod.Rebuilt.Two/TestMod.Rebuilt.Two.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <!-- A new folder per test for the pack a test builds; the same helper Economicon.Content.Tests uses. -->
@@ -76,5 +81,22 @@
           DestinationFiles="@(TheFirstLibraryBuild->'$(OutDir)libraries/one/%(Filename)%(Extension)')" />
     <Copy SourceFiles="@(TheSecondLibraryBuild)"
           DestinationFiles="@(TheSecondLibraryBuild->'$(OutDir)libraries/two/%(Filename)%(Extension)')" />
+  </Target>
+  <!-- The two builds of one mod, each in a folder of its own, for the same reason the library builds need
+       one call apiece: both carry the assembly name TestMod.Rebuilt, so a destination named after the file
+       would have the second build overwrite the first. The layout StandInPacks.TheRebuild reads. -->
+  <Target Name="PutTheRebuiltStandInModsInFoldersOfTheirOwn" AfterTargets="Build">
+    <MSBuild Projects="../../testmods/TestMod.Rebuilt.One/TestMod.Rebuilt.One.csproj" Targets="GetTargetPath"
+             Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework)">
+      <Output TaskParameter="TargetOutputs" ItemName="TheFirstModBuild" />
+    </MSBuild>
+    <MSBuild Projects="../../testmods/TestMod.Rebuilt.Two/TestMod.Rebuilt.Two.csproj" Targets="GetTargetPath"
+             Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework)">
+      <Output TaskParameter="TargetOutputs" ItemName="TheSecondModBuild" />
+    </MSBuild>
+    <Copy SourceFiles="@(TheFirstModBuild)"
+          DestinationFiles="@(TheFirstModBuild->'$(OutDir)rebuilds/one/%(Filename)%(Extension)')" />
+    <Copy SourceFiles="@(TheSecondModBuild)"
+          DestinationFiles="@(TheSecondModBuild->'$(OutDir)rebuilds/two/%(Filename)%(Extension)')" />
   </Target>
 </Project>

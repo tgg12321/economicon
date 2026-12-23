@@ -63,3 +63,93 @@ sample packs under that assembly's build output renamed to `samples-aside`, whic
 aside, that test's own `Directory.Move` is refused and every other run in the assembly loads no pack. Renaming
 it back made the check green in 102.5s with no source change. A follow-up, not a task: the fixture leaves the
 packs aside whenever its process is killed mid-test, and nothing puts them back on the next run.
+
+## 2026-12-23, T1: a pack's loaded assemblies are hashed where their bytes are
+
+Every file of a code pack whose bytes became an assembly is now hashed at the moment it is loaded, and a load
+reports the list per pack. `PackAssemblies` keeps the hash beside the assembly it took (`_hashed`, one entry
+per path, filled in the one place bytes become an assembly), `PackCodeSet.HashedIn` hands a pack's list out
+sorted by path, and `LoadedCode.Of` fills `CodePack.Hashed` after the whole set has loaded - never pack by
+pack, because a later pack built on an earlier pack's private library has that library read into the earlier
+pack's context when the later one loads. New public surface: `HashedAssembly(string Path, ulong Hash)` and
+`CodePack.Hashed`.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 123.6s (build 55.5s, fast tests 62.5s, guard
+scan 5.4s). New tests, all in `Economicon.Mods.Tests.CodeHashTests`:
+`Of_APackCarryingCode_HashesTheBytesOfEveryAssemblyItLoaded`,
+`Of_TwoPacksCarryingTwoBuildsOfOneMod_HashesThemDifferently`,
+`Of_OnePackAsAFolderAndAsAZip_HashesBothTheSame`,
+`Of_APackWhosePrivateLibraryItsCodeNeeds_HashesTheLibraryToo`,
+`Of_TwoPacksShippingTwoBuildsOfOneLibrary_HashesEachPacksOwnBuild`,
+`Of_APackNamingAPresentationAssembly_LeavesItOutOfTheHashedList`,
+`Of_APackCarryingNoCode_HasNoPartAtAll`. Mutation check: hashing the path instead of the bytes fails exactly
+the two tests that tell two builds apart, and nothing else - so those two are what carries the task.
+`LoadedSystemAllocationTests.Advance_OfAWorldHoldingASystemLoadedFromAPackFolder_AllocatesNothingPerTick` was
+extended rather than duplicated: it now also asserts the pack's code was hashed, so the 10,000 measured ticks
+that allocate zero bytes are ticks of a world whose pack carries a hashed assembly. **Looked at:**
+`econ content code <pack> --json` over a hand-built folder pack carrying `TestMod.Shelf`, which still lists
+the pack, its assembly, its tier and `loaded: true` with the hashing in the load path. The hashes themselves
+are not printed yet; that is T6.
+
+### Decision: which hash, and what shape a pack's code part has (T1, 2026-12-23)
+**Options:**
+- *XXH3 through the engine's own `StateHash.Of`* (`System.IO.Hashing.XxHash3.HashToUInt64`). The .NET page
+  describes the class as "Provides an implementation of the XXH3 hash algorithm for generating a 64-bit hash"
+  and offers `HashToUInt64(ReadOnlySpan<byte>, long)`, so a span of bytes already in memory is hashed without
+  a copy. The spec's introduction guarantees "a given variant shall produce exactly the same output,
+  irrespective of the cpu / os used" and that "the result remains identical whatever the endianness and width
+  of the cpu is"; XXH3 itself "reads it using little-endian convention" when it ingests multi-byte values.
+  The spec is open that it "is labeled non-cryptographic, and is not meant to avoid intentional collisions".
+  It is what `ContentFingerprint`, `WorldStateHashes` and every store hash in the engine already use, so one
+  more 64-bit number folds into the fingerprint with no new concept and no new package.
+- *SHA-256* (`System.Security.Cryptography.SHA256.HashData`). "Computes the hash of data using the SHA-256
+  algorithm", with a span overload that writes into a caller's buffer; "The SHA-256 algorithm always produces
+  a 256-bit hash, or 32 bytes". Neither page states throughput. Thirty-two bytes per assembly would have to be
+  folded down to a `ulong` to reach `ContentFingerprint.Value` anyway, so its extra width buys nothing the
+  comparison can use, and what it would buy - resistance to a deliberately collided build - is out of this
+  goal's scope: goal.md puts "signing or trust (the hash identifies code, it does not vouch for it)" out.
+- Sources: https://learn.microsoft.com/en-us/dotnet/api/system.io.hashing.xxhash3 ,
+  https://github.com/Cyan4973/xxHash/blob/dev/doc/xxhash_spec.md ,
+  https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.sha256.hashdata
+  (opened this session). The .NET page makes no cross-platform claim of its own; the spec's guarantee is the
+  evidence for the same number on every machine, and T7 checks it on Windows, Linux and macOS rather than
+  taking it on trust.
+
+**Chosen:** XXH3 through `StateHash.Of`, and the part shaped as one `HashedAssembly(Path, Hash)` per loaded
+file, sorted by path inside each pack. Determinism: the spec's cross-cpu guarantee plus a sort that depends
+on neither the file system's listing order nor which thread asked for a file first. Zero allocation: the hash
+is taken once per file at load, from a span of bytes already in hand, and nothing re-hashes per tick.
+AOT: no new package, and a native build refuses a pack carrying code before any of this is reached.
+Moddability: a modder gets it by rebuilding, and sees the file path he recognises beside each number.
+The part is a list, not one folded number, because T2's difference text has to name the file that moved.
+
+**What it cost, measured** (this PC, Windows 11, Debug engine build, Release measurement program, other
+programs using a third of the machine - the owner games while agents work): hashing the 5,120 bytes of a
+one-assembly pack settled at **0.14 us** on a quiet core (37.9 GB/s) and 2.2 to 4.2 us while the machine was
+busy, against **77 to 152 ms** for `PackSet.Open` plus `LoadedCode.Of` of that same pack in a fresh process -
+so under a twenty-thousandth of the load it sits inside, worst case. Over all eleven stand-in mod assemblies
+(174,080 bytes) one pass settled at 3.4 us. A first-pass figure of ~2.5 ms is the runtime tiering up
+`XxHash3` once per process, not a per-assembly cost. The measurement program was a throwaway in `tmp/`,
+deleted after; it folds each hash into a sink, because a first version that discarded the result measured a
+call the JIT had deleted and read twenty times too fast.
+
+**Files changed with a reason** (each a "Notes for review" line):
+- `src/Economicon.Mods/PublicAPI.Unshipped.txt`: declares `HashedAssembly` and `CodePack.Hashed`, the surface
+  this task adds.
+- `.github/macos-gate.slnf`: the filter must hold every project of the solution
+  (`GateSolutionTests.MacGateFilter_HoldsEveryProjectOfTheSolution_ButTheTestsThatNeedAGpuDevice`), so the two
+  new stand-in mod projects go in it as they go into `Economicon.slnx`.
+- `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs`: the list of simulation assemblies held
+  apart from presentation is written out on purpose, so a new one goes unchecked unless it is added; the two
+  new stand-in mods are simulation assemblies.
+- `tests/Economicon.Mods.Tests/LoadedSystemAllocationTests.cs`: one assertion added, no expectation loosened.
+
+**The stand-in mod, built twice.** `testmods/TestMod.Rebuilt.One` and `.Two` both build `TestMod.Rebuilt.dll`
+and both declare one module, `testrebuilt:count` 1.0.0; only a property's initializer differs. They follow
+the `TestLibrary.One`/`.Two` pattern exactly, down to needing their own copy target
+(`PutTheRebuiltStandInModsInFoldersOfTheirOwn`) because a destination named after the file would have the
+second build overwrite the first.
+
+**Follow-up, not a task:** `PackAssemblies.Hashed()` builds three arrays per pack to sort a handful of
+entries. It runs once per pack at load and never on a tick, so it is not worth a sorted structure; if a pack
+ever carried hundreds of libraries it would be.

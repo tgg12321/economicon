@@ -75,14 +75,14 @@ public sealed class LoadedCode
 
             if (Loaded(packs.Opened[i], manifest, set, loaded) is { } assemblies)
             {
-                listed.Add(new CodePack(manifest.Id, manifest.Version, assemblies));
+                listed.Add(new CodePack(manifest.Id, manifest.Version, assemblies, []));
                 continue;
             }
 
             return new LoadedCode([], [], [loaded[^1].Assembly.Error!]);
         }
 
-        return new LoadedCode(listed.DrainToImmutable(), loaded.DrainToImmutable(), []);
+        return new LoadedCode(Hashed(listed.DrainToImmutable(), set), loaded.DrainToImmutable(), []);
     }
 
     /// <summary>
@@ -90,6 +90,20 @@ public sealed class LoadedCode
     /// <see cref="PackModules"/> calls this, and that call is the first time a pack's own types are resolved.
     /// </summary>
     internal ImmutableArray<LoadedAssembly> Assemblies => _loaded;
+
+    // The code part of every pack, filled in once every pack of the set has loaded: a pack that is built on
+    // another pack's private library has that library read into the lending pack's context when it loads, so
+    // asking a pack for its files while the packs after it are still loading would miss one.
+    private static ImmutableArray<CodePack> Hashed(ImmutableArray<CodePack> packs, PackCodeSet set)
+    {
+        var hashed = ImmutableArray.CreateBuilder<CodePack>(packs.Length);
+        foreach (var pack in packs)
+        {
+            hashed.Add(pack with { Hashed = set.HashedIn(pack.Id) });
+        }
+
+        return hashed.MoveToImmutable();
+    }
 
     // Null when an assembly could not be loaded, which the caller reads off the last entry: an assembly that is
     // refused says nothing about the next one, so loading stops at the first fault rather than piling up
