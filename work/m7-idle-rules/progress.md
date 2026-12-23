@@ -898,3 +898,9 @@ recipe rather than the kind that runs it).
 **Notes for review.** `CommittedPackTests` gained the lines for the two new fixture packs
 (`idlegame.doubled-input`, `idlegame.doubled-late-input`), which is the list's documented place for a pack
 committed later.
+
+## Orchestrator note (2026-12-22, 23:30): T9 is unblocked, the PC is quiet
+The owner's PC has been free since about 22:00, so T9 may run its timing. Register the scenario first, then time it on
+its own (`--only`), three runs, and note how busy the PC was: other lanes still build on it. A limit missed while
+another build runs is timed again before it is treated as a fault; never loosen it. Then finish the goal.
+From now on GitHub runs the full check on the finished goal's pull request, not on each push.
