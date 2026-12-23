@@ -1006,3 +1006,9 @@ read-beyond-end-of-stream flake in the served world, and one is the served contr
 failures made round 1's full gate red for the same reason, and `BaseBuildCacheTests` ran 8/8 green in isolation
 in Release that session. The fast check is green at this head twice over (this session's adversary, 367.1s,
 and T10's 386.5s). CI on the branch head is the tiebreak.
+
+CI on the branch head (run 51224168146, commit `38ed1687`) settled it: every job green - the full gate on
+`windows-latest`, `macos-latest` and `ubuntu-latest`, `native-aot`, `full-size-acceptance`, `compare-trails`
+and `multi-peer` on Windows and Linux. So the eight local failures were the loaded machine, as judged. One job,
+`multi-peer (macos-latest)`, never reached a runner (21 minutes in the hosted queue, cancelled with no step
+run); `gh run rerun` is outside what an agent may do, so the finish commit's own run covers it.
