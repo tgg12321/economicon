@@ -155,13 +155,6 @@ internal sealed class FrameHitches
 
     private static long NanosecondsOf(TimeSpan span) => span.Ticks * TimeSpan.NanosecondsPerTick;
 
-    // Zones close innermost first, so what a reader wants - outermost first, each inside the one before it -
-    // is this order, and the depth is how many of the frame's own zones contain it.
-    private static void SortOutermostFirst(FrameZoneReport[] zones) =>
-        Array.Sort(zones, (left, right) => left.StartNanoseconds == right.StartNanoseconds
-            ? right.DurationNanoseconds.CompareTo(left.DurationNanoseconds)
-            : left.StartNanoseconds.CompareTo(right.StartNanoseconds));
-
     private FrameHitchReport TheFrameOf(int capture)
     {
         var held = _held[capture];
@@ -181,36 +174,70 @@ internal sealed class FrameHitches
             TheZonesOf(capture, held));
     }
 
+    // Zones are held in the order they closed, which is innermost first; a reader wants them outermost
+    // first, each inside the one before it, with how deep it ran beside it.
     private FrameZoneReport[] TheZonesOf(int capture, in Submission held)
     {
         var frequency = _zones.TimestampFrequency;
         var from = capture * ZonesAFrame;
-        var zones = new FrameZoneReport[held.ZoneCount];
-        for (var zone = 0; zone < zones.Length; zone++)
+        var closedIn = new int[held.ZoneCount];
+        for (var zone = 0; zone < closedIn.Length; zone++)
         {
-            var record = _heldZones[from + zone];
-            zones[zone] = new FrameZoneReport(
+            closedIn[zone] = zone;
+        }
+
+        Array.Sort(closedIn, (left, right) => Outermost(from, left, right));
+
+        var zones = new FrameZoneReport[closedIn.Length];
+        for (var place = 0; place < zones.Length; place++)
+        {
+            var closed = closedIn[place];
+            var record = _heldZones[from + closed];
+            zones[place] = new FrameZoneReport(
                 record.Name,
-                DepthOf(record, from, held.ZoneCount),
+                DepthOf(from, closed, closedIn.Length),
                 ScenarioMeasurement.Nanoseconds(record.Start - held.StartedTimestamp, frequency),
                 ScenarioMeasurement.Nanoseconds(record.Duration, frequency));
         }
 
-        SortOutermostFirst(zones);
         return zones;
+    }
+
+    // Outermost first: where it started, then the longer of two that started together, and where even their
+    // spans read the same the one that closed later, which is the one the other ran inside.
+    private int Outermost(int from, int left, int right)
+    {
+        var one = _heldZones[from + left];
+        var other = _heldZones[from + right];
+        if (one.Start != other.Start)
+        {
+            return one.Start.CompareTo(other.Start);
+        }
+
+        return one.Duration == other.Duration
+            ? right.CompareTo(left)
+            : other.Duration.CompareTo(one.Duration);
     }
 
     // How many of the frame's zones contain this one. A record says when it started and how long it took and
     // nothing about what it ran inside, and the frame's zones are few, so each is read against the rest.
-    private int DepthOf(ZoneRecord zone, int from, int count)
+    private int DepthOf(int from, int closed, int count)
     {
+        var zone = _heldZones[from + closed];
         var ends = zone.Start + zone.Duration;
         var depth = 0;
         for (var other = 0; other < count; other++)
         {
             var around = _heldZones[from + other];
             var aroundEnds = around.Start + around.Duration;
-            if (around.Start <= zone.Start && aroundEnds >= ends && (around.Start < zone.Start || aroundEnds > ends))
+            if (around.Start > zone.Start || aroundEnds < ends)
+            {
+                continue;
+            }
+
+            // Two zones the clock could not tell apart nest by the order they closed in: a zone closes after
+            // everything that ran inside it.
+            if (around.Start < zone.Start || aroundEnds > ends || other > closed)
             {
                 depth++;
             }

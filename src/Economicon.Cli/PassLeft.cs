@@ -35,6 +35,10 @@ internal static class PassLeft
             LastTick = LastTickOf(scenario),
             Saves = SavesOf(scenario, time),
             Publications = PublicationsOf(scenario),
+
+            // Built by the pass itself, after both of its byte readings: a drawn scenario's over-budget
+            // frames are the pass's own evidence and no scenario declares them (ScenarioMeasurement).
+            FrameHitches = judgement.Measurement.FrameHitches,
         };
 
     // What the pass's last tick reported about itself, as an object of the report rather than text in it.

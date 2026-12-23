@@ -153,6 +153,86 @@ public class ScenarioMeasurementTests
         Assert.That(measurement.MaximumNanoseconds, Is.Positive);
     }
 
+    // The frame the epic's hitch rule is about: one of the measured frames went over the scenario's maximum,
+    // and what a reader needs is that frame's own CPU work, not the pass's latest.
+    [Test]
+    public void Of_AFrameOverTheScenariosMaximum_ReportsThatFramesOwnCpuZones()
+    {
+        var frames = AFramePassWhoseFrame(4, TimeSpan.FromMicroseconds(3_000));
+        var scenario = new BenchmarkScenario("test:hitch", 2, 5, Budget, _ => frames.Tick) { MayAllocate = true };
+
+        var measurement = ScenarioMeasurement.Of(scenario, new FakeClock(default));
+
+        Assert.That(measurement.Hitches, Is.EqualTo(1));
+        var hitches = measurement.FrameHitches!;
+        Assert.That(hitches.ThresholdNanoseconds, Is.EqualTo(2_000_000));
+        Assert.That(hitches.OverTheThreshold, Is.EqualTo(1));
+        Assert.That(hitches.Captured, Is.EqualTo(1));
+        Assert.That(hitches.Frames[0].SubmittedFrame, Is.EqualTo(4));
+        Assert.That(hitches.Frames[0].ShownTick, Is.EqualTo(8));
+        Assert.That(hitches.Frames[0].FrameTimeNanoseconds, Is.EqualTo(3_000_000));
+        Assert.That(NamesOf(hitches.Frames[0].CpuZones), Is.EqualTo("frame, view"));
+    }
+
+    // Lowering what the capture keeps is how a hitch is demonstrated on a machine that never has one; what
+    // the scenario is judged on is its own budget, and that number may not move with it.
+    [Test]
+    public void Of_AHitchThresholdOfItsOwn_CapturesAgainstItAndLeavesTheScenariosHitchCountAlone()
+    {
+        var frames = AFramePassWhoseFrame(0, TimeSpan.Zero);
+        var scenario = new BenchmarkScenario("test:threshold", 2, 5, Budget, _ => frames.Tick) { MayAllocate = true };
+
+        var measurement = ScenarioMeasurement.Of(scenario, new FakeClock(default), TimeSpan.FromMicroseconds(50));
+
+        Assert.That(measurement.Hitches, Is.Zero);
+        Assert.That(measurement.FrameHitches!.ThresholdNanoseconds, Is.EqualTo(50_000));
+        Assert.That(measurement.FrameHitches!.OverTheThreshold, Is.EqualTo(5));
+    }
+
+    [Test]
+    public void Of_ATickScenarioThatDrawsNothing_ReportsNoFrameHitchesAtAll()
+    {
+        var clock = new FakeClock(default);
+        var scenario = ScenarioOf(clock, warmUpTicks: 0, measuredTicks: 3, _ => 1);
+
+        var measurement = ScenarioMeasurement.Of(scenario, clock);
+
+        Assert.That(measurement.FrameHitches, Is.Null);
+    }
+
+    // A GPU that finishes each frame while the next one draws, so every completion is consumed while its own
+    // submission still holds its slot, and one frame of the test's choosing takes far longer than the rest.
+    private static FramePass AFramePassWhoseFrame(long slow, TimeSpan takes)
+    {
+        long submitted = 0;
+        long completed = 0;
+        FramePass? frames = null;
+        frames = new FramePass(
+            () =>
+            {
+                using var view = frames!.Zones.OpenZone("view");
+                submitted++;
+                completed = submitted - 1;
+            },
+            () => new FrameEvidence(submitted, submitted * 2, default, default, 0, 0, 0),
+            () => completed,
+            frame => frame == slow ? takes : TimeSpan.FromMicroseconds(100),
+            () => completed = submitted,
+            TimeProvider.System);
+        return frames;
+    }
+
+    private static string NamesOf(IReadOnlyList<FrameZoneReport> zones)
+    {
+        var names = new string[zones.Count];
+        for (var zone = 0; zone < names.Length; zone++)
+        {
+            names[zone] = zones[zone].Name;
+        }
+
+        return string.Join(", ", names);
+    }
+
     private const long NanosecondsPerMicrosecond = 1_000;
 
     private static readonly TickBudget Budget = new(

@@ -98,6 +98,10 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
 
         _tick = _host.Tick;
         _pass = new FramePass(Frame, Evidence, () => _render.CompletedFrame, _host.CompletedFrameTime, Drain, time);
+
+        // Every stage of the host's own frame is then recorded inside the pass's frame zone, so a captured
+        // hitch says which part of the frame was slow (Economicon.Host.FrameZones).
+        _host.Profiler = _pass.Zones;
         return _pass.Tick;
     }
 

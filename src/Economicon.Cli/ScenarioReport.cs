@@ -98,6 +98,12 @@ internal sealed record ScenarioReport(
     public PublicationReport? Publications { get; init; }
 
     /// <summary>
+    /// The frames of the pass that went over the hitch threshold, each with the CPU zones its own frame
+    /// closed. None for a scenario that draws nothing.
+    /// </summary>
+    public FrameHitchesReport? FrameHitches { get; init; }
+
+    /// <summary>
     /// As wide as the verdict a scenario's line starts with, so the reasons it failed sit under its name.
     /// <see cref="ScenarioComparison"/>'s lines start with the same verdict and are indented the same.
     /// </summary>
@@ -203,6 +209,26 @@ internal sealed record ScenarioReport(
         {
             output.WriteLine($"{ReasonIndent}counted {name} {count}");
         }
+
+        // One bounded line however many frames went over: the zones themselves are in the JSON, and what the
+        // text says is how many there were and how much of them was kept (.claude/rules/visibility.md).
+        if (FrameHitches is { OverTheThreshold: > 0 } hitches)
+        {
+            output.WriteLine(ReasonIndent + TheFrameHitchLineOf(hitches));
+        }
+    }
+
+    private static string TheFrameHitchLineOf(FrameHitchesReport hitches)
+    {
+        var zones = 0;
+        foreach (var frame in hitches.Frames)
+        {
+            zones += frame.CpuZones.Count;
+        }
+
+        return $"frame hitches {hitches.OverTheThreshold} over {hitches.ThresholdNanoseconds} ns, "
+            + $"{hitches.Captured} captured with {zones} zones, "
+            + $"{hitches.OmittedCaptures} captures and {hitches.OmittedZones} zones omitted";
     }
 
     // The scenario's own line: its verdict, its times and its bytes.

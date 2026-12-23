@@ -78,7 +78,7 @@ internal static partial class BenchCommand
     {
         error.WriteLine(
             $"Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>] "
-            + "[--pictures <folder>] [--only <scenario>] (repeatable). "
+            + "[--pictures <folder>] [--only <scenario>] (repeatable) [--hitch-over <microseconds>]. "
             + "Got: econ bench "
             + string.Join(' ', options));
 
@@ -247,7 +247,7 @@ internal static partial class BenchCommand
         var measured = new Dictionary<string, ScenarioMeasurement>(ofTheSuite.Count, StringComparer.Ordinal);
         foreach (var scenario in ofTheSuite)
         {
-            if (Measured(scenario, time, error) is not { } measurement
+            if (Measured(scenario, time, error, options.HitchOverMicroseconds) is not { } measurement
                 || !ScenarioPictures.Written(scenario, options.Pictures, error))
             {
                 return ExitCode.EngineError;
@@ -311,11 +311,15 @@ internal static partial class BenchCommand
     // One scenario's pass, or none when it threw: a scenario is a mod's code or a game's and may throw
     // anything, so anything is caught here and nowhere deeper - this pass is the verb's own boundary
     // (.claude/rules/code-quality.md).
-    private static ScenarioMeasurement? Measured(BenchmarkScenario scenario, TimeProvider time, TextWriter error)
+    private static ScenarioMeasurement? Measured(
+        BenchmarkScenario scenario, TimeProvider time, TextWriter error, int? hitchOverMicroseconds)
     {
         try
         {
-            return ScenarioMeasurement.Of(scenario, time);
+            return ScenarioMeasurement.Of(
+                scenario,
+                time,
+                hitchOverMicroseconds is { } over ? TimeSpan.FromMicroseconds(over) : null);
         }
         catch (Exception threw)
         {

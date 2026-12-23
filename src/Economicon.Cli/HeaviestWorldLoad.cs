@@ -150,6 +150,10 @@ internal sealed partial class HeaviestWorldLoad(int framesInFlight, int heavyEve
         _host.QueueSpeed(Rate);
         HostStart.Until(() => _host.TryReadSpeed(out _appliedRate, out _scheduledTick));
         _pass = new FramePass(Frame, Evidence, () => _render.CompletedFrame, _host.CompletedFrameTime, Drain, time);
+
+        // Every stage of the host's own frame is then recorded inside the pass's frame zone, so a captured
+        // hitch says which part of the frame was slow (Economicon.Host.FrameZones).
+        _host.Profiler = _pass.Zones;
         return _pass.Tick;
     }
 

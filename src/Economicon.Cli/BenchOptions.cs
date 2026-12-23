@@ -44,6 +44,13 @@ internal readonly record struct BenchOptions(
 
     internal string[] Only { get; init; } = [];
 
+    /// <summary>
+    /// What a completed frame must pass for its CPU zones to be kept, where the run names one: how a hitch
+    /// capture is demonstrated on a machine whose frames all keep their budget. None leaves each scenario's
+    /// own maximum budget as the line, which is where a hitch is counted either way.
+    /// </summary>
+    internal int? HitchOverMicroseconds { get; init; }
+
     // A word starting with '-' is a missing value, so another option cannot become a scenario name.
     private static BenchOptions? ReadOption(ReadOnlySpan<string> rest, BenchOptions options) => rest switch
     {
@@ -53,6 +60,9 @@ internal readonly record struct BenchOptions(
         ["--frames-in-flight", var depth, ..] when int.TryParse(depth, CultureInfo.InvariantCulture, out var frames)
             && frames is >= RendererSettings.FewestFramesInFlight and <= RendererSettings.MostFramesInFlight =>
             options with { FramesInFlight = frames },
+        ["--hitch-over", var microseconds, ..] when int.TryParse(
+            microseconds, CultureInfo.InvariantCulture, out var over) && over > 0 =>
+            options with { HitchOverMicroseconds = over },
         ["--baselines", var file, ..] => options with { BaselineFilePath = file, TheDefaultBaselineFile = false },
         ["--pictures", var folder, ..] when !folder.StartsWith('-') => options with { Pictures = folder },
         ["--against", var commitish, ..] when !commitish.StartsWith('-') => options with { Against = commitish },

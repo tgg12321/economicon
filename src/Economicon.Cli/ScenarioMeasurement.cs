@@ -24,14 +24,28 @@ public sealed record ScenarioMeasurement(
     public long AllocatedOnTheTickThread { get; init; }
 
     /// <summary>
+    /// The frames of the first pass that went over the hitch threshold, each with its own CPU zones. None
+    /// for a scenario that draws nothing, which has no frames to capture.
+    /// </summary>
+    internal FrameHitchesReport? FrameHitches { get; init; }
+
+    /// <summary>
     /// Makes the scenario new, runs its warm-up ticks and then its measured ticks, using GPU completion intervals
     /// for frame passes and the host clock <paramref name="time"/> for other ticks. The times are the first
     /// pass's; the byte count is only reported once a second pass of the same ticks has read it too, except
     /// for a scenario that may allocate, which is measured in one pass because no rule judges its bytes.
     /// </summary>
-    public static ScenarioMeasurement Of(BenchmarkScenario scenario, TimeProvider time)
+    /// <param name="scenario">The scenario to measure.</param>
+    /// <param name="time">The clock the scenario and the pass both read.</param>
+    /// <param name="hitchThreshold">
+    /// What a completed frame has to pass for its CPU zones to be kept; the scenario's maximum budget, which
+    /// is the line a hitch is counted at, unless the run names a lower one to demonstrate the capture on a
+    /// machine that has no hitch of its own (<c>--hitch-over</c>). It never moves the hitch count.
+    /// </param>
+    public static ScenarioMeasurement Of(
+        BenchmarkScenario scenario, TimeProvider time, TimeSpan? hitchThreshold = null)
     {
-        var pass = PassOf(scenario, time);
+        var pass = PassOf(scenario, time, hitchThreshold ?? scenario.Budget.Maximum);
 
         // A thread's byte counter only ever rises, so nothing can make a reading too low: a pass within what
         // the scenario allows is proof that its ticks kept to it, and a scenario that allows nothing is this
@@ -49,7 +63,7 @@ public sealed record ScenarioMeasurement(
         // dropped allocation buffer on the count. Both are races that catch a pass now and then, while ticks
         // that really allocate allocate again on every one, so a second pass of the same ticks tells the two
         // apart and its count is the one reported (work/m1-measurement/progress.md, T21).
-        var second = PassOf(scenario, time);
+        var second = PassOf(scenario, time, hitchThreshold ?? scenario.Budget.Maximum);
         return pass with
         {
             AllocatedBytes = second.AllocatedBytes,
@@ -57,7 +71,8 @@ public sealed record ScenarioMeasurement(
         };
     }
 
-    private static ScenarioMeasurement PassOf(BenchmarkScenario scenario, TimeProvider time)
+    private static ScenarioMeasurement PassOf(
+        BenchmarkScenario scenario, TimeProvider time, TimeSpan hitchThreshold)
     {
         var runTick = scenario.Start(time);
 
@@ -66,6 +81,10 @@ public sealed record ScenarioMeasurement(
         // is its measured ticks unless it extends them (BenchmarkScenario.MostMeasuredTicks).
         var tickTimes = new long[scenario.MostMeasuredTicks];
         var frames = runTick.Target as FramePass;
+
+        // Before the warm-up, so every measured frame can be captured and the zones a warmed frame records
+        // are inside the pass's own byte count (goal.md, capture bookkeeping allocates nothing).
+        frames?.CaptureHitchesOver(hitchThreshold);
         for (var tick = 0; tick < scenario.WarmUpTicks; tick++)
         {
             scenario.BeforeEachTick?.Invoke(tick);
@@ -86,12 +105,15 @@ public sealed record ScenarioMeasurement(
         // Only the ticks that really ran: the slots a window that did not need its whole room left untouched
         // read as no time at all and would enter the statistics as the fastest ticks of the pass. Trimmed
         // here rather than before the byte count, so the copy it takes is no tick's.
+        // The capture's own report is built here, after both byte readings: encoding what a hitch holds is
+        // not work any frame of the pass paid for (goal.md, reporting happens outside the frame path).
         return Summarize(
             measured == tickTimes.Length ? tickTimes : tickTimes[..measured],
             frequency,
             scenario.Budget.Maximum,
             onTheTickThread,
-            onOtherThreads);
+            onOtherThreads) with
+        { FrameHitches = frames?.Hitches?.Report() };
     }
 
     // The measured ticks themselves, which answer with how many really ran.

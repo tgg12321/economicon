@@ -75,6 +75,25 @@ public class FrameHitchesTests
     }
 
     [Test]
+    public void Report_ZonesTheClockCannotTellApart_NestsThemByTheOrderTheyClosedIn()
+    {
+        // A clock that stands still, as a coarse one does between two readings close together: every zone
+        // reads as starting at the same moment and taking no time, and only the order they closed in says
+        // which ran inside which.
+        var frames = new FakeFrames();
+        FramePass? pass = null;
+        pass = frames.Pass(new FakeClock(default, microsecondsPerReading: 0),
+            beforeTheFrame: () => DrawTwoNestedZones(pass!));
+        pass.CaptureHitchesOver(TimeSpan.Zero);
+
+        var report = RunFrames(frames, pass, 1);
+
+        var zones = report.Frames[0].CpuZones;
+        Assert.That(Named(zones), Is.EqualTo("frame, view, rows"));
+        Assert.That(Depths(zones), Is.EqualTo("0, 1, 2"));
+    }
+
+    [Test]
     public void Report_ACompletionObservedLate_HoldsItsOwnFramesZonesAndNotALaterFrames()
     {
         // Frame 1 finishes last, after frames 2 and 3 have drawn zones of their own into the same profiler.

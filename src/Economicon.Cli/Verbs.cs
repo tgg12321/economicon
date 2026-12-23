@@ -34,6 +34,11 @@ internal static partial class Verbs
                 new("--against", "commit", "Build that commit and judge this build against it over pairs of runs."),
                 new("--pictures", "folder", "Write the pictures each scenario draws of its pass into this folder."),
                 new("--only", "scenario", "Run only this full scenario name; repeat to select several scenarios."),
+                new(
+                    "--hitch-over",
+                    "microseconds",
+                    "Keep the CPU zones of every frame longer than this instead of every frame over the "
+                        + "scenario's own maximum. The hitches reported stay the scenario's own."),
             ],
             [
                 VerbExit.Ok("every scenario stayed within its budget and allocated nothing per tick"),
