@@ -20,7 +20,10 @@ public class MeshLoadTestsFullSize
         Assert.That(scene.Budget, Is.EqualTo(new TickBudget(limit, limit, limit)));
         Assert.That(scene.MayAllocate, Is.False);
         var tick = scene.Start(TimeProvider.System);
-        for (var i = 0; i < scene.WarmUpTicks + scene.MeasuredTicks; i++)
+
+        // Until the upload has been drawn, and at most the scenario's own pass: the frames after it are all alike,
+        // and a thousand of them took twenty minutes on a CI machine without a GPU.
+        for (var i = 0; i < scene.WarmUpTicks + scene.MeasuredTicks && !suite.MeshUploadFinished; i++)
         {
             tick(i);
         }

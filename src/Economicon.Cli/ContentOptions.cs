@@ -75,6 +75,7 @@ internal sealed record ContentOptions
         "validate" => ContentVerb.Validate,
         "fingerprint" => ContentVerb.Validate,
         "file" => ContentVerb.File,
+        "code" => ContentVerb.Code,
         "rules" => ContentVerb.Rules,
         "def" => ContentVerb.Def,
         "ids" => ContentVerb.Ids,

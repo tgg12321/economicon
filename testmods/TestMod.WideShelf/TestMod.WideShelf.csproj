@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TestMod.WideShelf</RootNamespace>
+    <!-- A mod that registers a module is a simulation assembly, like the mods it stands beside. -->
+    <EconomiconSimTier>L</EconomiconSimTier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Core for the tier stamp the property asks for (ECON0001), Sim for the module API. -->
+    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- The pack this mod builds on, which its own manifest declares as a dependency. The reference is how a
+         modder compiles against another pack's mod; at load the assembly is resolved from that pack's folder,
+         never from beside this one, which is what the loader has to make true. -->
+    <ProjectReference Include="../TestMod.Shelf/TestMod.Shelf.csproj" />
+  </ItemGroup>
+</Project>

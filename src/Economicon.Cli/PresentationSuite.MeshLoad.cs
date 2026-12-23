@@ -8,6 +8,8 @@ public sealed partial class PresentationSuite
 {
     private MeshLoad? _meshLoad;
 
+    internal bool MeshUploadFinished => _meshLoad?.UploadFinished ?? false;
+
     private BenchmarkScenario MeshLoadScenario(bool upload) =>
         new(upload ? $"{Name}:mesh-upload" : $"{Name}:mesh-load", 60, 1_001,
             new TickBudget(TimeSpan.FromMilliseconds(upload ? 13.9 : 3),

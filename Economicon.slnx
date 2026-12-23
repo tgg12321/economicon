@@ -17,6 +17,8 @@
     <Project Path="src/Economicon.UI/Economicon.UI.csproj" />
     <Project Path="src/Economicon.Authority/Economicon.Authority.csproj" />
     <Project Path="src/Economicon.HotReload/Economicon.HotReload.csproj" />
+    <Project Path="src/Economicon.ModSdk/Economicon.ModSdk.csproj" />
+    <Project Path="src/Economicon.Mods/Economicon.Mods.csproj" />
   </Folder>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj" />
@@ -29,7 +31,17 @@
   <Folder Name="/testmods/">
     <Project Path="testmods/TestMod/TestMod.csproj" />
     <Project Path="testmods/TestMod.Authority/TestMod.Authority.csproj" />
+    <Project Path="testmods/TestMod.BadDeclaration/TestMod.BadDeclaration.csproj" />
+    <Project Path="testmods/TestMod.NoDeclaration/TestMod.NoDeclaration.csproj" />
     <Project Path="testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
+    <Project Path="testmods/TestMod.Shelf/TestMod.Shelf.csproj" />
+    <Project Path="testmods/TestMod.WideShelf/TestMod.WideShelf.csproj" />
+    <Project Path="testmods/TestMod.NeedsLibrary/TestMod.NeedsLibrary.csproj" />
+    <Project Path="testmods/TestMod.NeedsWithdrawn/TestMod.NeedsWithdrawn.csproj" />
+    <Project Path="testmods/TestMod.LateLibrary/TestMod.LateLibrary.csproj" />
+    <Project Path="testmods/TestMod.Throws/TestMod.Throws.csproj" />
+    <Project Path="testmods/TestLibrary.One/TestLibrary.One.csproj" />
+    <Project Path="testmods/TestLibrary.Two/TestLibrary.Two.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Economicon.Analyzers.Tests/Economicon.Analyzers.Tests.csproj" />
@@ -57,6 +69,7 @@
     <Project Path="tests/Economicon.Host.Tests/Economicon.Host.Tests.csproj" />
     <Project Path="tests/Economicon.UI.Tests/Economicon.UI.Tests.csproj" />
     <Project Path="tests/Economicon.UI.Rendering.Tests/Economicon.UI.Rendering.Tests.csproj" />
+    <Project Path="tests/Economicon.Mods.Tests/Economicon.Mods.Tests.csproj" />
     <Project Path="tests/SampleScene.Run.Tests/SampleScene.Run.Tests.csproj" />
   </Folder>
 </Solution>

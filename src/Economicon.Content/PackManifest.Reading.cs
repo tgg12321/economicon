@@ -51,6 +51,8 @@ public sealed partial class PackManifest
                 return TakeGameVersions(value, ref fields);
             case DependenciesField:
                 return TakeDependencies(value, ref fields);
+            case AssembliesField:
+                return TakeAssemblies(value, ref fields);
             case CarriesCodeField:
                 if (value.Kind is not (ContentValueKind.True or ContentValueKind.False))
                 {
@@ -58,6 +60,7 @@ public sealed partial class PackManifest
                 }
 
                 fields.CarriesCode = value.Kind == ContentValueKind.True;
+                fields.CarriesCodeWhere = Place(member);
                 return null;
             default:
                 return Error(
@@ -288,6 +291,12 @@ public sealed partial class PackManifest
             return Missing(root, GameVersionsField);
         }
 
+        var assemblies = fields.Assemblies.IsDefault ? [] : fields.Assemblies;
+        if (CodeDisagreesWithAssembliesFault(fields, assemblies) is { } disagreement)
+        {
+            return new PackManifestResult(null, disagreement);
+        }
+
         return new PackManifestResult(
             new PackManifest(
                 fields.Id,
@@ -295,6 +304,7 @@ public sealed partial class PackManifest
                 fields.GameVersions,
                 fields.Dependencies.IsDefault ? [] : fields.Dependencies,
                 fields.CarriesCode,
+                assemblies,
                 Place(root),
                 fields.IdWhere,
                 fields.GameVersionsWhere),
@@ -336,6 +346,8 @@ public sealed partial class PackManifest
         public ContentLocation GameVersionsWhere;
         public ImmutableArray<PackDependency> Dependencies;
         public bool CarriesCode;
+        public ContentLocation CarriesCodeWhere;
+        public ImmutableArray<PackAssembly> Assemblies;
     }
 
     // The fields of one dependency entry of the object form, gathered as that entry is walked. The range

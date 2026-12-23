@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TestMod.NeedsLibrary</RootNamespace>
+    <!-- A mod that registers a module is a simulation assembly, like the mods it stands beside. -->
+    <EconomiconSimTier>L</EconomiconSimTier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Core for the tier stamp the property asks for (ECON0001), Sim for the module API. -->
+    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- Compiled against the first build of the library alone. The second build carries the same assembly
+         name at a higher version, and a pack shipping that one is handed it instead: a mod is built against
+         one version of its private library and runs with whichever version its pack carries. -->
+    <ProjectReference Include="../TestLibrary.One/TestLibrary.One.csproj" />
+  </ItemGroup>
+</Project>

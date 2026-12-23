@@ -27,6 +27,18 @@ internal sealed class PackFolder : IDisposable
     }
 
     /// <summary>
+    /// The one assembly a pack that carries code names. A pack that says it carries code has to say which
+    /// file that is, so a pack built with <c>carriesCode</c> has to hold this path too.
+    /// </summary>
+    public const string CodePath = "code/mod.dll";
+
+    // What naming CodePath looks like in a manifest, as the tail of the field before it.
+    private const string Carries = $$"""
+        ,
+          "assemblies": [{ "path": "{{CodePath}}", "runs": "simulation" }]
+        """;
+
+    /// <summary>
     /// A manifest declaring a pack, as a modder would write one. <paramref name="dependencies"/> holds the
     /// packs it needs separated by <c>;</c> (not <c>,</c>, which a version range itself writes), each either
     /// a pack ID alone or a pack ID and a range with a space between them.
@@ -46,7 +58,7 @@ internal sealed class PackFolder : IDisposable
               "version": "{{version}}",
               "gameVersions": "{{gameVersions}}",
               "dependencies": [{{needs}}],
-              "carriesCode": {{(carriesCode ? "true" : "false")}}
+              "carriesCode": {{(carriesCode ? "true" : "false")}}{{(carriesCode ? Carries : string.Empty)}}
             }
             """;
     }
@@ -62,6 +74,123 @@ internal sealed class PackFolder : IDisposable
         foreach (var file in files)
         {
             Write($"{folderName}/{file.Path}", file.Text);
+        }
+
+        return PathOf(folderName);
+    }
+
+    /// <summary>
+    /// A folder pack of this name carrying <paramref name="code"/> as the one assembly its manifest names,
+    /// which is what a pack with a mod in it looks like: the bytes are written here as any other file would
+    /// be, so nothing of the test's own build decides how the loader reaches them.
+    /// </summary>
+    public string PackCarrying(string folderName, byte[] code)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+
+        Write($"{folderName}/pack.json", Manifest(folderName, carriesCode: true));
+        WriteBytes($"{folderName}/{CodePath}", code);
+        return PathOf(folderName);
+    }
+
+    /// <summary>
+    /// The private library a pack carries for its own mod. A library is found by the file named after its
+    /// assembly, so this path is the library's own assembly name and not a name of the test's choosing.
+    /// </summary>
+    public const string LibraryPath = "code/TestLibrary.dll";
+
+    /// <summary>
+    /// A folder pack of this name carrying a mod and the private library that mod is built on, which is what
+    /// a mod shipped with a library of its own looks like. The library is written as a plain file beside the
+    /// mod: nothing of the test's own build puts it where the run's own loader would find it.
+    /// </summary>
+    public string PackCarryingItsOwnLibrary(string folderName, byte[] code, byte[] library)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+
+        PackCarrying(folderName, code);
+        WriteBytes($"{folderName}/{LibraryPath}", library);
+        return PathOf(folderName);
+    }
+
+    /// <summary>
+    /// The folder pack of this name as an archive beside it, entry for entry. A pack built file by file and
+    /// then zipped up is the one way to have a folder pack and a zip pack of exactly the same content, which
+    /// is what a test comparing the two shapes of one pack needs.
+    /// </summary>
+    public string ZippedUp(string folderName)
+    {
+        var full = PathOf($"{folderName}.zip");
+        ZipFile.CreateFromDirectory(PathOf(folderName), full);
+        return full;
+    }
+
+    /// <summary>
+    /// The presentation assembly a pack carrying both halves of a mod names. A headless host skips it, so
+    /// nothing ever reads the bytes written there.
+    /// </summary>
+    public const string PresentationCodePath = "code/screens.dll";
+
+    /// <summary>
+    /// A folder pack of this name whose manifest names a simulation assembly and a presentation one, both
+    /// holding <paramref name="code"/>: what a pack carrying a mod and its screens looks like. The same
+    /// bytes stand in for both, so a tier read off the presentation half would be the simulation half's and
+    /// a listing that leaves it unread is the only one that can say nothing about its tier.
+    /// </summary>
+    public string PackCarryingBothHalves(string folderName, byte[] code)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+
+        Write($"{folderName}/pack.json", $$"""
+            {
+              "id": "{{folderName}}",
+              "version": "1.0.0",
+              "gameVersions": "(,)",
+              "dependencies": [],
+              "carriesCode": true,
+              "assemblies": [
+                { "path": "{{CodePath}}", "runs": "simulation" },
+                { "path": "{{PresentationCodePath}}", "runs": "presentation" }
+              ]
+            }
+            """);
+        WriteBytes($"{folderName}/{CodePath}", code);
+        WriteBytes($"{folderName}/{PresentationCodePath}", code);
+        return PathOf(folderName);
+    }
+
+    /// <summary>
+    /// One of the presentation assemblies a pack naming more than a page of a listing holds carries, under
+    /// its own number. A headless host never reads one of these, so what the file holds does not matter;
+    /// what the pack is for is how many assemblies its manifest names.
+    /// </summary>
+    public static string ScreensPath(int at) => FormattableString.Invariant($"code/screens-{at}.dll");
+
+    /// <summary>
+    /// A folder pack of this name carrying a mod and <paramref name="screens"/> presentation assemblies
+    /// beside it, which is what a pack naming more assemblies than one page of a listing holds looks like.
+    /// </summary>
+    public string PackCarryingManyAssemblies(string folderName, byte[] code, int screens)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+
+        var named = string.Join(", ", new[] { $$"""{ "path": "{{CodePath}}", "runs": "simulation" }""" }
+            .Concat(Enumerable.Range(0, screens).Select(at =>
+                $$"""{ "path": "{{ScreensPath(at)}}", "runs": "presentation" }""")));
+        Write($"{folderName}/pack.json", $$"""
+            {
+              "id": "{{folderName}}",
+              "version": "1.0.0",
+              "gameVersions": "(,)",
+              "dependencies": [],
+              "carriesCode": true,
+              "assemblies": [{{named}}]
+            }
+            """);
+        WriteBytes($"{folderName}/{CodePath}", code);
+        for (var at = 0; at < screens; at++)
+        {
+            WriteBytes($"{folderName}/{ScreensPath(at)}", "a screen this host never reads"u8.ToArray());
         }
 
         return PathOf(folderName);
@@ -116,6 +245,13 @@ internal sealed class PackFolder : IDisposable
         return space < 0
             ? $"\"{dependsOn}\""
             : $"{{ \"id\": \"{dependsOn[..space]}\", \"versions\": \"{dependsOn[(space + 1)..]}\" }}";
+    }
+
+    private void WriteBytes(string relativePath, byte[] bytes)
+    {
+        var full = PathOf(relativePath);
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full)!);
+        File.WriteAllBytes(full, bytes);
     }
 
     private void Write(string relativePath, string text)

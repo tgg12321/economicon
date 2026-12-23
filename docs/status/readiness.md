@@ -87,7 +87,7 @@ input to the sim is the game host's.
 
 ## Tooling and CI
 **Works and is tested**
-- The gate (`check.ps1`): a fast check in seconds and a full check that CI runs on every push.
+- The gate (`check.ps1`): a fast check in seconds and a full check that CI runs on every pull request and on `main`.
 - Logs, metrics and a timeline viewable in a browser (diagnostics), usable by mods.
 - `econ bench`: speed and memory budgets, plus a paired before-and-after comparison that holds while the
   owner plays.
