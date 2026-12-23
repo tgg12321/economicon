@@ -1,3 +1,3 @@
-**Now:** Recorded runs of a mod pack play back and compare; all 8 steps done
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-23T11:21:00Z
+**Updated:** 2026-12-23T11:35:00Z
