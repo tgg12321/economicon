@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+
+namespace Economicon.UI;
+
+/// <summary>
+/// The history one line of a chart draws: a ring of the newest points, each with the tick it came from,
+/// reduced on demand to the few points a plot that many pixels wide can show.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A chart's history lives here, on the presentation side, and never travels in a publication: a
+/// publication is a whole copy, so sixteen lines of a hundred thousand points would be copied every tick
+/// (work/m5-charts/questions.md, A1). A game appends the value of the property it charts from each
+/// publication it reads, and one it skipped leaves no point, so at high speed a chart samples ticks
+/// instead of recording every one of them. A game that wants every tick, or a history from before the
+/// screen opened, hands one over with <see cref="Fill"/>.
+/// </para>
+/// <para>
+/// A series is presentation state: it is never saved, hashed or sent to the simulation, so it starts
+/// empty after a load unless the game fills it.
+/// </para>
+/// <para>
+/// Nothing here touches the heap once the series is built, except <see cref="Resize"/>, which runs when a
+/// layout changes and not on the frame path.
+/// </para>
+/// </remarks>
+public sealed partial class ChartSeries
+{
+    private readonly ChartPoint[] _points;
+
+    // How many points have ever been appended. The slot of the point at absolute index i is i % capacity,
+    // so the ring needs no separate head: the oldest point held is at Next - PointsHeld.
+    private long _appended;
+    private int _count;
+    private long _newestTick = -1;
+
+    // The tick of the newest point that has left the ring, so that the reduction can tell which of its
+    // buckets still hold every point they were built from (see ChartSeries.Reduction.cs).
+    private long _droppedThrough = -1;
+
+    private int _pointsReadSinceReduction;
+    private int _pointsRead;
+    private int _pointsDrawn;
+
+    /// <summary>Builds a series that holds this many points and reduces to a plot this many pixels wide.</summary>
+    /// <param name="capacity">
+    /// How many of the newest points the ring holds. Appending past it drops the oldest point.
+    /// </param>
+    /// <param name="plotColumns">
+    /// How many physical pixel columns the plot is wide. Reducing in pixels rather than logical units is
+    /// what keeps the two-points-a-column limit true at a fractional display scale.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">Either count is zero or negative.</exception>
+    public ChartSeries(int capacity, int plotColumns)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
+        ThrowIfNotAPlotWidth(plotColumns);
+
+        _points = new ChartPoint[capacity];
+        _plotColumns = plotColumns;
+        _buckets = new Bucket[SlotsFor(plotColumns)];
+        ForgetTheBuckets();
+    }
+
+    /// <summary>How many of the newest points the ring holds.</summary>
+    public int Capacity => _points.Length;
+
+    /// <summary>How many points are in the ring now, never more than <see cref="Capacity"/>.</summary>
+    public int PointsHeld => _count;
+
+    /// <summary>What the series cost the last frame.</summary>
+    public ChartSeriesReport Report => new(_count, _pointsRead, _pointsDrawn);
+
+    /// <summary>
+    /// Appends the value a publication carried at this tick, dropping the oldest point when the ring is
+    /// full. Allocates nothing.
+    /// </summary>
+    /// <param name="tick">
+    /// The tick the value was published at, which must be after the newest point's: a series records a
+    /// value once, going forwards.
+    /// </param>
+    /// <param name="value">The value as published.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The tick is negative or not after the newest point's, or the value is not a finite number.
+    /// </exception>
+    public void Append(long tick, double value)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(tick);
+        if (tick <= _newestTick)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(tick),
+                tick,
+                string.Format(
+                    CultureInfo.InvariantCulture,
+                    "A series records a value once, going forwards: its newest point is at tick {0}.",
+                    _newestTick));
+        }
+
+        if (!double.IsFinite(value))
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), value, "A charted value is a finite number.");
+        }
+
+        Push(tick, value);
+        TakeInTheNewestPoint();
+    }
+
+    /// <summary>
+    /// Fills the ring from a history of the caller's own, replacing whatever it held: the newest
+    /// <see cref="Capacity"/> points of the history, read in one pass.
+    /// </summary>
+    /// <param name="history">The points, oldest first, each at a tick after the one before it.</param>
+    /// <exception cref="ArgumentException">Two points share a tick, or they are not in tick order.</exception>
+    public void Fill(ReadOnlySpan<ChartPoint> history)
+    {
+        for (var i = 1; i < history.Length; i++)
+        {
+            if (history[i].Tick <= history[i - 1].Tick)
+            {
+                throw new ArgumentException(
+                    string.Format(
+                        CultureInfo.InvariantCulture,
+                        "A history runs forwards in time: point {0} is at tick {1}, after tick {2}.",
+                        i,
+                        history[i].Tick,
+                        history[i - 1].Tick),
+                    nameof(history));
+            }
+        }
+
+        _appended = 0;
+        _count = 0;
+        _newestTick = -1;
+        _droppedThrough = -1;
+        foreach (var point in history)
+        {
+            Push(point.Tick, point.Value);
+        }
+
+        RebuildTheBuckets();
+    }
+
+    /// <summary>Copies the points held, oldest first, and answers how many there were.</summary>
+    /// <param name="into">
+    /// Where to copy them, which must hold <see cref="PointsHeld"/> points. The tooltip and a game reading
+    /// its own history want the points as published, not the reduced ones.
+    /// </param>
+    /// <exception cref="ArgumentException">There is no room for the points held.</exception>
+    public int CopyPointsTo(Span<ChartPoint> into)
+    {
+        if (into.Length < _count)
+        {
+            throw new ArgumentException(
+                string.Format(
+                    CultureInfo.InvariantCulture,
+                    "The series holds {0} points and there is room for {1}.",
+                    _count,
+                    into.Length),
+                nameof(into));
+        }
+
+        var oldest = _appended - _count;
+        for (var i = 0; i < _count; i++)
+        {
+            into[i] = _points[(int)((oldest + i) % _points.Length)];
+        }
+
+        return _count;
+    }
+
+    private void Push(long tick, double value)
+    {
+        var slot = (int)(_appended % _points.Length);
+        if (_count == _points.Length)
+        {
+            _droppedThrough = _points[slot].Tick;
+            _pointsReadSinceReduction++;
+        }
+        else
+        {
+            _count++;
+        }
+
+        _points[slot] = new ChartPoint(tick, value);
+        _appended++;
+        _newestTick = tick;
+        _pointsReadSinceReduction++;
+    }
+
+    private ChartPoint PointAt(long absoluteIndex)
+    {
+        _pointsReadSinceReduction++;
+        return _points[(int)(absoluteIndex % _points.Length)];
+    }
+
+    private long OldestTick => _points[(int)((_appended - _count) % _points.Length)].Tick;
+}

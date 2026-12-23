@@ -38,6 +38,39 @@ Economicon.UI.AtlasStatistics.RasterizedThisFrame.init -> void
 Economicon.UI.AtlasStatistics.Refills.get -> int
 Economicon.UI.AtlasStatistics.Refills.init -> void
 Economicon.UI.AtlasStatisticsJson
+Economicon.UI.ChartPoint
+Economicon.UI.ChartPoint.ChartPoint() -> void
+Economicon.UI.ChartPoint.ChartPoint(long Tick, double Value) -> void
+Economicon.UI.ChartPoint.Deconstruct(out long Tick, out double Value) -> void
+Economicon.UI.ChartPoint.Equals(Economicon.UI.ChartPoint other) -> bool
+Economicon.UI.ChartPoint.Tick.get -> long
+Economicon.UI.ChartPoint.Tick.init -> void
+Economicon.UI.ChartPoint.Value.get -> double
+Economicon.UI.ChartPoint.Value.init -> void
+Economicon.UI.ChartSeries
+Economicon.UI.ChartSeries.Append(long tick, double value) -> void
+Economicon.UI.ChartSeries.Capacity.get -> int
+Economicon.UI.ChartSeries.ChartSeries(int capacity, int plotColumns) -> void
+Economicon.UI.ChartSeries.ColumnOfTick(long tick) -> int
+Economicon.UI.ChartSeries.CopyPointsTo(System.Span<Economicon.UI.ChartPoint> into) -> int
+Economicon.UI.ChartSeries.Fill(System.ReadOnlySpan<Economicon.UI.ChartPoint> history) -> void
+Economicon.UI.ChartSeries.PlotColumns.get -> int
+Economicon.UI.ChartSeries.PointsHeld.get -> int
+Economicon.UI.ChartSeries.Reduce(System.Span<Economicon.UI.ChartPoint> into) -> int
+Economicon.UI.ChartSeries.Report.get -> Economicon.UI.ChartSeriesReport
+Economicon.UI.ChartSeries.Resize(int plotColumns) -> void
+Economicon.UI.ChartSeriesReport
+Economicon.UI.ChartSeriesReport.ChartSeriesReport() -> void
+Economicon.UI.ChartSeriesReport.ChartSeriesReport(int PointsHeld, int PointsRead, int PointsDrawn) -> void
+Economicon.UI.ChartSeriesReport.Deconstruct(out int PointsHeld, out int PointsRead, out int PointsDrawn) -> void
+Economicon.UI.ChartSeriesReport.Equals(Economicon.UI.ChartSeriesReport other) -> bool
+Economicon.UI.ChartSeriesReport.PointsDrawn.get -> int
+Economicon.UI.ChartSeriesReport.PointsDrawn.init -> void
+Economicon.UI.ChartSeriesReport.PointsHeld.get -> int
+Economicon.UI.ChartSeriesReport.PointsHeld.init -> void
+Economicon.UI.ChartSeriesReport.PointsRead.get -> int
+Economicon.UI.ChartSeriesReport.PointsRead.init -> void
+Economicon.UI.ChartSeriesReportJson
 Economicon.UI.ColumnKind
 Economicon.UI.ColumnKind.FixedPoint = 2 -> Economicon.UI.ColumnKind
 Economicon.UI.ColumnKind.Text = 0 -> Economicon.UI.ColumnKind
@@ -403,6 +436,8 @@ const Economicon.UI.WidgetTree.NoWidget = -1 -> int
 const Economicon.UI.WidgetTree.Root = 0 -> int
 override Economicon.UI.AtlasGlyph.GetHashCode() -> int
 override Economicon.UI.AtlasStatistics.GetHashCode() -> int
+override Economicon.UI.ChartPoint.GetHashCode() -> int
+override Economicon.UI.ChartSeriesReport.GetHashCode() -> int
 override Economicon.UI.DrawGlyphRun.GetHashCode() -> int
 override Economicon.UI.DrawQuad.GetHashCode() -> int
 override Economicon.UI.FontMetrics.GetHashCode() -> int
@@ -423,6 +458,11 @@ static Economicon.UI.AtlasGlyph.operator ==(Economicon.UI.AtlasGlyph left, Econo
 static Economicon.UI.AtlasStatistics.operator !=(Economicon.UI.AtlasStatistics left, Economicon.UI.AtlasStatistics right) -> bool
 static Economicon.UI.AtlasStatistics.operator ==(Economicon.UI.AtlasStatistics left, Economicon.UI.AtlasStatistics right) -> bool
 static Economicon.UI.AtlasStatisticsJson.Write(Economicon.UI.AtlasStatistics statistics, System.IO.Stream! output) -> void
+static Economicon.UI.ChartPoint.operator !=(Economicon.UI.ChartPoint left, Economicon.UI.ChartPoint right) -> bool
+static Economicon.UI.ChartPoint.operator ==(Economicon.UI.ChartPoint left, Economicon.UI.ChartPoint right) -> bool
+static Economicon.UI.ChartSeriesReport.operator !=(Economicon.UI.ChartSeriesReport left, Economicon.UI.ChartSeriesReport right) -> bool
+static Economicon.UI.ChartSeriesReport.operator ==(Economicon.UI.ChartSeriesReport left, Economicon.UI.ChartSeriesReport right) -> bool
+static Economicon.UI.ChartSeriesReportJson.Write(Economicon.UI.ChartSeriesReport report, System.IO.Stream! output) -> void
 static Economicon.UI.DrawGlyphRun.operator !=(Economicon.UI.DrawGlyphRun left, Economicon.UI.DrawGlyphRun right) -> bool
 static Economicon.UI.DrawGlyphRun.operator ==(Economicon.UI.DrawGlyphRun left, Economicon.UI.DrawGlyphRun right) -> bool
 static Economicon.UI.DrawQuad.operator !=(Economicon.UI.DrawQuad left, Economicon.UI.DrawQuad right) -> bool
@@ -475,6 +515,10 @@ virtual Economicon.UI.FontFileReader.Invoke(System.ReadOnlyMemory<byte> file) ->
 ~override Economicon.UI.AtlasGlyph.ToString() -> string
 ~override Economicon.UI.AtlasStatistics.Equals(object obj) -> bool
 ~override Economicon.UI.AtlasStatistics.ToString() -> string
+~override Economicon.UI.ChartPoint.Equals(object obj) -> bool
+~override Economicon.UI.ChartPoint.ToString() -> string
+~override Economicon.UI.ChartSeriesReport.Equals(object obj) -> bool
+~override Economicon.UI.ChartSeriesReport.ToString() -> string
 ~override Economicon.UI.DrawGlyphRun.Equals(object obj) -> bool
 ~override Economicon.UI.DrawGlyphRun.ToString() -> string
 ~override Economicon.UI.DrawQuad.Equals(object obj) -> bool
