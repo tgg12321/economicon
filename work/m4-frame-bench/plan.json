@@ -73,7 +73,7 @@
       "depends": [
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Reuse EngineSuite.ArtLoad.cs / SpritesLoad.Art.cs (100 pack textures), the mesh upload path behind presentation:mesh-upload and TextLoad's refill row (the refill row carries MayAllocate today). PackArt, FontLibrary and GlyphSupply already do the loading."
     },

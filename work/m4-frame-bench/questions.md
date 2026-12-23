@@ -72,3 +72,48 @@ item asks for.
 
 **To change it later:** the suite registers a second scenario with the other variant and T8 gives it a
 baseline identity of its own; nothing in the composition changes, because it already takes the variant.
+
+## A4 (T4, 2026-12-23): The measured window's font load is a face the readouts do not draw
+**Question:** goal.md asks the measured frames to contain "a real-font load". The readouts' two faces are
+read before the first frame, because a frame that finds a face missing draws without it and the whole scene
+has to be drawn in every measured frame (T3). Which font, then, is the one read while the frames draw?
+
+**Options:**
+- *A third face of the readouts' own font file, registered on the first measured frame* (chosen). The glyph
+  thread reads and parses a real TrueType file inside the window, which is the work the budget is a promise
+  about, and nothing a frame draws changes, so every measured frame still holds the whole scene.
+- *The heading face registered late, as the refilling text row does it.* The headings would be missing from
+  every frame until it arrived, so the frames before it draw 1,000 glyphs short of the scene and the
+  composition the other goal item asks for is no longer whole in each of them.
+- *The sample's own scene font registered late.* Same, and it would also leave the sample's tick number
+  undrawn, which is the proof that the views follow the session's publications.
+
+**Chosen:** the first. The font read is the file read and parsed on the thread that reads fonts, and the
+report states how many fonts the window read (`fontsRead`, three where the readouts own two). The refill
+that happens beside it does re-rasterize every glyph the readouts draw from a real face, so a face the
+window reads and a face the window rasterizes from are both covered.
+
+**To change it later:** the registration is one line in the resource work; a variant that draws the late face
+would need the whole-scene rule to know which glyphs are not there yet, which is the second option's cost.
+
+## A5 (T4, 2026-12-23): A refill's frames are counted, not called frames short of the scene
+**Question:** a refill empties the glyph atlas while the frames draw, so the frames until its glyphs are back
+draw fewer than the 20,000 the screen holds. Is such a frame a frame short of the whole scene?
+
+**Options:**
+- *Counted as the refill's own, bounded, and reported apart* (chosen). A measured frame whose atlas reports
+  glyphs still coming back is counted in `framesWhileTheGlyphsCameBack` and its glyph count kept as
+  `leastGlyphsWhileTheAtlasRefilled`; the scene's own `glyphs` is the least any frame with a whole atlas drew.
+  More than 64 such frames, or none at all, is a fault: a refill that never happened and a refill that never
+  ends are both failures.
+- *A frame short of the whole scene.* Every run would then fail, because goal.md asks for the refill inside
+  the measured window and for the composition whole in each frame, and no atlas can be both emptied and full.
+- *No refill inside the window.* It is what goal.md's own *Done when* asks for, so this is not open.
+
+**Chosen:** the first. What the refill may not do is cost a frame its 13.9 ms or a byte on the frame thread,
+and both of those are still judged over every measured frame, the refill's among them. The bound of 64 frames
+comes from the work itself: about 150 distinct glyphs at two sizes against a 65,536-pixel rasterizing budget
+is a pass or two, and the pages reach the GPU a frame or two after that.
+
+**To change it later:** the bound is one constant and the rule one branch; a stricter rule would need the
+screen to keep drawing from the old places through a refill, which the engine's atlas does not offer.

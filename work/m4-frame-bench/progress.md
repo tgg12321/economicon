@@ -590,3 +590,102 @@ test writes the count to its own output too.
 `main`, on a pull request, nightly and by hand only: 68 of 78 branch runs were cancelled unread. So the fixes
 above are judged by the local checks and by the run the goal's pull request starts, not by a push. A later
 session should not wait for a run that a push no longer starts; starting one by hand is the owner's lever.
+
+## 2026-12-23 - T4: Keep loading, uploads and refill inside the measured frames
+
+The combined frame now loads while it draws: a hundred pack textures of 1,024 by 1,024, a real font file, a
+full glyph-atlas refill and the merged mesh-update shape all happen inside the measured window, and the frame
+thread still allocates not one byte.
+
+**What changed.**
+
+- **The art.** `ArtField` is the grid of art sprites, extracted out of `SpritesLoad.Art.cs` so both the
+  `art-load` scene and the combined frame draw the same thing. `SpritesLoad` keeps its own behaviour and its
+  own tests; its `ArtTextures` property now answers off the field. The combined frame asks for the textures
+  on the thread the glyphs are rasterized on, not on a frame: asking for a hundred loads allocates, and the
+  frame thread may not. The generated files are written before the frame exists (the suite keeps one
+  `GeneratedArt` for all its passes, as `EngineSuite.ArtLoad` does), so no measured frame pays for them.
+- **The art source.** The host now reads pictures out of two loads of content, told apart by the pack a
+  texture's own ID names: the sample's packs and the folder the hundred textures were generated into.
+- **The font.** A third face of the readouts' own font file is registered on the first measured frame, so
+  `FontLibrary.Load` reads and parses a real TrueType file on the glyph thread inside the window (A4).
+- **The refill.** `GlyphSupply.RefillOnTheNextPass` is a new seam: the frame thread asks, and the rasterizing
+  thread empties the atlas and fills it again on its next pass, as it already does when a glyph has nowhere
+  to go. A game needs the same when the faces behind its glyphs change, so it is public API.
+- **The meshes.** `UploadRun` (the `mesh-upload` row's own) takes its allowance and its start from the caller
+  instead of hard-coding 65,536 bytes and frame 100, and gained `Pending`/`StopTheWorker` so a run cut short
+  can be drained before its meshes are released. `MeshLoad` names its own start frame and keeps its allowance.
+- **The whole-scene rule.** Every art sprite the frame asked for was either drawn or skipped for want of its
+  pixels, so the composition's own scene-pass count is what is left after the art, and only the art's sprites
+  may be skipped. A frame drawn while the refilled atlas's glyphs are coming back is counted as the refill's
+  own and is not a frame short of the scene (A5); the scene's `glyphs` is the least any frame with a whole
+  atlas drew.
+- **The allocation accounting.** `BenchmarkScenario.TickThreadMustAllocateNothing` is the one rule a
+  scenario-wide `MayAllocate` cannot switch off, and `ScenarioMeasurement.AllocatedOnTheTickThread` is the
+  part of a pass's bytes the thread that ran the ticks allocated itself, reported apart in the scenario's JSON
+  (`allocatedOnTheTickThread`). A pass over the tick thread's allowance takes the same second pass a pass over
+  the whole allowance does, because the rule that judges it is now what decides whether a second is worth
+  taking. The `frame-load` row declares both flags and counts the loading threads' bytes
+  (`GameHost.BytesTheLoadingThreadsAllocated`, with `Renderer.BytesTheLoadingThreadAllocated` new beside the
+  upload thread's, so the thread that reads and decodes art files is counted too).
+- `FrameLoad.cs` was over the 400-line limit after all this, so one frame's work and what the pass reads off
+  it moved to `FrameLoad.Frames.cs`.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 95.1s** (an earlier run was red on
+  `Stop_WhileAnotherClientIsStillBeingAnswered_LetsThatAnswerArriveWhole` while other programs used 52% of the
+  PC; it passes alone and is not of this change, as it was not in T3).
+- `dotnet test tests/Economicon.Cli.Rendering.Tests -c Release --filter "FullyQualifiedName~FrameLoadScenarioTests"`:
+  `Passed: 8, Failed: 0, Duration: 6 s` (20 s on the first run, which generates the hundred textures).
+- `dotnet test tests/Economicon.Cli.Rendering.Tests -c Release --filter "FullyQualifiedName~MeshLoadTests"` and
+  `~MeshLoadTestsFullSize` and `~ArtLoadScenarioTests`: all green, so the two scenes the extraction touched
+  behave as they did.
+- The new checks, each of which fails when its own mechanism is reverted:
+  `FrameLoad_OverItsMeasuredWindow_LoadsItsArtReadsAFontAndRefillsTheAtlasWithoutWaiting` (the whole resource
+  window), `Bench_AFrameThreadThatAllocatesWhileItsOtherThreadsLoad_FailsOnItsOwnBytes_AndExitsOne` (a
+  controlled frame-thread allocation raised while the other threads load fails the run),
+  `Of_ATickThreadThatAllocatedUnderMayAllocate_FailsNamingTheTickThreadsOwnBytes`,
+  `Of_ATickThreadThatAllocatesWhereItMustNot_TakesASecondPassAndReportsItsOwnBytes`,
+  `BenchJson_AScenarioThatAllocatesOnItsOtherThreads_ReportsTheTickThreadsOwnBytesApart`,
+  `RefillOnTheNextPass_AnAtlasWithRoomToSpare_EmptiesItOnTheNextPassAndFillsItAgain` and
+  `RefillOnTheNextPass_AnAtlasWithNothingInIt_LeavesTheRefillCountAlone`.
+
+**Looked at through the CLI.** `econ bench presentation --only presentation:frame-load --json`, a whole
+measured pass of the acceptance's own scene on the owner's PC while it was in use:
+
+- 10,240 measured frames, 20 setup frames, 512 warm-up, **0 bytes on the frame thread** and 434,425,120 on the
+  loading threads beside it.
+- The resource work inside the window: **100 of 100 textures on the GPU**, none failed, **164 measured frames
+  drawn while one was still on its way**; **3 fonts read** where the readouts own two; **1 refill** of the
+  glyph atlas costing **10 measured frames**; **16 new meshes and the replacement** carried over and drawn;
+  the heaviest frame carried 2,097,152 bytes of upload against an allowance of 2,097,152, and **a frame waited
+  for a load 0 times**.
+- The scene itself whole all the while: 100,009 scene-pass sprites, 8 overlay, 20,003 interface, 20,000
+  glyphs, 10,008 mesh instances, **0 frames short of the whole scene**, 0 frame waits, 0 publication waits.
+  The 100 sprites the worst frame skipped are its art textures before they arrived, which is what the load is.
+- Its times fail, as they did in T3 and for the same reason: median 11.19 ms, 99th 170.1 ms, maximum 624.5 ms,
+  3,839 hitches on a PC in use. **No measured frame over 13.9 ms is the quiet-machine acceptance run, T10's**;
+  what this row proves now is that the report states both numbers and that the frame never waited on a load.
+
+**Decisions.** Both are recorded as assumptions, A4 (which font the window reads) and A5 (how a refill's
+frames are counted). Two routine choices beside them: the resource work is asked for at the **first** measured
+frame rather than a frame chosen part way in, because a hundred textures of 4 MiB take hundreds of frames at
+the renderer's upload rate on any machine, so there is no machine where the work falls outside the window;
+and the frame's upload allowance stays the renderer's default 2 MiB rather than the mesh-upload row's 64 KiB,
+because the art workload is the one that row's allowance would change (400 MiB at 64 KiB a frame is 6,400
+frames of the 10,240) and each row keeps its own shape.
+
+**Notes for review this change added.** The five `PublicAPI.Unshipped.txt` lines are the new declared members:
+`BenchmarkScenario.TickThreadMustAllocateNothing`, `GlyphSupply.RefillOnTheNextPass`,
+`Renderer.BytesTheLoadingThreadAllocated`, and `GameHost.TimesAFrameWaitedForALoad` and
+`BytesTheLoadingThreadsAllocated`. No test was removed, skipped or loosened; the full-size composition check's
+`spritesSkipped` assertion moved from "zero" to "no more than the hundred textures", because the art the task
+adds is loading over those frames by design and the composition's own sprites are now counted apart from it.
+
+**Follow-ups.**
+- `leastGlyphsWhileTheAtlasRefilled` is 0 on a real pass: the atlas is emptied whole, so a frame inside the
+  refill can draw no glyph at all. Nothing in the engine lets a screen keep drawing from the old places while
+  a refill fills again; if that ever matters to a game, it is the atlas's to offer, not the benchmark's.
+- The allocation check's counted window contains the art arriving but not the refill, which lands in its
+  warm-up. A second refill asked for part way through the counted frames would cover it.

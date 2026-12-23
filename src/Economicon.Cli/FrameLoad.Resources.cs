@@ -51,7 +51,7 @@ internal sealed partial class FrameLoad
     internal int FramesWhileTheGlyphsCameBack => _framesWhileTheGlyphsCameBack;
 
     /// <summary>The fonts the glyph thread has read, which is three once the one read while drawing is in.</summary>
-    internal int FontsRead => _fontsRead;
+    internal int FontsRead => Volatile.Read(ref _fontsRead);
 
     /// <summary>The faces the readouts themselves draw: the body font and the heading font.</summary>
     private const int TheReadoutsOwnFonts = 2;
@@ -104,10 +104,10 @@ internal sealed partial class FrameLoad
                 $"{this.ArtTexturesOnTheGpu} of the {this.ArtTextures} textures reached the GPU and {_framesWhileTheArtArrived} of the {_measuredFrames} measured frames were drawn while one was still on its way, so the frames were not all measured under the load."));
         }
 
-        if (_fontsRead <= TheReadoutsOwnFonts || _refillsSeen == 0)
+        if (this.FontsRead <= TheReadoutsOwnFonts || _refillsSeen == 0)
         {
             faults.Add(FormattableString.Invariant(
-                $"the measured frames read {_fontsRead} fonts, {TheReadoutsOwnFonts} of them the readouts' own, and saw {_refillsSeen} refills of the glyph atlas, where a font read and a refill both belong inside the window."));
+                $"the measured frames read {this.FontsRead} fonts, {TheReadoutsOwnFonts} of them the readouts' own, and saw {_refillsSeen} refills of the glyph atlas, where a font read and a refill both belong inside the window."));
         }
 
         if (_framesWhileTheGlyphsCameBack is 0 or > MostFramesARefillMayCost)
@@ -156,7 +156,7 @@ internal sealed partial class FrameLoad
     private void AskForTheResourceWorkOfTheMeasuredWindow()
     {
         if (_resourceWorkAsked
-            || _theRenderer is not { } renderer
+            || Volatile.Read(ref _theRenderer) is not { } renderer
             || Volatile.Read(ref _measuredFrames) < ResourceWorkAtMeasuredFrame)
         {
             return;
