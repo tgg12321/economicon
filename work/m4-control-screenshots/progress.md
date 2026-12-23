@@ -923,3 +923,18 @@ the stop, and the sample exited 0 with its report on stdout, `direct3d12`, 8 fig
   back. The first run after a project reference added hundreds of files there failed on `Access denied`;
   that is why the control tests are a project of their own rather than a reference added next to it. The
   test could take a lock or retry instead.
+
+## Orchestrator note (2026-12-23): T9 is restored to its approved text; there is no T11
+
+Autopilot stopped because T9 was rewritten and split into T9 and T11. A task's title and acceptance never
+change after planning, whoever finds it large. `plan.json` is back to the approved text, T9 is open, and T11
+is gone: everything T11 listed is in the original T9. Where the notes above say T11, read "the rest of T9".
+
+- Done and kept (3bbc414b): the sample's `--control`, the hidden window, the client-driven run on Windows.
+  Do not redo it.
+- Left in T9: the same run on Windows x64, Linux x64 and macOS ARM64 through the sample checks' runner setup,
+  the comparison with each system's stored references, the mod view and serve cases there, and the uploads.
+- If the proof needs a CI run started by hand, push the branch, say in `questions.md` exactly which run, set
+  T9's `blocked_by` and stop. The orchestrator starts it.
+- If a task is too large for one session, leave it open with a progress entry saying what is left. Change only
+  `passes` and `blocked_by`.

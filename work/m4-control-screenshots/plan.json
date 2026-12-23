@@ -140,18 +140,20 @@
     },
     {
       "id": "T9",
-      "title": "Drive the sample through control and picture it both ways",
+      "title": "Prove live control and both capture modes on three OSes",
       "acceptance": [
-        "The sample's windowed executable accepts --control, off by default, and serves from the run folder it names behind a window that is hidden unless --window asks for it.",
-        "A client attaches over the connection file, pauses, steps ten ticks, reads the tick, queries state, runs to a specified tick and captures both screenshot modes; graphics run on the starting thread and a view nobody opened is refused without ending the serve.",
-        "The wiring is reached through the engine's public surface, with one copy of it for the smoke program and the sample, and the run a client stopped ends as a run that drew its scene."
+        "The sample's windowed executable accepts --control, off by default, and starts with a hidden window through m4-sample-ci's runner setup on Windows x64, Linux x64 and macOS ARM64.",
+        "On each OS the existing client attaches, pauses, steps ten ticks, reads the tick, queries state, runs to a specified tick and captures both screenshot modes; graphics run on the starting thread and no platform silently skips.",
+        "Base and modded sample captures are compared with that OS's stored references through m4-sample-ci's comparator and tolerance, aligning dimensions, seed, tick, resources, input state and interpolation with its capture specification, with no reference altered.",
+        "The mod-registered view and the econ serve rendering and refusal cases run in the same three-OS path.",
+        "PNGs, JSON replies, frame reports and comparison or error output are uploaded even after failures, with no owner-PC GPU frame-time budget imposed on software drivers; the agent opens the saved sample and mod-view pictures and records what they demonstrate."
       ],
       "depends": [
         "T3",
         "T7",
         "T8"
       ],
-      "passes": true,
+      "passes": false,
       "blocked_by": null
     },
     {
@@ -161,21 +163,6 @@
         "Once on native Windows in Release with the default-selected Direct3D 12 backend, the visible sample is attached to, paused, stepped ten ticks, run to a tick and captured in both screenshot modes.",
         "A 2560x1440 capture is readable on disk within 1 second of the accepted request measured through file close, and no frame exceeds 13.9 ms while a capture is in progress, with GPU-inclusive frame evidence covering each screenshot.",
         "progress.md records the machine, backend, settings, capture latencies and frame evidence; a miss is repeated in a quieter window before it counts, every failure and condition is recorded, and no budget is loosened and no baseline re-recorded."
-      ],
-      "depends": [
-        "T9"
-      ],
-      "passes": false,
-      "blocked_by": null
-    },
-    {
-      "id": "T11",
-      "title": "Prove live control and both capture modes on three OSes",
-      "acceptance": [
-        "The controlled sample runs through m4-sample-ci's runner setup on Windows x64, Linux x64 and macOS ARM64: the client attaches, pauses, steps ten ticks, reads the tick, queries state, runs to a tick and captures both screenshot modes, and no platform silently skips.",
-        "Base and modded control-driven captures are compared with that OS's stored references through m4-sample-ci's comparator and tolerance, aligning dimensions, seed, tick, resources, input state and interpolation with its capture specification, with no reference altered.",
-        "The mod-registered view and the econ serve rendering and refusal cases run in the same three-OS path.",
-        "PNGs, JSON replies, frame reports and comparison or error output are uploaded even after failures, with no owner-PC GPU frame-time budget imposed on software drivers; the agent opens the saved sample and mod-view pictures and records what they demonstrate."
       ],
       "depends": [
         "T9"
