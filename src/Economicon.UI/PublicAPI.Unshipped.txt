@@ -38,6 +38,47 @@ Economicon.UI.AtlasStatistics.RasterizedThisFrame.init -> void
 Economicon.UI.AtlasStatistics.Refills.get -> int
 Economicon.UI.AtlasStatistics.Refills.init -> void
 Economicon.UI.AtlasStatisticsJson
+Economicon.UI.AxisDirection
+Economicon.UI.AxisDirection.Across = 0 -> Economicon.UI.AxisDirection
+Economicon.UI.AxisDirection.Up = 1 -> Economicon.UI.AxisDirection
+Economicon.UI.AxisLabels
+Economicon.UI.AxisLabels.AxisLabels() -> void
+Economicon.UI.AxisLabels.AxisLabels(int Kept, int Dropped, int WidestLabel) -> void
+Economicon.UI.AxisLabels.Deconstruct(out int Kept, out int Dropped, out int WidestLabel) -> void
+Economicon.UI.AxisLabels.Dropped.get -> int
+Economicon.UI.AxisLabels.Dropped.init -> void
+Economicon.UI.AxisLabels.Equals(Economicon.UI.AxisLabels other) -> bool
+Economicon.UI.AxisLabels.Kept.get -> int
+Economicon.UI.AxisLabels.Kept.init -> void
+Economicon.UI.AxisLabels.WidestLabel.get -> int
+Economicon.UI.AxisLabels.WidestLabel.init -> void
+Economicon.UI.AxisTick
+Economicon.UI.AxisTick.AxisTick() -> void
+Economicon.UI.AxisTick.AxisTick(double Value, int Pixel, int LabelStart, int LabelLength) -> void
+Economicon.UI.AxisTick.Deconstruct(out double Value, out int Pixel, out int LabelStart, out int LabelLength) -> void
+Economicon.UI.AxisTick.Equals(Economicon.UI.AxisTick other) -> bool
+Economicon.UI.AxisTick.LabelLength.get -> int
+Economicon.UI.AxisTick.LabelLength.init -> void
+Economicon.UI.AxisTick.LabelStart.get -> int
+Economicon.UI.AxisTick.LabelStart.init -> void
+Economicon.UI.AxisTick.Pixel.get -> int
+Economicon.UI.AxisTick.Pixel.init -> void
+Economicon.UI.AxisTick.Value.get -> double
+Economicon.UI.AxisTick.Value.init -> void
+Economicon.UI.ChartAxis
+Economicon.UI.ChartAxis.ChartAxis() -> void
+Economicon.UI.ChartAxis.Direction.get -> Economicon.UI.AxisDirection
+Economicon.UI.ChartAxis.Equals(Economicon.UI.ChartAxis other) -> bool
+Economicon.UI.ChartAxis.Highest.get -> double
+Economicon.UI.ChartAxis.LayOutLabels(System.Span<Economicon.UI.AxisTick> into, System.Span<char> labels, Economicon.UI.IFontFace! face, int pixelSize, int labelGap) -> Economicon.UI.AxisLabels
+Economicon.UI.ChartAxis.Lowest.get -> double
+Economicon.UI.ChartAxis.PixelOf(double value) -> int
+Economicon.UI.ChartAxis.PlotPixels.get -> int
+Economicon.UI.ChartAxis.Step.get -> double
+Economicon.UI.ChartAxis.TickCount.get -> int
+Economicon.UI.ChartAxis.ValueAt(int pixel) -> double
+Economicon.UI.ChartAxis.ValueOfTick(int tick) -> double
+Economicon.UI.ChartAxisJson
 Economicon.UI.ChartPoint
 Economicon.UI.ChartPoint.ChartPoint() -> void
 Economicon.UI.ChartPoint.ChartPoint(long Tick, double Value) -> void
@@ -405,7 +446,6 @@ Economicon.UI.WidgetTree.PayloadForTable(Economicon.UI.TableWidget! table) -> in
 Economicon.UI.WidgetTree.PayloadOf(int widget) -> int
 Economicon.UI.WidgetTree.PixelRectangleOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.PixelsOf(Economicon.UI.LaidOutRect logical) -> Economicon.UI.LaidOutRect
-Economicon.UI.WidgetTree.WriteDrawList(Economicon.UI.UiDrawList! list, Economicon.UI.TableTints tints) -> void
 Economicon.UI.WidgetTree.RectangleOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.ReportChanged(int widget) -> void
 Economicon.UI.WidgetTree.ScrollByWheel(int widget, int notches, int stepInLogicalUnits) -> void
@@ -417,12 +457,18 @@ Economicon.UI.WidgetTree.WasLaidOutAgain(int widget) -> bool
 Economicon.UI.WidgetTree.WidgetTree() -> void
 Economicon.UI.WidgetTree.WidgetUnder(int xInPixels, int yInPixels) -> int
 Economicon.UI.WidgetTree.WidgetsLaidOutAgain.get -> int
+Economicon.UI.WidgetTree.WriteDrawList(Economicon.UI.UiDrawList! list, Economicon.UI.TableTints tints) -> void
 abstract Economicon.UI.RowSource.ColumnCount.get -> int
 abstract Economicon.UI.RowSource.FixedPointOf(int row, int column) -> Economicon.Core.Fixed64
 abstract Economicon.UI.RowSource.KindOfColumn(int column) -> Economicon.UI.ColumnKind
 abstract Economicon.UI.RowSource.RowCount.get -> int
 abstract Economicon.UI.RowSource.TextOf(int row, int column) -> System.ReadOnlySpan<char>
 abstract Economicon.UI.RowSource.WholeOf(int row, int column) -> long
+const Economicon.UI.ChartAxis.LargestTargetTicks = 50 -> int
+const Economicon.UI.ChartAxis.LargestTickCount = 52 -> int
+const Economicon.UI.ChartAxis.LargestValue = 1E+21 -> double
+const Economicon.UI.ChartAxis.LongestLabel = 32 -> int
+const Economicon.UI.ChartAxis.SmallestTargetTicks = 2 -> int
 const Economicon.UI.FontLibrary.FontFileExtension = ".ttf" -> string!
 const Economicon.UI.FontLibrary.FontFolder = "fonts" -> string!
 const Economicon.UI.PackFontResult.NoFont = -1 -> int
@@ -436,6 +482,9 @@ const Economicon.UI.WidgetTree.NoWidget = -1 -> int
 const Economicon.UI.WidgetTree.Root = 0 -> int
 override Economicon.UI.AtlasGlyph.GetHashCode() -> int
 override Economicon.UI.AtlasStatistics.GetHashCode() -> int
+override Economicon.UI.AxisLabels.GetHashCode() -> int
+override Economicon.UI.AxisTick.GetHashCode() -> int
+override Economicon.UI.ChartAxis.GetHashCode() -> int
 override Economicon.UI.ChartPoint.GetHashCode() -> int
 override Economicon.UI.ChartSeriesReport.GetHashCode() -> int
 override Economicon.UI.DrawGlyphRun.GetHashCode() -> int
@@ -458,6 +507,14 @@ static Economicon.UI.AtlasGlyph.operator ==(Economicon.UI.AtlasGlyph left, Econo
 static Economicon.UI.AtlasStatistics.operator !=(Economicon.UI.AtlasStatistics left, Economicon.UI.AtlasStatistics right) -> bool
 static Economicon.UI.AtlasStatistics.operator ==(Economicon.UI.AtlasStatistics left, Economicon.UI.AtlasStatistics right) -> bool
 static Economicon.UI.AtlasStatisticsJson.Write(Economicon.UI.AtlasStatistics statistics, System.IO.Stream! output) -> void
+static Economicon.UI.AxisLabels.operator !=(Economicon.UI.AxisLabels left, Economicon.UI.AxisLabels right) -> bool
+static Economicon.UI.AxisLabels.operator ==(Economicon.UI.AxisLabels left, Economicon.UI.AxisLabels right) -> bool
+static Economicon.UI.AxisTick.operator !=(Economicon.UI.AxisTick left, Economicon.UI.AxisTick right) -> bool
+static Economicon.UI.AxisTick.operator ==(Economicon.UI.AxisTick left, Economicon.UI.AxisTick right) -> bool
+static Economicon.UI.ChartAxis.Of(double lowest, double highest, int plotPixels, Economicon.UI.AxisDirection direction, int targetTicks) -> Economicon.UI.ChartAxis
+static Economicon.UI.ChartAxis.operator !=(Economicon.UI.ChartAxis left, Economicon.UI.ChartAxis right) -> bool
+static Economicon.UI.ChartAxis.operator ==(Economicon.UI.ChartAxis left, Economicon.UI.ChartAxis right) -> bool
+static Economicon.UI.ChartAxisJson.Write(Economicon.UI.ChartAxis axis, Economicon.UI.AxisLabels labels, System.ReadOnlySpan<Economicon.UI.AxisTick> ticks, System.ReadOnlySpan<char> labelText, System.IO.Stream! output) -> void
 static Economicon.UI.ChartPoint.operator !=(Economicon.UI.ChartPoint left, Economicon.UI.ChartPoint right) -> bool
 static Economicon.UI.ChartPoint.operator ==(Economicon.UI.ChartPoint left, Economicon.UI.ChartPoint right) -> bool
 static Economicon.UI.ChartSeriesReport.operator !=(Economicon.UI.ChartSeriesReport left, Economicon.UI.ChartSeriesReport right) -> bool
@@ -515,6 +572,12 @@ virtual Economicon.UI.FontFileReader.Invoke(System.ReadOnlyMemory<byte> file) ->
 ~override Economicon.UI.AtlasGlyph.ToString() -> string
 ~override Economicon.UI.AtlasStatistics.Equals(object obj) -> bool
 ~override Economicon.UI.AtlasStatistics.ToString() -> string
+~override Economicon.UI.AxisLabels.Equals(object obj) -> bool
+~override Economicon.UI.AxisLabels.ToString() -> string
+~override Economicon.UI.AxisTick.Equals(object obj) -> bool
+~override Economicon.UI.AxisTick.ToString() -> string
+~override Economicon.UI.ChartAxis.Equals(object obj) -> bool
+~override Economicon.UI.ChartAxis.ToString() -> string
 ~override Economicon.UI.ChartPoint.Equals(object obj) -> bool
 ~override Economicon.UI.ChartPoint.ToString() -> string
 ~override Economicon.UI.ChartSeriesReport.Equals(object obj) -> bool
