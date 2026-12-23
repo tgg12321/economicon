@@ -211,8 +211,7 @@ internal sealed class WidgetScreen : IDisposable
                 IsDown = input.IsMouseButtonHeld(MouseButton.Left),
                 WheelNotches = (int)input.WheelY,
                 AtMilliseconds = _atMilliseconds,
-            },
-            WidgetLooks.Neutral);
+            });
         return new TakenInput { PointerIsTaken = _tree.PointerIsTaken };
     }
 

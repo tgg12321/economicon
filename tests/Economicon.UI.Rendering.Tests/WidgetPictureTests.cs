@@ -297,8 +297,7 @@ public class WidgetPictureTests
                 WentDown = wentDown,
                 IsDown = isDown,
                 AtMilliseconds = _atMilliseconds,
-            },
-            Looks);
+            });
     }
 
     /// <summary>

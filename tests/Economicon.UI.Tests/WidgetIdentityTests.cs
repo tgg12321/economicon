@@ -122,7 +122,7 @@ internal sealed class WidgetIdentityTests
     private void PointAtTheButton(PointerFrame frame)
     {
         _tree.LayOut(ScreenWidth, ScreenHeight);
-        _tree.ReportPointer(frame, WidgetLooks.Neutral);
+        _tree.ReportPointer(frame);
     }
 
     private int AButton(string label) => _tree.Add(

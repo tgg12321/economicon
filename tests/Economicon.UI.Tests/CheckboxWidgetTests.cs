@@ -153,7 +153,7 @@ internal sealed class CheckboxWidgetTests
         });
     }
 
-    private void PointAt(PointerFrame frame) => _tree.ReportPointer(frame, WidgetLooks.Neutral);
+    private void PointAt(PointerFrame frame) => _tree.ReportPointer(frame);
 
     private void Click()
     {

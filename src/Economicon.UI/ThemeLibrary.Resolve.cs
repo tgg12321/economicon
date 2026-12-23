@@ -179,6 +179,7 @@ public sealed partial class ThemeLibrary
         Set(style.FontSize, style, from, StyleField.FontSize);
         Set(style.Height, style, from, StyleField.Height);
         Set(style.Gap, style, from, StyleField.Gap);
+        Set(style.WheelStep, style, from, StyleField.WheelStep);
         Set(style.Padding, style, from, StyleField.Padding);
         Set(style.MainAlignment, style, from, StyleField.MainAlignment);
         Set(style.CrossAlignment, style, from, StyleField.CrossAlignment);
@@ -201,6 +202,7 @@ public sealed partial class ThemeLibrary
         FontSize = from[(int)StyleField.FontSize]?.FontSize,
         Height = from[(int)StyleField.Height]?.Height,
         Gap = from[(int)StyleField.Gap]?.Gap,
+        WheelStep = from[(int)StyleField.WheelStep]?.WheelStep,
         Padding = from[(int)StyleField.Padding]?.Padding,
         MainAlignment = from[(int)StyleField.MainAlignment]?.MainAlignment,
         CrossAlignment = from[(int)StyleField.CrossAlignment]?.CrossAlignment,

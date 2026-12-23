@@ -89,7 +89,7 @@ internal sealed class TabsAndTooltipAllocationTests
         var at = (long)_frames * MillisecondsAFrame;
         if (step < 30)
         {
-            _tree.ReportPointer(new PointerFrame(Screen / 2, Screen / 2) { AtMilliseconds = at }, Looks);
+            _tree.ReportPointer(new PointerFrame(Screen / 2, Screen / 2) { AtMilliseconds = at });
         }
         else
         {
@@ -100,8 +100,7 @@ internal sealed class TabsAndTooltipAllocationTests
                     WentDown = true,
                     WentUp = true,
                     AtMilliseconds = at,
-                },
-                Looks);
+                });
         }
 
         _tree.LayOut(Screen, Screen);

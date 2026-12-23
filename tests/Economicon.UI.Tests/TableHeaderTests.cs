@@ -254,8 +254,8 @@ internal sealed class TableHeaderTests
     private void Click(int xInPixels, int yInPixels)
     {
         _tree.ReportPointer(
-            new PointerFrame(xInPixels, yInPixels) { WentDown = true, IsDown = true }, Looks);
-        _tree.ReportPointer(new PointerFrame(xInPixels, yInPixels) { WentUp = true }, Looks);
+            new PointerFrame(xInPixels, yInPixels) { WentDown = true, IsDown = true });
+        _tree.ReportPointer(new PointerFrame(xInPixels, yInPixels) { WentUp = true });
         _tree.LayOut(ScreenWidth, ScreenHeight);
     }
 

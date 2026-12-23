@@ -34,7 +34,7 @@ public sealed partial class WidgetTree
     /// anywhere else is no click. A press that began where this screen answers nothing belongs to whatever
     /// is behind it, and no release can turn it into a click here.
     /// </summary>
-    public int ReportPointer(PointerFrame frame, WidgetLooks looks)
+    public int ReportPointer(PointerFrame frame)
     {
         ThrowIfThereAreNoPixelsYet();
         StartCountingHitTests();
@@ -48,7 +48,7 @@ public sealed partial class WidgetTree
             _types.TypeOf(_widgets[clicked].Kind)!.Clicked(this, clicked, frame);
         }
 
-        TurnTheWheel(frame, looks);
+        TurnTheWheel(frame);
         return clicked;
     }
 
@@ -155,7 +155,7 @@ public sealed partial class WidgetTree
     // The innermost scroll container under the pointer that can still scroll the way the wheel turned takes
     // the notches; one already at that end passes them out to the next container above it, so a list scrolled
     // to its bottom carries on scrolling the page it sits in.
-    private void TurnTheWheel(PointerFrame frame, WidgetLooks looks)
+    private void TurnTheWheel(PointerFrame frame)
     {
         if (frame.WheelNotches == 0)
         {
@@ -168,16 +168,16 @@ public sealed partial class WidgetTree
         {
             // A kind that scrolls itself, such as a list, is offered the notches first; a scroll container
             // has no kind of its own, so the two never both answer for one widget.
+            var step = StyleOf(widget).WheelStep ?? NeutralLook.WheelStep;
             var type = _types.TypeOf(_widgets[widget].Kind);
-            if (type is not null
-                && type.TakeTheWheel(this, widget, frame.WheelNotches, looks.WheelStep))
+            if (type is not null && type.TakeTheWheel(this, widget, frame.WheelNotches, step))
             {
                 return;
             }
 
             if (_widgets[widget].Kind == ScrollKind && CanScroll(widget, frame.WheelNotches))
             {
-                ScrollByWheel(widget, frame.WheelNotches, looks.WheelStep);
+                ScrollByWheel(widget, frame.WheelNotches, step);
                 return;
             }
         }

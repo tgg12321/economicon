@@ -253,7 +253,7 @@ public partial class GameHostTests
             {
                 _host.InputStep = input =>
                 {
-                    _tree.ReportPointer(PointerFrameOf(input), WidgetLooks.Neutral);
+                    _tree.ReportPointer(PointerFrameOf(input));
                     return new TakenInput { PointerIsTaken = _tree.PointerIsTaken };
                 };
             }

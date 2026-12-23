@@ -78,10 +78,10 @@ internal sealed class ListAndCheckboxAllocationTests
     private void RunFrame()
     {
         var down = _frames++ % 2 == 0 ? DownTheList : DownTheCheckbox;
-        _tree.ReportPointer(new PointerFrame(Screen / 2, down) { WheelNotches = -1 }, WidgetLooks.Neutral);
+        _tree.ReportPointer(new PointerFrame(Screen / 2, down) { WheelNotches = -1 });
         _tree.ReportPointer(
-            new PointerFrame(Screen / 2, down) { WentDown = true, IsDown = true }, WidgetLooks.Neutral);
-        _tree.ReportPointer(new PointerFrame(Screen / 2, down) { WentUp = true }, WidgetLooks.Neutral);
+            new PointerFrame(Screen / 2, down) { WentDown = true, IsDown = true });
+        _tree.ReportPointer(new PointerFrame(Screen / 2, down) { WentUp = true });
         _tree.LayOut(Screen, Screen);
         _drawList.StartFrame(_tree.RectangleOf(WidgetTree.Root));
         _tree.WriteDrawList(_drawList, WidgetLooks.Neutral);

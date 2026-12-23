@@ -56,4 +56,7 @@ public enum StyleField
 
     /// <summary>The colour the glyphs of a widget that answers nothing are drawn in.</summary>
     DisabledForeground,
+
+    /// <summary>How far one notch of the wheel moves what the widget holds.</summary>
+    WheelStep,
 }

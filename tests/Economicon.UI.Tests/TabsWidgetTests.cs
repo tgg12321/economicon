@@ -213,6 +213,6 @@ internal sealed class TabsWidgetTests
     private void Click(int x, int y)
     {
         _tree.ReportPointer(
-            new PointerFrame(x, y) { WentDown = true, WentUp = true }, Looks);
+            new PointerFrame(x, y) { WentDown = true, WentUp = true });
     }
 }

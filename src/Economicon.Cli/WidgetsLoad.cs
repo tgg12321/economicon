@@ -245,7 +245,7 @@ public sealed partial class WidgetsLoad : IDisposable
     public void RunTick()
     {
         _tree.ReportPointer(
-            new PointerFrame(_pointerX, _pointerY) { AtMilliseconds = _atMilliseconds }, Looks);
+            new PointerFrame(_pointerX, _pointerY) { AtMilliseconds = _atMilliseconds });
         _tree.LayOut(_widthInPixels, _heightInPixels);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
         _tree.WriteDrawList(_list, Looks);

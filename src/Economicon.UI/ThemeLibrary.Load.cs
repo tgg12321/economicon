@@ -127,6 +127,7 @@ public sealed partial class ThemeLibrary
             FontSize = TheFontSize(def, written.FontSize, faults),
             Height = ThePixels(def, "height", written.Height, faults),
             Gap = ThePixels(def, "gap", written.Gap, faults),
+            WheelStep = ThePixels(def, "wheelStep", written.WheelStep, faults),
             Padding = ThePadding(def, written.Padding, faults),
             MainAlignment = TheChoice<MainAlignment>(def, "mainAlignment", written.MainAlignment, faults),
             CrossAlignment = TheChoice<CrossAlignment>(def, "crossAlignment", written.CrossAlignment, faults),

@@ -213,8 +213,8 @@ internal sealed class TooltipWidgetTests
         tree.Add(scroll, tree.KindFor(WidgetTree.Tooltip), default, tooltip);
         tooltip.Owner = tree.HandleOf(button);
         tree.LayOut(Screen, Screen);
-        tree.ReportPointer(new PointerFrame(Owner / 2, 0), Looks);
-        tree.ReportPointer(new PointerFrame(Owner / 2, 0) { AtMilliseconds = Delay }, Looks);
+        tree.ReportPointer(new PointerFrame(Owner / 2, 0));
+        tree.ReportPointer(new PointerFrame(Owner / 2, 0) { AtMilliseconds = Delay });
 
         var list = new UiDrawList(new DrawQuad[8], new DrawGlyphRun[8], new LaidOutGlyph[64]);
         list.StartFrame(tree.RectangleOf(WidgetTree.Root));
@@ -249,7 +249,7 @@ internal sealed class TooltipWidgetTests
         new(Note, new FixedAdvanceFontFace(), PixelSize, WidestLine, new Padding(Across, Down, Across, Down));
 
     private void Point(int x, long at) =>
-        _tree.ReportPointer(new PointerFrame(x, 0) { AtMilliseconds = at }, Looks);
+        _tree.ReportPointer(new PointerFrame(x, 0) { AtMilliseconds = at });
 
     private void Draw()
     {

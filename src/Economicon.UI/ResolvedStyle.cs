@@ -58,6 +58,11 @@ public readonly record struct ResolvedStyle
     /// <summary>The space a container leaves between one child and the next, in logical pixels.</summary>
     public int? Gap { get; init; }
 
+    /// <summary>
+    /// How far one notch of the wheel moves what the widget holds, in logical pixels.
+    /// </summary>
+    public int? WheelStep { get; init; }
+
     /// <summary>The space between the widget's own edges and its content.</summary>
     public Padding? Padding { get; init; }
 

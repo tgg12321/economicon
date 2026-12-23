@@ -738,7 +738,7 @@ Economicon.UI.WidgetTree.PixelsOf(Economicon.UI.LaidOutRect logical) -> Economic
 Economicon.UI.WidgetTree.PointerIsTaken.get -> bool
 Economicon.UI.WidgetTree.RectangleOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.ReportChanged(int widget) -> void
-Economicon.UI.WidgetTree.ReportPointer(Economicon.UI.PointerFrame frame, Economicon.UI.WidgetLooks looks) -> int
+Economicon.UI.WidgetTree.ReportPointer(Economicon.UI.PointerFrame frame) -> int
 Economicon.UI.WidgetTree.ReportThePointerLeft() -> void
 Economicon.UI.WidgetTree.ScrollByWheel(int widget, int notches, int stepInLogicalUnits) -> void
 Economicon.UI.WidgetTree.ScrollOffsetOf(int widget) -> int
@@ -1168,3 +1168,10 @@ Economicon.UI.StyleDef.DisabledForeground.init -> void
 Economicon.UI.StyleField.HoveredSurface = 12 -> Economicon.UI.StyleField
 Economicon.UI.StyleField.DisabledSurface = 13 -> Economicon.UI.StyleField
 Economicon.UI.StyleField.DisabledForeground = 14 -> Economicon.UI.StyleField
+Economicon.UI.PackStyle.WheelStep.get -> int?
+Economicon.UI.PackStyle.WheelStep.init -> void
+Economicon.UI.ResolvedStyle.WheelStep.get -> int?
+Economicon.UI.ResolvedStyle.WheelStep.init -> void
+Economicon.UI.StyleDef.WheelStep.get -> Economicon.UI.PixelsDef?
+Economicon.UI.StyleDef.WheelStep.init -> void
+Economicon.UI.StyleField.WheelStep = 15 -> Economicon.UI.StyleField

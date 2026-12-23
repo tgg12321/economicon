@@ -32,12 +32,24 @@ internal sealed class ListWidgetTests
     /// <summary>A point inside the row drawn third from the top of the list.</summary>
     private const int DownTheThirdRow = (2 * RowHeight) + (RowHeight / 2);
 
-    private static readonly WidgetLooks Looks = WidgetLooks.Neutral with
-    {
-        List = new ListTints(
-            new Rgba(1, 1, 1, 255), new Rgba(2, 2, 2, 255), new Rgba(3, 3, 3, 255), new Rgba(4, 4, 4, 255)),
-        WheelStep = Step,
-    };
+    /// <summary>
+    /// A style for the list kind setting every colour it draws by and how far a notch of the wheel moves it,
+    /// each colour of its own, so a row drawn in the wrong state shows up as the wrong colour.
+    /// </summary>
+    private static readonly string Styled = Themes.Style(
+        WidgetTree.List,
+        $$"""
+        "background": "#010101",
+        "surface": "#020202",
+        "accent": "#030303",
+        "foreground": "#040404",
+        "wheelStep": { "pixels": {{Step}} }
+        """);
+
+    private static readonly Rgba Background = new(1, 1, 1, 255);
+    private static readonly Rgba RowBackground = new(2, 2, 2, 255);
+    private static readonly Rgba SelectedRow = new(3, 3, 3, 255);
+    private static readonly Rgba Ink = new(4, 4, 4, 255);
 
     private string[] _names = null!;
     private WrittenRows _rows = null!;
@@ -53,6 +65,7 @@ internal sealed class ListWidgetTests
         _rows = new WrittenRows([_names]);
         _list = new ListWidget(_rows, RowHeight, new FixedAdvanceFontFace(), PixelSize);
         _tree = new WidgetTree();
+        _tree.Restyle(Themes.Resolved(Styled));
         _widget = _tree.Add(
             WidgetTree.Root,
             _tree.KindFor(WidgetTree.List),
@@ -184,11 +197,11 @@ internal sealed class ListWidgetTests
         Assert.Multiple(() =>
         {
             Assert.That(_drawList.Quads.Length, Is.EqualTo(1 + VisibleRows));
-            Assert.That(_drawList.Quads[0].Tint, Is.EqualTo(Looks.List.Background));
+            Assert.That(_drawList.Quads[0].Tint, Is.EqualTo(Background));
             Assert.That(_drawList.Quads[0].Rectangle, Is.EqualTo(_tree.RectangleOf(_widget)));
-            Assert.That(_drawList.Quads[1].Tint, Is.EqualTo(Looks.List.RowBackground));
+            Assert.That(_drawList.Quads[1].Tint, Is.EqualTo(RowBackground));
             Assert.That(_drawList.GlyphRuns.Length, Is.EqualTo(VisibleRows));
-            Assert.That(_drawList.GlyphRuns[0].Tint, Is.EqualTo(Looks.List.Text));
+            Assert.That(_drawList.GlyphRuns[0].Tint, Is.EqualTo(Ink));
         });
     }
 
@@ -201,8 +214,8 @@ internal sealed class ListWidgetTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_drawList.Quads[3].Tint, Is.EqualTo(Looks.List.SelectedRow), "the third row");
-            Assert.That(_drawList.Quads[2].Tint, Is.EqualTo(Looks.List.RowBackground), "the second");
+            Assert.That(_drawList.Quads[3].Tint, Is.EqualTo(SelectedRow), "the third row");
+            Assert.That(_drawList.Quads[2].Tint, Is.EqualTo(RowBackground), "the second");
         });
     }
 
@@ -217,7 +230,7 @@ internal sealed class ListWidgetTests
         {
             Assert.That(empty.RowsLaidOut, Is.Zero);
             Assert.That(_drawList.Quads.Length, Is.EqualTo(1));
-            Assert.That(_drawList.Quads[0].Tint, Is.EqualTo(Looks.List.Background));
+            Assert.That(_drawList.Quads[0].Tint, Is.EqualTo(Background));
             Assert.That(_drawList.GlyphRuns.Length, Is.Zero);
         });
     }
@@ -227,7 +240,7 @@ internal sealed class ListWidgetTests
     {
         var empty = AListOf(0);
 
-        _tree.ReportPointer(new PointerFrame(Screen / 2, DownTheThirdRow), Looks);
+        _tree.ReportPointer(new PointerFrame(Screen / 2, DownTheThirdRow));
         Click(DownTheThirdRow);
 
         Assert.That(empty.SelectedRow, Is.EqualTo(ListWidget.NoRow));
@@ -280,6 +293,7 @@ internal sealed class ListWidgetTests
     private void PutInItsOwnTree(ListWidget list)
     {
         _tree = new WidgetTree();
+        _tree.Restyle(Themes.Resolved(Styled));
         _widget = _tree.Add(
             WidgetTree.Root,
             _tree.KindFor(WidgetTree.List),
@@ -289,19 +303,19 @@ internal sealed class ListWidgetTests
     }
 
     private void Turn(int notches) =>
-        _tree.ReportPointer(new PointerFrame(Screen / 2, Screen / 2) { WheelNotches = notches }, Looks);
+        _tree.ReportPointer(new PointerFrame(Screen / 2, Screen / 2) { WheelNotches = notches });
 
     private void Click(int yInPixels)
     {
         _tree.ReportPointer(
-            new PointerFrame(Screen / 2, yInPixels) { WentDown = true, IsDown = true }, Looks);
-        _tree.ReportPointer(new PointerFrame(Screen / 2, yInPixels) { WentUp = true }, Looks);
+            new PointerFrame(Screen / 2, yInPixels) { WentDown = true, IsDown = true });
+        _tree.ReportPointer(new PointerFrame(Screen / 2, yInPixels) { WentUp = true });
     }
 
     private void Draw()
     {
         _drawList.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_drawList, Looks);
+        _tree.WriteDrawList(_drawList, WidgetLooks.Neutral);
     }
 
     /// <summary>A source whose rows a test takes away, the way one over live data loses rows.</summary>

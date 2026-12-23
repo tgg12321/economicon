@@ -43,4 +43,19 @@ internal static class NeutralLook
 
     /// <summary>How far a checkbox's label sits from its box, in logical units.</summary>
     internal static int CheckboxGap => 6;
+
+    /// <summary>The fill behind a whole list or table, which an empty one is all that is left of.</summary>
+    internal static Rgba Background => new(26, 26, 26, 255);
+
+    /// <summary>The fill behind one row of a list or a table.</summary>
+    internal static Rgba RowBackground => new(32, 32, 32, 255);
+
+    /// <summary>The fill behind the row a click picked, in place of the row's own.</summary>
+    internal static Rgba SelectedRow => new(58, 78, 108, 255);
+
+    /// <summary>
+    /// How far one notch of the wheel moves a scroll container's content, in logical units. Three lines of a
+    /// default row, the step desktops have turned a notch into for decades.
+    /// </summary>
+    internal static int WheelStep => 48;
 }

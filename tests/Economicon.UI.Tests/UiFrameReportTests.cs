@@ -72,7 +72,7 @@ public class UiFrameReportTests
     [Test]
     public void HitTests_AFrameInWhichThePointerOnlyMoved_CountsTheOneTestItMade()
     {
-        _tree.ReportPointer(new PointerFrame(1, 1), WidgetLooks.Neutral);
+        _tree.ReportPointer(new PointerFrame(1, 1));
 
         Assert.Multiple(() =>
         {
@@ -89,7 +89,7 @@ public class UiFrameReportTests
     [Test]
     public void HitTests_AFrameTurningTheWheel_CountsTheWheelsOwnTestToo()
     {
-        _tree.ReportPointer(new PointerFrame(1, 1) { WheelNotches = 1 }, WidgetLooks.Neutral);
+        _tree.ReportPointer(new PointerFrame(1, 1) { WheelNotches = 1 });
 
         Assert.That(_tree.HitTests, Is.EqualTo(2));
     }
@@ -97,9 +97,9 @@ public class UiFrameReportTests
     [Test]
     public void HitTests_ASecondPointerFrame_CountsThatFrameAlone()
     {
-        _tree.ReportPointer(new PointerFrame(1, 1) { WheelNotches = 1 }, WidgetLooks.Neutral);
+        _tree.ReportPointer(new PointerFrame(1, 1) { WheelNotches = 1 });
 
-        _tree.ReportPointer(new PointerFrame(2, 2), WidgetLooks.Neutral);
+        _tree.ReportPointer(new PointerFrame(2, 2));
 
         Assert.That(_tree.HitTests, Is.EqualTo(1));
     }
@@ -107,7 +107,7 @@ public class UiFrameReportTests
     [Test]
     public void HitTests_AWidgetAskedForByHand_CountsThatTestWithTheFramesOwn()
     {
-        _tree.ReportPointer(new PointerFrame(1, 1), WidgetLooks.Neutral);
+        _tree.ReportPointer(new PointerFrame(1, 1));
 
         _tree.WidgetUnder(1, 1);
 
@@ -117,7 +117,7 @@ public class UiFrameReportTests
     [Test]
     public void Of_ATreeAndTheInterfacePass_ReadsTheFourNumbersOfTheFrame()
     {
-        _tree.ReportPointer(new PointerFrame(1, 1), WidgetLooks.Neutral);
+        _tree.ReportPointer(new PointerFrame(1, 1));
 
         var report = UiFrameReport.Of(_tree, new PassReport(RenderPass.Ui, DrawCalls: 3, Batches: 2, SpritesDrawn: 7));
 

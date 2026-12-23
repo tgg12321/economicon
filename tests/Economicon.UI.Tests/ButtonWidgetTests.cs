@@ -147,7 +147,7 @@ internal sealed class ButtonWidgetTests
     private void PointAt(PointerFrame frame)
     {
         _tree.LayOut(ScreenWidth, ScreenHeight);
-        _tree.ReportPointer(frame, WidgetLooks.Neutral);
+        _tree.ReportPointer(frame);
     }
 
     private void Draw()
