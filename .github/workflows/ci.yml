@@ -199,6 +199,68 @@ jobs:
           pwsh -NoProfile -File .github/sample-comparison.ps1
           -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
           -Variant modded -Captures "$env:RUNNER_TEMP/sample-captures"
+      # The same sample, at the same specification, behind a hidden window and driven over the control API by
+      # the client that ships (.github/sample-control.ps1), on the same machines: a client pauses it, pictures
+      # the held frame both ways, steps it ten ticks, reads the tick and the state hash, sends it to a tick,
+      # pictures it again and stops it. One step per variant, each run whatever the step before it did, so a
+      # platform where live control is broken is a red step and never a quiet skip. The run folder is the
+      # run's own, outside the folder the pictures are compared and uploaded from.
+      - name: Drive the base sample scene over the control API
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 15
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-control.ps1
+          -Sample dotnet -Assembly samples/SampleScene.Run/bin/Release/net10.0/SampleScene.Run.dll
+          -Econ dotnet -EconAssembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant base -Into "$env:RUNNER_TEMP/sample-control"
+          -RunFolder "$env:RUNNER_TEMP/sample-control-runs/base"
+      - name: Drive the modded sample scene over the control API
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 15
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-control.ps1
+          -Sample dotnet -Assembly samples/SampleScene.Run/bin/Release/net10.0/SampleScene.Run.dll
+          -Econ dotnet -EconAssembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant modded -Into "$env:RUNNER_TEMP/sample-control"
+          -RunFolder "$env:RUNNER_TEMP/sample-control-runs/modded"
+      # Both pictures a client took of the held frame against this machine's one committed reference for that
+      # variant: the window frame and the scene's own view, which are the two capture modes. A reference is
+      # never named by a step and never written, so a changed picture is a red step here and a reference
+      # change with a reason in the repository, never a quiet update.
+      - name: Compare the base controlled run's window picture with its reference
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant base -Build control -Captures "$env:RUNNER_TEMP/sample-control"
+      - name: Compare the base controlled run's view picture with its reference
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant base -Build controlview -Captures "$env:RUNNER_TEMP/sample-control"
+      - name: Compare the modded controlled run's window picture with its reference
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant modded -Build control -Captures "$env:RUNNER_TEMP/sample-control"
+      - name: Compare the modded controlled run's view picture with its reference
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant modded -Build controlview -Captures "$env:RUNNER_TEMP/sample-control"
       # The picture, the report beside it and both streams of the run, one artifact per variant so a failed
       # capture's evidence downloads on its own. The names are the helper's, which are the system, the
       # architecture and the variant - the same words as the trail. `error` because an upload that found
@@ -216,6 +278,27 @@ jobs:
         with:
           name: sample-${{ matrix.trail }}-modded
           path: ${{ runner.temp }}/sample-captures/sample-${{ matrix.trail }}-modded.*
+          if-no-files-found: error
+      # Everything a controlled run left: both pictures of the held frame with their comparison reports, the
+      # pair taken after the client drove the run on, the report the run printed, every request with the
+      # reply it got, and both streams. One artifact per variant, uploaded after a failed run too.
+      - name: Upload the base controlled run
+        if: ${{ matrix.captures && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: sample-${{ matrix.trail }}-control-base
+          path: |
+            ${{ runner.temp }}/sample-control/sample-${{ matrix.trail }}-control-base.*
+            ${{ runner.temp }}/sample-control/sample-${{ matrix.trail }}-controlview-base.*
+          if-no-files-found: error
+      - name: Upload the modded controlled run
+        if: ${{ matrix.captures && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: sample-${{ matrix.trail }}-control-modded
+          path: |
+            ${{ runner.temp }}/sample-control/sample-${{ matrix.trail }}-control-modded.*
+            ${{ runner.temp }}/sample-control/sample-${{ matrix.trail }}-controlview-modded.*
           if-no-files-found: error
 
   # The tests that the check job leaves out on Windows and Linux, in two parts (.github/ci-machines.ps1).
