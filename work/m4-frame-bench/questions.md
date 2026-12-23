@@ -292,3 +292,26 @@ written for, not a rule about what may be measured; what must never happen is tw
 record, and the identity is what stops that.
 **To change it later:** the guard refuses a shorter window again and the nightly loses its window; the records
 already taken under it stay readable, because each says the window it was measured over.
+
+## A15 (T9, 2026-12-23): Owner review: a night may be half over on the middle frame, double on the worst
+**Question:** Every nightly row is judged against that runner's own stored record, because the absolute
+budgets are the owner's graphics card's. By how much may a night exceed the record before it counts as a
+slowdown?
+**Options:**
+- *Half over on the middle frame, double on the worst-in-a-hundred.* Measured: two passes of the whole
+  inventory on one and the same hosted machine, with nothing in the engine changed between them, moved the
+  middle frame by up to a third and the worst-in-a-hundred by up to two thirds. These two allowances sit
+  above the worst of that with room to spare, and still catch a real slowdown, which shows up on every scene
+  at once rather than on one.
+- *The same allowances the owner's own machine uses, a tenth and a quarter.* Would have called both of those
+  passes a slowdown, every night, with nothing wrong.
+- *Report the difference and never fail on it.* Then nothing catches a slowdown on the machines the owner
+  does not run, which is the only reason this nightly exists.
+**Chosen:** half over and double. What makes allowances this tight possible is that a record is kept per
+processor as well as per scene: the three passes measured this evening were handed two different processors,
+and a machine given another one is told it has no comparable history instead of being called slow. Published
+measurements of the same hosting put a single measurement anywhere from a quarter to nearly double its usual
+time once the processor changes, which no allowance could absorb and the separate history does.
+**To change it later:** two numbers in one file, and nothing already recorded has to be measured again. The
+first recorded run of each machine measures the inventory five times, and those five say whether either
+allowance needs to move before any night is judged.

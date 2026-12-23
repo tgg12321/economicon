@@ -1360,6 +1360,13 @@ would be red on the driver's speed alone. The one row where the two are the same
 that row measures llvmpipe rather than the engine. It is still judged, because it is judged against its own
 runner's history and nothing else.
 
+**A hosted Mac is not always to be had.** The Mac was handed a runner in one of the four runs pushed this
+evening and queued for fifteen minutes and was cancelled in the other three, with no log at all: the check
+workflow already records why (`.github/ci-machines.ps1`, owner, 2026-12-22 - hosted Macs are few, so macOS
+joins on the main line, on a schedule and in a run started by hand, not on a branch push). The nightly runs
+on a schedule and by hand, which are both arrangements that get one; a branch pushed to try the jobs is not.
+So there is one Mac pass behind the numbers above and there will be five behind its baselines.
+
 **Windows does not complete, and that is now T11.** `econ` dies with an access violation (0xC0000005) inside
 SDL's uniform push on the Windows runner - four runs for four, in two scenes and both the vertex and the
 fragment call. A single-scene probe crashed too, so it is neither the eight-scene inventory nor the
@@ -1387,6 +1394,29 @@ before the night is a regression?
   background load alone moves it about 15 % (work/m1-measurement/questions.md, Q1).
 - *No judgement against the baseline at all, only reporting.* Then nothing catches a regression on the
   platforms the owner does not run, which is what this goal item exists for.
+**Measured here, on one identity.** Three Linux passes of the whole inventory were measured, and the runner
+handed out **two different processors**: run 51411780019 ran on an Intel Xeon Platinum 8573C and runs
+51417058823 and 51424915394 on an AMD EPYC 9V74. The published CPU lottery is not a story about other
+projects - it happened three times out of three here. Only the two EPYC passes are one identity and so only
+they are a spread; the Xeon pass is separate history and the gate treats it as such. Between those two
+passes, as a share of the lower:
+
+| Scene | median | 99th percentile |
+|---|---|---|
+| heaviest-world | 1.14 | 1.27 |
+| sprites-load | 1.02 | 1.05 |
+| art-load | **1.33** | 1.25 |
+| mesh-load | 1.00 | 1.05 |
+| mesh-upload | 1.01 | 1.14 |
+| text-load | 1.17 | **1.63** |
+| text-load-refill | 1.22 | 1.11 |
+| frame-load | 1.00 | 1.01 |
+
+Nothing in the engine changed between them. The widest a median moved on unchanged code is **1.33x** and the
+widest a 99th percentile moved is **1.63x**, which is what sets the two shares: 1.50 and 2.00 sit above the
+worst of these with room, and tighter ones would have reddened a night that measured nothing new. The two
+tight margins to watch are art-load's median and text-load's 99th percentile.
+
 **Sources:** the okane project's own measurements of 40 `main` runs and 6 pull-request comparisons on
 `ubuntu-latest` (https://github.com/xkikeg/okane/issues/625: the 1.0x/0.85x/0.6x whole-suite figure, the
 ~1.7x cross-runner comparison, the 0.28x-1.7x per-benchmark range with CPU type, and "most benches move less
@@ -1401,9 +1431,12 @@ well as the scene and its shape, so a runner handed another CPU is told it has n
 of being read as a regression. That is what makes shares this tight possible at all; without it the published
 0.28x-1.7x range would demand a tolerance that catches nothing.
 **What still has to confirm it:** no row can be judged yet, because no runner has a stored baseline - every
-row above fails on the missing one. The owner's recording dispatch measures each inventory five times per
-runner, and those five reports are the repeated measurement that confirms or revises these two shares before
-any night is judged. They are two constants in one file.
+row above fails on the missing one, and a dispatch is the owner's to start. The recording dispatch measures
+each inventory five times per runner, and a baseline is the middle of those five rather than the lower of two
+measured here, so its five reports are the repeated measurement that confirms or revises these two shares
+before any night is judged. They are two constants in one file. If art-load's median or text-load's 99th
+percentile moves further over five runs than over these two, the share to change is the one that scene needs,
+and the baselines already taken stay valid: a share is not part of an identity.
 
 **Where a runner's baselines live, and how the first ones are taken.** `benchmarks/runner-baselines.jsonl`,
 a file of its own beside the owner's `benchmarks/baselines.jsonl`: the owner's 65 entries are never read on a
