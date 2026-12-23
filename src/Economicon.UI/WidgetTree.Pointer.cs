@@ -12,7 +12,9 @@ public sealed partial class WidgetTree
     /// Tells this screen what the pointer did over one frame and answers the widget a click landed on, or
     /// <see cref="NoWidget"/> when none did. A click is a release over the same widget the press began on;
     /// a press and its release inside one frame are one click too, and that widget still reads as pressed so
-    /// the frame drawn next shows it. While a press is held the widget it began on keeps the pointer: nothing
+    /// the frame drawn next shows it. A frame whose button is still down when it ends leaves the widget under
+    /// the pointer holding that press, however many times the button went down and came up inside the frame.
+    /// While a press is held the widget it began on keeps the pointer: nothing
     /// else hovers, and a release anywhere else is no click. A press that began where this screen answers
     /// nothing belongs to whatever is behind it, and no release can turn it into a click here.
     /// </summary>
@@ -116,7 +118,14 @@ public sealed partial class WidgetTree
         }
 
         // The whole click fell inside this frame. The press is left showing for the frame about to be drawn,
-        // which is the only one that can show it, and the next report clears it.
+        // which is the only one that can show it, and the next report clears it. A button still down as such
+        // a frame ends went down twice in it, and that second press began on this widget like the first: it
+        // is the widget's to hold, or the frames after it would hand a press still being made to the game.
+        if (frame.IsDown)
+        {
+            _holdingThePointer = HandleOf(under);
+        }
+
         return under;
     }
 
@@ -132,8 +141,11 @@ public sealed partial class WidgetTree
             return NoWidget;
         }
 
-        _holdingThePointer = WidgetHandle.None;
-        _pressed = WidgetHandle.None;
+        // The button went down again inside the frame that released this press, so the pointer passes to a
+        // press of its own rather than coming free: the widget under it holds that one, and the frames after
+        // this one still answer to the screen instead of handing a press still being made to the game.
+        _holdingThePointer = frame.WentDown && frame.IsDown ? HandleOrNone(under) : WidgetHandle.None;
+        _pressed = _holdingThePointer;
 
         // A frame that reports the button no longer down without reporting it coming up ends the press, but
         // nothing says the release happened over this widget, so it is no click.

@@ -116,6 +116,31 @@ public partial class GameHostTests
     }
 
     /// <summary>
+    /// The mirror of the test above, for the press a frame begins after releasing an earlier one: one frame
+    /// can carry a whole click and the press that follows it, and that press began on a widget too, so it is
+    /// the interface's until the button comes up however far onto the game it is dragged.
+    /// </summary>
+    [Test]
+    public void NextFrame_APressBegunOnAWidgetInTheFrameOfAnEarlierClick_StaysWithTheInterface()
+    {
+        using var game = new ClaimedInputGame();
+
+        game.ClickAndPressAgainAt(OverTheWidget);
+        Assert.That(game.Held(ClaimedInputGame.Select), Is.False, "the frame the second press began in");
+
+        game.DragTo(BesideTheWidget);
+        Assert.That(game.Held(ClaimedInputGame.Select), Is.False, "the interface's press, not the game's");
+
+        game.ReleaseAt(BesideTheWidget);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(game.Held(ClaimedInputGame.Select), Is.False, "the button came up on the interface's press");
+            Assert.That(game.OrdersGiven(), Is.Empty);
+        });
+    }
+
+    /// <summary>
     /// With no interface step set the host resolves and submits exactly as it did before there was one: a
     /// click anywhere on the screen, over where a widget would be or beside it, gives its order.
     /// </summary>
@@ -267,6 +292,19 @@ public partial class GameHostTests
         public void PressAt(int at)
         {
             _host.Injection.MoveMouse(at, OverTheWidget, 0, 0);
+            _host.Injection.PressMouseButton(MouseButton.Left, at, OverTheWidget);
+            Frame();
+        }
+
+        /// <summary>
+        /// One frame carrying a press, its release and a second press, which is what a player clicking faster
+        /// than the frame rate hands the host.
+        /// </summary>
+        public void ClickAndPressAgainAt(int at)
+        {
+            _host.Injection.MoveMouse(at, OverTheWidget, 0, 0);
+            _host.Injection.PressMouseButton(MouseButton.Left, at, OverTheWidget);
+            _host.Injection.ReleaseMouseButton(MouseButton.Left, at, OverTheWidget);
             _host.Injection.PressMouseButton(MouseButton.Left, at, OverTheWidget);
             Frame();
         }
