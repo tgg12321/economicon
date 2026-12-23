@@ -213,6 +213,55 @@ public class ScenarioModPackTests
         });
     }
 
+    /// <summary>
+    /// The run's report lists every code pack with the files its bytes became an assembly from and the hash
+    /// of each, beside what reading that code cost: an agent reads off the report which build of a mod the
+    /// run was made with, without opening the replay (work/m6-code-fingerprint/goal.md, Done when, last item).
+    /// The private library the mod is built on is in it, because its bytes ran too.
+    /// </summary>
+    [Test]
+    public void Report_OfARunWhosePackCarriesAModAndItsLibrary_ListsBothFilesWithTheirHashes()
+    {
+        using var packs = PackFolder.Create();
+        using var scenarios = ScenarioFolder.Create();
+        var path = scenarios.Write(ShelfScenario(
+            packs.PackCarryingItsOwnLibrary(ThePackWithALibrary, TheLateLibraryMod, TheLibraryItIsBuiltOn)));
+
+        var exitCode = RunScenario(path, new ModuleCatalog(), out var output, out var error);
+
+        var code = TheCodeOf(TheReportOfTheRunIn(output));
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, error), Is.EqualTo((Ok, string.Empty)));
+            Assert.That(code.GetArrayLength(), Is.EqualTo(1));
+            Assert.That(code[0].GetProperty("pack").GetString(), Is.EqualTo(ThePackWithALibrary));
+            Assert.That(
+                PathsOf(code[0]),
+                Is.EqualTo(new[] { PackFolder.LibraryPath, PackFolder.CodePath }),
+                "sorted by path, as the fingerprint holds them");
+            Assert.That(HashesOf(code[0]), Is.All.Match("^0x[0-9A-F]{16}$"));
+            Assert.That(HashesOf(code[0])[0], Is.Not.EqualTo(HashesOf(code[0])[1]));
+        });
+    }
+
+    // A run whose scenario names no pack brought no code, and says so with an empty list rather than
+    // leaving the field out: a reader never has to tell a run with no mods from a report that predates it.
+    [Test]
+    public void Report_OfARunWhoseScenarioNamesNoPack_ListsNoCode()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        var path = scenarios.Write(DispatchScenario([]));
+
+        var exitCode = RunScenario(
+            path, new ModuleCatalog(() => new TestMod.DispatchModule()), out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, error), Is.EqualTo((Ok, string.Empty)));
+            Assert.That(TheCodeOf(TheReportOfTheRunIn(output)).GetArrayLength(), Is.Zero);
+        });
+    }
+
     // The fingerprint a run of this scenario takes is of the code its pack actually brought, not only of
     // what the pack's manifest and the mod's own version say: the assemblies the loader read are hashed and
     // carried through to the number a save, a replay and a joining peer compare
@@ -319,6 +368,16 @@ public class ScenarioModPackTests
 
     private static long TheCodeLoadOf(JsonElement report) =>
         report.GetProperty("run").GetProperty("codeLoadNanoseconds").GetInt64();
+
+    // The code packs of the run as its report lists them, beside the cost of reading that code.
+    private static JsonElement TheCodeOf(JsonElement report) =>
+        report.GetProperty("run").GetProperty("code");
+
+    private static string[] PathsOf(JsonElement pack) =>
+        [.. pack.GetProperty("assemblies").EnumerateArray().Select(file => file.GetProperty("path").GetString()!)];
+
+    private static string[] HashesOf(JsonElement pack) =>
+        [.. pack.GetProperty("assemblies").EnumerateArray().Select(file => file.GetProperty("hash").GetString()!)];
 
     private static string TheLastHashOf(JsonElement report) =>
         report.GetProperty("hashTrail").EnumerateArray().Last().GetProperty("hash").GetString()!;

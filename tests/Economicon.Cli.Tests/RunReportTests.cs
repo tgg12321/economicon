@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using Economicon.Sim;
@@ -502,6 +502,7 @@ public class RunReportTests
             ["commands"] = report.GetProperty("commands").GetRawText(),
             ["reloads"] = report.GetProperty("reloads").GetRawText(),
             ["singleMachine"] = report.GetProperty("singleMachine").GetRawText(),
+            ["code"] = report.GetProperty("run").GetProperty("code").GetRawText(),
             ["rejectedCommands"] = report.GetProperty("rejectedCommands").GetRawText(),
             ["ticks"] = report.GetProperty("tickTimes").GetProperty("ticks").GetRawText(),
             ["systems"] = string.Join(

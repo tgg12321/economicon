@@ -112,7 +112,7 @@ internal sealed partial class ScenarioRun
                 return new ScenarioRun(
                     scenario, catalog, folder, time, writesTrace, capturesHitches, keepsSnapshot, jobs,
                     logFile, log, metrics, profiler, world, claims, watching, reloading, played, scripted,
-                    codeLoadNanoseconds)
+                    codeLoadNanoseconds, fingerprint.Code)
                 {
                     Packs = packs,
                     Fingerprint = fingerprint,

@@ -80,9 +80,7 @@ internal static partial class ContentCommand
                 ? ContentLoad.Of(packs, defTypes, values ?? new RuleValueCatalogue([]), WorldSettingsDef.Check)
                 : null;
 
-            // The one verb that loads a pack's code, and the only place this tool does: a set with a fault
-            // has no load order, so there is nothing to load the code of either.
-            var code = asked.Verb == ContentVerb.Code && packs.Ok ? LoadedCode.Of(packs) : null;
+            var code = TheCodeOf(asked, packs, load);
 
             if (ReasonItCouldNotWrite(asked, packs, load, defTypes, out var wrote) is { } why)
             {
@@ -96,6 +94,20 @@ internal static partial class ContentCommand
                 error);
         }
     }
+
+    /// <summary>
+    /// The code the set's packs carry, loaded, or null for a verb that asks about none of it. These are the
+    /// two verbs that load a pack's code and the only place this tool does. A set with a fault has no load
+    /// order, so there is nothing to load the code of either. validate loads it for the fingerprint alone,
+    /// and so only where one is taken: the number it prints has to be the number a run over these packs
+    /// takes, and that covers the bytes every assembly was loaded from (progress.md, T6).
+    /// </summary>
+    private static LoadedCode? TheCodeOf(ContentOptions asked, PackSet packs, ContentLoad? load) => asked.Verb switch
+    {
+        ContentVerb.Code when packs.Ok => LoadedCode.Of(packs),
+        ContentVerb.Validate when load is { Ok: true } => LoadedCode.Of(packs),
+        _ => null,
+    };
 
     /// <summary>Writes what the run found, as JSON or as text, and says how the run ended.</summary>
     private static int Reported(
@@ -135,7 +147,9 @@ internal static partial class ContentCommand
                 ? PackListing.Of(packs.Packs, asked.Skipped, asked.Limit)
                 : null,
 
-            Code = Listed(code, asked),
+            // Only the code verb lists it: validate loads the code for its fingerprint and says what a run
+            // would be made with, and the listing of what became of each assembly is the other verb's answer.
+            Code = asked.Verb == ContentVerb.Code ? Listed(code, asked) : null,
 
             // A pack set with a fault has no load order, so there is no layered view to answer over either.
             File = asked.Verb == ContentVerb.File && packs.Ok ? Answered(asked, packs) : null,
@@ -147,7 +161,7 @@ internal static partial class ContentCommand
             EngineDefs = asked.Verb == ContentVerb.Validate ? EngineDefsOf(asked, load, defTypes) : null,
             Ids = IdsOf(asked, load),
             Written = wrote,
-            Fingerprint = Fingerprinted(asked, packs, load, defTypes, modules),
+            Fingerprint = Fingerprinted(asked, packs, load, code, defTypes, modules),
             Errors = Reported(Faults(packs, load, code), asked),
         };
 

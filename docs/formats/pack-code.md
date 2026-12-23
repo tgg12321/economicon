@@ -103,19 +103,33 @@ its files opened. The same listing is on the CLI, which is how an agent looks at
 $ econ content code mods/testmod
 1 code pack
   1 testmod 1.0.0
-    code/TestMod.dll@simulation L loaded
+    1 assembly
+      code/TestMod.dll@simulation L loaded
+    2 hashed files
+      code/TestLibrary.dll 0x9F2C1A7B40D5E318
+      code/TestMod.dll 0xF12D43DBA943A373
 no faults
 ```
 
 ```
 $ econ content code mods/testmod --json
 {"ok":true,...,"code":{"total":1,"skipped":0,"limit":50,"shown":[{"id":"testmod","version":"1.0.0",
- "assemblies":[{"path":"code/TestMod.dll","runs":"simulation","tier":"L","loaded":true,"skipped":null}]}]},
+ "assemblies":{"total":1,"skipped":0,"limit":50,"shown":[
+   {"path":"code/TestMod.dll","runs":"simulation","tier":"L","loaded":true,"skipped":null}]},
+ "hashed":{"total":2,"skipped":0,"limit":50,"shown":[
+   {"path":"code/TestLibrary.dll","hash":"0x9F2C1A7B40D5E318"},
+   {"path":"code/TestMod.dll","hash":"0xF12D43DBA943A373"}]}}]},
  "errors":{"total":0,"skipped":0,"limit":50,"shown":[]}}
 ```
 
-`code` is the one `econ content` verb that loads pack code. `--limit` and `--skip` page the list, as on every
-other verb.
+`assemblies` is what became of each assembly the manifest names; `hashed` is every file of the pack whose
+bytes became an assembly, by path, with a hash over exactly those bytes. A private library the pack's code
+turned out to need is in `hashed` and in no manifest, and an assembly the load left unread is in neither: its
+file was never opened, so there are no bytes of it to hash. `hashed` is the code part of the content
+fingerprint a run over these packs takes, which is what tells two builds of one mod under one version apart.
+
+`code` and `validate` are the two `econ content` verbs that load pack code: `validate` loads it for the
+fingerprint it prints and lists none of it. `--limit` and `--skip` page every list, as on every other verb.
 
 ## What the loader refuses
 

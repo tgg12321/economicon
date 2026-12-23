@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Content;
+using Economicon.Mods;
 using Economicon.Sim;
 
 namespace Economicon.Cli;
@@ -22,6 +23,7 @@ internal static partial class ContentCommand
         ContentOptions asked,
         PackSet packs,
         ContentLoad? load,
+        LoadedCode? code,
         DefTypeRegistry? defTypes,
         IReadOnlyList<FingerprintedModule> modules)
     {
@@ -30,9 +32,10 @@ internal static partial class ContentCommand
             return null;
         }
 
-        // No code part: this verb reads a pack set and makes no module, so it loads no assembly to hash
-        // (work/m6-code-fingerprint/plan.json, T6, which decides where it gets one).
-        var taken = ContentFingerprint.Of(load, packs, defTypes, modules, []);
+        // The code part comes from the same load a run's does (LoadedCode.Of), which hashes the bytes every
+        // assembly was loaded from and makes no module out of any of them: the modules part stays the host's
+        // own catalog, so the number is a run's number for a host holding these modules (progress.md, T6).
+        var taken = ContentFingerprint.Of(load, packs, defTypes, modules, code?.Fingerprinted ?? []);
         return new ContentFingerprinted(
             taken.ToString(),
             [.. taken.Packs.Select(pack => new VersionedId(pack.Id, pack.Version.ToString()))],
