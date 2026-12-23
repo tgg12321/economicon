@@ -828,7 +828,7 @@ virtual Economicon.UI.IconSource.Invoke(Economicon.Core.NamespacedId icon) -> Ec
 Economicon.UI.ThemeArtJson
 static Economicon.UI.ThemeArtJson.Write(Economicon.UI.ResolvedTheme! theme, Economicon.UI.ThemeArt! art, System.IO.Stream! output) -> void
 Economicon.UI.PresentationContent
-Economicon.UI.PresentationContent.PresentationContent(Economicon.UI.ThemeLibrary! themes, Economicon.UI.TextLibrary! texts, Economicon.UI.FontLibrary! fonts, Economicon.Content.ContentLookup! files, Economicon.UI.IconSource! icons) -> void
+Economicon.UI.PresentationContent.PresentationContent(Economicon.UI.ThemeLibrary! themes, Economicon.UI.FontLibrary! fonts, Economicon.Content.ContentLookup! files, Economicon.UI.IconSource! icons) -> void
 Economicon.UI.PresentationContent.Switching(Economicon.Core.NamespacedId theme, string! language) -> Economicon.UI.PresentationLoad!
 Economicon.UI.PresentationLoad
 Economicon.UI.PresentationSet

@@ -187,6 +187,24 @@ public class PresentationSwitchTests
         });
     }
 
+    [Test]
+    public void Begin_AfterALoadThatThrew_StartsOverAndSwitches()
+    {
+        using var scene = Scene();
+        scene.Switching.Begin(
+            scene.Content.Switching(new NamespacedId("testpack.themes:no-such-theme"), "en"), UiScale.One);
+        scene.WaitForTheLoad();
+        Assert.That(() => scene.Frame(), Throws.ArgumentException);
+
+        SwitchTo(scene, SwitchScene.Plain, "en");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scene.Switching.InUse!.Theme.Theme.ToString(), Is.EqualTo(SwitchScene.Plain));
+            Assert.That(scene.Switching.State, Is.EqualTo(SwitchState.Settled), "and the throw is not thrown again");
+        });
+    }
+
     private static SwitchScene Scene() =>
         new(SwitchDefs.Themes, SwitchDefs.Texts, SwitchDefs.Fonts(), mostFramesAWarmingTakes: MostFrames);
 

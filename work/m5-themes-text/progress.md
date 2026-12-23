@@ -520,3 +520,125 @@ draws its text. (2) Two styles naming one icon each ask the icon source for it; 
 same handle both times, so nothing is loaded twice, but the lookup does walk the packs once per style.
 (3) A fault names the line the style def starts on and not the line of the `font` or `icon` field itself,
 which is T2's follow-up (1) and the same cause: `PackStyle` keeps one place per def.
+
+## 2026-12-23 — T6: Loading a look and a wording off the frame thread, and swapping whole sets
+
+A host now changes the look and the wording of a running game through `PresentationSwitch`: `Begin` hands a
+`PresentationLoad` to a thread of its own, which resolves the theme, reads its art and checks the language;
+`Advance`, once a frame on the frame thread, warms the glyphs that set will draw and, when they are all in the
+atlas, puts the whole set in use with one write. Until then every frame draws the old look and the old
+wording, so nothing on screen is ever half of each. New in `src/Economicon.UI`: `PresentationSwitch` (with
+`PresentationSwitch.Warming.cs`), `PresentationSet`, `PresentationLoad`, `PresentationContent`, `SwitchState`
+and `PresentationSwitchJson`; `GlyphSupply.FrameThread` (internal) so the switch can refuse a thread that
+draws no frames.
+
+A load that reported a fault leaves the set in use in use, keeps the faults in `Faults` and leaves the state
+`refused`; a load that threw (a theme ID no pack declares, a language no pack declares) is carried to the
+frame thread and thrown out of `Advance` once, so the host can try another one rather than throwing out of
+every frame from then on. The frames a switch takes, the glyphs it warmed of the glyphs it wanted and the
+atlas refills it caused are counted and reported, in `PresentationSwitchJson` and in one log line a switch.
+
+### Decision: how the glyphs of a new look and wording are warmed (T6, 2026-12-23)
+**Options:** (a) warm before the swap - ask the supply for every glyph the new set will draw, a bounded share
+of the intake per frame, and swap only when they are all there; (b) swap at once and let the text appear over
+the frames after it.
+**Sources:** the repo, opened in this session. `GlyphSupply.AskedPerFrame` is 1024 and `Ask`
+(src/Economicon.UI/GlyphSupply.cs:269-276) drops silently once that many are outstanding, so a warming that
+filled the intake would push the glyphs on screen out of it; `RasterizeOne`
+(src/Economicon.UI/GlyphSupply.Rasterizing.cs:69-77) empties the whole atlas when a glyph has nowhere to go,
+and `StartFrame` (GlyphSupply.cs:138-151) then drops every place the frame thread knew, which is the blanking
+the goal's *Risks* section names. `GlyphSupplyRefillTests.Rasterize_TheFramesAfterARefill_...`
+(tests/Economicon.UI.Tests/GlyphSupplyRefillTests.cs:74) shows what (b) comes to: the glyphs on screen are
+pending for the frames their pixels take to come back.
+**Chosen:** (a), which is what goal.md recommends, with two bounds the evidence asks for: a warming frame asks
+for at most 256 glyphs (a quarter of the intake, so the frame's own drawing keeps three quarters of it), and
+a warming that has not finished in `mostFramesAWarmingTakes` frames goes ahead without the glyphs that are
+left, because a set the atlas cannot hold would otherwise keep the old look on screen for good. The cost is
+that a switch takes two frames at best rather than one, and that a host has to state the bound.
+
+### Decision: which thread turns a character into a glyph (T6, 2026-12-23)
+**Options:** (a) the load's own thread works out the glyph numbers with the list; (b) the frame thread does
+it while it warms, and the list holds characters.
+**Sources:** the repo, opened in this session. `IFontFace` (src/Economicon.UI/IFontFace.cs:9-14) promises
+nothing about two threads on one face at the same time, and `GlyphSupply.Rasterize` is already calling
+`MetricsOf` and `Rasterize` on a thread of its own while the frame thread calls `GlyphFor` from
+`TextLayout` (src/Economicon.UI/TextLayout.cs:89); `GlyphMeasurements` (GlyphMeasurements.cs:9-16) documents
+that it is safe for exactly those two and no more.
+**Chosen:** (b). (a) would put a third thread on one face, which nothing promises; (b) uses the thread that
+already asks a face for glyph numbers, and the answers are cached after the first warming frame, so a warmed
+frame allocates nothing. The cost is a little work on the frame thread per warming frame, measured at 0 bytes
+over 2,000 frames.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 278.6s` (build ok, tests (fast) ok with the
+3s limit unjudged on a PC 46% busy, guard scan ok). 21 new tests. `PresentationSwitchTests` covers the load
+running on a thread that is not the frame's, a frame while the load still runs, the swap putting theme,
+art and language in use together with every frame before it still drawing the old set, a load whose theme
+names a font nothing registers (refused, with the pack, file and line, and the old wording still in use), the
+frames a switch took, a second `Begin` while one is under way, a load that threw reaching the frame thread,
+and a switch after one that threw. `PresentationSwitchWarmingTests` covers a warming with room for it leaving
+every glyph on screen where it was and causing no refill, a warming the atlas has no room for going ahead at
+its bound with a line in the log, a style whose font cannot be read warming nothing and switching all the
+same, a set of more than one frame's share spread over frames with the drawn line whole in each, and a switch
+to a real TrueType face (Syncopate) over a language of 62 distinct characters on a page too small for them,
+which refills the atlas and still leaves the table's own line drawing.
+`PresentationSwitchAllocationTests` holds a warming frame and a frame with no switch under way at 0 bytes
+over 2,000 measured frames. `PresentationSwitchJsonTests` reads the written report back before any switch,
+after one, and after a refused load. `FontLibraryTests.Register_WhileAnotherThreadIsReadingFonts_...` is the
+acceptance item for registering a font while a load runs.
+
+**Registering a font while a load runs: safe, and the switch's own path does not do it.** `FontLibrary.Add`
+(src/Economicon.UI/FontLibrary.cs:90-111) takes the library's lock and publishes the entries and the count in
+one write, and the entries it copies into a longer array are the same `Font` objects
+(FontLibrary.cs:337-351), so a `Load()` reading the shorter array still writes the face onto the object the
+longer one holds; `Load`'s own read (FontLibrary.cs:192) reads one snapshot, so a font registered after it is simply
+read by the next `Load`, and `TryNumber` (FontLibrary.cs:121-127) takes the same lock as `Add`. The new test
+registers a fifth font, the one that makes the entries longer, while a held read has the library loading, and
+checks all five are read, numbered and still named as they were. The switch's own loading path registers no
+font at all: `PresentationContent.Switching` resolves and reads, and `ThemeArt.Of` only asks `TryNumber`.
+
+**What I looked at, not only the tests.** `econ` still has no UI def types in its registry (goal.md, *Missing
+on main*, left to `m5-layout-files`), so I printed `PresentationSwitchJson` at every step of two switches from
+a throwaway test (since removed), over a scene whose second font is the real Syncopate face. Before anything:
+`"state":"settled"`, `"inUse":null`. After `Begin` and before the load was joined: `"state":"loading"`. Once
+loaded: `"state":"warming"`, `"glyphsToWarm":3`, the plain theme and English still null in use. After two
+frames: `"state":"settled"`, `"framesTaken":2`, `"glyphsWarmed":3`, `"inUse":{"theme":"testpack.themes:plain",
+"language":"en","styles":2}`. Switching to the dark theme and the 62-character language: `"glyphsToWarm":62`
+while the plain set was still the one in use, then 62 of 62 warmed in two frames, no refills, the atlas at
+0.199 of one page with 65 glyphs cached, and the text library reading `yy` and falling back to `en`. A load
+of the broken theme left `"state":"refused"` with the dark set still in use and one fault naming the pack,
+`defs/themes.json`, line 21 and the font ID. The log lines read: two fonts read, `Switched to theme
+testpack.themes:plain and language en after 2 frames, 3 of 3 glyphs warmed, 0 atlas refills`, the same for the
+dark theme, and `A look and wording were refused: the load reported 1 faults`.
+
+**Routine choices, one line each.** Chose a `PresentationLoad` delegate the switch runs over giving the switch
+the content libraries itself: `ContentLookup` and `IconSource` go stale when the packs change, and a switch
+that held them would have to be rebuilt with them. Chose `PresentationContent` beside it so the resolve, the
+art lookup and the language check are written once rather than at every host's call site. Chose to drop
+`TextLibrary` from `PresentationContent` after the language check moved into the switch: the switch is where a
+language that no pack declares has to be caught, because `TextLibrary.Choose` throws and a throw at the swap
+would leave the switch half done with no way to start another. Chose `PresentationSet` as a sealed class over
+a record: nothing compares two of them, and a record's equality would be six more lines of declared API.
+Chose to count a frame while the load still runs, so `FramesTaken` is the frames a switch took from `Begin`
+and not just the warming. Chose to let a wording's placeholder names be warmed with its own characters rather
+than parse the wording a second time. Chose to warm the characters of the default language beside the chosen
+one, since a text the new language leaves out is drawn in the default language's words. Chose to warm only a
+style that names both a font and a size: a style with one of the two draws its text at a widget's own default,
+which only a widget knows. Chose to throw what the load threw once and forget it, so a wrong theme ID does not
+throw out of every frame from then on. Chose `Action<Action> inTheBackground` with `Task.Run` as the default,
+as `ReloadPreparation` (src/Economicon.HotReload/ReloadPreparation.cs:83) already does, so a test waits on a
+thread of its own.
+
+**Notes for review, with reasons.** `src/Economicon.UI/PublicAPI.Unshipped.txt` changed: `PresentationSwitch`,
+`PresentationSet`, `PresentationLoad`, `PresentationContent`, `SwitchState` and `PresentationSwitchJson` are
+the engine's API, since a game's host switches its look and wording and an agent reads what the switch cost.
+
+**Follow-ups noticed.** (1) A `Begin` while a switch is under way throws; a game whose player clicks through a
+theme list would rather the later choice replaced the pending one. T9 should say which it wants. (2) The scale
+is taken at `Begin`; a player who changes the interface scale while a switch warms gets glyphs warmed at the
+old size, which the frames after the swap fill in at the new one. (3) A switch is bounded in frames, not in
+what the atlas can hold: a set larger than the atlas goes ahead at the bound every time, which the owner would
+see as text that takes a moment to appear. A host wanting better would size the atlas for its largest theme
+and language. (4) T5's follow-up (1), a real TrueType file in the committed themes pack, is still open; the
+switching tests read Syncopate from the CLI's font folder instead, which the test project already copies.
+(5) `PresentationSwitch` is not yet reachable from `econ`, for the same reason as T3 and T5: the CLI registers
+no UI def types.

@@ -160,11 +160,12 @@ public sealed partial class PresentationSwitch
     /// new set in use. Answers whether that happened in this frame. Allocates nothing while warming.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// The thread that draws the frames is not the one the supply's frames are opened on.
+    /// Another thread opened this interface's frames, so this one draws none of them.
     /// </exception>
     public bool Advance()
     {
-        _failure?.Throw();
+        RefuseAThreadThatDrawsNoFrames();
+        ThrowWhatTheLoadThrew();
         var state = State;
         if (state is not (SwitchState.Loading or SwitchState.Warming))
         {
@@ -188,6 +189,33 @@ public sealed partial class PresentationSwitch
         return true;
     }
 
+    // What the load threw, on the thread that asked for it. Thrown once and then forgotten, so a host whose
+    // theme ID was wrong can try another one rather than throwing out of every frame from here on.
+    private void ThrowWhatTheLoadThrew()
+    {
+        var failure = Volatile.Read(ref _failure);
+        if (failure is null)
+        {
+            return;
+        }
+
+        Volatile.Write(ref _failure, null);
+        failure.Throw();
+    }
+
+    // Warming asks the supply for glyphs, which is the frame thread's to do: another thread would write over
+    // what that thread knows about the atlas, and nothing above would see it happen.
+    private void RefuseAThreadThatDrawsNoFrames()
+    {
+        var drawing = _glyphs.FrameThread;
+        if (drawing != 0 && drawing != Environment.CurrentManagedThreadId)
+        {
+            throw new InvalidOperationException(
+                FormattableString.Invariant(
+                    $"Thread {drawing} draws this interface's frames, so thread {Environment.CurrentManagedThreadId} may not move a switch along: warming asks for glyphs, and one thread does that."));
+        }
+    }
+
     // The background thread's whole job: build the new set, and then list the glyphs it will draw with, so
     // the frame thread has nothing to work out and nothing to allocate when it starts warming.
     private void LoadAndPlanTheWarming(PresentationLoad load)
@@ -196,6 +224,13 @@ public sealed partial class PresentationSwitch
         {
             var faults = new List<ContentError>();
             var loaded = load(faults);
+            if (loaded is not null)
+            {
+                // Checked here and not at the swap: Choose throws, and a throw between two frames would leave
+                // the switch half done with no way to start another.
+                RefuseALanguageNoPackDeclares(loaded.Language);
+            }
+
             if (faults.Count > 0 || loaded is null)
             {
                 _faults = [.. faults];
@@ -213,9 +248,24 @@ public sealed partial class PresentationSwitch
         {
             // The top of a thread of our own: left unhandled here it would close the game with nothing to
             // read, so it is carried to the frame thread and thrown again out of Advance.
-            _failure = ExceptionDispatchInfo.Capture(problem);
+            Volatile.Write(ref _failure, ExceptionDispatchInfo.Capture(problem));
             Volatile.Write(ref _state, (int)SwitchState.Refused);
         }
+    }
+
+    private void RefuseALanguageNoPackDeclares(string language)
+    {
+        foreach (var declared in _texts.Languages)
+        {
+            if (string.Equals(declared.Code, language, StringComparison.Ordinal))
+            {
+                return;
+            }
+        }
+
+        throw new ArgumentException(
+            $"'{language}' is no language any loaded pack declares, so no switch can put it in use.",
+            nameof(language));
     }
 
     // One write puts the whole set in use, and the language goes with it: both happen between two frames, on
@@ -231,6 +281,7 @@ public sealed partial class PresentationSwitch
             loaded.Theme.Theme.ToString(),
             loaded.Language,
             Volatile.Read(ref _framesTaken),
+            Volatile.Read(ref _glyphsWarmed),
             Volatile.Read(ref _glyphsToWarm),
             Volatile.Read(ref _refills));
         if (!warmed)
@@ -245,9 +296,15 @@ public sealed partial class PresentationSwitch
     [LogMessage(
         LogLevel.Information,
         "Switched to theme {Theme} and language {Language} after {Frames} frames, "
-        + "{Glyphs} glyphs warmed, {Refills} atlas refills")]
+        + "{Warmed} of {Wanted} glyphs warmed, {Refills} atlas refills")]
     private static partial void Switched(
-        JsonLinesLogger logger, string theme, string language, long frames, long glyphs, long refills);
+        JsonLinesLogger logger,
+        string theme,
+        string language,
+        long frames,
+        long warmed,
+        long wanted,
+        long refills);
 
     [LogMessage(LogLevel.Warning, "A look and wording were refused: the load reported {Faults} faults")]
     private static partial void LoadRefused(JsonLinesLogger logger, long faults);

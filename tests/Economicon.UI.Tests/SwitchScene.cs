@@ -74,7 +74,7 @@ internal sealed class SwitchScene : IDisposable
         new ThreadOfItsOwn(() => Fonts.Load()).Join();
         Atlas = new GlyphAtlas(pageSize, pageCount: 1, Padding);
         Glyphs = new GlyphSupply(Atlas, Fonts, PixelBudget, _log.CreateLogger("engine:text"));
-        Content = new PresentationContent(Themes, Texts, Fonts, Packs.Lookup, NoIconIsAsked);
+        Content = new PresentationContent(Themes, Fonts, Packs.Lookup, NoIconIsAsked);
         Switching = new PresentationSwitch(
             Texts,
             Fonts,

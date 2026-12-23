@@ -14,6 +14,6 @@ public enum SwitchState
     /// <summary>The glyphs the new set needs are being warmed, a bounded share of them per frame.</summary>
     Warming,
 
-    /// <summary>The last switch's load reported a fault, so it changed nothing.</summary>
+    /// <summary>The last switch's load reported a fault or threw, so it changed nothing.</summary>
     Refused,
 }

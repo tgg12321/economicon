@@ -9,12 +9,17 @@ namespace Economicon.UI.Tests;
 /// </summary>
 internal static class SwitchDefs
 {
-    /// <summary>A table styled in two themes, each with a font and a size of its own, and one broken theme.</summary>
+    /// <summary>
+    /// A table styled in two themes, each with a font and a size of its own, one broken theme whose style
+    /// names a font nothing registers, and one that styles the table at five sizes, so the set a switch to it
+    /// warms is larger than one frame's share.
+    /// </summary>
     internal const string Themes = """
         [
           { "type": "engine:ui-theme", "id": "testpack.themes:plain" },
           { "type": "engine:ui-theme", "id": "testpack.themes:dark" },
           { "type": "engine:ui-theme", "id": "testpack.themes:broken" },
+          { "type": "engine:ui-theme", "id": "testpack.themes:many" },
           {
             "type": "engine:ui-style",
             "id": "testpack.themes:plain-table",
@@ -30,6 +35,50 @@ internal static class SwitchDefs
             "widget": "engine:table",
             "font": "testpack.themes:display",
             "fontSize": { "pixels": 16 }
+          },
+          {
+            "type": "engine:ui-style",
+            "id": "testpack.themes:many-table",
+            "theme": "testpack.themes:many",
+            "widget": "engine:table",
+            "font": "testpack.themes:display",
+            "fontSize": { "pixels": 16 }
+          },
+          {
+            "type": "engine:ui-style",
+            "id": "testpack.themes:many-table-big",
+            "theme": "testpack.themes:many",
+            "widget": "engine:table",
+            "styleClass": "big",
+            "font": "testpack.themes:display",
+            "fontSize": { "pixels": 24 }
+          },
+          {
+            "type": "engine:ui-style",
+            "id": "testpack.themes:many-table-small",
+            "theme": "testpack.themes:many",
+            "widget": "engine:table",
+            "styleClass": "small",
+            "font": "testpack.themes:display",
+            "fontSize": { "pixels": 12 }
+          },
+          {
+            "type": "engine:ui-style",
+            "id": "testpack.themes:many-table-huge",
+            "theme": "testpack.themes:many",
+            "widget": "engine:table",
+            "styleClass": "huge",
+            "font": "testpack.themes:display",
+            "fontSize": { "pixels": 32 }
+          },
+          {
+            "type": "engine:ui-style",
+            "id": "testpack.themes:many-table-tiny",
+            "theme": "testpack.themes:many",
+            "widget": "engine:table",
+            "styleClass": "tiny",
+            "font": "testpack.themes:display",
+            "fontSize": { "pixels": 10 }
           },
           {
             "type": "engine:ui-style",
@@ -87,6 +136,9 @@ internal static class SwitchDefs
 
     /// <summary>The theme whose style names a font nothing registers, which is what a refused load is about.</summary>
     internal const string Broken = "testpack.themes:broken";
+
+    /// <summary>The theme that styles the table at five sizes, which is more glyphs than one frame warms.</summary>
+    internal const string ManySizes = "testpack.themes:many";
 
     /// <summary>The two fonts those themes name, in the order they are numbered.</summary>
     internal static (string Id, IFontFace? Face)[] Fonts() =>

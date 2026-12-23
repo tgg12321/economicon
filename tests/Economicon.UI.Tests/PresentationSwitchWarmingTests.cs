@@ -18,6 +18,9 @@ public class PresentationSwitchWarmingTests
     /// <summary>A page with room for both the old set and the new one, so no warming needs a refill.</summary>
     private const int RoomyPage = 256;
 
+    /// <summary>A page with room for the dark theme's five sizes of the wide language, several hundred glyphs.</summary>
+    private const int LargePage = 1024;
+
     /// <summary>
     /// A page the many-charactered language's glyphs cannot all fit on beside what is drawn, so warming it
     /// empties the atlas again and again and the switch ends at the bound instead.
@@ -121,6 +124,63 @@ public class PresentationSwitchWarmingTests
             Assert.That(scene.Switching.GlyphsWarmed, Is.Zero, "a font with no face has nothing to warm");
             Assert.That(frames, Is.EqualTo(4), "it went ahead at the bound rather than waiting for good");
             Assert.That(scene.Switching.InUse!.Theme.Theme.ToString(), Is.EqualTo(SwitchScene.Dark));
+        });
+    }
+
+    [Test]
+    public void Advance_ASwitchToARealFontOfManyCharacters_LeavesTheTableDrawingAcrossAnAtlasRefill()
+    {
+        // A real TrueType face, so the glyphs the warming asks for are the sizes a font file really gives and
+        // the page really runs out of room (goal work/m5-themes-text, *Risks*: glyph refills during a switch).
+        using var scene = new SwitchScene(
+            SwitchDefs.Themes,
+            SwitchDefs.Texts,
+            [(SwitchScene.Body, new BoxFontFace()), (SwitchScene.Display, TrueTypeFonts.Read(TestFonts.Syncopate()))],
+            pageSize: CrampedPage,
+            mostFramesAWarmingTakes: 8);
+        FirstSwitch(scene, SwitchScene.Plain, "en");
+        DrawUntilItIsAllThere(scene, SwitchDefs.BodyFont, "abc");
+
+        scene.Switching.Begin(
+            scene.Content.Switching(new NamespacedId(SwitchScene.Dark), "yy"), UiScale.One);
+        scene.WaitForTheLoad();
+        var frames = scene.FramesUntilItSwitches(
+            MostFrames, () => scene.Drawn(SwitchDefs.BodyFont, Size, "abc"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scene.Switching.GlyphsToWarm, Is.GreaterThan(60), "a language of many characters");
+            Assert.That(frames, Is.GreaterThan(1), "the warming ran over frames of its own");
+            Assert.That(scene.Switching.Refills, Is.GreaterThan(0), "the page ran out of room for them");
+            Assert.That(scene.Switching.InUse!.Language, Is.EqualTo("yy"));
+        });
+
+        // What the table shows in the new wording: it comes back within a few frames, never blank for good.
+        var there = DrawUntilItIsAllThere(scene, SwitchDefs.DisplayFont, SwitchDefs.WideLine);
+
+        Assert.That(there, Is.GreaterThan(0));
+    }
+
+    [Test]
+    public void Advance_ASetLargerThanOneFramesShare_SpreadsItOverFramesAndKeepsTheLineOnScreen()
+    {
+        // Five sizes over the wide language's characters come to more glyphs than a warming frame may ask
+        // for, so the set is warmed over several frames and the drawing keeps its own share of the intake.
+        using var scene = Scene(LargePage);
+        FirstSwitch(scene, SwitchScene.Plain, "en");
+        DrawUntilItIsAllThere(scene, SwitchDefs.BodyFont, "abc");
+
+        scene.Switching.Begin(
+            scene.Content.Switching(new NamespacedId(SwitchDefs.ManySizes), "yy"), UiScale.One);
+        scene.WaitForTheLoad();
+        var drawn = DrawnWhileItWarms(scene, SwitchDefs.BodyFont, "abc");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scene.Switching.GlyphsToWarm, Is.GreaterThan(256), "more than one frame may ask for");
+            Assert.That(drawn.Count, Is.GreaterThan(1), "the warming took more than one frame");
+            Assert.That(drawn, Has.All.EqualTo("abc".Length), "and every frame of it drew the line whole");
+            Assert.That(scene.Switching.GlyphsWarmed, Is.EqualTo(scene.Switching.GlyphsToWarm));
         });
     }
 

@@ -170,3 +170,23 @@ looks can carry one from now on, and the widgets pick it up when they are styled
 
 **To change it later:** the field is part of what a pack writes, so a look that names a picture would have to
 be rewritten; nothing else depends on it yet.
+
+## A7 (T6, 2026-12-23): A look that needs more letters than fit arrives with some text a moment late
+**Question:** A switch of look and language shows the old one until every letter of the new one is ready.
+What should happen when the new one needs more letters than there is room for, so that moment never comes?
+
+**Options:**
+- *Go ahead after a set number of drawn moments, with the letters that are left still coming* (what I did):
+  the new look always arrives; in the rare case where it needs more letters than fit, a little of its text
+  appears over the next few moments instead of all at once.
+- *Keep showing the old look until every letter is ready*: never a moment of missing text, but a look that
+  asks for more than fits would never arrive at all, and nothing on screen would say why.
+- *Change at once, every time, and let the text appear as it comes*: the simplest, and the one the goal
+  weighed and did not pick, because every ordinary switch would then flicker its text.
+
+**Chosen:** the first. Every ordinary switch still changes in one moment with nothing missing, which is what
+the goal asks for; the set number of moments is only what stops a look that cannot fit from being stuck for
+good, and the game writes down each time it happened so this is never silent.
+
+**To change it later:** the number of moments is one setting the game states when it starts, so a different
+number, or waiting for good, is a one-line change; nothing a pack writes depends on it.

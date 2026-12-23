@@ -89,7 +89,7 @@
         "Registering a font while a load runs is proven safe, or the loading path avoids it; progress.md records which and the evidence."
       ],
       "depends": ["T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
