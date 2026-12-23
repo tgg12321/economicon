@@ -75,6 +75,14 @@ internal static class Uploads
     public static (int Frames, int Most, long Total) Carry(
         IRenderer renderer, OffscreenTarget target, params Texture[] textures)
     {
+        // Every renderer owns the one texel it fills rectangles from, created with it, so its first frames
+        // carry that texel beside the test's own textures and a test measuring uploads waits for it too
+        // (work/m5-layout-tree/progress.md, T7).
+        if (renderer is Renderer withATexel && Array.IndexOf(textures, withATexel.RectangleTexel) < 0)
+        {
+            textures = [.. textures, withATexel.RectangleTexel];
+        }
+
         var bytesTheyHold = 0L;
         foreach (var texture in textures)
         {

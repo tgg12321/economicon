@@ -117,30 +117,36 @@ public class CommittedPackTests
     }
 
     /// <summary>
-    /// The order above with each sample data mod right after the pack whose content it changes, which is the
-    /// pack it depends on. A data mod is found on disk rather than named here, because no test but its own
-    /// may name one (<see cref="SamplePackNamesTests"/>). The repo commits one data mod per pack, so how two
-    /// mods of the same pack would sit among themselves is not settled here.
+    /// The order above with the sample packs that are files alone, each where its ID puts it. They are found on
+    /// disk rather than named here, because no test but its own may name one (<see cref="SamplePackNamesTests"/>).
+    /// A pack follows a pack it depends on only when that pack is the one loaded right before it; where it is
+    /// not, nothing holds the pack back and its ID decides its place.
     /// </summary>
     private static string[] TheOrderWithTheSamplesDataMods()
     {
         var order = TheOrderTheCommittedPacksLoadIn.ToList();
-        foreach (var (id, dependency) in TheSamplesDataMods())
+        foreach (var pack in TheSamplesDataPacks())
         {
-            var afterThePackItChanges = order.FindIndex(
-                place => place.StartsWith($"{dependency} ", StringComparison.Ordinal)) + 1;
-            order.Insert(afterThePackItChanges, $"{id} FollowsDependency {dependency}");
+            var place = order.FindIndex(other => string.CompareOrdinal(IdIn(other), pack.Id) > 0);
+            var before = IdIn(order[place - 1]);
+            order.Insert(
+                place,
+                pack.Dependencies.Any(dependency => string.Equals(dependency.Id, before, StringComparison.Ordinal))
+                    ? $"{pack.Id} FollowsDependency {before}"
+                    : $"{pack.Id} IdTieBreak -");
         }
 
         return [.. order];
     }
 
+    private static string IdIn(string place) => place[..place.IndexOf(' ', StringComparison.Ordinal)];
+
     /// <summary>
-    /// Every sample pack that is files alone - a sample folder with no project in it, which is what a data
-    /// mod is (the same rule <see cref="SamplePackNamesTests"/> finds them by) - as its ID and the ID of the
-    /// one pack it changes.
+    /// Every sample pack that is files alone, in the order their IDs put them in: a sample folder with no
+    /// project in it, which is what a data mod is (the same rule <see cref="SamplePackNamesTests"/> finds
+    /// them by).
     /// </summary>
-    private static (string Id, string Dependency)[] TheSamplesDataMods() =>
+    private static PackManifest[] TheSamplesDataPacks() =>
     [
         .. PackFolders()
             .Where(static folder => RepoPathOf(folder).StartsWith("samples/", StringComparison.Ordinal)
@@ -148,8 +154,7 @@ public class CommittedPackTests
             .Select(static folder => PackManifest
                 .Read(RepoPathOf(folder), File.ReadAllBytes(Path.Combine(folder, PackManifest.FileName)))
                 .Manifest!)
-            .Select(static manifest => (Id: manifest.Id, Dependency: manifest.Dependencies.Single().Id))
-            .OrderBy(static mod => mod.Id, StringComparer.Ordinal),
+            .OrderBy(static manifest => manifest.Id, StringComparer.Ordinal),
     ];
 
     /// <summary>Each committed pack as the loading call takes it: the folder its manifest sits in.</summary>

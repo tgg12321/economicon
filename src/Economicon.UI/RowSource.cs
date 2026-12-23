@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using Economicon.Core;
@@ -54,6 +54,12 @@ public abstract class RowSource
     }
 
     /// <summary>
+    /// How many times anything in this source has been reported changed, which lets a table skip a layout
+    /// without reading a count per row. Compared for equality, so a count that wrapped still reads as changed.
+    /// </summary>
+    internal int Reports { get; private set; }
+
+    /// <summary>
     /// How often the row has been reported changed, or zero for a row no report has ever covered.
     /// </summary>
     internal int ChangeCountOf(int row) => row < _changeCounts.Length ? _changeCounts[row] : 0;
@@ -67,6 +73,11 @@ public abstract class RowSource
     /// <exception cref="ArgumentOutOfRangeException">The range is not inside the source's rows.</exception>
     protected void ReportChanged(int firstRow, int rows)
     {
+        unchecked
+        {
+            Reports++;
+        }
+
         ArgumentOutOfRangeException.ThrowIfNegative(firstRow);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rows);
         var rowCount = RowCount;

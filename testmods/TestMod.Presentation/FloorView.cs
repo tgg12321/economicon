@@ -30,12 +30,11 @@ public sealed class FloorView : IPublicationWriter<FloorCell>
         commands.Add(new NamespacedId("testpack.bindings:select"), command, writer => writer.WriteByte(97));
     }
 
-    /// <summary>Draw the floor at one pixel per cell using a caller-owned white texel.</summary>
-    public void Open(GameHost host, World world, Texture white)
+    /// <summary>Draw the floor at one pixel per cell, each cell a filled rectangle in its warmth.</summary>
+    public void Open(GameHost host, World world)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(world);
-        ArgumentNullException.ThrowIfNull(white);
         var (width, height) = host.Size;
         var camera = OrthographicCamera.OverPixels(width, height);
         host.OpenView(FloorModule.WarmthView, Handover, () => Subscribe(world),
@@ -47,8 +46,8 @@ public sealed class FloorView : IPublicationWriter<FloorCell>
                 {
                     var position = new Vector2(i % FloorModule.Width, i / FloorModule.Width);
                     var warmth = byte.CreateSaturating(cells[i].Warmth);
-                    frame.Renderer.DrawSprite(RenderPass.Scene, white, new Material(TextureFilter.Nearest),
-                        new Sprite(position, Vector2.One, new TexelRect(0, 0, 1, 1), new Rgba(warmth, 0, 0, 255)));
+                    frame.Renderer.DrawRectangle(
+                        RenderPass.Scene, position, Vector2.One, new Rgba(warmth, 0, 0, 255));
                 }
             });
     }

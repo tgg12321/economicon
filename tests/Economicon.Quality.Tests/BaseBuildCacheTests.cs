@@ -39,10 +39,38 @@ public class BaseBuildCacheTests
 
     private string? _link;
 
+    /// <summary>
+    /// One build of HEAD for every test that only looks at a finished one, with what was seen around the making of
+    /// it. Each test building its own was three more builds of the same commit on every run of the full gate.
+    /// </summary>
+    private string _keptFolder = null!;
+
+    private BaseBuild _kept = null!;
+    private TimeSpan _building;
+    private string[] _entriesOnceBuilt = null!;
+    private (string Before, string After) _status;
+    private string _worktreesOnceBuilt = null!;
+
+    [OneTimeSetUp]
+    public async Task BuildHeadOnce()
+    {
+        _keptFolder = MakeACacheFolder();
+        var before = await GitAsync("status", "--porcelain");
+
+        var building = Stopwatch.StartNew();
+        _kept = new BaseBuildCache(Worktree.Root, _keptFolder, BuildTimeout).Of("HEAD");
+        _building = building.Elapsed;
+
+        _status = (before, await GitAsync("status", "--porcelain"));
+        _worktreesOnceBuilt = await GitAsync("worktree", "list", "--porcelain");
+        _entriesOnceBuilt = Directory.GetFileSystemEntries(_keptFolder);
+    }
+
+    [OneTimeTearDown]
+    public void RemoveTheKeptBuild() => FolderRemoval.Delete(_keptFolder);
+
     [SetUp]
-    public void MakeAnEmptyCacheFolder() =>
-        _folder = Directory.CreateDirectory(
-            Path.Combine(Path.GetTempPath(), "economicon-base-build-tests", Guid.NewGuid().ToString("N"))).FullName;
+    public void MakeAnEmptyCacheFolder() => _folder = MakeACacheFolder();
 
     [TearDown]
     public void RemoveTheCacheFolder()
@@ -72,18 +100,16 @@ public class BaseBuildCacheTests
     [Test]
     public void Of_TwoCommitsOfThisRepo_BuildsAnEconOfEachUnderItsOwnSha()
     {
-        var cache = new BaseBuildCache(Worktree.Root, _folder, BuildTimeout);
-
-        var head = cache.Of("HEAD");
-        var before = cache.Of("HEAD~1");
+        var head = _kept;
+        var before = new BaseBuildCache(Worktree.Root, _keptFolder, BuildTimeout).Of("HEAD~1");
 
         Assert.Multiple(() =>
         {
             Assert.That(head.Sha, Is.Not.EqualTo(before.Sha));
             Assert.That(head.Built, Is.True);
             Assert.That(before.Built, Is.True);
-            Assert.That(head.Econ, Is.EqualTo(Path.Combine(_folder, head.Sha, "econ.dll")).And.Exist);
-            Assert.That(before.Econ, Is.EqualTo(Path.Combine(_folder, before.Sha, "econ.dll")).And.Exist);
+            Assert.That(head.Econ, Is.EqualTo(Path.Combine(_keptFolder, head.Sha, "econ.dll")).And.Exist);
+            Assert.That(before.Econ, Is.EqualTo(Path.Combine(_keptFolder, before.Sha, "econ.dll")).And.Exist);
         });
 
         // A path to an assembly is not a base build. Each one is measured by what will measure it - which is
@@ -116,33 +142,24 @@ public class BaseBuildCacheTests
     [Test]
     public void Of_TheSameCommitTwice_ReusesTheBuildWithoutBuildingAgain()
     {
-        var cache = new BaseBuildCache(Worktree.Root, _folder, BuildTimeout);
-
-        var building = Stopwatch.StartNew();
-        var first = cache.Of("HEAD");
-        building.Stop();
-        var written = File.GetLastWriteTimeUtc(first.Econ);
+        var written = File.GetLastWriteTimeUtc(_kept.Econ);
         var reusing = Stopwatch.StartNew();
-        var second = cache.Of("HEAD");
+        var second = new BaseBuildCache(Worktree.Root, _keptFolder, BuildTimeout).Of("HEAD");
         reusing.Stop();
 
         Assert.Multiple(() =>
         {
-            Assert.That(second.Sha, Is.EqualTo(first.Sha));
-            Assert.That(second.Econ, Is.EqualTo(first.Econ));
+            Assert.That(second.Sha, Is.EqualTo(_kept.Sha));
+            Assert.That(second.Econ, Is.EqualTo(_kept.Econ));
             Assert.That(second.Built, Is.False);
             Assert.That(File.GetLastWriteTimeUtc(second.Econ), Is.EqualTo(written));
-
-            // The one folder of the one commit: a second build would have made its own beside it, and a
-            // throwaway worktree left behind would show up here too.
-            Assert.That(Directory.GetFileSystemEntries(_folder), Is.EqualTo(new[] { Path.Combine(_folder, first.Sha) }));
 
             // Independent of what the cache reports about itself: reusing a build cannot cost a share of
             // building one. The measured ratio is about 1 in 200; a quarter leaves room for a busy PC.
             Assert.That(
                 reusing.Elapsed,
-                Is.LessThan(building.Elapsed / 4),
-                $"Reusing took {reusing.Elapsed} against {building.Elapsed} to build: that is a second build.");
+                Is.LessThan(_building / 4),
+                $"Reusing took {reusing.Elapsed} against {_building} to build: that is a second build.");
         });
     }
 
@@ -194,19 +211,14 @@ public class BaseBuildCacheTests
     }
 
     [Test]
-    public async Task Of_ACommit_LeavesNothingInTheWorktreeItRanIn()
+    public void Of_ACommit_LeavesNothingInTheWorktreeItRanIn_AndOneFolderInTheCache()
     {
-        var statusBefore = await GitAsync("status", "--porcelain");
-        var cache = new BaseBuildCache(Worktree.Root, _folder, BuildTimeout);
-
-        cache.Of("HEAD");
-
-        var statusAfter = await GitAsync("status", "--porcelain");
-        var worktreesAfter = await GitAsync("worktree", "list", "--porcelain");
-
         Assert.Multiple(() =>
         {
-            Assert.That(statusAfter, Is.EqualTo(statusBefore));
+            Assert.That(_status.After, Is.EqualTo(_status.Before));
+
+            // The one folder of the one commit: a throwaway worktree left behind would show up here too.
+            Assert.That(_entriesOnceBuilt, Is.EqualTo(new[] { Path.Combine(_keptFolder, _kept.Sha) }));
 
             // The registration a throwaway worktree leaves lives in the common git dir, which every worktree
             // of this repository shares - including other agents' checkouts, whose own gate runs register and
@@ -214,7 +226,7 @@ public class BaseBuildCacheTests
             // (work/bench-ab/progress.md, T14). So what is asserted is this cache folder's own name, a guid
             // no other run can be using, and not the whole list. The name and not the path, because git
             // registers a worktree under the path it resolved, which is not always the path it was given.
-            Assert.That(worktreesAfter, Does.Not.Contain(Path.GetFileName(_folder)));
+            Assert.That(_worktreesOnceBuilt, Does.Not.Contain(Path.GetFileName(_keptFolder)));
         });
     }
 
@@ -242,7 +254,7 @@ public class BaseBuildCacheTests
             Assert.That(failed.Message, Is.EqualTo($"The build kept at '{alreadyThere}' has no econ.dll."));
 
             // This cache folder's own name and not the whole list, for the reason
-            // Of_ACommit_LeavesNothingInTheWorktreeItRanIn gives: other checkouts register worktrees of their
+            // Of_ACommit_LeavesNothingInTheWorktreeItRanIn_AndOneFolderInTheCache gives: other checkouts register worktrees of their
             // own while this reads it.
             Assert.That(worktreesAfter, Does.Not.Contain(Path.GetFileName(_folder)));
             Assert.That(
@@ -252,11 +264,16 @@ public class BaseBuildCacheTests
         });
     }
 
-    // The medians of what a build measured, which is what a pair is made of: a build that really ran the
-    // suite answers with a time for each of its scenarios.
+    // The medians of what a build measured, which is what a pair is made of. One scenario says all these tests ask
+    // of a build - it starts, it was optimised, and it answers with a time - and the whole suite, which runs one
+    // scenario after another on one core, took minutes a pass on every run of the full gate.
     private static IEnumerable<long> MeasuredBy(BaseBuild build) =>
-        new BenchPass(build.Econ, "engine", PassTimeout).Measure().Values
+        new BenchPass(build.Econ, EngineSuite.Name, PassTimeout) { Only = ["engine:diag-load"] }.Measure().Values
             .Select(static measured => measured.MedianNanoseconds);
+
+    private static string MakeACacheFolder() =>
+        Directory.CreateDirectory(
+            Path.Combine(Path.GetTempPath(), "economicon-base-build-tests", Guid.NewGuid().ToString("N"))).FullName;
 
     private static async Task<string> GitAsync(params string[] arguments)
     {

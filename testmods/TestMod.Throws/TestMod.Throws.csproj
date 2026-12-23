@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TestMod.Throws</RootNamespace>
+    <!-- A mod that registers a module is a simulation assembly, like the mods it stands beside. -->
+    <EconomiconSimTier>L</EconomiconSimTier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Core for the tier stamp the property asks for (ECON0001), Sim for the module API. -->
+    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+  </ItemGroup>
+</Project>

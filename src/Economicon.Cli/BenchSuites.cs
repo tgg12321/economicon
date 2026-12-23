@@ -27,7 +27,15 @@ internal static class BenchSuites
 
         if (string.Equals(suite, PresentationSuite.Name, StringComparison.Ordinal))
         {
-            using var presentation = new PresentationSuite();
+            // The host rows' queue depth and fence trace are read here, because a scenario is declared before
+            // the verb reads the line that chose them (work/m4-d3d12-frame-budget, T2). A line the verb will
+            // refuse leaves the rows at their own defaults: nothing is measured from it.
+            var asked = BenchOptions.Of(suite, options[1..]);
+            using var presentation = new PresentationSuite
+            {
+                FramesInFlight = asked?.FramesInFlight ?? PresentationSuite.HostFramesInFlight,
+                TraceFences = asked?.TraceFences ?? false,
+            };
             return BenchCommand.Run(options, output, error, time, host, presentation.Scenarios());
         }
 

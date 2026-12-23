@@ -55,6 +55,11 @@ public class TextDrawerRefillTests
     // (the face's ascent of 72, from the origin's y of 4), and the glyph's top (-64), put it.
     private static readonly PixelBlock RefilledBox = new(4, 12, 64, 64);
 
+    // Where the same letter at half the size lands: the pen (0), its left bearing (1) and the origin's x (3),
+    // and the baseline (the face's ascent of 36 at this size, from the origin's y of 4) with the glyph's top
+    // (-24).
+    private static readonly PixelBlock AddedBox = new(4, 16, 24, 24);
+
     private App _app;
     private JsonLinesLog _log;
     private BoxFontFace _face;
@@ -64,6 +69,7 @@ public class TextDrawerRefillTests
     private byte[] _settledPicture;
     private GlyphAtlas _atlas;
     private GlyphSupply _supply;
+    private RendererWatchingWrites _writes;
     private TextDrawer _drawer;
 
     [OneTimeSetUp]
@@ -94,7 +100,8 @@ public class TextDrawerRefillTests
             BoxFonts.Ready(_log.CreateLogger("engine:text"), new FontFiles(), _face),
             PixelBudget,
             _log.CreateLogger("engine:text"));
-        _drawer = new TextDrawer(_renderer, _supply);
+        _writes = new RendererWatchingWrites(_renderer);
+        _drawer = new TextDrawer(_writes, _supply);
     }
 
     [TearDown]
@@ -168,6 +175,56 @@ public class TextDrawerRefillTests
             Assert.That(report.GlyphsDrawn, Is.EqualTo(1), "the glyphs the frame drew");
             Assert.That(report.GlyphsPending, Is.Zero, "the glyphs the frame held back");
             Assert.That(report.PagesWaitingForTheGpu, Is.EqualTo(1), "the pages whose last rows are on their way");
+        });
+    }
+
+    /// <summary>
+    /// A frame may draw a glyph the moment it is placed, so from then until the rows it wrote have reached
+    /// the GPU the page it went on has to count as one a frame is waiting for. Handing the write to the
+    /// renderer is part of that wait: a page that stopped counting while its rows were being handed over
+    /// would let whoever waits for the text to settle take its picture without the glyph in it.
+    /// </summary>
+    [Test]
+    public void Report_WhileAGlyphsRowsAreHandedToTheRenderer_CountsThatPageWaiting()
+    {
+        var landed = new LaidOutGlyph[1];
+        TextLayout.Of("A", _face, Size, TargetWidth, landed);
+        DrawUntilTheTextHasSettled(landed.Length, () => DrawOneFrame(landed, Size));
+        var added = new LaidOutGlyph[1];
+        TextLayout.Of("A", _face, HalfSize, TargetWidth, added);
+        DrawOneFrame(added, HalfSize);
+        var waiting = -1;
+        _writes.BeforeWritingATexture = () => waiting = _drawer.Report.PagesWaitingForTheGpu;
+
+        RasterizeAndSendOnAThreadOfItsOwn();
+
+        Assert.That(waiting, Is.EqualTo(1), "the pages the report counted waiting as the write was handed over");
+    }
+
+    /// <summary>
+    /// A glyph placed on a page the GPU already holds reaches the GPU too: its rows are written over a page
+    /// that has landed, and whoever waits for the text to settle has to end up with the glyph's own pixels
+    /// and not the nothing the page held where it went.
+    /// </summary>
+    [Test]
+    public void Draw_AGlyphAddedToAPageTheGpuHas_ShowsItsOwnPixelsOnceTheTextHasSettled()
+    {
+        var landed = new LaidOutGlyph[1];
+        TextLayout.Of("A", _face, Size, TargetWidth, landed);
+        DrawUntilTheTextHasSettled(landed.Length, () => DrawOneFrame(landed, Size));
+        var added = new LaidOutGlyph[1];
+        TextLayout.Of("A", _face, HalfSize, TargetWidth, added);
+
+        var report = DrawUntilTheTextHasSettled(added.Length, () => DrawOneFrame(added, HalfSize));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.Atlas.Refills, Is.Zero, "the refills a letter that fits beside the first forced");
+            Assert.That(
+                Pixels.CountOtherThan(
+                    _settledPicture, ClearColour.Red, ClearColour.Green, ClearColour.Blue, ClearColour.Alpha),
+                Is.EqualTo(AddedBox.Width * AddedBox.Height),
+                "the pixels the added letter changed");
         });
     }
 

@@ -94,8 +94,19 @@ Economicon.Content.ContentError.WriteJson(System.Text.Json.Utf8JsonWriter! write
 Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.ArchiveCorrupt = 34 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.ArchiveTooLarge = 35 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.AssemblyDeclaresNoModule = 63 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.AssemblyNamedWithoutCode = 66 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.DuplicateModuleId = 67 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.CodeFromAnUndeclaredPack = 68 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.ModuleIdOutsideItsPack = 69 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.FileIsNotAnAssembly = 70 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.CodeNeedsAMissingMember = 71 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.ModuleThrewWhenMade = 72 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.AssemblyNotStampedWithTier = 62 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.CodeWithNoAssemblyNamed = 65 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.CompressesTooWell = 37 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.ControlCharacterInString = 14 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.DeclaredModuleUnusable = 64 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.DefIdAlreadyDeclared = 57 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.DefIdTwiceInPack = 44 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.DependencyCycle = 40 -> Economicon.Content.ContentErrorKind
@@ -108,6 +119,7 @@ Economicon.Content.ContentErrorKind.FileNotInPack = 20 -> Economicon.Content.Con
 Economicon.Content.ContentErrorKind.FileTooLarge = 24 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.FileUnreadable = 60 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.GameVersionMismatch = 41 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.HostLoadsNoCode = 61 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.InvalidEscape = 12 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.InvalidUtf8 = 16 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.ListTooLong = 46 -> Economicon.Content.ContentErrorKind
@@ -373,6 +385,20 @@ Economicon.Content.OrderedPack.OrderedPack() -> void
 Economicon.Content.OrderedPack.OrderedPack(Economicon.Content.PackManifest! Manifest, Economicon.Content.PackOrderReason Reason, string! Follows) -> void
 Economicon.Content.OrderedPack.Reason.get -> Economicon.Content.PackOrderReason
 Economicon.Content.OrderedPack.Reason.init -> void
+Economicon.Content.PackAssembly
+Economicon.Content.PackAssembly.Deconstruct(out string! Path, out Economicon.Content.PackAssemblyRuns Runs, out Economicon.Content.ContentLocation Where) -> void
+Economicon.Content.PackAssembly.Equals(Economicon.Content.PackAssembly other) -> bool
+Economicon.Content.PackAssembly.PackAssembly() -> void
+Economicon.Content.PackAssembly.PackAssembly(string! Path, Economicon.Content.PackAssemblyRuns Runs, Economicon.Content.ContentLocation Where) -> void
+Economicon.Content.PackAssembly.Path.get -> string!
+Economicon.Content.PackAssembly.Path.init -> void
+Economicon.Content.PackAssembly.Runs.get -> Economicon.Content.PackAssemblyRuns
+Economicon.Content.PackAssembly.Runs.init -> void
+Economicon.Content.PackAssembly.Where.get -> Economicon.Content.ContentLocation
+Economicon.Content.PackAssembly.Where.init -> void
+Economicon.Content.PackAssemblyRuns
+Economicon.Content.PackAssemblyRuns.Presentation = 1 -> Economicon.Content.PackAssemblyRuns
+Economicon.Content.PackAssemblyRuns.Simulation = 0 -> Economicon.Content.PackAssemblyRuns
 Economicon.Content.PackDependency
 Economicon.Content.PackDependency.Deconstruct(out string! Id, out Economicon.Content.ContentLocation Where, out Economicon.Content.PackVersionRange? Versions, out Economicon.Content.ContentLocation VersionsWhere) -> void
 Economicon.Content.PackDependency.Equals(Economicon.Content.PackDependency other) -> bool
@@ -407,6 +433,7 @@ Economicon.Content.PackFileResult.Ok.get -> bool
 Economicon.Content.PackFileResult.PackFileResult() -> void
 Economicon.Content.PackFileResult.PackFileResult(System.ReadOnlyMemory<byte> Bytes, Economicon.Content.ContentError? Error) -> void
 Economicon.Content.PackManifest
+Economicon.Content.PackManifest.Assemblies.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.PackAssembly>
 Economicon.Content.PackManifest.CarriesCode.get -> bool
 Economicon.Content.PackManifest.Dependencies.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.PackDependency>
 Economicon.Content.PackManifest.GameVersions.get -> Economicon.Content.PackVersionRange
@@ -449,6 +476,7 @@ Economicon.Content.PackSet.Dispose() -> void
 Economicon.Content.PackSet.Errors.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentError!>
 Economicon.Content.PackSet.Lookup.get -> Economicon.Content.ContentLookup!
 Economicon.Content.PackSet.Ok.get -> bool
+Economicon.Content.PackSet.Opened.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentPack!>
 Economicon.Content.PackSet.Packs.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.OrderedPack>
 Economicon.Content.PackVersion
 Economicon.Content.PackVersion.CompareTo(Economicon.Content.PackVersion other) -> int
@@ -737,6 +765,7 @@ override Economicon.Content.EffectFailure.GetHashCode() -> int
 override Economicon.Content.LayeredFileResult.GetHashCode() -> int
 override Economicon.Content.ModifierFailure.GetHashCode() -> int
 override Economicon.Content.OrderedPack.GetHashCode() -> int
+override Economicon.Content.PackAssembly.GetHashCode() -> int
 override Economicon.Content.PackDependency.GetHashCode() -> int
 override Economicon.Content.PackFile.GetHashCode() -> int
 override Economicon.Content.PackFileResult.GetHashCode() -> int
@@ -819,6 +848,8 @@ static Economicon.Content.ModifierFailure.operator !=(Economicon.Content.Modifie
 static Economicon.Content.ModifierFailure.operator ==(Economicon.Content.ModifierFailure left, Economicon.Content.ModifierFailure right) -> bool
 static Economicon.Content.OrderedPack.operator !=(Economicon.Content.OrderedPack left, Economicon.Content.OrderedPack right) -> bool
 static Economicon.Content.OrderedPack.operator ==(Economicon.Content.OrderedPack left, Economicon.Content.OrderedPack right) -> bool
+static Economicon.Content.PackAssembly.operator !=(Economicon.Content.PackAssembly left, Economicon.Content.PackAssembly right) -> bool
+static Economicon.Content.PackAssembly.operator ==(Economicon.Content.PackAssembly left, Economicon.Content.PackAssembly right) -> bool
 static Economicon.Content.PackDependency.operator !=(Economicon.Content.PackDependency left, Economicon.Content.PackDependency right) -> bool
 static Economicon.Content.PackDependency.operator ==(Economicon.Content.PackDependency left, Economicon.Content.PackDependency right) -> bool
 static Economicon.Content.PackFile.operator !=(Economicon.Content.PackFile left, Economicon.Content.PackFile right) -> bool
@@ -892,6 +923,8 @@ virtual Economicon.Content.ContentCheck.Invoke(System.Collections.Immutable.Immu
 ~override Economicon.Content.ModifierFailure.ToString() -> string
 ~override Economicon.Content.OrderedPack.Equals(object obj) -> bool
 ~override Economicon.Content.OrderedPack.ToString() -> string
+~override Economicon.Content.PackAssembly.Equals(object obj) -> bool
+~override Economicon.Content.PackAssembly.ToString() -> string
 ~override Economicon.Content.PackDependency.Equals(object obj) -> bool
 ~override Economicon.Content.PackDependency.ToString() -> string
 ~override Economicon.Content.PackFile.Equals(object obj) -> bool

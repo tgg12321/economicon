@@ -8,7 +8,8 @@ namespace Economicon.Quality.Tests;
 /// Nothing the stand-in mod (testmods/TestMod) loads beside names it: it reaches the engine through its
 /// public API, and neither a file under src/ nor a file of the sample base pack names it, so nothing there
 /// can treat it apart from any other pack (work/m1-table-stores-hashing/goal.md, item 7;
-/// work/m3-acceptance/goal.md, Moddability). The sample data mod's half is SamplePackNamesTests.
+/// work/m3-acceptance/goal.md, Moddability), the loader that reads a pack's code least of all. The sample data
+/// mod's half is SamplePackNamesTests.
 /// </summary>
 public class EngineSourcesNameNoModTests
 {
@@ -37,6 +38,21 @@ public class EngineSourcesNameNoModTests
     public void TheSampleBasePack_OfItsOwnDefType_IsAmongTheLinesSearched()
     {
         Assert.That(LinesNaming(Path.Combine("samples", "SampleBasePack"), "record MeasureDef"), Is.Not.Empty);
+    }
+
+    // The loader is the one place that reads a pack's code, so it is the place a shortcut for the stand-in mod
+    // would hide: a name, an assembly file or a module ID of its own would make that mod load differently from
+    // any other pack's code (work/m6-mod-loader/goal.md, Done when, item 1).
+    [Test]
+    public void TheLoadersOwnSources_NameTheStandInModNowhere()
+    {
+        Assert.That(LinesNaming(Path.Combine("src", "Economicon.Mods"), "testmod"), Is.Empty);
+    }
+
+    [Test]
+    public void TheLoadersOwnSources_OfThePackCode_AreAmongTheLinesSearched()
+    {
+        Assert.That(LinesNaming(Path.Combine("src", "Economicon.Mods"), "class PackCode"), Is.Not.Empty);
     }
 
     // The lines of every file under the folder that hold the text in any casing, each with its file in front

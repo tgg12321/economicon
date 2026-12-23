@@ -7,7 +7,7 @@ namespace Economicon.Quality.Tests;
 /// <summary>
 /// The real gate, run on a copy of the repo whose Economicon.Core has a changed public API and untouched
 /// declared API files (PublicAPI.*.txt). One copy serves every case: each case puts its change back before
-/// it ends.
+/// it ends, and the copy is checked once more when they have all run.
 /// </summary>
 [Category("Slow")]
 public class PublicApiGateTests
@@ -50,19 +50,35 @@ public class PublicApiGateTests
     [TestCase(SimTier, TierA, TierAWithAnotherValue,
         Undeclared + "Economicon.Core.SimTier.A = 2 -> Economicon.Core.SimTier'",
         TestName = "{m}(SimTier.A given another value)")]
-    public async Task Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted(
+    public async Task Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbol(
         string file, string original, string changed, string error)
     {
+        CommandResult withTheChange;
         _repo.Replace(file, original, changed);
-        var withTheChange = await _repo.CheckAsync();
-        _repo.Replace(file, changed, original);
-        var reverted = await _repo.CheckAsync();
+        try
+        {
+            withTheChange = await _repo.CheckAsync();
+        }
+        finally
+        {
+            _repo.Replace(file, changed, original);
+        }
 
         Assert.Multiple(() =>
         {
             Assert.That(withTheChange.ExitCode, Is.EqualTo(1), withTheChange.Output);
             Assert.That(withTheChange.Output, Does.Contain(error));
-            Assert.That(reverted.ExitCode, Is.Zero, reverted.Output);
         });
+    }
+
+    // Last, over the build output the changes left behind. Every case puts back the same files, so checking after
+    // each one ran every fast test of the repo three times on one tree, 2 to 3 minutes each on a hosted runner.
+    [Test]
+    [DependsOnTest(nameof(Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbol))]
+    public async Task Check_AfterEveryPublicApiChangeIsReverted_IsGreen()
+    {
+        var reverted = await _repo.CheckAsync();
+
+        Assert.That(reverted.ExitCode, Is.Zero, reverted.Output);
     }
 }

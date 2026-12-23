@@ -33,7 +33,7 @@ public class TableVirtualizationTests
         _rows = new GrownRows(Rows);
         _table = new TableWidget(_rows, ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize);
         _tree = new WidgetTree();
-        _tree.AddTable(WidgetTree.Root, _table);
+        Trees.WithTable(_tree, _table);
     }
 
     [TestCase(0, 0, 59, 60, TestName = "LayOut_AtTheTopOfTenThousandRows_LaysOutTheRowsTheAreaShows")]
@@ -92,7 +92,7 @@ public class TableVirtualizationTests
         var empty = new GrownRows(0);
         var table = new TableWidget(empty, ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize);
         var tree = new WidgetTree();
-        tree.AddTable(WidgetTree.Root, table);
+        Trees.WithTable(tree, table);
 
         tree.LayOut(AreaWidth, AreaHeight);
 
@@ -109,7 +109,7 @@ public class TableVirtualizationTests
         var one = new GrownRows(1);
         var table = new TableWidget(one, ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize);
         var tree = new WidgetTree();
-        tree.AddTable(WidgetTree.Root, table);
+        Trees.WithTable(tree, table);
 
         tree.LayOut(AreaWidth, AreaHeight);
 

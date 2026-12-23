@@ -29,6 +29,8 @@ public class MeshSceneTests
         MeshVersion? old = null;
         try
         {
+            // The renderer's own texel and this texture, so the chunks counted below are the mesh's.
+            Uploads.Finish(renderer, target, texture);
             Stage();
             renderer.BeginFrame(target, default, 1);
             renderer.EndFrame();
@@ -110,6 +112,7 @@ public class MeshSceneTests
         var white = new Rgba(255, 255, 255, 255);
         var pixels = new byte[64 * 16 * 4];
         Vector3[] points = [new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0)];
+        Uploads.Finish(renderer, target);
         Uploads.FinishMesh(renderer, mesh,
             () => mesh.UpdateAsync(points, new Vector3[4], new Vector2[4], new uint[] { 0, 1, 2, 0, 2, 3 }),
             () =>

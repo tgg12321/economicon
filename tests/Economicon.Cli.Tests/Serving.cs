@@ -46,6 +46,9 @@ internal sealed class Serving : IDisposable
         return serving;
     }
 
+    /// <summary>Whether the serve ends in this time, for a test that lets it wait on a client.</summary>
+    public bool EndsWithin(TimeSpan time) => _thread.Join(time);
+
     /// <summary>The exit code the serve left, once the stop request it was sent has ended it.</summary>
     public int WaitForItToEnd()
     {

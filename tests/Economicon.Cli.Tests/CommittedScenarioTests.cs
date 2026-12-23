@@ -29,6 +29,8 @@ public class CommittedScenarioTests
         "pack-and-mod.json",
         "pack-load.json",
         "pack-mod-load.json",
+        "sample-scene-modded.json",
+        "sample-scene.json",
         "stockroom.json",
         "turn-order.json",
     ];

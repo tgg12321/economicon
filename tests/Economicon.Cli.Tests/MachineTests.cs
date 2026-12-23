@@ -8,7 +8,7 @@ namespace Economicon.Cli.Tests;
 
 /// <summary>
 /// The four facts a baseline is stored under. The reads a machine answers differently (CPUID on x86, sysctl
-/// on an ARM64 Mac) are handed in, so every case is tested on every runner.
+/// on an ARM64 Mac, the published ID register on ARM64 Linux) are handed in, so every case is tested on every runner.
 /// </summary>
 public class MachineTests
 {
@@ -28,7 +28,7 @@ public class MachineTests
     [TestCase("AMD  Ryzen 9  9950X3D 16-Core Processor")]
     public void Of_TheBrandStringThisPcsProcessorReports_ReadsItsModelWithoutThePadding(string brandString)
     {
-        var machine = Machine.Of("x64", "windows", 32, AProcessorReporting(brandString), null);
+        var machine = Machine.Of("x64", "windows", 32, AProcessorReporting(brandString), null, null);
 
         Assert.That(machine, Is.EqualTo(new Machine(ThisPcsCpu, "x64", "windows", 32)));
     }
@@ -40,7 +40,7 @@ public class MachineTests
     {
         const string fortyEightBytes = "Imaginary 48-Byte Processor Brand String Padless";
 
-        var machine = Machine.Of("x64", "linux", 16, AProcessorReporting(fortyEightBytes), null);
+        var machine = Machine.Of("x64", "linux", 16, AProcessorReporting(fortyEightBytes), null, null);
 
         Assert.That(machine.Cpu, Is.EqualTo(fortyEightBytes));
     }
@@ -48,7 +48,7 @@ public class MachineTests
     [Test]
     public void Of_WhatSysctlPrintsOnAnArm64Mac_ReadsItsModel()
     {
-        var machine = Machine.Of("arm64", "macos", 3, null, () => " Apple M1 Pro");
+        var machine = Machine.Of("arm64", "macos", 3, null, () => " Apple M1 Pro", null);
 
         Assert.That(machine, Is.EqualTo(new Machine("Apple M1 Pro", "arm64", "macos", 3)));
     }
@@ -61,7 +61,7 @@ public class MachineTests
         var cpuIdLeaf = AProcessorReporting(ThisPcsCpu, highestExtendedLeaf: unchecked((int)0x80000001));
 
         Assert.That(
-            () => Machine.Of("x64", "linux", 4, cpuIdLeaf, null),
+            () => Machine.Of("x64", "linux", 4, cpuIdLeaf, null, null),
             Throws.InvalidOperationException.With.Message.EqualTo(
                 "Cannot read the CPU model on linux x64: CPUID reports 0x80000001 as its highest extended "
                 + "leaf, below the 0x80000004 the brand string needs."));
@@ -71,7 +71,7 @@ public class MachineTests
     public void Of_ABrandStringOfNothingButPadding_ThrowsNamingTheCpuModel()
     {
         Assert.That(
-            () => Machine.Of("x64", "windows", 32, AProcessorReporting("   "), null),
+            () => Machine.Of("x64", "windows", 32, AProcessorReporting("   "), null, null),
             Throws.InvalidOperationException.With.Message.EqualTo(
                 "Cannot read the CPU model on windows x64: CPUID leaves 0x80000002 to 0x80000004 report '   '."));
     }
@@ -80,35 +80,55 @@ public class MachineTests
     public void Of_SysctlPrintingNoLine_ThrowsNamingTheCpuModel()
     {
         Assert.That(
-            () => Machine.Of("arm64", "macos", 3, null, () => null),
+            () => Machine.Of("arm64", "macos", 3, null, () => null, null),
             Throws.InvalidOperationException.With.Message.EqualTo(
                 "Cannot read the CPU model on macos arm64: sysctl -n machdep.cpu.brand_string printed no line."));
     }
 
-    // Linux or Windows on ARM64: no CPUID, and sysctl is a Mac's. A stated boundary with a clear message,
-    // not a silent gap (T8); nothing in the repo or its CI runs there.
+    // The file ends in a newline, which must not reach the one-line identity a baseline is stored under.
     [Test]
-    public void Of_AMachineWithNeitherCpuIdNorSysctl_ThrowsNamingTheCpuModel()
+    public void Of_TheIdRegisterLinuxPublishesOnArm64_ReadsItAsTheModel()
+    {
+        var machine = Machine.Of("arm64", "linux", 4, null, null, () => "0x00000000410fd490\n");
+
+        Assert.That(machine, Is.EqualTo(new Machine("ARM processor 0x00000000410fd490", "arm64", "linux", 4)));
+    }
+
+    [TestCase(null)]
+    [TestCase("\n")]
+    public void Of_LinuxOnArm64PublishingNoIdRegister_ThrowsNamingTheCpuModel(string? register)
     {
         Assert.That(
-            () => Machine.Of("arm64", "linux", 8, null, null),
+            () => Machine.Of("arm64", "linux", 4, null, null, () => register),
             Throws.InvalidOperationException.With.Message.EqualTo(
-                "Cannot read the CPU model on linux arm64: an x86 processor answers CPUID and macOS answers "
-                + "sysctl, and this machine is neither."));
+                "Cannot read the CPU model on linux arm64: "
+                + "/sys/devices/system/cpu/cpu0/regs/identification/midr_el1 holds no ID register."));
+    }
+
+    // Windows on ARM64: no CPUID, sysctl or published register. A stated boundary with a clear message, not a
+    // silent gap (T8); nothing in the repo or its CI runs there.
+    [Test]
+    public void Of_AMachineThatAnswersNoneOfTheThreeReads_ThrowsNamingTheCpuModel()
+    {
+        Assert.That(
+            () => Machine.Of("arm64", "windows", 8, null, null, null),
+            Throws.InvalidOperationException.With.Message.EqualTo(
+                "Cannot read the CPU model on windows arm64: an x86 processor answers CPUID, macOS answers sysctl "
+                + "and Linux on ARM64 publishes an ID register, and this machine is none of them."));
     }
 
     [Test]
     public void Of_AnOperatingSystemNoBaselineIsKeptFor_ThrowsNamingTheOperatingSystemFamily()
     {
         Assert.That(
-            () => Machine.Of("x64", null, 32, AProcessorReporting(ThisPcsCpu), null),
+            () => Machine.Of("x64", null, 32, AProcessorReporting(ThisPcsCpu), null, null),
             Throws.InvalidOperationException.With.Message.EqualTo(
                 "Cannot read the operating system family on x64: a baseline is kept per windows, linux or "
                 + "macos, and the runtime reports none of them."));
     }
 
-    // The real read, the only test that touches this machine's own hardware: the Windows and Linux jobs run
-    // the CPUID path and the macOS job the sysctl one, so every path is read for real somewhere. The
+    // The real read, the only test that touches this machine's own hardware: the x64 jobs run the
+    // CPUID path, the macOS job the sysctl one and the ARM64 Linux job the ID register, so every path is read for real somewhere. The
     // identity read goes in each assertion's message, so a red job shows what came back (T8).
     [Test]
     public void OfThisProcess_OnThisMachine_HoldsTheFourFactsABaselineIsKeptUnder()

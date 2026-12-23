@@ -46,7 +46,7 @@ public class TableWidgetTests
         _rows = new WrittenRows([Names, Stock, Prices]);
         _table = new TableWidget(_rows, ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize);
         _tree = new WidgetTree();
-        _tree.AddTable(WidgetTree.Root, _table);
+        Trees.WithTable(_tree, _table);
     }
 
     [Test]
@@ -120,7 +120,7 @@ public class TableWidgetTests
         var many = new WrittenRows([new string[1000], new long[1000], new Fixed64[1000]]);
         var table = new TableWidget(many, ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize);
         var tree = new WidgetTree();
-        tree.AddTable(WidgetTree.Root, table);
+        Trees.WithTable(tree, table);
         table.ScrollOffset = 7;
 
         tree.LayOut(180, 20 * 30);
@@ -232,7 +232,7 @@ public class TableWidgetTests
         var rows = new WrittenRows([new[] { tooLong }, wholes, prices]);
         var table = new TableWidget(rows, ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize);
         var tree = new WidgetTree();
-        tree.AddTable(WidgetTree.Root, table);
+        Trees.WithTable(tree, table);
 
         tree.LayOut(180, RowHeight);
 

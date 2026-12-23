@@ -1,68 +1,99 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Runtime.InteropServices;
+using Economicon.Core;
 
 namespace Economicon.UI;
 
 /// <summary>
-/// The widgets of a screen, kept between frames in one flat array with each parent's children in one span of
-/// it. A parent always sits before its children, so laying the screen out is a single pass over the array
-/// and allocates nothing once the tree is built.
+/// The widgets of one screen, in one flat array: a parent comes before its children and all of a parent's
+/// children sit in one span of it, so laying the screen out walks memory forwards and allocates nothing once
+/// the tree is built. A widget carries the kind it is and an index into whatever that kind keeps beside the
+/// tree, so a kind a mod registers needs no change here.
 /// </summary>
-public sealed class WidgetTree
+public sealed partial class WidgetTree
 {
-    /// <summary>The widget every tree starts with: the whole area the screen is laid out in.</summary>
+    /// <summary>The widget every screen starts with: a column holding everything else.</summary>
     public const int Root = 0;
 
+    /// <summary>What a widget of a kind that keeps nothing beside the tree carries as its payload.</summary>
+    public const int NoPayload = -1;
+
+    // The kinds below are properties and not static fields: a presentation assembly holds no static state of
+    // its own, so that one process can show many worlds.
+
+    /// <summary>A container that places its children left to right.</summary>
+    public static NamespacedId Row => new("engine:row");
+
+    /// <summary>A container that places its children top to bottom.</summary>
+    public static NamespacedId Column => new("engine:column");
+
+    /// <summary>A widget showing one of the tables the tree holds.</summary>
+    public static NamespacedId Table => new("engine:table");
+
+    /// <summary>
+    /// A container that places its children top to bottom like a column, moves them up by how far it is
+    /// scrolled, and clips them to its own content box.
+    /// </summary>
+    public static NamespacedId Scroll => new("engine:scroll");
+
+    private const int NoParent = -1;
+    private const int RowKind = 0;
+    private const int ColumnKind = 1;
+    private const int TableKind = 2;
+    private const int ScrollKind = 3;
+
+    private readonly WidgetKinds _kinds = new(Row, Column, Table, Scroll);
     private Widget[] _widgets = new Widget[8];
     private TableWidget[] _tables = [];
+    private int[] _tableWidgets = [];
+    private int[] _scrollOffsets = [];
+    private int[] _descent = new int[16];
+    private LaidOutRect[] _descentClips = new LaidOutRect[16];
+    private UiScale _scale;
+    private int _layoutStamp;
+    private readonly FlexibleLayout _layout = new();
 
-    /// <summary>A new tree of nothing but its root.</summary>
     public WidgetTree()
     {
+        _widgets[Root] = new Widget { Kind = ColumnKind, Payload = NoPayload, Parent = NoParent, Changed = true };
         Count = 1;
     }
 
-    /// <summary>How many widgets the tree holds, the root included.</summary>
     public int Count { get; private set; }
 
-    /// <summary>
-    /// Adds a table as the next child of <paramref name="parent"/> and answers the widget it became. A
-    /// parent's children go in together: adding one after another parent's children have started would break
-    /// the span they live in.
-    /// </summary>
-    public int AddTable(int parent, TableWidget table)
+    /// <summary>Answers the index this tree knows a kind by, registering the kind the first time it is asked.</summary>
+    public int KindFor(NamespacedId id) => _kinds.For(id);
+
+    /// <summary>Answers the id a kind index stands for, which is what anything outside this run reads.</summary>
+    public NamespacedId IdOfKind(int kind) => _kinds.IdOf(kind);
+
+    public int KindOf(int widget)
     {
-        ArgumentNullException.ThrowIfNull(table);
-        ThrowIfNotAWidget(parent);
-        if (_widgets[parent].ChildCount > 0
-            && _widgets[parent].FirstChild + _widgets[parent].ChildCount != Count)
-        {
-            throw new InvalidOperationException(
-                $"Widget {parent} already has children before widget {Count}, so its children would not be "
-                + "one span. Add all of a widget's children together.");
-        }
-
-        if (Count == _widgets.Length)
-        {
-            Array.Resize(ref _widgets, _widgets.Length * 2);
-        }
-
-        Array.Resize(ref _tables, _tables.Length + 1);
-        _tables[^1] = table;
-
-        var widget = Count++;
-        _widgets[widget] = new Widget { Table = _tables.Length - 1 };
-        if (_widgets[parent].ChildCount == 0)
-        {
-            _widgets[parent].FirstChild = widget;
-        }
-
-        _widgets[parent].ChildCount++;
-        return widget;
+        ThrowIfNotAWidget(widget);
+        return _widgets[widget].Kind;
     }
 
-    /// <summary>Where the last layout put the widget, in logical units from the top left of the screen.</summary>
+    public int PayloadOf(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        return _widgets[widget].Payload;
+    }
+
+    public int ChildCountOf(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        return _widgets[widget].ChildCount;
+    }
+
+    public int ChildOf(int widget, int child)
+    {
+        ThrowIfNotAWidget(widget);
+        ArgumentOutOfRangeException.ThrowIfNegative(child);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(child, _widgets[widget].ChildCount);
+        return _widgets[widget].FirstChild + child;
+    }
+
+    /// <summary>Where a widget sits in logical units, the same at every resolution.</summary>
     public LaidOutRect RectangleOf(int widget)
     {
         ThrowIfNotAWidget(widget);
@@ -70,52 +101,206 @@ public sealed class WidgetTree
     }
 
     /// <summary>
-    /// Lays the tree out in an area of this size. Every widget takes its parent's area: this tree holds
-    /// tables, and a table decides where its own cells go.
+    /// Where a widget sits in the pixels of the target it was last laid out for: each edge of its logical
+    /// rectangle rounded once, so that widgets sharing a logical edge share its pixel too.
     /// </summary>
-    public void LayOut(int width, int height)
+    public LaidOutRect PixelRectangleOf(int widget)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        ThrowIfNotAWidget(widget);
+        return PixelsOf(_widgets[widget].Rectangle);
+    }
 
-        _widgets[Root].Rectangle = new LaidOutRect(0, 0, width, height);
-        for (var widget = Root; widget < Count; widget++)
+    /// <summary>
+    /// Where a logical rectangle of this screen sits in the pixels of the target it was last laid out for,
+    /// rounded the same way a widget's own rectangle is. What a widget lays out inside itself, such as a
+    /// table's cells, is in the same logical units as the tree, and this is how it reaches pixels.
+    /// </summary>
+    public LaidOutRect PixelsOf(LaidOutRect logical)
+    {
+        ThrowIfThereAreNoPixelsYet();
+        return _scale.PixelsOf(logical);
+    }
+
+    /// <summary>
+    /// How far the content of a scroll container has been moved up, in logical units, as it stood after the
+    /// last layout brought it inside the content. Nothing else reads it: a scroll offset is presentation
+    /// state, never saved and never hashed.
+    /// </summary>
+    public int ScrollOffsetOf(int widget) => _scrollOffsets[ScrollPayloadOf(widget)];
+
+    /// <summary>
+    /// Scrolls a container's content to an offset, which the next layout brings inside the content: an offset
+    /// above the first child or past the last one stops at that end.
+    /// </summary>
+    public void ScrollTo(int widget, int offset)
+    {
+        _scrollOffsets[ScrollPayloadOf(widget)] = offset;
+        ReportChanged(widget);
+    }
+
+    /// <summary>
+    /// Scrolls a container by what a mouse wheel turned, in notches, each notch worth
+    /// <paramref name="stepInLogicalUnits"/>. A wheel turned away from the player reports notches above zero
+    /// and moves the content back towards its top, as every desktop does. The step comes from the caller
+    /// until themes supply one.
+    /// </summary>
+    public void ScrollByWheel(int widget, int notches, int stepInLogicalUnits)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(stepInLogicalUnits);
+        ScrollTo(widget, ScrollOffsetOf(widget) - (notches * stepInLogicalUnits));
+    }
+
+    /// <summary>
+    /// The area a widget is drawn inside: the screen, cut down by the content box of every scroll container
+    /// above it. Whatever draws the widget clips to this, and anything of it outside is not drawn and not hit.
+    /// </summary>
+    public LaidOutRect ClipOf(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        var clip = _widgets[Root].Rectangle;
+        for (var above = _widgets[widget].Parent; above != NoParent; above = _widgets[above].Parent)
         {
-            var area = _widgets[widget].Rectangle;
-            var children = _widgets[widget];
-            for (var child = children.FirstChild; child < children.FirstChild + children.ChildCount; child++)
+            if (_widgets[above].Kind == ScrollKind)
             {
-                _widgets[child].Rectangle = area;
+                clip = clip.IntersectedWith(ContentBoxOf(above));
             }
+        }
 
-            if (widget != Root)
-            {
-                _tables[_widgets[widget].Table].LayOut(area);
-            }
+        return clip;
+    }
+
+    /// <summary>
+    /// Writes this screen into a frame of a draw list, each widget under the clip of the scroll containers
+    /// above it, in the order the widgets were added, so a child is drawn over its parent. Only tables draw
+    /// anything so far, and <paramref name="tints"/> is the colours every one of them is drawn in.
+    /// </summary>
+    public void WriteDrawList(UiDrawList list, TableTints tints)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        foreach (var widget in _tableWidgets)
+        {
+            list.ClipTo(ClipOf(widget));
+            _tables[_widgets[widget].Payload].WriteDrawList(list, tints);
+        }
+    }
+
+    /// <summary>Takes a table into the tree and answers the payload a widget of the table kind shows it by.</summary>
+    public int PayloadForTable(TableWidget table)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        Array.Resize(ref _tables, _tables.Length + 1);
+        _tables[^1] = table;
+        return _tables.Length - 1;
+    }
+
+    /// <summary>
+    /// Adds a widget of one kind under a parent. All of a parent's children must be added together: the tree
+    /// keeps them in one span so that laying out reads them in order.
+    /// </summary>
+    public int Add(int parent, int kind, WidgetLayout layout, int payload = NoPayload)
+    {
+        ThrowIfNotAWidget(parent);
+        _kinds.ThrowIfNotAKind(kind);
+        layout.ThrowIfNotALayout();
+        ThrowIfNotThePayloadOf(kind, payload);
+        ThrowIfTheChildrenWouldNotBeOneSpan(parent);
+
+        if (Count == _widgets.Length)
+        {
+            Array.Resize(ref _widgets, _widgets.Length * 2);
+        }
+
+        var widget = Count++;
+        _widgets[widget] = new Widget { Kind = kind, Payload = payload, Layout = layout, Parent = parent };
+
+        ref var holder = ref _widgets[parent];
+        if (holder.ChildCount == 0)
+        {
+            holder.FirstChild = widget;
+        }
+
+        holder.ChildCount++;
+
+        if (kind == TableKind)
+        {
+            Array.Resize(ref _tableWidgets, _tableWidgets.Length + 1);
+            _tableWidgets[^1] = widget;
+        }
+        else if (kind == ScrollKind)
+        {
+            Array.Resize(ref _scrollOffsets, _scrollOffsets.Length + 1);
+            _widgets[widget].Payload = _scrollOffsets.Length - 1;
+        }
+
+        // The widget has never been laid out, and its parent has one more child to place.
+        ReportChanged(widget);
+        ReportChanged(parent);
+        return widget;
+    }
+
+    private void ThrowIfNotThePayloadOf(int kind, int payload)
+    {
+        if (kind == ScrollKind && payload != NoPayload)
+        {
+            throw new ArgumentException(
+                $"A widget of kind {Scroll} keeps the scroll offset itself, so it takes no payload.",
+                nameof(payload));
+        }
+
+        if (kind != TableKind)
+        {
+            return;
+        }
+
+        if (payload == NoPayload)
+        {
+            throw new ArgumentException(
+                $"A widget of kind {Table} shows a table, so it needs the payload {nameof(PayloadForTable)} "
+                + "answered for one.",
+                nameof(payload));
+        }
+
+        ArgumentOutOfRangeException.ThrowIfNegative(payload);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(payload, _tables.Length);
+    }
+
+    private void ThrowIfThereAreNoPixelsYet()
+    {
+        if (_scale.Denominator == 0)
+        {
+            throw new InvalidOperationException(
+                $"This tree has no pixels yet: it has not been laid out. Call {nameof(LayOut)} first.");
+        }
+    }
+
+    private int ScrollPayloadOf(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        if (_widgets[widget].Kind != ScrollKind)
+        {
+            throw new ArgumentException(
+                $"Widget {widget} is of kind {_kinds.IdOf(_widgets[widget].Kind)}, which does not scroll. "
+                + $"Only {Scroll} does.",
+                nameof(widget));
+        }
+
+        return _widgets[widget].Payload;
+    }
+
+    private void ThrowIfTheChildrenWouldNotBeOneSpan(int parent)
+    {
+        var holder = _widgets[parent];
+        if (holder.ChildCount > 0 && holder.FirstChild + holder.ChildCount != Count)
+        {
+            throw new InvalidOperationException(
+                $"Widget {parent} already has children before widget {Count}, so its children would not be "
+                + "one span. Add all of a widget's children together.");
         }
     }
 
     private void ThrowIfNotAWidget(int widget)
     {
-        if (widget < 0 || widget >= Count)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(widget),
-                widget,
-                $"Widget {widget} is outside the tree's {Count} widgets.");
-        }
-    }
-
-    /// <summary>
-    /// One widget of the tree. A struct in the flat array, so building and walking the tree touches no
-    /// reference and allocates nothing beyond the array itself.
-    /// </summary>
-    [StructLayout(LayoutKind.Auto)]
-    private struct Widget
-    {
-        public int FirstChild;
-        public int ChildCount;
-        public int Table;
-        public LaidOutRect Rectangle;
+        ArgumentOutOfRangeException.ThrowIfNegative(widget);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(widget, Count);
     }
 }

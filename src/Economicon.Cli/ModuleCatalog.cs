@@ -73,7 +73,12 @@ public sealed class ModuleCatalog
             // The idle game, the sample game built on the engine: its pack travels beside the
             // binary too, so econ run, econ inspect and econ content reach the game wherever econ
             // was published (work/m7-idle-rules/goal.md, outcome 9).
-            () => new IdleModule());
+            () => new IdleModule(),
+            // The sample scene, the world the sample program draws: its headless scenarios are swept by the
+            // multi-peer and replay jobs like any other the engine ships, and a scenario's world is built
+            // from this catalog's modules alone. It brings the scene's simulation and nothing of its look,
+            // which lives outside the simulation and in the drawing program's own module (questions.md, A2).
+            () => new SampleSceneModule());
 
     /// <summary>
     /// Every module in the catalog with its version, which is the module part of the content fingerprint a
@@ -160,6 +165,21 @@ public sealed class ModuleCatalog
     /// judged by the playback itself, which refuses a replay no module of the catalog answers for.
     /// </summary>
     internal IModule? New(NamespacedId id) => Array.Find(_modules, module => module.Id == id)?.New();
+
+    /// <summary>
+    /// A catalog of this one's modules and these as well, which is how a pack's own code takes part in a run.
+    /// This catalog's modules stay first, so the order a pack was loaded in decides nothing a scenario's own
+    /// module list does not: a module is looked up by ID either way.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// One of them makes a module of an ID this catalog already has. A caller reading a pack's code refuses
+    /// that as a content fault naming the pack, before it reaches here (see <see cref="ScenarioCode"/>).
+    /// </exception>
+    internal ModuleCatalog With(IReadOnlyList<Func<IModule>> more)
+    {
+        ArgumentNullException.ThrowIfNull(more);
+        return new([.. _modules.Select(module => module.New), .. more]);
+    }
 
     /// <summary>
     /// Makes one module for each the scenario names, in the order the scenario names them. A world is built
