@@ -24,3 +24,21 @@ game fills it.
 **To change it later:** recording every tick instead would mean publishing the history or giving the
 simulation a second path to the presentation side, which is a change to the publication mechanism and to the
 budget, not to chart code.
+
+## A2 (T1, 2026-12-23): A chart's oldest fraction of a pixel column is held but not drawn
+
+**Question:** A group of points keeps its own boundaries while the window scrolls, so the oldest group is
+part way out of the window. Does the chart draw it, or leave it out?
+
+**Options:**
+- Draw it. Its lowest and highest values may come from points the chart no longer holds, so a peak could stay
+  on screen after the data behind it has gone, and nothing would say so.
+- Leave it out until it is whole. At most one group - less than one pixel column of a plot - of the oldest
+  history is held but not drawn.
+
+**Chosen:** leave it out. A chart is at most one pixel column short at its oldest edge, which no player can
+see, and in exchange every point drawn is a point the series really holds, which is also what lets a test
+prove the running reduction and a full pass agree exactly.
+
+**To change it later:** drawing the part-way-out group would mean reading its points back from the ring
+whenever one leaves, which is bounded work but not free; nothing above the series would change.

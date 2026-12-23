@@ -22,7 +22,7 @@
         "The series reports points held, points read and points drawn, and a JSON writer in Economicon.UI prints them."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
