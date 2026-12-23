@@ -22,13 +22,39 @@ public class GamePublicApiTests
     // What the compiler says about a name it can see in metadata but may not use.
     private const string Inaccessible = "CS0122";
 
-    /// <summary>Every project committed beside the engine under samples, by the folder its sources sit in.</summary>
+    /// <summary>
+    /// Every simulation project committed beside the engine under samples, by the folder its sources sit in: the
+    /// ones that name a tier. A sample's drawing side names none and is built from the simulation it draws as well
+    /// as from the engine, so it is no game on its own; no engine project names it among those that see internals,
+    /// which <see cref="TheEngine_LetsNoSampleSeeItsInternals"/> holds.
+    /// </summary>
     private static string[] TheGamesSourceFolders() =>
     [
         .. Directory.EnumerateFiles(Path.Combine(Worktree.Root, "samples"), "*.csproj", SearchOption.AllDirectories)
+            .Where(project => File.ReadAllText(project).Contains("<EconomiconSimTier>", StringComparison.Ordinal))
             .Select(project => Path.GetDirectoryName(project)!)
             .Order(StringComparer.Ordinal),
     ];
+
+    [Test]
+    public void TheEngine_LetsNoSampleSeeItsInternals()
+    {
+        var samples = Directory
+            .EnumerateFiles(Path.Combine(Worktree.Root, "samples"), "*.csproj", SearchOption.AllDirectories)
+            .Select(project => $"<InternalsVisibleTo Include=\"{Path.GetFileNameWithoutExtension(project)}\"")
+            .ToList();
+        var granted = Directory
+            .EnumerateFiles(Path.Combine(Worktree.Root, "src"), "*.csproj", SearchOption.AllDirectories)
+            .SelectMany(project => samples
+                .Where(sample => File.ReadAllText(project).Contains(sample, StringComparison.Ordinal))
+                .Select(sample => $"{Path.GetFileName(project)}: {sample}"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(samples, Is.Not.Empty);
+            Assert.That(granted, Is.Empty);
+        });
+    }
 
     [Test]
     [TestCaseSource(nameof(TheGamesSourceFolders))]

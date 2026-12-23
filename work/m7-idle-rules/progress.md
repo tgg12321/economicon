@@ -1048,3 +1048,11 @@ goal the size it was approved at* they stay follow-ups. Loosening any of those f
 change, which is the owner's alone. The served-world stop race is the one worth an engine goal of its own: it
 has now been seen in seven separate runs and it is the only one of the four that can fail a gate twice over
 (once on its own test, once inside the nested gate `PublicApiGateTests` runs).
+
+## 2026-12-23 (orchestrator): merged with main
+- `CommittedPackTests`: the idle game's and the sample scene's branches each taught it their own packs; one rule now
+  places every files-only pack where its ID puts it.
+- `GamePublicApiTests`: `main` gained the sample scene's two drawing projects, which are built from another sample and
+  name no tier, so the build-it-as-a-stranger cases are the simulation projects. A new test holds that no engine
+  project lets any sample see its internals, which is what the cases prove for the others.
+- `.github/gate-*.slnf`: the idle game and its tests join the lists the online machines share.
