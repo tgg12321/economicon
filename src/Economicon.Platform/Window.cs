@@ -96,7 +96,44 @@ public sealed unsafe partial class Window : IDisposable
     }
 
     // For the pump and for injected events, which name the window an event belongs to.
+    /// <summary>
+    /// Whether the window is taking text: true between <see cref="StartTextInput"/> and
+    /// <see cref="StopTextInput"/>, and false to begin with.
+    /// </summary>
+    public bool TextInputStarted => SDL_TextInputActive(Handle);
+
     internal SDL_WindowID Id => SDL_GetWindowID(Handle);
+
+    internal App Owner => _app;
+
+    /// <summary>
+    /// Asks the system for text: the keys the player presses now also arrive as the text they make and as an
+    /// input method's composition, which <see cref="InputState.EventAt"/> reads back. Nothing takes text
+    /// until this is called, and on some systems calling it opens an input method's window over the game,
+    /// which is why a game asks only while a field has the keyboard.
+    /// </summary>
+    /// <exception cref="PlatformException">SDL would not start text input.</exception>
+    public void StartTextInput()
+    {
+        _app.RequireOwningThread(nameof(StartTextInput));
+
+        if (!SDL_StartTextInput(Handle))
+        {
+            throw new PlatformException($"SDL would not start text input for the window: {SDL_GetError()}");
+        }
+    }
+
+    /// <summary>Stops taking text, so no later frame carries any until it is started again.</summary>
+    /// <exception cref="PlatformException">SDL would not stop text input.</exception>
+    public void StopTextInput()
+    {
+        _app.RequireOwningThread(nameof(StopTextInput));
+
+        if (!SDL_StopTextInput(Handle))
+        {
+            throw new PlatformException($"SDL would not stop text input for the window: {SDL_GetError()}");
+        }
+    }
 
     // For Economicon.Render alone (InternalsVisibleTo in this project's file): a swapchain is claimed on the
     // window itself, and no SDL type belongs in the engine's public API (design section 11).

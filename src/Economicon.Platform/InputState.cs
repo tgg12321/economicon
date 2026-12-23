@@ -33,8 +33,12 @@ public sealed unsafe partial class InputState
         _verbose = log is not null && log.IsEnabled(VerboseLevel);
     }
 
-    /// <summary>Whether this pump saw any new keyboard or mouse button press.</summary>
-    public bool HasPress => _keysPressed.Any || _buttonsPressed != 0;
+    /// <summary>
+    /// Whether this pump saw the player do anything with the keyboard or the mouse buttons: a new press, or
+    /// anything in the frame's ordered buffer, so that a frame of nothing but typing or nothing but the
+    /// system's repeats counts as well.
+    /// </summary>
+    public bool HasPress => _keysPressed.Any || _buttonsPressed != 0 || _eventCount != 0;
 
     /// <summary>
     /// Which frame this state is of: how many frames have begun through the <see cref="App"/>, so that 1 is
@@ -119,6 +123,7 @@ public sealed unsafe partial class InputState
         WheelX = 0;
         WheelY = 0;
 
+        ForgetTheEventsOfTheLastFrame();
         ForgetThePadsThatHaveGone();
 
         for (var pad = 0; pad < _padCount; pad++)
@@ -159,6 +164,12 @@ public sealed unsafe partial class InputState
             case SDL_EventType.SDL_EVENT_KEY_UP:
                 ApplyKeyUp(&waiting->key);
                 break;
+            case SDL_EventType.SDL_EVENT_TEXT_INPUT:
+                ApplyTypedText(&waiting->text);
+                break;
+            case SDL_EventType.SDL_EVENT_TEXT_EDITING:
+                ApplyComposition(&waiting->edit);
+                break;
             case SDL_EventType.SDL_EVENT_MOUSE_MOTION:
                 ApplyMouseMotion(&waiting->motion);
                 break;
@@ -186,6 +197,10 @@ public sealed unsafe partial class InputState
         }
 
         _keysHeld.Add((Key)key->scancode);
+
+        // In the frame's ordered buffer as well, between its text: a field replays that order, and a caret
+        // move it did not see in its place would leave the characters the other way round.
+        KeepTheKey(key->repeat ? InputEventKind.KeyRepeat : InputEventKind.KeyPress, (Key)key->scancode);
 
         if (_verbose)
         {

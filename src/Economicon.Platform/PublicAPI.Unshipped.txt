@@ -385,3 +385,23 @@ static Economicon.Platform.TakenInput.operator !=(Economicon.Platform.TakenInput
 static Economicon.Platform.TakenInput.operator ==(Economicon.Platform.TakenInput left, Economicon.Platform.TakenInput right) -> bool
 ~override Economicon.Platform.TakenInput.Equals(object obj) -> bool
 ~override Economicon.Platform.TakenInput.ToString() -> string
+Economicon.Platform.InputEvent
+Economicon.Platform.InputEvent.CompositionCaret.get -> int
+Economicon.Platform.InputEvent.CompositionReplaced.get -> int
+Economicon.Platform.InputEvent.InputEvent() -> void
+Economicon.Platform.InputEvent.Key.get -> Economicon.Platform.Key
+Economicon.Platform.InputEvent.Kind.get -> Economicon.Platform.InputEventKind
+Economicon.Platform.InputEvent.Text.get -> System.ReadOnlySpan<char>
+Economicon.Platform.InputEventKind
+Economicon.Platform.InputEventKind.Composition = 1 -> Economicon.Platform.InputEventKind
+Economicon.Platform.InputEventKind.KeyPress = 2 -> Economicon.Platform.InputEventKind
+Economicon.Platform.InputEventKind.KeyRepeat = 3 -> Economicon.Platform.InputEventKind
+Economicon.Platform.InputEventKind.TypedText = 0 -> Economicon.Platform.InputEventKind
+Economicon.Platform.InputState.EventAt(int index) -> Economicon.Platform.InputEvent
+Economicon.Platform.InputState.EventCount.get -> int
+Economicon.Platform.InputState.EventsDropped.get -> int
+Economicon.Platform.InjectedInput.ComposeText(string! text, int caret, int replaced) -> void
+Economicon.Platform.InjectedInput.TypeText(string! text) -> void
+Economicon.Platform.Window.StartTextInput() -> void
+Economicon.Platform.Window.StopTextInput() -> void
+Economicon.Platform.Window.TextInputStarted.get -> bool
