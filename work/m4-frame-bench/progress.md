@@ -1,34 +1,48 @@
 # Progress
 
-## Orchestrator note (2026-12-22): this goal may run performance tests, and what it builds on
-**Performance runs are allowed.** The owner's PC has been quiet since about 22:00 on 2026-12-22. Up to four other
-lanes still build and test on it, so:
-- Timing runs while you develop are fine. Run one at a time and note how busy the PC was; a missed limit on a busy
-  PC is re-run before it is treated as a fault. Never loosen a limit.
-- **Recording first baselines needs an exclusive window that the orchestrator gives.** Put the recording and the
-  final owner-PC acceptance run in one task of their own, as late as the plan allows. When everything it needs is
-  ready, commit the exact commands and mark it blocked with "waits on the orchestrator's exclusive recording
-  window". That is a wait, not an owner question, and it never counts as passed. Existing entries are never replaced.
-- Stored entries are matched on the number of processors the run may use. The presentation entries were taken with
-  16, which is what an autopilot session gets; a run on all 32 reports them as missing.
-- Leave `SDL_GPU_DRIVER` unset (Direct3D 12 on Windows).
+## 2026-12-22: Planned 10 tasks
 
-**Owner, 2026-12-22: do not stop on an open choice.** Take the option you would recommend, log it in questions.md
-as an assumption headed "Owner review:", and keep going. The guardrails (never weaken a check, budget or test;
-process files) still stand. Commits and pull requests carry no attribution lines.
+goal.md has ten *Done when* items, each with four to six separate proofs (a composition, its evidence, its
+controlled tests and its numbers), so the plan runs one task per item rather than the usual six to eight: an
+item's proofs belong in one session, and splitting one across sessions would leave the repo with a scene that
+measures but reports nothing, or evidence for a scene that does not exist. T2 is the one task that carries a
+whole item's composition together with its saving, heavy ticks and concurrency proof, because the heaviest
+world is one piece of behaviour; T10 carries the recording window, the acceptance run and the sibling game's
+gate, which are one quiet-window sitting.
 
-**What this builds on.** This branch already holds `m4-d3d12-frame-budget` merged with `main` (0d97bbc5), which is on
-its way to `main` separately. Read that goal's summary.md, Follow-ups. Measured on this merge with the other lanes
-paused, 16 processors, Direct3D 12, two runs each, all eight rows passing:
+Order follows goal.md's *Approach*: the timing foundation first (T1), then the heaviest world (T2), the
+combined scene over it (T3, T4), the acceptance entry point across the whole inventory (T5), the hitch
+capture (T6), the mod's own scene (T7), the baseline identities and regression policy (T8), the nightly jobs
+(T9), and the owner-PC recording and acceptance last (T10), when every scene that needs a baseline exists.
 
-| Rows | Median | Worst p99 | Worst frame |
-|------|--------|-----------|-------------|
-| host-10, host-20, host-40, host-paused | 0.039-0.041 ms | 1.99 ms | 4.26 ms |
-| mesh-load, mesh-upload | 0.95-0.99 ms | 3.38 ms | 5.95 ms |
-| text-load, text-load-refill | 0.83-1.19 ms | 2.11 ms | 2.50 ms |
+Risks are met inside the task that needs the answer, as goal.md's *Risks and unknowns* asks: repeating and
+lagging completions in T1, a renderer outrunning the event schedule and snapshot writers falling behind in
+T2, combined-scene capacity in T3, whole-process versus frame allocation in T4, zones overwritten before
+completion is observed in T6, and runner identity and software drivers in T9. None of them can stop the goal
+on its own, so no task is a spike.
 
-**Who owns what, so the lanes do not collide:**
-- `m4-sample-ci` owns the sample's CI captures and is editing the CI workflow file: put the nightly jobs late, and
-  merge `main` before that task. `m5-widgets` owns the widget files and adds a `widgets-load` scenario.
-  `m6-mod-loader` (merging) and `m6-mod-sdk` own mod loading. `m7-idle-rules` owns the idle sample.
-- Two heavy checks at once have caused a false red: before `check.ps1 -Full`, look for another one running and wait.
+Three tasks begin with a decision record (workflow doc, *Decide with evidence*): completion-history
+retention (T1), the hitch-retention bound (T6) and baseline identity and storage (T8). T9's looser allowance
+is a measurement taken before the gate is switched on, which is its first acceptance criterion.
+
+### Starting state
+
+Every start dependency's code is in this worktree. `m4-sample` is on `origin/main` (samples/SampleScene.Run,
+samples/SampleScene.Presentation, samples/SampleDataMod); `m4-d3d12-frame-budget` is merged into this branch
+at 0d97bbc5 and carries the fence trace, the queue-depth rows and the backend and device in every frame
+report; the M1 children and the full-size `core-load` are on main. `../tradegame-game` is present for T10's
+gate. No task is blocked on another lane.
+
+Surfaces the tasks build on, read this session: `PresentationSuite.Scenarios()` (input-frame, two mesh rows,
+two text rows, four host rows), `EngineSuite.SpritesLoad.cs` and `EngineSuite.ArtLoad.cs` under
+`engine-render`, `FramePass.cs` with its one caller `ScenarioMeasurement.cs:82`,
+`Renderer.CompletedFrameTime` and `CompletedTimestamp`, `HostLoad.cs` (GameHost, loopback session,
+publication hand-over, a held tick, two workers today), `EngineSuite.CoreLoadInSession.cs` and
+`EngineSuite.AutosaveLoad.cs`, `HitchCapture.cs` with `ScenarioRun.Zones.cs`, `ScenarioJudgement.cs` with
+`BaselineEntry.cs` and the 66-entry `benchmarks/baselines.jsonl`, `testmods/TestMod/PricingBenchmark.cs` as
+the in-process mod pattern, and `.github/workflows/nightly.yml` beside ci.yml's three-OS rendering jobs.
+
+Files these tasks will change that the workflow's *Settings and test changes are yours* rule covers, each
+with its reason when it happens: `benchmarks/baselines.jsonl` (first baselines for new identities, T8 and
+T10), declared `PublicAPI.Unshipped.txt` files where a scene reaches a new public surface (T1, T3, T7), and
+`.github/workflows/nightly.yml` with narrow `.github/` helpers (T9). No process file is needed.
