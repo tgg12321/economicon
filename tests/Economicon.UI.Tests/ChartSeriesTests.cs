@@ -282,6 +282,79 @@ internal sealed class ChartSeriesTests
         Assert.That(() => series.AppendIfNewer(1, double.NaN), Throws.InstanceOf<ArgumentOutOfRangeException>());
     }
 
+    [Test]
+    public void NearestTo_ATickBetweenTwoPoints_AnswersTheNearerOne()
+    {
+        var series = new ChartSeries(8, PlotColumns);
+        series.Append(10, 100);
+        series.Append(20, 200);
+
+        var held = series.NearestTo(14, out var point);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(held, Is.True);
+            Assert.That(point, Is.EqualTo(new ChartPoint(10, 100)));
+        });
+    }
+
+    [Test]
+    public void NearestTo_ATickHalfwayBetweenTwoPoints_AnswersTheNewerOne()
+    {
+        var series = new ChartSeries(8, PlotColumns);
+        series.Append(10, 100);
+        series.Append(20, 200);
+
+        series.NearestTo(15, out var point);
+
+        Assert.That(point, Is.EqualTo(new ChartPoint(20, 200)));
+    }
+
+    [TestCase(0L, 10L)]
+    [TestCase(9L, 10L)]
+    [TestCase(10L, 10L)]
+    [TestCase(25L, 30L)]
+    [TestCase(1000L, 30L)]
+    public void NearestTo_ATickInsideOrOutsideTheHistory_AnswersThePointNearestIt(long asked, long answered)
+    {
+        var series = new ChartSeries(8, PlotColumns);
+        series.Append(10, 100);
+        series.Append(20, 200);
+        series.Append(30, 300);
+
+        series.NearestTo(asked, out var point);
+
+        Assert.That(point.Tick, Is.EqualTo(answered));
+    }
+
+    [Test]
+    public void NearestTo_ARingThatHasWrapped_AnswersAPointStillHeld()
+    {
+        var series = new ChartSeries(4, PlotColumns);
+        for (var tick = 1L; tick <= 6; tick++)
+        {
+            series.Append(tick, tick * 10);
+        }
+
+        series.NearestTo(1, out var point);
+
+        Assert.That(point, Is.EqualTo(new ChartPoint(3, 30)), "the oldest point the ring still holds");
+    }
+
+    [Test]
+    public void NearestTo_ASeriesWithNoPointAtAll_AnswersThatItHoldsNone()
+    {
+        var series = new ChartSeries(4, PlotColumns);
+
+        var held = series.NearestTo(1, out var point);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(held, Is.False);
+            Assert.That(point, Is.EqualTo(default(ChartPoint)));
+        });
+    }
+
     private static ChartPoint TheOnePointOf(ChartSeries series)
     {
         var points = new ChartPoint[1];

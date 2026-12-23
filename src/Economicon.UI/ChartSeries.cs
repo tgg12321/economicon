@@ -196,6 +196,58 @@ public sealed partial class ChartSeries
         return _count;
     }
 
+    /// <summary>
+    /// The point of this series whose tick is nearest <paramref name="tick"/>, which is the point the
+    /// pointer is over when it hovers a chart, and whether the series holds any point at all. Two points
+    /// equally near leave the newer one the answer: a reading the screen has just taken is the one a player
+    /// following a line is reading. Allocates nothing, and reads about as many points as the history is deep
+    /// in twos, not the whole of it.
+    /// </summary>
+    /// <param name="tick">The tick to look around, which is a tick and so never negative.</param>
+    /// <param name="point">The point nearest it, or nothing where the series holds none.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The tick is negative.</exception>
+    public bool NearestTo(long tick, out ChartPoint point)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(tick);
+
+        if (_count == 0)
+        {
+            point = default;
+            return false;
+        }
+
+        // The ring holds its points in tick order, so the first point at or after the tick is found by
+        // halving the history rather than by walking it.
+        var oldest = _appended - _count;
+        var low = 0;
+        var high = _count - 1;
+        while (low < high)
+        {
+            var middle = low + ((high - low) / 2);
+            if (PointHeldAt(oldest + middle).Tick < tick)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        var at = PointHeldAt(oldest + low);
+        if (low > 0)
+        {
+            var before = PointHeldAt(oldest + low - 1);
+            if (tick - before.Tick < at.Tick - tick)
+            {
+                at = before;
+            }
+        }
+
+        point = at;
+        return true;
+    }
+
     private void Push(long tick, double value)
     {
         var slot = (int)(_appended % _points.Length);
@@ -218,8 +270,12 @@ public sealed partial class ChartSeries
     private ChartPoint PointAt(long absoluteIndex)
     {
         _pointsReadSinceReduction++;
-        return _points[(int)(absoluteIndex % _points.Length)];
+        return PointHeldAt(absoluteIndex);
     }
+
+    // The reduction counts the points it reads to report what a frame of the chart cost; the search for the
+    // point under the pointer is no part of that frame's reduction, so it reads the ring without counting.
+    private ChartPoint PointHeldAt(long absoluteIndex) => _points[(int)(absoluteIndex % _points.Length)];
 
     private long OldestTick => _points[(int)((_appended - _count) % _points.Length)].Tick;
 }

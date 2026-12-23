@@ -125,6 +125,7 @@ Economicon.UI.ChartSeries.ChartSeries(int capacity, int plotColumns) -> void
 Economicon.UI.ChartSeries.ColumnOfTick(long tick) -> int
 Economicon.UI.ChartSeries.CopyPointsTo(System.Span<Economicon.UI.ChartPoint> into) -> int
 Economicon.UI.ChartSeries.Fill(System.ReadOnlySpan<Economicon.UI.ChartPoint> history) -> void
+Economicon.UI.ChartSeries.NearestTo(long tick, out Economicon.UI.ChartPoint point) -> bool
 Economicon.UI.ChartSeries.PlotColumns.get -> int
 Economicon.UI.ChartSeries.PointsHeld.get -> int
 Economicon.UI.ChartSeries.Reduce(System.Span<Economicon.UI.ChartPoint> into) -> int
