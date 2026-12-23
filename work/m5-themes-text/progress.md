@@ -185,3 +185,80 @@ text. (3) `Help_AdvertisesOneFormatForEveryWriterTheEngineHas` came in at 3.5s a
 one gate run and at 108 ms run alone: it spawns the binary and reads every `.cs` file under `src/`, so it is
 contention in the parallel suite, not this change. It was green on the re-run and on the run before this task
 began.
+
+## 2026-12-23: T2 — a widget's style resolved from the theme, its kind and its class
+
+**What changed.** New in `src/Economicon.UI`: `ResolvedTheme` (a theme flattened into dense arrays),
+`ResolvedStyle` (what one widget is drawn with), `StyleField` (the field a resolved value is traced by),
+`ThemeLibrary.Resolve` and `ResolvedThemeJson`. `ThemeLibrary.Resolve(theme)` walks the theme and every
+theme it is built on, works out every widget kind and style class those themes style, and lays the styles
+over each other field by field into one `ResolvedStyle` per slot. A widget asks `StyleOf(widget, class)`
+once, when the theme changes, and keeps the number; a frame calls `Style(number)`, which is
+`ref readonly` out of an array. `SourceOf(number, field)` answers the `PackStyle` whose value a resolved
+field holds, so every value names its style def, pack, file and line. Style 0, `NothingStyled`, is the style
+of a widget kind no style of the theme names: every field nothing, so a widget always has a number to read by
+and the resolving step never has to grow an array at lookup time.
+
+**Resolution order.** Themes bottom-up (the theme a host picked last), and within one theme the widget kind's
+own styles first, then the style class's, each in pack load order. So a class wins over the kind field by
+field inside a theme, the later of two styles of one slot wins (the open point T1 left, settled the way
+goal.md's *Moddability* says for two patches of one field), and a theme built on another is a layer over the
+whole theme beneath it. That last part is the trade-off; it is assumption A2, flagged for the owner.
+
+**No value can disagree with its source.** Laying the styles over each other records only *which* style def
+set each field; the resolved value is then read back out of that very def (`StyleFrom`). A resolved field and
+the pack it names therefore cannot drift apart, and the value and source arrays are built in one pass.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 355.8s` (build ok, tests (fast) ok, guard
+scan ok). 18 new tests. `tests/Economicon.UI.Tests/ThemeResolveTests.cs` covers the five cases the task asks
+for - `Resolve_AWidgetKindWithNoClass_TakesTheStyleOfThatKind`,
+`Resolve_AStyleClassOverAKind_TakesTheFieldsTheClassSets`,
+`Resolve_AClassThatSetsSomeFields_TakesTheRestFromTheKindsOwnStyle`,
+`Resolve_AClassNoStyleOfTheKindNames_TakesThePlainStyleOfTheKind`,
+`Resolve_AThemeBuiltOnAnother_TakesTheFieldsItSetsAndTheRestFromUnderIt` - and beside them
+`Resolve_AThemeSettingAFieldAClassUnderItSet_TakesTheThemeBuiltOnTop` (A2's rule),
+`Resolve_AValueOfAResolvedStyle_SaysTheStyleAndThePackItCameFrom`,
+`Resolve_TwoStylesOfOneSlot_TakesTheLaterOneInLoadOrder` (two packs, the mod's style last),
+`Resolve_AWidgetKindNoStyleNames_IsTheStyleWithNothingSet`,
+`Resolve_AThemeNoPackDeclares_SaysSoAndNamesTheThemesThereAre` and
+`Resolve_EveryWidgetKindAndClassTheThemeStyles_IsOneStyleOfItsOwn`.
+`ThemeResolveAllocationTests` holds `Style` and `StyleOf` at 0 bytes over 10,000 measured calls after
+warm-up. `ResolvedThemeJsonTests` reads the written JSON back: the four styles of the dark theme in order,
+every value with the style def, theme, pack, file and line it came from, a field no style set written as
+`null` rather than left out, and a colour with alpha written as the premultiplied channels the engine draws
+with.
+
+**What I looked at, not only the tests.** `econ` still has no UI def types in its registry (goal.md, *Missing
+on main*, left to `m5-layout-files`), and no UI JSON writer is wired to a verb on main either
+(`FontLibraryJson`, `LaidOutTextJson` and `AtlasStatisticsJson` are all reached from a host or a test), so
+`ResolvedThemeJson` sits where its neighbours do. I printed both themes of the committed pack from a
+throwaway test (since removed) and read them: the plain theme resolves to four styles (nothing styled, a
+column, a table, its header class); the header takes its black text and 16-pixel font from the header style
+and its background, surface, accent, font, height and padding from the plain table style, each naming
+`defs/themes.json` and the line of its def. The dark theme resolves to the same four slots with the table's
+background, surface and text from `dark-table` and the accent, font, size and padding still from the plain
+table, and the dark header comes out with near-white text and the header's 16-pixel font - the readable
+answer A2 chose. The half-transparent cell fill reads back as `#80808080`.
+
+**Routine choices, one line each.** Chose dense arrays plus a reserved style 0 over returning -1 for an
+unstyled widget kind: a widget then has a number to read by in every case and no frame branches on it.
+Chose to key the styles by number rather than by a dictionary of widget-and-class: the task's budget asks for
+an array read per frame, and `StyleOf` runs once per theme change. Chose to sort the slots by widget ID and
+then by class, so a theme's style numbers depend on what the packs wrote and not on the order a list grew in.
+Chose to write a colour as the premultiplied channels the engine holds rather than undoing the
+premultiplication: for an opaque colour that is exactly what the style file wrote, and for one with alpha it
+is the truth about what will be drawn.
+
+**Notes for review, with reasons.** `src/Economicon.UI/PublicAPI.Unshipped.txt` changed: `ResolvedTheme`,
+`ResolvedStyle`, `StyleField`, `ThemeLibrary.Resolve` and `ResolvedThemeJson` are the engine's API, since a
+game's host resolves a theme and its widgets read their styles from it. `ThemeLibrary.NameOf` went from
+private to internal so the JSON writes a choice with the same spelling the loader accepts.
+
+**Follow-ups noticed.** (1) A resolved value names the line its style def starts on, not the line of the
+field itself; `PackStyle` keeps one place per def, and faults already use the field's own place
+(`def.WhereOf(field)`). Keeping a place per field would mean a second record beside every style; worth it
+only if chasing values by hand turns out to need it. (2) `WidgetTree.Table` and its neighbours build their ID
+from text on every read, which cost 72 bytes a call in the first run of the `StyleOf` allocation test; no
+frame path calls them today, but T7 must read them once rather than per widget. (3) Nothing yet lists the
+styles as the packs wrote them, before resolution flattens them (T1's follow-up 1): `ResolvedThemeJson`
+covers the resolved side only.

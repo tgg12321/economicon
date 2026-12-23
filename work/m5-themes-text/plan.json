@@ -35,7 +35,7 @@
         "The resolved theme writes as JSON without a window, listing every widget type, style class, value and source pack, so an agent can check its own work."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

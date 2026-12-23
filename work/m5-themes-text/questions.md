@@ -65,3 +65,28 @@ different format would cost the two loading tasks and the def records, and leave
 fallback, placeholder filling and switching untouched. What it would cost outside this repo is the part that
 cannot be undone: every mod and every game pack written against this format would have to be rewritten, so
 the time to reverse this is before mods ship.
+
+## A2 (T2, 2026-12-23): Owner review: a look built on another changes its headings too
+
+**Question:** When a theme built on another sets a field for a whole widget kind, and the theme under it set
+that same field on one style class of that kind, which value does the class get?
+
+**Options:**
+- *The newer look wins at both levels* (what I did): a theme is a layer over the whole theme beneath it,
+  style classes included. A dark look that changes a table's text colour changes its heading's text colour
+  too, unless it says otherwise for the heading. Within one look, a class still wins over the widget kind
+  field by field, which is what the goal's *Decisions already made* says.
+- *The class always wins, whichever look set it*: the two levels rank above the inheritance, the way a style
+  sheet's selectors do on the web. Then the plain look's black heading text stays black on a dark table and
+  a theme author has to restate every class the look beneath it set, or the headings come out unreadable.
+
+**Chosen:** the first. The committed test pack shows why: the plain look sets the table's text to near-black
+and its heading class to pure black; the dark look sets the table's text to near-white and says nothing about
+headings. The first rule gives the dark heading near-white text (readable); the second gives it pure black on
+a near-black table. The cost the first rule carries is the mirror case: a look that changes a widget kind's
+font size wipes a heading's larger font size from the look beneath it, and has to restate it. That is a line
+a theme author can write; unreadable text is not.
+
+**To change it later:** one method in the resolving code (`RecordTheSlot`) and its tests. Nothing in the file
+format, the def types or the packs changes, and no pack has to be rewritten, so this is cheap to reverse as
+long as no game's themes have been tuned around it.

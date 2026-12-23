@@ -1,3 +1,3 @@
-**Now:** Colours, fonts and spacing now load from files; 1 of 10 steps done
+**Now:** Each widget now works out its own colours and spacing; 2 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-23T12:27:12Z
+**Updated:** 2026-12-23T13:02:20Z
