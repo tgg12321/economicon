@@ -51,6 +51,8 @@ internal sealed partial class FrameLoad
                 $"{_framesShortOfTheWholeScene} of {_measuredFrames} measured frames drew less than the whole scene: the fewest held {_leastScenePassSprites} of {this.ScenePassSprites} scene sprites, {_leastOverlayPassSprites} overlay sprites, {_leastUiPassSprites} interface sprites and {_leastGlyphsDrawn} of {TextScreen.Glyphs} glyphs, and the worst refused {_mostSpritesSkipped} sprites and {_mostMeshInstancesSkipped} mesh instances."));
         }
 
+        faults.AddRange(this.WhatTheResourceWorkSays());
+
         if (_frameWaits != 0 || _framesWithNoPublicationTick != 0 || this.PublicationWaits != 0)
         {
             faults.Add(FormattableString.Invariant(
@@ -101,6 +103,7 @@ internal sealed partial class FrameLoad
             WriteThePacks(json);
             WriteTheBuffers(json);
             WriteWhatEveryFrameDrew(json);
+            WriteTheResourceWork(json);
             WriteTheMeasuredFrames(json);
             json.WritePropertyName("frame");
             json.WriteRawValue(_host.Report.ToJson());
@@ -140,6 +143,34 @@ internal sealed partial class FrameLoad
         json.WriteEndObject();
     }
 
+    // What the measured window's loading, uploads and refill really did, read off the frames' own reports:
+    // the textures, the fonts, the atlas and the meshes, and the frames each of them was still arriving in
+    // (goal.md, "Loading and refill remain inside the measured proof").
+    private void WriteTheResourceWork(Utf8JsonWriter json)
+    {
+        json.WriteStartObject("resourceWorkInTheMeasuredWindow");
+        json.WriteNumber("askedAtMeasuredFrame", ResourceWorkAtMeasuredFrame);
+        json.WriteNumber("artTextures", this.ArtTextures);
+        json.WriteNumber("artTextureSide", EngineSuite.ArtLoadTextureSide);
+        json.WriteNumber("artTexturesOnTheGpu", this.ArtTexturesOnTheGpu);
+        json.WriteNumber("artTexturesFailed", this.ArtTexturesThatFailed);
+        json.WriteNumber("framesWhileTheArtArrived", _framesWhileTheArtArrived);
+        json.WriteNumber("leastArtSpritesAFrameDrew", _leastArtDrawn == int.MaxValue ? 0 : _leastArtDrawn);
+        json.WriteNumber("fontsRead", this.FontsRead);
+        json.WriteNumber("atlasRefills", _refillsSeen);
+        json.WriteNumber("framesWhileTheGlyphsCameBack", _framesWhileTheGlyphsCameBack);
+        json.WriteNumber(
+            "leastGlyphsWhileTheAtlasRefilled",
+            _leastGlyphsWhileTheAtlasRefilled == int.MaxValue ? 0 : _leastGlyphsWhileTheAtlasRefilled);
+        json.WriteNumber("newMeshesDrawn", _meshUpload?.Drawn ?? 0);
+        json.WriteBoolean("meshUpdateFinished", _meshUpload?.Finished ?? false);
+        json.WriteNumber("mostUploadBytesAFrame", _mostUploadBytesAFrame);
+        json.WriteNumber("uploadBytesAFrameAllowed", _buffers.UploadBytesAFrame);
+        json.WriteNumber("timesAFrameWaitedForALoad", _host.TimesAFrameWaitedForALoad);
+        json.WriteNumber("bytesTheLoadingThreadsAllocated", this.BytesTheLoadingThreadsAllocated);
+        json.WriteEndObject();
+    }
+
     // The whole inventory as one frame held it, read off the frames' own reports: a scene summed from
     // separate passes would reach these numbers too, which is why the counts are the least any single
     // measured frame drew and the most any of them refused.
@@ -152,6 +183,8 @@ internal sealed partial class FrameLoad
         json.WriteNumber("meshInstances", this.MeshInstances);
         json.WriteNumber("meshMaterials", MeshField.MaterialCount);
         json.WriteNumber("meshTrianglesAnInstance", MeshField.Across * MeshField.Down * 2);
+        // The glyphs of the frames whose atlas was whole: a frame drawn while a refill's glyphs are coming
+        // back draws fewer, and that number is the refill's own (resourceWorkInTheMeasuredWindow).
         json.WriteNumber("glyphs", _leastGlyphsDrawn == int.MaxValue ? 0 : _leastGlyphsDrawn);
         json.WriteNumber("changingGlyphs", TextScreen.ChangingGlyphs);
         json.WriteNumber("scenePassSprites", _leastScenePassSprites == int.MaxValue ? 0 : _leastScenePassSprites);

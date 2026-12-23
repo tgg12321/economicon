@@ -68,7 +68,14 @@ public sealed partial class PresentationSuite : IDisposable
          FrameLoadScenario()];
 
     /// <summary>Closes the window or GPU device of the latest pass and shuts SDL down.</summary>
-    public void Dispose() => ReleaseTheLatestPass();
+    public void Dispose()
+    {
+        ReleaseTheLatestPass();
+
+        // The generated textures outlive a pass, as the engine suite's do: they end with the suite.
+        _frameLoadArt?.Dispose();
+        _frameLoadArt = null;
+    }
 
     // Every scenario here owns SDL's process-wide state for the life of its pass, and only one App may exist
     // at a time, so a start releases whichever scenario ran before it and not only its own kind.

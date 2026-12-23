@@ -32,21 +32,24 @@ internal readonly record struct FrameLoadBuffers(
     int PublicationRows)
 {
     /// <summary>
-    /// The buffers a frame of <paramref name="sprites"/> moving sprites over a <paramref name="width"/> by
-    /// <paramref name="height"/> target needs: the field's sprites, the sample's figures and the mesh's own
-    /// horizon line and brackets, the readouts' glyphs and the tick and markers the sample draws over them,
-    /// and one mesh instance a tile with the patches of ground under the figures.
+    /// The buffers a frame of <paramref name="sprites"/> moving sprites and <paramref name="artTextures"/>
+    /// loading textures over a <paramref name="width"/> by <paramref name="height"/> target needs: the
+    /// field's sprites, one sprite of each loading texture, the sample's figures and the mesh's own horizon
+    /// line and brackets, the readouts' glyphs and the tick and markers the sample draws over them, and one
+    /// mesh instance a tile with the patches of ground under the figures and the new meshes the measured
+    /// window carries to the GPU.
     /// </summary>
-    internal static FrameLoadBuffers For(int sprites, int width, int height) =>
+    internal static FrameLoadBuffers For(int sprites, int artTextures, int width, int height) =>
         new(
             RendererSettings.DefaultFramesInFlight,
             sprites
+                + artTextures
                 + SampleSceneModule.DefaultFigures
                 + MeshField.SpritesAFrame
                 + TextScreen.Glyphs
                 + SceneView.MostTickCharacters
                 + SceneView.MostMarkers,
-            MeshField.InstancesOver(width, height) + SampleSceneModule.DefaultFigures,
+            MeshField.InstancesOver(width, height) + SampleSceneModule.DefaultFigures + UploadRun.Count,
             RendererSettings.DefaultUploadBytesPerFrame,
             PublicationHandover<PublishedSceneFigure>.MinimumBufferCount,
             SampleSceneModule.DefaultFigures);

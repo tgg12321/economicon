@@ -64,6 +64,16 @@ internal sealed partial class FrameLoad : IDisposable
     // What the picture is painted over where nothing is drawn.
     private static readonly Rgba Background = new(12, 12, 12, 255);
 
+    // Point sampling for the art sprites, which is what the art-load scene tells the renderer about its own
+    // (SpritesLoad).
+    private static readonly Material ArtMaterial = new(TextureFilter.Nearest);
+
+    // A face of the readouts' own font file, registered while the measured frames run: FontLibrary.Load
+    // reads and parses the file on the thread the glyphs are rasterized on, which is the real font load the
+    // measured window has to contain (goal.md, "Loading and refill remain inside the measured proof"). The
+    // readouts draw their body and heading faces and not this one, so nothing a frame draws changes with it.
+    private static readonly NamespacedId FontReadWhileDrawing = new("benchpack:font-read-while-drawing");
+
     // The view the load content is drawn through, registered after the sample's own.
     private static readonly NamespacedId LoadView = new("benchpack:frame-load");
 
@@ -88,13 +98,19 @@ internal sealed partial class FrameLoad : IDisposable
     private readonly MeshField _mesh;
     private readonly TextScreen _screen;
     private readonly FontLibrary _fonts;
+    private readonly GlyphSupply _glyphs;
+    private readonly ReadOnlyMemory<byte> _fontFile;
+    private readonly ArtField _art;
     private readonly PackSet _packs;
     private readonly SceneView _view;
     private readonly GameHost _host;
 
     private TextWorkThread? _work;
     private TextDrawer? _text;
+    private UploadRun? _meshUpload;
+    private IRenderer? _theRenderer;
     private FramePass? _pass;
+    private bool _resourceWorkAsked;
     private int _setupFrames;
     private FrameReport _render = null!;
     private OrthographicCamera _overlays;
@@ -112,20 +128,32 @@ internal sealed partial class FrameLoad : IDisposable
     private int _leastGlyphsDrawn = int.MaxValue;
     private int _mostSpritesSkipped;
     private int _mostMeshInstancesSkipped;
+    private int _leastArtDrawn = int.MaxValue;
+    private int _framesWhileTheArtArrived;
+    private int _framesWhileTheGlyphsCameBack;
+    private int _leastGlyphsWhileTheAtlasRefilled = int.MaxValue;
+    private int _mostUploadBytesAFrame;
+    private int _refillsSeen;
+    private int _fontsRead;
     private long _firstShownTick = -1;
     private long _lastShownTick = -1;
 
     /// <summary>
     /// Opens the sample's packs for <paramref name="modded"/>, builds the host at
     /// <paramref name="width"/> by <paramref name="height"/> over the caller's
-    /// <paramref name="buffers"/>, and lays out the load content for <paramref name="sprites"/> sprites. No
-    /// GPU resource of the content is made yet: the host hands a renderer over inside a frame alone.
+    /// <paramref name="buffers"/>, and lays out the load content for <paramref name="sprites"/> sprites and
+    /// the textures of <paramref name="art"/>, whose files are written before this and loaded while the
+    /// measured frames draw. No GPU resource of the content is made yet: the host hands a renderer over
+    /// inside a frame alone.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">A scene the content cannot be laid out over.</exception>
     /// <exception cref="InvalidOperationException">The sample's packs or its look could not be read.</exception>
     /// <exception cref="PlatformException">SDL could not start, or could not draw this scene.</exception>
-    internal FrameLoad(bool modded, int sprites, int width, int height, FrameLoadBuffers buffers)
+    internal FrameLoad(
+        bool modded, int sprites, int width, int height, FrameLoadBuffers buffers, GeneratedArt art)
     {
+        ArgumentNullException.ThrowIfNull(art);
+
         _modded = modded;
         _buffers = buffers;
         _width = width;
@@ -135,6 +163,8 @@ internal sealed partial class FrameLoad : IDisposable
         _sprites = new SpriteField(sprites, width, height);
         _mesh = MeshField.OverPixels(width, height);
         _screen = new TextScreen(width, height);
+        _art = new ArtField(art.Ids);
+        _fontFile = TextScreen.ReadTheFontFile();
 
         // SDL is process-wide and a half-built scene would hold it for good, so whatever was made before a
         // failure is released here rather than waiting for a caller that has no object to dispose.
@@ -143,8 +173,9 @@ internal sealed partial class FrameLoad : IDisposable
         try
         {
             packs = OpenThePacks(modded);
-            _fonts = TheReadoutsFonts(_log);
-            host = TheHost(_log, buffers, width, height, packs);
+            _fonts = TheReadoutsFonts(_log, _fontFile);
+            _glyphs = TextScreen.SupplyOver(_fonts, _log.CreateLogger("bench:text"));
+            host = TheHost(_log, buffers, width, height, packs, art);
 
             // After the host, whose bindings the packs' binding defs are read into: which key and which
             // button the sample's scene answers is the packs' business, as it is in the sample's own program.
@@ -200,8 +231,13 @@ internal sealed partial class FrameLoad : IDisposable
         // The glyph thread writes to the atlas pages' textures, so it stops before anything it writes to
         // goes; every texture and mesh belongs to the host's renderer, so all of them go before the host.
         _work?.Dispose();
+
+        // Before the atlas pages and the upload run are released: the renderer refuses to release a mesh or
+        // a texture it is writing to, and a pass cut short leaves the measured window's own mesh update and
+        // its refilled atlas pages half carried over.
+        DrawUntilTheGpuHasEverything();
         _text?.Dispose();
-        DrawUntilTheGpuHasTheGeometry();
+        _meshUpload?.Dispose();
         _sprites.Dispose();
         _mesh.Dispose();
         _host.Dispose();
@@ -220,11 +256,15 @@ internal sealed partial class FrameLoad : IDisposable
         var renderer = frame.Renderer;
         _sprites.Prepare(renderer);
         _mesh.Prepare(renderer);
-        _text ??= new TextDrawer(renderer, TextScreen.SupplyOver(_fonts, _log.CreateLogger("bench:text")));
+        _text ??= new TextDrawer(renderer, _glyphs);
+        _meshUpload ??= TheMeshUpdateWaitingForItsFrame(renderer);
+        _theRenderer ??= renderer;
 
         _mesh.ThrowIfTheGeometryFailed();
         _sprites.MoveAndDraw(renderer);
+        _art.Draw(renderer, RenderPass.Scene, ArtMaterial, _width, _height, SpriteField.Textures);
         _mesh.DrawTheTiles(renderer, _frames);
+        _meshUpload.Draw(renderer, _mesh.FirstMaterial, _mesh.Centre);
         renderer.UseCamera(RenderPass.Overlays, _overlays);
         _mesh.DrawTheBrackets(renderer);
         _text.StartFrame();
@@ -235,9 +275,11 @@ internal sealed partial class FrameLoad : IDisposable
     // GPU off the frame thread, as the sample's program and the text scene both do (design section 4.2).
     private void RunOneGlyphPass()
     {
+        AskForTheResourceWorkOfTheMeasuredWindow();
+
         // The readouts' own fonts are read here and not at setup, as the text scene reads its: a frame that
         // finds a face missing draws without it, and the setup frames go on until every glyph has arrived.
-        _fonts.Load();
+        _fontsRead += _fonts.Load();
         _view.SendGlyphsToTheGpu();
         _text!.SendGlyphsToTheGpu();
     }
@@ -266,6 +308,7 @@ internal sealed partial class FrameLoad : IDisposable
 
         ObserveTheTickThisFrameShowed(measured: true);
         ObserveWhatThisFrameDrew();
+        ObserveTheResourceWorkThisFrameSaw();
     }
 
     private void ObserveTheTickThisFrameShowed(bool measured)
@@ -297,20 +340,44 @@ internal sealed partial class FrameLoad : IDisposable
         var scene = _render.Passes[(int)RenderPass.Scene];
         var overlays = _render.Passes[(int)RenderPass.Overlays].SpritesDrawn;
         var ui = _render.Passes[(int)RenderPass.Ui].SpritesDrawn;
-        var glyphs = _text!.Report.GlyphsDrawn;
-        _leastScenePassSprites = Math.Min(_leastScenePassSprites, scene.SpritesDrawn);
+        var text = _text!.Report;
+        var glyphs = text.GlyphsDrawn;
+
+        // The art sprites this frame held: every texture the field asked the frame for was either drawn or
+        // skipped for want of its pixels, so what is left of the scene pass is the composition's own however
+        // much of the load had arrived.
+        var artAsked = _art.AskedWhenItLastDrew;
+        var artDrawn = artAsked - _render.SpritesSkipped;
+        var newMeshes = _meshUpload!.Drawn;
+
+        // The refill empties the atlas while the frames draw, so the frames until its glyphs are back draw
+        // fewer of them. Those frames are counted as their own number and are not frames short of the scene:
+        // what the refill may not do is cost a frame its budget (goal.md).
+        var glyphsComingBack = text.Atlas.Pending > 0 || text.PagesWaitingForTheGpu > 0;
+
+        _leastScenePassSprites = Math.Min(_leastScenePassSprites, scene.SpritesDrawn - artDrawn);
         _leastOverlayPassSprites = Math.Min(_leastOverlayPassSprites, overlays);
-        _leastUiPassSprites = Math.Min(_leastUiPassSprites, ui);
-        _leastGlyphsDrawn = Math.Min(_leastGlyphsDrawn, glyphs);
+        _leastArtDrawn = Math.Min(_leastArtDrawn, artDrawn);
+        if (glyphsComingBack)
+        {
+            // The glyphs of a frame drawn while the refilled atlas is filling again are the refill's number
+            // and not the screen's, so they are kept as the refill's own (FrameLoad.Resources).
+            _leastGlyphsWhileTheAtlasRefilled = Math.Min(_leastGlyphsWhileTheAtlasRefilled, glyphs);
+        }
+        else
+        {
+            _leastUiPassSprites = Math.Min(_leastUiPassSprites, ui);
+            _leastGlyphsDrawn = Math.Min(_leastGlyphsDrawn, glyphs);
+        }
+
         _mostSpritesSkipped = Math.Max(_mostSpritesSkipped, _render.SpritesSkipped);
         _mostMeshInstancesSkipped = Math.Max(_mostMeshInstancesSkipped, _render.MeshInstancesSkipped);
-        if (scene.SpritesDrawn != this.ScenePassSprites
+        if (scene.SpritesDrawn - artDrawn != this.ScenePassSprites
             || overlays != MeshField.SpritesAFrame - MeshField.SpritesInTheScenePass
-            || ui < TextScreen.Glyphs
-            || glyphs != TextScreen.Glyphs
-            || scene.MeshInstancesDrawn != this.MeshInstances
-            || _render.SpritesSkipped > 0
-            || _render.MeshInstancesSkipped > 0)
+            || scene.MeshInstancesDrawn != this.MeshInstances + newMeshes
+            || _render.SpritesSkipped > artAsked
+            || _render.MeshInstancesSkipped > 0
+            || (!glyphsComingBack && (ui < TextScreen.Glyphs || glyphs != TextScreen.Glyphs)))
         {
             _framesShortOfTheWholeScene++;
         }

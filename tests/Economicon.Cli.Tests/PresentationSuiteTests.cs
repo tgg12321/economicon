@@ -267,9 +267,15 @@ public class PresentationSuiteTests
             Assert.That(scenario.Budget.Percentile99, Is.LessThanOrEqualTo(TimeSpan.FromMilliseconds(6.9)));
             Assert.That(scenario.Budget.Maximum, Is.LessThanOrEqualTo(TimeSpan.FromMilliseconds(13.9)));
             Assert.That(scenario.BytesAllowedPerTick, Is.Zero);
-            Assert.That(scenario.MayAllocate, Is.False);
             Assert.That(scenario.MeasuredTicks, Is.GreaterThanOrEqualTo(10_000));
             Assert.That(scenario.WarmUpTicks, Is.EqualTo(FrameLoad.Warmup));
+
+            // The frames load while they draw, so the loading threads' bytes are reported and judged by no
+            // rule, and the frame thread's own are judged all the same, at zero
+            // (goal.md, "Loading and refill remain inside the measured proof").
+            Assert.That(scenario.MayAllocate, Is.True);
+            Assert.That(scenario.TickThreadMustAllocateNothing, Is.True);
+            Assert.That(scenario.AllocatedOnOtherThreads is not null, Is.True);
 
             // The scene itself: the acceptance's target and the three load shapes at the sizes goal.md names.
             Assert.That(FrameLoad.SceneWidth, Is.EqualTo(2_560));
@@ -278,6 +284,16 @@ public class PresentationSuiteTests
             Assert.That(FrameLoad.MeshInstancesAFrame, Is.GreaterThanOrEqualTo(10_000));
             Assert.That(TextScreen.Glyphs, Is.EqualTo(20_000));
             Assert.That(TextScreen.ChangingGlyphs, Is.EqualTo(2_000));
+
+            // And the resource work the measured window has to contain, at the art-load scenario's own shape:
+            // a hundred pack textures of 1,024 by 1,024, the merged mesh-update shape, and a refill asked for
+            // on a measured frame (goal.md, "Loading and refill remain inside the measured proof").
+            Assert.That(EngineSuite.ArtLoadTextures, Is.EqualTo(100));
+            Assert.That(EngineSuite.ArtLoadTextureSide, Is.EqualTo(1_024));
+            Assert.That(UploadRun.Count, Is.EqualTo(16));
+            Assert.That(
+                FrameLoad.ResourceWorkAtMeasuredFrame,
+                Is.InRange(1, scenario.MeasuredTicks - 1));
         });
     }
 

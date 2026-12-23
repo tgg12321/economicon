@@ -66,6 +66,44 @@ internal sealed class UploadRun : IDisposable
 
     internal int Drawn { get; private set; }
 
+    /// <summary>
+    /// Whether the worker is still handing meshes to the renderer or any of them is still being carried to
+    /// the GPU. The renderer refuses to release a mesh it is writing to, so a caller releasing a run that was
+    /// cut short draws frames until this clears, after <see cref="StopTheWorker"/>. False for a run that
+    /// never started: nothing was handed over, so there is nothing to wait for.
+    /// </summary>
+    internal bool Pending
+    {
+        get
+        {
+            if (!_started)
+            {
+                return false;
+            }
+
+            if (!_worker.IsCompleted)
+            {
+                return true;
+            }
+
+            foreach (var mesh in _new)
+            {
+                if (!mesh.IsReady)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Lets a worker that is waiting for its frame go, so a run the caller never started stops waiting and
+    /// can be released. A run already started is unaffected.
+    /// </summary>
+    internal void StopTheWorker() => _start.Set();
+
     /// <summary>Whether every new mesh and the replacement have been carried to the GPU and drawn.</summary>
     internal bool Finished => _finished;
 

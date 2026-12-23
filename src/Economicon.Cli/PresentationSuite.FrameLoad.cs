@@ -25,6 +25,11 @@ public sealed partial class PresentationSuite
 
     private FrameLoad? _frameLoad;
 
+    // The textures the measured frames load, generated once for the suite and read by every pass: writing
+    // them before any scene exists keeps them out of the frames, and the two passes a byte count may take
+    // read the same files (EngineSuite.ArtLoad has the same handshake and the same reason).
+    private GeneratedArt? _frameLoadArt;
+
     /// <summary>
     /// The sample's startup variant the measured scene composes: its base packs alone. Both variants run
     /// through the same composition, and which one a pass took is in its report
@@ -37,22 +42,36 @@ public sealed partial class PresentationSuite
             time =>
             {
                 ReleaseTheLatestPass();
+                var art = _frameLoadArt ??=
+                    new GeneratedArt(EngineSuite.ArtLoadTextures, EngineSuite.ArtLoadTextureSide);
                 _frameLoad = new FrameLoad(
                     FrameLoadIsModded,
                     FrameLoad.SceneSprites,
                     FrameLoad.SceneWidth,
                     FrameLoad.SceneHeight,
                     FrameLoadBuffers.For(
-                        FrameLoad.SceneSprites, FrameLoad.SceneWidth, FrameLoad.SceneHeight) with
+                        FrameLoad.SceneSprites,
+                        EngineSuite.ArtLoadTextures,
+                        FrameLoad.SceneWidth,
+                        FrameLoad.SceneHeight) with
                     {
                         FramesInFlight = FramesInFlight,
-                    });
+                    },
+                    art);
                 return _frameLoad.Start(time);
             })
         {
-            // The variant, the packs, every buffer the frame reserved and the whole inventory as one frame
-            // held it (goal.md, *Visibility*).
+            // The variant, the packs, every buffer the frame reserved, the whole inventory as one frame held
+            // it and what the measured window loaded (goal.md, *Visibility*).
             LastTickJson = () => _frameLoad!.Report(),
             Faults = () => _frameLoad!.Faults(),
+
+            // The frames load a hundred textures, read a font and refill the glyph atlas while they draw, so
+            // the threads that do that work allocate by definition and their bytes are reported and judged by
+            // no rule. The frame thread is judged all the same, at zero bytes, which is what this row exists
+            // to prove (goal.md, "Loading and refill remain inside the measured proof").
+            MayAllocate = true,
+            TickThreadMustAllocateNothing = true,
+            AllocatedOnOtherThreads = () => _frameLoad?.BytesTheLoadingThreadsAllocated ?? 0,
         };
 }

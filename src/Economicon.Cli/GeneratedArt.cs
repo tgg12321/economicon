@@ -16,7 +16,7 @@ internal sealed class GeneratedArt : IDisposable
 {
     // The pack the IDs belong to: the scenario asks for its art as any mod's content is asked for, by its
     // pack:name ID through the renderer's art source.
-    private const string Pack = "bench";
+    internal const string Pack = "bench";
 
     // The side of a tile, in texels, and the alphas the tiles are given.
     private const int TileSide = 64;

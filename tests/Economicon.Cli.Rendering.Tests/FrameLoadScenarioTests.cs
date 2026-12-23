@@ -44,6 +44,22 @@ public class FrameLoadScenarioTests
     // count, so a fast machine stops at the first tick and a slow one is still given its 25 ms.
     private const int MostFramesWaitingForATick = 512;
 
+    // The frames a check gives the measured window's resource work. A hundred textures of 4 MiB each are
+    // carried to the GPU at the renderer's own rate a frame, so the load takes hundreds of frames on any
+    // machine; this is the bound that fails a load that has stopped instead of hanging the gate.
+    private const int MostFramesWaitingForTheResourceWork = 4_096;
+
+    // The textures the measured frames load, generated once for the whole fixture: the acceptance's own
+    // workload, which every check here draws under (EngineSuite.ArtLoad).
+    private GeneratedArt _art = null!;
+
+    [OneTimeSetUp]
+    public void GenerateTheArt() =>
+        _art = new GeneratedArt(EngineSuite.ArtLoadTextures, EngineSuite.ArtLoadTextureSide);
+
+    [OneTimeTearDown]
+    public void DisposeTheArt() => _art.Dispose();
+
     /// <summary>
     /// The acceptance's own scene, offscreen at 2560 by 1440: every measured frame drew the sample's figures,
     /// the 100,000 sprites, the 10,000 mesh instances and the 20,000 glyphs together, none of it was skipped
@@ -59,7 +75,10 @@ public class FrameLoadScenarioTests
             FrameLoad.SceneSprites,
             FrameLoad.SceneWidth,
             FrameLoad.SceneHeight,
-            FrameLoadBuffers.For(FrameLoad.SceneSprites, FrameLoad.SceneWidth, FrameLoad.SceneHeight))
+            FrameLoadBuffers.For(
+                FrameLoad.SceneSprites, EngineSuite.ArtLoadTextures, FrameLoad.SceneWidth,
+                FrameLoad.SceneHeight),
+            _art)
         {
             WarmupFrames = WarmupDrivenByHand,
         };
@@ -98,7 +117,11 @@ public class FrameLoadScenarioTests
             Assert.That(
                 drawn.GetProperty("uiPassSprites").GetInt32(),
                 Is.GreaterThanOrEqualTo(TextScreen.Glyphs));
-            Assert.That(drawn.GetProperty("spritesSkipped").GetInt32(), Is.Zero);
+            // The art is still arriving over these frames, so the sprites a frame skipped are its textures
+            // and never the composition's: the scene-pass count above is the composition's alone.
+            Assert.That(
+                drawn.GetProperty("spritesSkipped").GetInt32(),
+                Is.LessThanOrEqualTo(EngineSuite.ArtLoadTextures));
             Assert.That(drawn.GetProperty("meshInstancesSkipped").GetInt32(), Is.Zero);
             Assert.That(drawn.GetProperty("framesShortOfTheWholeScene").GetInt32(), Is.Zero);
             Assert.That(report.GetProperty("framesWithNoPublicationTick").GetInt32(), Is.Zero);
@@ -107,11 +130,12 @@ public class FrameLoadScenarioTests
             // and not only what it drew (goal.md, frame-load).
             Assert.That(
                 buffers.GetProperty("spritesAFrame").GetInt32(),
-                Is.EqualTo(FrameLoad.SceneSprites + SampleSceneModule.DefaultFigures + MeshField.SpritesAFrame
+                Is.EqualTo(FrameLoad.SceneSprites + EngineSuite.ArtLoadTextures
+                    + SampleSceneModule.DefaultFigures + MeshField.SpritesAFrame
                     + TextScreen.Glyphs + SceneView.MostTickCharacters + SceneView.MostMarkers));
             Assert.That(
                 buffers.GetProperty("meshInstancesAFrame").GetInt32(),
-                Is.EqualTo(FrameLoad.MeshInstancesAFrame));
+                Is.EqualTo(FrameLoad.MeshInstancesAFrame + UploadRun.Count));
             Assert.That(buffers.GetProperty("publicationRows").GetInt32(),
                 Is.EqualTo(SampleSceneModule.DefaultFigures));
         });
@@ -120,6 +144,70 @@ public class FrameLoadScenarioTests
         // full-size frames, and on a machine with no GPU they are what the test spends its time on.
         TestContext.Out.WriteLine(FormattableString.Invariant(
             $"{PresentationSuite.FrameLoadName}: ready after {load.SetupFrames} setup frames, then {MeasuredFramesDrivenByHand} measured"));
+    }
+
+    /// <summary>
+    /// The measured window really contains the resource work: a hundred pack textures of 1,024 by 1,024 read,
+    /// decoded and carried to the GPU, a real font file read, the readouts' glyph atlas emptied and filled
+    /// again, and the merged mesh-update shape carried over and drawn - all while the measured frames draw,
+    /// none of it waited for by a frame, and the composition whole in every one of them
+    /// (work/m4-frame-bench/goal.md, "Loading and refill remain inside the measured proof").
+    /// </summary>
+    [Test]
+    [Category("Slow")]
+    public void FrameLoad_OverItsMeasuredWindow_LoadsItsArtReadsAFontAndRefillsTheAtlasWithoutWaiting()
+    {
+        using var load = SmallFrameLoad(modded: false);
+        var run = load.Start(TimeProvider.System);
+
+        var frames = DriveFramesUntil(
+            run,
+            MostFramesWaitingForTheResourceWork,
+            () => load.ArtTexturesOnTheGpu == load.ArtTextures && load.MeasuredFrames > 0);
+
+        using var json = JsonDocument.Parse(load.Report());
+        var work = json.RootElement.GetProperty("resourceWorkInTheMeasuredWindow");
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                work.GetProperty("artTexturesOnTheGpu").GetInt32(),
+                Is.EqualTo(EngineSuite.ArtLoadTextures),
+                $"after {frames} frames");
+            Assert.That(work.GetProperty("artTexturesFailed").GetInt32(), Is.Zero);
+            Assert.That(work.GetProperty("artTextureSide").GetInt32(), Is.EqualTo(1_024));
+
+            // The load really spanned measured frames rather than finishing before them.
+            Assert.That(work.GetProperty("framesWhileTheArtArrived").GetInt32(), Is.Positive);
+
+            // A real font file read on the glyph thread, past the readouts' own two.
+            Assert.That(work.GetProperty("fontsRead").GetInt32(), Is.GreaterThan(2));
+
+            // The atlas emptied and filled again, and the frames it cost bounded.
+            Assert.That(work.GetProperty("atlasRefills").GetInt32(), Is.Positive);
+            Assert.That(
+                work.GetProperty("framesWhileTheGlyphsCameBack").GetInt32(),
+                Is.InRange(1, FrameLoad.MostFramesARefillMayCost));
+
+            // The merged mesh-update shape, carried over and drawn.
+            Assert.That(work.GetProperty("meshUpdateFinished").GetBoolean(), Is.True);
+            Assert.That(work.GetProperty("newMeshesDrawn").GetInt32(), Is.EqualTo(UploadRun.Count));
+
+            // Bounded uploads, and no frame that waited for one of them.
+            Assert.That(
+                work.GetProperty("mostUploadBytesAFrame").GetInt32(),
+                Is.LessThanOrEqualTo(work.GetProperty("uploadBytesAFrameAllowed").GetInt32()));
+            Assert.That(work.GetProperty("timesAFrameWaitedForALoad").GetInt64(), Is.Zero);
+
+            // The loading happens on the threads it belongs on, and their bytes are counted there.
+            Assert.That(work.GetProperty("bytesTheLoadingThreadsAllocated").GetInt64(), Is.Positive);
+
+            // And the composition was whole in every measured frame all the while.
+            Assert.That(
+                json.RootElement.GetProperty("everyMeasuredFrameDrew")
+                    .GetProperty("framesShortOfTheWholeScene").GetInt32(),
+                Is.Zero);
+            Assert.That(load.Faults(), Is.Empty);
+        });
     }
 
     /// <summary>
@@ -241,23 +329,26 @@ public class FrameLoadScenarioTests
     [Category("Slow")]
     public void FrameLoad_WithASpriteBufferShortOfTheScene_FailsTheRunInsteadOfDrawingLess()
     {
-        var buffers = FrameLoadBuffers.For(SmallSprites, SmallWidth, SmallHeight);
+        var buffers = FrameLoadBuffers.For(
+            SmallSprites, EngineSuite.ArtLoadTextures, SmallWidth, SmallHeight);
         using var load = new FrameLoad(
             modded: false, SmallSprites, SmallWidth, SmallHeight,
             buffers with
             {
                 SpritesAFrame = SmallSprites + SampleSceneModule.DefaultFigures + MeshField.SpritesAFrame
                     + TextScreen.Glyphs - 1,
-            });
+            },
+            _art);
 
         Assert.That(
             () => load.Start(TimeProvider.System),
             Throws.InvalidOperationException.With.Message.Contains("sprites"));
     }
 
-    private static FrameLoad SmallFrameLoad(bool modded) =>
+    private FrameLoad SmallFrameLoad(bool modded) =>
         new(modded, SmallSprites, SmallWidth, SmallHeight,
-            FrameLoadBuffers.For(SmallSprites, SmallWidth, SmallHeight))
+            FrameLoadBuffers.For(SmallSprites, EngineSuite.ArtLoadTextures, SmallWidth, SmallHeight),
+            _art)
         {
             WarmupFrames = WarmupDrivenByHand,
         };

@@ -67,9 +67,10 @@ internal sealed partial class FrameLoad
     }
 
     // The host the combined frame draws through: an invisible target of the size asked for, over the
-    // caller's own buffers, reading the pictures its materials name out of the sample's packs.
+    // caller's own buffers, reading the pictures its materials name out of the sample's packs and the
+    // benchmark's generated textures out of theirs.
     private static GameHost TheHost(
-        JsonLinesLog log, FrameLoadBuffers buffers, int width, int height, PackSet packs) =>
+        JsonLinesLog log, FrameLoadBuffers buffers, int width, int height, PackSet packs, GeneratedArt art) =>
         new(
             log,
             new RendererSettings(buffers.FramesInFlight, buffers.SpritesAFrame, buffers.UploadBytesAFrame)
@@ -78,15 +79,27 @@ internal sealed partial class FrameLoad
             },
             width,
             height,
-            art: new PackArt(packs.Lookup).Open);
+            art: TheArtOfBothLoadsOfContent(packs, art));
+
+    // Two loads of content, told apart by the pack a texture's own ID names: the sample's packs, read as any
+    // game's are, and the folder the benchmark's hundred textures were generated into. A texture ID carries
+    // its pack (PackArt), so there is nothing to resolve between the two.
+    private static ArtSource TheArtOfBothLoadsOfContent(PackSet packs, GeneratedArt art)
+    {
+        var sample = new PackArt(packs.Lookup);
+        var generated = art.Source;
+        return id => string.Equals(id.Pack, GeneratedArt.Pack, StringComparison.Ordinal)
+            ? generated(id)
+            : sample.Open(id);
+    }
 
     // The readouts' two fonts, both the benchmark font beside the binary: the screen draws the same face at
-    // a body size and a heading size, as the text scene does.
-    private static FontLibrary TheReadoutsFonts(JsonLinesLog log)
+    // a body size and a heading size, as the text scene does. A third face of the same file is registered
+    // while the measured frames run (FrameLoad.Resources).
+    private static FontLibrary TheReadoutsFonts(JsonLinesLog log, ReadOnlyMemory<byte> file)
     {
         var fonts = new FontLibrary(
             TrueTypeFonts.Read, TextScreen.LargestFontBytes, log.CreateLogger("bench:text"));
-        var file = TextScreen.ReadTheFontFile();
         fonts.Register(TextScreen.BodyFontId, file);
         fonts.Register(TextScreen.HeadingFontId, file);
         return fonts;
@@ -252,20 +265,27 @@ internal sealed partial class FrameLoad
         return string.Join("; ", missing);
     }
 
-    // The renderer carries a mesh replacement to the GPU over the frames that follow and refuses to release a
-    // mesh it is still writing to, so a scene thrown away before its first frames finished draws empty ones
-    // until the copy has landed. The load's own view comes off first: these frames draw nothing of it.
-    private void DrawUntilTheGpuHasTheGeometry()
+    // The renderer carries a mesh replacement and a texture's rows to the GPU over the frames that follow and
+    // refuses to release either while it is still writing to it, so a scene thrown away before its copies
+    // landed draws empty frames until they have. The load's own view comes off first: these draw nothing of it.
+    private void DrawUntilTheGpuHasEverything()
     {
-        if (!_mesh.Pending)
+        _meshUpload?.StopTheWorker();
+        if (!this.TheGpuIsStillBeingFed)
         {
             return;
         }
 
         _host.CloseView(LoadView);
-        for (var frame = 0; frame < MostSetupFrames && _mesh.Pending; frame++)
+        for (var frame = 0; frame < MostSetupFrames && this.TheGpuIsStillBeingFed; frame++)
         {
             _host.NextFrame(Background);
         }
     }
+
+    // The field's own mesh, every mesh the measured window's update made, and the pages the refilled atlas
+    // sent: a pass cut short leaves any of them half carried over, and the renderer will not release a mesh
+    // or a texture it is still writing to.
+    private bool TheGpuIsStillBeingFed =>
+        _mesh.Pending || (_meshUpload?.Pending ?? false) || _text?.Report.PagesWaitingForTheGpu > 0;
 }
