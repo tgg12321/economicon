@@ -689,3 +689,196 @@ adds is loading over those frames by design and the composition's own sprites ar
   a refill fills again; if that ever matters to a game, it is the atlas's to offer, not the benchmark's.
 - The allocation check's counted window contains the art arriving but not the refill, which lands in its
   warm-up. A second refill asked for part way through the counted frames would cover it.
+
+## 2026-12-23 - T5: Run the whole drawn inventory from one acceptance entry point
+
+One command now runs every drawn scene the epic covers, from both of the suites that declare them, over the
+acceptance's own window and beside the heaviest world the engine runs:
+
+```
+econ bench presentation-acceptance
+```
+
+**The complete inventory of merged presentation scenes.** Eight drawn scenes, in the order one acceptance pass
+runs them, each measured under this suite's own pack over a window of 10,240 measured frames at 2,560 by 1,440
+offscreen. The third column is the scene the row measures, which keeps its own name, its own window and its
+own command.
+
+| Acceptance row | Declared by | Its own command |
+|---|---|---|
+| `presentation-acceptance:heaviest-world` | `presentation` | `econ bench presentation --only presentation:heaviest-world` |
+| `presentation-acceptance:sprites-load` | `engine-render` | `econ bench engine-render --only engine-render:sprites-load` |
+| `presentation-acceptance:art-load` | `engine-render` | `econ bench engine-render --only engine-render:art-load` |
+| `presentation-acceptance:mesh-load` | `presentation` | `econ bench presentation --only presentation:mesh-load` |
+| `presentation-acceptance:mesh-upload` | `presentation` | `econ bench presentation --only presentation:mesh-upload` |
+| `presentation-acceptance:text-load` | `presentation` | `econ bench presentation --only presentation:text-load` |
+| `presentation-acceptance:text-load-refill` | `presentation` | `econ bench presentation --only presentation:text-load-refill` |
+| `presentation-acceptance:frame-load` | `presentation` | `econ bench presentation --only presentation:frame-load` |
+
+The presentation suite's other rows are not drawn scenes and are not in the inventory; they stay discoverable
+under their own suite with their own contracts: `presentation:input-frame` (the event pump and the input
+state) and `presentation:host-10`, `host-20`, `host-40` and `host-paused` (the host's speed and pause). T7's
+presentation-mod scene joins the inventory when it exists.
+
+**What changed.**
+
+- **`PresentationAcceptance`** is a suite of its own, because the inventory spans two suites and `econ bench`
+  runs the rows whose pack is the suite it was asked for. It holds a `PresentationSuite` and an `EngineSuite`
+  and measures their drawn scenes under names of its own pack, so each acceptance row can hold a baseline of
+  its own: the acceptance window is a different workload from the scene's shorter one and the two must not
+  share an identity (goal.md, *Decisions already made*).
+- **`BenchmarkScenario.MeasuredAs`** is the engine seam that makes that possible: the same tick, warm-up and
+  reporting under another name, over another window, against another budget, with an action run before the
+  start and the report and faults optionally composed. The copy of every property lives inside the class,
+  beside the properties, so a property added later is obviously missing from it. A mod's suite can measure an
+  engine scene the same way.
+- **The warm-up is kept, not taken.** Every acceptance row keeps its scene's own warm-up. `mesh-upload`
+  starts its upload run on the scene's hundredth frame and `text-load-refill` reads its second font on frame
+  160, both counted from the scene's own start: a uniform 512-frame warm-up would have put that work outside
+  the measured window, which is exactly what the goal forbids.
+- **The budget is the stricter of the two.** An acceptance row is held to its scene's own median and to the
+  epic's frame - a 99th percentile of 6.9 ms and a maximum of 13.9 ms - whichever binds first. The only row
+  this tightens is `art-load`, which states no 99th percentile of its own. Nothing is loosened.
+- **`HeaviestSimulation`** turns the heaviest world beside every row but `heaviest-world`, which plays its own
+  through the host: full-size `core-load` on eight workers at 40 ticks a second, one tick in a hundred held
+  open for 50 ms, and a snapshot of the tick after each held one compressed and written on a thread of its
+  own. It is started before the first row that wants it and stopped before the row that does not, so no pass
+  is measured beside two of them. The world, the heavy ticks and the saves are the heaviest-world scene's own,
+  built through the same call (`HeaviestWorldLoad.ACoreLoadWorldFilledToSize`, now static).
+- **It is reported and judged inside the row it ran beside.** Each row's own JSON object carries
+  `heaviestSimulationBeside` - the world, its workers and scheduler participants, its rate, the ticks it
+  played, the entities alive, the heavy ticks started and finished and the saves asked for and taken - and
+  the world's own faults fail the row. A row that stated no faults would pass on frames measured beside a
+  world that had stopped turning, which is not the acceptance's load at all.
+- **No omissions.** The suite declares its required inventory and `econ bench` refuses a run that would
+  measure fewer of them, naming every scene that would be missing, before anything is measured. A scene
+  dropped from either suite's registration goes missing the same way. Narrowing the acceptance with `--only`
+  is therefore refused: a partial acceptance is not an acceptance, and one scene is measured under its own
+  suite instead.
+- **The report says what was measured and what judged it.** `ScenarioJudged` is new on every row of every
+  suite: the warm-up and measured tick counts, the most the window could extend to, the budget each of the
+  three times was held to (none where the scene states no limit), the identity a baseline for it is stored
+  under on this machine, and whether a difference from that baseline fails the run. `BenchBuild` is new on
+  the report: the engine's contract and simulation versions, the runtime, and whether the code was compiled
+  ahead of time. A drawn scene's dimensions, variant, backend, GPU and queue depth were already in the object
+  the scene itself reports.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 120.7s** (build 71.0s, fast tests 45.5s, guard 4.1s).
+- `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~PresentationAcceptance|FullyQualifiedName~HeaviestSimulationTests|FullyQualifiedName~BenchSuitesTests"`:
+  green.
+- The new checks, each of which fails when its own mechanism is reverted:
+  `Scenarios_OfTheAcceptanceSuite_AreTheWholeDrawnInventoryOfBothSuites`,
+  `RequiredScenes_OfTheAcceptanceSuite_AreExactlyTheScenesItDeclares`,
+  `TheDrawnInventory_DrawsIntoTheAcceptancesOwnTarget`,
+  `Scenarios_OfTheAcceptanceSuite_MeasureTenThousandFramesAndKeepEachScenesOwnWarmUp`,
+  `Scenarios_OfTheAcceptanceSuite_AreNoLooserThanTheirSceneAndWithinTheEpicsFrame`,
+  `Scenarios_OfTheAcceptanceSuite_StateFaultsEvenWhereTheirSceneStatesNone`,
+  `Scenarios_OfTheAcceptanceSuite_LeaveEveryExistingSceneUnderItsOwnName`,
+  `BenchJson_AnAcceptancePass_ReportsEachScenesWindowItsPolicyItsBaselineIdentityAndTheBuild`,
+  `Bench_TheAcceptanceWithASceneLeftOut_MeasuresNothingAndExitsNamingTheMissingScenes`,
+  `Bench_TheAcceptanceWithThePausedHostRowInstead_StillMissesTheHeaviestWorld`, the four cases of
+  `Bench_TheAcceptanceWithASceneThatStatesATrouble_ExitsOneNamingTheSceneAndTheTrouble` (a failed workload,
+  incomplete timing, a resource failure, a stopped world beside),
+  `Bench_TheAcceptanceWithASceneWhoseFrameAllocated_ExitsOneNamingTheBytes`,
+  `Bench_TheAcceptanceWithASceneThatCannotStart_ExitsThreeSayingNothingWasMeasuredForIt`,
+  `HeaviestSimulation_WhileItTurns_PlaysTicksHoldsOneOpenSavesAndFindsNothingWrong`,
+  `Json_OfATurningHeaviestWorld_NamesTheWorldItsWorkersAndWhatItPlayed`,
+  `Faults_OfAnAcceptanceSceneBesideTheTurningWorld_AreTheWorldsOwn` and
+  `Faults_OfAHeaviestWorldThatWasStopped_SayItPlayedNoTickOfItsOwn`.
+
+**Looked at through the CLI.** A whole acceptance pass, `econ bench presentation-acceptance` in Release on the
+owner's PC while he used it and another lane measured beside it (the agent job confined the run to processors
+16-31, so the eight simulation workers and the frame thread shared sixteen of the thirty-two):
+
+| Row | median | 99th | maximum | hitches | frame bytes |
+|---|---|---|---|---|---|
+| `heaviest-world` | 0.052 ms | 0.157 ms | 21.65 ms | 2 | 0 |
+| `sprites-load` | 3.44 ms | 11.14 ms | 71.62 ms | 62 | 0 |
+| `art-load` | 3.45 ms | 4.90 ms | 6.54 ms | 0 | 0 |
+| `mesh-load` | 0.98 ms | 1.99 ms | 4.64 ms | 0 | 0 |
+| `mesh-upload` | 0.95 ms | 1.77 ms | 4.52 ms | 0 | 0 |
+| `text-load` | 1.30 ms | 3.06 ms | 34.58 ms | 9 | 0 |
+| `text-load-refill` | 0.86 ms | 1.47 ms | 3.77 ms | 0 | 0 (977 MB on its rasterizing thread) |
+| `frame-load` | 5.15 ms | 7.16 ms | 9.62 ms | 0 | 0 (431 MB on its loading threads) |
+
+All eight rows ran: 10,240 measured frames each at 2,560 by 1,440 offscreen on direct3d12, an RTX 3090, and
+**not one measured frame on any row allocated a byte on the frame thread**. The world turned beside every row
+but its own all the way through - 3,416 ticks and 35 held ticks and saves by `mesh-load`, 7,084 ticks and 71 by
+`frame-load`, every save asked for taken, 100,000 entities alive throughout. `frame-load` drew its whole
+composition in every one of its frames (100,009 scene sprites, 8 overlay, 20,003 interface, 20,000 glyphs,
+10,008 mesh instances, 0 frames short of the whole scene), loaded its hundred textures, read three fonts,
+refilled its atlas once and carried its sixteen new meshes, and waited for a load 0 times.
+
+Every row "failed", for two reasons that are not this task's: no baseline is stored for this machine for the
+new identities, which is T8's and T10's, and four rows are over the epic's frame on a PC in use -
+`heaviest-world` and `text-load` on their maximum, `sprites-load` on both, `frame-load` on its 99th percentile
+by 0.26 ms. The quiet-window run is T10's. What this pass proves is that the entry point runs the complete
+inventory with no omissions, in one process, beside the heaviest simulation, and reports every number the
+goal asks for.
+
+**Notes for review this change added.** One: `src/Economicon.Core/PublicAPI.Unshipped.txt` declares
+`BenchmarkScenario.MeasuredAs`, the one new public member - the seam an acceptance suite (or a mod's) measures
+another suite's scene through. No test was removed, skipped or loosened. `BenchSuitesTests` gained the
+acceptance suite in the list of suites it checks the dispatch and the unknown-suite message against, which is
+what keeps the next suite from being declared with no branch to reach it.
+
+**Follow-ups.**
+- The world turning beside a row allocates on its own threads and those bytes are not counted anywhere: the
+  frame thread's are, at zero, which is the rule, and the simulation's own ticks allocate nothing in steady
+  state, so what is uncounted is the snapshot thread's, which has its own contract. Counting them would make
+  a row's byte line say what the whole process spent.
+- `sprites-load`'s acceptance row is the one that misses the epic's 99th percentile by a wide margin on a busy
+  machine (11.1 ms against 6.9). Whether that is the machine or the scene is T10's quiet-window run to say.
+
+### Decision: how one entry point runs an inventory that spans two suites (T5, 2026-12-23)
+**Options:**
+- *A suite of its own that measures the other suites' scenes under names of its own.* `econ bench` builds a
+  suite only once the command line has named it and runs the rows whose pack is that name
+  (`BenchSuites.Bench`, `BenchCommand.ScenariosOfTheSuite`), so a third suite reaches both lists without
+  changing either. The scenes stay single-sourced: the acceptance holds a `PresentationSuite` and an
+  `EngineSuite` and re-measures what they declare. New names mean new baseline identities, which is what the
+  goal asks for - the acceptance window is a different workload from the scene's shorter one. Cost: one new
+  public engine member (`BenchmarkScenario.MeasuredAs`) and a release of the other suite's pass before each
+  row, because a scene owns an App and SDL allows one in a process at a time.
+- *More rows on the presentation suite.* No new suite and no new engine member, but `engine-render`'s two
+  scenes would have to be declared a second time or moved, and every existing `econ bench presentation` run
+  would then also run the eight long acceptance rows - minutes instead of seconds - or need `--only`, which
+  the goal forbids relying on.
+- *A script that runs several `econ bench` commands.* No engine change at all, but it is several processes,
+  so no run has the heaviest simulation beside the drawn scene, there is no single exit code and no single
+  JSON object, and `scripts/` is the owner's.
+**Sources:** the repo's own dispatch and selection (`src/Economicon.Cli/BenchSuites.cs`,
+`BenchCommand.Scenarios.cs`), the one-App rule stated in `PresentationSuite.ReleaseTheLatestPass` and
+`EngineSuite.DisposeEveryRenderScene`, and the run below: one `econ bench presentation-acceptance` measured all
+eight rows, 10,240 frames each, in one process in about 24 minutes.
+**Chosen:** the suite of its own. It is the only option that puts the whole inventory in one process behind one
+exit code, it leaves every existing name and command exactly as it was, and reversing it is deleting one file
+and one dispatch branch.
+
+### Decision: how the heaviest simulation runs beside every drawn scene (T5, 2026-12-23)
+**Options:**
+- *A simulation-only sidecar on a thread of its own, no host and no renderer.* The goal asks that every drawn
+  scene run "while the heaviest simulation runs in the same process", and the Performance table asks each of
+  them to hold the epic's frame "under the same simulation load". A sidecar can run beside any scene because
+  it owns no window and no graphics device. It plays the heaviest-world scene's own world, built through the
+  same call, on its own eight-thread scheduler, with the same heavy ticks and the same saves. It publishes
+  nothing: nothing draws it, and a publication with no reader would measure a hand-over no frame made.
+- *A second `GameHost`.* `GameHost` makes an `App` in its constructor
+  (`src/Economicon.Host/GameHost.cs`), and only one App may exist in a process, so a host beside a drawn
+  scene's own is impossible without rebuilding the host - which this goal's *Out* list forbids.
+- *The `heaviest-world` row alone, with no simulation beside the other rows.* Cheapest by far, and the
+  heaviest simulation would then run "in the same process" only during its own row. Every other row would
+  measure a frame on an idle machine, which makes the acceptance say nothing about the question the epic
+  exists to answer.
+**Sources:** `GameHost`'s constructor and `HeaviestWorldLoad.Start`/`PlayTheWorld` for what the host owns; the
+host's own tick pacing (`Economicon.Host.SimulationDriver.Run`, which waits on an event with a timeout rather
+than sleeping, and takes its next interval from the clock after a long tick) for how the sidecar paces itself;
+and the run below, where the world turned through every row - 3,416 ticks and 35 held ticks and saves by
+`mesh-load`, 7,084 ticks and 71 by `frame-load`, every save taken, 100,000 entities alive throughout - while
+no measured frame of any row allocated a byte on its frame thread.
+**Chosen:** the sidecar, and `heaviest-world` measured without one beside it because it plays its own through
+the host and two worlds would halve the cores the one its frames draw from has. Reversing it is one call in
+`PresentationAcceptance.AtTheAcceptancesShape`; what it costs is that every acceptance row's numbers now
+include the contention the epic means them to include.

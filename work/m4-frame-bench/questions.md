@@ -117,3 +117,18 @@ is a pass or two, and the pages reach the GPU a frame or two after that.
 
 **To change it later:** the bound is one constant and the rule one branch; a stricter rule would need the
 screen to keep drawing from the old places through a refill, which the engine's atlas does not offer.
+
+## A6 (T5, 2026-12-23): The acceptance run cannot be narrowed to fewer scenes than the whole inventory
+**Question:** Should `econ bench presentation-acceptance --only <scene>` measure that one scene, as `--only`
+does for every other suite?
+**Options:** Let `--only` narrow it, as the other suites allow, which makes iterating on one acceptance row
+cheap but means a run that measured one scene of eight still exits zero and reads as an acceptance; or refuse
+any run that would leave a required scene out, naming every one that would be missing, which is what the
+goal's "runs the complete inventory without omissions" asks and leaves iteration to the scene's own suite,
+where its own command and its own shorter window already live.
+**Chosen:** refuse it. The suite declares its required inventory and the verb checks what a run would measure
+against it before anything is measured, so a scene dropped from either suite's registration is caught the same
+way as one left out by `--only`. Iterating on one scene is `econ bench presentation --only presentation:<scene>`
+or `econ bench engine-render --only engine-render:<scene>`, unchanged.
+**To change it later:** delete the check in `BenchSuites.BenchTheAcceptance` and
+`PresentationAcceptance.ScenesItWouldMiss`, and the two tests that cover them. Nothing else depends on it.

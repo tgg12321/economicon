@@ -90,7 +90,7 @@
       "depends": [
         "T4"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "BenchSuites.cs chooses a suite by name and BenchCommand runs the scenarios it is handed; engine-render's drawn rows are EngineSuite.SpritesLoad.cs and EngineSuite.ArtLoad.cs. Keep SDL out of econ bench engine (SdlStaysUnloadedTests)."
     },
