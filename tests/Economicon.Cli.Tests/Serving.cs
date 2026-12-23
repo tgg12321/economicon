@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Session;
 using NUnit.Framework;
@@ -18,18 +18,14 @@ internal sealed class Serving : IDisposable
     public static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan StartupPatience = TimeSpan.FromSeconds(30);
 
-    private readonly Thread _thread;
+    private readonly IServeThread _serve;
     private readonly StringWriter _written = new();
     private readonly StringWriter _problems = new();
     private int _exitCode = -1;
 
     private Serving(string[] options, TimeProvider time, ModuleCatalog catalog, OpenViews[] views) =>
-        _thread = new Thread(() =>
-            _exitCode = Program.Run(options, _written, _problems, time, catalog, views))
-        {
-            IsBackground = true,
-            Name = "econ serve under test",
-        };
+        _serve = ServeThread.For(() =>
+            _exitCode = Program.Run(options, _written, _problems, time, catalog, views));
 
     /// <summary>The run folder this serve wrote its connection file into.</summary>
     public string Folder { get; private set; } = string.Empty;
@@ -48,18 +44,18 @@ internal sealed class Serving : IDisposable
         // the run it started itself, not the one a serve before it left behind.
         var before = runs.Runs().ToHashSet(StringComparer.Ordinal);
         var serving = new Serving(options, time, catalog, views);
-        serving._thread.Start();
+        serving._serve.Start();
         serving.Folder = serving.WaitForTheConnectionFile(runs, before);
         return serving;
     }
 
     /// <summary>Whether the serve ends in this time, for a test that lets it wait on a client.</summary>
-    public bool EndsWithin(TimeSpan time) => _thread.Join(time);
+    public bool EndsWithin(TimeSpan time) => _serve.Join(time);
 
     /// <summary>The exit code the serve left, once the stop request it was sent has ended it.</summary>
     public int WaitForItToEnd()
     {
-        if (!_thread.Join(Patience))
+        if (!_serve.Join(Patience))
         {
             throw new TimeoutException($"econ serve did not end. It said: {_problems}");
         }
@@ -69,7 +65,7 @@ internal sealed class Serving : IDisposable
 
     public void Dispose()
     {
-        if (_thread.IsAlive)
+        if (_serve.IsAlive)
         {
             StopIt();
         }
@@ -93,7 +89,7 @@ internal sealed class Serving : IDisposable
             TestContext.Out.WriteLine($"Nothing left to stop in '{Folder}': {alreadyEnding.Message}");
         }
 
-        _ = _thread.Join(Patience);
+        _ = _serve.Join(Patience);
     }
 
     private string WaitForTheConnectionFile(RunsFolder runs, HashSet<string> before)
@@ -102,7 +98,7 @@ internal sealed class Serving : IDisposable
         // dies before publishing still fails at once.
         string? folder = null;
         _ = SpinWait.SpinUntil(
-            () => (folder = TheServedFolderIn(runs, before)) is not null || !_thread.IsAlive,
+            () => (folder = TheServedFolderIn(runs, before)) is not null || !_serve.IsAlive,
             StartupPatience);
         if (folder is null)
         {

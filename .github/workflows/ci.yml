@@ -101,6 +101,12 @@ jobs:
         run: dotnet run --project src/Economicon.RenderSmoke -c Release --no-build -- --host
       - name: Check scheduled host and mod pixels on the main thread
         run: dotnet run --project tests/Economicon.Host.Tests -c Release
+      # The pictures a served world draws - a registered view, a mod's own view, and the two requests a serve
+      # refuses - on every machine the gate runs. They need a GPU device, which macOS makes only on a
+      # program's main thread where no test runs, so the macOS gate leaves the project out and this entry
+      # point runs the same cases instead, serving on that thread.
+      - name: Check served pictures of a view and a mod's view on the main thread
+        run: dotnet run --project tests/Economicon.Cli.Rendering.Tests -c Release
       - name: Upload the render smoke report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7

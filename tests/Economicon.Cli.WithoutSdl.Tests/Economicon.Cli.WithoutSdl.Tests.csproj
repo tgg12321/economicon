@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Economicon.Cli.WithoutSdl.Tests</RootNamespace>
   </PropertyGroup>
@@ -23,6 +23,11 @@
     <Compile Include="../Economicon.Cli.Tests/FakeClock.cs" Link="FakeClock.cs" />
     <Compile Include="../Economicon.Cli.Tests/RunsFolder.cs" Link="RunsFolder.cs" />
     <Compile Include="../Economicon.Cli.Tests/ScenarioFolder.cs" Link="ScenarioFolder.cs" />
+    <Compile Include="../Economicon.Cli.Tests/IServeThread.cs" Link="IServeThread.cs" />
+    <Compile Include="../Economicon.Cli.Tests/MainThreadServes.cs" Link="MainThreadServes.cs" />
+    <Compile Include="../Economicon.Cli.Tests/ServeOnItsOwnThread.cs" Link="ServeOnItsOwnThread.cs" />
+    <Compile Include="../Economicon.Cli.Tests/ServeOnTheMainThread.cs" Link="ServeOnTheMainThread.cs" />
+    <Compile Include="../Economicon.Cli.Tests/ServeThread.cs" Link="ServeThread.cs" />
     <Compile Include="../Economicon.Cli.Tests/Serving.cs" Link="Serving.cs" />
   </ItemGroup>
 </Project>

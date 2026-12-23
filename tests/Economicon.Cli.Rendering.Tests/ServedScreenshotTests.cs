@@ -20,7 +20,7 @@ namespace Economicon.Cli.Rendering.Tests;
 /// </summary>
 // One GPU device to a process (Economicon.Platform, App), and every fixture here builds its own.
 [NonParallelizable]
-public class ServedScreenshotTests
+public partial class ServedScreenshotTests
 {
     private const int Ok = 0;
 
