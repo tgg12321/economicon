@@ -904,6 +904,9 @@ the report, through the profiler the engine already has.
   interval and nowhere else.
 - `--hitch-over <microseconds>` lowers only the line the capture keeps a frame at, never the scenario's
   budget, its hitch count or its verdict (A8).
+- The host's views zone is opened and closed by hand rather than with `using`, because the picture is begun
+  inside it and only a begun picture may be ended: putting the whole of it in the frame's `try` would have
+  ended a picture a failed `BeginPicture` never started, and masked that failure with another.
 
 **Evidence.**
 
@@ -959,6 +962,15 @@ declares `GameHost.Profiler` and `FrameZones` with its three names - the seam a 
 records a frame's stages through - and the two usage-line constants in `BenchCommandTests` and
 `BenchJsonReportTests` were updated because the verb gained `--hitch-over`. No test was removed, skipped or
 loosened, and no budget moved.
+
+**The branch's CI.** No run exists for this push or for T5's: the latest on this branch is seven hours old
+(51276816975), from the push two commits before T5's, and the hosted queue has started nothing for the branch
+since while other lanes push. That run failed on four things, none of them this branch's code at HEAD: it
+builds `HEAD~1` as a base build, and `HEAD~1` was then the commit whose sample pack had an undeclared public
+API, which the next commit declared; the rest are hosted-runner slowness - a 20 ms heavy tick that lasted
+19.85 ms, a software GPU that uploaded no mesh bytes, a fence observation whose delay read as zero, a test
+host that could not connect in 300 s and a job killed at the runner's limit. The full gate runs locally at
+finish and on the pull request.
 
 **Follow-ups.**
 - The capture keeps the first 16 over-budget frames of a pass and counts the rest, as the tick capture keeps
