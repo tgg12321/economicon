@@ -1495,3 +1495,25 @@ file and a run with an empty one are told apart, and the one that exists says so
 - `tests/SampleScene.Run.Tests` leaves a `samples-aside` directory behind when a run is killed, and two of its
   tests then fail on a locked path; `SampleSceneFailureTests` moves a folder that `SampleSceneWithoutSdlTests`
   reads in parallel. Pre-existing, hit once in this session and cleared by renaming the folder back.
+
+## Orchestrator note (2026-12-23): T10 next, in two halves; T11 after it
+Five other goals wait for this bench path to reach `main`, so the owner-PC measurements come before the hosted Windows
+crash (T11 is blocked on T10 for that reason alone). The session before this note was stopped as it started; its one
+edit, in `nightly.yml`, is in the working tree uncommitted: keep it if it is right, with its test, or drop it.
+
+**First half, this session, with other lanes running:**
+1. Merge `origin/main` (786e22e6 or later) into this branch. It is well over a hundred commits ahead and 13 files changed
+   on both sides (`GameHost*.cs`, `HostFrameReport.cs`, `BenchSuites.cs`, `HostLoad.cs`, `Verbs.cs`, `CiWorkflowTests.cs`,
+   public API files among them). Main split `GameHost`, replaced the fixed widget kinds with a registry, gave tests
+   `Allocation.MeasureEveryThread` for other threads' bytes and raised `HeldTickGivesUpAfter`: take those as they are.
+   No conflict marker left; fast check green before going on.
+2. Register the scenes `main` brought (`widgets-load`) if the inventory test asks for it.
+3. Do a dry pass of everything the recording needs (Release build, acceptance command, picture, hitch report), writing
+   to a scratch file, never to a stored baseline.
+4. Write the exact commands for the recording window in `questions.md` as one question: every command in order, how long
+   each took, and what must be true of the result. Set T10's `blocked_by` to that question and stop.
+
+**Second half:** the orchestrator pauses the other lanes, runs those commands on the quiet PC, commits the results and
+opens T10 again for the write-up. Do not record a baseline while other lanes run.
+
+**Do not wait for online runs in a session.** Push, write down which run matters and what to look for, and go on or stop.

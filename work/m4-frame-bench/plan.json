@@ -189,7 +189,7 @@
         "T9"
       ],
       "passes": false,
-      "blocked_by": null,
+      "blocked_by": "waits on T10: the owner-PC measurements come first (orchestrator, 2026-12-23)",
       "notes": "Found by T9. econ dies with 0xC0000005 inside SDL_PushGPUVertexUniformData and SDL_PushGPUFragmentUniformData on windows-latest, which draws through Direct3D 12 on the Microsoft Basic Render Driver (WARP). Four runs, all on that runner alone: 51400774684 (sprites-load, 10,240 frames, vertex push), 51411780019 and 51408370402 (frame-load, 512 frames, fragment push) and the single-scene probe 51408370402 (frame-load alone, 10,240 frames), so it is not accumulation across the eight-scene inventory and it is not the acceptance suite. macOS ARM64 on metal and Linux x64 on llvmpipe both complete the whole inventory. The pointer at each call site is the address of a by-value parameter, which SDL copies synchronously, so the fault is not a dangling argument. There is no local reproduction: SDL chooses the adapter and WARP cannot be asked for on a PC that has a GPU, so each attempt costs a CI round of 30 to 60 minutes."
     }
   ]
