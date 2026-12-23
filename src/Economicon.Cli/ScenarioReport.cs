@@ -45,6 +45,14 @@ internal sealed record ScenarioReport(
     public long AllocatedOnTheTickThread { get; init; }
 
     /// <summary>
+    /// The window the scenario was measured over and the policy it was judged by: its warm-up and measured
+    /// tick counts, the budget each of its three times was held to, the identity a baseline for it is stored
+    /// under on this machine, and whether a difference from that baseline fails the run. None where the
+    /// report was not made from a scenario of this process (<see cref="BenchComparison"/>).
+    /// </summary>
+    public ScenarioJudged? Judged { get; init; }
+
+    /// <summary>
     /// The parallel work the scenario says its tick does: the thread count, the chunk size and the chunk
     /// count. None when it says nothing about it.
     /// </summary>

@@ -78,8 +78,10 @@ public sealed partial class PresentationSuite : IDisposable
     }
 
     // Every scenario here owns SDL's process-wide state for the life of its pass, and only one App may exist
-    // at a time, so a start releases whichever scenario ran before it and not only its own kind.
-    private void ReleaseTheLatestPass()
+    // at a time, so a start releases whichever scenario ran before it and not only its own kind. Internal
+    // because the acceptance suite measures these scenes beside the engine suite's own drawn scenes, and a
+    // pass of either has to go before a pass of the other starts (PresentationAcceptance).
+    internal void ReleaseTheLatestPass()
     {
         _inputFrame?.Dispose();
         _inputFrame = null;

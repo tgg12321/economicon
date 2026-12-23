@@ -27,16 +27,15 @@ internal static class BenchSuites
 
         if (string.Equals(suite, PresentationSuite.Name, StringComparison.Ordinal))
         {
-            // The host rows' queue depth and fence trace are read here, because a scenario is declared before
-            // the verb reads the line that chose them (work/m4-d3d12-frame-budget, T2). A line the verb will
-            // refuse leaves the rows at their own defaults: nothing is measured from it.
-            var asked = BenchOptions.Of(suite, options[1..]);
-            using var presentation = new PresentationSuite
-            {
-                FramesInFlight = asked?.FramesInFlight ?? PresentationSuite.HostFramesInFlight,
-                TraceFences = asked?.TraceFences ?? false,
-            };
-            return BenchCommand.Run(options, output, error, time, host, presentation.Scenarios());
+            return BenchPresentation(options, output, error, time, host, suite);
+        }
+
+        // The acceptance measures the drawn scenes of both of the suites below, so it is made before either
+        // of them is and holds them itself: one process, one pass, the whole drawn inventory
+        // (goal.md, "One documented presentation acceptance run covers the drawn workloads").
+        if (string.Equals(suite, PresentationAcceptance.Name, StringComparison.Ordinal))
+        {
+            return BenchTheAcceptance(options, output, error, time, host, suite);
         }
 
         // Both suites out of the one list: the engine declares its own scenarios and the rendering scene
@@ -52,6 +51,52 @@ internal static class BenchSuites
         // Said here, before a suite is made, so the message names every suite of the engine where the one that
         // was built could only name its own.
         return BenchCommand.UnknownSuite(
-            error, suite, $"{EngineSuite.Name}, {EngineSuite.RenderSuiteName}, {PresentationSuite.Name}");
+            error,
+            suite,
+            $"{EngineSuite.Name}, {EngineSuite.RenderSuiteName}, {PresentationSuite.Name}, "
+            + PresentationAcceptance.Name);
+    }
+
+    // The host rows' queue depth and fence trace are read here, because a scenario is declared before the
+    // verb reads the line that chose them (work/m4-d3d12-frame-budget, T2). A line the verb will refuse
+    // leaves the rows at their own defaults: nothing is measured from it.
+    private static int BenchPresentation(
+        string[] options, TextWriter output, TextWriter error, TimeProvider time, Func<BenchmarkHost> host,
+        string suite)
+    {
+        var asked = BenchOptions.Of(suite, options[1..]);
+        using var presentation = new PresentationSuite
+        {
+            FramesInFlight = asked?.FramesInFlight ?? PresentationSuite.HostFramesInFlight,
+            TraceFences = asked?.TraceFences ?? false,
+        };
+        return BenchCommand.Run(options, output, error, time, host, presentation.Scenarios());
+    }
+
+    // The acceptance holds both suites for the life of its pass, so a scene of either goes before a scene of
+    // the other starts (PresentationAcceptance).
+    private static int BenchTheAcceptance(
+        string[] options, TextWriter output, TextWriter error, TimeProvider time, Func<BenchmarkHost> host,
+        string suite)
+    {
+        var asked = BenchOptions.Of(suite, options[1..]);
+        using var acceptance = new PresentationAcceptance(
+            asked?.FramesInFlight ?? PresentationSuite.HostFramesInFlight, asked?.TraceFences ?? false);
+        var scenarios = acceptance.Scenarios();
+
+        // A line the verb will refuse has no --only to read, and it is the verb that reports it as the usage
+        // error it is; what is checked here is a line that holds up and would still leave the inventory short.
+        if (asked is { } line
+            && PresentationAcceptance.ScenesItWouldMiss(scenarios, line.Only) is { } missing)
+        {
+            error.WriteLine(
+                $"econ bench {suite} measures every drawn scene of the engine's presentation and rendering "
+                + $"suites, and this run would measure none of: {missing}. A pass that measures fewer of them "
+                + $"is not an acceptance run. Drop --only, or measure one scene under its own suite. "
+                + "Nothing was measured.");
+            return ExitCode.UsageError;
+        }
+
+        return BenchCommand.Run(options, output, error, time, host, scenarios);
     }
 }

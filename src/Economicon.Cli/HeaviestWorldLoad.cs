@@ -78,16 +78,16 @@ internal sealed partial class HeaviestWorldLoad(int framesInFlight, int heavyEve
     // megabytes and the ticks between two saves are seconds, so the thread is never behind by more than one
     // on any machine the engine runs on; four leave room for a runner whose cores the eight workers have, and
     // a refusal fails the pass rather than quietly saving less than it says (Faults).
-    private const int PooledCopies = 4;
+    internal const int PooledCopies = 4;
 
     // The chunk size T6 of the snapshot goal measured fastest, and read limits sized from this world: a chunk
     // may decompress to its own stated size and no more (work/m2-snapshots/progress.md, T1 and T6).
-    private const int ChunkSizeBytes = 256 * 1024;
+    internal const int ChunkSizeBytes = 256 * 1024;
     private const int MostUncompressedBytes = 150_000_000;
 
     // The saves the writing thread remembers the cost of, which is where the report reads the background cost
     // of a save from. A run of a few thousand ticks takes tens of saves at the cadence above.
-    private const int MostSavesRemembered = 64;
+    internal const int MostSavesRemembered = 64;
 
     private readonly JsonLinesLog _log = new(Stream.Null, 1, LogLevel.Information);
     private readonly MetricSampler _metrics = new(8);
@@ -209,7 +209,7 @@ internal sealed partial class HeaviestWorldLoad(int framesInFlight, int heavyEve
     {
         _schedulerParticipants = jobs.ThreadCount;
         _heavy = new HeavyTicks(_core.Id, CoreLoadModule.TotalId, 0, heavyEveryTicks, heavyTickLength);
-        _world = ACoreLoadWorldFilledToSize(jobs, time);
+        _world = ACoreLoadWorldFilledToSize(_core, _heavy, jobs, time, _log, _metrics);
         _firstPlayedTick = _world.Tick;
 
         // After the fill, so every pooled copy takes its buffers from the world at the size the measured
@@ -229,30 +229,37 @@ internal sealed partial class HeaviestWorldLoad(int framesInFlight, int heavyEve
         return new SessionPort(() => AdvanceAndSave(session), session.Submit, () => session.Tick);
     }
 
-    // core-load at the size the epic names, with the heavy-tick fixture beside it. The flags are the engine
-    // suite's own: a pass measures the tick players get, which leaves out the check on which stores a system
-    // touches and the per-store hash of a tick no checkpoint falls on, and every tick here is a checkpoint.
-    private World ACoreLoadWorldFilledToSize(JobScheduler jobs, TimeProvider time)
+    /// <summary>
+    /// core-load at the size the epic names, with the heavy-tick fixture beside it, filled to size. The flags
+    /// are the engine suite's own: a pass measures the tick players get, which leaves out the check on which
+    /// stores a system touches and the per-store hash of a tick no checkpoint falls on, and every tick here
+    /// is a checkpoint. Static because the acceptance plays this same world beside a drawn scene with no host
+    /// and no renderer of its own (<see cref="HeaviestSimulation"/>): one definition of the heaviest world,
+    /// whichever thread turns it.
+    /// </summary>
+    internal static World ACoreLoadWorldFilledToSize(
+        CoreLoadModule core, HeavyTicks heavy, JobScheduler jobs, TimeProvider time, JsonLinesLog log,
+        MetricSampler metrics)
     {
-        var world = new WorldBuilder([_core, _heavy])
+        var world = new WorldBuilder([core, heavy])
         {
             Seed = new WorldSeed(1),
             Time = time,
-            Log = _log,
-            Metrics = _metrics,
+            Log = log,
+            Metrics = metrics,
             Profiler = new Profiler(time, capacity: 8, jobs.ThreadCount),
             Jobs = jobs,
             ChunkSize = CoreLoadModule.ScenarioChunkSize,
-            MaximumLiveEntityIds = _core.Entities,
-            StartingEntityRows = _core.EntitiesPerArchetype,
-            StartingEntityCommands = _core.ChurnPerTick,
+            MaximumLiveEntityIds = core.Entities,
+            StartingEntityRows = core.EntitiesPerArchetype,
+            StartingEntityCommands = core.ChurnPerTick,
             TimedTickCapacity = 1,
             CheckpointInterval = 1,
             HashTickCapacity = 1,
             ChecksStoreAccess = false,
             HashesEveryStoreEveryTick = false,
         }.Build();
-        for (var fill = 0; fill < _core.FillTicks; fill++)
+        for (var fill = 0; fill < core.FillTicks; fill++)
         {
             world.Advance();
         }

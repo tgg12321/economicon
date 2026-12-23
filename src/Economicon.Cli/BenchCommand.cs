@@ -275,11 +275,12 @@ internal static partial class BenchCommand
                 // Both files were checked before the first tick, so only something that happened since can
                 // bring us here. What the scenario measured is printed before the error all the same: it cost
                 // the whole pass and nothing is left of it otherwise.
-                PassLeft.Of(scenario, judgement, recorded, time).WriteTo(text, recorded is not null);
+                PassLeft.Of(scenario, judgement, recorded, time, host.Machine).WriteTo(text, recorded is not null);
                 return AnEngineError(error, cannotWrite.Message);
             }
 
-            var reported = PassLeft.Of(scenario, judgement, recorded, time) with { Picture = picture };
+            var reported = PassLeft.Of(scenario, judgement, recorded, time, host.Machine) with
+            { Picture = picture };
             scenarios.Add(reported);
             reported.WriteTo(text, recording is not null);
         }
@@ -330,7 +331,12 @@ internal static partial class BenchCommand
         TextWriter text)
     {
         var report = BenchReport.Of(
-            options.Suite, host.Machine, host.AllowedProcessors, options.BaselineFilePath, scenarios);
+            options.Suite,
+            host.Machine,
+            BenchBuild.OfThisProcess(),
+            host.AllowedProcessors,
+            options.BaselineFilePath,
+            scenarios);
         text.WriteLine();
         var scenarioOrScenarios = scenarios.Count == 1 ? "scenario" : "scenarios";
         text.WriteLine(

@@ -264,4 +264,76 @@ public sealed class BenchmarkScenario
 
     /// <summary>Makes the scenario new for one pass and returns its tick.</summary>
     public Action<long> Start(TimeProvider time) => _start(time);
+
+    /// <summary>
+    /// The same scenario measured under another name, over a longer window and against another budget: the
+    /// same tick, the same warm-up and the same reporting, with <paramref name="before"/> run before its own
+    /// start. An acceptance suite runs the scenes other suites declare over a window and a budget of its
+    /// own, and a mod's suite may do the same (work/m4-frame-bench/progress.md, T5). The warm-up is kept
+    /// rather than taken, because a scene whose loading, upload or refill lands on a frame counted from its
+    /// start would miss its measured window under a longer one.
+    /// </summary>
+    /// <param name="name">The name to measure it under, <c>pack:name</c>.</param>
+    /// <param name="measuredTicks">Ticks whose time and allocation are measured; at least this scenario's.</param>
+    /// <param name="budget">What a measured tick may cost under that name.</param>
+    /// <param name="before">
+    /// Run on the pass's own thread before the scenario starts, for whatever the other suite's pass left
+    /// behind: a scene that owns a window or a graphics device cannot stand beside another one.
+    /// </param>
+    /// <param name="lastTickJson">
+    /// What the pass reports about its last tick under this name, where the suite measuring it has something
+    /// of its own to say - the load the ticks ran beside, say. None keeps the scenario's own
+    /// (<see cref="LastTickJson"/>).
+    /// </param>
+    /// <param name="faults">
+    /// What fails the pass under this name, where the suite measuring it judges something of its own beside
+    /// the scenario's. None keeps the scenario's own (<see cref="Faults"/>).
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Fewer measured ticks than this scenario's own, which would shorten the window it states.
+    /// </exception>
+    public BenchmarkScenario MeasuredAs(
+        string name, int measuredTicks, TickBudget budget, Action before,
+        Func<string>? lastTickJson = null, Func<IReadOnlyList<string>>? faults = null)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentOutOfRangeException.ThrowIfLessThan(measuredTicks, MeasuredTicks);
+
+        var start = _start;
+        return new BenchmarkScenario(
+            name,
+            WarmUpTicks,
+            measuredTicks,
+            budget,
+            time =>
+            {
+                before();
+                return start(time);
+            })
+        {
+            // Every property the declaring suite set, so what the acceptance reports of a scene is what the
+            // scene itself reports. A property added above and not here would be silently dropped from an
+            // acceptance row, which is why the copy lives beside them.
+            MoreMeasuredTicksNeeded = MoreMeasuredTicksNeeded,
+            MostMeasuredTicks = _mostMeasuredTicks is { } most && most > measuredTicks ? most : measuredTicks,
+            BytesAllowedPerTick = _bytesAllowedPerTick,
+            Produced = Produced,
+            AllocatedOnOtherThreads = AllocatedOnOtherThreads,
+            BeforeEachTick = BeforeEachTick,
+            ParallelWork = ParallelWork,
+            MedianLimit = MedianLimit,
+            AddedCostLimit = AddedCostLimit,
+            MayAllocate = MayAllocate,
+            TickThreadMustAllocateNothing = TickThreadMustAllocateNothing,
+            Counts = Counts,
+            LastTickJson = lastTickJson ?? LastTickJson,
+            Systems = Systems,
+            StateHashes = StateHashes,
+            Saves = Saves,
+            Faults = faults ?? Faults,
+            Publications = Publications,
+            WritePictures = WritePictures,
+            SavePicture = SavePicture,
+        };
+    }
 }

@@ -189,7 +189,7 @@ public sealed partial class EngineSuite
 
     // The scene holds an App, and SDL allows one in a process at a time, so whichever of the suite's two
     // rendering scenes is alive goes before the next one starts.
-    private void DisposeEveryRenderScene()
+    internal void DisposeEveryRenderScene()
     {
         DisposeSpritesLoad();
         _artLoad?.Dispose();
