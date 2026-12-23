@@ -938,3 +938,91 @@ is gone: everything T11 listed is in the original T9. Where the notes above say 
   T9's `blocked_by` and stop. The orchestrator starts it.
 - If a task is too large for one session, leave it open with a progress entry saying what is left. Change only
   `passes` and `blocked_by`.
+
+### T9 (continued): a client's pictures are the reference pictures (e9310803, e9b42c74)
+
+**Where T9 stands.** The orchestrator's note above is followed: T9 is one task again. This session built the
+half the three-OS proof stands on - a client-driven run that reaches the specification the stored reference
+pictures were taken at - and proved it on this PC against both committed Windows references. The CI wiring
+that runs it on three machines is still open; T9 stays open with it (see *What is left* below).
+
+**Why this came first.** Criterion 3 asks for base and modded *control* captures compared with each machine's
+stored reference through `sample-comparison.ps1`, whose rule is exact pixel equality with no tolerance. A run
+that free-runs until a client reaches it is at a different tick every time, and a run that has passed tick 120
+cannot be sent back to it, so there was nothing to compare. Two changes close that, both recorded as
+`Owner review:` assumptions (A12, A13).
+
+**What changed.**
+
+- A controlled run gets the capture's own clock (`CaptureClock`), so `--control --tick 120 --seed 1
+  --size 2560x1440 --variant base|modded [--press]` hands the client a run standing exactly where a capture
+  of that line would be: the scene drawn ready, every resource there, the simulation stopped on the tick, and
+  for `--press` the bound key already pressed and its command already run a tick later. Pause, step and
+  run-to still work on a held run because `SimulationDriver.RunAStep` runs a tick without consulting the
+  clock; `world:resume` now lets the clock run on again, so a resumed run is not silently frozen.
+- `world:screenshot` takes an optional `press` argument naming a bound action: the key a loaded pack binds to
+  it is pressed, the one frame that answers it is drawn, and the picture is of that frame. That is the only
+  way a client can take the picture a `--press` capture takes, because an action is pressed by a key
+  arriving and the mark it draws lives for that one frame.
+- A world under `econ serve` refuses `press` by name: it has no window and no input, and a picture that
+  quietly ignored the argument would read as a run answering an input.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` -> `GREEN in 160.0s` (build 79.4 s, fast tests 63.6 s,
+guard scan 16.9 s; the 3 s fast limit was not judged, other programs used 22 % of this PC).
+
+- `SampleSceneControlTests`, five new cases (slow tier, a real device and a real run each):
+  `ControlledRun_StartedAtATick_ShowsThatTickUntilAClientDrivesItOn` (the picture a client takes shows the
+  tick the line named, and the tick it drove the run to), `ControlledRun_Resumed_RunsOnOfItsOwnAgain`,
+  `ControlledRun_StartedWithAPress_IsHeldOnTheTickItsRecolourRan`,
+  `Screenshot_AskedToPressABoundAction_PicturesTheFrameThatAnsweredIt` and
+  `Screenshot_AskedToPressAnActionNoPackBinds_RefusesAndGoesOnServing`. Eight cases pass in 39 s.
+- `ServedScreenshotTests.Screenshot_AskedToPressAnAction_RefusesBecauseAServedWorldHasNoInput`.
+- The bug each catches: without the clock a client reaches a run at whatever tick its machine happened to
+  get to (tick 25 asked for, tick 25 shown - it was free-running before); without the resume hook a held run
+  that was resumed never reached another tick; without the press the modded picture is short the mark the
+  frame drew, and a serve silently ignored an argument it cannot answer.
+
+**Looked at it, not only the tests.** Release build, the two documented command lines, driven with the
+shipped `econ call` over the connection file:
+
+- base: `SampleScene.Run.dll --control tmp/t9ci/run --seed 1 --size 2560x1440 --tick 120 --variant base`.
+  `world:tick` answered 121 before anything was asked of it, `world:pause` the same, and both screenshot
+  modes wrote a 2560x1440 picture of the frame shown at tick 120, 18,735 bytes each.
+  `econ compare-pictures` against `.github/sample-references/sample-windows-x64-base.png`:
+  **0 of 3,686,400 pixels differ**, for the window picture and for the view picture.
+- modded: the same line with `--variant modded --press`. Paused at 122, `world:screenshot --press
+  sample:scene-recolour` and the same for `--view sample:scene --width 2560 --height 1440` each wrote
+  18,704 bytes of the frame shown at tick 121. Against `sample-windows-x64-modded.png`:
+  **0 of 3,686,400 pixels differ**, both modes. 18,704 bytes is the byte count that reference's provenance
+  records, drawn on this PC at revision e4ebc995.
+- the whole client sequence on that run: ten `world:step` calls to tick 132, `world:tick` agreeing with 18
+  frames drawn, `world:state-hash` `bc59cbbe92b4ca3b`, `world:run-to --tick 140` landing on 140,
+  `host:stop`, exit 0, nothing on stderr, the report reading `modded`, seed 1, 2560x1440, 8 figures,
+  3 glyphs, 0 pending, `direct3d12`, four packs.
+- I opened the modded picture: the eight figures stand in the mod's pink and crimson with its green and
+  yellow accents - the recolour the press asked for, run at tick 121 - the tick `121` is written along the
+  bottom left, and the magenta mark of the press sits in the top right corner. That is the modded reference,
+  taken by a client over the control API instead of by a capture.
+
+**Decisions.** Both carry a real trade-off and are logged as `Owner review:` assumptions: A12 (hold a
+controlled run with the capture's clock rather than letting it free-run) and A13 (an optional `press`
+argument on `world:screenshot` rather than a method of its own or pressing on every frame).
+
+**Notes for review added by this task.** None beyond the ones already listed: no CI file, settings file,
+golden or declared public API changed. `ServedMethods` is internal, so its new argument declares no public
+surface.
+
+**What is left in T9** (criteria 1, 4 and 5, and the CI half of 2 and 3):
+
+- `.github/sample-control.ps1`: start the sample with `--control` at the capture specification, drive it with
+  `econ call` (pause, both pictures, ten steps, tick, state-hash, run-to, both pictures again, stop), leave
+  every reply, both streams and the pictures in one folder, and name the compared picture
+  `sample-<system>-<arch>-control-<variant>.png` so `sample-comparison.ps1 -Build control` finds it.
+- `ci.yml`: those steps on the three machines `ci-machines.ps1` marks `captures`, with `if: !cancelled()`
+  and uploads of the pictures, replies, reports and comparison output after failures too.
+- The mod-registered view and the `econ serve` rendering and refusal cases on all three machines. They are
+  `tests/Economicon.Cli.Rendering.Tests`, which needs a device and so sits in `gate-rest.slnf`, which macOS
+  does not run; `tests/Economicon.Host.Tests` shows the shape that reaches macOS (ci.yml runs it as a program
+  on the main thread on every machine). Deciding which of those two shapes to use is the next session's.
+
+**Follow-ups** (not tasks): the two from the session before this one still stand.

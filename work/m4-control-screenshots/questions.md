@@ -145,3 +145,41 @@ reads the same fields either way. Half a view asked for is refused by name (`...
 'view'`), proved by three test cases.
 **To change it later:** Splitting it would mean a second `ServedMethod`, a second control method and a second
 test file; no client that passes all three arguments today would keep working.
+
+## A12 (T9, 2026-12-23): Owner review: a controlled run is held at the tick its line names, as a capture is
+**Question:** How does a client-driven run reach exactly the tick, scene and input a stored reference picture
+was taken at, so its pictures can be compared with that reference at all?
+**Options:**
+- *Let it run free and drive it from wherever it got to.* What the run did before the first client request
+  decides its tick, which differs on every machine and every start: on this PC the first pause answered tick
+  244 at 256x128, and a 1440p start is slower still. A run that has passed tick 120 can never be sent back to
+  it, so no picture of it can be held to a reference taken at tick 120.
+- *Hold it with the clock a capture already uses.* The capture's own `CaptureClock` stops the simulation on
+  the tick the line names, which is how every reference picture was taken. The stepping controls run ticks
+  without consulting the clock (`SimulationDriver.RunAStep`), so pause, step and run-to still work on a held
+  run, and `world:resume` lets the clock run on again so a resumed run is not quietly frozen.
+**Chosen:** the second. A controlled run now takes the same `--tick`, `--seed`, `--size`, `--variant` and
+`--press` a capture does and is handed to its client at that specification. Measured on this PC: the window
+and view pictures a client takes of a held run are bit-identical to both committed Windows references
+(0 of 3,686,400 pixels differ, base and modded).
+**To change it later:** `--control` would stop building a clock and the two held-run tests would go; any
+comparison of a client's pictures with a stored reference would go with them.
+
+## A13 (T9, 2026-12-23): Owner review: a screenshot can name a bound action to press for its frame
+**Question:** A reference picture of the modded sample shows the mark of a key press, which lives for the one
+frame the key arrives in. A client asking for a picture later cannot see it. How does a client take the
+picture a capture takes?
+**Options:**
+- *An argument on the existing screenshot method.* `world:screenshot --press <pack:name>` presses the key a
+  loaded pack binds to that action, draws the one frame that answers it, and takes the picture of that frame.
+  One optional argument on a method that already has three; no new method and no new input surface. A served
+  world, which has no window and no input, refuses it by name.
+- *Press on every frame of a run started with `--press`.* No protocol change, but every frame would submit
+  the action's command; the orders ring fills and refuses, and the moment the client stepped the run it would
+  run up to a ring's worth of them, so the world a client stepped would not be the world it was handed.
+- *A `world:press` method of its own.* The press and the picture would be two requests with frames drawn in
+  between, so the picture would show a frame the press had already left - the problem it is meant to solve.
+**Chosen:** the first. goal.md leaves screenshot spelling and arguments to the agent, and this keeps the press
+and the frame it is answered in inside one request, which is the only way the two can be the same frame.
+**To change it later:** one `ServedArgument`, the reading of it in the host's screenshot method, the serve's
+refusal and four tests; a client that never names `press` sees no difference.

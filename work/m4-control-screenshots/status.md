@@ -1,3 +1,3 @@
-**Now:** The sample can be driven and pictured by a client; the three-system proof is next
+**Now:** A client's own pictures of the sample now match the saved ones exactly; three-machine run next
 **Health:** on-track
-**Updated:** 2026-12-23T17:34:27Z
+**Updated:** 2026-12-23T18:20:00Z
