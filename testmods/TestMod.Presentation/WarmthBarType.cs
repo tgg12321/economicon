@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+using Economicon.Core;
+using Economicon.UI;
+
+namespace TestMod.Presentation;
+
+/// <summary>
+/// The widget kind the mod registers of its own (design principle 3): it measures a <see cref="WarmthBar"/>,
+/// draws its track, its fill and its number, and answers the pointer for it. The engine's own kinds go
+/// through the same registry, so a screen part the engine can add but a mod cannot does not exist.
+/// </summary>
+public sealed class WarmthBarType : WidgetType
+{
+    /// <summary>The track and the fill: the quads a bar writes when it is warm at all.</summary>
+    private const int Quads = 2;
+
+    /// <summary>A kind of the mod's own, under the mod's own namespace.</summary>
+    public WarmthBarType()
+        : base(Kind)
+    {
+    }
+
+    /// <summary>The ID the mod's widget kind is registered under.</summary>
+    public static NamespacedId Kind => new("testmod:warmth-bar");
+
+    /// <summary>The ID the mod registers under, which is the mod's own namespace.</summary>
+    public static NamespacedId Registrant => new("testmod:ui");
+
+    /// <summary>
+    /// The registry the mod's screens are built with: the engine's kinds, as any screen has them, and the
+    /// mod's own beside them.
+    /// </summary>
+    public static WidgetTypes RegisteredBesideTheEngineKinds()
+    {
+        var types = new WidgetTypes();
+        types.Register(Registrant, new WarmthBarType());
+        return types;
+    }
+
+    /// <summary>Lays the bar's number out inside the box the tree gave the bar.</summary>
+    protected override void LayOut(WidgetTree tree, int widget, LaidOutRect clip)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+
+        tree.StateOf<WarmthBar>(widget).LayOut(tree.ContentBoxOf(widget).Width);
+    }
+
+    /// <summary>
+    /// Writes the bar: its track over the whole widget, the warm part of it over the left of that, and the
+    /// number in the looks' text colour, so a mod's kind honours the looks the frame is drawn with.
+    /// </summary>
+    protected override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        ArgumentNullException.ThrowIfNull(list);
+
+        var bar = tree.StateOf<WarmthBar>(widget);
+        var glyphs = bar.Glyphs;
+        ThrowIfThereIsNoRoom(list, glyphs.Length);
+
+        var box = tree.RectangleOf(widget);
+        list.AddQuad(box, WarmthBar.Track);
+        list.AddQuad(
+            new LaidOutRect(box.X, box.Y, bar.FilledWidth(box.Width), box.Height), WarmthBar.Fill);
+        if (glyphs.Length > 0)
+        {
+            list.AddGlyphRun(tree.ContentBoxOf(widget), bar.PixelSize, looks.Text, glyphs);
+        }
+    }
+
+    /// <summary>A bar takes the pointer, so what is behind it on the mod's screen is not hovered through it.</summary>
+    protected override bool TakesPointer(WidgetTree tree, int widget) => true;
+
+    /// <summary>Lays the number out again when the warmth the bar shows has moved.</summary>
+    protected override bool StartLayout(WidgetTree tree, int widget)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+
+        return tree.StateOf<WarmthBar>(widget).Stale;
+    }
+
+    protected override void MakeStale(WidgetTree tree, int widget)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+
+        tree.StateOf<WarmthBar>(widget).MakeStale();
+    }
+
+    /// <summary>
+    /// Refuses a draw list too small for the bar, naming what is left and what the bar needs. The engine's
+    /// add methods do not check, so every kind checks for itself (UiDrawList.AddQuad).
+    /// </summary>
+    private static void ThrowIfThereIsNoRoom(UiDrawList list, int glyphs)
+    {
+        if (list.RoomForQuads >= Quads && list.RoomForGlyphRuns >= 1 && list.RoomForGlyphs >= glyphs)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException(
+            string.Format(
+                CultureInfo.InvariantCulture,
+                "The draw list has room for {0} quads, {1} glyph runs and {2} glyphs, and this warmth bar "
+                + "needs {3} quads, 1 glyph run and {4} glyphs.",
+                list.RoomForQuads,
+                list.RoomForGlyphRuns,
+                list.RoomForGlyphs,
+                Quads,
+                glyphs));
+    }
+}

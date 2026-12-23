@@ -120,7 +120,9 @@ public sealed class FloorLedger : IDisposable
 
         // The panel is centred on the picture and keeps its padding clear, and it scrolls, which is what makes
         // it show part of a table taller than itself and cut the rest (goal.md *Clipping*).
-        _tree = new WidgetTree();
+        // Built with the mod's own kinds registered beside the engine's, so the mod's screen can hold a
+        // widget kind of its own (WarmthBarType) through the registry the engine's own kinds go through.
+        _tree = new WidgetTree(WarmthBarType.RegisteredBesideTheEngineKinds());
         _tree.SetLayout(
             WidgetTree.Root,
             new WidgetLayout { MainAlignment = MainAlignment.Centre, CrossAlignment = CrossAlignment.Centre });
