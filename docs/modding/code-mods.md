@@ -64,10 +64,16 @@ Until the engine's packages are published, your build has to be told where they 
 </configuration>
 ```
 
-## 3. A module
+## 3. A module, with a store and a system
 
 Everything a mod adds to a run - stores, systems, commands, def types - is registered by a module. Its ID has
 to be inside your pack's own ID, so a mod can never register under another pack's name.
+
+This one adds state of its own and a rule that writes it. The state is a **table store**: rows and typed
+columns the world makes, owns, hashes and saves, exactly as it does the engine's. The rule is a **system**:
+something the world runs once a tick, in the phase you name, over the stores it declares it writes. Declaring
+the stores is not paperwork - it is what lets the world run your system beside others without them treading on
+each other.
 
 ```csharp title="TallyModule.cs"
 // SPDX-License-Identifier: AGPL-3.0-only
@@ -83,15 +89,63 @@ namespace SampleCodeMod;
 /// </summary>
 public sealed class TallyModule : IModule
 {
+    /// <summary>The store's one column: what the mod has tallied so far.</summary>
+    public const int TalliedColumn = 0;
+
+    // What one tick adds to a tally. The number means nothing on its own - this mod's content is synthetic -
+    // but it is the mod's own, so a store growing by it is a store this mod's system wrote.
+    private const long TalliedPerTick = 3;
+
+    /// <summary>The ID of the mod's store, which is what a query of its state names it by.</summary>
+    public static NamespacedId Tallies { get; } = new("sample.code:tallies");
+
+    /// <summary>The ID of the system that writes that store, once every tick.</summary>
+    public static NamespacedId Tallying { get; } = new("sample.code:tallying");
+
+    /// <summary>The ID of the module itself, inside the pack's own ID.</summary>
     public NamespacedId Id { get; } = new("sample.code:tally");
 
+    /// <summary>The mod's own version, which is not the engine's: a pack versions itself.</summary>
     public ModuleVersion Version => new(1, 0, 0);
 
+    /// <summary>The tally needs nothing else of a world: it is the mod's own state alone.</summary>
     public IReadOnlyList<NamespacedId> DependsOn => [];
 
-    public void Register(ModuleBuilder builder) => ArgumentNullException.ThrowIfNull(builder);
+    /// <summary>
+    /// Registers the tally for the world being built, which makes and owns it, and adds the system that
+    /// writes it as a system of <c>Update</c>.
+    /// </summary>
+    public void Register(ModuleBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        var tallies = builder.AddTableStore(Tallies, rowCount: 1, typeof(long));
+        builder.AddSystem(new SystemDeclaration(Tallying, SystemPhase.Update, new Tally(tallies))
+        {
+            Writes = [Tallies],
+        });
+    }
+
+    // One step onto every row, every tick, so whoever reads the store sees it grow from tick to tick. The
+    // column is written in place, through the span the store hands out, so a tick allocates nothing.
+    private sealed class Tally(TableStore tallies) : ISystem
+    {
+        public void Run(in SystemContext context)
+        {
+            var tallied = tallies.Write<long>(TalliedColumn);
+            for (var row = 0; row < tallied.Length; row++)
+            {
+                tallied[row] = checked(tallied[row] + TalliedPerTick);
+            }
+        }
+    }
 }
 ```
+
+Two rules of tier `L` are visible in that system, and the build enforces both. The tally is a `long` and not a
+`double`, because floating-point arithmetic does not give the same answer on every machine; and the addition is
+`checked`, because a number that silently wrapped round would put two machines' worlds out of step with no
+error anywhere.
 
 ## 4. Declaring it
 

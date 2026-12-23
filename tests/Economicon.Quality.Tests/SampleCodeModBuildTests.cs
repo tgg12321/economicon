@@ -12,12 +12,8 @@ namespace Economicon.Quality.Tests;
 [Category("Slow")]
 public class SampleCodeModBuildTests
 {
-    private const string ModFolder = "SampleCodeMod";
-    private const string Project = ModFolder + "/SampleCodeMod.csproj";
-
-    // Restoring and compiling one small project against a local feed takes seconds; three minutes is the
-    // allowance for a PC the owner is gaming on.
-    private static readonly TimeSpan BuildTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(3));
+    // The time a content check of one small pack is given, on a PC the owner is gaming on.
+    private static readonly TimeSpan CheckTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(3));
 
     // What the pack holds once the build has laid it out, in path order: the modder's manifest and content
     // file where they wrote them, and the mod's assembly under code/.
@@ -37,13 +33,8 @@ public class SampleCodeModBuildTests
     [OneTimeSetUp]
     public async Task BuildTheSampleOutsideTheRepositoryAsync()
     {
-        var feed = await PackedFeed.OfThisCheckoutAsync();
-
         _folder = ScratchFolder.CreateOutsideTheRepository();
-        _folder.Write("NuGet.config", RestoreSettings.FromTheFeedAlone(feed));
-        CopyTheSampleInto(_folder.PathOf(ModFolder));
-
-        _build = await DotnetBuild.RunAsync(_folder.PathOf(Project), BuildTimeout);
+        _build = await SampleCodeModBuild.InAsync(_folder);
     }
 
     [OneTimeTearDown]
@@ -81,7 +72,7 @@ public class SampleCodeModBuildTests
         // The point of the layout: what the build produced loads as a pack, under its own ID, in the same
         // program a game runs.
         var validate = await Command.RunAsync(
-            Worktree.Root, BuildTimeout, "dotnet", [Econ, "content", "validate", Pack, "--json"]);
+            Worktree.Root, CheckTimeout, "dotnet", [Econ, "content", "validate", Pack, "--json"]);
 
         Assert.Multiple(() =>
         {
@@ -91,8 +82,7 @@ public class SampleCodeModBuildTests
         });
     }
 
-    /// <summary>Where the build lays the pack: beside the assembly, under a plain <c>dotnet build</c>.</summary>
-    private string Pack => Path.Combine(_folder.PathOf(ModFolder), "bin", "Debug", "net10.0", "pack");
+    private string Pack => SampleCodeModBuild.PackIn(_folder);
 
     /// <summary>What that pack folder holds, as paths within it, in path order.</summary>
     private string[] FilesInThePack() =>
@@ -100,17 +90,4 @@ public class SampleCodeModBuildTests
             .EnumerateFiles(Pack, "*", SearchOption.AllDirectories)
             .Select(file => Path.GetRelativePath(Pack, file))
             .Order(StringComparer.Ordinal)];
-
-    // The committed folder as a modder would have it: its own files, and none of the output of a build that
-    // may have been run on it in the checkout.
-    private static void CopyTheSampleInto(string destination)
-    {
-        var source = Path.Combine(Worktree.Root, "samples/SampleCodeMod");
-        foreach (var file in SampleCodeModTests.SourceFiles())
-        {
-            var copy = Path.Combine(destination, Path.GetRelativePath(source, file));
-            Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
-            File.Copy(file, copy);
-        }
-    }
 }

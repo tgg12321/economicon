@@ -158,3 +158,89 @@ the one the build lays out beside the assembly, which is the folder the guide's 
   guide does not mention it.
 - `samples/SampleCodeMod` is not reached by `dotnet format Economicon.slnx` or by the gate's formatting pass,
   because it is in no solution. Nothing checks its formatting today.
+
+## 2026-12-23: T2 - the mod's own store and the system that writes it, seen changing
+
+`TallyModule` now registers a table store of its own, `sample.code:tallies` (one row, one `long` column), and
+a system, `sample.code:tallying`, that adds the mod's own step to every row of it in `Update`. The guide's
+section 3 grew with it: it is now "A module, with a store and a system", and it says what a table store and a
+system are and why the tally is a `checked long` rather than a `double`. The committed file and the page's
+block are the same text, which `GuidesFiles_AreTheCommittedSample` holds.
+
+**Evidence.** `check.ps1` GREEN in 62.7s (build 11.2s, fast tests 47.7s, guard scan 3.7s), with no
+note of this task's own. The slow fixture this task adds, `SampleCodeModRunTests`, is
+3 of 3 passed in 1m59s (the two minutes are the one `dotnet pack` of the shared feed):
+`ScenarioNamingTheModsModule_BuildsTheWorldAndTicksIt`,
+`InspectOfTheRun_ShowsTheModsStoreGrowingFromTickToTick`,
+`AdvanceOfAWorldHoldingTheMod_AllocatesNothingPerTick`. With `ModdingGuideTests`, `SampleCodeModTests` and
+`SampleCodeModBuildTests` beside it: 18 of 18 passed.
+
+**Zero bytes per tick.** `AdvanceOfAWorldHoldingTheMod_AllocatesNothingPerTick` measured **0 bytes** over
+10,000 ticks after 100 warm-up ticks, on the owner's PC (AMD Ryzen 9 9950X3D, 16 cores / 32 logical, Windows
+11 Pro 10.0.26300, .NET 10.0.16, Debug, while the PC was busy). The module it ticks comes out of the pack the
+build laid out, so what was measured is the assembly a player would install.
+
+**The tests have teeth.** The fixture was run red before the module changed: with no store of that ID,
+`InspectOfTheRun_...` failed because `econ inspect` printed nothing to parse, and
+`AdvanceOfAWorldHoldingTheMod_...` failed where it asks the world for the store. Afterwards, a probe that
+allocated one array per tick inside the system turned the allocation test red with
+"Expected: 0 / But was: 320000" (32 bytes x 10,000 ticks); the probe was reverted and the fixture is green
+again.
+
+**What I looked at.** I packed this checkout (`dotnet pack Economicon.slnx -c Release`), copied the committed
+mod to a folder outside the repository, built it there by hand and ran it through `econ`:
+
+- `econ content code <pack>`: `1 sample.code 1.0.0 / code/SampleCodeMod.dll@simulation L loaded /
+  code/SampleCodeMod.dll 0x37EBF08B4AA82E9E / no faults`.
+- `econ run <scenario> --snapshot` over the base pack and the mod's pack, at 3 and at 7 ticks:
+  `Ran 'sample:code-mod': 3 of 3 ticks of 3 systems, seed 1. Pass.` and
+  `World built from 2 packs: sample 1.0.0, sample.code 1.0.0`. The run's `report.json` lists the code it was
+  played with, as one entry under `code`: pack `sample.code`, assembly `code/SampleCodeMod.dll`, hash
+  `0x37EBF08B4AA82E9E` - the same hash the content check printed.
+- `econ inspect <snapshot> sample.code:tallies/0/0 --pack <base> --pack <mod>`: `value 9` after 3 ticks and
+  `value 21` after 7, which is the mod's step of 3 for every tick and nothing else. The same query one row
+  wide under `--json` gives the row as `"columns":["long"]` with `"values":[21]`.
+- `econ inspect <snapshot>` with no query: `3 stores / 0 engine:entity-ids / 1 sample.code:tallies 32 bytes
+  0xBF72842227C0C1E5 / 2 sample:things`. The mod's store is hashed into the world's state like any other, with
+  no work on the engine's side, which is what T5 will compare across thread counts.
+
+Both scratch folders (`tmp/t2-feed`, `tmp/t2-look`) and the temporary mod folder outside the repository were
+deleted afterwards; `tmp/` holds nothing of this task.
+
+**Decisions with no trade-off** (one line each, as the workflow doc allows):
+- Chose a store of one row with one `long` column over a wider one: T3 gives it a row per def, and a store
+  shaped by a def file is T3's work, not a shape guessed here.
+- Chose a step of 3 per tick over counting ticks: a tally that grew by one a tick could be the engine's own
+  tick number, and nothing would say the mod's system had run.
+- Chose the names `sample.code:tallies` for the store and `sample.code:tallying` for the system, beside the
+  module's own `sample.code:tally`, so the three are told apart in `econ inspect` output at a glance.
+- Chose two runs of one scenario at 3 and 7 ticks over one run and one snapshot: a snapshot holds the last
+  tick only (`RunFiles.Snapshot`), so "changing from tick to tick" cannot be read off one of them.
+- Chose to assert the exact values (9 and 21) over asserting that the second is larger: the exact numbers say
+  the mod's own arithmetic ran, where a growth test would pass on any system that wrote anything at all.
+- Put the allocation test in the fixture that already has the built pack rather than in a second fixture that
+  would build it again. `Economicon.Mods.Tests`, where the engine's own loaded-system allocation test lives,
+  cannot build a project from the packed feed: the helpers that pack and build are in `Economicon.Quality.Tests`.
+
+**Changes with a reason** (the guard scan listed none of them, so they are here for the record; the one
+note the check prints is T1's `<Nullable>enable</Nullable>` in the sample's project file)**:**
+- `tests/Economicon.Quality.Tests/Economicon.Quality.Tests.csproj`:
+  `<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>` and a project reference to
+  `src/Economicon.Testing`. `Allocation.Measure` counts one thread's bytes exactly and refuses to run in a
+  host that collects in the background; this is the same pair `tests/Economicon.Mods.Tests` carries for the
+  engine's own loaded-system allocation test.
+
+**Test changes this task needed, each the behavior changing rather than a test weakening:**
+- `SampleCodeModBuildTests` lost its own copy-and-build code to the new `SampleCodeModBuild` helper, which
+  `SampleCodeModRunTests` uses as well; its three tests and their assertions are unchanged. Its `BuildTimeout`
+  field is now `CheckTimeout`, which is what it is still used for.
+
+**Follow-ups noticed (not tasks):**
+- A modder following the guide on a machine whose package folder already holds a different build of
+  `Economicon.ModSdk 0.1.0-alpha` gets that one, and the build fails with `CS0246` naming
+  `DeclaredModulesAttribute`. T1 noted this; I hit it again by hand this session and got past it by giving the
+  scratch folder its own `globalPackagesFolder` and clearing `fallbackPackageFolders`, which is what
+  `RestoreSettings` does for the tests. The guide still says nothing about it.
+- `SampleCodeModBuildTests`, `SampleCodeModRunTests` and `ModdingGuideTests` each build the sample once, so a
+  full run builds it three times (about 10s each) past the one shared `dotnet pack`. A pack built once and
+  shared, as `PackedFeed` does with the feed, would cut that to one; not worth a task at seconds.

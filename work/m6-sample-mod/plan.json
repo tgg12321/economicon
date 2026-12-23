@@ -36,7 +36,7 @@
         "A warmed tick of that run allocates 0 bytes, with the number and the machine recorded in progress.md"
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

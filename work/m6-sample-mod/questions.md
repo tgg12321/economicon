@@ -21,3 +21,21 @@ alone" is proved by construction rather than asserted, and no CI step and no com
 **To change it later:** the fixture's `OneTimeSetUp` and the one path in `SampleCodeModBuildTests`; nothing in
 the sample mod or the guide depends on it. The guide's own test (`ModdingGuideTests`) is built the same way and
 would move with it.
+
+## A2 (T2, 2026-12-23): The test sets up the run that proves the example mod, rather than a kept file
+**Question:** Where does the scenario that runs the sample mod beside the sample base pack live?
+**Options:**
+- *Committed beside the sample, as the data-only sample mod's scenario is
+  (`samples/SampleDataMod/scenarios/pack-and-mod.json`).* It cannot work here: a scenario names its packs
+  relative to its own folder, the pack a code mod is loaded from is the one its build lays out under
+  `bin/`, and `SampleCodeMod_NamesNoPathOutOfItsOwnFolder` keeps every path the sample writes inside its own
+  folder. A scenario in the sample's folder would have to name a build output; one outside it would have to
+  name a path out of that folder.
+- *Written by the test next to the pack the build laid out, with both pack folders as rooted paths, which a
+  scenario file leaves as it is (`ScenarioFile.PacksOf`).* The folder only exists once the mod has been
+  built, which is also true on a modder's own disk.
+**Chosen:** written by the test (`SampleCodeModRunTests.WriteTheScenario`). The run it describes is the one
+goal.md names under *How the owner will check it*, and T8 puts the same steps on the guide's page, where a
+modder follows them in their own folder.
+**To change it later:** one method of that fixture. A committed scenario would need either a pack folder
+committed beside the code, which T1 ruled out, or a path out of the sample's folder, which a test forbids.

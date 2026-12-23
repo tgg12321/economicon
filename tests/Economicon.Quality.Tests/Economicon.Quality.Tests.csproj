@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Economicon.Quality.Tests</RootNamespace>
+    <!-- Allocation.Measure counts one thread's bytes exactly, which a collector running in the background
+         would move; SampleCodeModRunTests refuses to run without this. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
     <!-- The projects these tests build reference the Economicon.Core.dll this puts in the output folder. -->
@@ -23,5 +26,7 @@
          SampleSceneContentTests starts the program this puts there, built in the same configuration. -->
     <ProjectReference Include="../../samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
     <ProjectReference Include="../../samples/SampleScene.Run/SampleScene.Run.csproj" />
+    <!-- Allocation, which SampleCodeModRunTests counts the bytes of the sample mod's tick with. -->
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
   </ItemGroup>
 </Project>
