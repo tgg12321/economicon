@@ -279,6 +279,6 @@ internal sealed class TableHeaderTests
     private void Draw()
     {
         _drawList.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_drawList, WidgetLooks.Neutral);
+        _tree.WriteDrawList(_drawList);
     }
 }

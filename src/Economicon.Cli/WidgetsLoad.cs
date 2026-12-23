@@ -184,8 +184,6 @@ public sealed partial class WidgetsLoad : IDisposable
     /// <summary>The bytes the upload and glyph threads have allocated since the scene started.</summary>
     public long BytesTheOtherThreadsAllocated => _scene.BytesTheOtherThreadsAllocated;
 
-    private static WidgetLooks Looks => WidgetLooks.Neutral;
-
     // The row slots a list or a table holds: the rows its box shows and the two a realization keeps beyond it.
     private static int RowSlots => RowsShown + RowsBeyondTheBox;
 
@@ -248,7 +246,7 @@ public sealed partial class WidgetsLoad : IDisposable
             new PointerFrame(_pointerX, _pointerY) { AtMilliseconds = _atMilliseconds });
         _tree.LayOut(_widthInPixels, _heightInPixels);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, Looks);
+        _tree.WriteDrawList(_list);
         _scene.DrawOneFrame(_list, UiScale.One);
 
         _tooltipIsOpen = _tooltips[_restingPanel].IsOpen(_tree, NeutralLook.TooltipDelay);

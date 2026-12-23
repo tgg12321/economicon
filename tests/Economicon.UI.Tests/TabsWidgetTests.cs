@@ -221,7 +221,7 @@ internal sealed class TabsWidgetTests
     private void Draw()
     {
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral);
+        _tree.WriteDrawList(_list);
     }
 
     private void Click(int x, int y)

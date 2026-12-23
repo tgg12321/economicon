@@ -1,6 +1,5 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Render;
 using NUnit.Framework;
 
 namespace Economicon.UI.Tests;
@@ -25,12 +24,6 @@ internal sealed class ClippedLayoutCacheTests
     private const int Columns = 2;
 
     private static readonly int[] ColumnWidths = [150, 150];
-    private static readonly TableTints Tints =
-        new(new Rgba(10, 10, 10, 255), new Rgba(20, 20, 20, 255), new Rgba(30, 30, 30, 255),
-        new Rgba(100, 110, 120, 255),
-        new Rgba(130, 140, 150, 255),
-        new Rgba(160, 170, 180, 255));
-
     private TableWidget _table = null!;
     private WidgetTree _tree = null!;
     private UiDrawList _list = null!;
@@ -81,7 +74,7 @@ internal sealed class ClippedLayoutCacheTests
 
         _tree.LayOut(TableWidth, TallScreen);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral with { Table = Tints });
+        _tree.WriteDrawList(_list);
 
         Assert.Multiple(() =>
         {

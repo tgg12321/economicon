@@ -161,7 +161,7 @@ internal sealed class TableStylingTests
     {
         _tree.LayOut(ScreenWidth, ScreenHeight);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral);
+        _tree.WriteDrawList(_list);
         Assert.That(_widget, Is.GreaterThan(WidgetTree.Root));
     }
 }

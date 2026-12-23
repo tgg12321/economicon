@@ -19,8 +19,7 @@ internal sealed class TextType() : WidgetType(WidgetTree.Text)
         return 1;
     }
 
-    protected internal override void WriteDrawList(
-        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+    protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         var text = tree.StateOf<TextWidget>(widget);
         if (text.LaidOut.GlyphCount == 0)

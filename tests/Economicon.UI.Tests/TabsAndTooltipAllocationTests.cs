@@ -26,10 +26,31 @@ internal sealed class TabsAndTooltipAllocationTests
     /// <summary>How long a frame is taken to be, so the tooltip opens a few frames into a rest.</summary>
     private const int MillisecondsAFrame = 7;
 
-    private static readonly WidgetLooks Looks = WidgetLooks.Neutral with
-    {
-        Tooltip = WidgetLooks.Neutral.Tooltip with { DelayInMilliseconds = Delay },
-    };
+    /// <summary>
+    /// A theme that styles every kind on this screen, so the frame is measured with style lookups in place:
+    /// a lookup that read a dictionary or built a value per frame would show up as bytes here.
+    /// </summary>
+    private static readonly ResolvedTheme Theme = Themes.Resolved(
+        Themes.Style(WidgetTree.Tabs, """
+            "background": "#101010",
+            "surface": "#202020",
+            "accent": "#303030",
+            "foreground": "#404040"
+            """),
+        Themes.Style(WidgetTree.Tooltip, $$"""
+            "background": "#050505",
+            "foreground": "#060606",
+            "delay": { "milliseconds": {{Delay}} }
+            """),
+        Themes.Style(WidgetTree.Button, """
+            "surface": "#212121",
+            "hoveredSurface": "#313131",
+            "foreground": "#414141",
+            "padding": { "left": 5, "top": 2, "right": 5, "bottom": 2 }
+            """),
+        Themes.Style(WidgetTree.Text, """
+            "foreground": "#515151"
+            """));
 
     private WidgetTree _tree = null!;
     private UiDrawList _drawList = null!;
@@ -42,6 +63,7 @@ internal sealed class TabsAndTooltipAllocationTests
     public void SetUp()
     {
         _tree = new WidgetTree();
+        _tree.Restyle(Theme);
         _tabs = new TabsWidget(
             ["trade", "army"], HeaderHeight, HeaderPadding, new FixedAdvanceFontFace(), PixelSize);
         var tabs = _tree.Add(
@@ -105,6 +127,6 @@ internal sealed class TabsAndTooltipAllocationTests
 
         _tree.LayOut(Screen, Screen);
         _drawList.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_drawList, Looks);
+        _tree.WriteDrawList(_drawList);
     }
 }

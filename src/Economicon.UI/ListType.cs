@@ -18,8 +18,7 @@ internal sealed class ListType() : WidgetType(WidgetTree.List)
         return rows.RowTextsRebuilt;
     }
 
-    protected internal override void WriteDrawList(
-        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+    protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         var rows = tree.StateOf<ListWidget>(widget);
         ThrowIfThereIsNoRoom(list, rows.RowsLaidOut);

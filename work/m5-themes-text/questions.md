@@ -190,3 +190,62 @@ good, and the game writes down each time it happened so this is never silent.
 
 **To change it later:** the number of moments is one setting the game states when it starts, so a different
 number, or waiting for good, is a one-line change; nothing a pack writes depends on it.
+
+## A8 (T7, 2026-12-23): A look sets the resting, hovered and unavailable colours as three colours of its own
+**Question:** A button or a checkbox is drawn differently while the pointer rests on it and while it answers
+nothing. Does a look say that with colours of its own, or with separate named looks a widget switches between?
+
+**Options:**
+- *Three more colours in the same look* (what I did): one look for a kind holds its resting fill, its hovered
+  fill and the fill it takes while it answers nothing, so a pack writes one entry per kind and every state is
+  there to read.
+- *A separate named look per state, laid over the kind's own*: fewer colours per entry, but a pack that names
+  a look of its own (a warning button, say) could not also say what that button looks like hovered, because a
+  look is laid over a kind once and not twice.
+- *Leave the states out and let a hovered widget fall back to the resting colour*: nothing to write, and
+  nothing to see either: the pointer resting on a button would no longer show.
+
+**Chosen:** the first. Every state is reachable from one entry, a pack that names a look of its own keeps its
+hovered and unavailable colours, and a look that says nothing about a state still falls back to the engine's
+own grey.
+
+**To change it later:** the three colours are part of what a pack writes, so a pack that sets them would have
+to be rewritten; the widgets read them in one place each.
+
+## A9 (T7, 2026-12-23): Owner review: A look sets the size of its text, and the font stays one per screen
+**Question:** A look can name both a font and a size. The size reaches each widget, but a different font per
+widget would need the drawing itself to carry a font. Should that be built here?
+
+**Options:**
+- *The size is taken per widget now, and the font stays one per drawn screen* (what I did): every widget's
+  text takes the size its look sets, and the screen is drawn in the font the look of the screen names, which
+  is what the switching work already picks. A pack that names a font per kind is loaded and checked, and the
+  name waits for the drawing to carry it.
+- *Carry a font per piece of text through the drawing as well*: a heading in one font beside a table in
+  another, at the cost of changing what every drawn frame carries and what it costs, in a goal that does not
+  ask for it.
+- *Drop the font from a look entirely*: less to explain, but then a game could never set its own font from a
+  pack, which this goal exists to allow.
+
+**Chosen:** the first. The sizes are what a reader notices first, a mixed-font screen is not in this goal, and
+the field a pack writes stays the same either way, so the second option stays open.
+
+**To change it later:** what a drawn frame carries would grow by a font per piece of text, and every widget
+that draws text would pass it; nothing a pack writes would change.
+
+## A10 (T7, 2026-12-23): A look's spacing fills in only where the screen's author asked for none
+**Question:** A container can be given its spacing where it is built and by its look. Which wins?
+
+**Options:**
+- *What the author asked for wins, and the look fills in the rest* (what I did): a container built with no
+  spacing takes the look's, and one built with spacing of its own keeps it.
+- *The look always wins*: a pack could then move anything, including a screen whose spacing is part of how it
+  works, and a screen's author would have no way to hold a size.
+- *The author always wins*: then a pack could never space a screen at all unless every container was built
+  empty, which most are not.
+
+**Chosen:** the first. A pack reaches every container that did not insist, which is what moddability asks for,
+and a screen that must hold a size can still say so.
+
+**To change it later:** one rule in one place decides it; a screen built with spacing of its own would start
+taking the look's instead.

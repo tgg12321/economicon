@@ -81,7 +81,7 @@ internal sealed class TextWidgetTests
         _tree.Restyle(Themes.Resolved(Themes.Style(WidgetTree.Text, $"\"foreground\": \"{InkWritten}\"")));
         _tree.LayOut(BoxWideEnough, ScreenHeight);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral);
+        _tree.WriteDrawList(_list);
 
         Assert.Multiple(() =>
         {
@@ -100,9 +100,9 @@ internal sealed class TextWidgetTests
     {
         _tree.LayOut(BoxWideEnough, ScreenHeight);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral);
+        _tree.WriteDrawList(_list);
 
-        Assert.That(_list.GlyphRuns[0].Tint, Is.EqualTo(WidgetLooks.Neutral.Text));
+        Assert.That(_list.GlyphRuns[0].Tint, Is.EqualTo(NeutralLook.Text));
     }
 
     [Test]
@@ -113,7 +113,7 @@ internal sealed class TextWidgetTests
 
         _tree.LayOut(BoxWideEnough, ScreenHeight);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral);
+        _tree.WriteDrawList(_list);
 
         Assert.Multiple(() =>
         {
@@ -146,7 +146,7 @@ internal sealed class TextWidgetTests
         _text.Text = string.Empty;
         _tree.LayOut(BoxWideEnough, ScreenHeight);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral);
+        _tree.WriteDrawList(_list);
 
         Assert.That(_list.GlyphRuns.Length, Is.Zero);
     }
@@ -170,7 +170,7 @@ internal sealed class TextWidgetTests
         small.StartFrame(_tree.RectangleOf(WidgetTree.Root));
 
         Assert.That(
-            () => _tree.WriteDrawList(small, WidgetLooks.Neutral),
+            () => _tree.WriteDrawList(small),
             Throws.ArgumentException
                 .With.Message.Contains(Characters.ToString(System.Globalization.CultureInfo.InvariantCulture)));
     }

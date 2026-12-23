@@ -20,8 +20,7 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
         return 1;
     }
 
-    protected internal override void WriteDrawList(
-        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+    protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         var button = tree.StateOf<ButtonWidget>(widget);
         var glyphs = button.Label.LaidOut.GlyphCount;

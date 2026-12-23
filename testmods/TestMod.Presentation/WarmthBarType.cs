@@ -54,7 +54,7 @@ public sealed class WarmthBarType : WidgetType
     /// (<see cref="Kind"/>), and in the mod's own colours where the theme styles the type nothing. A theme or
     /// a data mod restyles a mod's kind the way it restyles the engine's.
     /// </summary>
-    protected override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+    protected override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(list);

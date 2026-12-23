@@ -225,7 +225,7 @@ internal sealed class WidgetScreen : IDisposable
         _text.StartFrame();
         _tree.LayOut(Pixels, Pixels);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral);
+        _tree.WriteDrawList(_list);
         _drawer.Draw(_list, UiScale.One, Font);
         if (WhatIsDrawnChanged())
         {

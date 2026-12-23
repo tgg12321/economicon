@@ -16,8 +16,7 @@ internal sealed class TooltipType() : WidgetType(WidgetTree.Tooltip)
         return 1;
     }
 
-    protected internal override void WriteDrawList(
-        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+    protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         var tooltip = tree.StateOf<TooltipWidget>(widget);
         ref readonly var style = ref tree.StyleOf(widget);

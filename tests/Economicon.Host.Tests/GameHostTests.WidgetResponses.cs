@@ -22,8 +22,6 @@ namespace Economicon.Host.Tests;
 /// </remarks>
 public partial class GameHostTests
 {
-    private static WidgetLooks Looks => WidgetLooks.Neutral;
-
     private const int RowHeight = 8;
     private const int RowsInTheList = 8;
 
@@ -46,13 +44,13 @@ public partial class GameHostTests
             new WidgetLayout { Width = 20, Height = 10 },
             new ButtonWidget("buy", new FixedAdvanceFontFace(), 2)));
         screen.Settle();
-        Assert.That(screen.ColourAt(1, 1), Is.EqualTo(Looks.ButtonFace), "the button at rest");
+        Assert.That(screen.ColourAt(1, 1), Is.EqualTo(NeutralLook.Surface), "the button at rest");
 
         screen.MoveTo(5, 5);
 
         Assert.Multiple(() =>
         {
-            Assert.That(screen.ColourAt(1, 1), Is.EqualTo(Looks.HoveredButtonFace));
+            Assert.That(screen.ColourAt(1, 1), Is.EqualTo(NeutralLook.HoveredSurface));
             screen.AssertItRespondedInThePumpedFrame(withAPress: false);
         });
     }
@@ -67,13 +65,13 @@ public partial class GameHostTests
             new ButtonWidget("buy", new FixedAdvanceFontFace(), 2)));
         screen.MoveTo(5, 5);
         screen.Settle();
-        Assert.That(screen.ColourAt(1, 1), Is.EqualTo(Looks.HoveredButtonFace), "hovered, not yet pressed");
+        Assert.That(screen.ColourAt(1, 1), Is.EqualTo(NeutralLook.HoveredSurface), "hovered, not yet pressed");
 
         screen.PressAt(5, 5);
 
         Assert.Multiple(() =>
         {
-            Assert.That(screen.ColourAt(1, 1), Is.EqualTo(Looks.PressedButtonFace));
+            Assert.That(screen.ColourAt(1, 1), Is.EqualTo(NeutralLook.PressedSurface));
             screen.AssertItRespondedInThePumpedFrame(withAPress: true);
         });
     }
@@ -85,14 +83,14 @@ public partial class GameHostTests
         using var screen = new WidgetScreen(tree => tree.Add(
             WidgetTree.Root,
             tree.KindFor(WidgetTree.Checkbox),
-            new WidgetLayout { Width = 30, Height = Looks.Checkbox.BoxSize },
+            new WidgetLayout { Width = 30, Height = NeutralLook.CheckboxSize },
             checkbox));
         screen.MoveTo(5, 5);
         screen.Settle();
-        var middleOfTheBox = Looks.Checkbox.BoxSize / 2;
+        var middleOfTheBox = NeutralLook.CheckboxSize / 2;
         Assert.That(
             screen.ColourAt(middleOfTheBox, middleOfTheBox),
-            Is.EqualTo(Looks.Checkbox.HoveredBox),
+            Is.EqualTo(NeutralLook.HoveredSurface),
             "an unticked box");
 
         screen.ClickAt(5, 5);
@@ -100,7 +98,7 @@ public partial class GameHostTests
         Assert.Multiple(() =>
         {
             Assert.That(checkbox.Checked, Is.True, "the click ticked it");
-            Assert.That(screen.ColourAt(middleOfTheBox, middleOfTheBox), Is.EqualTo(Looks.Checkbox.Tick));
+            Assert.That(screen.ColourAt(middleOfTheBox, middleOfTheBox), Is.EqualTo(NeutralLook.Tick));
             screen.AssertItRespondedInThePumpedFrame(withAPress: true);
         });
     }
@@ -119,14 +117,14 @@ public partial class GameHostTests
         });
         screen.Settle();
         var second = tabs.HeaderOf(1);
-        Assert.That(screen.ColourAt(second.X, second.Y), Is.EqualTo(Looks.Tabs.Header), "a tab not chosen");
+        Assert.That(screen.ColourAt(second.X, second.Y), Is.EqualTo(NeutralLook.Header), "a tab not chosen");
 
         screen.ClickAt(second.X + 1, second.Y + 1);
 
         Assert.Multiple(() =>
         {
             Assert.That(tabs.Chosen, Is.EqualTo(1), "the click chose the second tab");
-            Assert.That(screen.ColourAt(second.X, second.Y), Is.EqualTo(Looks.Tabs.ChosenHeader));
+            Assert.That(screen.ColourAt(second.X, second.Y), Is.EqualTo(NeutralLook.ChosenHeader));
             screen.AssertItRespondedInThePumpedFrame(withAPress: true);
         });
     }
@@ -139,14 +137,14 @@ public partial class GameHostTests
             WidgetTree.Root, tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 }, table));
         screen.Settle();
         var header = table.HeaderOf(1);
-        Assert.That(screen.ColourAt(header.X, header.Y), Is.EqualTo(Looks.Table.Header), "an unsorted header");
+        Assert.That(screen.ColourAt(header.X, header.Y), Is.EqualTo(NeutralLook.Header), "an unsorted header");
 
         screen.ClickAt(header.X + 1, header.Y + 1);
 
         Assert.Multiple(() =>
         {
             Assert.That(table.SortedColumn, Is.EqualTo(1), "the click sorted by that column");
-            Assert.That(screen.ColourAt(header.X, header.Y), Is.EqualTo(Looks.Table.SortedHeader));
+            Assert.That(screen.ColourAt(header.X, header.Y), Is.EqualTo(NeutralLook.SortedHeader));
             screen.AssertItRespondedInThePumpedFrame(withAPress: true);
         });
     }
@@ -160,14 +158,14 @@ public partial class GameHostTests
         screen.Settle();
         var row = FirstRowOf(screen, table);
         Assert.That(
-            screen.ColourAt(row.X + 1, row.Y + 1), Is.EqualTo(Looks.Table.CellBox), "a row not picked");
+            screen.ColourAt(row.X + 1, row.Y + 1), Is.EqualTo(NeutralLook.Surface), "a row not picked");
 
         screen.ClickAt(row.X + 1, row.Y + 1);
 
         Assert.Multiple(() =>
         {
             Assert.That(table.SelectedRow, Is.EqualTo(0), "the click picked the first row shown");
-            Assert.That(screen.ColourAt(row.X + 1, row.Y + 1), Is.EqualTo(Looks.Table.SelectedRow));
+            Assert.That(screen.ColourAt(row.X + 1, row.Y + 1), Is.EqualTo(NeutralLook.SelectedRow));
             screen.AssertItRespondedInThePumpedFrame(withAPress: true);
         });
     }
@@ -190,7 +188,7 @@ public partial class GameHostTests
         screen.MoveTo(5, 5);
         screen.Settle();
         Assert.That(
-            screen.ColourAt(1, RowHeight), Is.EqualTo(Looks.List.RowBackground), "the rows before the wheel");
+            screen.ColourAt(1, RowHeight), Is.EqualTo(NeutralLook.RowBackground), "the rows before the wheel");
 
         screen.ScrollAt(5, 5, notches: -1);
 
@@ -201,7 +199,7 @@ public partial class GameHostTests
                 Is.EqualTo((RowsInTheList * RowHeight) - WidgetScreen.Pixels),
                 "the wheel moved the rows to the bottom of the list");
             Assert.That(
-                screen.ColourAt(1, RowHeight), Is.EqualTo(Looks.List.SelectedRow), "the picked row, moved in");
+                screen.ColourAt(1, RowHeight), Is.EqualTo(NeutralLook.SelectedRow), "the picked row, moved in");
             screen.AssertItRespondedInThePumpedFrame(withAPress: false);
         });
     }
@@ -229,14 +227,14 @@ public partial class GameHostTests
         screen.MoveTo(5, 5);
         screen.Settle();
         Assert.That(
-            screen.ColourAt(tooltip.Box.X, tooltip.Box.Y), Is.Not.EqualTo(Looks.Tooltip.Background), "closed");
+            screen.ColourAt(tooltip.Box.X, tooltip.Box.Y), Is.Not.EqualTo(NeutralLook.TooltipBackground), "closed");
 
-        screen.WaitOnTheSpotFor(Looks.Tooltip.DelayInMilliseconds);
+        screen.WaitOnTheSpotFor(NeutralLook.TooltipDelay);
 
         Assert.Multiple(() =>
         {
             Assert.That(screen.IsOpen(tooltip), Is.True, "the pointer rested long enough");
-            Assert.That(screen.ColourAt(tooltip.Box.X, tooltip.Box.Y), Is.EqualTo(Looks.Tooltip.Background));
+            Assert.That(screen.ColourAt(tooltip.Box.X, tooltip.Box.Y), Is.EqualTo(NeutralLook.TooltipBackground));
             screen.AssertItRespondedInThePumpedFrame(withAPress: false);
         });
     }

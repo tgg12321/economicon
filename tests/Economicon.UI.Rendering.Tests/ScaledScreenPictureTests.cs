@@ -433,7 +433,7 @@ public class ScaledScreenPictureTests
     {
         _text.StartFrame();
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral);
+        _tree.WriteDrawList(_list);
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
         _renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(width, height));
         _renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(width, height));

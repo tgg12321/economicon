@@ -262,7 +262,7 @@ internal sealed class TableSelectionTests
     private void Draw()
     {
         _drawList.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_drawList, WidgetLooks.Neutral);
+        _tree.WriteDrawList(_drawList);
     }
 
     /// <summary>A source whose rows a test takes away, the way one over live data loses rows.</summary>

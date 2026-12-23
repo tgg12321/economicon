@@ -41,6 +41,23 @@ public class FloorLedgerTests
     /// <summary>How many whole rows the content box holds, which is what the table lays out.</summary>
     private const int VisibleRows = 4;
 
+    /// <summary>The fill behind a whole row, which the cell boxes are drawn over and cover exactly.</summary>
+    private static readonly Rgba RowBackground = new(255, 0, 0, 255);
+
+    /// <summary>The fill of one cell, which only the glyphs are drawn over.</summary>
+    private static readonly Rgba CellBox = new(0, 0, 255, 255);
+
+    /// <summary>
+    /// The theme the mod hands its own screen, read as pack content the way a modder's would be. Colours no
+    /// blend of two of them can reach, so a pixel of the picture says which of them drew it.
+    /// </summary>
+    private static readonly string TableStyle = Themes.Style(WidgetTree.Table, """
+        "background": "#ff0000",
+        "surface": "#0000ff",
+        "foreground": "#ffffff",
+        "accent": "#00ffff"
+        """);
+
     private App _app;
     private JsonLinesLog _log;
     private FloorLedger _ledger;
@@ -66,6 +83,9 @@ public class FloorLedgerTests
         // refuses on the thread that opens the frames (design section 4.2), so a thread of its own does them
         // here as a game's loading thread would.
         new ThreadOfItsOwn(() => _ledger.ReadItsFont()).Join();
+
+        // The mod's screen takes its colours from its own theme, not from values the mod passes per frame.
+        _ledger.Restyle(Themes.Resolved(TableStyle));
 
         var frames = 0;
         while (!EveryGlyphIsDrawnFromAPageTheGpuHas() && ++frames < MostUploadFrames)
@@ -138,11 +158,11 @@ public class FloorLedgerTests
             // The cell boxes are drawn over their rows' backgrounds and cover them exactly, so a pixel of the
             // row background anywhere says a box was not drawn over it.
             Assert.That(
-                PaintedOtherThan(ContentBox, FloorLedger.Tints.RowBackground),
+                PaintedOtherThan(ContentBox, RowBackground),
                 Is.EqualTo(ContentBox.Width * ContentBox.Height),
                 "the pixels of the content box the cell boxes covered");
             Assert.That(
-                PaintedOtherThan(ContentBox, FloorLedger.Tints.CellBox),
+                PaintedOtherThan(ContentBox, CellBox),
                 Is.GreaterThan(0),
                 "the pixels the glyphs drew over the cell boxes");
             Assert.That(

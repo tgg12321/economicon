@@ -225,7 +225,7 @@ internal sealed class TooltipWidgetTests
 
         var list = new UiDrawList(new DrawQuad[8], new DrawGlyphRun[8], new LaidOutGlyph[64]);
         list.StartFrame(tree.RectangleOf(WidgetTree.Root));
-        tree.WriteDrawList(list, WidgetLooks.Neutral);
+        tree.WriteDrawList(list);
 
         Assert.Multiple(() =>
         {
@@ -261,6 +261,6 @@ internal sealed class TooltipWidgetTests
     private void Draw()
     {
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral);
+        _tree.WriteDrawList(_list);
     }
 }

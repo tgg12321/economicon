@@ -29,8 +29,7 @@ internal sealed class CheckboxType() : WidgetType(WidgetTree.Checkbox)
         return 1;
     }
 
-    protected internal override void WriteDrawList(
-        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+    protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         var checkbox = tree.StateOf<CheckboxWidget>(widget);
         var glyphs = checkbox.Label.LaidOut.GlyphCount;

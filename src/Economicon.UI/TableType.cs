@@ -18,8 +18,7 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
         return table.CellTextsRebuilt;
     }
 
-    protected internal override void WriteDrawList(
-        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+    protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         var table = tree.StateOf<TableWidget>(widget);
         table.WriteDrawList(list, TintsOf(tree, widget, table));

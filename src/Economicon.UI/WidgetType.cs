@@ -32,13 +32,13 @@ public abstract class WidgetType
     protected internal abstract int LayOut(WidgetTree tree, int widget, LaidOutRect clip);
 
     /// <summary>
-    /// Writes the widget into a frame of a draw list, in the colours and sizes of <paramref name="looks"/>.
-    /// The clip is already set to the area the widget is drawn inside. A type that writes more than the list
-    /// has room for must say so rather than write half of itself: check
+    /// Writes the widget into a frame of a draw list, in the colours and sizes of its own style
+    /// (<see cref="WidgetTree.StyleOf"/>), and in the engine's neutral look where the theme in use sets a
+    /// field nothing. The clip is already set to the area the widget is drawn inside. A type that writes more
+    /// than the list has room for must say so rather than write half of itself: check
     /// <see cref="UiDrawList.RoomForQuads"/> and its neighbours first.
     /// </summary>
-    protected internal abstract void WriteDrawList(
-        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks);
+    protected internal abstract void WriteDrawList(WidgetTree tree, int widget, UiDrawList list);
 
     /// <summary>
     /// Whether this widget answers the pointer at all: false leaves the pointer to whatever is behind it, so a
