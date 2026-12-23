@@ -22,7 +22,7 @@
         "`TestMod.Presentation` registers a widget type of its own with its own measure, draw and pointer handling through public API only, writing its own quads and glyph runs: `UiDrawList`'s add methods become public with their capacity rules documented, and `src/Economicon.UI/PublicAPI.Unshipped.txt` and the test mod's own `PublicAPI.Unshipped.txt` record the new surface (an agent change with a one-line reason in progress.md). Its pixels come in T7."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

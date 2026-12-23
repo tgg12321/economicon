@@ -101,13 +101,81 @@ timings on the owner's PC are held until the performance pause lifts):
 | Delegate table per kind, state in per-kind arrays | 0 | 10,323 | 0.50 |
 | Delegates per widget, state captured | 0 | 8,617 | 208.1 |
 
-**Chosen:** the abstract class per type (`WidgetType`), state in each type's own per-kind arrays. Both shapes
+**Chosen:** the abstract class per type (`WidgetType`), with the tree holding one state object per widget. Both shapes
 hold 0 bytes per frame, which is what the budget asks, and the dispatch difference between them is 6.9 µs per
 frame at 2,000 widgets - 0.1% of the 6.9 ms frame, against 2,000 widgets being about ten times what a real
 screen shows. What separates them is where a mod's state ends up: the abstract class gives a mod's type an
 object of its own to hold it in, so the cheap layout is the obvious one to write, while the delegate table
 leaves the state homeless and makes the 208-bytes-per-widget closure layout the obvious one. The megamorphic
 call site (17,240 ns against the 6,762 ns floor) is the price and it is affordable. Per-widget byte cost of
-the choice: **0.08 bytes of type object per widget plus the 4-byte serial per widget** that task 1 adds to
-`Widget` for identity across a rebuild, so 4.08 bytes per widget, 8.2 KB at 2,000 widgets, all of it standing
-storage allocated when the tree grows and none of it per frame.
+the choice as it was built: **0.08 bytes of type object per widget, the 8-byte reference in the tree's state
+array, and the 4-byte serial** that task 1 adds to `Widget` for identity across a rebuild, so 12.08 bytes per
+widget besides the state objects themselves, 24 KB at 2,000 widgets, all of it standing storage allocated when
+the tree grows and none of it per frame. (The experiment measured per-kind state arrays, which the tree does
+not use: one state array over all kinds is what lets a mod's kind be registered without the tree knowing it,
+and it costs the 8-byte reference above.)
+
+## 2026-12-22, T1: widget kinds register themselves, and text and buttons are built on that
+
+A widget kind is now a `WidgetType`: an object registered into a `WidgetTypes` registry under a
+`NamespacedId`, carrying its own layout, draw and pointer answer. The tree holds one state object per widget
+(`StateOf<T>`), so a kind a mod registers needs no change inside `WidgetTree`. The old `int Payload` and the
+`WidgetKinds` enum-like table are gone; the engine's own table, text and button kinds go through the same
+`Register` call a mod makes. `WidgetLooks` holds every colour, the button padding and the tooltip delay, with
+`WidgetLooks.Neutral` as the defaults, and nothing is drawn from a static. `WidgetHandle` (index plus a serial
+the tree never hands out twice) is the hold that survives a rebuild: after `Clear()` a handle to a gone widget
+answers `NoWidget` rather than whichever widget took the index. `TestMod.Presentation` registers
+`testmod:warmth-bar` under its own registrant id and draws it with public API only, which is why
+`UiDrawList`'s two add methods and its three room properties are public now, with the rule that a kind checks
+its own room and throws naming what it needs.
+
+**Evidence:** `GREEN in 52.0s` (build 9.0s, fast tests 40.0s, guard scan 3.0s). `Economicon.UI.Tests` 550/550.
+The new tests: `TextWidgetTests` (7), `ButtonWidgetTests` (7), `WidgetIdentityTests` (7),
+`WidgetTypeRegistryTests`, and `WarmthBarTests` (8, in the test mod's own project, no window). Mutation checks,
+each reverted after: dropping the enabled check from `ButtonType.FaceOf` so a disabled button hovers - 1 test
+failed; dropping the serial term from `WidgetTree.WidgetOf` - 4 failed; dropping the clamp from the mod bar's
+fill width - 1 failed.
+
+**Looked at, not only the tests:** `econ bench engine --only engine:table-load --json` builds a real screen of
+one table through the new registry and draws 10,288 frames of it: 0 bytes allocated, 1 widget laid out a frame,
+and the last frame wrote 540 quads, 480 glyph runs and 3,420 glyphs - the table kind reached through
+`WidgetTypes` writes what it wrote before. Absolute times on this PC swung by 3x between runs while the owner
+was using it (median 8,500 to 12,500 ns, maximum 754 us to 23 ms), so they are not evidence; the comparison is:
+`econ bench engine --only engine:table-load --against e42ca202` (the last commit before the rewrite, built for
+the run, 12 pairs in drawn order) gave **ratio 1.000, interval 0.988 to 1.000**, bytes 0. Virtual dispatch per
+drawn widget costs nothing measurable on this scenario. The goal's own timings stay held under the performance
+pause; T8 measures `widgets-load`.
+
+**Decision:** the decision record above was written before the interface was fixed; its per-widget byte cost is
+amended there to the shape actually built (one state array over all kinds, 12.08 bytes per widget besides the
+state objects).
+
+**Reasons for the notes the check lists:**
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` changed: the widget-kind surface replaced the payload surface, so
+  the file was regenerated from the analyzer's own report of what is undeclared and what no longer exists.
+- `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt` changed: the test mod's new widget kind and its state
+  type are public, as a real pack's would be.
+- `PayloadForTable_TwoTables_GivesEachItsOwnPayload` removed: payloads no longer exist; `StateOf` replaces them
+  and has its own tests.
+- `Add_APayloadNoTableWasTakenFor_Throws` and `Add_ATableWithoutTheTableItShows_ThrowsNamingTheKind` removed:
+  replaced by two `StateOf_` tests that hold the same two failures (state of the wrong type, and a widget
+  holding none) through the surface that now carries state.
+- `Add_WidgetsOfMixedKinds_ReadsBackEachKindItsPayloadAndItsChildren` renamed: it reads back state rather than a
+  payload, so its name says state.
+- `Add_AScrollContainerWithAPayloadOfItsOwn_IsRefused` renamed: the refusal is now "this kind keeps no state",
+  which is the same check under the name the message uses.
+- `KindFor_AKindTheEngineDoesNotKnow_RegistersItUnderItsOwnIndex` renamed: registering is `WidgetTypes.Register`
+  now, so the test names that.
+- `tests/TestMod.Presentation.Tests` compiles `FixedAdvanceFontFace.cs` from the UI test project: the mod's own
+  widget test wants a font whose metrics are whole multiples of its pixel size and no window at all. One cref
+  in that file became `<c>` text, because the type it named is not compiled into the mod's test project.
+
+`WidgetTree.cs` passed the 400-line guard limit once scrolling's members were added back to it, so scrolling
+(the offset, the wheel, and the clip the containers above a widget leave it) now lives in
+`WidgetTree.Scrolling.cs`.
+
+**Follow-ups (not tasks):** `WidgetTypes` grows its arrays by doubling and never shrinks, which is right for a
+registry built once at start-up but means a game registering kinds in a loop would hold the high-water mark.
+`ClipOf` still walks every parent of a widget to find the scroll containers above it; the draw walk already
+carries the clip down, so a widget asked for its clip on its own pays for the walk. Neither is reached by what
+this goal builds.
