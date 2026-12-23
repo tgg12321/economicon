@@ -227,3 +227,80 @@ has decided.
 
 **To change it later:** one method of six lines, its declared line in the public API file, and the screens
 that call it, which would go back to comparing ticks themselves.
+
+## A13 (T8, 2026-12-23): Owner review: a widget kind is told where the pointer is over it
+
+**Question:** A chart answers the pointer with the reading under it, so it has to know where the pointer is.
+The registry the widgets goal merged tells a kind that it was clicked and offers it the wheel, but tells it
+nothing about being hovered: a kind can ask whether it is hovered, not where. Where should that come from?
+
+**Options:** (a) a third telling beside the click and the wheel, `WidgetType.Hovered`, given the frame of the
+pointer, which the tree calls for the widget under the pointer every frame it is reported there; (b) a
+property on the tree holding the last frame of the pointer, which a kind reads when it is laid out. (b) adds
+no telling, but it moves the work into the layout, where the order widgets were added in decides whether the
+chart has written its note before the note's own kind looks at it: a note added before its chart would show
+the reading of the frame before. (a) runs while the pointer is being reported, before anything is laid out,
+so the reading reaches the pixels of that same frame whatever order the screen was built in.
+
+**Chosen:** (a). It is six lines in the pointer routing and one method on the kind, it is the same shape as
+the click and the wheel a kind is already told about, and it is what keeps the goal's "the tooltip is in the
+first frame begun after the pointer moved" true without a rule about the order a screen is built in. The
+widgets goal's files were to be left alone while it was unmerged; it is on `main` now, and this adds to its
+registry rather than changing anything it does.
+
+**To change it later:** one method on `WidgetType`, its declared line in the public API file, the call in the
+pointer routing, and the two chart kinds that answer it. A mod's own kind that answered it would go back to
+reading the pointer some other way.
+
+## A14 (T8, 2026-12-23): The point nearest the pointer is the one nearest it along the bottom
+
+**Question:** Which point of a line chart counts as the one the pointer is on?
+
+**Options:** The point nearest in both directions, which needs the pointer's height as well and makes a
+chart of several lines answer with whichever line happens to run nearest the pointer, so moving up and down
+a column changes the answer. Or the point nearest along the bottom only, which is the tick under the
+pointer, with every series answering for itself.
+
+**Chosen:** nearest along the bottom only. The pointer's height says nothing about which reading a player
+means on a history: he points at a moment, not at a value, and a chart of several lines then answers for all
+of them at once instead of one. Each line of the note is a point that series really published - its own tick
+and its own value - so a series that was sampled at other moments than its neighbour still shows a reading
+it really has, rather than one worked out for the tick under the pointer. Two points equally near leave the
+newer one the answer. A bar chart has no ticks: the bar under the pointer is the one whose place on the
+axis along the bottom the pointer is standing in.
+
+**To change it later:** the search in `ChartSeries` and the two methods that call it; the note's own layout
+would not change.
+
+## A15 (T8, 2026-12-23): A chart's note opens where every other note opens
+
+**Question:** Where should a chart's note sit: under the pointer, as charts in most programs put it, or
+where the engine's tooltip puts every note, which is under the widget it belongs to and pushed back inside
+the screen?
+
+**Options:** Follow the pointer, which reads better on a wide chart but is a second placement rule beside
+the one the widgets goal owns, and the goal says not to write a second tooltip. Or leave it to the tooltip
+kind, which costs nothing and places a chart's note exactly as a button's, but on a chart filling the screen
+puts the note at a corner of the picture rather than beside the reading it names.
+
+**Chosen:** leave it to the tooltip kind. The note says which tick it is reading, so it names its own
+reading wherever it sits, and one placement rule for every note is what the goal asked for. The written
+picture shows the result: the note at the top left of a chart that fills the screen.
+
+**To change it later:** the tooltip would have to take a point to open at beside the widget it belongs to,
+which is a change in the widgets goal's own kind, not in the charts.
+
+## A16 (T8, 2026-12-23): A note shows a reading as exactly as it can be written
+
+**Question:** How many digits should a reading in the note have?
+
+**Options:** As many as it takes to write the value and read back the same number, which is what the goal
+asks for ("the exact values") but can be seventeen digits for a value worked out from a division. Or
+rounded, to the decimals the value axis's own labels use, which reads better but shows a number the series
+never held.
+
+**Chosen:** exactly. The goal says the note shows the value as published, and a rounded note would show a
+reading that is not the one the chart holds. The written picture shows what that looks like: `1845:
+54.07026010124531`. If the owner would rather read `54.07`, it is one format in one method.
+
+**To change it later:** one line in each of the two charts' note writing, and the tests that name the text.

@@ -857,3 +857,108 @@ a pass when nothing more is wanted, so a wake that lands between a pass finishin
 Pre-existing and narrowed by this change (the flag is now written before the signal, where `_asked.IsSet` was
 written after it), and nothing but setup waits on `_idle`; settling it properly means counting passes asked
 for against passes run.
+
+## 2026-12-23 (before T8): the widget registry from `main` is merged in
+
+`m5-widgets` had reached `main`, and the orchestrator note above said to merge it before any task. The merge
+brought 142 commits and conflicted in three files, all of them the design change the note described: the
+fixed widget kinds became a registry of `WidgetType` objects, each widget holding one state object
+(`StateOf<T>`), and `WriteDrawList` took `WidgetLooks` instead of `TableTints`.
+
+**How the conflicts were taken.** `WidgetTree.cs`: `main`'s whole file, plus the two chart ids
+(`engine:line-chart`, `engine:bar-chart`) beside the kinds it already names. Everything else of the charts'
+side there was the payload plumbing the registry replaces (`PayloadForChart`, `PayloadForBarChart`,
+`PayloadOf`, `NoPayload`), or scroll code `main` had moved into `WidgetTree.Scrolling.cs`. The two
+`PublicAPI.Unshipped.txt` files: both sides, minus the lines for what no longer exists (the payload methods,
+the old three-colour `TableTints`, the old `Add` and `WriteDrawList`), with the build naming what was left.
+
+**The charts are now two registered kinds** like every other kind on `main`: `LineChartType` and
+`BarChartType` in `WidgetTypes`, each a leaf that lays out nothing and writes the chart it holds into the
+draw list. They need the scale the screen was last laid out for, which the tree now answers as
+`ScaleOfTheLastLayout` (internal): a chart reduces and draws in the pixels of its plot, so
+`PixelsOf(rectangle)` alone is not enough.
+
+**Two tests were rewritten, not removed.** `Add_AChartWidgetWithNoChart_IsRefused` and its bar-chart twin
+tested the payload validation the registry deleted; `main` had already replaced the table's own version of
+that test the same way. They are now
+`StateOf_AChartWidgetAddedWithNoChart_ThrowsNamingTheKind` and `StateOf_ABarChartWidgetAddedWithNoChart_ThrowsNamingTheKind`,
+which prove a chart widget holding nothing is refused by name - the behaviour that replaced the refusal.
+`WidgetsLoad` passes `UiScene.NoLines` where the merge left it one argument short, because that scene draws
+no lines.
+
+**Evidence.** `GREEN in 140.8s` (build 55.4s, fast tests 73.2s, guard scan 12.2s) on a PC 28% busy, at the
+merge commit. `tests/Economicon.UI.Tests` 867/867.
+
+## 2026-12-23 (T8): a chart answers the pointer with the reading under it
+
+Pointing at a line chart opens a note with the exact reading of the point nearest the pointer, one line a
+series; pointing at a bar chart opens one with the exact value of the bar under it. The note is a widget of
+the engine's own `engine:tooltip` kind: the screen builds it, hands it to the chart (`chart.Note`) and adds
+it to the tree, and the chart kind tells it which widget it belongs to at every layout, so a screen rebuilt
+never leaves a note pointing at the wrong widget. The tooltip kind opens it after its delay, places it and
+draws it over everything else; the charts write only what it says.
+
+**How a chart hears the pointer.** `WidgetType` gained one telling beside the click and the wheel:
+`Hovered(tree, widget, frame)`, called by `ReportPointer` for the widget under the pointer. It runs before
+anything is laid out, so the reading reaches the pixels of that same frame - the goal's "first frame begun
+after the pointer moved" - whatever order the screen was built in. The decision and its alternative are
+`A13` in questions.md, marked for the owner's review because it adds to the widget API every game and mod
+sees.
+
+**Which point counts as nearest** (`A14`): the one nearest along the bottom, per series, found by halving
+the history rather than walking it (`ChartSeries.NearestTo`, a binary search over the ring that reads about
+`log2(points)` of them and allocates nothing). The pointer's height says nothing about which reading a
+player means on a history, and a chart of several lines then answers for all of them at once. Each line of
+the note is a point that series really published, its own tick and its own value.
+
+**How the note is laid out** (`A15`): by the tooltip kind, like every other note - under the widget it
+belongs to and pushed back inside the screen - rather than following the pointer, because the goal says not
+to write a second tooltip. The note names the tick it is reading, so it says what it is wherever it sits.
+Readings are written as exactly as they can be and still read back the same (`A16`).
+
+**Nothing allocates while the pointer rests.** A chart writes its note only when the reading under the
+pointer has actually moved: the line chart keeps the point it noted per series and the bar chart the bar and
+its value, so a pointer held still, or moved inside one reading, writes no string at all.
+`ReportPointer_ThePointerRestingOnTheSameReading_AllocatesNothing` and its bar-chart twin measure 200 frames
+of reporting the pointer and writing the whole screen, and both are at zero bytes; with the guard removed
+the line chart's test fails, so the test catches exactly that.
+
+**A crash the review of the diff found.** The axis a chart reads the pointer against is the one its last
+frame drew, while the box comes from the last layout, so a frame that laid the chart out wider than it has
+drawn yet asked the axis for a column outside it and threw out of the input path. The column is now cut down
+to the axis's own width. `ReportPointer_AChartLaidOutWiderThanItHasDrawnYet_NotesAReadingItHasDrawn` (both
+charts) fails with `ArgumentOutOfRangeException : pixel ('599') must be less than '280'` against the code
+before the fix.
+
+**Tests.** `ChartTooltipTests` (12) and `BarChartTooltipTests` (9) in `Economicon.UI.Tests`: the reading at
+either edge of the plot, a pointer moved from one reading to another, a chart of two series noting one
+reading a line each, a bar chart given another list under the same bar, the note drawn in the frame begun
+after the pointer moved and not drawn before the delay is out, a chart with no note or nothing drawn leaving
+the pointer to what is behind it, the two allocation tests and the two wider-than-drawn tests. Five more
+cases in `ChartSeriesTests` cover the search itself, including a ring that has wrapped and a series holding
+no point at all.
+
+**Looked at it.** `work/m5-charts/pictures/line-chart-tooltip.png`, written by
+`Draw_ALineChartThePointerRestsOn_WritesItsPictureWithTheNoteOpen`: a 960x540 chart of three generated
+series on the software device, the pointer resting at the middle column, the note open at the top left with
+`1845: 54.07026010124531` and the other two series' readings under it. (`chart-load` has no `econ` verb yet -
+registering it is T10, which is held - so the picture is where this is seen.)
+
+**Notes for review this task added.** One: `src/Economicon.UI/PublicAPI.Unshipped.txt` - `ChartSeries.NearestTo`,
+`LineChartWidget.Note`, `BarChartWidget.Note` and `WidgetType.Hovered` are the task's new public surface, each
+declared as the analyzer requires. No setting changed; the two tests the merge rewrote are named above with
+their reason.
+
+**Follow-ups noticed (not tasks).**
+- Neither `chart-load` nor the test mod's trend has a note of its own, so nothing outside the tests points at
+  a chart yet. A screen that wants one adds three lines; whichever goal gives `chart-load` its `econ` verb
+  (T10) could add one there and show the note in the scene's own JSON.
+- A note's widest line and the space around it are given when it is built, so a theme cannot set them later.
+  That is the tooltip kind's own shape, not the charts'.
+- The word in a note's line (`tick`) is not in it at all: the note is `<tick>: <value>`, which needs no words
+  and so needs no translating. A note that wanted "tick 1845" would need text a theme or a pack supplies.
+
+**No task is workable after T8.** T9 (binding series to published properties) waits on `m5-data-binding`,
+which still has only a goal.md on `origin/main`; T10 (timing and the baseline) is held on the owner's pause
+on heavy performance work and on `m4-frame-bench`, which is in the same state. Checked against `origin/main`
+at 61bcbb12 on 2026-12-23. status.md is `stuck` until one of those lifts.

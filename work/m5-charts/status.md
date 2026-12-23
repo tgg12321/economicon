@@ -1,3 +1,3 @@
-**Now:** Fixed a rare miscount that failed the checks when your PC is busy; the last steps still wait
-**Health:** slowed
-**Updated:** 2026-12-23T19:30:00Z
+**Now:** Pointing at a chart now shows its readings; the last two steps wait on other work
+**Health:** stuck
+**Updated:** 2026-12-23T20:30:00Z

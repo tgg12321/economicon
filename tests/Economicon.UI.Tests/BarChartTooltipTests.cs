@@ -173,6 +173,18 @@ internal sealed class BarChartTooltipTests
         return values;
     }
 
+    [Test]
+    public void ReportPointer_AChartLaidOutWiderThanItHasDrawnYet_NotesAReadingItHasDrawn()
+    {
+        _tree.SetLayout(
+            _widget, new WidgetLayout { Width = ScreenWidth * 2, Height = ScreenHeight });
+        _tree.LayOut(ScreenWidth * 2, ScreenHeight);
+
+        Point((ScreenWidth * 2) - 1, 0);
+
+        Assert.That(_note.Text.Text, Is.EqualTo("23.5"));
+    }
+
     private static TooltipWidget ANote() =>
         new(string.Empty, new FixedAdvanceFontFace(), PixelSize, WidestLine, new Padding(2, 1, 2, 1));
 

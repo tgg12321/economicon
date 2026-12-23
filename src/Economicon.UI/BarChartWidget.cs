@@ -224,8 +224,11 @@ public sealed class BarChartWidget
     /// <param name="box">The box the layout gave the chart, which the plot is worked out from.</param>
     internal void NoteTheBarUnder(int xInPixels, UiScale scale, LaidOutRect box)
     {
+        // The axis is the one the chart last drew, and the box is the one the layout last gave it: a frame
+        // that laid the chart out wider than it has drawn yet still reads a column the axis knows.
         var plotInPixels = scale.PixelsOf(PlotIn(box));
-        if (Note is null || _count == 0 || plotInPixels.Width < ChartPlot.SmallestSide)
+        var columns = Math.Min(plotInPixels.Width, _plot.Across.PlotPixels);
+        if (Note is null || _count == 0 || columns < ChartPlot.SmallestSide)
         {
             return;
         }
@@ -233,7 +236,7 @@ public sealed class BarChartWidget
         // A pointer over a gutter reads the bar nearest it, so the note of a chart the pointer is anywhere
         // on is a value of that chart and never nothing. The axis along the bottom counts bars, so the whole
         // part of what it reads at a pixel is the bar standing there.
-        var column = Math.Clamp(xInPixels - plotInPixels.X, 0, plotInPixels.Width - 1);
+        var column = Math.Clamp(xInPixels - plotInPixels.X, 0, columns - 1);
         var bar = Math.Clamp((int)_plot.Across.ValueAt(column), 0, _count - 1);
         if (bar == _notedBar && _notedValue.Equals(_values[bar]))
         {

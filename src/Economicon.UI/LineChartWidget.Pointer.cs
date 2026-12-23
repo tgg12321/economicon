@@ -42,15 +42,18 @@ public sealed partial class LineChartWidget
             return;
         }
 
+        // The axis is the one the chart last drew, and the box is the one the layout last gave it: a frame
+        // that laid the chart out wider than it has drawn yet still reads a column the axis knows.
         var plotInPixels = scale.PixelsOf(PlotIn(box));
-        if (plotInPixels.Width < ChartPlot.SmallestSide)
+        var columns = Math.Min(plotInPixels.Width, _plot.Across.PlotPixels);
+        if (columns < ChartPlot.SmallestSide)
         {
             return;
         }
 
         // A pointer over a gutter reads the column of the plot nearest it, so the note of a chart the
         // pointer is anywhere on is a reading of that chart and never nothing.
-        var column = Math.Clamp(xInPixels - plotInPixels.X, 0, plotInPixels.Width - 1);
+        var column = Math.Clamp(xInPixels - plotInPixels.X, 0, columns - 1);
         var tick = (long)Math.Round(_plot.Across.ValueAt(column), MidpointRounding.AwayFromZero);
         var moved = false;
         for (var series = 0; series < _series.Length; series++)
