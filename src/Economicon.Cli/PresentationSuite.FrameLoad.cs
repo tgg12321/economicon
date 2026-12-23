@@ -66,6 +66,11 @@ public sealed partial class PresentationSuite
             LastTickJson = () => _frameLoad!.Report(),
             Faults = () => _frameLoad!.Faults(),
 
+            // The backend, the frame's size and the queue depth are the shape its baseline is stored under:
+            // --frames-in-flight changes what a frame costs without changing this row's name, so the depth is
+            // part of the identity and not only of the report (progress.md, T8).
+            MeasuredUnder = () => _frameLoad!.MeasuredUnder(),
+
             // The frames load a hundred textures, read a font and refill the glyph atlas while they draw, so
             // the threads that do that work allocate by definition and their bytes are reported and judged by
             // no rule. The frame thread is judged all the same, at zero bytes, which is what this row exists

@@ -31,10 +31,14 @@ internal sealed record ScenarioJudged(
     /// <summary>
     /// What <paramref name="scenario"/> was measured over and judged by in a pass on
     /// <paramref name="machine"/>. <paramref name="judgedAgainstABuild"/> says whether the run judges this
-    /// build against another one, which is the only mode where a difference from a stored measurement fails
-    /// it (<c>BenchCommand</c>, <c>--against</c>).
+    /// build against another one, which is one of the two modes where a difference from a stored measurement
+    /// fails it (<c>BenchCommand</c>, <c>--against</c>); the other is a scenario that declares its own
+    /// baseline judges it (<see cref="BenchmarkScenario.JudgedAgainstItsBaseline"/>).
+    /// <paramref name="measuredUnder"/> is the shape the pass measured it under, which is part of the
+    /// identity its baseline is stored under, and none for a scenario that declares no shape.
     /// </summary>
-    public static ScenarioJudged Of(BenchmarkScenario scenario, Machine machine, bool judgedAgainstABuild)
+    public static ScenarioJudged Of(
+        BenchmarkScenario scenario, Machine machine, bool judgedAgainstABuild, string? measuredUnder = null)
     {
         ArgumentNullException.ThrowIfNull(scenario);
 
@@ -45,8 +49,10 @@ internal sealed record ScenarioJudged(
             Nanoseconds(scenario.Budget.Median),
             Nanoseconds(scenario.Budget.Percentile99),
             Nanoseconds(scenario.Budget.Maximum),
-            $"{scenario.Name} on {machine}",
-            judgedAgainstABuild);
+            measuredUnder is { } shape
+                ? $"{scenario.Name} on {machine} measured under {shape}"
+                : $"{scenario.Name} on {machine}",
+            judgedAgainstABuild || scenario.JudgedAgainstItsBaseline);
     }
 
     // A budget of the longest time there is states no limit at all, and its nanoseconds would not fit in the

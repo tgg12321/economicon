@@ -30,6 +30,20 @@ public sealed record ScenarioMeasurement(
     internal FrameHitchesReport? FrameHitches { get; init; }
 
     /// <summary>
+    /// The clock the measured times were taken on, which the pass chooses and no scenario declares: a frame
+    /// pass is timed by the intervals between its own frames' completions and every other tick by the host
+    /// clock, from the tick's start to its end. Part of the shape a baseline is stored under, because two
+    /// clocks do not measure the same thing (work/m4-frame-bench/progress.md, T8).
+    /// </summary>
+    public string TimingMetric { get; init; } = TheHostClock;
+
+    /// <summary>What a tick measured on the host clock is timed by, from its start to its end.</summary>
+    public const string TheHostClock = "host clock over the whole tick";
+
+    /// <summary>What a drawn scene whose own frames are timed on the GPU's completions is timed by.</summary>
+    public const string FrameCompletionIntervals = "frame completion intervals";
+
+    /// <summary>
     /// Makes the scenario new, runs its warm-up ticks and then its measured ticks, using GPU completion intervals
     /// for frame passes and the host clock <paramref name="time"/> for other ticks. The times are the first
     /// pass's; the byte count is only reported once a second pass of the same ticks has read it too, except
@@ -114,7 +128,10 @@ public sealed record ScenarioMeasurement(
             scenario.Budget.Maximum,
             onTheTickThread,
             onOtherThreads) with
-        { FrameHitches = frames?.Hitches?.Report() };
+        {
+            FrameHitches = frames?.Hitches?.Report(),
+            TimingMetric = frames is null ? TheHostClock : FrameCompletionIntervals,
+        };
     }
 
     // The measured ticks themselves, which answer with how many really ran.

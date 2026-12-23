@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers;
+using System.Globalization;
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
@@ -119,6 +120,11 @@ public sealed class FloorBenchmark : IDisposable
         // What only the scene can check: that every measured frame drew the whole floor from a published
         // tick, and that the floor went on publishing new ticks while they drew.
         Faults = Faults,
+
+        // What its baseline is stored under beside the machine, which a mod declares through the same
+        // property the engine's own scenes do: a run on another backend, at another size or at another queue
+        // depth measured different work and is not read against this one's history.
+        MeasuredUnder = MeasuredUnder,
     };
 
     /// <summary>
@@ -292,6 +298,15 @@ public sealed class FloorBenchmark : IDisposable
         _firstMeasuredShownTick = -1;
         _lastShownTick = -1;
     }
+
+    // The backend the frames were really drawn on, with the frame's size and the queue depth it ran at. Read
+    // after the pass, because the backend is the device's own answer: a pass that never started says so,
+    // rather than naming a backend nothing drew on.
+    private string MeasuredUnder() =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"{_host?.GpuBackend ?? "no pass"}, {FrameWidth}x{FrameHeight}, "
+            + $"{RendererSettings.DefaultFramesInFlight} frames in flight");
 
     private List<string> Faults()
     {

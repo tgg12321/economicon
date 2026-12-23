@@ -40,5 +40,9 @@ public sealed partial class PresentationSuite
             MoreMeasuredTicksNeeded = () => _heaviestWorld!.MoreFramesNeeded(),
             LastTickJson = () => _heaviestWorld!.Report(),
             Faults = () => _heaviestWorld!.Faults(),
+
+            // As the combined frame's row: the backend, the frame's size and the queue depth decide what a
+            // frame costs and none of them is in the name (progress.md, T8).
+            MeasuredUnder = () => _heaviestWorld!.MeasuredUnder(),
         };
 }

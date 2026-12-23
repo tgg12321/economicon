@@ -86,6 +86,14 @@ internal sealed partial class FrameLoad
         return faults;
     }
 
+    /// <summary>
+    /// What the pass was measured under beyond the machine, which its baseline is stored under: the backend
+    /// the frames were really drawn on, the size of the frame and the frames it left in flight. Read after
+    /// the pass, because the backend is the device's answer and not the scene's wish (T8).
+    /// </summary>
+    internal string MeasuredUnder() =>
+        DrawnUnder.Line(_host.GpuBackend, _width, _height, _buffers.FramesInFlight);
+
     /// <summary>What the pass ran and what it saw, as one JSON object nested under the scenario's row.</summary>
     internal string Report()
     {

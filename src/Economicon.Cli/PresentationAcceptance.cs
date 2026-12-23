@@ -160,9 +160,10 @@ public sealed class PresentationAcceptance(
         var itsOwnWorld = string.Equals(
             scene.Name, PresentationSuite.HeaviestWorldName, StringComparison.Ordinal);
 
+        var measuredFrames = MeasuredFrames > scene.MeasuredTicks ? MeasuredFrames : scene.MeasuredTicks;
         return scene.MeasuredAs(
             AcceptanceNameOf(scene.Name),
-            MeasuredFrames > scene.MeasuredTicks ? MeasuredFrames : scene.MeasuredTicks,
+            measuredFrames,
             new TickBudget(
                 scene.Budget.Median,
                 Min(scene.Budget.Percentile99, AcceptancePercentile99),
@@ -184,7 +185,28 @@ public sealed class PresentationAcceptance(
             // beside a world that stopped turning are not frames measured under the acceptance's load. The
             // heaviest-world scene turns one of its own and says so itself.
             itsOwnWorld ? null : () => TheSceneAndTheWorldBesideIt(scene.LastTickJson),
-            itsOwnWorld ? null : () => TheScenesFaultsAndTheWorldsBesideIt(scene.Faults));
+            itsOwnWorld ? null : () => TheScenesFaultsAndTheWorldsBesideIt(scene.Faults),
+            MeasuredUnderTheAcceptance(scene, measuredFrames, itsOwnWorld),
+
+            // The one place this goal's regression rule is switched on: a row of this suite is read against
+            // the baseline the owner's PC stored for it, and a median a tenth over or a 99th percentile a
+            // quarter over fails the run (goal.md, *Owner-PC baselines*). Every other suite's rows keep the
+            // stored baseline as information (ScenarioJudgement).
+            judgedAgainstItsBaseline: true);
+    }
+
+    // The shape an acceptance row's baseline is stored under: whatever the scene itself says it was measured
+    // under, and beside it this suite's own window and the load it ran under. A scene that declares nothing
+    // of its own - the rendering suite's two, whose baselines were recorded before shapes existed - leaves
+    // the acceptance's own facts as the whole line, which is still a shape no other identity shares
+    // (progress.md, T8).
+    private static Func<string> MeasuredUnderTheAcceptance(
+        BenchmarkScenario scene, int measuredFrames, bool itsOwnWorld)
+    {
+        var itsOwn = scene.MeasuredUnder;
+        var beside = itsOwnWorld ? "playing its own heaviest world" : "beside the heaviest world";
+        var acceptance = FormattableString.Invariant($"{measuredFrames} measured frames, {beside}");
+        return () => itsOwn?.Invoke() is { } declared ? $"{declared}, {acceptance}" : acceptance;
     }
 
     /// <summary>

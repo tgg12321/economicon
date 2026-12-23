@@ -224,6 +224,28 @@ public sealed class BenchmarkScenario
     public Func<IReadOnlyList<ScenarioSave>>? Saves { get; init; }
 
     /// <summary>
+    /// What the latest pass of the scenario was measured under beyond the machine, as one line: the facts
+    /// that decide whether two runs of this name measured the same work, such as the GPU backend the frames
+    /// were drawn on, the size of the frame and the frames it left in flight. <c>econ bench</c> reads it
+    /// once, after the pass, as it reads <see cref="Produced"/> - a scene knows which backend it drew on only
+    /// once its device exists - and stores the baseline under it, so a run of unlike work has no baseline
+    /// rather than being judged against one that measured something else
+    /// (work/m4-frame-bench/goal.md, *Owner-PC baselines*). None when the scenario's name and the machine are
+    /// the whole identity, which is the default and what every scenario measured before this existed keeps.
+    /// </summary>
+    public Func<string>? MeasuredUnder { get; init; }
+
+    /// <summary>
+    /// Whether a difference from the baseline stored for this scenario fails it rather than only being
+    /// reported. An acceptance suite sets it, so its rows are held to the history of the machine they run on;
+    /// every other scenario leaves it <see langword="false"/> and a difference from its baseline is
+    /// information (<c>econ bench</c>, <c>--against</c> is how a slowdown is judged otherwise). The shares a
+    /// difference is read against are the bench's and no scenario sets them
+    /// (work/m4-frame-bench/goal.md, *Owner-PC baselines*).
+    /// </summary>
+    public bool JudgedAgainstItsBaseline { get; init; }
+
+    /// <summary>
     /// What the scenario itself found wrong with the latest pass, one line each: a promise about the pass
     /// that only the scenario can check, such as a garbage collection its budget does not allow. Each line
     /// fails the scenario, as a broken time budget does. <c>econ bench</c> reads it once, after the pass, as
@@ -289,12 +311,22 @@ public sealed class BenchmarkScenario
     /// What fails the pass under this name, where the suite measuring it judges something of its own beside
     /// the scenario's. None keeps the scenario's own (<see cref="Faults"/>).
     /// </param>
+    /// <param name="measuredUnder">
+    /// What the pass was measured under beyond the machine when measured under this name, where the suite
+    /// measuring it changes the shape - another window, another queue depth or a load beside it. None keeps
+    /// the scenario's own (<see cref="MeasuredUnder"/>).
+    /// </param>
+    /// <param name="judgedAgainstItsBaseline">
+    /// Whether a difference from the baseline stored under this name fails the row, which an acceptance suite
+    /// sets for its own rows (<see cref="JudgedAgainstItsBaseline"/>). The scenario's own setting otherwise.
+    /// </param>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Fewer measured ticks than this scenario's own, which would shorten the window it states.
     /// </exception>
     public BenchmarkScenario MeasuredAs(
         string name, int measuredTicks, TickBudget budget, Action before,
-        Func<string>? lastTickJson = null, Func<IReadOnlyList<string>>? faults = null)
+        Func<string>? lastTickJson = null, Func<IReadOnlyList<string>>? faults = null,
+        Func<string>? measuredUnder = null, bool judgedAgainstItsBaseline = false)
     {
         ArgumentNullException.ThrowIfNull(before);
         ArgumentOutOfRangeException.ThrowIfLessThan(measuredTicks, MeasuredTicks);
@@ -331,6 +363,8 @@ public sealed class BenchmarkScenario
             StateHashes = StateHashes,
             Saves = Saves,
             Faults = faults ?? Faults,
+            MeasuredUnder = measuredUnder ?? MeasuredUnder,
+            JudgedAgainstItsBaseline = judgedAgainstItsBaseline || JudgedAgainstItsBaseline,
             Publications = Publications,
             WritePictures = WritePictures,
             SavePicture = SavePicture,

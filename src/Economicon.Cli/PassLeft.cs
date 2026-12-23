@@ -17,7 +17,7 @@ internal static class PassLeft
     // times; the numbers a report carries are taken from them here, by the rule a tick's are taken by.
     public static ScenarioReport Of(
         BenchmarkScenario scenario, ScenarioJudgement judgement, RecordedRun? recorded, TimeProvider time,
-        Machine machine) =>
+        Machine machine, string? measuredUnder) =>
         ScenarioReport.Of(
             judgement,
             recorded,
@@ -30,7 +30,7 @@ internal static class PassLeft
             // of unlike windows apart and knows which baseline this one would be compared with
             // (goal.md, *Visibility*). A pass in this process is never the one that judges a build against
             // another build: that mode measures nothing here (BenchCommand.RunOnTheHost).
-            Judged = ScenarioJudged.Of(scenario, machine, judgedAgainstABuild: false),
+            Judged = ScenarioJudged.Of(scenario, machine, judgedAgainstABuild: false, measuredUnder),
             ParallelWork = scenario.ParallelWork,
             LastTick = LastTickOf(scenario),
             Saves = SavesOf(scenario, time),

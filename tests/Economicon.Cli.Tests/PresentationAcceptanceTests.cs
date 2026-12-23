@@ -43,6 +43,48 @@ public class PresentationAcceptanceTests
         Assert.That(acceptance.Scenarios().Select(scenario => scenario.Name), Is.EqualTo(TheDrawnInventory));
     }
 
+    // Every row of this suite is held to the baseline the machine stored for it: a median a tenth over or a
+    // 99th percentile a quarter over fails the run (goal.md, *Owner-PC baselines*). Without this the rows
+    // would report a slowdown and pass, as every other suite's rows do.
+    [Test]
+    public void Scenarios_OfTheAcceptanceSuite_AreEachJudgedAgainstTheirStoredBaseline()
+    {
+        using var acceptance = new PresentationAcceptance();
+
+        Assert.That(
+            acceptance.Scenarios().Select(scenario => scenario.JudgedAgainstItsBaseline),
+            Is.All.True);
+    }
+
+    // Every row says what it was measured under, so its baseline is stored under an identity no other run
+    // shares. The line itself is read after a pass, as everything else a scenario says about its pass is:
+    // what is checked here is that no row goes without one (BenchmarkScenario.MeasuredUnder).
+    [Test]
+    public void Scenarios_OfTheAcceptanceSuite_EachSayWhatItWasMeasuredUnder()
+    {
+        using var acceptance = new PresentationAcceptance();
+
+        Assert.That(acceptance.Scenarios().Select(scenario => scenario.MeasuredUnder), Has.None.Null);
+    }
+
+    // A row whose scene declares nothing of its own - the rendering suite's two, whose baselines were
+    // recorded before a run's shape was part of the identity - still has the acceptance's own window and the
+    // load it ran beside in its line, so it cannot share an identity with the scene's own shorter row.
+    [TestCase("presentation-acceptance:sprites-load")]
+    [TestCase("presentation-acceptance:art-load")]
+    public void Scenarios_AnAcceptanceRowWhoseSceneDeclaresNoShape_SaysTheWindowAndTheLoadBesideIt(string row)
+    {
+        using var acceptance = new PresentationAcceptance();
+
+        var shape = acceptance.Scenarios()
+            .Single(scenario => string.Equals(scenario.Name, row, StringComparison.Ordinal))
+            .MeasuredUnder!();
+
+        Assert.That(
+            shape,
+            Is.EqualTo($"{PresentationAcceptance.MeasuredFrames} measured frames, beside the heaviest world"));
+    }
+
     // The inventory the suite requires of a pass is the inventory it declares: a scene dropped from either
     // suite's registration leaves the acceptance short, and the pass says so rather than passing with less.
     [Test]

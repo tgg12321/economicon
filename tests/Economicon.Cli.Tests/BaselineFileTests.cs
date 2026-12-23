@@ -19,6 +19,12 @@ public class BaselineFileTests
 
     private static readonly ScenarioBaseline DiagLoad = new(54_600, 139_500, 532_000);
 
+    // A drawn scene whose identity holds more than its name: the two shape lines below differ in the one
+    // fact a command line can change without the name changing, which is the queue depth.
+    private const string FrameLoad = "presentation:frame-load";
+    private const string TwoInFlight = "direct3d12, 2560x1440, 2 frames in flight, frame completion intervals";
+    private const string OneInFlight = "direct3d12, 2560x1440, 1 frame in flight, frame completion intervals";
+
     [Test]
     public void Record_ABaselineForAMachineAndScenario_ReadsItBackEqual()
     {
@@ -234,6 +240,127 @@ public class BaselineFileTests
         var good = BaselineFile.ReadFrom(path);
         good.Record(ARunner, "economicon:diag-load", DiagLoad);
         File.AppendAllText(path, line + "\n");
+
+        var unreadable = Assert.Throws<InvalidOperationException>(() => BaselineFile.ReadFrom(path));
+
+        Assert.That(unreadable!.Message, Does.Contain(path).And.Contains("line 2"));
+    }
+
+    // The shape a run was measured under is part of the identity a baseline is stored under: two runs of one
+    // scenario on one machine that drew on different GPU backends, at different sizes or with different
+    // queue depths did not measure the same work, so each keeps a baseline of its own
+    // (work/m4-frame-bench/goal.md, "a workload or metric that is not comparable must be named distinctly").
+    [Test]
+    public void Record_TwoShapesOfOneScenarioAndMachine_KeepsBothAndReadsEachBackUnderItsOwnShape()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        var deep = new ScenarioBaseline(1_000, 2_000, 3_000);
+        var shallow = new ScenarioBaseline(4_000, 5_000, 6_000);
+        var stored = BaselineFile.ReadFrom(path);
+
+        stored.Record(ThisPc, FrameLoad, deep, TwoInFlight);
+        stored.Record(ThisPc, FrameLoad, shallow, OneInFlight);
+
+        var afterwards = BaselineFile.ReadFrom(path);
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterwards.Of(ThisPc, FrameLoad, TwoInFlight), Is.EqualTo(deep));
+            Assert.That(afterwards.Of(ThisPc, FrameLoad, OneInFlight), Is.EqualTo(shallow));
+        });
+    }
+
+    // The identity, shape and all, is never written over: a second run under the same shape is refused in the
+    // same words a second run under the same name is, and names the shape so a reader sees which entry is in
+    // the way.
+    [Test]
+    public void Record_TheSameScenarioMachineAndShapeTwice_ThrowsNamingTheShapeAndChangesNoByte()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        BaselineFile.ReadFrom(path).Record(ThisPc, FrameLoad, DiagLoad, TwoInFlight);
+        var asRecorded = File.ReadAllBytes(path);
+
+        var refused = Assert.Throws<InvalidOperationException>(() =>
+            BaselineFile.ReadFrom(path).Record(ThisPc, FrameLoad, new ScenarioBaseline(1, 2, 3), TwoInFlight));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused!.Message, Does.Contain(FrameLoad).And.Contains(TwoInFlight));
+            Assert.That(File.ReadAllBytes(path), Is.EqualTo(asRecorded));
+        });
+    }
+
+    // A run of unlike work reads as no baseline at all and never as the other shape's: the file says which
+    // shapes it does hold, so whoever reads the run knows a first baseline is what it needs.
+    [Test]
+    public void Of_AScenarioStoredOnlyUnderAnotherShape_IsNoneAndTheOtherShapesAreNamed()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        BaselineFile.ReadFrom(path).Record(ThisPc, FrameLoad, DiagLoad, TwoInFlight);
+
+        var stored = BaselineFile.ReadFrom(path);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stored.Of(ThisPc, FrameLoad, OneInFlight), Is.Null);
+            Assert.That(stored.StoredUnderOtherShapes(ThisPc, FrameLoad, OneInFlight), Is.EqualTo(new[] { TwoInFlight }));
+            Assert.That(stored.StoredUnderOtherShapes(ThisPc, FrameLoad, TwoInFlight), Is.Empty);
+            Assert.That(stored.StoredUnderOtherShapes(ARunner, FrameLoad, OneInFlight), Is.Empty);
+        });
+    }
+
+    // An entry recorded without a shape is the identity every committed entry has: the field is absent from
+    // its line altogether, so the 65 entries the repository holds are the same bytes they were.
+    [Test]
+    public void Record_WithAndWithoutAShape_WritesTheFieldOnlyForTheEntryThatHasOne()
+    {
+        using var folder = BaselinesFolder.Create();
+        var withAShape = folder.FilePath("with-a-shape.jsonl");
+        var without = folder.FilePath("without.jsonl");
+
+        BaselineFile.ReadFrom(withAShape).Record(ThisPc, FrameLoad, DiagLoad, TwoInFlight);
+        BaselineFile.ReadFrom(without).Record(ThisPc, FrameLoad, DiagLoad);
+
+        using var shaped = JsonDocument.Parse(File.ReadAllLines(withAShape)[0]);
+        using var plain = JsonDocument.Parse(File.ReadAllLines(without)[0]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(shaped.RootElement.GetProperty("measuredUnder").GetString(), Is.EqualTo(TwoInFlight));
+            Assert.That(plain.RootElement.TryGetProperty("measuredUnder", out _), Is.False);
+            Assert.That(BaselineFile.ReadFrom(without).Of(ThisPc, FrameLoad), Is.EqualTo(DiagLoad));
+        });
+    }
+
+    // Two entries of one identity are a file that cannot be used, shape and all: which of the two a run would
+    // be judged against is whichever line came first, which is no identity at all.
+    [Test]
+    public void ReadFrom_TwoEntriesForOneScenarioMachineAndShape_ThrowsNamingTheFileAndTheShape()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        BaselineFile.ReadFrom(path).Record(ThisPc, FrameLoad, DiagLoad, TwoInFlight);
+        File.AppendAllText(path, File.ReadAllLines(path)[0] + "\n");
+
+        var unreadable = Assert.Throws<InvalidOperationException>(() => BaselineFile.ReadFrom(path));
+
+        Assert.That(unreadable!.Message, Does.Contain(path).And.Contains(TwoInFlight));
+    }
+
+    // A shape that is there but empty is not "no shape": a file saying a run was measured under nothing would
+    // match a scenario that declares no shape at all and let unlike work share one identity.
+    [Test]
+    public void ReadFrom_AnEntryWhoseShapeIsEmpty_ThrowsNamingTheFileAndTheLine()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        BaselineFile.ReadFrom(path).Record(ARunner, "economicon:diag-load", DiagLoad);
+        File.AppendAllText(
+            path,
+            "{\"scenario\":\"economicon:diag-load\",\"cpu\":\"A Processor\",\"architecture\":\"x64\","
+            + "\"os\":\"windows\",\"logicalProcessors\":32,\"measuredUnder\":\"\","
+            + "\"medianNanoseconds\":54600,\"percentile99Nanoseconds\":139500,\"maximumNanoseconds\":532000}\n");
 
         var unreadable = Assert.Throws<InvalidOperationException>(() => BaselineFile.ReadFrom(path));
 
