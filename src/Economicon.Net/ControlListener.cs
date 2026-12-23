@@ -128,6 +128,10 @@ public sealed class ControlListener : IDisposable
             // A client that has had its answer and closed needs nothing drained, and a connection that broke
             // cannot be drained at all. Either way the host closes it next, which is what it was going to do.
         }
+        catch (SocketException)
+        {
+            // The same, said by the socket itself: a broken one refuses to be shut down or set up.
+        }
         catch (ObjectDisposedException)
         {
             // The same, where the serve closed the connection itself to let a client go as it ends.
@@ -181,13 +185,15 @@ public sealed class ControlListener : IDisposable
         _socket?.Dispose();
     }
 
-    // The sending half goes first, which tells the client there is nothing more to read once it has read
+    // The limit on a read is set while the sending half is still open: macOS refuses to set one on a socket
+    // closed both ways, which this one is as soon as a client that has already gone is told there is no more.
+    // The sending half goes next, which tells the client there is nothing more to read once it has read
     // what is there; then what the client is still sending is read out and dropped, so the close that
     // follows finds nothing unread and closes rather than resets.
     private static void ReadOutWhatIsStillComing(NetworkStream connection)
     {
-        connection.Socket.Shutdown(SocketShutdown.Send);
         connection.ReadTimeout = WhileAClientIsStillSendingMs;
+        connection.Socket.Shutdown(SocketShutdown.Send);
         Span<byte> dropped = stackalloc byte[BufferBytes];
         while (connection.Read(dropped) > 0)
         {

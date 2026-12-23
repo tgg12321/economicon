@@ -1140,3 +1140,26 @@ and the pictures opened and recorded above).
 **Follow-ups** (not tasks): the two from the earlier sessions still stand. New: `MainThreadServes.Lend` drains
 a serve nobody stopped by letting it go rather than ending it, because ending it means reaching it as a
 client; no case leaves one, and a case that did would leave a serve running until the program exits.
+
+## 2026-12-23 — T9: the three-system run, and two fixes from it (orchestrator)
+
+**Run 51413053476** (started by hand on fb09fbb7, answering Q1). Windows x64 and Linux x64: green over the control
+runs and all their comparisons. macOS ARM64: the sample served, answered 19 of 19 requests and pictured on metal, and
+every comparison with the stored references measured **0 of 3,686,400 pixels different**, base and modded, window and
+view. The control step was red all the same: the run wrote `Lost a control client: Invalid argument` once per client.
+
+**Cause, an engine bug and not the script's.** `ControlListener.ReadOutWhatIsStillComing` shut the sending half and
+then set the read timeout. With the client already gone the socket is closed both ways by then, and macOS refuses a
+socket option there (EINVAL); Windows and Linux take it. The setter throws `SocketException`, which is no
+`IOException`, so `Drain` let it out and the server reported an answered client as lost.
+**Fix:** the timeout is set first, and `Drain` treats a `SocketException` like the other two ways a connection is gone.
+Tests: `Drain_OfALoopbackClientThatHasAlreadyGone_ReportsNothing` and `...ThatHasBroken_ReportsNothing`. Both are
+green on Windows without the fix too: only macOS can turn them red. The evidence of red is the run above.
+
+**Also fixed:** `Run_WithNoPacksBesideIt_...` renamed the `samples` folder in its own output, which Windows refuses while
+any program holds a file in it (red here and in another worktree on unchanged code). `Program.Run` takes the folder of
+packs, the one beside the program by default, and the test names an empty one. Same assertions; the fixture is no
+longer `[NonParallelizable]`.
+
+**Not this goal's:** the same run's Windows values job was red on `DefSetFuzzTests` (one case took 1.29 s of its 1 s on a
+busy hosted machine), and the Mac's multi-peer job was cancelled by the queue.

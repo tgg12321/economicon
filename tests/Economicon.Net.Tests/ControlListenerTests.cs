@@ -106,6 +106,43 @@ public class ControlListenerTests
     public Task Drain_OfALoopbackConnectionClosedBeforeTheClientRead_StillDeliversWhatTheHostWrote() =>
         AssertWhatTheHostWroteArrivesThoughItClosedFirst(ControlListener.StartOnLoopback());
 
+    // How every `econ call` ends: the client has its answer and is gone before the host drains. macOS alone
+    // refused the drain there, and the host reported each answered client as lost.
+    [Test]
+    public async Task Drain_OfALoopbackClientThatHasAlreadyGone_ReportsNothing()
+    {
+        using var listener = ControlListener.StartOnLoopback();
+        var accepted = listener.AcceptAsync(TestContext.CurrentContext.CancellationToken);
+        await (await ConnectTo(listener.Endpoint)).DisposeAsync();
+        await using var connection = await accepted;
+
+        // Reading the end of the stream is what proves the client's close has arrived.
+        var atTheEnd = await connection.ReadAsync(new byte[1], TestContext.CurrentContext.CancellationToken);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(atTheEnd, Is.Zero);
+            Assert.That(() => ControlListener.Drain(connection), Throws.Nothing);
+        });
+    }
+
+    // The connection a killed client leaves: its socket may refuse everything a drain asks of it.
+    [Test]
+    public async Task Drain_OfALoopbackConnectionThatHasBroken_ReportsNothing()
+    {
+        using var listener = ControlListener.StartOnLoopback();
+        var accepted = listener.AcceptAsync(TestContext.CurrentContext.CancellationToken);
+        await using var client = (NetworkStream)await ConnectTo(listener.Endpoint);
+        await using var connection = await accepted;
+
+        // Closing at once, with nothing sent on its way, resets the connection: what a killed client does.
+        client.Socket.LingerState = new LingerOption(enable: true, seconds: 0);
+        client.Socket.Dispose();
+        Assert.That(() => connection.ReadByte(), Throws.InstanceOf<IOException>(), "the reset has arrived");
+
+        Assert.That(() => ControlListener.Drain(connection), Throws.Nothing);
+    }
+
     // Nagle's algorithm holds a small write back until the other side acknowledges the one before it, and
     // Linux acknowledges a loopback segment as much as 40 ms late. A request written as a header and then
     // its content, answered the same way, waits a late acknowledgement in each direction: 88 ms a round trip

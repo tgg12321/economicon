@@ -57,7 +57,7 @@ internal static class SampleSceneRun
     /// Where the program's content sits: beside the program itself, never relative to the folder it was
     /// started from, so a run from anywhere finds the same packs.
     /// </summary>
-    public static string ContentRoot => Path.Combine(AppContext.BaseDirectory, "samples", "SampleBasePack", "pack");
+    public static string BesideTheProgram => Path.Combine(AppContext.BaseDirectory, "samples");
 
     /// <summary>
     /// The packs a run loads, in load order: the sample's own, then the one holding the look of the scene,
@@ -65,16 +65,18 @@ internal static class SampleSceneRun
     /// loads the sample's data mod last, so what it changes lands over both. The mod comes in two folders
     /// because the scene's look does: each half changes the defs and files of the pack beside it.
     /// </summary>
-    public static ImmutableArray<string> ContentRootsFor(bool modded) =>
-        modded
-            ? [ContentRoot, SceneLookPack, DataMod, SceneMod]
-            : [ContentRoot, SceneLookPack];
+    private static ImmutableArray<string> ContentRootsFor(bool modded, string content)
+    {
+        var sceneLook = Path.Combine(content, "SampleScenePack");
+        return modded
+            ? [
+                ContentRootOf(content), sceneLook, Path.Combine(content, "SampleDataMod", "pack"),
+                Path.Combine(content, "SampleSceneModPack"),
+            ]
+            : [ContentRootOf(content), sceneLook];
+    }
 
-    private static string SceneLookPack => Path.Combine(AppContext.BaseDirectory, "samples", "SampleScenePack");
-
-    private static string DataMod => Path.Combine(AppContext.BaseDirectory, "samples", "SampleDataMod", "pack");
-
-    private static string SceneMod => Path.Combine(AppContext.BaseDirectory, "samples", "SampleSceneModPack");
+    private static string ContentRootOf(string content) => Path.Combine(content, "SampleBasePack", "pack");
 
     /// <summary>
     /// The order a run loads its packs in. Dependencies alone leave the mod and the look of the scene equal,
@@ -91,15 +93,15 @@ internal static class SampleSceneRun
     /// the tick that was asked for, giving up after <paramref name="longestWait"/>. A windowed run then draws
     /// on until the window is closed. A capture is given a clock of its own, so the simulation stops on the
     /// tick it asked for, and keeps the frame drawn after the scene was ready: two runs of the same seed and
-    /// tick therefore write the same picture.
+    /// tick therefore write the same picture. The packs come out of <paramref name="content"/>.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Fewer than one frame.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The packs beside the program could not be loaded, the glyphs could not be sent to the GPU, or a
+    /// The packs in that folder could not be loaded, the glyphs could not be sent to the GPU, or a
     /// capture's scene was not ready in time, in which case the message names what was unfinished or failed.
     /// </exception>
     public static SampleSceneReport Draw(
-        SampleSceneArguments arguments, int frames, TimeSpan longestWait, TextWriter error)
+        SampleSceneArguments arguments, int frames, TimeSpan longestWait, TextWriter error, string content)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentNullException.ThrowIfNull(error);
@@ -111,7 +113,7 @@ internal static class SampleSceneRun
 
         using var log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
         using var metrics = new MetricSampler(8);
-        using var packs = OpenPacks(arguments.Modded);
+        using var packs = OpenPacks(arguments.Modded, content);
         var windowed = arguments.Capture is null;
         using var host = TheHost(log, arguments, packs, windowed);
 
@@ -142,7 +144,7 @@ internal static class SampleSceneRun
                     host, view, loading, runFolder, error, frame, longestWait, held, arguments.Press)
                 : TheCapturedFrame(host, view, loading, held, frame, arguments, longestWait);
 
-        var report = ReportOf(arguments, packs, frames, frame, view, host);
+        var report = ReportOf(arguments, content, packs, frames, frame, view, host);
         if (arguments.Capture is { } file && report.Complete)
         {
             Write(host, file, arguments, report);
@@ -189,9 +191,9 @@ internal static class SampleSceneRun
 
     // The packs the run draws from, or a failure naming where they were looked for and what was wrong with
     // them: nothing else the run does makes sense without its content.
-    private static PackSet OpenPacks(bool modded)
+    private static PackSet OpenPacks(bool modded, string content)
     {
-        var roots = ContentRootsFor(modded);
+        var roots = ContentRootsFor(modded, content);
         var packs = PackSet.Open(roots, playerOrder: LoadOrderFor(modded));
         if (packs.Ok)
         {
@@ -205,8 +207,14 @@ internal static class SampleSceneRun
     }
 
     private static SampleSceneReport ReportOf(
-        SampleSceneArguments arguments, PackSet packs, int frames, FrameReport frame, SceneView view, GameHost host) =>
-        new(ContentRoot,
+        SampleSceneArguments arguments,
+        string content,
+        PackSet packs,
+        int frames,
+        FrameReport frame,
+        SceneView view,
+        GameHost host) =>
+        new(ContentRootOf(content),
             [.. packs.Packs.Select(pack => pack.Manifest.Id)],
             arguments.Variant,
             arguments.Seed,

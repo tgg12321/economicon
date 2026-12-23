@@ -204,4 +204,5 @@ runs and their eight comparisons on Windows, Linux and the Mac, and the served-p
 machines. (b) Wait for the goal's pull request: a pull request's machine list has no Mac, so this would
 prove two systems and leave the third to the merge. (c) Change which events bring the Mac in: that is the
 owner's rule from 2026-12-22, made because branches waited on hosted Macs.
-**Answer:** _(owner)_
+**Answer:** Start one now (orchestrator, under the owner's standing approval of recommendations, 2026-12-23).
+Run 51413053476; what it found and the run after the fix are in progress.md.
