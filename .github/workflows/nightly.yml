@@ -9,6 +9,15 @@ on:
   schedule:
     - cron: '20 9 * * *'
   workflow_dispatch:
+    inputs:
+      # The one way a runner's presentation baselines are initialised. A scheduled run and a push never pass
+      # it, so an ordinary nightly can neither write a baseline nor replace a failing one: `econ bench
+      # --record` refuses to write over a stored entry and refuses to store a failed run at all
+      # (work/m4-frame-bench/goal.md, "initialization is a recorded first-baseline operation").
+      record-presentation-baselines:
+        description: Record a run towards this runner's presentation baselines (five runs make one)
+        type: boolean
+        default: false
   # Until this file is on the default branch neither of those fires: "Scheduled workflows will only run on
   # the default branch" and "This event will only trigger a workflow run if the workflow file exists on the
   # default branch" (the same page, for both events). A branch pattern is how the job is seen before then -
@@ -98,6 +107,26 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      # The Linux runner has no GPU and no Vulkan driver, and no display at all. Mesa's software driver lets
+      # SDL create a device and Xvfb gives the host's window an X server to belong to, exactly as the check
+      # workflow's gate action prepares the same runner (.github/actions/gate). Without the two, every drawn
+      # scene here fails before it has measured a frame.
+      - name: Install Mesa's software Vulkan driver (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends mesa-vulkan-drivers
+          dpkg-query --show mesa-vulkan-drivers libvulkan1
+      - name: Start a virtual display (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          Xvfb :99 -screen 0 5120x1440x24 &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          for _ in $(seq 1 30); do
+            if [ -e /tmp/.X11-unix/X99 ]; then break; fi
+            sleep 1
+          done
+          ls -l /tmp/.X11-unix/
       # econ refuses to measure a build the JIT did not optimise, so it is built the way a game ships it.
       - name: Build econ
         run: dotnet build src/Economicon.Cli -c Release --nologo
@@ -112,9 +141,16 @@ jobs:
         # Tighter than the job's, so a run that hangs still leaves the step's artifacts behind.
         timeout-minutes: 120
         shell: pwsh
+        env:
+          RECORD: ${{ inputs.record-presentation-baselines }}
         run: |
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/nightly-presentation" | Out-Null
-          dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench presentation-acceptance --nightly --baselines benchmarks/runner-baselines.jsonl --json > "$env:RUNNER_TEMP/nightly-presentation/report.json"
+          $record = if ($env:RECORD -eq 'true') { '--record' } else { $null }
+          dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench presentation-acceptance --nightly $record --baselines benchmarks/runner-baselines.jsonl --json > "$env:RUNNER_TEMP/nightly-presentation/report.json"
+          # Beside the report, so a recording dispatch hands back the file its run wrote and the next
+          # dispatch starts from the one that was committed from it. Copied whether or not this run recorded:
+          # an artifact that is sometimes there is one a reader cannot tell apart from a step that failed.
+          Copy-Item benchmarks/runner-baselines.jsonl "$env:RUNNER_TEMP/nightly-presentation/" -ErrorAction SilentlyContinue
       # The report in the log as well as in an artifact: whoever opens a red run came to see which scene moved,
       # and it is written whether the measurement passed or failed.
       - name: The report
@@ -144,6 +180,26 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      # The Linux runner has no GPU and no Vulkan driver, and no display at all. Mesa's software driver lets
+      # SDL create a device and Xvfb gives the host's window an X server to belong to, exactly as the check
+      # workflow's gate action prepares the same runner (.github/actions/gate). Without the two, every drawn
+      # scene here fails before it has measured a frame.
+      - name: Install Mesa's software Vulkan driver (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends mesa-vulkan-drivers
+          dpkg-query --show mesa-vulkan-drivers libvulkan1
+      - name: Start a virtual display (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          Xvfb :99 -screen 0 5120x1440x24 &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          for _ in $(seq 1 30); do
+            if [ -e /tmp/.X11-unix/X99 ]; then break; fi
+            sleep 1
+          done
+          ls -l /tmp/.X11-unix/
       - name: Build econ
         run: dotnet build src/Economicon.Cli -c Release --nologo
       - name: What one frame of the combined scene costs here
