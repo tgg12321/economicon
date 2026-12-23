@@ -210,6 +210,25 @@ public class CiWorkflowTests
         Assert.That(triggers, Is.SupersetOf(["push:", "schedule:", "workflow_dispatch:"]));
     }
 
+    // A pull request from this repo has the push run of the same commit, and a second one doubled every finished
+    // goal's wait. Every job that starts on its own must say so, or it would run twice; one that needs another job
+    // is skipped with it, unless a condition of its own starts it anyway, as the comparing job's does.
+    [Test]
+    public void CheckWorkflow_LeavesAPullRequestFromThisRepoToThePushRun()
+    {
+        const string PushOrFork =
+            "if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository }}";
+        var twice = CiWorkflow.JobsOf("ci.yml")
+            .Where(name => !JobNamed(name).Contains(" needs: ", StringComparison.Ordinal))
+            .Where(name => !JobNamed(name).Contains(PushOrFork, StringComparison.Ordinal));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(twice, Is.Empty);
+            Assert.That(JobNamed("compare-trails"), Does.Contain("if: ${{ !cancelled() && needs.machines.result != 'skipped' }}"));
+        });
+    }
+
     // The step is the script's exit code or it is nothing: a run ending in a pipe reports the last command's
     // code, so a content error would leave the step green with the problems printed and nobody reading them.
     [Test]
