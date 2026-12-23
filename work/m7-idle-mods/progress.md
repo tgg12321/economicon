@@ -150,3 +150,102 @@ file moved, the peer sweep has to be taught the new folder in the same change.
 - `IdleGameModScenarioTests` explains which store row is which good in prose. The rows are right (checked
   above), but a reader has to trust the comment. A `econ inspect` over a saved run would show the IDs; not
   worth a task.
+
+## T2 (2026-12-23): the idle game's mod with code, built outside the solution
+
+`samples/IdleGameCodeMod/` is a modder's project: in no solution, naming no project, path or setting of this
+repository, installing one package. A build of it produces the pack `idle.code`, and the game's own tools
+accept that pack beside the game's.
+
+**What changed.** `samples/IdleGameCodeMod/`, new: `IdleGameCodeMod.csproj` (framework, implicit usings, tier
+L, the one `Economicon.ModSdk` reference), `SalvageModule.cs` (the module, which registers after the game's
+own `idle:game`), `DeclaredModules.cs` (the one line the loader reads), `pack/pack.json` (carries code, names
+`code/IdleGameCodeMod.dll` as simulation), `pack/defs/goods.json` (the mod's own good, in the game's def
+type), and `README.md`. `tests/Economicon.Quality.Tests/IdleGameCodeModProjectTests.cs`, new: the project is
+in no solution and no solution filter, names no project reference, no parent-folder path and no setting only
+this repository defines, installs the kit alone at the version `Directory.Build.props` ships, the manifest
+says it carries code and names the assembly the build lays in, and every path and command the readme names
+leads somewhere. `tests/Economicon.Quality.Tests/IdleGameCodeModBuildTests.cs`, new (slow): the committed
+folder copied outside the checkout, restored from the packed feed alone, built, and then read - the pack holds
+its manifest byte for byte, its content file and its assembly under `code/`, nothing in the folder names a
+path into the checkout, `econ content validate` accepts both packs, and `econ content code` names the mod's
+assembly loaded at tier L with a hash of its bytes. `tests/Economicon.Quality.Tests/ModRestoreSettings.cs`,
+new: the restore settings both mod fixtures write, lifted out of `ModOutsideTheRepositoryTests` rather than
+copied.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 108.6s, no "Notes for review" lines.
+`IdleGameCodeModProjectTests` 7 passed; `IdleGameCodeModBuildTests` 5 passed; the slow fixtures this change
+touches (`ModOutsideTheRepositoryTests`, `GamePublicApiTests`, `IdleGameCodeModBuildTests`) 34 passed in 59s.
+
+**What I looked at, not only the tests.** I did the readme's own steps by hand, in a folder outside the
+checkout, with nuget.org left in the source list as the readme tells a modder to leave it:
+
+- `dotnet pack Economicon.slnx -c Debug -o <feed>` produced the four packages, `Economicon.ModSdk` among them.
+- `dotnet build` in the copied folder restored in 340 ms and wrote `pack/` beside the output holding exactly
+  `code/IdleGameCodeMod.dll`, `defs/goods.json` and `pack.json`.
+- `econ content validate samples/IdleGame/pack <built pack>`: "2 packs in load order", `idle` then
+  `idle.code 1.0.0 follows-dependency idle code:code/IdleGameCodeMod.dll@simulation needs:idle`, defs read
+  and checked, fingerprint `0x1B929A6CDAF9BF89`, no faults.
+- `econ content code` over the same two: "1 code pack", `code/IdleGameCodeMod.dll@simulation L loaded`, hashed
+  `0x1430A1F6CD321004`.
+- `econ content def --id idle.code:scrap`: the mod's good at slot 13, its seven fields each pointing back at
+  `idle.code defs/goods.json`, so the pack's data is read as the game's own is.
+- A scenario of my own over the two packs ran 40 ticks and reported `run.code` naming the mod's assembly with
+  the same hash. To check the module is really made rather than only loaded, I pointed its `DependsOn` at a
+  module that does not exist and ran again: "Module 'idle.code:salvage' depends on module 'idle:nothing',
+  which is not among the modules the world is built from." The mod's module is registered, and only when the
+  scenario names it among the world's modules - a pack's code is added to the catalogue, and the host still
+  chooses what the world is built from (`src/Economicon.Cli/ScenarioCode.cs:51`). T3 and T5 build on that.
+
+**One line for each "Notes for review" entry.** The check found none. Two existing tests changed, each
+because this task adds a project and a pack:
+
+- `PresentationArchitectureTests`: `IdleGameCodeMod` added to the list of projects held apart from
+  presentation. It is a new simulation-tier project, and the list exists so a new one cannot go unchecked.
+- `CommittedPackTests`: the two sweeps that *open* every committed pack now skip a pack whose code a build
+  lays in. Its manifest is still read by the sweep above them. See the decision record below.
+
+### Decision: what the mod with code is built against, and where its pack is read from (T2, 2026-12-23)
+**Options:**
+
+- *The kit alone, with the game reached by ID.* `Directory.Build.props:15` lists what the engine packs:
+  `Economicon.Core`, `Economicon.Content`, `Economicon.Sim`, `Economicon.ModSdk`. `IdleGame` is not among
+  them, so no feed can carry the game's assembly; a mod that wanted it would need a `Reference` with a
+  `HintPath` into a game installation, which for this sample means a path into the checkout - the one thing
+  the goal item forbids. What the mod gives up is the game's own constants: it names `idle:game` and
+  `idle:good` as strings rather than as `IdleModule` or `IdlePack` members. The kit's own design already
+  takes this shape: `src/Economicon.ModSdk/Economicon.ModSdk.csproj:19` references the engine with
+  `ExcludeAssets="runtime"`, because a copy of an assembly beside a mod is a second one the loader can bind
+  to, whose types are not the running host's.
+- *The game's assembly beside the mod.* Gives compile-time names for the game's modules, stores and def
+  types, and would catch a renamed store at build time instead of at load. It costs the game a package of its
+  own (a game repo would have to pack and version its API), and until it has one the reference can only be a
+  path, which is what this task's second item exists to prevent. Nothing in the repo does it: every committed
+  mod that is held up as a mod (`testmods/`) sits in this solution and uses project references, which is
+  exactly the shortcut this sample must not take.
+- *Where the pack is read from.* The kit lays the pack out at the build output's `pack/`
+  (`src/Economicon.ModSdk/build/Economicon.ModSdk.targets`, `EconomiconLayOutTheModsPack`), mirroring the
+  committed `pack/` folder and adding the assemblies under `code/`. So the committed folder is a *source*
+  pack: its manifest names an assembly that is not there until a build has run, and
+  `PackManifest.AssemblyNotInThePackFault` (`src/Economicon.Content/PackManifest.cs:167`) refuses it. The
+  tests therefore read the pack where the build writes it, never where it is committed, and the committed
+  sweep that opens every pack skips it for the same reason.
+
+**Sources:** the files above, all opened in this session; `work/m6-mod-sdk`'s fixture
+`tests/Economicon.Quality.Tests/ModOutsideTheRepositoryTests.cs`, which is the shape this test follows; and
+the hand runs quoted under *What I looked at*, which are the measurement: the restore took 340 ms and the
+build 2.3 s against a feed holding the four packages and nothing else.
+
+**Chosen:** the kit alone, with the game named by ID, and the pack read where the build lays it. It is the
+only option that meets the goal item ("built outside the engine's source from the mod kit alone") and the
+only one a modder can follow today, since the game ships no package. If a game ever packs its own API, a mod
+adds that one package reference and the strings become members; nothing else here changes.
+
+**Follow-ups noticed (not tasks).**
+
+- `econ content validate` checks defs against the def types the *host's* modules register
+  (`src/Economicon.Cli/ContentCommand.cs:78`, where the load is built before the pack's code is touched), so
+  a code mod that brings a def type of its own cannot have its own defs checked by this tool. This mod's
+  content is in the game's def types, so nothing here is blocked. Worth a look if a later mod brings a type.
+- `GamePublicApiTests`'s own words call what it sweeps "every simulation project committed beside the engine
+  under samples", which is now a mod as well as a game. The sweep is right either way; the sentence is stale.

@@ -35,7 +35,7 @@
         "A readme in the mod's folder takes a modder from an empty folder to that built pack and says plainly that a mod's code is not sandboxed"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

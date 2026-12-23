@@ -12,7 +12,7 @@
       "ceilingPrice": 2.0,
       "recoveryRate": 0.05,
       "driftSize": 0.01,
-      "saleImpact": 0.005
+      "saleImpact": 0.02
     }
   },
 ]

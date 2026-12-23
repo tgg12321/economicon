@@ -61,5 +61,5 @@ To play your own copy, point the same scenario's pack list at your folder instea
 4. Run the check above. Then play it.
 
 A mod of files alone can go no further than the definitions a game declares. A mod that needs a rule of its
-own carries code, which is trusted and runs with the game's own privileges; that is a different kind of mod
-and has its own example.
+own carries code, which is trusted and runs with the game's own privileges; that is a different kind of mod,
+and `samples/IdleGameCodeMod/README.md` is its example.

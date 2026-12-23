@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using NUnit.Framework;
+
+namespace Economicon.Quality.Tests;
+
+/// <summary>
+/// The idle game's C# mod built the way its readme tells a modder to build it: the committed folder copied
+/// outside the checkout, one package restored from the feed the engine's own packages make, and nothing else.
+/// What comes out has to be a pack a player can install - the manifest, the mod's own content files and its
+/// assembly under code/ - and the game's own tools have to accept it beside the game's pack
+/// (work/m7-idle-mods/goal.md, "C# mod").
+/// </summary>
+[Category("Slow")]
+public class IdleGameCodeModBuildTests
+{
+    /// <summary>The mod's folder name, which it keeps in the modder's folder it is copied into.</summary>
+    private const string ModFolder = "IdleGameCodeMod";
+
+    private const string ModProject = $"{ModFolder}/{ModFolder}.csproj";
+
+    /// <summary>The pack the mod is for, which a player already has when they install the mod.</summary>
+    private static string TheGamesPack => Path.Combine(Worktree.Root, "samples", "IdleGame", "pack");
+
+    /// <summary>The econ built beside these tests, which is the content check a player's game would run.</summary>
+    private static readonly string Econ = Path.Combine(AppContext.BaseDirectory, "econ.dll");
+
+    // Restoring and compiling one small project against a local feed takes seconds; three minutes is the
+    // allowance for a PC the owner is gaming on.
+    private static readonly TimeSpan BuildTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(3));
+
+    // What the pack holds once the build has laid it out, in path order: the modder's manifest and content
+    // file as they are committed, and under code/ the one assembly the build produced.
+    private static readonly string[] TheManifestTheContentAndTheAssembly =
+    [
+        Path.Combine("code", $"{ModFolder}.dll"),
+        Path.Combine("defs", "goods.json"),
+        "pack.json",
+    ];
+
+    // The packs the content check reads, in the load order it puts them in: the mod depends on the game, and
+    // the game is the pack loaded right before it, so the mod's place is given as following it.
+    private static readonly string[] TheGameThenTheMod = ["idle", "idle.code"];
+
+    // What a build of the mod's folder reads or writes as text: the project, the restore settings, the
+    // sources, and the props, targets and asset files the restore generates from them.
+    private static readonly string[] BuildText =
+        [".cs", ".csproj", ".config", ".props", ".targets", ".json", ".cache", ".editorconfig"];
+
+    private ScratchFolder _folder = null!;
+    private BuildResult _build = null!;
+
+    /// <summary>
+    /// Copies the committed mod into a folder of a modder's own and builds it once: every case below reads
+    /// that one build, so the gate pays for the feed and the restore a single time.
+    /// </summary>
+    [OneTimeSetUp]
+    public async Task BuildTheCommittedModOutsideTheRepositoryAsync()
+    {
+        var feed = await PackedFeed.OfThisCheckoutAsync();
+
+        _folder = ScratchFolder.CreateOutsideTheRepository();
+        _folder.Write(ModRestoreSettings.FileName, ModRestoreSettings.OnlyFrom(feed));
+        CopyTheCommittedMod();
+
+        _build = await DotnetBuild.RunAsync(_folder.PathOf(ModProject), BuildTimeout);
+    }
+
+    [OneTimeTearDown]
+    public void RemoveTheFolder() => _folder.Dispose();
+
+    // The bug this catches: the mod gaining something it can only be built with here - a project reference,
+    // a repository setting, a package the engine does not ship - so the folder a modder is handed does not
+    // build in their hands at all.
+    [Test]
+    public void Build_OfTheCommittedMod_FromTheKitsFeedAlone_Compiles()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(_build.Errors, Is.Empty, _build.Output);
+            Assert.That(_build.ExitCode, Is.Zero, _build.Output);
+        });
+    }
+
+    // The bug this catches: the mod's folder reaching into the checkout, which builds here and for nobody
+    // else - and which would hide a gap in what the kit's package actually ships.
+    [Test]
+    public void ModdersFolder_AfterTheRestore_NamesNoPathIntoTheCheckout()
+    {
+        var naming = Directory
+            .EnumerateFiles(_folder.Root, "*", SearchOption.AllDirectories)
+            .Where(file => BuildText.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
+            .Where(file => File.ReadAllText(file).Contains(Worktree.Root, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        Assert.That(
+            naming,
+            Is.Empty,
+            $"The mod's folder reaches into the checkout, in {string.Join(", ", naming)}.");
+    }
+
+    // The bug this catches: a pack that is missing the assembly it names, or that carries something of the
+    // build beside it, which is a mod a player installs and a game then refuses.
+    [Test]
+    public void ModsPack_HoldsItsManifestUnchanged_ItsContentFile_AndItsAssemblyUnderCode()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(FilesInTheBuiltPack(), Is.EqualTo(TheManifestTheContentAndTheAssembly), _build.Output);
+            Assert.That(
+                File.ReadAllBytes(Path.Combine(TheBuiltPack(), "pack.json")),
+                Is.EqualTo(File.ReadAllBytes(
+                    Path.Combine(Worktree.Root, "samples", ModFolder, "pack", "pack.json"))));
+        });
+    }
+
+    // The bug this catches: a mod whose pack loads alone but not beside the game it is for - a dependency it
+    // got wrong, a def of a type the game does not declare, a field the game's def type has not got.
+    [Test]
+    public async Task ContentCheck_OfTheBuiltPackBesideTheGamesPack_AcceptsBoth()
+    {
+        var validate = await EconAsync("validate");
+
+        using var report = JsonDocument.Parse(validate.StandardOutput);
+        Assert.Multiple(() =>
+        {
+            Assert.That(validate.ExitCode, Is.Zero, validate.Output);
+            Assert.That(report.RootElement.GetProperty("ok").GetBoolean(), Is.True, validate.Output);
+            Assert.That(report.RootElement.GetProperty("defsChecked").GetBoolean(), Is.True, validate.Output);
+            Assert.That(PackIdsIn(report), Is.EqualTo(TheGameThenTheMod), validate.Output);
+        });
+    }
+
+    // The bug this catches: a pack whose assembly the loader will not take - no tier stamp on it, no declared
+    // module in it, a path the manifest got wrong - which nothing short of loading the code would find.
+    [Test]
+    public async Task ContentCode_OfTheBuiltPack_NamesTheModsAssemblyLoaded_WithAHashOfItsBytes()
+    {
+        var code = await EconAsync("code");
+
+        using var report = JsonDocument.Parse(code.StandardOutput);
+        var pack = report.RootElement.GetProperty("code").GetProperty("shown").EnumerateArray().Single();
+        var assembly = pack.GetProperty("assemblies").GetProperty("shown").EnumerateArray().Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(code.ExitCode, Is.Zero, code.Output);
+            Assert.That(pack.GetProperty("id").GetString(), Is.EqualTo("idle.code"), code.Output);
+            Assert.That(assembly.GetProperty("path").GetString(), Is.EqualTo($"code/{ModFolder}.dll"));
+            Assert.That(assembly.GetProperty("runs").GetString(), Is.EqualTo("simulation"));
+            Assert.That(assembly.GetProperty("tier").GetString(), Is.EqualTo("L"));
+            Assert.That(assembly.GetProperty("loaded").GetBoolean(), Is.True, code.Output);
+            Assert.That(HashesIn(pack), Is.EqualTo(new[] { $"code/{ModFolder}.dll" }), code.Output);
+            Assert.That(HashOf(pack, $"code/{ModFolder}.dll"), Does.StartWith("0x"), code.Output);
+        });
+    }
+
+    /// <summary>Runs one <c>econ content</c> verb over the game's pack and the built one, as JSON.</summary>
+    private Task<CommandResult> EconAsync(string verb) => Command.RunAsync(
+        Worktree.Root,
+        BuildTimeout,
+        "dotnet",
+        [Econ, "content", verb, TheGamesPack, TheBuiltPack(), "--json"]);
+
+    private static string[] PackIdsIn(JsonDocument report) =>
+    [
+        .. report.RootElement.GetProperty("packs").GetProperty("shown").EnumerateArray()
+            .Select(pack => pack.GetProperty("id").GetString()!),
+    ];
+
+    private static string[] HashesIn(JsonElement pack) =>
+    [
+        .. pack.GetProperty("hashed").GetProperty("shown").EnumerateArray()
+            .Select(file => file.GetProperty("path").GetString()!),
+    ];
+
+    private static string HashOf(JsonElement pack, string path) =>
+        pack.GetProperty("hashed").GetProperty("shown").EnumerateArray()
+            .Single(file => string.Equals(file.GetProperty("path").GetString(), path, StringComparison.Ordinal))
+            .GetProperty("hash").GetString()!;
+
+    /// <summary>The pack folder the build laid out beside the mod's build output.</summary>
+    private string TheBuiltPack() =>
+        Path.Combine(Path.GetDirectoryName(_folder.PathOf(ModProject))!, "bin", "Debug", "net10.0", "pack");
+
+    /// <summary>What that pack holds, as paths within it, in path order.</summary>
+    private string[] FilesInTheBuiltPack() =>
+    [
+        .. Directory
+            .EnumerateFiles(TheBuiltPack(), "*", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(TheBuiltPack(), file))
+            .Order(StringComparer.Ordinal),
+    ];
+
+    /// <summary>
+    /// The mod as it is committed, copied into the modder's folder. Build output is left behind: a modder
+    /// receives the sources, and a copy of this checkout's own build would be the thing under test.
+    /// </summary>
+    private void CopyTheCommittedMod()
+    {
+        var committed = Path.Combine(Worktree.Root, "samples", ModFolder);
+        foreach (var file in Directory.EnumerateFiles(committed, "*", SearchOption.AllDirectories))
+        {
+            var within = Path.GetRelativePath(committed, file);
+            if (within.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj"))
+            {
+                continue;
+            }
+
+            var copy = _folder.PathOf(Path.Combine(ModFolder, within));
+            Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+            File.Copy(file, copy);
+        }
+    }
+}

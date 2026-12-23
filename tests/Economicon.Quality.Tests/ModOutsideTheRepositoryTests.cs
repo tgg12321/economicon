@@ -123,7 +123,7 @@ public class ModOutsideTheRepositoryTests
         ];
 
         _folder = ScratchFolder.CreateOutsideTheRepository();
-        _folder.Write("NuGet.config", RestoreOnlyFrom(feed));
+        _folder.Write(ModRestoreSettings.FileName, ModRestoreSettings.OnlyFrom(feed));
         _folder.Write(ModProject, ModProjectFile("L", "../" + PrivateLibraryProject));
         _folder.Write("harvest/HarvestModule.cs", HarvestModuleSource);
         _folder.Write("harvest/pack/pack.json", ManifestOf("harvest", "Harvest.dll"));
@@ -536,30 +536,6 @@ public class ModOutsideTheRepositoryTests
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)];
     }
-
-    /// <summary>
-    /// The modder's restore settings: the two feed folders and nothing else. No package comes off the
-    /// network, the package folder is this folder's own, and the machine's package cache is out of the way
-    /// both as a folder to install into and as a fallback to read from - a fallback NuGet reads before any
-    /// source, so a pack of the same version left there by an earlier run would shadow the feed in silence.
-    /// </summary>
-    private static string RestoreOnlyFrom(PackedFeed feed) =>
-        $"""
-        <?xml version="1.0" encoding="utf-8"?>
-        <configuration>
-          <config>
-            <add key="globalPackagesFolder" value="packages" />
-          </config>
-          <packageSources>
-            <clear />
-            <add key="engine" value="{feed.Folder}" />
-            <add key="engine-dependencies" value="{feed.DependencyFolder}" />
-          </packageSources>
-          <fallbackPackageFolders>
-            <clear />
-          </fallbackPackageFolders>
-        </configuration>
-        """;
 
     /// <summary>
     /// A mod's whole project file: the tier it simulates in and the one package it installs. Nothing about

@@ -1,3 +1,3 @@
-**Now:** The files-only mod is ready to copy, with a how-to; 1 of 8 steps done
+**Now:** The mod with code builds outside the game and its pack is accepted; 2 of 8 steps done
 **Health:** on-track
-**Updated:** 2026-12-23T21:02:17Z
+**Updated:** 2026-12-23T21:41:42Z
