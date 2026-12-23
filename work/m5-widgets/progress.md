@@ -65,3 +65,49 @@ at the end, as the skill requires.
 rather than descending the tree — T5's "a tooltip above everything" and the general widget draw both need the
 descent, so it changes there; `UiDrawList.ClipTo` searches its clips linearly, which T8's 2,000 widgets will
 show if it matters.
+
+### Decision: How a widget type plugs in (T1, 2026-12-22)
+**Question:** A widget kind has to supply its own measure, draw and pointer handling, and a mod's kind has to
+do it from another assembly holding its own state. Does a kind come in as an abstract class the engine and a
+mod subclass, or as a table of delegates registered per kind?
+
+**Options:**
+- *An abstract class per type, state in per-kind arrays.* One object per kind, registered under its ID; the
+  engine's text and button and a mod's kind are subclasses of the same base; each holds its own state as
+  ordinary fields (its own arrays indexed by the widget's payload slot). Measured below: 0 bytes per frame,
+  3 virtual calls per widget per frame, 0.08 bytes per widget standing. A mod writes plain C#: fields, a
+  constructor, three overrides, no capture rules to learn. Fixing the member list is a public-API commitment:
+  adding an abstract member later breaks every mod, so new phases have to arrive as virtual members with a
+  default (nothing has shipped yet, so T2 to T6 can still widen it freely).
+- *A table of delegates per kind.* Three arrays of delegates indexed by the kind, filled at registration.
+  Measured: 0 bytes per frame, 3 delegate calls per widget per frame, 0.50 bytes per widget standing, and the
+  fastest of the dispatches that keep state out of the closure. A new phase is a new table, so widening costs
+  mods nothing. But the delegates have nowhere to keep state: either each kind still keeps per-kind arrays a
+  closure captures (the same storage, reached less directly), or a mod does the natural thing and captures a
+  widget's own state in the closure, which is 208.1 bytes per widget standing (416 KB at 2,000 widgets) and
+  one closure allocation per widget on every rebuild of the tree. Nothing in the API stops that, and the
+  allocation tests in task 8 would only catch it if a rebuild happened inside the measured frames.
+
+**Sources:** an experiment written and run in this session (`tmp/t1-widget-type/`, deleted afterwards): 2,000
+widgets over 4 kinds, 2,000 frames, measure plus draw plus pointer for every widget on every frame, allocation
+from `GC.GetAllocatedBytesForCurrentThread()` after a 200-frame warm-up and a forced collection, time as the
+best of seven runs (this PC is busy, so only the comparison is evidence, not the absolute times; the goal's
+timings on the owner's PC are held until the performance pause lifts):
+
+| Shape | Bytes per frame | ns per frame (2,000 widgets, 6,000 calls) | Standing bytes per widget |
+|-------|-----------------|-------------------------------------------|---------------------------|
+| Abstract class per type, four real subclasses | 0 | 17,240 | 0.08 |
+| Abstract class, one concrete type (dispatch floor) | 0 | 6,762 | 0.08 |
+| Delegate table per kind, state in per-kind arrays | 0 | 10,323 | 0.50 |
+| Delegates per widget, state captured | 0 | 8,617 | 208.1 |
+
+**Chosen:** the abstract class per type (`WidgetType`), state in each type's own per-kind arrays. Both shapes
+hold 0 bytes per frame, which is what the budget asks, and the dispatch difference between them is 6.9 µs per
+frame at 2,000 widgets - 0.1% of the 6.9 ms frame, against 2,000 widgets being about ten times what a real
+screen shows. What separates them is where a mod's state ends up: the abstract class gives a mod's type an
+object of its own to hold it in, so the cheap layout is the obvious one to write, while the delegate table
+leaves the state homeless and makes the 208-bytes-per-widget closure layout the obvious one. The megamorphic
+call site (17,240 ns against the 6,762 ns floor) is the price and it is affordable. Per-widget byte cost of
+the choice: **0.08 bytes of type object per widget plus the 4-byte serial per widget** that task 1 adds to
+`Widget` for identity across a rebuild, so 4.08 bytes per widget, 8.2 KB at 2,000 widgets, all of it standing
+storage allocated when the tree grows and none of it per frame.
