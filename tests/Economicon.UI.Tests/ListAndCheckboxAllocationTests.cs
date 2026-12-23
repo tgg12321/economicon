@@ -28,6 +28,27 @@ internal sealed class ListAndCheckboxAllocationTests
     /// <summary>A point inside the checkbox, which sits under the list.</summary>
     private const int DownTheCheckbox = 120;
 
+    /// <summary>
+    /// A theme styling both kinds, so the frame is measured with style lookups in place: a lookup that read
+    /// a dictionary or built a value per frame would show up as bytes here.
+    /// </summary>
+    private static readonly ResolvedTheme Theme = Themes.Resolved(
+        Themes.Style(WidgetTree.List, """
+            "background": "#101010",
+            "surface": "#202020",
+            "accent": "#303030",
+            "foreground": "#404040",
+            "wheelStep": { "pixels": 40 }
+            """),
+        Themes.Style(WidgetTree.Checkbox, """
+            "surface": "#212121",
+            "hoveredSurface": "#313131",
+            "accent": "#414141",
+            "foreground": "#515151",
+            "height": { "pixels": 12 },
+            "gap": { "pixels": 5 }
+            """));
+
     private WidgetTree _tree = null!;
     private UiDrawList _drawList = null!;
     private ListWidget _list = null!;
@@ -38,6 +59,7 @@ internal sealed class ListAndCheckboxAllocationTests
     public void SetUp()
     {
         _tree = new WidgetTree();
+        _tree.Restyle(Theme);
         _list = new ListWidget(new WrittenRows([Named(Rows)]), RowHeight, new FixedAdvanceFontFace(), PixelSize);
         _checkbox = new CheckboxWidget("pause", new FixedAdvanceFontFace(), PixelSize);
         _tree.Add(
@@ -84,6 +106,6 @@ internal sealed class ListAndCheckboxAllocationTests
         _tree.ReportPointer(new PointerFrame(Screen / 2, down) { WentUp = true });
         _tree.LayOut(Screen, Screen);
         _drawList.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_drawList, WidgetLooks.Neutral);
+        _tree.WriteDrawList(_drawList);
     }
 }
