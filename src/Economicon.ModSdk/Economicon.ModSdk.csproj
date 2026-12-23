@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Everything a mod for Economicon is built with: the engine assemblies it compiles against and the rules its code is held to.</Description>
+    <!-- The SDK ships what a mod's build needs, not an assembly of its own: an empty Economicon.ModSdk.dll
+         beside a mod would be one more file the loader has to know is not a mod. -->
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <!-- NU5128, for a package that declares a framework in its dependencies and carries no assembly for it.
+         That is what a build-only package is; the dependency group is how a mod gets the engine. -->
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The engine a mod compiles against, from its top: Economicon.Sim brings Economicon.Content and
+         Economicon.Core with it (design section 3), so a mod names this one package and has all three.
+         Compile only. A mod is loaded into a game that already has the engine, so a copy of the engine
+         beside a mod is a second engine the loader can bind to, whose Economicon.Core.TableStore is not the
+         running engine's TableStore. ExcludeAssets="runtime" packs as exclude="Runtime" on the dependency
+         and travels down the graph to Economicon.Content, Economicon.Core and the packages they depend on,
+         so no restore of a mod resolves a runtime asset of the engine at all: there is nothing to copy and
+         nothing to name in the dependency file. -->
+    <ProjectReference Include="../Economicon.Sim/Economicon.Sim.csproj" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Every other project of the solution keeps the banned-API analyzer to itself (quality/Economicon.props
+         sets PrivateAssets="all"). Handing it on is this package's whole job, so here its analyzers flow:
+         that is how a mod gets the rules without naming an analyzer package of its own. -->
+    <PackageReference Update="Microsoft.CodeAnalysis.BannedApiAnalyzers"
+                      PrivateAssets="none" IncludeAssets="analyzers" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The import a mod's build picks up, and the two lists it names. build/ rather than buildTransitive/:
+         a mod references this package itself. The lists are the engine's own files, packed from where the
+         engine reads them, so a mod and the engine can never be held to different ones. -->
+    <None Update="build/Economicon.ModSdk.targets"
+          Pack="true" PackagePath="build/Economicon.ModSdk.targets" />
+    <None Include="$(EconomiconQualityDir)BannedSymbols.txt" Pack="true" PackagePath="build/" />
+    <None Include="$(EconomiconQualityDir)BannedSymbols.Sim.txt" Pack="true" PackagePath="build/" />
+    <!-- The determinism rules themselves, as the one assembly every project of the engine compiles with:
+         quality/Economicon.props sends this project's output to $(EconomiconAnalyzersDir) and hands the
+         compiler the very file packed here, so the rules a mod is held to cannot drift from the engine's.
+         analyzers/dotnet/cs/ is where NuGet looks for a C# compiler extension to load. -->
+    <None Include="$(EconomiconAnalyzersDir)Economicon.Analyzers.dll"
+          Pack="true" PackagePath="analyzers/dotnet/cs/" />
+  </ItemGroup>
+</Project>

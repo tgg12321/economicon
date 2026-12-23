@@ -27,6 +27,7 @@ public sealed class ControlConnection : IDisposable
     private readonly ArrayBufferWriter<byte> _response = new(512);
     private readonly Utf8JsonWriter _resultWriter;
     private readonly Utf8JsonWriter _responseWriter;
+    private volatile bool _answering;
 
     /// <summary>
     /// Serves <paramref name="methods"/> to the client on <paramref name="stream"/>, taking only requests
@@ -47,6 +48,12 @@ public sealed class ControlConnection : IDisposable
     }
 
     /// <summary>
+    /// Whether a request has been read whose response is not yet written whole. Any thread may ask, so a
+    /// host that is ending can tell a client it still owes an answer from one that is only connected.
+    /// </summary>
+    public bool IsAnswering => _answering;
+
+    /// <summary>
     /// Answers every request the client sends, returning when it closes the connection or when a request was
     /// refused, after writing the refusal as the last response.
     /// </summary>
@@ -54,7 +61,9 @@ public sealed class ControlConnection : IDisposable
     {
         while (_reader.TryRead(out var request))
         {
+            _answering = true;
             Answer(in request);
+            _answering = false;
         }
 
         if (_reader.Refusal is { } refusal)

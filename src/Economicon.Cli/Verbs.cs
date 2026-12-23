@@ -39,10 +39,10 @@ internal static partial class Verbs
         new(
             "content",
             "Loads a set of content packs through the API a game uses and shows what it found: the load "
-                + "order, where one path comes from, the rules the defs carry, one def as it was loaded, "
-                + "every def ID, and every fault with its place; or writes the editor schema of every kind "
-                + "of content it knows.",
-            "validate|file|rules|def|ids|schema|write <pack>... (or: schema <folder>)",
+                + "order, the code the packs carry, where one path comes from, the rules the defs carry, one "
+                + "def as it was loaded, every def ID, and every fault with its place; or writes the editor "
+                + "schema of every kind of content it knows.",
+            "validate|code|file|rules|def|ids|schema|write <pack>... (or: schema <folder>)",
             [
                 VerbOption.Alone("--json", "Print the report as JSON instead of as text."),
                 new("--path", "path", "The path 'file' answers for, over the set's load order."),

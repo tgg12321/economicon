@@ -1,7 +1,11 @@
 name: check
 
+# A goal's branch is pushed at every green step, and each push replaced the run of the one before it: 68 of 78 runs
+# were cancelled unread while finished work waited behind them. So a branch is run in full once it has a pull
+# request, which is when its goal is finished, or when somebody starts it by hand (owner, 2026-12-22).
 on:
   push:
+    branches: [main]
   pull_request:
   # Every night on main, so the Mac checks run daily whether or not anything merged.
   schedule:
@@ -22,8 +26,7 @@ env:
   # Equality is what CI proves, not speed. Unset anywhere else, and the proofs then run the scenario's own
   # 100,000 entities.
   ECONOMICON_CI_ENTITIES: 10000
-# Agents push at every green step, so a branch's older run is superseded by its newer one; cancelling it keeps
-# the hosted queue short while several goals run at once.
+# A pull request's older run is superseded by its newer one; cancelling it keeps the hosted queue short.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -35,6 +38,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       check: ${{ steps.choose.outputs.check }}
+      parts: ${{ steps.choose.outputs.parts }}
       systems: ${{ steps.choose.outputs.systems }}
       trails: ${{ steps.choose.outputs.trails }}
     steps:
@@ -214,6 +218,30 @@ jobs:
           path: ${{ runner.temp }}/sample-captures/sample-${{ matrix.trail }}-modded.*
           if-no-files-found: error
 
+  # The tests that the check job leaves out on Windows and Linux, in two parts (.github/ci-machines.ps1).
+  check-part:
+    needs: machines
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.machines.outputs.parts) }}
+    runs-on: ${{ matrix.os }}
+    # The limit only stops a run that hangs.
+    timeout-minutes: 90
+    # As in the check job, for the reasons given there.
+    env:
+      VSTEST_CONNECTION_TIMEOUT: 300
+      ECONOMICON_CI_TIMEOUT_SCALE: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The gate, with main's gate script
+        uses: ./.github/actions/gate
+        with:
+          tests: Engine
+          solution: ${{ matrix.gate-solution }}
+
   # The other half of the gate's tests, on machines of their own: they build and run whole copies of the repo one
   # after another, and in the check job they doubled its time (owner, 2026-12-22). The Mac runs them in its check
   # job. Linux ARM64 does not: they test the tools, and that machine is there for the engine's results.
@@ -237,6 +265,40 @@ jobs:
         uses: ./.github/actions/gate
         with:
           tests: Quality
+
+  # What a modder installs, produced by the push itself: the mod SDK and the three engine packages a mod
+  # compiles against (work/m6-mod-sdk/goal.md, *Done when*). A run's download is how anyone gets them without
+  # building the engine - the loader goal, the owner, a modder trying the SDK - and it is what the gate's own
+  # package tests read on every machine, so a pack that broke is red there before it is empty here.
+  #
+  # Nothing in this job sends a package anywhere. Publishing is the owner's decision (goal.md, *Out*), and a
+  # version on a feed cannot be taken back, where a download expires with its run.
+  #
+  # One machine, and not the matrix of the check job: a package carries the same build output wherever it was
+  # packed, and the three systems already build and test those four projects in their own gates.
+  packages:
+    runs-on: ubuntu-latest
+    # 27 s of pack on the owner's PC from a cold checkout (work/m6-mod-sdk/progress.md, T8), and the hosted
+    # runners take several times that on build work. The limit only stops a run that hangs.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      # The solution and not a list of projects: what the engine ships is the packable projects of the
+      # solution, which ShippedPackagesTests holds to exactly these four, so a package added or dropped later
+      # needs nothing changed here.
+      - name: Pack the SDK and the engine assemblies a mod compiles against
+        shell: pwsh
+        run: dotnet pack Economicon.slnx -c Release --nologo --output "$env:RUNNER_TEMP/packages"
+      - name: Upload the packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages
+          # The default only warns, which would leave a green run whose download holds no package at all.
+          if-no-files-found: error
 
   # Principle 6's multiplayer check on every push: every scenario the engine ships, played as 2 and as 4
   # peers of one game in one process, on every machine of the run (work/m2-multi-peer-checks/goal.md, Done when,

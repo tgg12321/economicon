@@ -22,7 +22,6 @@ Economicon.Render.FrameReport
 Economicon.Render.FrameReport.Batches.get -> int
 Economicon.Render.FrameReport.CpuTimeToSubmit.get -> System.TimeSpan
 Economicon.Render.FrameReport.DrawCalls.get -> int
-Economicon.Render.FrameReport.FrameReport() -> void
 Economicon.Render.FrameReport.FrameTime.get -> System.TimeSpan
 Economicon.Render.FrameReport.Passes.get -> System.ReadOnlySpan<Economicon.Render.PassReport>
 Economicon.Render.FrameReport.SpritesDrawn.get -> int
@@ -239,7 +238,7 @@ Economicon.Render.FrameReport.SubmittedFrame.get -> long
 Economicon.Render.FrameReport.UnfinishedFrames.get -> int
 Economicon.Render.Renderer.WaitForSubmittedFrames() -> void
 Economicon.Render.Renderer.CompletedFrameTime(long frame) -> System.TimeSpan
-Economicon.Render.Renderer.CompletedTimestamp.get -> long
+Economicon.Render.Renderer.CompletedTimestamp(long frame) -> long
 Economicon.Render.IRenderer.CreateMesh(int maxVertices, int maxIndices) -> Economicon.Render.Mesh!
 Economicon.Render.Renderer.CreateMesh(int maxVertices, int maxIndices) -> Economicon.Render.Mesh!
 Economicon.Render.Mesh
@@ -317,3 +316,53 @@ Economicon.Render.MaterialDef.Texture.init -> void
 Economicon.Render.PackMaterials.Prepare(Economicon.Render.IRenderer! renderer) -> void
 Economicon.Render.PackMaterials.TryResolve(Economicon.Core.NamespacedId id, out Economicon.Render.MeshMaterial material) -> bool
 Economicon.Render.PackMaterials.Failure(Economicon.Core.NamespacedId id) -> System.Exception?
+Economicon.Render.ClipRect
+Economicon.Render.ClipRect.ClipRect() -> void
+Economicon.Render.ClipRect.ClipRect(System.Numerics.Vector2 Position, System.Numerics.Vector2 Size) -> void
+Economicon.Render.ClipRect.Deconstruct(out System.Numerics.Vector2 Position, out System.Numerics.Vector2 Size) -> void
+Economicon.Render.ClipRect.Equals(Economicon.Render.ClipRect other) -> bool
+Economicon.Render.ClipRect.Position.get -> System.Numerics.Vector2
+Economicon.Render.ClipRect.Position.init -> void
+Economicon.Render.ClipRect.Size.get -> System.Numerics.Vector2
+Economicon.Render.ClipRect.Size.init -> void
+Economicon.Render.IRenderer.ClipTo(Economicon.Render.RenderPass pass, in Economicon.Render.ClipRect clip) -> void
+Economicon.Render.IRenderer.DrawRectangle(Economicon.Render.RenderPass pass, System.Numerics.Vector2 position, System.Numerics.Vector2 size, Economicon.Render.Rgba tint, int sortKey = 0) -> void
+Economicon.Render.Renderer.ClipTo(Economicon.Render.RenderPass pass, in Economicon.Render.ClipRect clip) -> void
+Economicon.Render.Renderer.DrawRectangle(Economicon.Render.RenderPass pass, System.Numerics.Vector2 position, System.Numerics.Vector2 size, Economicon.Render.Rgba tint, int sortKey = 0) -> void
+override Economicon.Render.ClipRect.GetHashCode() -> int
+static Economicon.Render.ClipRect.operator !=(Economicon.Render.ClipRect left, Economicon.Render.ClipRect right) -> bool
+static Economicon.Render.ClipRect.operator ==(Economicon.Render.ClipRect left, Economicon.Render.ClipRect right) -> bool
+~override Economicon.Render.ClipRect.Equals(object obj) -> bool
+~override Economicon.Render.ClipRect.ToString() -> string
+Economicon.Render.WindowTarget.DisplayScale.get -> float
+Economicon.Render.FenceTrace
+Economicon.Render.FenceTrace.Capacity.get -> int
+Economicon.Render.FenceTrace.FenceTrace(int frames) -> void
+Economicon.Render.FenceTrace.Stamped.get -> int
+Economicon.Render.FenceTrace.ToJson() -> string!
+Economicon.Render.Renderer.Fences.get -> Economicon.Render.FenceTrace?
+Economicon.Render.Renderer.Fences.set -> void
+const Economicon.Render.RendererSettings.FewestFramesInFlight = 1 -> int
+const Economicon.Render.RendererSettings.MostFramesInFlight = 3 -> int
+Economicon.Render.FenceObservation
+Economicon.Render.FenceObservation.Deconstruct(out long Frames, out System.TimeSpan Delay, out System.TimeSpan Total, out System.TimeSpan Longest) -> void
+Economicon.Render.FenceObservation.Delay.get -> System.TimeSpan
+Economicon.Render.FenceObservation.Delay.init -> void
+Economicon.Render.FenceObservation.Equals(Economicon.Render.FenceObservation other) -> bool
+Economicon.Render.FenceObservation.FenceObservation() -> void
+Economicon.Render.FenceObservation.FenceObservation(long Frames, System.TimeSpan Delay, System.TimeSpan Total, System.TimeSpan Longest) -> void
+Economicon.Render.FenceObservation.Frames.get -> long
+Economicon.Render.FenceObservation.Frames.init -> void
+Economicon.Render.FenceObservation.Longest.get -> System.TimeSpan
+Economicon.Render.FenceObservation.Longest.init -> void
+Economicon.Render.FenceObservation.Mean.get -> System.TimeSpan
+Economicon.Render.FenceObservation.Total.get -> System.TimeSpan
+Economicon.Render.FenceObservation.Total.init -> void
+Economicon.Render.FrameReport.Observation.get -> Economicon.Render.FenceObservation
+override Economicon.Render.FenceObservation.GetHashCode() -> int
+static Economicon.Render.FenceObservation.operator !=(Economicon.Render.FenceObservation left, Economicon.Render.FenceObservation right) -> bool
+static Economicon.Render.FenceObservation.operator ==(Economicon.Render.FenceObservation left, Economicon.Render.FenceObservation right) -> bool
+~override Economicon.Render.FenceObservation.Equals(object obj) -> bool
+~override Economicon.Render.FenceObservation.ToString() -> string
+Economicon.Render.FrameReport.Backend.get -> string?
+Economicon.Render.FrameReport.Device.get -> string?

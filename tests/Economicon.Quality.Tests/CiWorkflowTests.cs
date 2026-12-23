@@ -18,10 +18,14 @@ public class CiWorkflowTests
     // The comparison waits for as many files as the script that chose the machines says, never a number of its own.
     private const string TrailsOfTheRun = "${{ needs.machines.outputs.trails }}";
 
+    // What a line has to say to be sending a package somewhere, rather than producing one: the command that
+    // uploads to a feed, and the key such a feed needs. A pack and an upload say none of them.
+    private static readonly string[] SendingAPackageToAFeed = ["nuget push", "--api-key", "NUGET_API_KEY"];
+
     [Test]
     public void Workflows_LetNoStepOrJobFailWithoutFailingTheRun()
     {
-        var allowedToFail = WorkflowLines()
+        var allowedToFail = CiWorkflow.Lines()
             .Where(line => line.Text.Contains("continue-on-error", StringComparison.Ordinal))
             .Select(line => $"{line.File}:{line.Number}: {line.Text.Trim()}")
             .ToArray();
@@ -36,7 +40,7 @@ public class CiWorkflowTests
     [Test]
     public void Workflows_RecordNoBaseline()
     {
-        var recording = WorkflowLines()
+        var recording = CiWorkflow.Lines()
             // A comment is prose and runs nothing: the workflows say in one why they never record.
             .Where(line => !line.Text.TrimStart().StartsWith('#'))
             .Where(line => line.Text.Contains("--record", StringComparison.Ordinal))
@@ -52,7 +56,7 @@ public class CiWorkflowTests
     [Test]
     public void CheckWorkflow_ScalesTheTimeoutsOfTheProgramsTestsStart()
     {
-        var naming = WorkflowLines()
+        var naming = CiWorkflow.Lines()
             .Where(line => string.Equals(line.File, "ci.yml", StringComparison.Ordinal))
             .Where(line => line.Text.TrimStart().StartsWith($"{ChildProcessTimeout.Variable}:", StringComparison.Ordinal));
 
@@ -67,7 +71,7 @@ public class CiWorkflowTests
     [Test]
     public void NightlyWorkflow_JudgesTheWholeEngineSuite()
     {
-        var invocations = WorkflowLines()
+        var invocations = CiWorkflow.Lines()
             .Where(line => string.Equals(line.File, "nightly.yml", StringComparison.Ordinal))
             .Where(line => !line.Text.TrimStart().StartsWith('#'))
             .Where(line => line.Text.Contains(" bench ", StringComparison.Ordinal))
@@ -113,7 +117,7 @@ public class CiWorkflowTests
     [Test]
     public void CheckWorkflow_HoldsTheFingerprintComparisonToBothSampleLinesOnEveryMachine()
     {
-        var step = CiWorkflow.StepNamed("The content fingerprints are the same bytes");
+        var step = StepNamed("The content fingerprints are the same bytes");
 
         Assert.Multiple(() =>
         {
@@ -130,7 +134,7 @@ public class CiWorkflowTests
     [Test]
     public void CheckWorkflow_HoldsTheTrailComparisonToBothPackRulesLinesOnEveryMachine()
     {
-        var step = CiWorkflow.StepNamed("The trails are the same bytes");
+        var step = StepNamed("The trails are the same bytes");
 
         Assert.Multiple(() =>
         {
@@ -165,7 +169,7 @@ public class CiWorkflowTests
     [Test]
     public void CheckWorkflow_PlaysTheShippedScenariosAsBothPeerCountsOnEverySystem()
     {
-        var job = CiWorkflow.JobNamed("multi-peer");
+        var job = JobNamed("multi-peer");
 
         Assert.Multiple(() =>
         {
@@ -180,30 +184,38 @@ public class CiWorkflowTests
     [Test]
     public void CheckWorkflow_RunsTheQualityHalfOnTheSystemsWhoseCheckJobLeavesItOut()
     {
-        var check = CiWorkflow.JobNamed("check");
-        var quality = CiWorkflow.JobNamed("quality");
+        var check = JobNamed("check");
+        var quality = JobNamed("quality");
 
         Assert.Multiple(() =>
         {
             Assert.That(check, Does.Contain("include: ${{ fromJSON(needs.machines.outputs.check) }}"));
             Assert.That(check, Does.Contain("uses: ./.github/actions/gate with: tests: ${{ matrix.tests }} solution: ${{ matrix.gate-solution }}"));
+            Assert.That(JobNamed("check-part"), Does.Contain("include: ${{ fromJSON(needs.machines.outputs.parts) }}"));
+            Assert.That(JobNamed("check-part"), Does.Contain("tests: Engine solution: ${{ matrix.gate-solution }}"));
             Assert.That(quality, Does.Contain("os: [windows-latest, ubuntu-latest]"));
             Assert.That(quality, Does.Contain("uses: ./.github/actions/gate with: tests: Quality"));
         });
     }
 
-    // Branches run no Mac job, so main's push and the nightly run are where a Mac-only fault is seen.
+    // A finished goal's pull request is the only full run its branch gets, so losing that trigger would merge work
+    // nothing checked; a push trigger wider than main brings back the runs nobody waits for. Pull requests run no
+    // Mac job, so main's push and the nightly run are where a Mac-only fault is seen.
     [Test]
-    public void CheckWorkflow_RunsOnEveryPush_EveryNight_AndByHand()
+    public void CheckWorkflow_RunsOnEveryPullRequest_EveryPushToMain_EveryNight_AndByHand()
     {
-        var triggers = WorkflowLines()
+        var triggers = CiWorkflow.Lines()
             .Where(line => string.Equals(line.File, "ci.yml", StringComparison.Ordinal))
             .Select(line => line.Text)
             .SkipWhile(text => !string.Equals(text, "on:", StringComparison.Ordinal))
-            .TakeWhile(text => !string.Equals(text, "env:", StringComparison.Ordinal))
+            .Skip(1)
+            .TakeWhile(text => text.Length == 0 || text[0] is ' ' or '#')
+            .Where(text => !text.TrimStart().StartsWith('#'))
             .Select(text => text.Trim());
 
-        Assert.That(triggers, Is.SupersetOf(["push:", "schedule:", "workflow_dispatch:"]));
+        Assert.That(
+            string.Join(' ', triggers).Trim(),
+            Is.EqualTo("push: branches: [main] pull_request: schedule: - cron: '40 7 * * *' workflow_dispatch:"));
     }
 
     // The step is the script's exit code or it is nothing: a run ending in a pipe reports the last command's
@@ -211,7 +223,7 @@ public class CiWorkflowTests
     [Test]
     public void Workflows_PipeNothingOutOfTheContentCheck()
     {
-        var piped = WorkflowLines()
+        var piped = CiWorkflow.Lines()
             .Where(line => !line.Text.TrimStart().StartsWith('#'))
             .Where(line => line.Text.Contains("sample-validation.ps1", StringComparison.Ordinal))
             .Where(line => line.Text.Contains('|', StringComparison.Ordinal))
@@ -221,13 +233,62 @@ public class CiWorkflowTests
         Assert.That(piped, Is.Empty);
     }
 
+    // A modder installs packages, and the packages of a push are the ones nobody has to build the engine to
+    // get: the next goal's loader, the owner, anyone trying the SDK. The run packs the solution and uploads
+    // the result as a download whose absence is an error, so a pack that stopped producing packages cannot
+    // leave a green run with an empty download (work/m6-mod-sdk/goal.md, *Done when*).
+    [Test]
+    public void CheckWorkflow_PacksThePackagesOnEveryPush_AndUploadsThemAsADownload()
+    {
+        var job = JobNamed("packages");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(job, Does.Contain("dotnet pack Economicon.slnx"));
+            Assert.That(job, Does.Contain("uses: actions/upload-artifact@v7"));
+            Assert.That(job, Does.Contain("if-no-files-found: error"));
+        });
+    }
+
+    // Whether the engine is published at all, and where, is the owner's (work/m6-mod-sdk/goal.md, *Out*). A
+    // download expires with its run and can be deleted; a version pushed to a feed is there for good, so no
+    // workflow may hold the command or the key that would send one.
+    [Test]
+    public void Workflows_SendNoPackageToAnyFeed()
+    {
+        var publishing = CiWorkflow.Lines()
+            // A comment is prose and runs nothing: the packages job says in one why it only uploads.
+            .Where(line => !line.Text.TrimStart().StartsWith('#'))
+            .Where(line => SendingAPackageToAFeed.Any(words => line.Text.Contains(words, StringComparison.Ordinal)))
+            .Select(line => $"{line.File}:{line.Number}: {line.Text.Trim()}")
+            .ToArray();
+
+        Assert.That(publishing, Is.Empty);
+    }
+
+    /// <summary>The step with this name, failing the test with its name where the workflows hold no such step.</summary>
+    private static string StepNamed(string name)
+    {
+        var step = CiWorkflow.StepNamed(name);
+        Assert.That(step, Is.Not.Null, $"a workflow step named '{name}'");
+        return step;
+    }
+
+    /// <summary>The job with this name, failing the test with its name where the workflows hold no such job.</summary>
+    private static string JobNamed(string name)
+    {
+        var job = CiWorkflow.JobNamed(name);
+        Assert.That(job, Is.Not.Null, $"a workflow job named '{name}'");
+        return job;
+    }
+
     /// <summary>
     /// Every fingerprint file a command writes, by name, so two commands that must write the same files can
     /// be held against each other.
     /// </summary>
     private static string[] FingerprintFilesWrittenBy(string command) =>
     [
-        .. WorkflowLines()
+        .. CiWorkflow.Lines()
             .Where(line => !line.Text.TrimStart().StartsWith('#'))
             .Where(line => line.Text.Contains(command, StringComparison.Ordinal))
             .Select(line => FingerprintFileIn(line.Text))
@@ -241,7 +302,7 @@ public class CiWorkflowTests
     /// </summary>
     private static string[] BuildsAsked(string script) =>
     [
-        .. WorkflowLines()
+        .. CiWorkflow.Lines()
             .Where(line => !line.Text.TrimStart().StartsWith('#'))
             .Where(line => line.Text.Contains(script, StringComparison.Ordinal))
             .Select(line => BuildIn(line.Text))
@@ -275,6 +336,4 @@ public class CiWorkflowTests
         var end = text.IndexOf(".txt", start, StringComparison.Ordinal);
         return end < 0 ? null : text[start..(end + ".txt".Length)];
     }
-
-    private static IEnumerable<(string File, int Number, string Text)> WorkflowLines() => CiWorkflow.Lines();
 }

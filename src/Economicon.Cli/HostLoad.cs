@@ -17,9 +17,25 @@ namespace Economicon.Cli;
 
 // One session, publication and mapped order. Hold a real Update open across the pass.
 // The wait is on the simulation thread alone. A paused session keeps its last publication.
-internal sealed class HostLoad(int rate) : IModule, ISystem, IPublicationWriter<long>, IDisposable
+internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) : IModule, ISystem, IPublicationWriter<long>, IDisposable
 {
     internal const int Warmup = 128;
+
+    // The measured frames must span at least the 50 ms the held tick has to last, and on a quiet PC the fastest
+    // driver measured here costs 39 to 42 us a frame (Vulkan, RTX 3090: 1,024 frames in 40.1 to 43.1 ms,
+    // work/m4-d3d12-frame-budget/progress.md, T7), which leaves 1,024 frames short of it. Doubling that puts
+    // Vulkan at 80 to 86 ms and Direct3D 12 at over 100, so both clear the 50 ms with room to spare.
+    /// <summary>The frames a measured pass runs, which a fence trace must keep room for.</summary>
+    internal const int Measured = 2048;
+
+    // One frame in every PressEvery is pressed, so a measured pass makes this many presses and must answer
+    // every one of them: a measured press that went uncounted or was taken for a warm-up one is a fault.
+    internal const int MeasuredPresses = Measured / PressEvery;
+
+    private const int PressEvery = 16;
+
+    // The frames Start() spends carrying the renderer's rectangle texel to the GPU, so the trace covers the whole pass.
+    private const int Startup = 64;
     private const int Workers = 2;
     private const int Width = 2560;
     private const int Height = 1440;
@@ -29,8 +45,9 @@ internal sealed class HostLoad(int rate) : IModule, ISystem, IPublicationWriter<
     private readonly NamespacedId _jump = new("bench-input:jump");
     private readonly ManualResetEventSlim _entered = new();
     private readonly ManualResetEventSlim _release = new();
+    private readonly PressResponses _responses = new();
     private GameHost _host = null!;
-    private Texture? _white;
+    private FenceTrace? _fences;
     private FrameReport _render = null!;
     private int _applied;
     private long _scheduled;
@@ -38,9 +55,6 @@ internal sealed class HostLoad(int rate) : IModule, ISystem, IPublicationWriter<
     private long _start;
     private long _tick;
     private int _frames;
-    private int _responses;
-    private TimeSpan _maximum;
-    private long _maximumFrame;
     private long _slowStart;
     private TimeSpan _duration;
 
@@ -50,16 +64,7 @@ internal sealed class HostLoad(int rate) : IModule, ISystem, IPublicationWriter<
 
     internal Action<long> Start()
     {
-        _host = new GameHost(_log, new RendererSettings(1, 2, RendererSettings.DefaultUploadBytesPerFrame), Width, Height);
-        InputFrameBindings.LoadInto(_host.Bindings);
-        var upload = new NamespacedId("bench:upload");
-        _host.OpenView(upload, frame => _white ??= frame.Renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 }));
-        Until(() =>
-        {
-            _host.NextFrame(default);
-            return _white!.IsReady;
-        });
-        _host.CloseView(upload);
+        OpenTheHost();
         _host.StartSimulation(Workers, 80, 1, jobs =>
         {
             var world = new WorldBuilder([this])
@@ -92,8 +97,34 @@ internal sealed class HostLoad(int rate) : IModule, ISystem, IPublicationWriter<
 
         _tick = _host.Tick;
         return new FramePass(Frame, () => _render.SubmittedFrame, () => _render.CompletedFrame,
-            id => id == _render.CompletedFrame ? _render.FrameTime : throw new InvalidOperationException("Expired host frame."),
-            _host.WaitForFrame).Tick;
+            _host.CompletedFrameTime, Drain).Tick;
+    }
+
+    // The renderer's own texel for filled rectangles reaches the GPU over a frame of its own, and a rectangle
+    // drawn before it arrives is skipped, so the run starts once one has been drawn. The frames that takes are
+    // the Startup the trace keeps room for.
+    private void OpenTheHost()
+    {
+        _host = new GameHost(
+            _log,
+            new RendererSettings(framesInFlight, 2, RendererSettings.DefaultUploadBytesPerFrame),
+            Width,
+            Height);
+        if (traceFences)
+        {
+            _fences = new FenceTrace(Startup + Warmup + Measured);
+            _host.Fences = _fences;
+        }
+
+        InputFrameBindings.LoadInto(_host.Bindings);
+        var upload = new NamespacedId("bench:upload");
+        _host.OpenView(upload, frame =>
+        {
+            frame.Renderer.UseCamera(RenderPass.Overlays, OrthographicCamera.OverPixels(Width, Height));
+            frame.Renderer.DrawRectangle(RenderPass.Overlays, Vector2.Zero, Vector2.One, new Rgba(255, 255, 255, 255));
+        });
+        Until(() => _host.NextFrame(default).SpritesDrawn > 0);
+        _host.CloseView(upload);
     }
 
     private static void Until(Func<bool> done)
@@ -106,36 +137,32 @@ internal sealed class HostLoad(int rate) : IModule, ISystem, IPublicationWriter<
 
     private void Frame()
     {
-        var press = ++_frames % 16 == 0;
+        var press = ++_frames % PressEvery == 0;
         if (press)
         {
             _host.Injection.PressKey(Key.Space);
         }
 
-        if (_frames % 16 == 1 && _frames > 1)
+        if (_frames % PressEvery == 1 && _frames > 1)
         {
             _host.Injection.ReleaseKey(Key.Space);
         }
 
         _render = _host.NextFrame(default);
-        _host.WaitForFrame();
+        CollectResponse();
         if (press)
         {
-            var latency = _host.Report.ResponseLatency ?? throw new InvalidOperationException("Missing response.");
-            if (_render.CompletedFrame != _host.Report.ResponseFrame || _render.CompletedFrame != _render.SubmittedFrame)
+            if (_render.CompletedFrame == _render.SubmittedFrame)
             {
-                throw new InvalidOperationException("Response and GPU frame differ.");
+                throw new InvalidOperationException("A pressed frame waited for its own submission.");
             }
 
-            if (_frames > Warmup)
+            if (_host.Report.ResponseFrame != _host.Report.HostFrame)
             {
-                _responses++;
-                if (latency > _maximum)
-                {
-                    _maximum = latency;
-                    _maximumFrame = _render.CompletedFrame;
-                }
+                throw new InvalidOperationException("A pressed frame drew no response.");
             }
+
+            _responses.Pressed(_render.SubmittedFrame, measured: _frames > Warmup);
         }
 
         if (_frames == Warmup)
@@ -149,13 +176,32 @@ internal sealed class HostLoad(int rate) : IModule, ISystem, IPublicationWriter<
         }
     }
 
+    // Frames are pipelined, so a press is answered some frames later, on the frame that sees its submission
+    // complete. Each latency must belong to the press still outstanding, or the attribution is wrong.
+    private void CollectResponse()
+    {
+        if (_host.Report.ResponseSubmission is not { } submission)
+        {
+            return;
+        }
+
+        _responses.Answered(submission, _host.Report.ResponseLatency!.Value);
+    }
+
+    // The pass ends with frames still in flight; draining them attributes the last press too.
+    private void Drain()
+    {
+        _host.WaitForFrame();
+        CollectResponse();
+    }
+
     private void Draw(ViewFrame frame, ViewLease<long> lease)
     {
         frame.Renderer.UseCamera(RenderPass.Overlays, OrthographicCamera.OverPixels(Width, Height));
         var press = frame.Bindings.Action(_jump).WasPressed;
-        frame.Renderer.DrawSprite(RenderPass.Overlays, _white!, new Material(TextureFilter.Nearest),
-            new Sprite(Vector2.Zero, new Vector2(128), new TexelRect(0, 0, 1, 1),
-                new Rgba((byte)lease.Rows[0], press ? (byte)255 : (byte)0, 100, 255)));
+        frame.Renderer.DrawRectangle(
+            RenderPass.Overlays, Vector2.Zero, new Vector2(128),
+            new Rgba((byte)lease.Rows[0], press ? (byte)255 : (byte)0, 100, 255));
         if (press)
         {
             frame.Respond();
@@ -206,13 +252,14 @@ internal sealed class HostLoad(int rate) : IModule, ISystem, IPublicationWriter<
     internal IReadOnlyList<string> Faults()
     {
         var faults = new List<string>();
-        if (_maximum > TimeSpan.FromMilliseconds(13.9))
+        if (_responses.Maximum > TimeSpan.FromMilliseconds(13.9))
         {
             faults.Add("Input to GPU completion exceeded 13.9 ms.");
         }
 
         if (_buffer.ReaderWaits + _buffer.SimWaits != 0 || _applied != rate || _tick != _host.Tick ||
-            _responses == 0 || (rate != 0 && _duration < TimeSpan.FromMilliseconds(50)))
+            _responses.Responses != MeasuredPresses || _responses.Presses != MeasuredPresses ||
+            (rate != 0 && _duration < TimeSpan.FromMilliseconds(50)))
         {
             faults.Add("The host pass missed its publication, speed, input or slow tick requirements.");
         }
@@ -227,8 +274,10 @@ internal sealed class HostLoad(int rate) : IModule, ISystem, IPublicationWriter<
         {
             json.WriteStartObject();
             json.WriteString("backend", _host.GpuBackend);
+            json.WriteString("device", _host.GpuDevice);
+            json.WriteString("sdlVersion", App.SdlVersion);
             json.WriteString("presentMode", "offscreen");
-            json.WriteNumber("framesInFlight", 1);
+            json.WriteNumber("framesInFlight", framesInFlight);
             json.WriteNumber("workers", Workers);
             json.WriteNumber("requestedRate", rate);
             json.WriteNumber("appliedRate", _applied);
@@ -239,11 +288,17 @@ internal sealed class HostLoad(int rate) : IModule, ISystem, IPublicationWriter<
             json.WriteNumber("measuredMilliseconds", _duration.TotalMilliseconds);
             json.WriteNumber("publicationWaits", _buffer.ReaderWaits);
             json.WriteNumber("simWaits", _buffer.SimWaits);
-            json.WriteNumber("responses", _responses);
-            json.WriteNumber("maximumLatencyFrame", _maximumFrame);
-            json.WriteNumber("maximumLatencyMilliseconds", _maximum.TotalMilliseconds);
+            json.WriteNumber("presses", _responses.Presses);
+            json.WriteNumber("responses", _responses.Responses);
+            json.WriteNumber("maximumLatencyFrame", _responses.MaximumFrame);
+            json.WriteNumber("maximumLatencyMilliseconds", _responses.Maximum.TotalMilliseconds);
             json.WritePropertyName("frame");
             json.WriteRawValue(_host.Report.ToJson());
+            if (_fences is { } fences)
+            {
+                json.WritePropertyName("fenceTrace");
+                json.WriteRawValue(fences.ToJson());
+            }
             json.WriteEndObject();
         }
 
@@ -253,7 +308,6 @@ internal sealed class HostLoad(int rate) : IModule, ISystem, IPublicationWriter<
     public void Dispose()
     {
         _release.Set();
-        _white?.Dispose();
         _host?.Dispose();
         _entered.Dispose();
         _release.Dispose();

@@ -16,6 +16,21 @@ public sealed class FrameReport
 {
     private readonly PassReport[] _passes = new PassReport[SpriteQueue.PassCount];
 
+    internal FrameReport(string? backend, string? device)
+    {
+        Backend = backend;
+        Device = device;
+    }
+
+    /// <summary>
+    /// SDL's name for the GPU backend the frame was drawn on: direct3d12, vulkan or metal. Null for a
+    /// renderer on an app with no GPU device. Fixed for the renderer's life, so it costs a frame nothing.
+    /// </summary>
+    public string? Backend { get; }
+
+    /// <summary>The name the driver gives the device the frame was drawn on, for reports only.</summary>
+    public string? Device { get; }
+
     /// <summary>One-based number of the frame just handed to the GPU.</summary>
     public long SubmittedFrame { get; private set; }
 
@@ -31,11 +46,15 @@ public sealed class FrameReport
         UnfinishedFrames = unfinished;
     }
 
-    internal void Completion(long frame, TimeSpan elapsed)
+    internal void Completion(long frame, TimeSpan elapsed, FenceObservation observation)
     {
         CompletedFrame = frame;
         FrameTime = elapsed;
+        Observation = observation;
     }
+
+    /// <summary>How late the engine saw each GPU completion it has retired (<see cref="FenceObservation"/>).</summary>
+    public FenceObservation Observation { get; private set; }
 
     /// <summary>
     /// Zero until a completion is observed. For the latest completed frame,
@@ -119,11 +138,19 @@ public sealed class FrameReport
         using (var json = new Utf8JsonWriter(bytes))
         {
             json.WriteStartObject();
+            json.WriteString("backend", Backend);
+            json.WriteString("device", Device);
             json.WriteNumber("submittedFrame", SubmittedFrame);
             json.WriteNumber("completedFrame", CompletedFrame);
             json.WriteNumber("unfinishedFrames", UnfinishedFrames);
             json.WriteNumber("frameTimeMilliseconds", FrameTime.TotalMilliseconds);
             json.WriteNumber("cpuTimeToSubmitMilliseconds", CpuTimeToSubmit.TotalMilliseconds);
+            json.WriteStartObject("fenceObservation");
+            json.WriteNumber("frames", Observation.Frames);
+            json.WriteNumber("delayMilliseconds", Observation.Delay.TotalMilliseconds);
+            json.WriteNumber("meanDelayMilliseconds", Observation.Mean.TotalMilliseconds);
+            json.WriteNumber("longestDelayMilliseconds", Observation.Longest.TotalMilliseconds);
+            json.WriteEndObject();
             json.WriteNumber("targetWidth", TargetWidth);
             json.WriteNumber("targetHeight", TargetHeight);
             json.WriteNumber("drawCalls", DrawCalls);
