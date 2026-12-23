@@ -28,7 +28,11 @@ public readonly record struct WidgetLooks
         DisabledButtonLabel = new Rgba(128, 128, 128, 255),
         ButtonPadding = new Padding(6, 3, 6, 3),
         Table = new TableTints(
-            new Rgba(32, 32, 32, 255), new Rgba(58, 58, 58, 255), new Rgba(222, 222, 222, 255)),
+            new Rgba(32, 32, 32, 255),
+            new Rgba(58, 58, 58, 255),
+            new Rgba(222, 222, 222, 255),
+            new Rgba(44, 44, 44, 255),
+            new Rgba(58, 58, 58, 255)),
         List = new ListTints(
             new Rgba(26, 26, 26, 255),
             new Rgba(32, 32, 32, 255),

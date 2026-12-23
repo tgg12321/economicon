@@ -27,7 +27,9 @@ internal sealed class ScrolledTableTests
 
     private static readonly int[] ColumnWidths = [150, 150];
     private static readonly TableTints Tints =
-        new(new Rgba(10, 10, 10, 255), new Rgba(20, 20, 20, 255), new Rgba(30, 30, 30, 255));
+        new(new Rgba(10, 10, 10, 255), new Rgba(20, 20, 20, 255), new Rgba(30, 30, 30, 255),
+        new Rgba(100, 110, 120, 255),
+        new Rgba(130, 140, 150, 255));
 
     private static readonly LaidOutRect ContainerClip = new(0, 0, ContainerWidth, ContainerHeight);
 

@@ -131,7 +131,9 @@ public class ScaledScreenPictureTests
     private static TableTints Tints => new(
         RowBackground: new Rgba(48, 48, 48, 255),
         CellBox: new Rgba(96, 96, 96, 255),
-        Text: new Rgba(232, 232, 232, 255));
+        Text: new Rgba(232, 232, 232, 255),
+        Header: new Rgba(144, 144, 144, 255),
+        SortedHeader: new Rgba(176, 176, 176, 255));
 
     /// <summary>The container's clip in logical units, which everything the table draws stays inside.</summary>
     private static LaidOutRect Clip => new(SidebarWidth, 0, RowWidth, ClipHeight);

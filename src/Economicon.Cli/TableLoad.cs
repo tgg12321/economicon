@@ -45,7 +45,11 @@ internal sealed class TableLoad
     // The colours the table draws in, which a game or a mod reads from its own content: three greys, because
     // nothing about a colour changes what a frame costs.
     internal static readonly TableTints Tints = new(
-        new Rgba(16, 16, 16, 255), new Rgba(32, 32, 32, 255), new Rgba(224, 224, 224, 255));
+        new Rgba(16, 16, 16, 255),
+        new Rgba(32, 32, 32, 255),
+        new Rgba(224, 224, 224, 255),
+        new Rgba(48, 48, 48, 255),
+        new Rgba(64, 64, 64, 255));
 
     private readonly TimeProvider _time;
     private readonly TableLoadSize _size;

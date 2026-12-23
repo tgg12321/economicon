@@ -153,7 +153,11 @@ public sealed class FloorLedger : IDisposable
     /// that no blend of two of them can reach, so a pixel of the picture says which of them drew it.
     /// </summary>
     public static TableTints Tints => new(
-        new Rgba(255, 0, 0, 255), new Rgba(0, 0, 255, 255), new Rgba(255, 255, 255, 255));
+        new Rgba(255, 0, 0, 255),
+        new Rgba(0, 0, 255, 255),
+        new Rgba(255, 255, 255, 255),
+        new Rgba(0, 255, 0, 255),
+        new Rgba(255, 255, 0, 255));
 
     /// <summary>Where the last drawn frame put the panel, in logical units.</summary>
     public LaidOutRect ContainerRectangle => _tree.RectangleOf(_container);

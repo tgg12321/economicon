@@ -143,8 +143,12 @@ public class TablePictureTests
 
     // The cell boxes cover their row's background exactly, so a pixel of the background colour anywhere says
     // the boxes were not drawn over it. White text over a box never makes either colour.
-    private static TableTints Tints =>
-        new(RowBackground: new Rgba(255, 0, 0, 255), CellBox: new Rgba(0, 0, 255, 255), Text: White);
+    private static TableTints Tints => new(
+        RowBackground: new Rgba(255, 0, 0, 255),
+        CellBox: new Rgba(0, 0, 255, 255),
+        Text: White,
+        Header: new Rgba(0, 255, 0, 255),
+        SortedHeader: new Rgba(255, 255, 0, 255));
 
     /// <summary>The container's clip, which everything the table draws must stay inside.</summary>
     private static PixelBlock Clip => new(0, 0, ContainerWidth, ContainerHeight);

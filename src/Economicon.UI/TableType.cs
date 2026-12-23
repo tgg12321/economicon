@@ -12,9 +12,12 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
         WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks) =>
         tree.StateOf<TableWidget>(widget).WriteDrawList(list, looks.Table);
 
-    // Clicks on a header and on a row arrive with sorting and selection; the table answers the pointer now so
-    // that a click on it does not fall through to the container behind it.
+    // A click on a header sorts the table by that column, so the table answers the pointer rather than
+    // letting the click fall through to the container behind it, wherever on the table it lands.
     protected internal override bool TakesPointer(WidgetTree tree, int widget) => true;
+
+    protected internal override void Clicked(WidgetTree tree, int widget, PointerFrame frame) =>
+        tree.StateOf<TableWidget>(widget).ClickedAt(tree, frame.XInPixels, frame.YInPixels);
 
     protected internal override bool StartLayout(WidgetTree tree, int widget)
     {

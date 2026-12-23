@@ -352,18 +352,24 @@ Economicon.UI.TabTints.TabTints(Economicon.Render.Rgba Strip, Economicon.Render.
 Economicon.UI.TableTints
 Economicon.UI.TableTints.CellBox.get -> Economicon.Render.Rgba
 Economicon.UI.TableTints.CellBox.init -> void
-Economicon.UI.TableTints.Deconstruct(out Economicon.Render.Rgba RowBackground, out Economicon.Render.Rgba CellBox, out Economicon.Render.Rgba Text) -> void
+Economicon.UI.TableTints.Deconstruct(out Economicon.Render.Rgba RowBackground, out Economicon.Render.Rgba CellBox, out Economicon.Render.Rgba Text, out Economicon.Render.Rgba Header, out Economicon.Render.Rgba SortedHeader) -> void
 Economicon.UI.TableTints.Equals(Economicon.UI.TableTints other) -> bool
+Economicon.UI.TableTints.Header.get -> Economicon.Render.Rgba
+Economicon.UI.TableTints.Header.init -> void
 Economicon.UI.TableTints.RowBackground.get -> Economicon.Render.Rgba
 Economicon.UI.TableTints.RowBackground.init -> void
+Economicon.UI.TableTints.SortedHeader.get -> Economicon.Render.Rgba
+Economicon.UI.TableTints.SortedHeader.init -> void
 Economicon.UI.TableTints.TableTints() -> void
-Economicon.UI.TableTints.TableTints(Economicon.Render.Rgba RowBackground, Economicon.Render.Rgba CellBox, Economicon.Render.Rgba Text) -> void
+Economicon.UI.TableTints.TableTints(Economicon.Render.Rgba RowBackground, Economicon.Render.Rgba CellBox, Economicon.Render.Rgba Text, Economicon.Render.Rgba Header, Economicon.Render.Rgba SortedHeader) -> void
 Economicon.UI.TableTints.Text.get -> Economicon.Render.Rgba
 Economicon.UI.TableTints.Text.init -> void
 Economicon.UI.TableWidget
 Economicon.UI.TableWidget.CellTextsRebuilt.get -> int
 Economicon.UI.TableWidget.Cells.get -> System.ReadOnlySpan<Economicon.UI.LaidOutCell>
 Economicon.UI.TableWidget.GlyphsOf(Economicon.UI.LaidOutCell cell) -> System.ReadOnlySpan<Economicon.UI.LaidOutGlyph>
+Economicon.UI.TableWidget.HeaderHeight.get -> int
+Economicon.UI.TableWidget.HeaderOf(int column) -> Economicon.UI.LaidOutRect
 Economicon.UI.TableWidget.RowHeight.get -> int
 Economicon.UI.TableWidget.Rows.get -> Economicon.UI.RowSource!
 Economicon.UI.TableWidget.RowsLaidOut.get -> int
@@ -374,6 +380,7 @@ Economicon.UI.TableWidget.SortedColumn.get -> int
 Economicon.UI.TableWidget.SortedDirection.get -> Economicon.UI.SortDirection
 Economicon.UI.TableWidget.SortedRows.get -> System.ReadOnlySpan<int>
 Economicon.UI.TableWidget.TableWidget(Economicon.UI.RowSource! rows, System.ReadOnlySpan<int> columnWidths, int rowHeight, Economicon.UI.IFontFace! face, int pixelSize) -> void
+Economicon.UI.TableWidget.TableWidget(Economicon.UI.RowSource! rows, System.ReadOnlySpan<int> columnWidths, int rowHeight, Economicon.UI.IFontFace! face, int pixelSize, System.ReadOnlySpan<string!> headers) -> void
 Economicon.UI.TableWidget.TextOf(Economicon.UI.LaidOutCell cell) -> System.ReadOnlySpan<char>
 Economicon.UI.TableWidget.WasRebuilt(Economicon.UI.LaidOutCell cell) -> bool
 Economicon.UI.TabsWidget

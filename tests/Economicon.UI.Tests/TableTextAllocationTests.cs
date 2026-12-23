@@ -47,7 +47,9 @@ public class TableTextAllocationTests
     private static readonly int[] ColumnWidths = [320, 320, 320, 320, 320, 320, 320, 320];
 
     private static readonly TableTints Tints = new(
-        new Rgba(16, 16, 16, 255), new Rgba(32, 32, 32, 255), new Rgba(224, 224, 224, 255));
+        new Rgba(16, 16, 16, 255), new Rgba(32, 32, 32, 255), new Rgba(224, 224, 224, 255),
+        new Rgba(100, 110, 120, 255),
+        new Rgba(130, 140, 150, 255));
 
     private TableLoadRows _rows = null!;
     private TableWidget _table = null!;
