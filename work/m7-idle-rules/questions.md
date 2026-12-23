@@ -184,3 +184,44 @@ new run nothing, because its own workshops are founded on the same tick and have
 **Chosen:** The working system does nothing on a tick a restart ended a run on, which the restart store records.
 **To change it later:** The guard in the working system and the test that reverts to a non-empty stockroom
 without it.
+
+## A14 (T7, 2026-12-22): The game counts what each run made, used and spent, so the end can be checked
+**Question:** The goal asks that goods and coins be fully accounted for at the end of a long run. What records
+enough for that to be checked?
+**Options:** An invariant that balances the books every tick would be the strongest check, but tests that seed
+coins or stock to reach a state only a bug could otherwise reach would all turn red on it. Tallies kept in the
+stores are state like anything else: hashed, saved, replayed and visible from the command line, with the
+balance asserted at the end of a run by the tests that ask for it.
+**Chosen:** Two columns on the stockroom (made, used) and one on the purse (spent), cleared by a restart with
+the rest of the run, and a test helper that balances goods and coins at the end.
+**To change it later:** The three columns, the two small writers that keep them, the restart's clearing, and
+the tests that read them; a mod reading those columns would see them disappear.
+
+## A15 (T7, 2026-12-22): The bots ship with the game and reach it only through a player's commands
+**Question:** Where do the bots live, and what may they touch?
+**Options:** Bots in the test project would be simpler to write but could not be driven by a tool, a mod or a
+host, and nothing would stop them from writing state no player can. Bots in the game's own project, sending
+the five commands a player has through one small surface, are a host like any other, and a run of one is a
+run of a player's commands.
+**Chosen:** `PlayerControls`, `GreedyBot` and `RandomBot` ship in the game and send commands only; they read
+state and content to decide, as a screen would.
+**To change it later:** The three files, and whichever tests and tools drive a bot.
+
+## A16 (T7, 2026-12-22): A bot's run is replayed from the commands the world queued, in this process
+**Question:** How is it proved that a bot's commands are the whole of what it did?
+**Options:** Recording to a replay file and playing it back covers the file format too, but the engine already
+sweeps that format for every committed scenario, and it would add a dependency and a file per case to the
+game's tests. Copying each tick's queued commands and submitting them into a fresh world of the same seed
+proves the same thing about the bot in milliseconds.
+**Chosen:** A test-side command log, taken after the bot plays and before the tick runs, replayed into a fresh
+world and held to the hash the bot's own run ended on.
+**To change it later:** One test file and its log; the on-disk path would have to be set up from scratch.
+
+## A17 (T7, 2026-12-22): The hundred-thousand-workshop measurement runs with the slow tests
+**Question:** Does the tick measurement at the goal's largest world size belong between steps or with the slow
+tests?
+**Options:** It takes about a second a run, which is the whole budget a single fast test has, and the owner's
+PC is busy with a game while agents work. The thousand-workshop case measures the same path and stays fast.
+**Chosen:** The hundred-thousand-workshop case is marked slow and runs in the full check and on every push;
+the thousand-workshop case stays in the fast tier.
+**To change it later:** One attribute on one test.

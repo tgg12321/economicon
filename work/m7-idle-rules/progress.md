@@ -566,3 +566,87 @@ naming rule.
 **Follow-ups (not tasks).** `CommittedPackTests.TheSamplesDataMods` assumes each sample data mod declares
 exactly one dependency, and would throw an unclear error if one declared none or two; nothing committed does,
 and the fix is a clearer message when a second mod of a pack arrives.
+
+## 2026-12-22 — T7: two bots play the game under its invariants
+
+**What changed.** The game ships a player-command surface and two bots that reach it: `PlayerControls`
+(sell, standing order, buy a workshop, buy an upgrade, start over — the five commands a player has),
+`GreedyBot` (sells every good no recipe uses, buys the cheapest thing it can afford, starts the run over the
+moment it has earned what a restart asks) and `RandomBot` (draws one of the five commands a tick from the
+world's own random source, with rows one past either end so refusals happen). So the books can be checked at
+the end of a long run, the stockroom and the purse gained tallies of what each run made, used and spent
+(`Ledger`, `Purse`, two new columns on `idle:stock` and one on `idle:coins`); a restart clears them with the
+rest of the run. The tests: `BooksTests` and `Books.AssertTheRunAddsUp` (stock equals made minus used minus
+sold, coins plus spent equals earned), `BotTests` (what each bot does in a few hundred ticks),
+`BotSoakTests` (100,000 ticks of each bot on four seeds, invariants checked every tick, with `Peaks`
+watching the largest coin and stock figures), `BotDeterminismTests` with `CommandLog` (the same hash at 1 and
+8 threads, and replayed from the commands the world queued), and a third case in
+`WorkshopAllocationTests` over a new `packs/crowd` fixture of 100,000 workshops.
+
+**Evidence.** `GREEN in 126.1s` (build 83.5s, fast tests 39.1s, guard scan 3.4s; the 3s fast-test limit was
+not judged because other programs used 17% of this PC). The slow tier of the game was run on its own:
+`dotnet test tests/IdleGame.Tests --filter "TestCategory=Slow"` → Passed! 9/9. The soaks, printed per seed:
+the greedy bot starts over 4,338 times on every one of the four seeds, peaking at 151,604 to 155,779 coins and
+21,681 units of one good, with no command refused; the random bot peaks at 5.05 to 7.37 million coins and
+289,386 to 574,896 units, with about 68,300 of its commands refused. T1 promised headroom for 112 billion
+coins over 100,000 ticks, so the largest figure either bot reached is under a ten-thousandth of it, and the
+books add up at the end of every run. A tick over 100,000 workshops allocates 0 bytes after warm-up (64
+measured ticks, 16 of warm-up), as it does over the 1,000 of the `many` pack. Key tests:
+`GreedyBot_PlayingLongEnough_StartsTheRunOver`, `GreedyBot_Playing_SellsOnlyTheGoodsNoRecipeUses`,
+`RandomBot_AskingForRowsNoContentHolds_IsRefused`,
+`GreedyBot_PlayingAHundredThousandTicks_StartsOverAndStaysInsideThePromisedHeadroom`,
+`RandomBot_AskingForAnythingForAHundredThousandTicks_LeavesTheBooksAddingUp`,
+`GreedyBot_PlayingOverEightThreads_EndsOnTheHashOfOne`,
+`GreedyBot_ReplayedFromItsCommandLog_EndsOnTheHashOfThePlay`,
+`RandomBot_ReplayedFromItsCommandLog_EndsOnTheHashOfThePlay`,
+`Tick_OverAHundredThousandWorkshops_AllocatesNothing`.
+
+**What I looked at.** `econ run scenarios/idle-restart.json --snapshot` → pass, 320 of 320 ticks, 9 of 9
+claims, 7 commands applied and 0 rejected, all three invariants checked on every tick. `econ inspect` of that
+snapshot with the game's pack named shows the new tallies in the state: `idle:stock` reads
+`ore 6 held / 24 made / 18 used`, `plate 4 / 10 / 6`, `tool 0 / 4 / 0`, and `idle:coins` reads
+`158 held / 0 spent` — the books add up in what an agent can see from the CLI, with no query of its own.
+
+### Decision: how the end of a run is proved to add up (T7, 2026-12-22)
+**Options:** (a) an always-on invariant that balances the books every tick — the strongest check, but tests
+legitimately seed coins and stock to reach a state only a bug could otherwise reach, and an always-on balance
+would make every one of them red; (b) tallies of what was made, used and spent in the stores themselves, with
+the balance asserted at the end of a run by a test helper; (c) a per-tick metric the tests read — metrics are
+sampled, not exact, and `idle:stock.*` names are already asserted by a CLI test.
+**Sources:** the goal's own wording ("goods and coins are fully accounted for at the end"), the seeding the
+existing tests do (`IdleWorld.SetCoins`, `SetStock`, which need `guardsItsStores: false`), and
+`tests/Economicon.Cli.Tests/IdleGameModScenarioTests.cs:114`, which asserts the exact list of metric names.
+**Chosen:** (b). The tallies are state, so they are hashed, saved, replayed and visible to `econ inspect` like
+everything else, and the balance is asserted where the goal asks for it. A test that seeds a store is honest
+about it: it changes the tally too, or asserts no balance.
+
+### Decision: how a bot's run is proved to replay (T7, 2026-12-22)
+**Options:** (a) record the run to a replay file and play it back with `econ replay`, which needs a reference
+to `Economicon.Persistence` from the game's test project and a file per case; (b) take the commands the world
+has queued each tick, copy their payload bytes, and submit them into a fresh world of the same seed in
+process.
+**Sources:** `src/Economicon.Sim/CommandStep.cs:114-150` (a tick drains the queue of exactly the commands whose
+target tick it is, so one read after the bot has played holds that tick's commands and no other),
+`src/Economicon.Sim/World.Commands.cs:97-135` (`QueuedCommandCount`, `GetQueuedCommand`, `Submit(in Command)`),
+and `tests/Economicon.Cli.Tests/EveryScenarioRecordedAndReplayedTests.cs`, which already sweeps the on-disk
+replay format for every committed scenario.
+**Chosen:** (b). The file format is covered by the engine's own sweep; what this goal has to prove is that a
+bot's commands are the whole of what it did, which the in-process log shows in 2,000 ticks and milliseconds,
+with no new dependency in the game's tests.
+
+**Routine choices.** The bots ship in the game's project rather than in its tests, because a bot is a host
+driving the game through the same public commands a mod or a tool would, and a test project could not be
+reached from either. `PlayerControls` numbers its commands itself, so a bot never has to track a sequence.
+The 100,000-workshop measurement is `[Category("Slow")]`: it takes about a second a run, which is the fast
+tier's whole budget for one test, and the 1,000-workshop case covers the same path between steps.
+
+**Notes for review.** The two standing notes are unchanged and both predate this task
+(`.github/macos-gate.slnf` from T1, `src/Economicon.Content/PublicAPI.Unshipped.txt` from T2); this task added
+none. One existing test changed for a reason: `tests/Economicon.Quality.Tests/CommittedPackTests.cs` names the
+new `idlegame.crowd` fixture pack in the committed packs' load order, which is what that list is for.
+
+**Follow-ups (not tasks).** `Economicon.Cli.Tests.DecimalQueryTests.Inspect_OfASnapshotOfDecimalState_PrintsWhatTheLiveQueryPrinted`
+failed once under load ("Unable to read beyond the end of the stream" while stopping a served world) and
+passed on its own and in the next full fast run; it looks like a race in how a serve is stopped, in the CLI
+and not in this goal. `econ inspect` of a snapshot without the game's pack named fails with a store-size
+message rather than saying a pack is missing.
