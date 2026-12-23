@@ -32,11 +32,11 @@ internal static class ViewModelMembers
     /// </summary>
     public static (
         ImmutableArray<BoundProperty> Properties,
-        ImmutableArray<string> Commands,
+        ImmutableArray<BoundCommand> Commands,
         ImmutableArray<ViewModelRefusal> Refuses) Of(INamedTypeSymbol type)
     {
         var properties = ImmutableArray.CreateBuilder<BoundProperty>();
-        var commands = ImmutableArray.CreateBuilder<string>();
+        var commands = ImmutableArray.CreateBuilder<BoundCommand>();
         var refuses = ImmutableArray.CreateBuilder<ViewModelRefusal>();
 
         // Properties and commands are looked up apart, so each has its own set of names and one name may
@@ -55,9 +55,16 @@ internal static class ViewModelMembers
             {
                 refuses.Add(ViewModelRefusal.OfANameTwice(type.Name, member, name));
             }
-            else if (member is IMethodSymbol)
+            else if (member is IMethodSymbol method)
             {
-                commands.Add(name);
+                if (WhyItCannotBeGiven(method) is { } cannot)
+                {
+                    refuses.Add(ViewModelRefusal.OfACommand(type.Name, method, cannot));
+                }
+                else
+                {
+                    commands.Add(new BoundCommand(name, Named(member)));
+                }
             }
             else if (member is IPropertySymbol property && Read(type.Name, property, name, refuses) is { } read)
             {
@@ -86,6 +93,30 @@ internal static class ViewModelMembers
         }
 
         return null;
+    }
+
+    // The generated giver calls the method by name and hands it nothing, so anything a call of that shape
+    // would not compile against is refused here rather than left to the compiler to report inside generated
+    // code, where the line it points at is not one the author wrote.
+    private static string? WhyItCannotBeGiven(IMethodSymbol method)
+    {
+        if (method.Parameters.Length > 0)
+        {
+            return "it takes arguments, and a click has none to give: read what the command needs off the "
+                + "view model itself";
+        }
+
+        if (!method.ReturnsVoid)
+        {
+            return "it answers a value, and nothing reads what a click answered";
+        }
+
+        if (method.IsStatic)
+        {
+            return "it is static, and a command is given to the view model a screen bound";
+        }
+
+        return method.IsGenericMethod ? "it is generic, so a click could not say which type to give it with" : null;
     }
 
     private static BoundProperty? Read(

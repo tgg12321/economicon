@@ -178,6 +178,9 @@ namespace Workshop
             };
         }
 
+        /// <summary>Its bound commands' names in index order, comma-separated, for such a message.</summary>
+        public static string BoundCommandNames => "Cool, warm";
+
         /// <summary>The index of the bound command called <paramref name="name"/>, or false and -1 for a name none has.</summary>
         public static bool TryCommandNamed(string name, out int command)
         {
@@ -188,6 +191,23 @@ namespace Workshop
                 _ => -1,
             };
             return command >= 0;
+        }
+
+        /// <summary>Gives the bound command at <paramref name="command"/>, which is what a click on a bound button does.</summary>
+        /// <exception cref="global::System.ArgumentOutOfRangeException">No bound command has that index.</exception>
+        public void Give(int command)
+        {
+            switch (command)
+            {
+                case 0:
+                    Cool();
+                    break;
+                case 1:
+                    Warm();
+                    break;
+                default:
+                    throw new global::System.ArgumentOutOfRangeException(nameof(command), command, "View model WarmthView has 2 bound commands.");
+            }
         }
 
         /// <summary>

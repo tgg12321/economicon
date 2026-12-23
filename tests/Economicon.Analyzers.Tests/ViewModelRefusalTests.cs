@@ -255,6 +255,23 @@ public class ViewModelRefusalTests
         Assert.That(run.Reported, Is.EqualTo(["ECON0131", "ECON0132"]));
     }
 
+    // A click gives a command by index and hands it nothing, so a method of any other shape is refused where
+    // the author wrote it rather than inside the generated call of it.
+    [TestCase("public void Warm(long by) { }", "arguments")]
+    [TestCase("public long Warm() => 0;", "answers a value")]
+    [TestCase("public static void Warm() { }", "static")]
+    [TestCase("public void Warm<T>() { }", "generic")]
+    public void Generate_ABoundMethodAClickCouldNotGive_NamesTheViewModelTheCommandAndWhy(
+        string member, string because)
+    {
+        var run = Generated(Binding(member));
+
+        Assert.That(run.Reported.Single(), Is.EqualTo("ECON0136"));
+        Assert.That(run.Messages, Does.Contain("'WarmthView'").And.Contain("'Warm'").And.Contain(because));
+        Assert.That(run.Messages, Does.Contain("(18,"), "the line the method is declared on");
+        Assert.That(run.Written, Is.Empty);
+    }
+
     // A view model with one good property, a row struct for a list property to be of, and the member under
     // test on line 18 of the source.
     private static string Binding(string member) =>

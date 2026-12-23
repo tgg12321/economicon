@@ -34,6 +34,9 @@ internal sealed record ViewModelRefusal
     /// <summary>A view model in an assembly that holds simulation code.</summary>
     public const string SimTierId = "ECON0135";
 
+    /// <summary>A bound command the build cannot give as the answer to a click.</summary>
+    public const string CommandId = "ECON0136";
+
     private static readonly DiagnosticDescriptor Declaration = Describe(
         DeclarationId,
         "A [ViewModel] class's declaration is not one the build can write into",
@@ -76,6 +79,13 @@ internal sealed record ViewModelRefusal
         + "holds what the simulation published, and is never saved or hashed. Move it to an assembly that "
         + "sets no EconomiconSimTier.");
 
+    private static readonly DiagnosticDescriptor Command = Describe(
+        CommandId,
+        "A [Bound] method is not one the build can give as a command",
+        "View model '{0}' binds the command '{1}', which the build cannot give: {2}. A bound command is "
+        + "declared 'public void Name()': a click gives it by index and nothing comes back, because what the "
+        + "simulation makes of an order reaches the screen through a publication.");
+
     private ViewModelRefusal(
         DiagnosticDescriptor rule, SourcePlace where, string type, string about, string of)
     {
@@ -111,6 +121,10 @@ internal sealed record ViewModelRefusal
     /// <summary>The second member to bind <paramref name="name"/>, which is where the error points.</summary>
     public static ViewModelRefusal OfANameTwice(string type, ISymbol member, string name) =>
         new(NameTwice, SourcePlace.Of(member), type, name, member.Name);
+
+    /// <summary><paramref name="because"/> says what about the method cannot be given as a command.</summary>
+    public static ViewModelRefusal OfACommand(string type, ISymbol method, string because) =>
+        new(Command, SourcePlace.Of(method), type, method.Name, because);
 
     /// <summary>A view model the tier of its assembly turns away, whatever else it is.</summary>
     public static ViewModelRefusal OfASimTier(string type, SourcePlace where, string tier) =>

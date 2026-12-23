@@ -171,6 +171,87 @@ public class BoundValuesTests
         });
     }
 
+    // A click on a bound button gives the view model's command, which is the one way back to the simulation:
+    // what the command does to the game comes back through a publication, never out of the click.
+    [Test]
+    public void Clicked_TheButtonACommandIsBoundTo_GivesThatCommand()
+    {
+        var tree = new WidgetTree();
+        var button = Button(tree);
+        _bound.Gives(tree, button, "warm", _view.Give);
+
+        var gave = _bound.Clicked(tree, button);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(gave, Is.True);
+            Assert.That(_view.Warmth, Is.EqualTo(1), "the command's own method ran");
+        });
+    }
+
+    [Test]
+    public void Clicked_AWidgetNoCommandIsBoundTo_GivesNothing()
+    {
+        var tree = new WidgetTree();
+        var button = Button(tree);
+        var beside = Button(tree);
+        _bound.Gives(tree, button, "warm", _view.Give);
+
+        var gave = _bound.Clicked(tree, beside);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(gave, Is.False);
+            Assert.That(_view.Warmth, Is.Zero);
+        });
+    }
+
+    // The frame's own report of where a click landed is NoWidget when none did, so a screen hands that
+    // straight over rather than guarding every frame.
+    [Test]
+    public void Clicked_NoWidgetAtAll_GivesNothing()
+    {
+        var tree = new WidgetTree();
+        var button = Button(tree);
+        _bound.Gives(tree, button, "warm", _view.Give);
+
+        Assert.That(_bound.Clicked(tree, WidgetTree.NoWidget), Is.False);
+    }
+
+    // A widget's index is handed to another widget as soon as the screen is rebuilt, so a binding holds the
+    // handle: a click on whatever took the index gives nothing.
+    [Test]
+    public void Clicked_TheIndexOfARebuiltScreensButton_GivesNothing()
+    {
+        var tree = new WidgetTree();
+        var button = Button(tree);
+        _bound.Gives(tree, button, "warm", _view.Give);
+        tree.Clear();
+        var rebuilt = Button(tree);
+
+        var gave = _bound.Clicked(tree, rebuilt);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rebuilt, Is.EqualTo(button), "the same index, another widget");
+            Assert.That(gave, Is.False);
+            Assert.That(_view.Warmth, Is.Zero);
+        });
+    }
+
+    [Test]
+    public void Gives_ANameNoCommandOfTheViewModelHas_ThrowsNamingTheViewModelTheNameAndTheNamesItHas()
+    {
+        var tree = new WidgetTree();
+        var button = Button(tree);
+
+        var thrown = Assert.Throws<ArgumentException>(() => _bound.Gives(tree, button, "Place", _view.Give));
+
+        Assert.That(
+            thrown.Message,
+            Does.Contain("WarmthView").And.Contain("Place").And.Contain("Cool, warm"));
+    }
+
     [Test]
     public void Shows_ANameTheViewModelDoesNotHave_ThrowsNamingTheViewModelTheNameAndTheNamesItHas()
     {
@@ -206,6 +287,13 @@ public class BoundValuesTests
             thrown.Message,
             Does.Contain("WarmthView").And.Contain("Place").And.Contain("Rows").And.Contain("Text"));
     }
+
+    private static int Button(WidgetTree tree) =>
+        tree.Add(
+            WidgetTree.Root,
+            tree.KindFor(WidgetTree.Button),
+            new WidgetLayout { Grow = 1 },
+            new ButtonWidget("Warm", new FixedAdvanceFontFace(), PixelSize));
 
     private static Reading Of(long entity, long degrees) =>
         new() { Entity = entity, Degrees = Fixed64.FromRaw(degrees << 32) };

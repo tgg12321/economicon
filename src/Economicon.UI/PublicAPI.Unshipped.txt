@@ -41,6 +41,7 @@ Economicon.UI.AtlasStatisticsJson
 Economicon.UI.BoundAttribute
 Economicon.UI.BoundAttribute.BoundAttribute(string? name = null) -> void
 Economicon.UI.BoundAttribute.Name.get -> string?
+Economicon.UI.BoundCommand
 Economicon.UI.BoundKind
 Economicon.UI.BoundKind.FixedPoint = 2 -> Economicon.UI.BoundKind
 Economicon.UI.BoundKind.Rows = 4 -> Economicon.UI.BoundKind
@@ -52,6 +53,8 @@ Economicon.UI.BoundText
 Economicon.UI.BoundTruth
 Economicon.UI.BoundValues<TView>
 Economicon.UI.BoundValues<TView>.BoundValues(TView! view) -> void
+Economicon.UI.BoundValues<TView>.Clicked(Economicon.UI.WidgetTree! tree, int widget) -> bool
+Economicon.UI.BoundValues<TView>.Gives(Economicon.UI.WidgetTree! tree, int widget, string! name, Economicon.UI.BoundCommand! give) -> void
 Economicon.UI.BoundValues<TView>.Refresh() -> int
 Economicon.UI.BoundValues<TView>.Rows(string! name, Economicon.UI.BoundRows! rows) -> Economicon.UI.RowSource!
 Economicon.UI.BoundValues<TView>.Shows(Economicon.UI.CheckboxWidget! widget, string! name, Economicon.UI.BoundTruth! truth) -> void
@@ -191,9 +194,11 @@ Economicon.UI.GlyphSupply.StartFrame() -> void
 Economicon.UI.GlyphSupply.Statistics.get -> Economicon.UI.AtlasStatistics
 Economicon.UI.GlyphSupply.TryGet(int font, int pixelSize, int glyph, out Economicon.UI.AtlasGlyph placed) -> bool
 Economicon.UI.IBoundView
+Economicon.UI.IBoundView.BoundCommandNames.get -> string!
 Economicon.UI.IBoundView.BoundPropertyNames.get -> string!
 Economicon.UI.IBoundView.BoundViewName.get -> string!
 Economicon.UI.IBoundView.KindOf(int index) -> Economicon.UI.BoundKind
+Economicon.UI.IBoundView.TryCommandNamed(string! name, out int index) -> bool
 Economicon.UI.IBoundView.TryPropertyNamed(string! name, out int index) -> bool
 Economicon.UI.IBoundView.VersionOf(int index) -> int
 Economicon.UI.IFontFace
@@ -766,6 +771,7 @@ static Economicon.UI.WidgetTree.Tabs.get -> Economicon.Core.NamespacedId
 static Economicon.UI.WidgetTree.Text.get -> Economicon.Core.NamespacedId
 static Economicon.UI.WidgetTree.Tooltip.get -> Economicon.Core.NamespacedId
 static Economicon.UI.WidgetTypes.Engine.get -> Economicon.Core.NamespacedId
+virtual Economicon.UI.BoundCommand.Invoke(int index) -> void
 virtual Economicon.UI.BoundRows.Invoke(int index) -> Economicon.UI.RowSource!
 virtual Economicon.UI.BoundText.Invoke(int index) -> string!
 virtual Economicon.UI.BoundTruth.Invoke(int index) -> bool

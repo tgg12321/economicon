@@ -26,3 +26,4 @@ ECON0132 | ViewModel | Error | ViewModelGenerator, a [Bound] property is of a ty
 ECON0133 | ViewModel | Error | ViewModelGenerator, a [Bound] list's row holds a field no table column can show
 ECON0134 | ViewModel | Error | ViewModelGenerator, a [ViewModel] class binds one name twice
 ECON0135 | ViewModel | Error | ViewModelGenerator, a [ViewModel] class is in an assembly that holds simulation code
+ECON0136 | ViewModel | Error | ViewModelGenerator, a [Bound] method is not one the build can give as a command

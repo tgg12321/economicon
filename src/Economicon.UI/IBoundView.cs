@@ -16,8 +16,14 @@ public interface IBoundView
     /// <summary>Its bound properties' names in index order, comma-separated, for such a message.</summary>
     public static abstract string BoundPropertyNames { get; }
 
+    /// <summary>Its bound commands' names in index order, comma-separated, for such a message.</summary>
+    public static abstract string BoundCommandNames { get; }
+
     /// <summary>The index of the bound property called <paramref name="name"/>, or false and -1 for a name none has.</summary>
     public static abstract bool TryPropertyNamed(string name, out int index);
+
+    /// <summary>The index of the bound command called <paramref name="name"/>, or false and -1 for a name none has.</summary>
+    public static abstract bool TryCommandNamed(string name, out int index);
 
     /// <summary>The kind of value the bound property at <paramref name="index"/> holds.</summary>
     public static abstract BoundKind KindOf(int index);

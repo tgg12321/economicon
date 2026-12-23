@@ -49,6 +49,39 @@ internal sealed class BoundValuesAllocationTests
         });
     }
 
+    // A click is as much a per-frame path as a refresh: the screen reports the pointer every frame and hands
+    // whatever it clicked to its bindings, which find the command by handle and give it.
+    [Test]
+    public void Clicked_FramesInWhichABoundButtonIsClickedAfterWarmUp_AllocatesNothing()
+    {
+        var tree = new WidgetTree();
+        var button = tree.Add(
+            WidgetTree.Root,
+            tree.KindFor(WidgetTree.Button),
+            new WidgetLayout { Grow = 1 },
+            new ButtonWidget("Warm", new FixedAdvanceFontFace(), PixelSize));
+        tree.LayOut(120, 60);
+        _bound.Gives(tree, button, "warm", _view.Give);
+        var given = false;
+
+        var allocated = Allocation.Measure(
+            WarmUpFrames,
+            MeasuredFrames,
+            _ =>
+            {
+                var clicked = tree.ReportPointer(
+                    new PointerFrame(1, 1) { WentDown = true, WentUp = true }, WidgetLooks.Neutral);
+                given = _bound.Clicked(tree, clicked);
+            });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(given, Is.True, "every measured frame clicked the bound button");
+            Assert.That(_view.Warmth, Is.EqualTo(WarmUpFrames + MeasuredFrames), "and gave its command");
+        });
+    }
+
     [Test]
     public void Refresh_FramesInWhichEveryBoundPropertyMovedAfterWarmUp_AllocatesNothing()
     {

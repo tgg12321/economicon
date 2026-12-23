@@ -24,6 +24,8 @@ public sealed class BoundValues<TView>
     private int _textCount;
     private ShownTruth[] _truths = [];
     private int _truthCount;
+    private GivenCommand[] _commands = [];
+    private int _commandCount;
 
     public BoundValues(TView view)
     {
@@ -70,6 +72,53 @@ public sealed class BoundValues<TView>
     {
         ArgumentNullException.ThrowIfNull(rows);
         return rows(PropertyOf(name, BoundKind.Rows, "a table or a list"));
+    }
+
+    /// <summary>
+    /// Has a click on <paramref name="widget"/> give the command called <paramref name="name"/>. The widget
+    /// is held as a handle, so a click on whatever took its index after a rebuild gives nothing.
+    /// </summary>
+    /// <exception cref="ArgumentException">The view model has no command of that name.</exception>
+    public void Gives(WidgetTree tree, int widget, string name, BoundCommand give)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(give);
+        if (!TView.TryCommandNamed(name, out var index))
+        {
+            throw NoneCalled(name, "command", TView.BoundCommandNames);
+        }
+
+        Room(ref _commands, _commandCount);
+        _commands[_commandCount++] = new GivenCommand(tree.HandleOf(widget), give, index);
+    }
+
+    /// <summary>
+    /// Gives the command bound to the widget a click landed on, and answers whether one was given. A screen
+    /// hands over what reporting the pointer answered, including <see cref="WidgetTree.NoWidget"/> for a
+    /// frame no click landed in. Allocates nothing.
+    /// </summary>
+    public bool Clicked(WidgetTree tree, int widget)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        if (widget == WidgetTree.NoWidget)
+        {
+            return false;
+        }
+
+        for (var given = 0; given < _commandCount; given++)
+        {
+            ref var bound = ref _commands[given];
+            if (tree.WidgetOf(bound.Widget) != widget)
+            {
+                continue;
+            }
+
+            bound.Give(bound.Index);
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -125,14 +174,7 @@ public sealed class BoundValues<TView>
         ArgumentNullException.ThrowIfNull(name);
         if (!TView.TryPropertyNamed(name, out var index))
         {
-            throw new ArgumentException(
-                string.Format(
-                    CultureInfo.InvariantCulture,
-                    "View model {0} has no bound property called {1}. It has {2}.",
-                    TView.BoundViewName,
-                    name,
-                    TView.BoundPropertyNames.Length == 0 ? "none" : TView.BoundPropertyNames),
-                nameof(name));
+            throw NoneCalled(name, "property", TView.BoundPropertyNames);
         }
 
         var holds = TView.KindOf(index);
@@ -153,6 +195,19 @@ public sealed class BoundValues<TView>
         return index;
     }
 
+    // Both refusals name the view model, because a screen binds several and the name alone would not say
+    // which one turned it down, and the names it does have, because that is what the author is looking for.
+    private static ArgumentException NoneCalled(string name, string member, string names) =>
+        new(
+            string.Format(
+                CultureInfo.InvariantCulture,
+                "View model {0} has no bound {1} called {2}. It has {3}.",
+                TView.BoundViewName,
+                member,
+                name,
+                names.Length == 0 ? "none" : names),
+            nameof(name));
+
     // Binding happens at setup, never in a frame, so the array is grown then rather than sized by a caller.
     private static void Room<TBound>(ref TBound[] bound, int count)
     {
@@ -168,6 +223,13 @@ public sealed class BoundValues<TView>
         internal readonly BoundText Read = read;
         internal readonly int Index = index;
         internal int Version = version;
+    }
+
+    private readonly struct GivenCommand(WidgetHandle widget, BoundCommand give, int index)
+    {
+        internal readonly WidgetHandle Widget = widget;
+        internal readonly BoundCommand Give = give;
+        internal readonly int Index = index;
     }
 
     private struct ShownTruth(CheckboxWidget widget, BoundTruth read, int index, int version)

@@ -109,7 +109,7 @@ internal static partial class ViewModelSource
     }
 
     private static List<string> Members(
-        INamedTypeSymbol type, ImmutableArray<BoundProperty> properties, ImmutableArray<string> commands)
+        INamedTypeSymbol type, ImmutableArray<BoundProperty> properties, ImmutableArray<BoundCommand> commands)
     {
         var lines = new List<string>();
         Add(lines, properties.SelectMany(Held));
@@ -132,7 +132,15 @@ internal static partial class ViewModelSource
             Add(lines, ReaderOf(type, properties, kind));
         }
 
-        Add(lines, NamedOf("Command", "command", commands));
+        Add(lines, CommandNamesOf(commands));
+        Add(lines, NamedOf("Command", "command", commands.Select(command => command.Name)));
+
+        // The giver is written only for a view model that has a command, so a button bound to one that could
+        // give nothing is a build error rather than a throw while the game runs.
+        if (commands.Length > 0)
+        {
+            Add(lines, Giving(type, commands));
+        }
 
         foreach (var property in properties.Where(property => property.Kind == BoundKind.Rows))
         {
@@ -219,6 +227,34 @@ internal static partial class ViewModelSource
     [
         "/// <summary>Its bound properties' names in index order, comma-separated, for such a message.</summary>",
         $"public static string BoundPropertyNames => \"{string.Join(", ", properties.Select(property => property.Name))}\";",
+    ];
+
+    private static IEnumerable<string> CommandNamesOf(ImmutableArray<BoundCommand> commands) =>
+    [
+        "/// <summary>Its bound commands' names in index order, comma-separated, for such a message.</summary>",
+        $"public static string BoundCommandNames => \"{string.Join(", ", commands.Select(command => command.Name))}\";",
+    ];
+
+    // What a click on a bound button does: a switch over the index, so nothing is looked up by name and no
+    // delegate is held per command.
+    private static IEnumerable<string> Giving(INamedTypeSymbol type, ImmutableArray<BoundCommand> commands) =>
+    [
+        "/// <summary>Gives the bound command at <paramref name=\"command\"/>, which is what a click on a bound button does.</summary>",
+        "/// <exception cref=\"global::System.ArgumentOutOfRangeException\">No bound command has that index.</exception>",
+        "public void Give(int command)",
+        "{",
+        "    switch (command)",
+        "    {",
+        .. commands.SelectMany((command, index) => new[]
+        {
+            $"        case {index}:",
+            $"            {command.Member}();",
+            "            break;",
+        }),
+        "        default:",
+        $"            throw {ThrownForCommand(type, commands.Length)};",
+        "    }",
+        "}",
     ];
 
     // A switch over string constants, which the compiler lowers to comparisons or to a hash-based jump table
@@ -321,6 +357,10 @@ internal static partial class ViewModelSource
     private static string ThrownFor(INamedTypeSymbol type, int count) =>
         "new global::System.ArgumentOutOfRangeException(nameof(property), property, "
         + $"\"View model {type.Name} has {count} bound {(count == 1 ? "property" : "properties")}.\")";
+
+    private static string ThrownForCommand(INamedTypeSymbol type, int count) =>
+        "new global::System.ArgumentOutOfRangeException(nameof(command), command, "
+        + $"\"View model {type.Name} has {count} bound {(count == 1 ? "command" : "commands")}.\")";
 
     private static string ThrownForKind(INamedTypeSymbol type, string none) =>
         "new global::System.ArgumentOutOfRangeException(nameof(property), property, "

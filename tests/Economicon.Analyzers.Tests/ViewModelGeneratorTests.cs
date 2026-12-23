@@ -80,6 +80,48 @@ public class ViewModelGeneratorTests
         });
     }
 
+    // A click on a bound button gives a command by index, so a view model that has commands gets one method
+    // that gives any of them. A view model with none gets no such method, which is how binding a button to a
+    // view model that could give nothing is a build error rather than a throw while the game runs.
+    [Test]
+    public void Generate_AViewModelWithCommands_WritesTheirNamesAndOneMethodThatGivesThemByIndex()
+    {
+        var run = Generated(ViewModelSources.OfEveryKind);
+
+        Assert.That(run.Errors, Is.Empty);
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.Written[0], Does.Contain("BoundCommandNames => \"Cool, warm\""));
+            Assert.That(run.Written[0], Does.Contain("public void Give(int command)"));
+            Assert.That(run.Written[0], Does.Contain("Cool();"), "the command's own member, not its bound name");
+            Assert.That(run.Written[0], Does.Contain("Warm();"));
+        });
+    }
+
+    [Test]
+    public void Generate_AViewModelWithNoCommand_WritesNoMethodThatGivesOne()
+    {
+        const string NoCommand = """
+            using Economicon.UI;
+
+            [ViewModel]
+            internal sealed partial class WarmthView
+            {
+                [Bound]
+                public partial long Warmth { get; set; }
+            }
+            """;
+
+        var run = Generated(NoCommand);
+
+        Assert.That(run.Errors, Is.Empty);
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.Written[0], Does.Contain("BoundCommandNames => \"\""));
+            Assert.That(run.Written[0], Does.Not.Contain("Give(int command)"));
+        });
+    }
+
     [Test]
     public void Generate_AViewModelInsidePartialTypesAndNoNamespace_WritesCodeThatCompiles()
     {

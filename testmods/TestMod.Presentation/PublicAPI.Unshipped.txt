@@ -105,6 +105,7 @@ static TestMod.Presentation.WarmthBar.Track.get -> Economicon.Render.Rgba
 static TestMod.Presentation.WarmthBarType.Kind.get -> Economicon.Core.NamespacedId
 static TestMod.Presentation.WarmthBarType.RegisteredBesideTheEngineKinds() -> Economicon.UI.WidgetTypes!
 static TestMod.Presentation.WarmthBarType.Registrant.get -> Economicon.Core.NamespacedId
+static TestMod.Presentation.WarmthReadings.BoundCommandNames.get -> string!
 static TestMod.Presentation.WarmthReadings.BoundPropertyNames.get -> string!
 static TestMod.Presentation.WarmthReadings.BoundViewName.get -> string!
 static TestMod.Presentation.WarmthReadings.KindOf(int property) -> Economicon.UI.BoundKind
