@@ -789,3 +789,5 @@ static Economicon.UI.TextValue.operator !=(Economicon.UI.TextValue left, Economi
 static Economicon.UI.TextValue.operator ==(Economicon.UI.TextValue left, Economicon.UI.TextValue right) -> bool
 ~override Economicon.UI.TextValue.Equals(object obj) -> bool
 ~override Economicon.UI.TextValue.ToString() -> string
+Economicon.UI.LoadedTextsJson
+static Economicon.UI.LoadedTextsJson.Write(Economicon.UI.TextLibrary! texts, System.IO.Stream! output) -> void
