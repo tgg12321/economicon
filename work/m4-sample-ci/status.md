@@ -1,3 +1,3 @@
-**Now:** Both pictures are now taken on Windows and Linux in the check, and download as evidence
+**Now:** The Windows and Linux pictures are stored, and each run must now match its own
 **Health:** on-track
-**Updated:** 2026-12-23T01:42:24Z
+**Updated:** 2026-12-23T03:25:47Z

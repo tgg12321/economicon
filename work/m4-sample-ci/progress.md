@@ -329,3 +329,95 @@ the sample. `.github/workflows/ci.yml`: the six capture and upload steps this ta
 publishes the sample in the NativeAOT job, check whether the check job's gate already leaves that build behind
 and the step can go. Nothing yet proves a capture step is red when the helper exits 1 — the helper's own exit
 code is tested in `SampleCaptureTests`, and T7 proves the end-to-end red.
+
+## 2026-12-22, T4: the committed references, their provenance, and a comparison that must pass
+
+**What changed** `.github/sample-references/` now holds the four pictures the Windows x64 and Linux x64 checks
+compare against — `sample-<system>-<architecture>-<variant>.png`, the helper's own naming — each with a
+`sample-<system>-<architecture>-<variant>.provenance.json` beside it. The check job gained two comparison
+steps, one per variant, between the captures and the uploads, so every capturing machine must match its own
+reference or the job is red. `.github/sample-capture.ps1` now prints each picture's sha256 and length after
+the report summary, which is what made the references provable (A4). `CiMachines.ChooseAsync` moved out of
+`CiMachinesTests` into `CiMachines.cs` and gained `TrailsThatCaptureAsync()`, so the reference tests ask the
+workflow's own machine list which references must exist rather than repeating it.
+
+**Evidence** `scripts/check.ps1` GREEN in 102.9s (build 47.8s, fast tests 48.2s, guard scan 6.8s; the 3s
+fast-test limit was not judged, other programs used 30% of this PC). 62 tests over `SampleReferenceTests`,
+`SampleComparisonStepsTests`, `SampleComparisonTests`, `SampleCaptureTests`, `CiMachinesTests` and
+`CiWorkflowTests` pass in 13 s. The new ones: `SampleReferences_AreCommittedForEveryMachineThatCaptures_InBothVariants`,
+`SampleReferenceProvenance_SaysWhereEachPictureCameFrom_AndAnswersForThatPicture`,
+`SampleReferences_HoldNothingBeyondThosePicturesAndTheirProvenance`, and the eight
+`CheckJob_Compares…` step tests (one step per variant, run whatever the steps before did, only on machines
+with references and naming no system itself, bounded, unpiped, no reference folder of its own, the captures
+this run took, and before the uploads). Teeth: a provenance with an empty backend and a wrong `press`, a
+picture replaced by the other variant's, and a stray file in the folder turned two of the three reference
+tests red at once; the third checks only size, which that swap kept.
+
+**The hashes that make the references references** Run 51226538172 (commit e4ebc995) captured both variants on
+both machines. windows-latest printed `tick 120 of 120 asked for, 4 frames on direct3d12` and
+`sha256 21a70e6f7b7af9cc5c856a5a09894d7d73eb9e090b4d770d7876a86dd99c4971 of 18735 bytes` for base, and tick
+121 with `d65cb70da1f43027ed6bb5df5a734101d3b71d8550c16d5f21d3bc9c8e301ecd of 18704 bytes` for modded.
+ubuntu-latest printed `4 frames on vulkan` (Mesa's software driver, installed by the gate action) and the same
+two hashes. Both are the hashes of the two pictures captured on this PC (Windows 11 x64, a real Direct3D 12
+card), so the committed bytes are each machine's own picture; see A4 in questions.md for why that is how the
+Linux file was obtained and what would change if the pictures ever differ. The sample draws flat, unfiltered
+sprite quads and glyph quads at integer positions, which is why three different drivers agree to the byte.
+
+**What the pictures show** Base: a near-black 2560x1440 field; two diagonal chains of small coloured squares
+(red, green, blue, yellow, grey, blue) near the top-left, the second offset about 70 px right; a third partial
+chain at the top-right near the edge; "120" in small text at the bottom-left. Modded: the same two chains
+recoloured pink and crimson by the mod's replacement texture, one extra sprite, a magenta dot in the very
+top-right corner, and "121" at the bottom-left. Repeatability: two capture rounds on this PC gave byte-identical
+pictures for both variants, and `econ compare-pictures` on both pairs printed
+`measured: 0 of 3686400 pixels differ, largest channel difference 0`.
+
+**It works, not only the tests** Ran the comparison step's own command against the committed references:
+both variants printed `Same …`, `rule: exact-pixels, tolerance 0 per channel`,
+`measured: 0 of 3686400 pixels differ` and exited 0. Then put the base picture where the modded capture goes:
+exit 1, `PixelsDiffer`, `measured: 4748 of 3686400 pixels differ, largest channel difference 255`, with
+`sample-windows-x64-modded.comparison.json` and `sample-windows-x64-modded.difference.png` written beside the
+capture — the upload step's `sample-<trail>-<variant>.*` glob takes both with the picture, so a failure's report
+and difference image leave with the other artifacts. Opened the difference picture: it shows exactly the two
+sprite chains, the corner dot and the overlapping tick text, so the diagnosis is readable.
+
+**Reproducing a capture and a comparison by hand** From the repository root, on the machine whose reference you
+want (the four files live in `.github/sample-references/`):
+
+```
+dotnet build samples/SampleScene.Run -c Release --nologo
+pwsh -NoProfile -File .github/sample-capture.ps1 -Sample dotnet `
+  -Assembly samples/SampleScene.Run/bin/Release/net10.0/SampleScene.Run.dll `
+  -Variant base -Into tmp/captures          # and again with -Variant modded
+dotnet build src/Economicon.Cli -c Release --nologo
+pwsh -NoProfile -File .github/sample-comparison.ps1 -Econ dotnet `
+  -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll `
+  -Variant base -Captures tmp/captures      # and again with -Variant modded
+```
+
+The capture helper writes `sample-<system>-<architecture>-<variant>.{png,json,stdout.txt,stderr.txt}` and
+prints the picture's sha256; the comparison helper finds this machine's reference itself (no argument points
+at another machine's), writes `…comparison.json` beside the capture, draws `…difference.png` only on a
+failure, and exits 0 or 1. The underlying command is
+`econ compare-pictures <reference> <actual> --json --difference <file>`.
+
+**Provenance format** One JSON object per reference: `picture`, `system`, `architecture`, `gpuBackend`, `gpu`
+(what actually drew it, in words), `revision` (the 40-character commit), `capture` (the helper, the exact
+arguments, `seed`, `tick`, `width`, `height`, `variant`, `press`, `publicationTick`), `sha256`, `bytes`,
+`obtained` (where the bytes were written and how they were shown to be this machine's picture) and `reason`
+(why this file is the reference). `SampleReferenceProvenance_…` holds every one of those fields to the capture
+specification and to the picture beside it, so a provenance that stops answering for its file is red.
+
+**Routine choices** Provenance as JSON beside each picture, not one index file: a reference and its account
+move, change and are reviewed together, and the folder test is then a plain pairing check. Written by hand
+rather than generated from the capture report, because `obtained` and `reason` are the parts no run knows.
+
+**Reasons for the notes for review** `.github/sample-capture.ps1`: prints each picture's sha256, which is how a
+reference is tied to the run that drew it. `.github/workflows/ci.yml`: the two comparison steps. The eight
+`.github/sample-references/*` files: the references this task commits and their provenance. All are CI, which
+`quality/protected-paths.txt` marks `open`.
+
+**Follow-ups** The full-size acceptance job of run 51226538172 failed on
+`AutosaveLoadAllocationTests.Saves_OfAWorldSixteenTimesTheSize_…` with "4 of 4 saves were written within
+00:00:30" — a 30 s save budget missed on a loaded hosted runner, in a path no commit on this branch touches.
+Watch whether the next run repeats it. Nothing yet proves the *comparison step* is red end to end in CI when a
+picture changes; T7's deliberate red is where that is proved.

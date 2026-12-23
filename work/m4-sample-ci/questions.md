@@ -47,3 +47,24 @@ see as an image, and both widths and heights are already in the report (`referen
 it says it is: every channel of every pixel that differs, at the size both pictures share.
 **To change it later:** One branch in the command and one test. No format or report change: the report already
 carries both sizes.
+
+## A4 (T4, 2026-12-22): Owner review: the Linux reference is the Linux machine's picture, copied here
+**Question:** The four reference pictures must each be the picture its own machine draws. Downloading a
+runner's artifact is outside what this session may run (`gh run download` needs the owner), so how is the
+Linux x64 reference obtained without weakening what "its own machine's picture" means?
+**Options:** (a) Make each capture print its picture's sha256, read the Linux runner's hash out of the run log
+(`gh run view --log` is allowed), and commit bytes whose hash is that hash; the file is then provably the
+runner's picture, whatever machine wrote the bytes. (b) Park the task until the owner downloads the four
+artifacts by hand and drops them in the folder: slower, and he has to repeat it whenever a picture changes.
+(c) Install a Linux toolchain and Mesa's software Vulkan driver in this PC's WSL and capture there: changes
+the owner's machine, takes a long time, and still proves nothing without (a)'s hash.
+**Chosen:** (a). Run 51226538172 drew all four pictures on their own machines and printed, for the base,
+`sha256 21a70e6f7b7af9cc5c856a5a09894d7d73eb9e090b4d770d7876a86dd99c4971 of 18735 bytes` on both
+windows-latest (direct3d12) and ubuntu-latest (Mesa's software Vulkan), and for the modded,
+`d65cb70da1f43027ed6bb5df5a734101d3b71d8550c16d5f21d3bc9c8e301ecd of 18704 bytes` on both. Those are the
+hashes of the two pictures captured on this PC, so the committed files are each machine's own picture bit for
+bit. Every `.provenance.json` says plainly where its bytes were written and how they were shown to be that
+machine's, so nothing here reads as "the same picture will do".
+**To change it later:** Replace the file with the downloaded artifact and update one `obtained` line; the
+hash, the comparison and the tests stay as they are. If a future picture is *not* identical across machines,
+(a) no longer produces the Linux bytes and the task would need (b).
