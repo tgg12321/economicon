@@ -11,7 +11,9 @@ public sealed class TextWidget
 {
     private readonly int _ownPixelSize;
     private LaidOutGlyph[] _glyphs;
-    private string _text;
+    private char[] _characters;
+    private int _length;
+    private string? _asText;
     private bool _stale = true;
 
     public TextWidget(string text, IFontFace face, int pixelSize)
@@ -20,27 +22,29 @@ public sealed class TextWidget
         ArgumentNullException.ThrowIfNull(face);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelSize);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(pixelSize, TextLayout.LargestPixelSize);
-        _text = text;
+        _characters = text.ToCharArray();
+        _length = text.Length;
+        _asText = text;
         _glyphs = new LaidOutGlyph[text.Length];
         _ownPixelSize = pixelSize;
         Face = face;
         PixelSize = pixelSize;
     }
 
-    /// <summary>What the widget says. Giving it other text has the next layout lay that text out.</summary>
+    /// <summary>
+    /// What the widget says. Giving it other text has the next layout lay that text out. Text filled into a
+    /// buffer reaches the widget as characters instead, and reading it back as a string builds one then.
+    /// </summary>
     public string Text
     {
-        get => _text;
+        get => _asText ??= new string(_characters.AsSpan(0, _length));
         set
         {
             ArgumentNullException.ThrowIfNull(value);
-            if (string.Equals(value, _text, StringComparison.Ordinal))
+            if (Say(value))
             {
-                return;
+                _asText = value;
             }
-
-            _text = value;
-            _stale = true;
         }
     }
 
@@ -58,6 +62,31 @@ public sealed class TextWidget
     internal ReadOnlySpan<LaidOutGlyph> Glyphs => _glyphs.AsSpan(0, LaidOut.GlyphCount);
 
     internal bool Stale => _stale;
+
+    /// <summary>
+    /// Has the widget say these characters, which it copies into a buffer of its own, and answers whether
+    /// they differ from what it was saying. A value filled into a caller's buffer reaches a widget this way,
+    /// so a text that changes every frame costs no string. The buffer doubles when it has to grow, so a
+    /// widget whose text grows a character at a time settles at a size rather than taking one per step.
+    /// </summary>
+    internal bool Say(ReadOnlySpan<char> characters)
+    {
+        if (characters.SequenceEqual(_characters.AsSpan(0, _length)))
+        {
+            return false;
+        }
+
+        if (_characters.Length < characters.Length)
+        {
+            _characters = new char[Math.Max(characters.Length, _characters.Length * 2)];
+        }
+
+        characters.CopyTo(_characters);
+        _length = characters.Length;
+        _asText = null;
+        _stale = true;
+        return true;
+    }
 
     internal void MakeStale() => _stale = true;
 
@@ -79,13 +108,14 @@ public sealed class TextWidget
 
     internal void LayOut(int wrapWidth)
     {
-        if (_glyphs.Length < _text.Length)
+        if (_glyphs.Length < _length)
         {
-            _glyphs = new LaidOutGlyph[_text.Length];
+            _glyphs = new LaidOutGlyph[_length];
         }
 
         // A box narrower than a glyph still lays out: the text wraps at one character a line and is clipped.
-        LaidOut = TextLayout.Of(_text, Face, PixelSize, Math.Max(1, wrapWidth), _glyphs);
+        LaidOut = TextLayout.Of(
+            _characters.AsSpan(0, _length), Face, PixelSize, Math.Max(1, wrapWidth), _glyphs);
         _stale = false;
     }
 }
