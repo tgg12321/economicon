@@ -758,3 +758,8 @@ because a chart with no history labels no axis and so asks for no glyph.
   load, and it cannot be wrong; a game that cared would size for its own style.
 - `WarmthTrend` repeats the font, atlas, glyph supply and draw list plumbing `FloorLedger` already has. If a
   third mod screen wants it, the three should share a small opener rather than a fourth copy.
+
+**No task is workable after T7.** T8 (the hover tooltip) waits on `m5-widgets`, which has only a goal.md on
+`main`; T9 (binding to published properties) waits on `m5-data-binding`, the same; T10 (timing and the
+baseline) is held on the owner's pause on heavy performance work and on `m4-frame-bench`. Checked against
+`origin/main` on 2026-12-23. status.md is `stuck` until one of those lifts.
