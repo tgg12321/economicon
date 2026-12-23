@@ -78,6 +78,81 @@ public class ScenarioMeasurementTests
                 "The frame pass did not complete every measured tick."));
     }
 
+    /// <summary>
+    /// A scenario whose measured window has to contain an event on a cadence of its own keeps measuring past
+    /// the ticks it states until the event has happened, and only the ticks that really ran are summarized
+    /// (work/m4-frame-bench/goal.md, <c>Heaviest tick</c>).
+    /// </summary>
+    [Test]
+    public void Of_AScenarioStillWaitingForItsEvent_MeasuresMoreTicksAndSummarizesOnlyThoseThatRan()
+    {
+        var ran = 0;
+        var scenario = new BenchmarkScenario("test:extends", 2, 5, Budget, _ => _ => ran++)
+        {
+            MayAllocate = true,
+            MostMeasuredTicks = 20,
+            MoreMeasuredTicksNeeded = () => ran < 10,
+        };
+
+        var measurement = ScenarioMeasurement.Of(scenario, new FakeClock(default));
+
+        Assert.Multiple(() =>
+        {
+            // Two warm-up ticks, the five measured ones the scenario states, and three more until the event:
+            // eight measured ticks of the twenty there was room for.
+            Assert.That(ran, Is.EqualTo(10));
+
+            // Every tick of this clock takes one microsecond. The twelve slots no tick filled read as no time
+            // at all, and a pass that summarized them would report a median and a maximum of zero.
+            Assert.That(measurement.MedianNanoseconds, Is.EqualTo(NanosecondsPerMicrosecond));
+            Assert.That(measurement.MaximumNanoseconds, Is.EqualTo(NanosecondsPerMicrosecond));
+        });
+    }
+
+    // The window is bounded: a pass whose event never comes stops at the most ticks the scenario allows and
+    // reports what it measured, leaving the scenario's own faults to say the event never came.
+    [Test]
+    public void Of_AScenarioWhoseEventNeverComes_StopsAtTheMostMeasuredTicksItAllows()
+    {
+        var ran = 0;
+        var scenario = new BenchmarkScenario("test:capped", 0, 3, Budget, _ => _ => ran++)
+        {
+            MayAllocate = true,
+            MostMeasuredTicks = 7,
+            MoreMeasuredTicksNeeded = () => true,
+        };
+
+        ScenarioMeasurement.Of(scenario, new FakeClock(default));
+
+        Assert.That(ran, Is.EqualTo(7));
+    }
+
+    // A frame pass counts its completions against the ticks that really ran, not against the room the longest
+    // window was given: a pass that needed no extension would otherwise fault for frames it never submitted.
+    [Test]
+    public void Of_AFramePassThatNeededNoExtension_CountsItsCompletionsAgainstTheTicksThatRan()
+    {
+        long submitted = 10;
+        long completed = 8;
+        var frames = new FramePass(
+            () => completed = submitted++ - 1,
+            () => new FrameEvidence(submitted, null, default, default, 0, 0, 0),
+            () => completed,
+            frame => TimeSpan.FromMicroseconds(frame),
+            () => completed = submitted,
+            TimeProvider.System);
+        var scenario = new BenchmarkScenario("test:unextended", 2, 5, Budget, _ => frames.Tick)
+        {
+            MayAllocate = true,
+            MostMeasuredTicks = 20,
+            MoreMeasuredTicksNeeded = () => false,
+        };
+
+        var measurement = ScenarioMeasurement.Of(scenario, new FakeClock(default));
+
+        Assert.That(measurement.MaximumNanoseconds, Is.Positive);
+    }
+
     private const long NanosecondsPerMicrosecond = 1_000;
 
     private static readonly TickBudget Budget = new(

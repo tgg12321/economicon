@@ -21,13 +21,13 @@ public class FramePassTests
         var times = new long[4];
 
         pass.Tick(0);
-        pass.Collect(times, final: false);
+        pass.Collect(times, times.Length, final: false);
         pass.Tick(1);
         pass.Tick(2);
         frames.Completed = 3;
-        pass.Collect(times, final: false);
+        pass.Collect(times, times.Length, final: false);
         pass.Tick(3);
-        pass.Collect(times, final: true);
+        pass.Collect(times, times.Length, final: true);
 
         Assert.That(frames.Read, Is.EqualTo(new long[] { 1, 2, 3, 4 }));
         Assert.That(times, Is.EqualTo(new long[] { 10, 20, 30, 40 }));
@@ -43,9 +43,9 @@ public class FramePassTests
 
         pass.Tick(0);
         frames.Completed = 1;
-        pass.Collect(times, final: false);
-        pass.Collect(times, final: false);
-        pass.Collect(times, final: false);
+        pass.Collect(times, times.Length, final: false);
+        pass.Collect(times, times.Length, final: false);
+        pass.Collect(times, times.Length, final: false);
 
         Assert.That(frames.Read, Is.EqualTo(new long[] { 1 }));
         Assert.That(pass.Completions, Is.EqualTo(1));
@@ -65,9 +65,9 @@ public class FramePassTests
         frames.Completed = 2;
 
         pass.Tick(3);
-        pass.Collect(times, final: false);
+        pass.Collect(times, times.Length, final: false);
         var beforeTheDrain = times[0];
-        pass.Collect(times, final: true);
+        pass.Collect(times, times.Length, final: true);
 
         Assert.That(beforeTheDrain, Is.Zero);
         Assert.That(frames.Read, Is.EqualTo(new long[] { 4 }));
@@ -82,11 +82,11 @@ public class FramePassTests
         var times = new long[3];
 
         pass.Tick(0);
-        pass.Collect(times, final: false);
+        pass.Collect(times, times.Length, final: false);
         pass.Tick(1);
-        pass.Collect(times, final: false);
+        pass.Collect(times, times.Length, final: false);
         pass.Tick(2);
-        pass.Collect(times, final: true);
+        pass.Collect(times, times.Length, final: true);
 
         Assert.That(frames.Drains, Is.EqualTo(1));
         Assert.That(times, Is.EqualTo(new long[] { 10, 20, 30 }));
@@ -102,11 +102,11 @@ public class FramePassTests
         var times = new long[3];
 
         pass.Tick(0);
-        pass.Collect(times, final: false);
+        pass.Collect(times, times.Length, final: false);
         pass.Tick(1);
-        pass.Collect(times, final: false);
+        pass.Collect(times, times.Length, final: false);
         pass.Tick(2);
-        pass.Collect(times, final: true);
+        pass.Collect(times, times.Length, final: true);
 
         Assert.That(pass.SlowestFrameTime, Is.EqualTo(TimeSpan.FromMilliseconds(20)));
         Assert.That(pass.Slowest.SubmittedFrame, Is.EqualTo(1));
@@ -127,7 +127,7 @@ public class FramePassTests
         pass.Tick(0);
 
         Assert.That(
-            () => pass.Collect(times, final: true),
+            () => pass.Collect(times, times.Length, final: true),
             Throws.InvalidOperationException.With.Message.EqualTo(
                 "Measured frame 1 completed with no interval of its own."));
     }
@@ -141,7 +141,7 @@ public class FramePassTests
         var pass = frames.Pass(new FakeClock(default));
         var times = new long[5];
         pass.Tick(0);
-        pass.Collect(times, final: false);
+        pass.Collect(times, times.Length, final: false);
         for (var tick = 1; tick < 5; tick++)
         {
             pass.Tick(tick);
@@ -150,7 +150,7 @@ public class FramePassTests
         frames.Completed = 5;
 
         Assert.That(
-            () => pass.Collect(times, final: false),
+            () => pass.Collect(times, times.Length, final: false),
             Throws.InvalidOperationException.With.Message.EqualTo(
                 "Measured frame 1 completed after frame 5 had taken its record."));
     }
@@ -167,7 +167,7 @@ public class FramePassTests
         var times = new long[1];
 
         pass.Tick(0);
-        pass.Collect(times, final: true);
+        pass.Collect(times, times.Length, final: true);
 
         Assert.That(pass.Slowest.CpuFrameTime, Is.EqualTo(TimeSpan.FromMicroseconds(100)));
         Assert.That(pass.Slowest.CpuTimeToSubmit, Is.EqualTo(TimeSpan.FromMicroseconds(1)));

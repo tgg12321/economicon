@@ -62,7 +62,7 @@ internal sealed class FramePass(
         _inFlight[(int)(_submitted % _inFlight.Length)] = frame;
     }
 
-    internal void Collect(long[] times, bool final)
+    internal void Collect(long[] times, int submitted, bool final)
     {
         // The first measured submission follows setup and warm-up, some of which may
         // still be in flight. Only retirements at or above this number belong here.
@@ -106,7 +106,7 @@ internal sealed class FramePass(
             _count++;
         }
 
-        if (final && _count != times.Length)
+        if (final && _count != submitted)
         {
             throw new InvalidOperationException("The frame pass did not complete every measured tick.");
         }

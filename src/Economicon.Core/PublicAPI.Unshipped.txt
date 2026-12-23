@@ -34,6 +34,10 @@ Economicon.Core.BenchmarkScenario.MayAllocate.init -> void
 Economicon.Core.BenchmarkScenario.MeasuredTicks.get -> int
 Economicon.Core.BenchmarkScenario.MedianLimit.get -> Economicon.Core.MedianLimit?
 Economicon.Core.BenchmarkScenario.MedianLimit.init -> void
+Economicon.Core.BenchmarkScenario.MoreMeasuredTicksNeeded.get -> System.Func<bool>?
+Economicon.Core.BenchmarkScenario.MoreMeasuredTicksNeeded.init -> void
+Economicon.Core.BenchmarkScenario.MostMeasuredTicks.get -> int
+Economicon.Core.BenchmarkScenario.MostMeasuredTicks.init -> void
 Economicon.Core.BenchmarkScenario.Name.get -> string!
 Economicon.Core.BenchmarkScenario.ParallelWork.get -> Economicon.Core.ParallelWork?
 Economicon.Core.BenchmarkScenario.ParallelWork.init -> void

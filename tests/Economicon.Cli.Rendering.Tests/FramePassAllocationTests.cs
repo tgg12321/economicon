@@ -92,7 +92,7 @@ public class FramePassAllocationTests
             host.Injection.ReleaseKey(Key.Space);
             host.Injection.PressKey(Key.Space);
             pass.Tick(frame);
-            pass.Collect(times, final: false);
+            pass.Collect(times, times.Length, final: false);
         });
 
         return (bytes, pass.Completions);

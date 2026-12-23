@@ -166,4 +166,31 @@ public class BenchmarkScenarioTests
             },
             Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("value"));
     }
+
+    // A scenario whose window is a count of ticks never extends it, so the most it may measure is that count.
+    [Test]
+    public void MostMeasuredTicks_NoExtensionStated_IsTheMeasuredTicks()
+    {
+        var scenario = new BenchmarkScenario(
+            "testmod:workshop", warmUpTicks: 0, measuredTicks: 7, Budget, static _ => static _ => { });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.MostMeasuredTicks, Is.EqualTo(7));
+            Assert.That(scenario.MoreMeasuredTicksNeeded is null, Is.True);
+        });
+    }
+
+    // A longest window shorter than the window the scenario states would shorten it, which no extension may do.
+    [Test]
+    public void MostMeasuredTicks_FewerThanTheMeasuredTicks_ThrowsNamingTheLongestWindow()
+    {
+        Assert.That(
+            () => new BenchmarkScenario(
+                "testmod:workshop", warmUpTicks: 0, measuredTicks: 7, Budget, static _ => static _ => { })
+            {
+                MostMeasuredTicks = 6,
+            },
+            Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("value"));
+    }
 }

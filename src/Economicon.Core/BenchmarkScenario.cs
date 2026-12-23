@@ -11,6 +11,7 @@ public sealed class BenchmarkScenario
 {
     private readonly Func<TimeProvider, Action<long>> _start;
     private readonly int _bytesAllowedPerTick;
+    private readonly int? _mostMeasuredTicks;
 
     /// <summary>Declares a scenario; nothing runs until it is started.</summary>
     /// <param name="name">The scenario's name, <c>pack:name</c>.</param>
@@ -54,6 +55,38 @@ public sealed class BenchmarkScenario
     public int MeasuredTicks { get; }
 
     public TickBudget Budget { get; }
+
+    /// <summary>
+    /// Whether the pass must keep measuring past <see cref="MeasuredTicks"/>, asked between ticks once that
+    /// many have been measured and again after each further one, up to <see cref="MostMeasuredTicks"/>. A
+    /// scenario whose measured window has to contain an event of its own that comes on a cadence of its own -
+    /// a simulation's periodic heavy tick or autosave, which a fast renderer can outrun - cannot state that
+    /// window as a count of ticks, because how many of its ticks the event takes differs by machine
+    /// (work/m4-frame-bench/goal.md, <c>Heaviest tick</c>). It is asked inside the pass's byte count, as
+    /// <see cref="BeforeEachTick"/> runs, so it must allocate nothing. None when the scenario's measured
+    /// ticks are a count, which is the default.
+    /// </summary>
+    public Func<bool>? MoreMeasuredTicksNeeded { get; init; }
+
+    /// <summary>
+    /// The most measured ticks one pass may run, which is <see cref="MeasuredTicks"/> unless the scenario
+    /// extends its window with <see cref="MoreMeasuredTicksNeeded"/>. A pass that reaches this many without
+    /// the event it was waiting for stops here and reports what it measured; it is the scenario's own
+    /// <see cref="Faults"/> that says the event never came.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Fewer than <see cref="MeasuredTicks"/>, which would shorten the window the scenario states.
+    /// </exception>
+    public int MostMeasuredTicks
+    {
+        get => _mostMeasuredTicks ?? MeasuredTicks;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, MeasuredTicks);
+
+            _mostMeasuredTicks = value;
+        }
+    }
 
     /// <summary>
     /// The bytes a measured tick of this scenario may allocate on its own thread. None by default, which is

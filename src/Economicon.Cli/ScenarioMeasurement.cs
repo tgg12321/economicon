@@ -49,13 +49,13 @@ public sealed record ScenarioMeasurement(
         var runTick = scenario.Start(time);
 
         // Made before the warm-up: between the two readings of the byte counter nothing allocates but the
-        // ticks, so the count is theirs alone.
-        var tickTimes = new long[scenario.MeasuredTicks];
+        // ticks, so the count is theirs alone. Room for the longest window the scenario may extend to, which
+        // is its measured ticks unless it extends them (BenchmarkScenario.MostMeasuredTicks).
+        var tickTimes = new long[scenario.MostMeasuredTicks];
         var frames = runTick.Target as FramePass;
-        var beforeEachTick = scenario.BeforeEachTick;
         for (var tick = 0; tick < scenario.WarmUpTicks; tick++)
         {
-            beforeEachTick?.Invoke(tick);
+            scenario.BeforeEachTick?.Invoke(tick);
             runTick(tick);
         }
 
@@ -64,31 +64,64 @@ public sealed record ScenarioMeasurement(
         // thread's count nothing.
         var onOtherThreads = scenario.AllocatedOnOtherThreads?.Invoke() ?? 0;
         var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
-        for (var tick = 0; tick < tickTimes.Length; tick++)
-        {
-            // Outside the two readings: what the tick is handed to work through is not the work its budget is
-            // a promise about (BenchmarkScenario.BeforeEachTick).
-            beforeEachTick?.Invoke(scenario.WarmUpTicks + tick);
-
-            if (frames is null)
-            {
-                var start = time.GetTimestamp();
-                runTick(scenario.WarmUpTicks + tick);
-                tickTimes[tick] = time.GetTimestamp() - start;
-            }
-            else
-            {
-                runTick(scenario.WarmUpTicks + tick);
-                frames.Collect(tickTimes, final: false);
-            }
-        }
-
-        frames?.Collect(tickTimes, final: true);
+        var measured = MeasureTheWindow(scenario, time, runTick, frames, tickTimes);
         allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
         allocatedBytes += (scenario.AllocatedOnOtherThreads?.Invoke() ?? 0) - onOtherThreads;
 
         var frequency = frames is null ? time.TimestampFrequency : TimeSpan.TicksPerSecond;
-        return Summarize(tickTimes, frequency, scenario.Budget.Maximum, allocatedBytes);
+
+        // Only the ticks that really ran: the slots a window that did not need its whole room left untouched
+        // read as no time at all and would enter the statistics as the fastest ticks of the pass. Trimmed
+        // here rather than before the byte count, so the copy it takes is no tick's.
+        return Summarize(
+            measured == tickTimes.Length ? tickTimes : tickTimes[..measured],
+            frequency,
+            scenario.Budget.Maximum,
+            allocatedBytes);
+    }
+
+    // The measured ticks themselves, which answer with how many really ran.
+    private static int MeasureTheWindow(
+        BenchmarkScenario scenario, TimeProvider time, Action<long> runTick, FramePass? frames, long[] tickTimes)
+    {
+        var beforeEachTick = scenario.BeforeEachTick;
+        var measured = 0;
+        while (measured < tickTimes.Length && KeepMeasuring(scenario, measured))
+        {
+            // Outside the two readings: what the tick is handed to work through is not the work its budget is
+            // a promise about (BenchmarkScenario.BeforeEachTick).
+            beforeEachTick?.Invoke(scenario.WarmUpTicks + measured);
+
+            if (frames is null)
+            {
+                var start = time.GetTimestamp();
+                runTick(scenario.WarmUpTicks + measured);
+                tickTimes[measured] = time.GetTimestamp() - start;
+            }
+            else
+            {
+                runTick(scenario.WarmUpTicks + measured);
+                frames.Collect(tickTimes, measured + 1, final: false);
+            }
+
+            measured++;
+        }
+
+        frames?.Collect(tickTimes, measured, final: true);
+        return measured;
+    }
+
+    // The window the scenario states, and then as many more ticks as it asks for: a scenario whose measured
+    // window has to contain an event on a cadence of its own cannot state that window as a count
+    // (BenchmarkScenario.MoreMeasuredTicksNeeded).
+    private static bool KeepMeasuring(BenchmarkScenario scenario, int measured)
+    {
+        if (measured < scenario.MeasuredTicks)
+        {
+            return true;
+        }
+
+        return scenario.MoreMeasuredTicksNeeded?.Invoke() ?? false;
     }
 
     private static ScenarioMeasurement Summarize(long[] tickTimes, long frequency, TimeSpan maximum, long allocatedBytes)
