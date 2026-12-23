@@ -78,7 +78,8 @@ internal static partial class BenchCommand
     {
         error.WriteLine(
             $"Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>] "
-            + "[--pictures <folder>] [--only <scenario>] (repeatable) [--hitch-over <microseconds>]. "
+            + "[--pictures <folder>] [--only <scenario>] (repeatable) [--hitch-over <microseconds>] "
+            + "[--nightly]. "
             + "Got: econ bench "
             + string.Join(' ', options));
 

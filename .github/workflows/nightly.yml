@@ -25,11 +25,18 @@ on:
   # paths filter beside it: "If you use both the branches filter and the paths filter, the workflow will only
   # run when both filters are satisfied", so a filter on this file would stop the job running on the try
   # branch that proves it goes red, whose change is to engine code.
+  #
+  # presentation-try/** is the same door for the presentation jobs below, with the engine comparison left out:
+  # that comparison builds and measures two commits and takes over an hour, and a branch proving a drawn scene
+  # measures on three hosted drivers has nothing to learn from it. A run's logs are readable only once every
+  # job of it has finished, so a branch that drags the comparison along cannot be read for an hour either.
   push:
-    branches: ['nightly-try/**']
+    branches: ['nightly-try/**', 'presentation-try/**']
 
 jobs:
   bench:
+    # Everywhere but a branch pushed to try the presentation jobs alone (see the push trigger above).
+    if: ${{ !startsWith(github.ref, 'refs/heads/presentation-try/') }}
     runs-on: ubuntu-latest
     # Builds and measures two commits; the limit only stops a run that hangs.
     timeout-minutes: 180

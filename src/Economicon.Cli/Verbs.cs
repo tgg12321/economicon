@@ -39,6 +39,12 @@ internal static partial class Verbs
                     "microseconds",
                     "Keep the CPU zones of every frame longer than this instead of every frame over the "
                         + "scenario's own maximum. The hitches reported stay the scenario's own."),
+                VerbOption.Alone(
+                    "--nightly",
+                    "For a machine with no GPU of its own: time a drawn scene by its CPU frame less the wait "
+                        + "for a frame in flight, report its GPU-inclusive frames unjudged beside that, leave "
+                        + "each scenario's own time budgets unjudged, and fail every row beyond the looser "
+                        + "nightly share of this machine's own baseline."),
             ],
             [
                 VerbExit.Ok("every scenario stayed within its budget and allocated nothing per tick"),
