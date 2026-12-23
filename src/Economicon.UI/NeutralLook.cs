@@ -64,6 +64,9 @@ public static class NeutralLook
     /// </summary>
     public static int WheelStep => 48;
 
+    /// <summary>The fill of the header of the column a table is sorted by.</summary>
+    public static Rgba SortedHeader => new(72, 72, 72, 255);
+
     /// <summary>The fill behind one header of a tabs widget that is not the chosen one.</summary>
     public static Rgba Header => new(44, 44, 44, 255);
 

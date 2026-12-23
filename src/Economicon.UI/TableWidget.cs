@@ -19,6 +19,7 @@ public sealed partial class TableWidget
 
     private readonly int[] _columnWidths;
     private readonly CellText _cellText;
+    private readonly int _ownRowHeight;
     private readonly RowOrder _order;
 
     /// <summary>How wide a whole row is: what a row's background quad spans.</summary>
@@ -87,6 +88,7 @@ public sealed partial class TableWidget
         ThrowIfTheHeadersAreNotTheColumns(headers, rows.ColumnCount);
 
         Rows = rows;
+        _ownRowHeight = rowHeight;
         RowHeight = rowHeight;
         _columnWidths = columnWidths.ToArray();
         BuildTheHeaders(headers, face, pixelSize);
@@ -108,7 +110,11 @@ public sealed partial class TableWidget
     public RowSource Rows { get; }
 
     /// <summary>The height of every row in logical units.</summary>
-    public int RowHeight { get; }
+    /// <summary>
+    /// How tall one row is, in logical units: what the style of its widget sets as a height, or the height
+    /// the table was made with where no style sets one.
+    /// </summary>
+    public int RowHeight { get; private set; }
 
     /// <summary>
     /// How far the rows are scrolled up, in logical units, so a table can stop between two rows. Presentation
@@ -203,6 +209,42 @@ public sealed partial class TableWidget
     /// Starts a layout of the screen this table is on, whether or not the table itself is laid out in it, so
     /// that the counts of what was built report this layout and not the last one the table took part in.
     /// </summary>
+    /// <summary>The style class the header strip is styled by, over the plain style of the table kind.</summary>
+    public static string HeaderStyleClass => "header";
+
+    /// <summary>
+    /// The number of the style the header strip is drawn from, which the tree resolves from
+    /// <see cref="HeaderStyleClass"/> when the theme changes.
+    /// </summary>
+    internal int HeaderStyle { get; private set; }
+
+    internal void HeaderIsStyledBy(int style) => HeaderStyle = style;
+
+    /// <summary>
+    /// Lays the rows out this high and the text at this size, or at the table's own where a style sets
+    /// neither. A size that moved makes every cell stale, so the layout after a theme change reads them all
+    /// again at the new size.
+    /// </summary>
+    internal void DrawAt(int? rowHeight, int? pixelSize)
+    {
+        var height = rowHeight ?? _ownRowHeight;
+        if (height != RowHeight)
+        {
+            RowHeight = height;
+            MakeEverythingStale();
+        }
+
+        if (_cellText.DrawAt(pixelSize))
+        {
+            MakeEverythingStale();
+        }
+
+        foreach (var header in _headers)
+        {
+            header.DrawAt(pixelSize);
+        }
+    }
+
     internal void StartLayout() => _cellText.StartLayout();
 
     /// <summary>

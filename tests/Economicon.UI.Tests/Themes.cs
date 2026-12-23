@@ -11,13 +11,13 @@ namespace Economicon.UI.Tests;
 /// the content loader the way a game's own pack is, so what a test styles a widget with is what a modder's
 /// pack would. Nothing here styles a widget past the public loading path.
 /// </summary>
-internal static class Themes
+public static class Themes
 {
     /// <summary>The theme the written styles belong to.</summary>
-    internal const string Theme = "testpack.themes:test";
+    public const string Theme = "testpack.themes:test";
 
     /// <summary>Loads a pack of the styles given and resolves the theme they belong to.</summary>
-    internal static ResolvedTheme Resolved(params string[] styles)
+    public static ResolvedTheme Resolved(params string[] styles)
     {
         using var folder = TestFolder.Create();
         var themes = new ThemeLibrary();
@@ -30,7 +30,7 @@ internal static class Themes
     /// One style def of that widget kind, setting the fields given as a def file writes them, under the
     /// style class where one is named.
     /// </summary>
-    internal static string Style(NamespacedId widget, string fields, string? styleClass = null)
+    public static string Style(NamespacedId widget, string fields, string? styleClass = null)
     {
         var named = styleClass is null ? string.Empty : $", \"styleClass\": \"{styleClass}\"";
         return $$"""

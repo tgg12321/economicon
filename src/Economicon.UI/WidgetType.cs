@@ -94,6 +94,16 @@ public abstract class WidgetType
     protected internal virtual bool StartLayout(WidgetTree tree, int widget) => false;
 
     /// <summary>
+    /// Told that the widget's style has been resolved again, because it was added or the screen's theme
+    /// changed. A kind whose parts are styled apart from the whole, as a table's header strip is, looks up
+    /// the style numbers of those classes here and keeps them, so a frame reads them out of an array rather
+    /// than looking one up by text.
+    /// </summary>
+    protected internal virtual void Restyled(WidgetTree tree, int widget)
+    {
+    }
+
+    /// <summary>
     /// Throws away whatever the widget cached of the last layout, because something no mark can describe
     /// reached it, such as the screen changing scale.
     /// </summary>

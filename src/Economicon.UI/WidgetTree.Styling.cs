@@ -30,6 +30,11 @@ public sealed partial class WidgetTree
             _widgets[widget].Style = StyleFor(_widgets[widget].Kind, _widgets[widget].StyleClass);
         }
 
+        for (var drawn = 0; drawn < _drawnCount; drawn++)
+        {
+            TellTheKindItWasRestyled(_drawn[drawn]);
+        }
+
         MakeEverythingStale();
     }
 
@@ -77,4 +82,14 @@ public sealed partial class WidgetTree
 
     private int StyleFor(int kind, string? styleClass) =>
         _theme.StyleOf(_types.IdOfKind(kind), styleClass);
+
+    // A kind reads its own state to keep the style numbers of its parts, so a widget added holding nothing is
+    // not told: reading its state throws, and the screen that added it is already wrong.
+    private void TellTheKindItWasRestyled(int widget)
+    {
+        if (_states[widget] is not null)
+        {
+            _types.TypeOf(_widgets[widget].Kind)!.Restyled(this, widget);
+        }
+    }
 }

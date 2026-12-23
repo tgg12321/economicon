@@ -1212,3 +1212,6 @@ static Economicon.UI.NeutralLook.Header.get -> Economicon.Render.Rgba
 static Economicon.UI.NeutralLook.ChosenHeader.get -> Economicon.Render.Rgba
 static Economicon.UI.NeutralLook.TooltipBackground.get -> Economicon.Render.Rgba
 static Economicon.UI.NeutralLook.TooltipDelay.get -> int
+static Economicon.UI.NeutralLook.SortedHeader.get -> Economicon.Render.Rgba
+static Economicon.UI.TableWidget.HeaderStyleClass.get -> string!
+virtual Economicon.UI.WidgetType.Restyled(Economicon.UI.WidgetTree! tree, int widget) -> void

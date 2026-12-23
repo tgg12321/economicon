@@ -53,16 +53,31 @@ internal sealed class TableHeaderTests
 
     private static readonly int[] StockDownwards = [0, 3, 5, 1, 2, 4];
 
-    private static readonly WidgetLooks Looks = WidgetLooks.Neutral with
-    {
-        Table = new TableTints(
-            new Rgba(1, 1, 1, 255),
-            new Rgba(2, 2, 2, 255),
-            new Rgba(3, 3, 3, 255),
-            new Rgba(4, 4, 4, 255),
-            new Rgba(5, 5, 5, 255),
-            new Rgba(6, 6, 6, 255)),
-    };
+    /// <summary>
+    /// A theme styling the table kind and the header class over it, each colour its own, so a quad painted
+    /// from the wrong field shows up as the wrong colour.
+    /// </summary>
+    private static readonly ResolvedTheme Theme = Themes.Resolved(
+        Themes.Style(
+            WidgetTree.Table,
+            """
+            "background": "#010101",
+            "surface": "#020202",
+            "foreground": "#030303",
+            "accent": "#060606"
+            """),
+        Themes.Style(
+            WidgetTree.Table,
+            """
+            "surface": "#040404",
+            "accent": "#050505"
+            """,
+            TableWidget.HeaderStyleClass));
+
+    private static readonly Rgba RowBackground = new(1, 1, 1, 255);
+    private static readonly Rgba Ink = new(3, 3, 3, 255);
+    private static readonly Rgba Header = new(4, 4, 4, 255);
+    private static readonly Rgba SortedHeader = new(5, 5, 5, 255);
 
     private WrittenRows _rows = null!;
     private TableWidget _table = null!;
@@ -75,6 +90,7 @@ internal sealed class TableHeaderTests
         _rows = new WrittenRows([Names, Stock, Prices]);
         _table = new TableWidget(_rows, ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize, Headers);
         _tree = new WidgetTree();
+        _tree.Restyle(Theme);
         Trees.WithTable(_tree, _table);
         _drawList = new UiDrawList(new DrawQuad[64], new DrawGlyphRun[64], new LaidOutGlyph[1024]);
         _tree.LayOut(ScreenWidth, ScreenHeight);
@@ -201,15 +217,15 @@ internal sealed class TableHeaderTests
         {
             Assert.That(_drawList.Quads.Length, Is.EqualTo(ColumnWidths.Length + (VisibleRows * 4)));
             Assert.That(_drawList.Quads[0].Rectangle, Is.EqualTo(_table.HeaderOf(0)));
-            Assert.That(_drawList.Quads[0].Tint, Is.EqualTo(Looks.Table.Header));
+            Assert.That(_drawList.Quads[0].Tint, Is.EqualTo(Header));
             Assert.That(_drawList.Quads[2].Rectangle, Is.EqualTo(_table.HeaderOf(2)));
             Assert.That(
                 _drawList.Quads[ColumnWidths.Length].Tint,
-                Is.EqualTo(Looks.Table.RowBackground),
+                Is.EqualTo(RowBackground),
                 "the first row comes after the headers");
             Assert.That(_drawList.GlyphRuns[0].X, Is.EqualTo(_table.HeaderOf(0).X));
             Assert.That(_drawList.GlyphRuns[0].Y, Is.EqualTo(_table.HeaderOf(0).Y));
-            Assert.That(_drawList.GlyphRuns[0].Tint, Is.EqualTo(Looks.Table.Text));
+            Assert.That(_drawList.GlyphRuns[0].Tint, Is.EqualTo(Ink));
             Assert.That(
                 _drawList.GlyphRuns.Length,
                 Is.EqualTo(ColumnWidths.Length + (VisibleRows * ColumnWidths.Length)));
@@ -225,8 +241,8 @@ internal sealed class TableHeaderTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_drawList.Quads[1].Tint, Is.EqualTo(Looks.Table.SortedHeader), "the stock column");
-            Assert.That(_drawList.Quads[0].Tint, Is.EqualTo(Looks.Table.Header), "the goods column");
+            Assert.That(_drawList.Quads[1].Tint, Is.EqualTo(SortedHeader), "the stock column");
+            Assert.That(_drawList.Quads[0].Tint, Is.EqualTo(Header), "the goods column");
         });
     }
 
@@ -247,6 +263,7 @@ internal sealed class TableHeaderTests
     private void PutInItsOwnTree(TableWidget table)
     {
         _tree = new WidgetTree();
+        _tree.Restyle(Theme);
         Trees.WithTable(_tree, table);
         _tree.LayOut(ScreenWidth, ScreenHeight);
     }
@@ -262,6 +279,6 @@ internal sealed class TableHeaderTests
     private void Draw()
     {
         _drawList.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_drawList, Looks);
+        _tree.WriteDrawList(_drawList, WidgetLooks.Neutral);
     }
 }

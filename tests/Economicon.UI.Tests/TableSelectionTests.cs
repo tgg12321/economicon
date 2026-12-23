@@ -38,16 +38,30 @@ internal sealed class TableSelectionTests
     private static readonly string[] Names = ["Grain", "Iron", "Cloth", "Wine", "Salt", "Coal"];
     private static readonly long[] Stock = [120L, 4L, 0L, 77L, -12L, 9L];
 
-    private static readonly WidgetLooks Looks = WidgetLooks.Neutral with
-    {
-        Table = new TableTints(
-            new Rgba(1, 1, 1, 255),
-            new Rgba(2, 2, 2, 255),
-            new Rgba(3, 3, 3, 255),
-            new Rgba(4, 4, 4, 255),
-            new Rgba(5, 5, 5, 255),
-            new Rgba(6, 6, 6, 255)),
-    };
+    /// <summary>
+    /// A theme styling the table kind and the header class over it, each colour its own, so a quad painted
+    /// from the wrong field shows up as the wrong colour.
+    /// </summary>
+    private static readonly ResolvedTheme Theme = Themes.Resolved(
+        Themes.Style(
+            WidgetTree.Table,
+            """
+            "background": "#010101",
+            "surface": "#020202",
+            "foreground": "#030303",
+            "accent": "#060606"
+            """),
+        Themes.Style(
+            WidgetTree.Table,
+            """
+            "surface": "#040404",
+            "accent": "#050505"
+            """,
+            TableWidget.HeaderStyleClass));
+
+    private static readonly Rgba RowBackground = new(1, 1, 1, 255);
+    private static readonly Rgba CellBox = new(2, 2, 2, 255);
+    private static readonly Rgba SelectedRow = new(6, 6, 6, 255);
 
     private WrittenRows _rows = null!;
     private TableWidget _table = null!;
@@ -133,7 +147,7 @@ internal sealed class TableSelectionTests
             Assert.That(table.SelectedRow, Is.EqualTo(TableWidget.NoRow));
             Assert.That(
                 _drawList.Quads.ToArray().Select(quad => quad.Tint),
-                Has.None.EqualTo(Looks.Table.SelectedRow));
+                Has.None.EqualTo(SelectedRow));
         });
     }
 
@@ -179,11 +193,11 @@ internal sealed class TableSelectionTests
         {
             Assert.That(
                 _drawList.Quads[Columns + 1 + Columns].Tint,
-                Is.EqualTo(Looks.Table.SelectedRow),
+                Is.EqualTo(SelectedRow),
                 "the second row's background");
             Assert.That(
                 _drawList.Quads[Columns].Tint,
-                Is.EqualTo(Looks.Table.RowBackground),
+                Is.EqualTo(RowBackground),
                 "the first row's");
         });
     }
@@ -203,11 +217,11 @@ internal sealed class TableSelectionTests
         {
             Assert.That(
                 _drawList.Quads[Columns + 1 + Columns + 1].Tint,
-                Is.EqualTo(Looks.Table.SelectedRow),
+                Is.EqualTo(SelectedRow),
                 "the second row's first cell box");
             Assert.That(
                 _drawList.Quads[Columns + 1].Tint,
-                Is.EqualTo(Looks.Table.CellBox),
+                Is.EqualTo(CellBox),
                 "the first row's");
         });
     }
@@ -231,6 +245,7 @@ internal sealed class TableSelectionTests
         var table = new TableWidget(
             rows, ColumnWidths.AsSpan(0, rows.ColumnCount), RowHeight, new FixedAdvanceFontFace(), PixelSize, Headers);
         _tree = new WidgetTree();
+        _tree.Restyle(Theme);
         Trees.WithTable(_tree, table);
         _tree.LayOut(ScreenWidth, ScreenHeight);
         return table;
@@ -247,7 +262,7 @@ internal sealed class TableSelectionTests
     private void Draw()
     {
         _drawList.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_drawList, Looks);
+        _tree.WriteDrawList(_drawList, WidgetLooks.Neutral);
     }
 
     /// <summary>A source whose rows a test takes away, the way one over live data loses rows.</summary>

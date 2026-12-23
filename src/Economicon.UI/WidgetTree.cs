@@ -286,6 +286,7 @@ public sealed partial class WidgetTree
         if (_types.TypeOf(kind) is not null)
         {
             TakeIntoTheDrawn(widget);
+            TellTheKindItWasRestyled(widget);
         }
 
         // The widget has never been laid out, and its parent has one more child to place.
