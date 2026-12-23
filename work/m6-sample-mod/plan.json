@@ -23,7 +23,7 @@
         "`docs/modding/code-mods.md` takes a modder from an empty folder to that built pack folder and says plainly that mod code is not sandboxed; a test runs the commands of those steps"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -59,3 +59,102 @@ doc, *Settings and test changes are yours, with a reason*). No task needs a proc
 
 **Not in the solution.** `samples/SampleCodeMod` is deliberately outside `Economicon.slnx` and its filters -
 that is outcome 1 - so the usual "a new project also goes in the solution filters" note does not apply to it.
+
+## 2026-12-23: T1 - the sample mod builds from the SDK package alone, and a guide builds it
+
+`samples/SampleCodeMod` is committed: a project, a module and its declaration, and a `pack/` folder with the
+manifest and one content file. It is in no solution and no solution filter, has no project reference, names no
+path out of its own folder and names no setting this repository's build invents. `docs/modding/code-mods.md`
+takes a modder from an empty folder to that pack folder, built, and says in a heading of its own that mod code
+is not sandboxed.
+
+**Evidence.** `check.ps1` GREEN in 154.3s (build 47.2s, fast tests 103.5s, guard scan 3.6s). The slow tests
+this task touches: 36 passed in 3m33s (`SampleCodeModBuildTests`, `ModdingGuideTests`,
+`ModOutsideTheRepositoryTests`, `GamePublicApiTests`). Key tests: `SampleCodeMod_IsInNoSolutionOrSolutionFilter`,
+`SampleCodeMod_NamesNoEngineProject`, `SampleCodeMod_NamesNoPathOutOfItsOwnFolder`,
+`SampleCodeMod_NamesNoSettingOnlyThisRepositorysBuildDefines`,
+`SampleCodeMod_NamesTheSdkPackageVersionTheEngineShips`, `TheGuide_SaysPlainlyThatModCodeIsNotSandboxed`,
+`SampleCodeMod_BuildsFromThePackedFeedAlone`,
+`PackTheBuildLaidOut_HoldsTheManifestTheContentFileAndTheAssembly`,
+`PackTheBuildLaidOut_IsAcceptedByTheContentCheckAsync`, `GuidesSteps_FromAnEmptyFolder_EachSucceed`,
+`GuidesSteps_LeaveThePackTheLastStepChecks`, `GuidesFiles_AreTheCommittedSample`.
+
+**The guide's tests have teeth** (each mutation run and reverted): changing the guide's build command to a
+project that does not exist reddens `GuidesSteps_FromAnEmptyFolder_EachSucceed` and
+`GuidesSteps_LeaveThePackTheLastStepChecks`; changing the pack ID in the guide's manifest block reddens
+`GuidesFiles_AreTheCommittedSample` and `GuidesSteps_LeaveThePackTheLastStepChecks`.
+
+**What I looked at.** I packed this checkout (`dotnet pack Economicon.slnx -c Release`), copied the committed
+mod to a folder outside the repository, pointed it at that feed and built it by hand: 8.4s, and the pack came
+out as `pack/pack.json`, `pack/defs/tallies.json`, `pack/code/SampleCodeMod.dll`. `econ content validate` on it
+printed `1 pack in load order / sample.code 1.0.0 id-tie-break code:code/SampleCodeMod.dll@simulation`, defs
+read and checked, fingerprint `0xB4E4439873384BA9`, no faults; `--json` gave `"ok":true`,
+`"carriesCode":true` and the one assembly. `econ content code` on the same folder printed
+`code/SampleCodeMod.dll@simulation L loaded` with its hash, so the tier stamp and the module declaration are
+both real and the loader opens it.
+
+### Decision: how a committed mod project outside the solution is built, and where the tests and CI read its pack folder from (T1, 2026-12-23)
+**Options:**
+- *Build it in place in the checkout, from a feed, and read `pack/` from `samples/SampleCodeMod/bin/...`
+  (a committed build step in CI).* Measured: it does not build at all. `dotnet build
+  samples/SampleCodeMod/SampleCodeMod.csproj` fails with `NU1008` - this repository turns Central Package
+  Management on (`Directory.Packages.props:3`), so a project inside it may not write a `Version` on a
+  `PackageReference`, which is exactly what a modder's project does. Building it in place anyway would mean
+  either stripping the version (and then the version a modder needs is nowhere in the sample) or giving the
+  sample stopper files (`Directory.Build.props`, `Directory.Packages.props`) that only exist to fend off the
+  repository - files a modder who copies the folder would carry for no reason. `quality/Economicon.props:108`
+  would also stamp `[SimAssembly]` a second time over the SDK's own stamp. I confirmed the same failure from
+  `tmp/` inside the repository, so no folder of the checkout escapes it.
+- *Copy the committed folder out of the checkout and build it there, from the packed feed
+  (`ScratchFolder.CreateOutsideTheRepository` + `PackedFeed` + `DotnetBuild`, as
+  `ModOutsideTheRepositoryTests` already does for its generated fixtures); the tests read `pack/` from that
+  folder's own `bin/Debug/net10.0/pack`.* Measured: 8.4s by hand for restore and build from a cold package
+  folder, and `SampleCodeModBuildTests` adds about 10s to the slow tier, sharing the one `dotnet pack` of the
+  run that `PackedFeed` already does for `ModOutsideTheRepositoryTests` (the pack itself is ~2 minutes and is
+  paid once, not twice). Nothing of the repository sits above the copy, so "builds from the packages alone" is
+  proved by construction rather than asserted.
+**Sources:** the repository's own files, read in this session: `Directory.Packages.props:1-6`
+(`ManagePackageVersionsCentrally`), `quality/Economicon.props:107-128` (the tier stamp and its guard),
+`src/Economicon.ModSdk/build/Economicon.ModSdk.targets:86-132` (`EconomiconLayOutTheModsPack`, which writes
+`$(OutDir)pack/`), `tests/Economicon.Quality.Tests/PackedFeed.cs:84-116` (one `dotnet pack` per run, shared
+by every fixture) and `ScratchFolder.cs:27-32`. The NU1008 and the 8.4s build are measurements from this
+session, not from memory; the NuGet docs link in the NU1008 message is the authority for the rule itself.
+**Chosen:** copy out and build outside. It is the only option under which the committed project is a modder's
+project rather than the repository's, it needs no CI step and no committed build output, and it reuses the
+feed, the scratch folder and the build helper the SDK goal already built. The pack folder the tests read is
+the one the build lays out beside the assembly, which is the folder the guide's last step checks.
+
+**Decisions with no trade-off** (one line each, as the workflow doc allows):
+- Chose the pack ID `sample.code` and the module ID `sample.code:tally` over anything longer: synthetic, with
+  no game meaning, matching `sample` and `sample.mod` beside it (goal.md, *Decisions already made*).
+- Chose `pack/defs/tallies.json` as the content file over a picture: the guide has to show the file's text, and
+  a picture cannot be written into a page. It is the file T3's defs go into.
+- Chose to make the guide itself executable - every fenced block that names a file is written, every `sh` block
+  is run (`ModdingGuide`) - over a test that repeats the guide's steps in C#, which could drift from the page
+  without anything going red.
+
+**Changes with a reason, which `check.ps1` lists as notes for review:**
+- `samples/SampleCodeMod/SampleCodeMod.csproj:4` (`<Nullable>enable</Nullable>`, read by the guard as an
+  analysis setting): it is a plain .NET SDK property every `dotnet new` project sets, and the sample is a
+  modder's project teaching normal practice; the engine's house style does not travel through the SDK package,
+  so the sample has to say this for itself.
+
+**Test changes this task needed, each the behavior changing rather than a test weakening:**
+- `CommittedPackTests.PackFolders()` now leaves out a committed `pack/` folder whose project installs the mod
+  SDK. That folder is what the build reads; the pack a game loads is the one the build lays out beside the
+  assembly, so the committed folder names an assembly it does not hold by design. Its manifest is still read
+  and checked by `Read_EveryPackCommittedInTheRepo_HasNoFault`, and the rule is derived from the project
+  beside the pack, so a mod committed later is covered the day it is written.
+- `PresentationArchitectureTests` gained `SampleCodeMod` in its list of simulation assemblies: the sample is
+  one, and its own case in `HeadlessOrSimulationProject_ReferencesNoPresentationProject` passes.
+- `ModOutsideTheRepositoryTests.RestoreOnlyFrom` moved to `RestoreSettings.FromTheFeedAlone`, unchanged, so
+  the sample's build and the guide's steps use the one definition.
+
+**Follow-ups noticed (not tasks):**
+- A modder whose package cache already holds a different build of `Economicon.ModSdk 0.1.0-alpha` gets that one
+  instead of the feed's, and the build fails with `CS0246` on `DeclaredModulesAttribute` rather than anything
+  that names the cause. I hit this by hand before clearing the fallback folders. It is the pre-release version
+  never changing, which `work/m6-mod-sdk/progress.md` (T1) already parks until the publishing decision; the
+  guide does not mention it.
+- `samples/SampleCodeMod` is not reached by `dotnet format Economicon.slnx` or by the gate's formatting pass,
+  because it is in no solution. Nothing checks its formatting today.

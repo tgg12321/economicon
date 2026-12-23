@@ -96,6 +96,14 @@ public class ModdingGuideTests
         Assert.That(written, Is.Not.Empty);
         Assert.Multiple(() =>
         {
+            // Every file of the sample, not merely every file the page happens to write: a step dropped from
+            // the page would otherwise leave a mod the page never finishes building.
+            Assert.That(
+                written.Select(file => file.Path.Replace('/', Path.DirectorySeparatorChar)),
+                Is.EquivalentTo(SampleCodeModTests
+                    .SourceFiles()
+                    .Select(file => Path.GetRelativePath(committed, file))));
+
             foreach (var (path, text) in written)
             {
                 var file = Path.Combine(committed, path);
