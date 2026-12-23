@@ -1279,3 +1279,52 @@ field that already says whether a baseline difference fails a run (`ScenarioJudg
 hard-wired false until now); and the acceptance run quoted above, where all 8 rows report it true and the two
 with a stored baseline fail on the rule.
 **Chosen:** the scenario declares it. Reversing it is deleting the property and its two lines in the judge.
+
+## 2026-12-23 - T9: Run every presentation scene nightly under its own timing policy
+
+A scheduled job and a hand-started one now measure the whole drawn inventory on the three hosted rendering
+arrangements the check workflow already uses, under a timing policy of its own: `econ bench --nightly`. A
+hosted runner has no GPU, so the interval between a frame's completions measures the software driver rather
+than the engine. The nightly judges the **CPU frame from its start to its submission, less the wait a frame
+in flight put in it**, reports the GPU-inclusive frames beside it and judges those by nothing, leaves the
+scenes' absolute budgets (the owner's own GPU's) reported and unjudged, and holds every row to that runner's
+own stored baseline by a looser pair of shares.
+
+**What each part of the policy is.**
+
+| Part | What the nightly does |
+|---|---|
+| the judged clock | the CPU frame to submit, less the wait for a frame in flight (`FrameReport.WaitedForAFrameInFlight`) |
+| the GPU's own time | reported as `gpuInclusiveFrames` with the method beside it (the renderer's completion fences), judged by nothing |
+| the scene's absolute budgets | reported, not judged (`judged.timeBudgetsJudged` is false) |
+| the zero-byte rule | unchanged and exact, and it fails the nightly |
+| the stored baseline | every row is judged against it, by the nightly shares |
+| the window | 512 frames, flat on every platform, and part of the identity |
+| the workloads | the scenes' own full-size workloads and the heaviest world beside them, unchanged |
+
+**The renderer had to say how long a frame waited.** `FrameReport.CpuTimeToSubmit` leaves out the host's own
+pre-render work, and the whole CPU frame includes the block in `BeginFrame` that frees a slot, which is the
+GPU's time spent inside the caller's frame. So `Renderer` now times that block alone - only the wait itself,
+not the call around it - and reports it as `WaitedForAFrameInFlight`; `econ bench --nightly` subtracts it.
+On the owner's PC the figure is 0 for a scene that never waits, which is what the first-frame test asserts.
+
+**A shapeless scene's nightly baseline names the clock.** Found by a test, not by a reader: a nightly pass of
+a scene that declares no shape was being read against - and could have recorded over - the baseline of the
+clock that scene is measured on when nothing asks otherwise. Every baseline committed before T8 is stored
+with no shape at all, so the clock could not simply be appended to all of them; the nightly clock is the only
+one the *run* chooses rather than the scene, so that one is always named. A run of such a scene now reports
+its stored entry as not comparable instead of passing against it.
+
+**Recording a runner's first baselines.** One hand-started run, asked for it by name, measures the inventory
+as many times as a baseline takes, in one job: the file that gathers the runs until the last one arrives is
+transient and never committed, so two dispatches would each start again from nothing. How many runs a
+baseline takes is read back from the first run's own report, so the workflow holds no second copy of that
+number. The run hands back the baselines file it wrote, as an artifact, for the owner to commit. A scheduled
+run and a push never record: `--record` is behind the dispatch input, a stored entry is never written over,
+and a run that failed anything but the missing baseline is not stored at all.
+
+**What is uploaded, and when.** Every pass's report, the baselines file beside it, and the per-scene lines in
+the log itself - all of it `if: ${{ !cancelled() }}`, so a crashed or judged-red run still leaves its
+measurements, baseline comparisons, workload counts and hitch diagnostics behind. Proved by a run that died:
+the Windows job of run 51400774684 took an access violation inside the driver and its artifact still
+uploaded.
