@@ -1,3 +1,3 @@
-**Now:** The screen of every widget is built; a frame of it costs no memory, the timings wait for you
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-23T09:24:00Z
+**Updated:** 2026-12-23T09:40:00Z
