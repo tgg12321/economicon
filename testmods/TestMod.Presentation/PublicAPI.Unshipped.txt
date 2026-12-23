@@ -58,11 +58,16 @@ TestMod.Presentation.WarmthReadings.Cells.get -> Economicon.UI.RowsOf<TestMod.Pr
 TestMod.Presentation.WarmthReadings.Handover.get -> Economicon.Sim.PublicationHandover<TestMod.Presentation.WarmthReading>!
 TestMod.Presentation.WarmthReadings.Rows(int property) -> Economicon.UI.RowSource!
 TestMod.Presentation.WarmthReadings.Subscribe(Economicon.Sim.World! world) -> void
-TestMod.Presentation.WarmthReadings.TableOf(string! name, System.ReadOnlySpan<int> columnWidths, int rowHeight, Economicon.UI.IFontFace! face, int pixelSize) -> Economicon.UI.TableWidget!
 TestMod.Presentation.WarmthReadings.TakeTheNewest() -> bool
+TestMod.Presentation.WarmthReadings.TakenAt.get -> string!
+TestMod.Presentation.WarmthReadings.TakenAt.set -> void
+TestMod.Presentation.WarmthReadings.Text(int property) -> string!
 TestMod.Presentation.WarmthReadings.Tick.get -> long
+TestMod.Presentation.WarmthReadings.Truth(int property) -> bool
 TestMod.Presentation.WarmthReadings.VersionOf(int property) -> int
 TestMod.Presentation.WarmthReadings.WarmthReadings(int bufferCount) -> void
+TestMod.Presentation.WarmthReadings.WholeFloor.get -> bool
+TestMod.Presentation.WarmthReadings.WholeFloor.set -> void
 TestMod.Presentation.WarmthReadings.Write(System.ReadOnlySpan<Economicon.Core.EntityId> ids, System.Span<TestMod.Presentation.WarmthReading> rows) -> void
 TestMod.Presentation.WarmthReadings.Write(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values, System.Span<TestMod.Presentation.WarmthReading> rows) -> void
 TestMod.Presentation.WarmthReadings.Write(int column, System.ReadOnlySpan<long> values, System.Span<TestMod.Presentation.WarmthReading> rows) -> void

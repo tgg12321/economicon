@@ -55,23 +55,6 @@ internal sealed partial class BindLoadView : IPublicationWriter<BindLoadRow>
     }
 
     /// <summary>
-    /// Binds a table to the bound list property called <paramref name="name"/> through the lookup the
-    /// generator wrote, which is the path a layout file takes: it names the property, never the field.
-    /// </summary>
-    /// <exception cref="ArgumentException">No bound list property of this view model has that name.</exception>
-    internal TableWidget TableOf(
-        string name, ReadOnlySpan<int> columnWidths, int rowHeight, IFontFace face, int pixelSize)
-    {
-        if (!TryPropertyNamed(name, out var property) || KindOf(property) != BoundKind.Rows)
-        {
-            throw new ArgumentException(
-                $"The bind-load view model has no bound list property called {name}.", nameof(name));
-        }
-
-        return new TableWidget(Rows(property), columnWidths, rowHeight, face, pixelSize);
-    }
-
-    /// <summary>
     /// Copies a tick's column of values into the field of every row that holds it. The row's fields are
     /// whole numbers of one width with the entity's first, so one column is every eighth number of the rows
     /// read as numbers, which is what makes the copy one loop over a span rather than a switch over columns.

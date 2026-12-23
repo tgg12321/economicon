@@ -162,7 +162,12 @@ public class BindLoadTests
     }
 
     private static TableWidget TheTableOver(BindLoadView view) =>
-        view.TableOf(nameof(BindLoadView.Values), ColumnWidths, RowHeight, new FixedAdvanceFace(), PixelSize);
+        new TableWidget(
+            new BoundValues<BindLoadView>(view).Rows(nameof(BindLoadView.Values), view.Rows),
+            ColumnWidths,
+            RowHeight,
+            new FixedAdvanceFace(),
+            PixelSize);
 
     // A tree is what lays a widget out: a table is laid out through the same public path a game's screen
     // uses. The tree is made once and laid out every frame, as a game's screen is.

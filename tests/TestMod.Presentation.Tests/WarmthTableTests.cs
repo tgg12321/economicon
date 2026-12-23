@@ -48,7 +48,9 @@ public class WarmthTableTests
 
         Assert.That(readings.TakeTheNewest(), Is.True);
 
-        var table = readings.TableOf("Cells", ColumnWidths, RowHeight, FaceOfTheModsFont(), PixelSize);
+        var bound = new BoundValues<WarmthReadings>(readings);
+        var table = new TableWidget(
+            bound.Rows("Cells", readings.Rows), ColumnWidths, RowHeight, FaceOfTheModsFont(), PixelSize);
         var tree = new WidgetTree();
         tree.Add(WidgetTree.Root, tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 }, table);
         table.ScrollOffset = FirstCellShown * RowHeight;
@@ -70,14 +72,49 @@ public class WarmthTableTests
         });
     }
 
+    // The other three kinds, over the same publication: a label and a checkbox bound to the view model's own
+    // scalars by name, read back out of the text the layout placed and the box the frame would draw.
     [Test]
-    public void TableOf_ANameNoBoundListOfTheViewModelHas_Refuses()
+    public void Refresh_ALabelAndACheckboxBoundToTheModsViewModelByName_ShowWhatThePublicationHandedOver()
+    {
+        using var metrics = new MetricSampler(capacity: 1);
+        var world = WorldOf(metrics);
+        var readings = new WarmthReadings(Buffers);
+        readings.Subscribe(world);
+        world.Advance();
+        world.Advance();
+        Assert.That(readings.TakeTheNewest(), Is.True);
+
+        var bound = new BoundValues<WarmthReadings>(readings);
+        var face = FaceOfTheModsFont();
+        var label = new TextWidget("", face, PixelSize);
+        var whole = new CheckboxWidget("Whole floor", face, PixelSize);
+        bound.Shows(label, "TakenAt", readings.Text);
+        bound.Shows(whole, "WholeFloor", readings.Truth);
+        var tree = new WidgetTree();
+        tree.Add(WidgetTree.Root, tree.KindFor(WidgetTree.Text), new WidgetLayout { Grow = 1 }, label);
+        tree.Add(WidgetTree.Root, tree.KindFor(WidgetTree.Checkbox), new WidgetLayout { Grow = 1 }, whole);
+        bound.Refresh();
+        tree.LayOut(ColumnWidths[0] + ColumnWidths[1], RowsShown * RowHeight);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(label.Text, Is.EqualTo(Written(readings.Tick)));
+            Assert.That(label.LaidOut.GlyphCount, Is.EqualTo(label.Text.Length));
+            Assert.That(whole.Checked, Is.True);
+        });
+    }
+
+    [Test]
+    public void Rows_ANameNoBoundListOfTheViewModelHas_RefusesNamingTheViewModelAndTheNamesItHas()
     {
         var readings = new WarmthReadings(Buffers);
+        var bound = new BoundValues<WarmthReadings>(readings);
+
+        var thrown = Assert.Throws<ArgumentException>(() => bound.Rows("Warmth", readings.Rows));
 
         Assert.That(
-            () => readings.TableOf("Warmth", ColumnWidths, RowHeight, FaceOfTheModsFont(), PixelSize),
-            Throws.ArgumentException);
+            thrown!.Message, Does.Contain("WarmthReadings").And.Contain("Warmth").And.Contain("Cells"));
     }
 
     // The mod's own font, read the way a mod reads one: registered with the engine's library and loaded off

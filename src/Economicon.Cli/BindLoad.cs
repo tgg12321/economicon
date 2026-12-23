@@ -73,8 +73,12 @@ internal sealed class BindLoad : IDisposable
         _view = new BindLoadView(PublicationHandover<BindLoadRow>.MinimumBufferCount, rows);
         Span<int> columnWidths = stackalloc int[Columns];
         columnWidths.Fill(ColumnWidth);
-        _table = _view.TableOf(
-            nameof(BindLoadView.Values), columnWidths, RowHeight, new FixedAdvanceFace(), PixelSize);
+        _table = new TableWidget(
+            new BoundValues<BindLoadView>(_view).Rows(nameof(BindLoadView.Values), _view.Rows),
+            columnWidths,
+            RowHeight,
+            new FixedAdvanceFace(),
+            PixelSize);
         _tree = new WidgetTree();
         _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 }, _table);
 

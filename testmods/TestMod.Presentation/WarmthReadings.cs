@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using Economicon.Core;
 using Economicon.Sim;
 using Economicon.UI;
@@ -41,6 +42,14 @@ public sealed partial class WarmthReadings : IPublicationWriter<WarmthReading>
     [Bound]
     public partial RowsOf<WarmthReading> Cells { get; }
 
+    /// <summary>The tick the rows now held came from, as a screen shows it, or empty before the first.</summary>
+    [Bound]
+    public partial string TakenAt { get; set; }
+
+    /// <summary>Whether the rows now held cover the whole floor, which is what a screen shows them as.</summary>
+    [Bound]
+    public partial bool WholeFloor { get; set; }
+
     /// <summary>
     /// Subscribes to the mod's floor by the ID its module registered, from the calling thread. The world is
     /// not kept: presentation reads the buffers it is handed and never live simulation state.
@@ -66,26 +75,10 @@ public sealed partial class WarmthReadings : IPublicationWriter<WarmthReading>
 
         this.Cells.Take(published.Rows);
         Tick = published.Tick;
+        TakenAt = Tick.ToString(CultureInfo.InvariantCulture);
+        WholeFloor = this.Cells.RowCount == FloorModule.Width * FloorModule.Height;
         this.Handover.Release();
         return true;
-    }
-
-    /// <summary>
-    /// Binds a table to the bound list property called <paramref name="name"/> through the lookup the
-    /// generator wrote, which is how a mod reaches its own view model by name: a layout file names the
-    /// property, never the field behind it.
-    /// </summary>
-    /// <exception cref="ArgumentException">No bound list property of this view model has that name.</exception>
-    public TableWidget TableOf(
-        string name, ReadOnlySpan<int> columnWidths, int rowHeight, IFontFace face, int pixelSize)
-    {
-        if (!TryPropertyNamed(name, out var property) || KindOf(property) != BoundKind.Rows)
-        {
-            throw new ArgumentException(
-                $"The mod's warmth readings have no bound list property called {name}.", nameof(name));
-        }
-
-        return new TableWidget(Rows(property), columnWidths, rowHeight, face, pixelSize);
     }
 
     /// <summary>
