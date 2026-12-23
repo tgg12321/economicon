@@ -88,6 +88,20 @@ Economicon.UI.ChartPoint.Tick.get -> long
 Economicon.UI.ChartPoint.Tick.init -> void
 Economicon.UI.ChartPoint.Value.get -> double
 Economicon.UI.ChartPoint.Value.init -> void
+Economicon.UI.ChartReport
+Economicon.UI.ChartReport.ChartReport() -> void
+Economicon.UI.ChartReport.ChartReport(int PointsHeld, int PointsRead, int PointsDrawn, int Segments) -> void
+Economicon.UI.ChartReport.Deconstruct(out int PointsHeld, out int PointsRead, out int PointsDrawn, out int Segments) -> void
+Economicon.UI.ChartReport.Equals(Economicon.UI.ChartReport other) -> bool
+Economicon.UI.ChartReport.PointsDrawn.get -> int
+Economicon.UI.ChartReport.PointsDrawn.init -> void
+Economicon.UI.ChartReport.PointsHeld.get -> int
+Economicon.UI.ChartReport.PointsHeld.init -> void
+Economicon.UI.ChartReport.PointsRead.get -> int
+Economicon.UI.ChartReport.PointsRead.init -> void
+Economicon.UI.ChartReport.Segments.get -> int
+Economicon.UI.ChartReport.Segments.init -> void
+Economicon.UI.ChartReportJson
 Economicon.UI.ChartSeries
 Economicon.UI.ChartSeries.Append(long tick, double value) -> void
 Economicon.UI.ChartSeries.Capacity.get -> int
@@ -112,6 +126,27 @@ Economicon.UI.ChartSeriesReport.PointsHeld.init -> void
 Economicon.UI.ChartSeriesReport.PointsRead.get -> int
 Economicon.UI.ChartSeriesReport.PointsRead.init -> void
 Economicon.UI.ChartSeriesReportJson
+Economicon.UI.ChartStyle
+Economicon.UI.ChartStyle.ChartStyle() -> void
+Economicon.UI.ChartStyle.Equals(Economicon.UI.ChartStyle other) -> bool
+Economicon.UI.ChartStyle.Grid.get -> Economicon.Render.Rgba
+Economicon.UI.ChartStyle.Grid.init -> void
+Economicon.UI.ChartStyle.GridWidth.get -> int
+Economicon.UI.ChartStyle.GridWidth.init -> void
+Economicon.UI.ChartStyle.LabelGap.get -> int
+Economicon.UI.ChartStyle.LabelGap.init -> void
+Economicon.UI.ChartStyle.Labels.get -> Economicon.Render.Rgba
+Economicon.UI.ChartStyle.Labels.init -> void
+Economicon.UI.ChartStyle.LineWidth.get -> int
+Economicon.UI.ChartStyle.LineWidth.init -> void
+Economicon.UI.ChartStyle.PlotBackground.get -> Economicon.Render.Rgba
+Economicon.UI.ChartStyle.PlotBackground.init -> void
+Economicon.UI.ChartStyle.TargetTicks.get -> int
+Economicon.UI.ChartStyle.TargetTicks.init -> void
+Economicon.UI.ChartStyle.TickGutter.get -> int
+Economicon.UI.ChartStyle.TickGutter.init -> void
+Economicon.UI.ChartStyle.ValueGutter.get -> int
+Economicon.UI.ChartStyle.ValueGutter.init -> void
 Economicon.UI.ColumnKind
 Economicon.UI.ColumnKind.FixedPoint = 2 -> Economicon.UI.ColumnKind
 Economicon.UI.ColumnKind.Text = 0 -> Economicon.UI.ColumnKind
@@ -297,6 +332,16 @@ Economicon.UI.LaidOutText.PixelSize.init -> void
 Economicon.UI.LaidOutText.Width.get -> int
 Economicon.UI.LaidOutText.Width.init -> void
 Economicon.UI.LaidOutTextJson
+Economicon.UI.LineChartWidget
+Economicon.UI.LineChartWidget.Add(Economicon.UI.ChartSeries! series, Economicon.Render.Rgba colour) -> int
+Economicon.UI.LineChartWidget.ColourOf(int series) -> Economicon.Render.Rgba
+Economicon.UI.LineChartWidget.LineChartWidget(Economicon.UI.IFontFace! face, int pixelSize) -> void
+Economicon.UI.LineChartWidget.PlotIn(Economicon.UI.LaidOutRect box) -> Economicon.UI.LaidOutRect
+Economicon.UI.LineChartWidget.Report.get -> Economicon.UI.ChartReport
+Economicon.UI.LineChartWidget.SeriesAt(int series) -> Economicon.UI.ChartSeries!
+Economicon.UI.LineChartWidget.SeriesCount.get -> int
+Economicon.UI.LineChartWidget.Style.get -> Economicon.UI.ChartStyle
+Economicon.UI.LineChartWidget.Style.set -> void
 Economicon.UI.MainAlignment
 Economicon.UI.MainAlignment.Centre = 1 -> Economicon.UI.MainAlignment
 Economicon.UI.MainAlignment.End = 2 -> Economicon.UI.MainAlignment
@@ -460,6 +505,7 @@ Economicon.UI.WidgetTree.KindFor(Economicon.Core.NamespacedId id) -> int
 Economicon.UI.WidgetTree.KindOf(int widget) -> int
 Economicon.UI.WidgetTree.LayOut(int widthInPixels, int heightInPixels) -> void
 Economicon.UI.WidgetTree.LayOut(int widthInPixels, int heightInPixels, Economicon.UI.UiScale scale) -> void
+Economicon.UI.WidgetTree.PayloadForChart(Economicon.UI.LineChartWidget! chart) -> int
 Economicon.UI.WidgetTree.PayloadForTable(Economicon.UI.TableWidget! table) -> int
 Economicon.UI.WidgetTree.PayloadOf(int widget) -> int
 Economicon.UI.WidgetTree.PixelRectangleOf(int widget) -> Economicon.UI.LaidOutRect
@@ -504,7 +550,9 @@ override Economicon.UI.AxisLabels.GetHashCode() -> int
 override Economicon.UI.AxisTick.GetHashCode() -> int
 override Economicon.UI.ChartAxis.GetHashCode() -> int
 override Economicon.UI.ChartPoint.GetHashCode() -> int
+override Economicon.UI.ChartReport.GetHashCode() -> int
 override Economicon.UI.ChartSeriesReport.GetHashCode() -> int
+override Economicon.UI.ChartStyle.GetHashCode() -> int
 override Economicon.UI.DrawGlyphRun.GetHashCode() -> int
 override Economicon.UI.DrawPolyline.GetHashCode() -> int
 override Economicon.UI.DrawQuad.GetHashCode() -> int
@@ -536,9 +584,15 @@ static Economicon.UI.ChartAxis.operator ==(Economicon.UI.ChartAxis left, Economi
 static Economicon.UI.ChartAxisJson.Write(Economicon.UI.ChartAxis axis, Economicon.UI.AxisLabels labels, System.ReadOnlySpan<Economicon.UI.AxisTick> ticks, System.ReadOnlySpan<char> labelText, System.IO.Stream! output) -> void
 static Economicon.UI.ChartPoint.operator !=(Economicon.UI.ChartPoint left, Economicon.UI.ChartPoint right) -> bool
 static Economicon.UI.ChartPoint.operator ==(Economicon.UI.ChartPoint left, Economicon.UI.ChartPoint right) -> bool
+static Economicon.UI.ChartReport.operator !=(Economicon.UI.ChartReport left, Economicon.UI.ChartReport right) -> bool
+static Economicon.UI.ChartReport.operator ==(Economicon.UI.ChartReport left, Economicon.UI.ChartReport right) -> bool
+static Economicon.UI.ChartReportJson.Write(Economicon.UI.ChartReport report, System.IO.Stream! output) -> void
 static Economicon.UI.ChartSeriesReport.operator !=(Economicon.UI.ChartSeriesReport left, Economicon.UI.ChartSeriesReport right) -> bool
 static Economicon.UI.ChartSeriesReport.operator ==(Economicon.UI.ChartSeriesReport left, Economicon.UI.ChartSeriesReport right) -> bool
 static Economicon.UI.ChartSeriesReportJson.Write(Economicon.UI.ChartSeriesReport report, System.IO.Stream! output) -> void
+static Economicon.UI.ChartStyle.Neutral.get -> Economicon.UI.ChartStyle
+static Economicon.UI.ChartStyle.operator !=(Economicon.UI.ChartStyle left, Economicon.UI.ChartStyle right) -> bool
+static Economicon.UI.ChartStyle.operator ==(Economicon.UI.ChartStyle left, Economicon.UI.ChartStyle right) -> bool
 static Economicon.UI.DrawGlyphRun.operator !=(Economicon.UI.DrawGlyphRun left, Economicon.UI.DrawGlyphRun right) -> bool
 static Economicon.UI.DrawGlyphRun.operator ==(Economicon.UI.DrawGlyphRun left, Economicon.UI.DrawGlyphRun right) -> bool
 static Economicon.UI.DrawPolyline.operator !=(Economicon.UI.DrawPolyline left, Economicon.UI.DrawPolyline right) -> bool
@@ -585,6 +639,7 @@ static Economicon.UI.UiScale.operator ==(Economicon.UI.UiScale left, Economicon.
 static Economicon.UI.WidgetLayout.operator !=(Economicon.UI.WidgetLayout left, Economicon.UI.WidgetLayout right) -> bool
 static Economicon.UI.WidgetLayout.operator ==(Economicon.UI.WidgetLayout left, Economicon.UI.WidgetLayout right) -> bool
 static Economicon.UI.WidgetTree.Column.get -> Economicon.Core.NamespacedId
+static Economicon.UI.WidgetTree.LineChart.get -> Economicon.Core.NamespacedId
 static Economicon.UI.WidgetTree.Row.get -> Economicon.Core.NamespacedId
 static Economicon.UI.WidgetTree.Scroll.get -> Economicon.Core.NamespacedId
 static Economicon.UI.WidgetTree.Table.get -> Economicon.Core.NamespacedId
@@ -601,8 +656,12 @@ virtual Economicon.UI.FontFileReader.Invoke(System.ReadOnlyMemory<byte> file) ->
 ~override Economicon.UI.ChartAxis.ToString() -> string
 ~override Economicon.UI.ChartPoint.Equals(object obj) -> bool
 ~override Economicon.UI.ChartPoint.ToString() -> string
+~override Economicon.UI.ChartReport.Equals(object obj) -> bool
+~override Economicon.UI.ChartReport.ToString() -> string
 ~override Economicon.UI.ChartSeriesReport.Equals(object obj) -> bool
 ~override Economicon.UI.ChartSeriesReport.ToString() -> string
+~override Economicon.UI.ChartStyle.Equals(object obj) -> bool
+~override Economicon.UI.ChartStyle.ToString() -> string
 ~override Economicon.UI.DrawGlyphRun.Equals(object obj) -> bool
 ~override Economicon.UI.DrawGlyphRun.ToString() -> string
 ~override Economicon.UI.DrawPolyline.Equals(object obj) -> bool

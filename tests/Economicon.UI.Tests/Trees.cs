@@ -23,4 +23,15 @@ internal static class Trees
 
     internal static int WithTable(WidgetTree tree, TableWidget table) =>
         TableIn(tree, BodyUnderTheRoot(tree), table);
+
+    /// <summary>Puts a chart in a container, growing to fill it.</summary>
+    internal static int ChartIn(WidgetTree tree, int container, LineChartWidget chart) =>
+        tree.Add(
+            container,
+            tree.KindFor(WidgetTree.LineChart),
+            new WidgetLayout { Grow = 1 },
+            tree.PayloadForChart(chart));
+
+    internal static int WithChart(WidgetTree tree, LineChartWidget chart) =>
+        ChartIn(tree, BodyUnderTheRoot(tree), chart);
 }

@@ -30,6 +30,9 @@ public sealed partial class WidgetTree
     /// <summary>A widget showing one of the tables the tree holds.</summary>
     public static NamespacedId Table => new("engine:table");
 
+    /// <summary>A widget showing one of the line charts the tree holds.</summary>
+    public static NamespacedId LineChart => new("engine:line-chart");
+
     /// <summary>
     /// A container that places its children top to bottom like a column, moves them up by how far it is
     /// scrolled, and clips them to its own content box.
@@ -41,11 +44,13 @@ public sealed partial class WidgetTree
     private const int ColumnKind = 1;
     private const int TableKind = 2;
     private const int ScrollKind = 3;
+    private const int LineChartKind = 4;
 
-    private readonly WidgetKinds _kinds = new(Row, Column, Table, Scroll);
+    private readonly WidgetKinds _kinds = new(Row, Column, Table, Scroll, LineChart);
     private Widget[] _widgets = new Widget[8];
     private TableWidget[] _tables = [];
     private int[] _tableWidgets = [];
+    private LineChartWidget[] _charts = [];
     private int[] _scrollOffsets = [];
     private int[] _descent = new int[16];
     private LaidOutRect[] _descentClips = new LaidOutRect[16];
@@ -171,16 +176,29 @@ public sealed partial class WidgetTree
 
     /// <summary>
     /// Writes this screen into a frame of a draw list, each widget under the clip of the scroll containers
-    /// above it, in the order the widgets were added, so a child is drawn over its parent. Only tables draw
-    /// anything so far, and <paramref name="tints"/> is the colours every one of them is drawn in.
+    /// above it, in the order the widgets were added, so a child is drawn over its parent. Tables and line
+    /// charts are what draw anything so far, and <paramref name="tints"/> is the colours every table is drawn
+    /// in; a chart carries its own <see cref="LineChartWidget.Style"/>.
     /// </summary>
     public void WriteDrawList(UiDrawList list, TableTints tints)
     {
         ArgumentNullException.ThrowIfNull(list);
-        foreach (var widget in _tableWidgets)
+        for (var widget = 0; widget < Count; widget++)
         {
-            list.ClipTo(ClipOf(widget));
-            _tables[_widgets[widget].Payload].WriteDrawList(list, tints);
+            if (_widgets[widget].Kind == TableKind)
+            {
+                list.ClipTo(ClipOf(widget));
+                _tables[_widgets[widget].Payload].WriteDrawList(list, tints);
+            }
+            else if (_widgets[widget].Kind == LineChartKind)
+            {
+                ThrowIfThereAreNoPixelsYet();
+
+                // A chart clips its own layers: its series are cut to the plot and everything else to the
+                // clip the containers above it give it.
+                _charts[_widgets[widget].Payload]
+                    .WriteDrawList(list, _scale, _widgets[widget].Rectangle, ClipOf(widget));
+            }
         }
     }
 
@@ -191,6 +209,15 @@ public sealed partial class WidgetTree
         Array.Resize(ref _tables, _tables.Length + 1);
         _tables[^1] = table;
         return _tables.Length - 1;
+    }
+
+    /// <summary>Takes a chart into the tree and answers the payload a widget of the chart kind shows it by.</summary>
+    public int PayloadForChart(LineChartWidget chart)
+    {
+        ArgumentNullException.ThrowIfNull(chart);
+        Array.Resize(ref _charts, _charts.Length + 1);
+        _charts[^1] = chart;
+        return _charts.Length - 1;
     }
 
     /// <summary>
@@ -245,6 +272,21 @@ public sealed partial class WidgetTree
             throw new ArgumentException(
                 $"A widget of kind {Scroll} keeps the scroll offset itself, so it takes no payload.",
                 nameof(payload));
+        }
+
+        if (kind == LineChartKind)
+        {
+            if (payload == NoPayload)
+            {
+                throw new ArgumentException(
+                    $"A widget of kind {LineChart} shows a chart, so it needs the payload "
+                    + $"{nameof(PayloadForChart)} answered for one.",
+                    nameof(payload));
+            }
+
+            ArgumentOutOfRangeException.ThrowIfNegative(payload);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(payload, _charts.Length);
+            return;
         }
 
         if (kind != TableKind)
