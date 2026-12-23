@@ -971,3 +971,80 @@ guard scan raised no note of its own for this change; the two notes it lists are
 the scenario does not fail on the load the owner's PC actually carries; a later goal measuring on a reliably
 quiet machine could tighten it toward 0.5 ms. The game's own slow allocation test keeps its own copy of the
 crowd's numbers (`tests/IdleGame.Tests/packs/crowd`); if the shares ever change, both move together.
+
+## Adversary round 2 (2026-12-23)
+**Verdict: SHIP.** No findings. Round 2 confirmed only round 1's four items, at head `20b9e108`, each proved by
+reverting the fix behind an existing test in the adversary's own worktree; the fast check was green there in
+154.5s with the two standing notes and no new one.
+
+- *Round 1's red full gate (T10).* Holds. 14 of 14 of `SampleValidationTests` pass; widening the dependency
+  filter back to every code-free sample folder failed all 14, the new guard test among them, so the filter is
+  load-bearing and a third such pack is now a named failure rather than a class that cannot initialize.
+- *Finding 1, a buy and a restart on one tick (T11).* Holds. Making a restart add the starting debt instead of
+  overwriting it failed `Restart_OnTheSameTickAWorkshopIsBought_LeavesStandingOnlyTheWorkshopsItOwns` with the
+  round-1 symptom exactly: 4 standing against 3 owned, through the new invariant.
+- *Finding 2, a restart on tick 0 (T11).* Holds. The same mutation failed
+  `Restart_OnTheFirstTickOfTheGame_StandsTheStartingWorkshopsOnce` with 6 standing against 3 owned, reached
+  through the committed `free-restart` pack that patches the threshold to 0. Three further checks the round was
+  asked for all held: moving the debt out of the store into a module field failed both save tests on tick 48
+  (8 standing against 5), so the store column is guarded; a workshop bought on a tick still first works on the
+  next one, proved tick by tick against pre-fix `b315a704` with identical standing and output series; neutering
+  the rule's comparison failed exactly `World_SayingItOwnsMoreWorkshopsThanStand_FailsItsInvariant`; and the
+  rule reads no workshop, with the Release allocation tests at 100,000 workshops still at 0 bytes.
+- *Finding 3, a recipe naming one good twice (T12).* Holds. Making the duplicate search look at nothing failed
+  both cases of `Workshops_OfAPackWhoseRecipeNamesAGoodTwice_RefuseToBuildTheWorld`, and searching the whole
+  list instead of the recipe's own slice failed two tests as well, so a pack whose two kinds share an input
+  good cannot be refused by accident.
+
+**Diff sweep since round 1.** No test removed, skipped or loosened, no suppression added, no budget raised, no
+baseline re-recorded; `benchmarks/baselines.jsonl` gained one line, the first baseline of the new
+`idle:game-load` scenario (T9), and nothing stored was changed.
+
+**Round 2 notes, taken as follow-ups, not tasks.** `Buy` no longer uses its `SystemContext` (the parameter
+stays because `IAction<T>` declares it), already logged under T11. A system that ran the buy or restart action
+mid-tick through `WorldAction.Run` would leave owned ahead of standing until the next PreUpdate and trip
+`idle:workshops-stand-as-owned`; nothing in the game or the engine does this and a mod cannot reach another
+module's `WorldAction`, so it is latent, worth a line if a later goal has a system buy on the game's behalf.
+Round 2 did not re-time `econ bench idle`, so T9's numbers rest on its own five quiet passes and CI.
+
+## Finish (2026-12-23): the full gate on this PC against the full check on CI
+
+All twelve tasks pass and adversary round 2 says SHIP, but `check.ps1 -Full` on the owner's PC went red four
+times running, each time on a **different** pre-existing test and never once in anything this goal wrote. The
+same full check at the same commit (`20b9e108`) passed on CI on all three systems.
+
+| run | failure | shape |
+|-----|---------|-------|
+| 1 | `Economicon.Content.Tests.DefSetFuzzTests.Of_ADefFilePastALimit_ReportsThatLimitAndNamesIt` | the per-case watchdog: one 500-byte def load took 1.135 s against a 1 s limit |
+| 2 | `Economicon.Quality.Tests.PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted` | its nested gate went red on two `Economicon.Cli.Tests` served-world stop races |
+| 3 | `Economicon.Cli.Tests.InspectContentQueryTests.Inspect_OfADefOfTheWorldsPacks_PrintsEveryFieldOfItWithItsSlot` | the same served-world stop race |
+| 4 | `Economicon.Cli.Tests.BaseBuildCache` path, `Of_TwoCommitsOfThisRepo_BuildsAnEconOfEachUnderItsOwnSha` | building an older commit's `econ` passed a 2 minute limit |
+
+Every one of the four is a time limit or the stop race, in engine code this branch does not touch:
+`git diff --stat main...HEAD` over `src/Economicon.Content` and `tests/Economicon.Content.Tests` is three files
+and five lines (`DefDatabase.AllOf<TDef>()` made public, its `PublicAPI.Unshipped.txt` line and its test), and
+`DefSetFuzzTests.cs`, the CLI and the quality gate tests are unchanged. `DefSetFuzzTests` filtered on its own in
+Release: 3 of 3 pass in 1m17s. The served-world race already has its root cause written down under T7 and T8
+(`ServedWorld.AnswerPatience` is 250 ms and `EndTheConnections` disposes the stop caller's stream under it), it
+was seen four times before this goal's tasks were finished, and round 1 saw it twice.
+
+**Why here and not on CI.** These are the slow tier, and they are all clocks. The owner's PC runs every agent
+inside a job pinned to half its cores at below-normal priority (`scripts/agent-job.ps1`), with other lanes
+building beside it: the fast check at the end of this session reported "other programs used 38% of this PC
+during the tests". A 250 ms answer patience and a 2 minute build limit are not reliable under that. CI runs each
+check on a machine of its own.
+
+**The evidence the branch is green.** CI run 51266003423 at head `20b9e108`: `check (ubuntu-latest)` green in
+1h10m, `check (windows-latest)` green in 1h10m, `check (macos-latest)` green in 41m - the full check, slow tests
+and all, on all three systems - plus `native-aot`, `full-size-acceptance`, `compare-trails` and `multi-peer` on
+Windows and Ubuntu. One job, `multi-peer (macos-latest)`, failed with "The job was not acquired by Runner of
+type hosted even after multiple attempts" beside a capacity notice for macOS arm64 runners: a hosted-queue
+failure with no step log, not a test. `gh run rerun` is outside what an agent may run, so that one job needs the
+owner's re-run or the pull request's own run. Locally: the fast check is GREEN in 222.6s here and was GREEN in
+154.5s in the adversary's own clean worktree, both with only the two standing notes.
+
+**Not taken as tasks.** None of the four is this goal's code or reached by the goal's own use, so by *Keep the
+goal the size it was approved at* they stay follow-ups. Loosening any of those four limits would be a budget
+change, which is the owner's alone. The served-world stop race is the one worth an engine goal of its own: it
+has now been seen in seven separate runs and it is the only one of the four that can fail a gate twice over
+(once on its own test, once inside the nested gate `PublicApiGateTests` runs).
