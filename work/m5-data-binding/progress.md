@@ -799,3 +799,10 @@ the merge fix would have reported the previous frame's count.
   would see the compiler's own error rather than a diagnostic pointing at the line.
 - Whole-number and fixed-point properties have no widget to bind to yet: text placeholders (`m5-themes-text`)
   and chart series (`m5-charts`) are the goals that read them.
+
+**CI at the end of this session.** No run exists yet for any of this session's five commits: the run on the
+pre-merge head (51351812075, `e25f993d`) was still going when the session started and only finished at
+15:18 UTC. It is **red**, and not on this work: the hosted queue cancelled both macOS jobs, so `compare-trails`
+found three trails where it wants four. The three it found are identical to the byte
+(sha256 `B942614E…205751`, 646,029 bytes each, Linux x64, Linux x64 native and Windows x64), so nothing
+differs between machines. The next session checks the run on `6b4b03f7`.
