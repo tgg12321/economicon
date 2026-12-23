@@ -181,6 +181,38 @@ public sealed partial class InputBindings
         return false;
     }
 
+    /// <summary>
+    /// Which action one key fires on this frame's held modifiers, false when no loaded binding is on it with
+    /// its modifiers held. Of the bindings on that key the one naming the most held modifiers answers, as
+    /// <see cref="Resolve"/> chooses between them, so Tab names moving the focus on and Shift and Tab names
+    /// moving it back. The key itself need not still be down: whatever replays a frame's ordered key events
+    /// asks about events that have already happened, because an action's state over a whole frame cannot
+    /// tell one repeat of a held key from the next, and the interface's navigation is driven by those
+    /// repeats. Where two bindings name as many held modifiers as each other, the first the packs declared
+    /// answers. Allocates nothing.
+    /// </summary>
+    public bool TryAction(Key key, InputState input, out NamespacedId action)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+
+        // The gathered order puts the bindings on one input together and the one naming the most modifiers
+        // first, so the first match on this key is the one the frame would have acted on.
+        foreach (var at in _byInput)
+        {
+            var binding = _bindings[at];
+            if (binding.Kind == BoundInput.Key
+                && binding.Code == (int)key
+                && Held(binding.Modifiers, input))
+            {
+                action = _actions[binding.Action];
+                return true;
+            }
+        }
+
+        action = default;
+        return false;
+    }
+
     private static void ReadInto(ref Resolved action, Binding binding, InputState input)
     {
         switch (binding.Kind)

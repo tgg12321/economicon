@@ -309,6 +309,88 @@ public class ModifierBindingTests
         Assert.That(bindings.Action(Walk).IsHeld, Is.True);
     }
 
+    /// <summary>
+    /// A frame's ordered key events are what a repeat arrives in, and an action's state over a whole frame
+    /// cannot tell one repeat of a held key from the next, so whatever replays those events asks which action
+    /// each key fires. The modifiers decide it the same way resolving a frame does.
+    /// </summary>
+    [Test]
+    public void TryAction_AKeyTwoBindingsAreOnWhileTheModifierOfOneIsHeld_NamesTheActionNamingThatModifier()
+    {
+        var bindings = Loaded(Def("walk-plain", Walk, TheKey), Def("sprint-shifted", Sprint, TheKey, "shift"));
+
+        Press(Key.LeftShift, TheKey);
+        _pump.NextFrame();
+        var named = bindings.TryAction(TheKey, _pump.Input, out var action);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(named, Is.True);
+            Assert.That(action, Is.EqualTo(Sprint));
+        });
+    }
+
+    [Test]
+    public void TryAction_AKeyTwoBindingsAreOnWithNoModifierHeld_NamesTheActionNamingNone()
+    {
+        var bindings = Loaded(Def("walk-plain", Walk, TheKey), Def("sprint-shifted", Sprint, TheKey, "shift"));
+
+        Press(TheKey);
+        _pump.NextFrame();
+        var named = bindings.TryAction(TheKey, _pump.Input, out var action);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(named, Is.True);
+            Assert.That(action, Is.EqualTo(Walk));
+        });
+    }
+
+    [Test]
+    public void TryAction_AKeyWhoseOnlyBindingNamesAModifierThatIsNotHeld_NamesNoAction()
+    {
+        var bindings = Loaded(Def("walk-shifted", Walk, TheKey, "shift"));
+
+        Press(TheKey);
+        _pump.NextFrame();
+        var named = bindings.TryAction(TheKey, _pump.Input, out var action);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(named, Is.False);
+            Assert.That(action, Is.EqualTo(default(NamespacedId)));
+        });
+    }
+
+    [Test]
+    public void TryAction_AKeyNoBindingIsOn_NamesNoAction()
+    {
+        var bindings = Loaded(Def("walk-plain", Walk, TheKey));
+
+        var named = bindings.TryAction(Key.Q, _pump.Input, out _);
+
+        Assert.That(named, Is.False);
+    }
+
+    /// <summary>
+    /// The key need not be down: a replay asks about an event that already happened, and by the time it does
+    /// the frame may have let the key go again. Only the modifiers are read off the frame.
+    /// </summary>
+    [Test]
+    public void TryAction_AKeyThatIsNotHeldAtAll_StillNamesTheActionItIsBoundTo()
+    {
+        var bindings = Loaded(Def("walk-plain", Walk, TheKey));
+
+        var named = bindings.TryAction(TheKey, _pump.Input, out var action);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(named, Is.True);
+            Assert.That(action, Is.EqualTo(Walk));
+            Assert.That(_pump.Input.IsKeyHeld(TheKey), Is.False);
+        });
+    }
+
     private static string Def(string name, NamespacedId action, Key key, params string[] modifiers) =>
         OneDef(name, action, "keyboard", key.ToString(), modifiers);
 
