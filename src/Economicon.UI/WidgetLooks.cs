@@ -56,6 +56,7 @@ public readonly record struct WidgetLooks
             new Rgba(44, 44, 44, 255),
             new Rgba(58, 58, 58, 255),
             new Rgba(222, 222, 222, 255)),
+        TextField = NeutralFields,
         Tooltip = new TooltipLooks
         {
             Background = new Rgba(44, 44, 44, 255),
@@ -65,6 +66,22 @@ public readonly record struct WidgetLooks
         WheelStep = 48,
         FocusMark = new Rgba(150, 180, 220, 255),
         FocusMarkThickness = 2,
+    };
+
+    /// <summary>
+    /// What a field of the neutral look is drawn by: a face darker than the screen behind it, so an empty
+    /// field still reads as one, and the caret in the same grey as the text.
+    /// </summary>
+    private static TextFieldLooks NeutralFields => new()
+    {
+        Background = new Rgba(26, 26, 26, 255),
+        DisabledBackground = new Rgba(38, 38, 38, 255),
+        Text = new Rgba(222, 222, 222, 255),
+        DisabledText = new Rgba(128, 128, 128, 255),
+        Selection = new Rgba(58, 78, 108, 255),
+        Caret = new Rgba(222, 222, 222, 255),
+        CaretThickness = 1,
+        DoubleClickMilliseconds = 500,
     };
 
     /// <summary>What text is drawn in where nothing else says otherwise.</summary>
@@ -92,6 +109,8 @@ public readonly record struct WidgetLooks
     public CheckboxLooks Checkbox { get; init; }
 
     public TabTints Tabs { get; init; }
+
+    public TextFieldLooks TextField { get; init; }
 
     public TooltipLooks Tooltip { get; init; }
 

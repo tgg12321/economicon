@@ -22,6 +22,21 @@ public sealed partial class WidgetTree
         }
     }
 
+    /// <summary>
+    /// Whether the interface is using the whole keyboard: the widget holding the focus is one that reads the
+    /// keys itself, which is a field a player types into. A host tells its bindings so, and then no action a
+    /// pack put on a key reaches the game while the player is typing.
+    /// </summary>
+    public bool KeyboardIsTaken
+    {
+        get
+        {
+            var focused = Focused;
+            return focused != NoWidget
+                && (_types.TypeOf(_widgets[focused].Kind)?.TakesTheKeyboard(this, focused) ?? false);
+        }
+    }
+
     /// <summary>Whether the keyboard belongs to this widget, as <see cref="Focused"/> answers it.</summary>
     public bool IsFocused(int widget)
     {
@@ -59,6 +74,12 @@ public sealed partial class WidgetTree
         _focused = HandleOf(widget);
         ScrollTheFocusIntoView(widget);
     }
+
+    /// <summary>
+    /// Takes the keyboard away from whatever holds it, leaving the screen with nothing focused: this is what
+    /// Escape in a field does, and what a screen does when it wants the game behind it to have the keys again.
+    /// </summary>
+    public void FocusNothing() => _focused = WidgetHandle.None;
 
     /// <summary>
     /// Moves the focus to the next widget that takes it, in tree order - a widget, then what it holds, which

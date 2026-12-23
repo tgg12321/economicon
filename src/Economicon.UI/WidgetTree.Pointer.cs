@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace Economicon.UI;
 
@@ -39,8 +39,16 @@ public sealed partial class WidgetTree
         ThrowIfThereAreNoPixelsYet();
         StartCountingHitTests();
         var hoveredBefore = _hovered;
+        _pressing = NoWidget;
         var clicked = PressAndHover(frame);
         TimeTheHover(hoveredBefore, frame.AtMilliseconds);
+        if (_pressing != NoWidget)
+        {
+            // A widget only takes a press when its kind said it answers the pointer, so it has a kind of its
+            // own here too.
+            _types.TypeOf(_widgets[_pressing].Kind)!.TakeThePointer(this, _pressing, frame, looks);
+        }
+
         if (clicked != NoWidget)
         {
             // A widget only takes a press when its kind said it answers the pointer, so a clicked widget has
@@ -99,6 +107,7 @@ public sealed partial class WidgetTree
         PointerIsTaken = holding != NoWidget || under != NoWidget;
         if (holding != NoWidget)
         {
+            _pressing = holding;
             return ReleaseOrDrag(frame, holding, under);
         }
 
@@ -111,6 +120,7 @@ public sealed partial class WidgetTree
         }
 
         _pressed = HandleOf(under);
+        _pressing = under;
         TakeTheFocus(under);
         if (!frame.WentUp)
         {

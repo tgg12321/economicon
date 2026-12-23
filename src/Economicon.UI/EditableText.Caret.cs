@@ -45,6 +45,62 @@ public sealed partial class EditableText
         }
     }
 
+    /// <summary>
+    /// Puts the caret on the character boundary nearest <paramref name="xInPixels"/>, which is where a press
+    /// in the field puts it, extending the selection behind it or dropping it.
+    /// </summary>
+    /// <param name="xInPixels">
+    /// How far along the whole text the press landed, in pixels from the text's left edge rather than the
+    /// field's: the caller adds how far the text is scrolled (<see cref="ScrollInPixels"/>).
+    /// </param>
+    /// <param name="face">The face the field's text is drawn in.</param>
+    /// <param name="pixelSize">The pixel size it is drawn at.</param>
+    /// <param name="extendingTheSelection">Whether the selection grows to where the caret lands.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="face"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="pixelSize"/> is outside 1 to <see cref="TextLayout.LargestPixelSize"/>.
+    /// </exception>
+    public void PlaceTheCaretAt(int xInPixels, IFontFace face, int pixelSize, bool extendingTheSelection)
+    {
+        _caret = TheBoundaryNearest(xInPixels, face, pixelSize);
+        if (!extendingTheSelection)
+        {
+            _anchor = _caret;
+        }
+    }
+
+    /// <summary>
+    /// Selects the whole of the word <paramref name="xInPixels"/> landed in, which is what a double click in
+    /// the field does. The run of spaces between two words is a word of its own here, as it is to a caret
+    /// step, so a double click on one selects the gap rather than a word beside it.
+    /// </summary>
+    /// <param name="xInPixels">Where the press landed, as <see cref="PlaceTheCaretAt"/> reads it.</param>
+    /// <param name="face">The face the field's text is drawn in.</param>
+    /// <param name="pixelSize">The pixel size it is drawn at.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="face"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="pixelSize"/> is outside 1 to <see cref="TextLayout.LargestPixelSize"/>.
+    /// </exception>
+    public void SelectTheWordAt(int xInPixels, IFontFace face, int pixelSize)
+    {
+        var at = TheCharacterAt(xInPixels, face, pixelSize);
+        var kind = KindAt(at);
+        var from = at;
+        while (from > 0 && KindAt(CharacterBefore(from)) == kind)
+        {
+            from = CharacterBefore(from);
+        }
+
+        var to = at;
+        while (to < _length && KindAt(to) == kind)
+        {
+            to = CharacterAfter(to);
+        }
+
+        _anchor = from;
+        _caret = to;
+    }
+
     /// <summary>Selects the whole text and leaves the caret at its end.</summary>
     public void SelectAll()
     {
@@ -98,6 +154,49 @@ public sealed partial class EditableText
         // that it shows empty space where the text has ended.
         var wholeText = TextLayout.PenAfter(Text, face, pixelSize);
         ScrollInPixels = Math.Clamp(scroll, 0, Math.Max(0, wholeText - widthInPixels));
+    }
+
+    // The character boundary a press landed nearest, which is the one the caret goes on: a press in the
+    // left half of a character puts the caret before it and one in its right half puts it after. Every
+    // boundary is measured from the start of the text rather than added up as the walk goes, because the pen
+    // between two characters depends on how that pair kerns.
+    private int TheBoundaryNearest(int xInPixels, IFontFace face, int pixelSize)
+    {
+        var nearest = 0;
+        var distance = int.MaxValue;
+        for (var at = 0; at <= _length; at = CharacterAfter(at))
+        {
+            var pen = Math.Abs(TextLayout.PenAfter(Text[..at], face, pixelSize) - xInPixels);
+            if (pen < distance)
+            {
+                distance = pen;
+                nearest = at;
+            }
+
+            if (at == _length)
+            {
+                break;
+            }
+        }
+
+        return nearest;
+    }
+
+    // The character a press landed inside, as the start of that character: the last one whose own pixels
+    // reach past where the press was, and the last character of the text for a press past its end.
+    private int TheCharacterAt(int xInPixels, IFontFace face, int pixelSize)
+    {
+        var found = 0;
+        for (var at = 0; at < _length; at = CharacterAfter(at))
+        {
+            found = at;
+            if (TextLayout.PenAfter(Text[..CharacterAfter(at)], face, pixelSize) > xInPixels)
+            {
+                break;
+            }
+        }
+
+        return found;
     }
 
     // The character boundary before index, which is the start of the text element that index is inside or

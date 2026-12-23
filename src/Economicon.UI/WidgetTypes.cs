@@ -32,6 +32,7 @@ public sealed class WidgetTypes
         Register(Engine, new ListType());
         Register(Engine, new CheckboxType());
         Register(Engine, new TabsType());
+        Register(Engine, new TextFieldType());
         Register(Engine, new TooltipType());
     }
 

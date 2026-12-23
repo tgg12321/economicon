@@ -37,6 +37,7 @@ public sealed partial class EditableText
 
     private int _length;
     private int _caret;
+    private int _revision;
 
     // The end of the selection the caret moved away from: equal to the caret when nothing is selected.
     private int _anchor;
@@ -65,6 +66,13 @@ public sealed partial class EditableText
     /// <summary>How many UTF-16 units that text is.</summary>
     public int Length => _length;
 
+    /// <summary>
+    /// Whether the player has changed the text since the game's view last took the change
+    /// (<see cref="TakeTheChange"/>). Putting a value in with <see cref="Show"/> is the view's own doing and
+    /// leaves this alone, so a view reads this to know when it has something to submit.
+    /// </summary>
+    public bool Changed { get; private set; }
+
     /// <summary>Where the caret stands, as a UTF-16 index into <see cref="Text"/>.</summary>
     public int Caret => _caret;
 
@@ -80,11 +88,44 @@ public sealed partial class EditableText
     /// </summary>
     public int ScrollInPixels { get; private set; }
 
+    // How many times the text itself has moved, which is how the field that draws it knows a layout of its
+    // glyphs is stale. The caret and the selection are read live every frame, so neither counts here.
+    internal int Revision => _revision;
+
+    /// <summary>Where the selection starts, as a UTF-16 index, which the field reads to draw it.</summary>
+    internal int SelectionFrom => SelectionStart;
+
+    /// <summary>Where it ends.</summary>
+    internal int SelectionTo => SelectionEnd;
+
     private int SelectionStart => Math.Min(_caret, _anchor);
 
     private int SelectionEnd => Math.Max(_caret, _anchor);
 
     private int SelectionLength => SelectionEnd - SelectionStart;
+
+    /// <summary>
+    /// Puts <paramref name="text"/> in place of everything the field held, as the game's view does when it
+    /// shows a value: the caret is left at the end, nothing is selected, and the field reads as unchanged.
+    /// What does not fit is refused, as it is when it is typed.
+    /// </summary>
+    /// <param name="text">The value to show.</param>
+    /// <returns>The UTF-16 units refused for want of room, 0 when all of it went in.</returns>
+    public int Show(ReadOnlySpan<char> text)
+    {
+        _length = 0;
+        _caret = 0;
+        _anchor = 0;
+        var refused = Insert(text);
+        Changed = false;
+        return refused;
+    }
+
+    /// <summary>
+    /// Says the game's view has taken the change: <see cref="Changed"/> reads false again until the player
+    /// edits the text once more. The text itself is left as it is.
+    /// </summary>
+    public void TakeTheChange() => Changed = false;
 
     /// <summary>
     /// Puts <paramref name="text"/> in where the caret stands, in place of whatever is selected, and answers
@@ -232,6 +273,7 @@ public sealed partial class EditableText
         _length += character.Length;
         _caret += character.Length;
         _anchor = _caret;
+        Edited();
     }
 
     private void DeleteTheSelection() => TakeOut(SelectionStart, SelectionLength);
@@ -247,6 +289,16 @@ public sealed partial class EditableText
         _length -= characters;
         _caret = from;
         _anchor = from;
+        Edited();
+    }
+
+    // Both marks a frame's layout has to see again and the change the game's view is waiting for: the text
+    // itself moved, which is the only thing that is a change to the view, and the only thing a new layout of
+    // the glyphs is needed for.
+    private void Edited()
+    {
+        Changed = true;
+        _revision++;
     }
 
 }

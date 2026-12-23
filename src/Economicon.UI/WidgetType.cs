@@ -54,6 +54,14 @@ public abstract class WidgetType
     protected internal virtual bool TakesFocus(WidgetTree tree, int widget) => false;
 
     /// <summary>
+    /// Whether this kind reads the keyboard itself while it holds the focus, which is what a field a player
+    /// types into answers: every key is then the interface's, so no action a pack bound to a key reaches the
+    /// game behind the screen. A kind the keyboard only navigates - a button, a list, a table - answers
+    /// false, and then only the keys navigation itself used are held back from the game.
+    /// </summary>
+    protected internal virtual bool TakesTheKeyboard(WidgetTree tree, int widget) => false;
+
+    /// <summary>
     /// Offered one navigation action while this widget holds the focus: an arrow, Home, End, a page key,
     /// activating it or leaving it, whichever key the player's bindings put each on. A kind answers true when
     /// the action is its own, which keeps the key inside the widget, and false to leave it to the host. A
@@ -69,6 +77,18 @@ public abstract class WidgetType
     /// that answers no click leaves this alone.
     /// </summary>
     protected internal virtual void Clicked(WidgetTree tree, int widget, PointerFrame frame)
+    {
+    }
+
+    /// <summary>
+    /// Offered the pointer while this widget holds the press that began on it: the frame that press began
+    /// in, every frame it is still down, and the frame it comes up in, which
+    /// <paramref name="frame"/> is read for. This is how a kind that follows the pointer itself - a field
+    /// dragging a selection out - sees the whole press; a kind that answers only a finished click leaves
+    /// this alone and takes <see cref="Clicked"/> instead.
+    /// </summary>
+    protected internal virtual void TakeThePointer(
+        WidgetTree tree, int widget, PointerFrame frame, WidgetLooks looks)
     {
     }
 
