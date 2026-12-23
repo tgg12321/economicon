@@ -1052,3 +1052,43 @@ quiet machine; its result is the check summary line in summary.md.
   rather than a missing pack.
 
 **Nothing disagreed with.**
+
+## 2026-12-23, finish-goal: the full check, and one commit taken from main
+
+**`pwsh -NoProfile -File scripts/check.ps1 -Full` GREEN in 1,469.2s** at `90bc0bba` (build 66.5s, tests (all)
+1,397.4s, guard scan 5.3s), on a quiet machine with nothing else of ours running. Three runs were needed to
+get there and the first two are worth recording, because neither was this goal's work:
+
+1. `RED in 1,554.8s` at `9bc4cdc6` - five child-process `TimeoutException`s, the contention signature round 1
+   diagnosed; the adversary's 32-minute test pass was running beside it.
+2. `RED in 1,721.7s` - one failure, `BaseBuildCacheTests.Of_ACommit_LeavesNothingInTheWorktreeItRanIn`, and it
+   was ours in the dullest way: this session wrote `summary.md` into the worktree while the gate was running,
+   so the `git status` that fixture takes before and after its run did not match. The gate log is now written
+   outside the repo and the goal files were committed before the next run.
+3. `RED in 1,666.3s` - one failure,
+   `PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted`,
+   whose nested gate was red on `Economicon.Render.Tests.MeshSceneTests.MixedScene_OrdersInstancesAndClearsDepth`
+   (`meshUploadedBytes` 0 against 128, then a dispose while the replacement was still in flight). That is the
+   test T7 already logged as a load-sensitive flake, and it is also what reddened CI's `quality (ubuntu-latest)`
+   job at `9bc4cdc6`.
+
+**Decision: cherry-pick main's own fix for that render test rather than merge main.** `main` fixed it three
+days later in `d454473c` ("test: finish the renderer's own texel before counting a mesh's chunks"), three
+lines in `tests/Economicon.Render.Tests/MeshSceneTests.cs` that finish the renderer's own texel before the
+mesh's chunks are counted. The options were
+
+- *(a) merge `origin/main` into the branch.* It brings the fix and every other main change. Against it: main's
+  own scheduled CI is red on macOS right now and main knows it (`ecd355b3`, "docs: say in the summary that one
+  check is still red"), and main has since reshaped `ci.yml` into `check-part` jobs, which this branch's own
+  `ci.yml` change (T7's code-fingerprint comparison) would have to be merged against. A large, conflict-prone
+  change to a CI file, for a three-line test fix.
+- *(b) cherry-pick `d454473c` alone (chosen).* `git cherry-pick -x` applied it clean; the branch touches no
+  render file, so there is nothing to conflict with, and the merge into main will be a no-op for that file.
+  Recorded here as the reason for a test-file change outside this goal: it is main's commit, unmodified, and
+  it is what took the full check from red to green.
+
+The branch stays behind main otherwise, which is the owner's merge to resolve.
+
+**What the gate's own notes say.** The nine "Notes for review" lines are unchanged from round 1 and each has
+its reason above (three `PublicAPI.Unshipped.txt`, four `.github/` files, `Economicon.slnx`, and the one
+replaced `ci.yml` line). No test was removed, skipped or loosened and no budget moved in this session.

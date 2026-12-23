@@ -137,4 +137,6 @@ changed, each with its reason in progress.md (T5, T6).
 
 ### Checks
 
-CHECK_LINE_PLACEHOLDER
+`pwsh -NoProfile -File scripts/check.ps1 -Full` **GREEN in 1,469.2s** at `90bc0bba` on a quiet machine
+(build 66.5s, tests (all) 1,397.4s, guard scan 5.3s).
+
