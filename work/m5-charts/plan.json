@@ -50,7 +50,7 @@
         "A line that leaves the clip on each of the four sides changes no pixel outside it, and the frame report counts the segments and the draw calls the lines took."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

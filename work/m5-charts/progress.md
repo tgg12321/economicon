@@ -257,3 +257,183 @@ public API)` - the 63 lines the new public types need (`ChartAxis`, `AxisDirecti
 - An upright axis thins its labels by the font's line height, which is the same for every label, so it never
   needs the widths it measures for that decision; it measures them anyway, for the gutter. Measuring only the
   widest would save a few microseconds on a layout change, not on the frame path.
+
+## 2026-12-23 - T3: a clipped, ordered line primitive in the renderer
+
+`IRenderer.DrawLine(pass, points, width, tint, sortKey)` draws one line of a given width through a list of
+points, in any pass that draws, cut to that pass's clip and ordered among its sprites and meshes by sort key.
+Each segment is one instance of a new line pipeline whose vertex shader turns the segment's two ends and its
+half-width into the four corners of a quad. New files: `Shaders/Line.vert.hlsl`, `Shaders/Line.frag.hlsl` and
+their six compiled forms, `LineInstance.cs`, `DrawnKind.cs`, `SpriteQueue.Lines.cs`; tests `LineTests`.
+
+The frame's ordered items were a sprite index or the complement of a mesh index, which left no room for a
+third kind, so `SpriteQueue` now carries a kind per item (`DrawnKind`) and the place each record lands in its
+own stream, filled once while the frame's records are gathered. That replaced `Draw`'s running mesh counter
+and the `first - _meshCount` arithmetic that assumed every mesh belongs to the Scene pass.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 126.6s** (build 15.7 s, fast tests 91.5 s,
+guard scan 19.2 s). 44 line tests and all 234 render tests pass; the 43 render-smoke tests pass. Against the
+task's acceptance:
+
+- *A line of a given width through a list of points in `RenderPass.Ui`*:
+  `DrawLine_AFlatLine_FillsExactlyTheBlockItsWidthCovers` and
+  `DrawLine_AnUprightLine_FillsExactlyTheBlockItsWidthCovers` name the exact block of pixels each must fill,
+  to the pixel, with nothing outside it.
+- *Joined segments leave no gap at the join at any angle*:
+  `DrawLine_TwoSegmentsMeetingAtAnyAngle_LeaveNoGapAtTheJoin` over ten pairs of angles (turns of 10, 30, 45,
+  90, 135, 150 and 179 degrees, from four starting directions) asserts that every pixel of the circle of the
+  line's width around the join holds ink.
+- *Offscreen picture tests at display scales 1, 1.5 and 2*: the flat and upright tests run at all three, and
+  `DrawLine_ASlope_InksEveryColumnAndEveryRowBetweenItsEnds` runs eight slopes (shallow, diagonal, steep and
+  upright-leaning, left-to-right and right-to-left) across the three, asserting that every pixel column and
+  every pixel row between the ends holds ink and that nothing is drawn outside the quad's own box. The
+  interface turns logical units into pixels before the renderer sees them (`UiScale`), so a scale reaches a
+  line as the pixels it was given; the tests multiply by the scale's exact ratio as the interface does.
+- *Lines sort with sprites and text by sort key within the pass*:
+  `DrawLine_WithAKeyBetweenTwoRectangles_ComesOutBetweenThem` draws a rectangle below the line and one above
+  it and reads the three colours back at the pixels where each must win.
+- *A line that leaves the clip on each of the four sides changes no pixel outside it*:
+  `DrawLine_LeavingTheClipOnOneSide_ChangesNoPixelOutsideIt` once per side, plus
+  `DrawLine_CrossingTheClipOnEverySide_ChangesNoPixelOutsideIt`; both count every pixel of the target outside
+  the clip that is not the background and require zero, and the per-side test also requires that the part
+  inside was drawn.
+- *The frame report counts the segments and the draw calls the lines took*: `LineSegmentsDrawn`,
+  `LineBatches` and `LineDrawCalls` on `FrameReport` and on each `PassReport`, in `ToJson` as
+  `lineSegmentsDrawn`, `lineBatches` and `lineDrawCalls`, per pass and for the frame.
+  `DrawLine_WithASegmentWhollyOutsideTheClip_DrawsOnlyTheRest` proves the counts say what was really drawn.
+- *Nothing per frame*: `DrawLine_FrameAfterFrameWithEverySeriesMoving_AllocatesNothing` draws 16 series of 8
+  segments, every point moving every frame, each under its own clip, over 16 measured frames: **0 bytes**.
+
+**On Windows, Linux and macOS.** The acceptance asks for the picture tests inside the gate on all three. The
+macOS gate checks a solution filter that leaves out every test project needing a GPU device, because macOS
+creates one only on a program's main thread, where no test runs (the owner's answer to question 3 of
+`m4-gpu-spike`). So the picture tests run in the gate on Windows, Linux x64 and Linux ARM64, and macOS checks
+that it draws lines through `Economicon.RenderSmoke`, which owns its main thread and runs as a step of the
+same job on every system: a new check draws one flat line across the whole target and reads back every pixel
+of every row, inside the line and outside it. Logged as A5.
+
+**Looked at it, not only the tests.** `tmp/t3/look` writes three pictures through the real renderer on this
+PC (Direct3D 12, RTX 3090). `joins.png`: twelve joins from a 15-degree turn to a turn straight back, at
+widths 2, 5, 8 and 11; every corner is solid, with no notch at any of them, and 24 segments cost **1 draw
+call**. `series.png`: three series of 400 pixel columns reduced to two points a column, 2,397 segments,
+**1 draw call**, the spikes one column wide all present. `clipped.png`: the same three series under a plot
+they leave on all four sides, with the plot's own rectangle behind them: the ink stops exactly on the plot's
+edges and the plot's background shows through, at **1 line draw call and 2 draw calls in all**.
+
+### Decision: what form a line takes (T3, 2026-12-23)
+
+**Options.**
+- *One upright rectangle per pixel column, through the existing sprite path.* Needs no shader. Measured on
+  this PC (`tmp/t3/columns`, 16 series over an 800-pixel plot, 12,800 rectangles under one clip, Release):
+  **1 draw call, 1 batch, 8.4 bytes allocated per frame**, which is measurement noise. It cannot draw the
+  task's own acceptance: a column has no width across the line, so a flat line of width 4 and a steep one of
+  width 4 come out different thicknesses, an upright line degenerates to a single column, and a series with
+  fewer points than columns comes out as steps. `DrawLine_AnUprightLine_FillsExactlyTheBlockItsWidthCovers`
+  and the four steep cases of `DrawLine_ASlope_...` are the tests this form fails.
+- *Thin meshes through the existing mesh pipeline.* A `Mesh` is uploaded through `Mesh.UpdateAsync` on the
+  renderer's own thread and carried over the frames that follow (`IRenderer.CreateMesh`), so geometry that
+  changes every frame would be re-uploaded every frame and a frame drawing a mesh still on its way skips it.
+  `IRenderer.DrawMesh` is documented "Submit to Scene", and the mesh pipelines are built against the depth
+  target only a Scene pass has, so a chart in the interface could not use them at all.
+- *An instanced segment shader.* One instance per segment carrying its two ends, its half-width and its
+  colour; the vertex shader builds the quad from the vertex's own number, as the sprite shader already does.
+  This is the form the prior art describes: Rye Terrell's write-up sets `pointA` and `pointB` per instance
+  with "the `divisor` to one, which indicates that this attribute has one value per instance", computes
+  `xBasis = pointB - pointA` and `yBasis = normalize(vec2(-xBasis.y, xBasis.x))` and then
+  `vec2 point = pointA + xBasis * position.x + yBasis * width * position.y;`, and says a whole line strip
+  "complete with caps and joins" can be drawn "with a _single_ draw call".
+
+**Whether the pinned shader tool could be built: yes, and it was.** `work/m4-gpu-spike/progress.md`, T9,
+pins SDL_shadercross at commit `44d743a8035bb1fb888ffd86c3b1ec30d4ddb2a6`, SPIRV-Cross at
+`f11ba9f0b21ba8fc15153d50a2a1ae31ab1cf8f7`, DXC `dxc_2026_02_20.zip` and the SDL 3.4.22 development kit, and
+gives the commands. Rebuilt in this session under `tmp/t9/` with Visual Studio 2022's own CMake and Ninja.
+Both archives' SHA-256 matched the pinned values exactly (`a1e8903...36151e` for DXC,
+`8e2abf2...30954b` for the kit). The rebuilt tool recompiled the committed `Sprite.vert`, `Sprite.frag` and
+`Mesh.vert` and all nine files came out **byte for byte equal** to the ones in git, so it is the same tool.
+Building it took one clone, two downloads and about three minutes of compiling. What is kept afterwards is
+`tmp/t9/tool/` (24 MB, the six files the compile needs) and `tmp/t9/build.cmd`, the commands that made it;
+the sources, the downloads and the build trees, 350 MB of them, were deleted. Nothing in the repository
+refers to the folder: a build compiles shaders only when it is handed the tool's path
+(`-p:Shadercross=<path>`), and every machine without it builds with the committed forms as they are.
+
+**Sources** (all opened in this session):
+- https://wwwtyro.net/2019/11/18/instanced-lines.html (the instanced form, round joins, one draw call)
+- https://mattdesl.svbtle.com/drawing-lines-is-hard (miter joins: "the miter length grows exponentially
+  toward infinity, and causes huge artifacts in rendering", and its advice to "fall back to another join
+  (i.e. bevel) when the angle is too sharp")
+- `work/m4-gpu-spike/progress.md`, T9, and the tool rebuilt from it, as above
+- The measurement of the column form in `tmp/t3/columns`, above
+
+**Chosen: the instanced segment shader, with each segment's quad reaching half a width past both of its
+ends.** It is the only one of the three that draws the width the caller asked for at any angle, which the
+acceptance requires, and the tool that compiles it can be built and gives byte-identical output.
+
+The join is my own and needs no instances of its own. Terrell draws round joins as extra semicircle
+instances, and the miter joins the other page describes need a limit for sharp angles. Extending each
+segment's quad by half a width along its own direction instead means the quad already covers the square of
+the line's width centred on each end, turned to the segment's direction, and that square holds the circle of
+the line's width around the end. Two segments that meet therefore both cover that circle, at any angle, with
+no instance and no special case between them: the gap a join has to close is closed by each segment on its
+own. `DrawLine_TwoSegmentsMeetingAtAnyAngle_LeaveNoGapAtTheJoin` is that claim as a test, and `joins.png` is
+it as a picture.
+
+### Decision: how a line is cut to the clip (T3, 2026-12-23)
+
+**Options.**
+- *Segments cut on the CPU, as sprites are.* `SpriteInstance.CutTo` cuts a sprite exactly because a sprite is
+  an axis-aligned rectangle. A line is not: cutting its centre line against the clip leaves the half-width
+  outside. Measured (`tmp/t3/spill`, a plot 160 by 80): a flat line one pixel inside the plot's top edge,
+  every point of whose centre line is inside the plot, leaves **176 pixels** outside the plot at width 4 and
+  **1,376** at width 16; a diagonal with both ends inside leaves 78 at width 8 and 368 at width 16. The
+  acceptance says no pixel outside the clip may change, so this option fails it outright. Cutting the stroke
+  itself gives a polygon of up to eight corners, which is no longer one instanced quad.
+- *A scissor per batch.* `SDL_SetGPUScissor(SDL_GPURenderPass *render_pass, const SDL_Rect *scissor)` is a
+  setter on the render pass taking one rectangle, so one draw call carries one scissor and every change of
+  clip ends the batch. In the frame `DrawLine_OnceUnderEachOfManyClips_IsStillOneDrawCall` draws, that is
+  **16 draw calls against 1**. The rectangle is also whole pixels of the target, while this engine's clip is
+  in the pass's own world units, so lines and sprites would be cut by two mechanisms that have to agree on
+  every edge.
+- *The clip in each segment's own record, cut in the fragment shader.* 16 bytes more per segment (40 in all,
+  the same as a sprite's record), one comparison per pixel, and nothing in the batching to say about clips.
+
+**Sources** (opened in this session):
+- https://wiki.libsdl.org/SDL3/SDL_SetGPUScissor - the signature above; the page says nothing about the
+  rectangle's units or how long the state lasts, so the count rests on the signature, which takes the pass
+  and one rectangle.
+- The spill measurement in `tmp/t3/spill`, above, and `DrawLine_OnceUnderEachOfManyClips_IsStillOneDrawCall`.
+
+**Chosen: the clip travels in each segment's record and the fragment shader drops the pixels outside it.**
+It is exact, which the CPU cut is not, and it keeps the rule the engine already has for sprites - "a clip
+never splits a batch" (T7) - which the scissor would break. The cost is 16 bytes a segment and a comparison
+a pixel; the gain is that a screen of many plots is still one line draw call, which is what a chart screen
+is. Reversing it later is a change to one shader and one record, with every test above unchanged.
+
+**Routine choices,** one line each. Lines go through two pipelines, one with the depth test for the Scene
+pass and one without for Overlays and Ui, mirroring exactly what the sprite queue already does, rather than
+refusing the Scene pass: the second pipeline is one more call at start-up and refusing Scene would be an
+arbitrary limit on a primitive meant to be general. A line carries no texture and no material, so it is not
+added to `EngineShaders`: that catalogue is what a material def may name, and `PackMaterials` accepts
+anything in it but `engine:sprite` as a mesh shader, so an entry there would let a mod write a material that
+resolves and then draws wrong. Colour and width stay plain parameters of `DrawLine`, never constants in draw
+code, so a theme sets them (goal.md, Moddability). `RendererSettings.LineSegmentsPerFrame` defaults to
+65,536, which covers 16 series reduced to two points a column across a 1920-pixel plot and costs 2.6 MB of
+staging and 2.6 MB on the GPU; whoever creates the renderer lowers it.
+
+**Notes for review this task added.** `src/Economicon.Render/PublicAPI.Unshipped.txt : changed (the declared
+public API)` - the 14 lines `DrawLine`, the three counts on both reports and the new setting need; the build
+is red without them. The `src/Economicon.UI/PublicAPI.Unshipped.txt` note predates this task (T1 and T2).
+Three assertions in `Economicon.RenderSmoke.Tests` that counted the smoke's pixel checks were changed from
+four to five, because this task adds the fifth; the checks they already named are untouched and the new one
+is named too. `RendererWatchingWrites`, the stand-in renderer in `Economicon.UI.Rendering.Tests`, gained
+`DrawLine` passing through to the renderer behind it, because it implements `IRenderer`.
+
+**Follow-ups noticed (not tasks).**
+- Lines have no antialiasing, so a slope is drawn with hard pixel steps, as everything else this renderer
+  draws is. Softening the edge is a change to the line fragment shader alone, which already has the segment's
+  geometry it would need. Logged as A6.
+- Where two segments of one line overlap at a join, a colour that is not opaque is blended twice and the join
+  comes out darker than the line. Nothing in this goal draws a translucent line; a chart series is opaque.
+- `tmp/t3/columns` measured the per-column form at 3.5 to 4.9 ms a frame for 12,800 rectangles, but that
+  number is the GPU filling a great deal of overdrawn area on a loaded PC, not the CPU: at 3,200 rectangles
+  it was 3.2 ms and at 800 it was 0.36 ms, which is not a straight line. It is not evidence about the frame
+  budget either way; T10 takes the timings.

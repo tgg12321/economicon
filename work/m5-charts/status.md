@@ -1,3 +1,3 @@
-**Now:** The numbers down the side of a chart are placed and readable; 2 of 10 steps
+**Now:** The renderer draws lines; next the line chart itself, 3 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-23T06:58:20Z
+**Updated:** 2026-12-23T07:52:14Z

@@ -78,3 +78,43 @@ beyond a sextillion and a range narrower than about one part in a thousand milli
 
 **To change it later:** showing more would mean holding the numbers in a wider form than the engine's, which
 is a change to the whole presentation path, not to the axis.
+
+## A5 (T3, 2026-12-23): Owner review: Macs check the lines by drawing, not by the picture tests
+
+**Question:** The task asks for the line pictures to be checked inside the gate on Windows, Linux and macOS.
+A Mac builds a drawing device only on a program's own main thread, where no test runs, so its gate already
+leaves every test that needs one out. How is a Mac to check the lines?
+
+**Options:**
+- Check them on Windows and on both Linux machines, and have the Mac check its drawing through the small
+  program built for exactly that, which already runs on every machine after the gate. It draws a line right
+  across the picture and reads every pixel of every row back, inside the line and outside it. If a Mac drew
+  lines wrongly, that step would go red.
+- Run no line check on a Mac at all. Nothing would catch a Mac that drew lines wrongly until someone ran the
+  game on one.
+- Change how the Mac's gate works so that it can make a drawing device. That is the settled answer to an
+  earlier question of yours, and reopening it is a piece of work of its own, not part of this one.
+
+**Chosen:** the first. The full picture checks, twenty-three of them, run on three of the four machines, and
+the fourth proves it draws lines at all and gets every pixel of them right. Nothing is left unchecked
+anywhere; what a Mac checks is smaller.
+
+**To change it later:** if a Mac ever gets a gate that can draw, the same picture checks would simply start
+running there too; nothing would have to be rewritten.
+
+## A6 (T3, 2026-12-23): Lines have hard edges, like everything else drawn today
+
+**Question:** A sloping line is drawn out of whole pixels, so its edge is a staircase rather than a smooth
+line. Should lines be smoothed?
+
+**Options:**
+- Leave them hard, as every other thing this engine draws is. The whole picture then looks of a piece, and
+  the line costs nothing extra.
+- Smooth them. A slope would read more cleanly, especially a thin one, at the cost of a little work for the
+  graphics card on every line and of lines looking smoother than the text and panels beside them.
+
+**Chosen:** leave them hard. Nothing else in the engine is smoothed yet, and a chart whose lines were the one
+smooth thing on the screen would look odd next to the rest.
+
+**To change it later:** the smoothing would go in the one small program that colours a line's pixels, which
+already has everything it needs to work out how far a pixel is from the line's edge. No other part changes.
