@@ -129,6 +129,34 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Refuse a simulation mod that turns generated assembly info off",
+      "acceptance": [
+        "A mod naming tier L or A with <GenerateAssemblyInfo>false</GenerateAssemblyInfo> fails the build with a message naming the property and saying the tier stamp is written there; today it builds clean with no stamp and every determinism rule inert.",
+        "The failing build is proved by a fixture project in the out-of-repo test, asserting the error code sequence the way OnlyTheMissingTierError does, and the test fails when the new error is removed.",
+        "A tier P mod with generated assembly info off still builds: it carries no stamp by design.",
+        "progress.md records whether the boundary is an error or a stamp written by a route that does not need generated assembly info, with why."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Guard the engine-wide banned list's arrival in a mod's build",
+      "acceptance": [
+        "A tier P fixture project in the out-of-repo test calls GC.Collect() and Thread.Sleep(5) and the test asserts the RS0030 sequence, as OnlyTheBannedSymbolError does for the sim list.",
+        "Deleting the AdditionalFiles line that carries BannedSymbols.txt in Economicon.ModSdk.targets fails that test; today the same deletion leaves the whole quality suite green."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

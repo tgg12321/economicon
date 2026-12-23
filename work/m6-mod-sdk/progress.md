@@ -752,3 +752,63 @@ them"). The other eight the gate lists are T1's and T2's, already reasoned about
 - The uploaded download expires on GitHub's default schedule. If the loader goal wants the packages to
   outlive a run, that is a retention setting and the owner's call, since it is the first step toward
   publishing.
+
+## Adversary round 1 (2026-12-23, commit f42eaa79)
+
+**Verdict: FIX FIRST.** Two findings, both real and both accepted as tasks (T9, T10).
+
+**Finding 1 (bug, determinism) → T9.** A mod that names a simulation tier *and* sets
+`GenerateAssemblyInfo=false` builds clean, carries no `[assembly: SimAssembly(...)]` stamp, and has every
+determinism rule inert. `EconomiconModNeedsATier` only reads the project property; the stamp rides on an
+`AssemblyAttribute` item, which the SDK materialises only when generated assembly info is on, and each
+determinism rule reads the tier off the compilation. The adversary's two probe projects outside the repo,
+identical but for that one line, gave `5 Error(s)` (including `ECON0100` twice and the banned-symbol error)
+with the property on and `Build succeeded. 0 Warning(s) 0 Error(s)` with it off, with `SimAssembly` absent
+from the built assembly. This defeats *Done when* 3 and 4 for a property a modder plausibly sets, and the mod
+would drift in lockstep with nothing said at build time. A mechanism whose inputs cannot all be listed gets a
+boundary (workflow doc), so the fix is an explicit error, not support for the combination.
+
+**Finding 2 (untested) → T10.** The engine-wide banned list reaches a mod's build through one unguarded line
+(`<AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />`). The sim list is exercised by
+`DateTime.Now`; the engine-wide one is not, and it is the only part of *Done when* 3 that reaches a tier P
+mod. Deleting that line left `ModOutsideTheRepositoryTests`, `ShippedPackagesTests` and
+`HouseStyleStaysOutOfAModsBuildTests` all green (57 passed): `ShippedPackagesTests` compares only the packaged
+bytes of the list, and no fixture source uses a symbol from it. The rule does work today — a tier P probe
+calling `GC.Collect()` and `Thread.Sleep(5)` gave `2 x error RS0030` with the engine's own wording — so this
+is untested behavior a *Done when* item depends on, not a defect.
+
+**The local full gate is red; CI is green.** `check.ps1 -Full` on this machine came back
+`RED in 1,877.4s`, every failure a `System.TimeoutException` on a child process (`git add --all` stopped
+after one minute, `dotnet build` after two) while the adversary's own probe builds ran beside it. The
+adversary measured the same red at the merge-base `97c33a2c` (`RED in 1,599.1s`, 11 failures, the same
+child-process timeouts), so it is pre-existing load flake on a busy PC and not this goal's. CI run
+51205360553 on the branch head is `success` in 59m10s, which is the reference.
+
+**Guardrails: clean.** All nine "Notes for review" lines have a reason in an entry above; no process file was
+touched, no test removed, skipped or renamed to get green, no budget loosened.
+
+**Follow-ups from round 1 (not tasks):**
+
+- `HouseStyleStaysOutOfAModsBuildTests.EnginesOwnBuild_IsHeldToItsHouseStyle` asserts only that the property
+  names appear in `quality/Economicon.props`, so `<TreatWarningsAsErrors>false</TreatWarningsAsErrors>` would
+  still pass it. The engine's own build would go quiet; the existing quality tests would not.
+- `CheckWorkflow_PacksThePackagesOnEveryPush_AndUploadsThemAsADownload` does not pin that the `packages` job
+  carries no `if:`, so `if: github.ref == 'refs/heads/main'` would keep the test green while ending "every
+  push".
+- A modder can switch any rule off in their own project with `<NoWarn>ECON0100</NoWarn>` or
+  `<NoWarn>RS0030</NoWarn>` — `NoWarn` beats the SDK's `WarningsAsErrors`. That is a deliberate act in the
+  modder's own file, so the build is not the place to stop it; if "no unsafe mod ships" is to mean anything
+  the loader needs its own check, which is `m6-mod-loader`'s.
+- Naming an engine package directly alongside the SDK (`<PackageReference Include="Economicon.Core" />`)
+  copies `Economicon.Core.dll` and two `Microsoft.Extensions.*` assemblies into the mod's output: the SDK's
+  `ExcludeAssets="runtime"` covers only its own transitive path. *Done when* 7 holds for the supported shape,
+  not this one. The loader will see the duplicate; a warning in the targets is the cheaper half.
+- `RS0031` (a malformed banned-list entry) is only a warning in a mod build, so a corrupted shipped list
+  would quietly stop banning.
+- `_EconomiconModPackSource` and `_EconomiconModPackOut` are assigned unconditionally, so a modder cannot
+  move the `pack/` folder without editing the targets.
+- Child builds inherit the test host's environment, so an inherited `NUGET_PACKAGES` would shadow the
+  fixture's `globalPackagesFolder`. Test hygiene; `RunningCommand.StartInfoFor` sets only
+  `DOTNET_CLI_UI_LANGUAGE` and `MSBUILDDISABLENODEREUSE`.
+- No `econ` verb reports an assembly's tier stamp; only the test helper `TierStamp` reads it. goal.md does
+  not ask for one and the pack is visible through `econ content validate --json`.
