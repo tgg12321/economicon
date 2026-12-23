@@ -133,7 +133,7 @@
         "`TestMod.Presentation` registers a widget kind that takes focus, receives navigation actions and reads text events through the same public interface the engine's own fields use, and a test drives it by keys alone (goal.md, *Moddability*)."
       ],
       "depends": ["T4", "T7", "T8"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

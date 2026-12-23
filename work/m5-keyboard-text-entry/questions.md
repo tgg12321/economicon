@@ -255,3 +255,18 @@ nothing on the frame path. What the refusal is - not a number, past what the typ
 over the highest - is readable from the field's state whatever the look does.
 **To change it later:** one method of the kind that draws every field, and the three tests that read the face
 out of the draw list and out of the picture's pixels.
+
+## A17 (T9, 2026-12-23): Owner review: a mod can see when the text it is drawing has moved
+**Question:** How does a widget kind a mod registered know that a layout of its text is stale, which the
+engine's own field knows from a counter the engine kept to itself?
+**Options:** Open that counter (how many times the text has moved) to anyone holding the text, which is one
+line of the declared interface and exactly what the engine's field reads; or leave it closed and have a mod's
+kind lay its text out again every frame, which costs a layout a frame on every such widget and is work a game
+built on a mod's widgets would pay for ever; or have a mod keep its own copy of the text to compare against,
+which doubles the memory and is wrong the moment the text is longer than the copy.
+**Chosen:** open it. A widget kind a mod registers is meant to be able to do whatever the engine's own kinds
+do (design principle 3), and skipping the layout when nothing has moved is the whole of how the engine's field
+stays free of work on a frame that only moved the caret. The mod's order slip now reads it exactly as the
+engine's field does, and nothing else about the text model changed.
+**To change it later:** the member goes back to being the engine's own, and the mod's kind lays its text out
+every frame instead - no engine behaviour depends on it.

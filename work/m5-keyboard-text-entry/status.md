@@ -1,3 +1,3 @@
-**Now:** Number fields hold counts and prices and mark what they refuse; the typing scene is next
+**Now:** Typing and tabbing across the big screen costs nothing a frame; the last measurements wait on you
 **Health:** on-track
-**Updated:** 2026-12-23T21:15:00Z
+**Updated:** 2026-12-23T21:55:00Z

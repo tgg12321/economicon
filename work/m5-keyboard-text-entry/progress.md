@@ -1216,3 +1216,104 @@ already explained in its entry; no test was removed, skipped or loosened in this
   failed with `Access to the path '...\bin\Debug\net10.0\samples' is denied`: it moves that folder aside and
   back while something else still holds it. A check that only holds on a quiet PC is wrong (workflow doc), so
   both are worth a task of their own; neither is this goal's.
+
+## T9 (2026-12-23): the typing scene, and a widget kind a mod types into
+
+`typing-load` is a second drawn-interface scene beside `widgets-load`: the same screen of 2,000 widgets of
+every kind, with a text field among them, with a character typed and the focus moved on every frame. The two
+scenes now share one screen builder, `WidgetPanels`, which `WidgetsLoad.Screen.cs` became; nothing about the
+pointer scene's own behaviour changed. The keys go the whole way round the system - the platform's own event
+pump, the frame's ordered event buffer, the bindings the engine's `economicon.ui` pack declares, the field's
+text, the layout and the draw - so what a frame costs here is answering a real keyboard and not a call
+straight into the screen. `TestMod.Presentation` grew a kind of its own, `testmod:order-slip`, which takes
+focus, takes the keyboard, reads text and composition, moves its caret by the navigation actions and deletes,
+selects and pastes by the editing ones, all through the same `WidgetType` members the engine's field answers.
+
+**Evidence.** `GREEN in 189.7s` (build, fast tests, guard scan) with 40% of the PC in other hands. Eleven new
+tests: `TypingLoadTests` (the walk, the allocations, the report, the scene's shape, the two refusals) and
+`GameHostTests.ModWidget` (Tab to the slip and type, the arrows and Backspace, a paste, Escape). Each new test
+was watched failing before it passed, on the fault it is there for. With the frame's keyboard replayed on
+every other frame and one object allocated per frame,
+`RunTick_OverAWalkOfTheWholeScreen_TypesIntoTheFieldAndMovesTheFocusEveryFrame` gave
+`Expected: 24 But was: 12` for the focus moves and
+`RunTick_FrameAfterFrameOfTypingAndMovingTheFocus_AllocatesNothing` failed on the frame thread. With one
+string written into the report,
+`LastFrameJson_AfterAFrame_ReportsTheKeyboardAndCarriesNoTextOfAnyKind` failed on
+`'typed' is a count and not text`. With the mod's kind answering that it does not take the keyboard, three of
+the four mod tests failed. Each break was undone and the tests re-run green before the step was committed.
+
+**What I looked at, not only the tests.** The scene's own JSON for the last frame of a 24-frame walk at 33
+widgets, which the walk test prints:
+`{"frame":48,"widgets":33,"panels":3,"focusedWidget":9,"focusStops":16,"eventsReceived":2,"eventsDropped":0,`
+`"charactersTyped":49,"charactersTheFieldTook":4,"charactersInTheField":4,"focusMoves":49,"widgetsLaidOut":1,`
+`"rowsLaidOut":18,"glyphRunsRebuilt":1,"uiDrawCalls":2,"hitTests":0,"staleSweeps":0,"glyphsDrawn":259,`
+`"quads":67,"glyphRuns":49,"glyphs":259}`. Every value is a count: two events a frame and none dropped, one
+widget laid out again (the field) and one glyph run rebuilt (its text), the whole screen in two draw calls,
+and the focus standing on widget 9 of the sixteen the screen stops at. The mod's slip was read out of the
+real pixels rather than out of its state: the caret column in the picture the host submitted stands at the
+slip's inset on an empty slip and two advances further along after two characters, which is what says a mod's
+own kind reached the frame. There is still no CLI verb that runs either scene; registering the typing scene
+in `econ bench` is T10, held by goal.md (*Performance*).
+
+### Decision: how does the typing scene get the widgets-load screen? (T9, 2026-12-23)
+**Options:**
+- *One screen builder both scenes use.* `WidgetsLoad.Screen.cs` moves out whole into `WidgetPanels`, which
+  takes the tree, the face, the widget count and a delegate for the one widget a scene adds of its own. The
+  panel shape, the extra labels, the row sources and the draw-list counts are then written once, so a change
+  to the screen cannot leave the two scenes measuring different screens.
+- *A second walk inside `WidgetsLoad`.* No refactor, but its two biggest methods (`BeforeTick`, `RunTick`)
+  would each branch on which walk is running, and the class's own description - a pointer hovering another
+  widget each frame - would hold for half of it.
+- *A copy of the screen builder in the new scene.* Two hundred lines of panels, labels, sources and counts
+  duplicated; the budget's screen would drift the first time one of the copies changed.
+**Sources:** the existing scene and its tests (`src/Economicon.Cli/WidgetsLoad*.cs`,
+`tests/Economicon.Cli.Rendering.Tests/WidgetsLoadTests.cs`, `WidgetsLoadCountTests.cs`), which passed
+unchanged over the move but for the two constants that moved with it.
+**Chosen:** one builder. The move was mechanical and the pointer scene's eight tests held it to the same
+counts, so the screen the budget was measured on is provably the screen both scenes draw.
+
+### Decision: what does a frame of the typing scene do? (T9, 2026-12-23)
+**Options:**
+- *A typed character and one forward move of the focus, every frame.* The heaviest frame the budget names, in
+  every frame: text arriving, the bindings resolving a press, the focus leaving one widget and marking
+  another, and the layout and draw that follow. The focus crosses the whole screen, so the cost of a move is
+  paid on 2,000 widgets; the character lands in the field on the frames the walk is standing on it, which is
+  once a lap (sixteen frames at the test's size, about a thousand at full size).
+- *Typing and moving in turn, a phase of each.* The field would take every character of its phase, but no
+  frame would carry both, so neither phase measures the frame the budget is about, and a measured run would
+  have to be long enough to reach both phases.
+- *Forward and back each frame, so the field keeps the keyboard.* Every character lands, but the focus never
+  leaves the field's own neighbourhood, and moving the focus across the screen is then not measured at all.
+**Sources:** the budget itself (goal.md, *Performance*: one row covering typing and moving the focus
+together) and the host's own next-frame work, where one frame already carries both
+(`WidgetScreen.TypeAndMoveTheFocusOverAFrame`, T7).
+**Chosen:** both every frame. The measured frame is then the worst one, and the field being typed into once a
+lap is what a player's own typing looks like on a screen he is also tabbing round. The report says how many
+characters the field took and over how many stops, so a run that typed into nothing would be visible rather
+than silently cheap.
+
+**Routine choices.** The scene's own key is read off the pack once at start rather than per frame, as the
+host's screen does. A frame's key is released at the end of the frame that answered it, which costs the next
+frame nothing: a key going up is no event of the ordered buffer. The field holds the engine's default 256
+characters and saturates rather than being cleared when full, because at full size a run never fills it and a
+branch nothing reaches is worse than no branch. The mod's slip is a state class of its own over the engine's
+public `EditableText` rather than a wrapper round `TextFieldWidget`, so what it proves is that a mod can
+build a widget the player types into, not that it can re-use the engine's.
+
+**Notes for review.** Two new lines in the check's list, both the declared public API, both the narrowest
+change the work needed: `src/Economicon.UI/PublicAPI.Unshipped.txt` gains `EditableText.Revision`, because a
+mod's widget kind cannot otherwise tell that a layout of its text is stale (A17 below), and
+`testmods/TestMod.Presentation/PublicAPI.Unshipped.txt` gains the order slip and its kind, which the analyzer
+makes a build error until they are declared. `src/Economicon.Cli/Economicon.Cli.csproj` now carries the
+engine's interface pack beside the binary, so the scene resolves its keys through the pack rather than naming
+one; the guard scan did not list that line. The other notes are earlier tasks', already explained in their
+entries; no test was removed, skipped or loosened here.
+
+**Follow-ups noticed.**
+- **A mod's kind cannot clip its own text.** The order slip draws its line under whatever clip the tree walk
+  left, so text wider than the slip would hang out of it; the engine's field calls `UiDrawList.ClipTo` with
+  its own box to cut it. Nothing in the mod's tests reaches it (its slips are wider than what is typed into
+  them), and the fix is one call in the mod's own kind.
+- **The typing scene never composes or pastes.** Its walk reports text and one key a frame, so the
+  composition and clipboard paths are proven in the host's tests and not in a 2,000-widget frame. Worth a
+  line in the walk if a later goal measures an input method committing a sentence.
