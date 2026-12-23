@@ -24,10 +24,23 @@ internal sealed class TabsWidgetTests
     /// <summary>The fixed-advance face's line height, which is four pixel sizes.</summary>
     private const int LineHeight = 4 * PixelSize;
 
-    private static readonly TabTints Tints = new(
-        new Rgba(1, 1, 1, 255), new Rgba(2, 2, 2, 255), new Rgba(3, 3, 3, 255), new Rgba(4, 4, 4, 255));
+    /// <summary>
+    /// A style for the tabs kind setting every colour it draws by, each one of its own, so a header drawn in
+    /// the wrong state shows up as the wrong colour.
+    /// </summary>
+    private static readonly string Styled = Themes.Style(
+        WidgetTree.Tabs,
+        """
+        "background": "#010101",
+        "surface": "#020202",
+        "accent": "#030303",
+        "foreground": "#040404"
+        """);
 
-    private static readonly WidgetLooks Looks = WidgetLooks.Neutral with { Tabs = Tints };
+    private static readonly Rgba Strip = new(1, 1, 1, 255);
+    private static readonly Rgba Header = new(2, 2, 2, 255);
+    private static readonly Rgba ChosenHeader = new(3, 3, 3, 255);
+    private static readonly Rgba Label = new(4, 4, 4, 255);
 
     private WidgetTree _tree = null!;
     private UiDrawList _list = null!;
@@ -40,6 +53,7 @@ internal sealed class TabsWidgetTests
     public void SetUp()
     {
         _tree = new WidgetTree();
+        _tree.Restyle(Themes.Resolved(Styled));
         _tabs = new TabsWidget(
             ["one", "two"], HeaderHeight, HeaderPadding, new FixedAdvanceFontFace(), PixelSize);
         _widget = _tree.Add(
@@ -94,14 +108,14 @@ internal sealed class TabsWidgetTests
         Assert.Multiple(() =>
         {
             Assert.That(_list.Quads[0].Rectangle, Is.EqualTo(_tabs.HeaderStrip), "the strip");
-            Assert.That(_list.Quads[0].Tint, Is.EqualTo(Tints.Strip));
+            Assert.That(_list.Quads[0].Tint, Is.EqualTo(Strip));
             Assert.That(_list.Quads[1].Rectangle, Is.EqualTo(_tabs.HeaderOf(0)));
-            Assert.That(_list.Quads[1].Tint, Is.EqualTo(Tints.ChosenHeader), "the first tab is chosen");
+            Assert.That(_list.Quads[1].Tint, Is.EqualTo(ChosenHeader), "the first tab is chosen");
             Assert.That(_list.Quads[2].Rectangle, Is.EqualTo(_tabs.HeaderOf(1)));
-            Assert.That(_list.Quads[2].Tint, Is.EqualTo(Tints.Header));
+            Assert.That(_list.Quads[2].Tint, Is.EqualTo(Header));
             Assert.That(_list.GlyphRuns[0].X, Is.EqualTo(HeaderPadding));
             Assert.That(_list.GlyphRuns[0].Y, Is.EqualTo((HeaderHeight - LineHeight) / 2));
-            Assert.That(_list.GlyphRuns[0].Tint, Is.EqualTo(Tints.Label));
+            Assert.That(_list.GlyphRuns[0].Tint, Is.EqualTo(Label));
             Assert.That(_list.GlyphRuns[1].X, Is.EqualTo(HeaderWidth + HeaderPadding));
         });
     }
@@ -207,7 +221,7 @@ internal sealed class TabsWidgetTests
     private void Draw()
     {
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, Looks);
+        _tree.WriteDrawList(_list, WidgetLooks.Neutral);
     }
 
     private void Click(int x, int y)

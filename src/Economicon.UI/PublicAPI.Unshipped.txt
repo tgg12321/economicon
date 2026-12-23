@@ -594,7 +594,7 @@ Economicon.UI.TooltipLooks.Text.init -> void
 Economicon.UI.TooltipLooks.TooltipLooks() -> void
 Economicon.UI.TooltipWidget
 Economicon.UI.TooltipWidget.Box.get -> Economicon.UI.LaidOutRect
-Economicon.UI.TooltipWidget.IsOpen(Economicon.UI.WidgetTree! tree, Economicon.UI.WidgetLooks looks) -> bool
+Economicon.UI.TooltipWidget.IsOpen(Economicon.UI.WidgetTree! tree, int delayInMilliseconds) -> bool
 Economicon.UI.TooltipWidget.Owner.get -> Economicon.UI.WidgetHandle
 Economicon.UI.TooltipWidget.Owner.set -> void
 Economicon.UI.TooltipWidget.Padding.get -> Economicon.UI.Padding
@@ -1175,3 +1175,40 @@ Economicon.UI.ResolvedStyle.WheelStep.init -> void
 Economicon.UI.StyleDef.WheelStep.get -> Economicon.UI.PixelsDef?
 Economicon.UI.StyleDef.WheelStep.init -> void
 Economicon.UI.StyleField.WheelStep = 15 -> Economicon.UI.StyleField
+Economicon.UI.MillisecondsDef
+Economicon.UI.MillisecondsDef.MillisecondsDef() -> void
+Economicon.UI.MillisecondsDef.Milliseconds.get -> long
+Economicon.UI.MillisecondsDef.Milliseconds.init -> void
+Economicon.UI.PackStyle.Delay.get -> int?
+Economicon.UI.PackStyle.Delay.init -> void
+Economicon.UI.ResolvedStyle.Delay.get -> int?
+Economicon.UI.ResolvedStyle.Delay.init -> void
+Economicon.UI.StyleDef.Delay.get -> Economicon.UI.MillisecondsDef?
+Economicon.UI.StyleDef.Delay.init -> void
+Economicon.UI.StyleField.Delay = 16 -> Economicon.UI.StyleField
+Economicon.UI.MillisecondsDef.<Clone>$() -> Economicon.UI.MillisecondsDef!
+Economicon.UI.MillisecondsDef.Equals(Economicon.UI.MillisecondsDef? other) -> bool
+override Economicon.UI.MillisecondsDef.Equals(object? obj) -> bool
+override Economicon.UI.MillisecondsDef.GetHashCode() -> int
+override Economicon.UI.MillisecondsDef.ToString() -> string!
+static Economicon.UI.MillisecondsDef.operator !=(Economicon.UI.MillisecondsDef? left, Economicon.UI.MillisecondsDef? right) -> bool
+static Economicon.UI.MillisecondsDef.operator ==(Economicon.UI.MillisecondsDef? left, Economicon.UI.MillisecondsDef? right) -> bool
+Economicon.UI.NeutralLook
+static Economicon.UI.NeutralLook.Text.get -> Economicon.Render.Rgba
+static Economicon.UI.NeutralLook.DisabledText.get -> Economicon.Render.Rgba
+static Economicon.UI.NeutralLook.Surface.get -> Economicon.Render.Rgba
+static Economicon.UI.NeutralLook.HoveredSurface.get -> Economicon.Render.Rgba
+static Economicon.UI.NeutralLook.PressedSurface.get -> Economicon.Render.Rgba
+static Economicon.UI.NeutralLook.DisabledSurface.get -> Economicon.Render.Rgba
+static Economicon.UI.NeutralLook.ButtonPadding.get -> Economicon.UI.Padding
+static Economicon.UI.NeutralLook.Tick.get -> Economicon.Render.Rgba
+static Economicon.UI.NeutralLook.CheckboxSize.get -> int
+static Economicon.UI.NeutralLook.CheckboxGap.get -> int
+static Economicon.UI.NeutralLook.Background.get -> Economicon.Render.Rgba
+static Economicon.UI.NeutralLook.RowBackground.get -> Economicon.Render.Rgba
+static Economicon.UI.NeutralLook.SelectedRow.get -> Economicon.Render.Rgba
+static Economicon.UI.NeutralLook.WheelStep.get -> int
+static Economicon.UI.NeutralLook.Header.get -> Economicon.Render.Rgba
+static Economicon.UI.NeutralLook.ChosenHeader.get -> Economicon.Render.Rgba
+static Economicon.UI.NeutralLook.TooltipBackground.get -> Economicon.Render.Rgba
+static Economicon.UI.NeutralLook.TooltipDelay.get -> int

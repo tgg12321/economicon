@@ -226,7 +226,7 @@ public sealed partial class WidgetsLoad : IDisposable
         {
             // The same point at a later time: the pointer has rested on the button for the whole delay, which
             // is what opens the tooltip. The point is left where the frame before put it.
-            _atMilliseconds += Looks.Tooltip.DelayInMilliseconds;
+            _atMilliseconds += NeutralLook.TooltipDelay;
         }
         else
         {
@@ -251,7 +251,7 @@ public sealed partial class WidgetsLoad : IDisposable
         _tree.WriteDrawList(_list, Looks);
         _scene.DrawOneFrame(_list, UiScale.One);
 
-        _tooltipIsOpen = _tooltips[_restingPanel].IsOpen(_tree, Looks);
+        _tooltipIsOpen = _tooltips[_restingPanel].IsOpen(_tree, NeutralLook.TooltipDelay);
         if (_tooltipIsOpen)
         {
             _tooltipsOpened++;
@@ -293,7 +293,7 @@ public sealed partial class WidgetsLoad : IDisposable
             }
 
             var cached = _scene.LastText.Atlas.GlyphsCached;
-            _atMilliseconds += Looks.Tooltip.DelayInMilliseconds;
+            _atMilliseconds += NeutralLook.TooltipDelay;
             RunTick();
             _scene.FillTheAtlas(_list, UiScale.One);
             quiet = _scene.LastText.Atlas.GlyphsCached == cached ? quiet + 1 : 0;

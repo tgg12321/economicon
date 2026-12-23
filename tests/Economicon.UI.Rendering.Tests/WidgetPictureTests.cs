@@ -161,7 +161,7 @@ public class WidgetPictureTests
         var hovered = DrawAndWrite("widgets-hovered");
         Assert.That(
             ColourAt(ButtonBox.X + 1, ButtonBox.Y + 1), Is.EqualTo(Looks.HoveredButtonFace), "hovered");
-        Assert.That(_tooltip.IsOpen(_tree, Looks), Is.True, "the tooltip the rested pointer opened");
+        Assert.That(_tooltip.IsOpen(_tree, NeutralLook.TooltipDelay), Is.True, "the tooltip the rested pointer opened");
 
         PressTheButton();
         var pressed = DrawAndWrite("widgets-pressed");
@@ -282,7 +282,7 @@ public class WidgetPictureTests
     private void HoverTheButtonUntilItsTooltipOpens()
     {
         ReportThePointerOnTheButton();
-        _atMilliseconds += Looks.Tooltip.DelayInMilliseconds;
+        _atMilliseconds += NeutralLook.TooltipDelay;
         ReportThePointerOnTheButton();
     }
 

@@ -59,4 +59,7 @@ public enum StyleField
 
     /// <summary>How far one notch of the wheel moves what the widget holds.</summary>
     WheelStep,
+
+    /// <summary>How long the widget waits before it shows itself.</summary>
+    Delay,
 }

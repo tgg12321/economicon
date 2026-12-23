@@ -79,6 +79,7 @@ public static class ResolvedThemeJson
         WriteSize(writer, "height", resolved.Height, theme.SourceOf(style, StyleField.Height));
         WriteSize(writer, "gap", resolved.Gap, theme.SourceOf(style, StyleField.Gap));
         WriteSize(writer, "wheelStep", resolved.WheelStep, theme.SourceOf(style, StyleField.WheelStep));
+        WriteSize(writer, "delay", resolved.Delay, theme.SourceOf(style, StyleField.Delay));
         WritePadding(writer, resolved.Padding, theme.SourceOf(style, StyleField.Padding));
         WriteText(
             writer,

@@ -171,7 +171,7 @@ internal sealed class WidgetScreen : IDisposable
     {
         ArgumentNullException.ThrowIfNull(tooltip);
 
-        return tooltip.IsOpen(_tree, WidgetLooks.Neutral);
+        return tooltip.IsOpen(_tree, NeutralLook.TooltipDelay);
     }
 
     /// <summary>

@@ -180,6 +180,7 @@ public sealed partial class ThemeLibrary
         Set(style.Height, style, from, StyleField.Height);
         Set(style.Gap, style, from, StyleField.Gap);
         Set(style.WheelStep, style, from, StyleField.WheelStep);
+        Set(style.Delay, style, from, StyleField.Delay);
         Set(style.Padding, style, from, StyleField.Padding);
         Set(style.MainAlignment, style, from, StyleField.MainAlignment);
         Set(style.CrossAlignment, style, from, StyleField.CrossAlignment);
@@ -203,6 +204,7 @@ public sealed partial class ThemeLibrary
         Height = from[(int)StyleField.Height]?.Height,
         Gap = from[(int)StyleField.Gap]?.Gap,
         WheelStep = from[(int)StyleField.WheelStep]?.WheelStep,
+        Delay = from[(int)StyleField.Delay]?.Delay,
         Padding = from[(int)StyleField.Padding]?.Padding,
         MainAlignment = from[(int)StyleField.MainAlignment]?.MainAlignment,
         CrossAlignment = from[(int)StyleField.CrossAlignment]?.CrossAlignment,

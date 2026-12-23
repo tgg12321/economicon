@@ -37,15 +37,20 @@ internal sealed class TooltipWidgetTests
     /// <summary>What the note wraps at, which is wider than the note, so it stays one line.</summary>
     private const int WidestLine = 40;
 
-    private static readonly WidgetLooks Looks = WidgetLooks.Neutral with
-    {
-        Tooltip = new TooltipLooks
-        {
-            Background = new Rgba(1, 1, 1, 255),
-            Text = new Rgba(2, 2, 2, 255),
-            DelayInMilliseconds = Delay,
-        },
-    };
+    /// <summary>
+    /// A style for the tooltip kind setting the two colours it draws by and how long it waits, so a tooltip
+    /// drawn or opened from the wrong value shows up as the wrong colour or at the wrong moment.
+    /// </summary>
+    private static readonly string Styled = Themes.Style(
+        WidgetTree.Tooltip,
+        $$"""
+        "background": "#010101",
+        "foreground": "#020202",
+        "delay": { "milliseconds": {{Delay}} }
+        """);
+
+    private static readonly Rgba Background = new(1, 1, 1, 255);
+    private static readonly Rgba Ink = new(2, 2, 2, 255);
 
     private WidgetTree _tree = null!;
     private UiDrawList _list = null!;
@@ -57,6 +62,7 @@ internal sealed class TooltipWidgetTests
     public void SetUp()
     {
         _tree = new WidgetTree();
+        _tree.Restyle(Themes.Resolved(Styled));
         _owner = AButton(_tree, WidgetTree.Root);
 
         // The tooltip is added before the widget it covers, so a frame that wrote the widgets in the order
@@ -79,7 +85,7 @@ internal sealed class TooltipWidgetTests
         Point(Owner / 2, 0);
         Point(Owner / 2, Delay - 1);
 
-        Assert.That(_tooltip.IsOpen(_tree, Looks), Is.False);
+        Assert.That(_tooltip.IsOpen(_tree, Delay), Is.False);
     }
 
     [Test]
@@ -88,7 +94,7 @@ internal sealed class TooltipWidgetTests
         Point(Owner / 2, 0);
         Point(Owner / 2, Delay);
 
-        Assert.That(_tooltip.IsOpen(_tree, Looks), Is.True);
+        Assert.That(_tooltip.IsOpen(_tree, Delay), Is.True);
     }
 
     [Test]
@@ -99,7 +105,7 @@ internal sealed class TooltipWidgetTests
 
         Point(Screen - 1, Delay + 1);
 
-        Assert.That(_tooltip.IsOpen(_tree, Looks), Is.False);
+        Assert.That(_tooltip.IsOpen(_tree, Delay), Is.False);
     }
 
     [Test]
@@ -108,7 +114,7 @@ internal sealed class TooltipWidgetTests
         Point(Screen - 1, 0);
         Point(Screen - 1, Delay * 10);
 
-        Assert.That(_tooltip.IsOpen(_tree, Looks), Is.False);
+        Assert.That(_tooltip.IsOpen(_tree, Delay), Is.False);
     }
 
     [Test]
@@ -119,7 +125,7 @@ internal sealed class TooltipWidgetTests
 
         _tree.ReportThePointerLeft();
 
-        Assert.That(_tooltip.IsOpen(_tree, Looks), Is.False);
+        Assert.That(_tooltip.IsOpen(_tree, Delay), Is.False);
     }
 
     [Test]
@@ -130,7 +136,7 @@ internal sealed class TooltipWidgetTests
 
         _tree.Clear();
 
-        Assert.That(_tooltip.IsOpen(_tree, Looks), Is.False);
+        Assert.That(_tooltip.IsOpen(_tree, Delay), Is.False);
     }
 
     [TestCase(MainAlignment.Start, CrossAlignment.Start, 0, Owner, TestName = "the top left corner")]
@@ -181,12 +187,12 @@ internal sealed class TooltipWidgetTests
         Assert.Multiple(() =>
         {
             Assert.That(_list.Quads[^1].Rectangle, Is.EqualTo(_tooltip.Box));
-            Assert.That(_list.Quads[^1].Tint, Is.EqualTo(Looks.Tooltip.Background));
+            Assert.That(_list.Quads[^1].Tint, Is.EqualTo(Background));
             Assert.That(
                 _tooltip.Box.Overlaps(_tree.RectangleOf(_under)),
                 Is.True,
                 "the tooltip covers part of the widget drawn under it");
-            Assert.That(_list.GlyphRuns[^1].Tint, Is.EqualTo(Looks.Tooltip.Text));
+            Assert.That(_list.GlyphRuns[^1].Tint, Is.EqualTo(Ink));
             Assert.That(_list.GlyphRuns[^1].X, Is.EqualTo(_tooltip.Box.X + Across));
             Assert.That(_list.GlyphRuns[^1].Y, Is.EqualTo(_tooltip.Box.Y + Down));
         });
@@ -206,6 +212,7 @@ internal sealed class TooltipWidgetTests
     public void WriteDrawList_AnOpenTooltipBelongingToAWidgetInAScrollContainer_IsNotCutOffByIt()
     {
         var tree = new WidgetTree();
+        tree.Restyle(Themes.Resolved(Styled));
         var scroll = tree.Add(
             WidgetTree.Root, tree.KindFor(WidgetTree.Scroll), new WidgetLayout { Height = Owner });
         var button = AButton(tree, scroll);
@@ -218,7 +225,7 @@ internal sealed class TooltipWidgetTests
 
         var list = new UiDrawList(new DrawQuad[8], new DrawGlyphRun[8], new LaidOutGlyph[64]);
         list.StartFrame(tree.RectangleOf(WidgetTree.Root));
-        tree.WriteDrawList(list, Looks);
+        tree.WriteDrawList(list, WidgetLooks.Neutral);
 
         Assert.Multiple(() =>
         {
@@ -254,6 +261,6 @@ internal sealed class TooltipWidgetTests
     private void Draw()
     {
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, Looks);
+        _tree.WriteDrawList(_list, WidgetLooks.Neutral);
     }
 }

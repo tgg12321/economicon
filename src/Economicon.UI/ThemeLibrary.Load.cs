@@ -37,6 +37,14 @@ public sealed partial class ThemeLibrary
 
     private const string FontSizeField = "fontSize";
 
+    private const string DelayField = "delay";
+
+    /// <summary>
+    /// The longest wait a style may set, in milliseconds: a minute, far past any delay a player would sit
+    /// through, and small enough that a time always fits the <see langword="int"/> a frame counts in.
+    /// </summary>
+    internal const int LongestDelay = 60_000;
+
     // How a colour is written: a hash and the hexadecimal digits of red, green and blue, with alpha after
     // them when the colour is not opaque. The form every colour picker shows, so a theme reads by eye.
     private const char ColourMark = '#';
@@ -128,6 +136,7 @@ public sealed partial class ThemeLibrary
             Height = ThePixels(def, "height", written.Height, faults),
             Gap = ThePixels(def, "gap", written.Gap, faults),
             WheelStep = ThePixels(def, "wheelStep", written.WheelStep, faults),
+            Delay = TheMilliseconds(def, written.Delay, faults),
             Padding = ThePadding(def, written.Padding, faults),
             MainAlignment = TheChoice<MainAlignment>(def, "mainAlignment", written.MainAlignment, faults),
             CrossAlignment = TheChoice<CrossAlignment>(def, "crossAlignment", written.CrossAlignment, faults),

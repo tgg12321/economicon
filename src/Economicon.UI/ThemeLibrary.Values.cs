@@ -138,6 +138,30 @@ public sealed partial class ThemeLibrary
         return null;
     }
 
+    // A time a style sets is bounded the way a size is: far past any wait a player would sit through, and
+    // small enough to stay an int of milliseconds.
+    private static int? TheMilliseconds(
+        BoundDef def, MillisecondsDef? written, ICollection<ContentError> faults)
+    {
+        if (written is null)
+        {
+            return null;
+        }
+
+        if (written.Milliseconds is >= 0 and <= LongestDelay)
+        {
+            return (int)written.Milliseconds;
+        }
+
+        faults.Add(Fault(
+            def,
+            $"{DelayField}.milliseconds",
+            ContentErrorKind.FieldOutOfRange,
+            FormattableString.Invariant(
+                $"{written.Milliseconds} is no delay in milliseconds. A style sets one from 0 to {LongestDelay}.")));
+        return null;
+    }
+
     private static Padding? ThePadding(BoundDef def, PaddingDef? written, ICollection<ContentError> faults)
     {
         if (written is null)

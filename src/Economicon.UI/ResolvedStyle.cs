@@ -63,6 +63,12 @@ public readonly record struct ResolvedStyle
     /// </summary>
     public int? WheelStep { get; init; }
 
+    /// <summary>
+    /// How long the widget waits before it shows itself, in milliseconds of the clock a frame's pointer is
+    /// timed by: how long the pointer rests on a widget before its tooltip opens.
+    /// </summary>
+    public int? Delay { get; init; }
+
     /// <summary>The space between the widget's own edges and its content.</summary>
     public Padding? Padding { get; init; }
 
