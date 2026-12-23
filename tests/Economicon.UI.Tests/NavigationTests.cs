@@ -289,6 +289,34 @@ internal sealed class NavigationTests
         });
     }
 
+    /// <summary>
+    /// A strip has no screenful to page through, and every browser's own tabs answer the page keys with the
+    /// tab beside the chosen one, so these keys do here too rather than doing nothing.
+    /// </summary>
+    [Test]
+    public void Navigate_MoveDownAPageOnAFocusedStripOfTabs_ChoosesTheTabBesideTheChosenOne()
+    {
+        _tree.Focus(_tabsWidget);
+
+        var answered = _tree.Navigate(NavigationAction.MoveDownAPage);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(answered, Is.EqualTo(_tabsWidget));
+            Assert.That(_tabs.Chosen, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void Navigate_MoveUpAPageFromTheFirstTab_WrapsRoundToTheLastAsTheSidewaysArrowDoes()
+    {
+        _tree.Focus(_tabsWidget);
+
+        _tree.Navigate(NavigationAction.MoveUpAPage);
+
+        Assert.That(_tabs.Chosen, Is.EqualTo(TabHeaders.Length - 1));
+    }
+
     [Test]
     public void Navigate_MoveDownOnAFocusedStripOfTabs_IsLeftToTheHost()
     {

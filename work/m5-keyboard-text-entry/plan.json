@@ -64,7 +64,7 @@
         "Navigating a table of 10,000 rows re-lays out only the rows its box shows, proven by the layout counter, and an allocation test proves 0 bytes per warmed frame while navigating."
       ],
       "depends": ["T2", "T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

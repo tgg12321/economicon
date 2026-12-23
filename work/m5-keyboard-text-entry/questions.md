@@ -100,3 +100,22 @@ first and last; the two page keys move by a screenful; Enter, the keypad's Enter
 Twelve actions over fourteen bindings, every one of them in the pack and none in engine code.
 **To change it later:** It is one def file. A game or a player changes any of it with a patch, and nothing in
 the engine has to be rebuilt.
+
+## A6 (T4, 2026-12-23): Owner review: the twelve navigation moves are the engine's own, and only their keys are data
+**Question:** How does a navigation action a pack bound reach the interface, which cannot read the keyboard
+at all, and can a mod add a navigation move of its own as well as a key?
+**Options:**
+- *A closed list of the twelve moves in the interface, with the pack's action IDs beside it* (chosen). A host
+  resolves the frame's bindings as it does any other action and looks each ID up in that list; the interface
+  never sees a key. A mod moves any of the twelve onto any key, and a widget kind a mod registers answers the
+  same twelve the engine's kinds do. A thirteenth kind of move needs an engine change.
+- *Hand the interface the action IDs themselves and let each widget compare them.* A mod could then invent an
+  action ID, but no widget would understand it, so nothing is gained; every widget would compare text instead
+  of a number on the frame path, and there would be no one place that says which actions are navigation.
+- *Let the interface read the input state directly.* Refused by the dependency rule: presentation sits above
+  the platform and holds no reference to it, so this would mean a new reference for every game.
+**Chosen:** The closed list. It is the same shape the keyboard's own keys and the five modifier names already
+have: a closed engine set, with the content - which key does what - entirely in the pack. The interface also
+stays testable without a window, because a test calls the move directly.
+**To change it later:** The list is one enum and one table of IDs beside it. Adding a move is a line in each
+plus whatever answers it; letting a mod add one would mean widgets comparing IDs, which is the option above.

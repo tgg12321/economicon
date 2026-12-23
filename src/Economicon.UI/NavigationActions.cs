@@ -12,32 +12,23 @@ namespace Economicon.UI;
 /// </summary>
 public static class NavigationActions
 {
-    // Built once rather than answered as a fresh ID per call, because a frame looks an ID up per key event
-    // and building one slices its text. Shared and never written, so it is no state of a screen's: the
-    // kinds a tree can show are properties for that reason and these are not.
-    private static readonly NamespacedId[] Ids =
-    [
-        new("economicon.ui:focus-the-next"),
-        new("economicon.ui:focus-the-previous"),
-        new("economicon.ui:move-up"),
-        new("economicon.ui:move-down"),
-        new("economicon.ui:move-left"),
-        new("economicon.ui:move-right"),
-        new("economicon.ui:move-to-the-first"),
-        new("economicon.ui:move-to-the-last"),
-        new("economicon.ui:move-up-a-page"),
-        new("economicon.ui:move-down-a-page"),
-        new("economicon.ui:activate"),
-        new("economicon.ui:cancel"),
-    ];
+    /// <summary>The pack the engine's own navigation actions and the keys on them are named under.</summary>
+    private const string ThePack = "economicon.ui";
+
+    // How many actions there are, which is what a lookup by name walks. The round-trip over every value of
+    // the enum is tested, so an action added past the last one here is caught the day it is written.
+    private const int Count = (int)NavigationAction.Cancel + 1;
 
     /// <summary>The ID a pack binds one navigation action by.</summary>
     /// <exception cref="ArgumentOutOfRangeException">No navigation action has that value.</exception>
     public static NamespacedId IdOf(NavigationAction action)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative((int)action, nameof(action));
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((int)action, Ids.Length, nameof(action));
-        return Ids[(int)action];
+        ThrowIfNotAnAction(action);
+
+        // Built here rather than kept in a table, as the kinds a tree can show are: a presentation assembly
+        // holds no static state of its own, so that one process can show many worlds. Nothing on the frame
+        // path calls this; a frame's own lookup is TryOf, which compares names and builds nothing.
+        return new NamespacedId($"{ThePack}:{NameOf(action)}");
     }
 
     /// <summary>
@@ -47,16 +38,46 @@ public static class NavigationActions
     /// </summary>
     public static bool TryOf(NamespacedId id, out NavigationAction action)
     {
-        for (var at = 0; at < Ids.Length; at++)
+        if (string.Equals(id.Pack, ThePack, StringComparison.Ordinal))
         {
-            if (Ids[at] == id)
+            for (var at = 0; at < Count; at++)
             {
-                action = (NavigationAction)at;
-                return true;
+                if (string.Equals(id.Name, NameOf((NavigationAction)at), StringComparison.Ordinal))
+                {
+                    action = (NavigationAction)at;
+                    return true;
+                }
             }
         }
 
         action = default;
         return false;
+    }
+
+    /// <summary>
+    /// The name an action is bound by, after its pack: one place says what each of them is called, so the ID
+    /// a host looks an action up by and the ID it compares against can never drift apart.
+    /// </summary>
+    private static string NameOf(NavigationAction action) => action switch
+    {
+        NavigationAction.FocusTheNext => "focus-the-next",
+        NavigationAction.FocusThePrevious => "focus-the-previous",
+        NavigationAction.MoveUp => "move-up",
+        NavigationAction.MoveDown => "move-down",
+        NavigationAction.MoveLeft => "move-left",
+        NavigationAction.MoveRight => "move-right",
+        NavigationAction.MoveToTheFirst => "move-to-the-first",
+        NavigationAction.MoveToTheLast => "move-to-the-last",
+        NavigationAction.MoveUpAPage => "move-up-a-page",
+        NavigationAction.MoveDownAPage => "move-down-a-page",
+        NavigationAction.Activate => "activate",
+        NavigationAction.Cancel => "cancel",
+        _ => throw new ArgumentOutOfRangeException(nameof(action), action, "No navigation action has that value."),
+    };
+
+    private static void ThrowIfNotAnAction(NavigationAction action)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative((int)action, nameof(action));
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((int)action, Count, nameof(action));
     }
 }

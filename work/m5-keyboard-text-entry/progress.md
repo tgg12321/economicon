@@ -503,3 +503,136 @@ belongs in them. No test was removed, skipped or loosened.
   reads, and `Action_TheModifierReleasedWhileTheKeyIsStillHeld_IsOffFromThatFrameOn` pins that. A game
   driving logic off `WasReleased` would want `Released = (_anyReleased || _heldLastFrame) && !Held`, which
   also changes what a taken pointer and an unplugged pad read as, so it is a change of its own.
+
+### Decision: How does a navigation action reach `Economicon.UI`, which cannot read an `InputState`? (T4, 2026-12-23)
+**Options:** (a) *A closed `NavigationAction` of the twelve moves in `Economicon.UI`, with the pack's action
+IDs beside it in `NavigationActions`* (chosen). A host resolves its bindings as it does any other action,
+hands each ID to `NavigationActions.TryOf` and tells the screen whatever came back
+(`WidgetTree.Navigate`); the interface sees no key and holds no reference to the platform. (b) Hand the
+widgets the `NamespacedId`s and let each compare them: a mod could then invent a navigation action ID, but no
+widget would understand it, so nothing is gained, and every widget would compare text on the frame path with
+no one place saying which actions are navigation. (c) Let `Economicon.UI` read `InputState`: refused by the
+dependency rule - presentation sits above the platform (design section 3), and the interface would then have
+to know the keyboard.
+**Sources:** The repo's own shape, read this session: `PointerFrame` and `WidgetTree.ReportPointer` already
+take a plain value a host builds per frame from the platform's input
+(`src/Economicon.UI/WidgetTree.Pointer.cs:38`), and `TakenInput` is the answer going back
+(`src/Economicon.Platform/TakenInput.cs`), so the pointer already crosses this boundary as data and nothing
+new was needed for the keyboard to cross it the same way. `InputBindings` holds the modifier rule that picks
+between two bindings on one key (`InputBindings.ReadOneInput`, from T3), so resolving an event belongs there
+and not in the interface.
+**Chosen:** (a), with one addition the repeats forced. `InputBindings.Action` answers what an action looked
+like over a whole frame, which cannot tell one repeat of a held key from the next, and goal.md requires the
+repeats to be the platform's own. So `InputBindings.TryAction(key, input, out action)` answers which action
+one key event fires on that frame's held modifiers, by the same rule a frame's resolve uses, and a host
+replays the frame's ordered buffer (`InputState.EventAt`) through it. A key press and three of the system's
+repeats are four calls to `Navigate`, and the interface keeps no timer at all.
+
+### Decision: Do the arrows wrap inside a widget? (T4, 2026-12-23)
+**Options:** (a) *A list and a table stop at their ends; a strip of tabs wraps* (chosen). (b) Everything
+wraps: a player holding the down arrow on a table of ten thousand rows would be thrown back to the top
+without touching anything. (c) Nothing wraps, tabs included: the W3C's tab pattern says they wrap.
+**Sources:** The W3C's ARIA Authoring Practices, read in T3 for these same three widgets: the tab pattern
+("Left Arrow ... If focus is on the first tab, moves focus to the last tab") wraps and the listbox and grid
+patterns do not. The page keys on a strip are not in that pattern at all, so browsers were read for them:
+Chrome's own help page (https://support.google.com/chrome/answer/157179, read this session) lists "Jump to
+the next open tab" as "Ctrl + Tab or Ctrl + PgDn" and "Jump to the previous open tab" as
+"Ctrl + Shift + Tab or Ctrl + PgUp".
+**Chosen:** (a). Rows stop at their ends, which is what every desktop list does and what keeps a long table
+from jumping under a held key; tabs wrap both with the arrows and with the page keys, which is what both the
+tab pattern and every browser's own strip do. Tab between widgets already wrapped (T2) and still does.
+
+## T4 (2026-12-23): the keys inside a list, a strip of tabs and a table, with activate
+
+**What changed.** `NavigationAction` names the twelve moves the keyboard makes and `NavigationActions` holds
+the IDs the pack binds them by, so a host joins the two with `TryOf` and calls `WidgetTree.Navigate`.
+`WidgetType.Navigate` is the hook a kind answers them on, so a widget kind a mod registers answers the same
+twelve the engine's kinds do. A list and a table navigate through one implementation - `TableWidget` - which
+moves the picked row through the order the table shows, pages by the rows its box holds, scrolls until the
+row it reached is one the box shows, moves `FocusedColumn` sideways, and above the first row reaches the
+strip of headers (`HeaderIsFocused`), where activating sorts by that column the same way a click on it does.
+A strip of tabs chooses the tab beside the chosen one and wraps. A button answers activating, and a checkbox
+toggles. In the platform, `InputBindings.TryAction` answers which action one key event fires, which is what
+lets the system's own repeats drive the moves.
+
+**Routine choices.** `Navigate` answers the widget that took the action, or `NoWidget`, which is what
+`ReportPointer` already answers for a click: a button has no state of its own in this engine, so the widget
+the call answers is the proof it was pressed, exactly as it is for a click. A widget answers true for an
+action that is its own even where nothing moved (an arrow at the end of a list), so the key stays inside the
+widget rather than falling through to the host; a list leaves the sideways arrows and activating alone,
+because it has one column and no header, which is the table's own answer over that shape.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 163.0s` (build 42.3s, fast tests 105.6s,
+guard scan 15.0s; the 3 s per-test limit was not judged because other programs used 38% of the PC). 60 new
+tests. The ones that carry the task:
+`Navigate_MoveToTheLastOfTenThousandRows_PicksTheLastRowAndLaysItOutOnScreen` and
+`..._LaysOutOnlyTheRowsTheBoxShows` (the row reached is inside the box, and the layout after the move read at
+most the cells of the rows the box shows plus one at each end),
+`Navigate_ADownArrowHeldDownThroughAWholePage_PicksTheRowThatManyStepsOnAndShowsIt`,
+`Navigate_MoveDownAPageOnATableOfTenThousandRows_MovesByTheRowsItsBoxShows`,
+`Navigate_MoveUpAPageFromTheLastRow_ComesBackOneScreenfulAndShowsIt`,
+`Navigate_MoveUpFromTheFirstRowOfATableWithHeaders_ReachesTheStripOfHeaders`,
+`Navigate_ActivateOnTheFocusedHeaderOfTheSecondColumn_SortsTheTableByThatColumn` and
+`..._TurnsTheSortRoundAsASecondClickDoes`,
+`Navigate_MoveDownAfterSortingTheTableTheOtherWayRound_StepsOnFromThePickedRowsNewPlace`,
+`Navigate_ActivateOnAFocusedButton_PressesThatButton`,
+`Navigate_ActivateOnAFocusedCheckbox_TurnsItOn`,
+`Navigate_MoveRightFromTheLastTab_WrapsRoundToTheFirst`,
+`Navigate_MoveDownAPageOnAFocusedStripOfTabs_ChoosesTheTabBesideTheChosenOne`,
+`Navigate_MoveUpFromTheFirstRowOfAList_StaysOnItRatherThanWrapping`,
+`Navigate_AMoveOnAFocusedListOfNoRows_LeavesNoRowPicked`, and in the platform
+`TryAction_AKeyTwoBindingsAreOnWhileTheModifierOfOneIsHeld_NamesTheActionNamingThatModifier` with its three
+pairs.
+
+The repeats are proven in a running host, not in the interface alone:
+`TheKeyBoundToMovingDownHeldDownForThreeRepeats_MovesTheListOneRowPerRepeat` injects one press and three of
+SDL's own repeats inside one frame and the list is on row 3;
+`TheKeyBoundToMovingDownHeldOverTwoFramesOfRepeats_KeepsMovingTheList` carries a held key across frames; and
+`AKeyHeldPastTheRowsTheListShows_LeavesTheRowItReachedInsideTheBox` shows the row a held key reached is one
+the frame laid out. None of those tests names a key: each is read off the loaded bindings by
+`InputBindings.TryKey`, so the pack is what decides them.
+`TheKeyBoundToMovingTheFocusBackWithItsModifierHeld_MovesTheKeyboardBackAndNotOn` is the modifier half.
+`TheActionsTheNavigationPackBinds_AreTheOnesTheInterfaceNavigatesBy` is the guardrail that the pack and the
+interface name the same twelve actions; it was checked against a mutation rather than trusted (renaming
+`cancel` to `cancel-it` in the interface fails it, and the rename was reverted).
+
+**Speed.** `NavigationAllocationTests`: 0 bytes over 1,024 measured moves after 64 warm-up moves, each move
+followed by the layout that answers it, for a down arrow held through a table of ten thousand rows, the same
+through a list of ten thousand, a sideways arrow on a strip of tabs, Tab round the whole screen, and the page
+keys and both ends of a *sorted* table (where the picked row's place is looked for in the order the table
+shows rather than read off the row number). `TryOf_LookedUpOverAndOverAsAFramesKeysAre_AllocatesNothing`
+covers the lookup a host does per key event.
+
+**What I looked at, not only the tests.** The frame JSON out of the writer a frame report uses, from a
+running host with a list and a checkbox on screen. After the key bound to moving the focus on:
+`{"widgetsLaidOut":0,...,"focusedWidget":1}`. After one press of the down key and four of the system's
+repeats: `{"widgetsLaidOut":1,"glyphRunsRebuilt":2,...,"focusedWidget":1}` - one widget laid out again, not
+the screen - with the list on row 4, scrolled to 8, and the rows laid out being 2, 3 and 4, row 4 at
+`Y = 8, Height = 4` inside a box `Height = 12`: the row the held key reached is the bottom row the frame
+drew. After moving the focus on again and activating: `"focusedWidget":2` and the checkbox on.
+
+**Notes for review.** `src/Economicon.UI/PublicAPI.Unshipped.txt` declares the twenty members this task adds
+(the action enum and its twelve values, the ID table, `WidgetTree.Navigate`, `WidgetType.Navigate` and the
+table's two new properties), and `src/Economicon.Platform/PublicAPI.Unshipped.txt` declares
+`InputBindings.TryAction`; the public API analyzer makes an undeclared public member a build error.
+`tests/Economicon.Host.Tests/Economicon.Host.Tests.csproj` gained one `Content` line copying
+`packs/economicon.ui` beside the test, as the line above it already does for the binding test pack, so the
+screen the keyboard tests drive binds its keys from the engine's own pack and not from code. The two
+"test removed or renamed" notes the check still lists are T2's, already explained in its entry. No test was
+removed, skipped or loosened in this task.
+
+**Follow-ups noticed.**
+- **A table scrolled into view is measured against its own box, not the clip over it.** `ScrollToShow` brings
+  the row inside the box the rows were laid out in, which is what `ClampedToTheSource` and the wheel's limit
+  already use. A table inside a scroll container that clips it shorter than itself could therefore scroll a
+  row into its own box and still have it clipped away. Nothing this goal builds nests a table that way, and
+  the fix wants the clip carried into the widget rather than only into its layout, so it is its own change.
+- **Where the keyboard sits inside a widget is not in any JSON yet.** The frame report names the focused
+  widget; the picked row, the chosen tab and the focused column are public on the widgets but reach no CLI
+  output. Reading and driving widgets by ID is `m5-ui-control`, which goal.md lists as out of this goal, so
+  this belongs there rather than as a report of its own here.
+- **`TryAction` answers one action per key.** Where two bindings name as many held modifiers as each other on
+  one key, a frame's resolve fires both actions and `TryAction` answers the first the packs declared. Nothing
+  in the engine binds two navigation actions to one key with the same modifiers, and a host only navigates by
+  what it answers, so no case in this goal reaches it; a game that wants every action of a key event would
+  want it to answer a run rather than one.

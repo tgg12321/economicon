@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Economicon.UI;
 using NUnit.Framework;
 
 namespace Economicon.Quality.Tests;
@@ -67,6 +68,20 @@ public partial class NavigationKeysStayInThePackTests
         }
 
         Assert.That(found, Is.Empty);
+    }
+
+    /// <summary>
+    /// The other half of the rule: the pack and the interface name the same actions. An action the pack
+    /// binds that the interface knows nothing about would be a key that does nothing, and an action the
+    /// interface navigates by that no binding names would be a move no key can make.
+    /// </summary>
+    [Test]
+    public void TheActionsTheNavigationPackBinds_AreTheOnesTheInterfaceNavigatesBy()
+    {
+        var navigatedBy = Enum.GetValues<NavigationAction>()
+            .Select(action => NavigationActions.IdOf(action).ToString());
+
+        Assert.That(TheNavigationActions(), Is.EquivalentTo(navigatedBy));
     }
 
     /// <summary>Every C# file of the engine, which is everything under <c>src/</c> but its build output.</summary>
