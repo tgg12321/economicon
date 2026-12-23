@@ -45,6 +45,12 @@ public sealed partial class SpritesLoad
     {
     }
 
+    /// <summary>The same scene at another size, for a caller that waits for the art and not for the drawing.</summary>
+    internal SpritesLoad(IReadOnlyList<NamespacedId> art, ArtSource source, (int Sprites, int Width, int Height) scene)
+        : this(scene.Sprites, scene.Width, scene.Height, art, source)
+    {
+    }
+
     /// <summary>
     /// The textures asked for by their ID, in the order they were asked for, each saying whether it has
     /// loaded, whether it failed, and what its decode and its upload took.
