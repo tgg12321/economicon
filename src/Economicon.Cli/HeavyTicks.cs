@@ -139,7 +139,17 @@ internal sealed class HeavyTicks : IModule, ISystem, IPublicationWriter<long>, I
 
         Volatile.Write(ref _started, _started + 1);
         var startedTimestamp = Stopwatch.GetTimestamp();
-        _release.Wait(_length);
+
+        // A wait's timeout is counted in system timer ticks and the hold is measured by the performance
+        // counter, so one wait of the whole length can come back before the counter says the length has
+        // passed: a 20 ms hold returned after 19.85 ms on a CI machine. The length is a floor the report
+        // states, so whatever the counter still says is left is waited out too.
+        var left = _length;
+        while (left > TimeSpan.Zero && !_release.Wait(left))
+        {
+            left = _length - Stopwatch.GetElapsedTime(startedTimestamp);
+        }
+
         Remember(new HeavyTick(context.Tick, Stopwatch.GetElapsedTime(startedTimestamp)));
     }
 

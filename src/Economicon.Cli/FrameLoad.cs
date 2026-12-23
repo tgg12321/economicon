@@ -167,6 +167,14 @@ internal sealed partial class FrameLoad : IDisposable
         _host = host;
     }
 
+    /// <summary>
+    /// The frames this load draws before it starts observing, the scenario's own (<see cref="Warmup"/>)
+    /// unless a caller asks for fewer: on a machine without a GPU one frame of this scene takes seconds, so
+    /// a check that reads what a measured frame drew cannot wait 512 of them out
+    /// (work/m4-frame-bench/progress.md, T3).
+    /// </summary>
+    internal int WarmupFrames { get; init; } = Warmup;
+
     /// <summary>The measured frames the pass has drawn.</summary>
     internal int MeasuredFrames => _measuredFrames;
 
@@ -235,7 +243,7 @@ internal sealed partial class FrameLoad : IDisposable
         _frames++;
         _render = _host.NextFrame(Background);
         _work!.Wake();
-        if (_frames <= Warmup)
+        if (_frames <= this.WarmupFrames)
         {
             ObserveTheTickThisFrameShowed(measured: false);
             return;

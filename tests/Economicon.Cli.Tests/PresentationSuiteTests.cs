@@ -249,6 +249,38 @@ public class PresentationSuiteTests
         });
     }
 
+    /// <summary>
+    /// The combined frame measures the acceptance's own scene: the full 2560 by 1440 target with every load
+    /// shape at its stated size, the epic's budget, no byte allowed, and at least the 10,000 frames the
+    /// acceptance asks for after a warm-up (work/m4-frame-bench/goal.md, <c>frame-load</c>). What a measured
+    /// frame of it really draws is checked where a GPU is (<c>FrameLoadScenarioTests</c>); pinning the
+    /// numbers here is what keeps a pass of a smaller scene from standing in for the acceptance's.
+    /// </summary>
+    [Test]
+    public void FrameLoad_StatesTheEpicsBudgetAndTheAcceptancesOwnSceneAndWindow()
+    {
+        using var presentation = new PresentationSuite();
+
+        var scenario = ScenarioNamed(presentation, PresentationSuite.FrameLoadName);
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.Budget.Percentile99, Is.LessThanOrEqualTo(TimeSpan.FromMilliseconds(6.9)));
+            Assert.That(scenario.Budget.Maximum, Is.LessThanOrEqualTo(TimeSpan.FromMilliseconds(13.9)));
+            Assert.That(scenario.BytesAllowedPerTick, Is.Zero);
+            Assert.That(scenario.MayAllocate, Is.False);
+            Assert.That(scenario.MeasuredTicks, Is.GreaterThanOrEqualTo(10_000));
+            Assert.That(scenario.WarmUpTicks, Is.EqualTo(FrameLoad.Warmup));
+
+            // The scene itself: the acceptance's target and the three load shapes at the sizes goal.md names.
+            Assert.That(FrameLoad.SceneWidth, Is.EqualTo(2_560));
+            Assert.That(FrameLoad.SceneHeight, Is.EqualTo(1_440));
+            Assert.That(FrameLoad.SceneSprites, Is.EqualTo(100_000));
+            Assert.That(FrameLoad.MeshInstancesAFrame, Is.GreaterThanOrEqualTo(10_000));
+            Assert.That(TextScreen.Glyphs, Is.EqualTo(20_000));
+            Assert.That(TextScreen.ChangingGlyphs, Is.EqualTo(2_000));
+        });
+    }
+
     private static BenchmarkScenario ScenarioNamed(PresentationSuite suite, string name) =>
         suite.Scenarios().Single(scenario => string.Equals(scenario.Name, name, StringComparison.Ordinal));
 }

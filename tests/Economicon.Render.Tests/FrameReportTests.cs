@@ -526,7 +526,11 @@ public class FrameReportTests
             }
 
             Assert.That(last!.Observation.Frames, Is.EqualTo(RendererSettings.MostFramesInFlight));
-            Assert.That(last.Observation.Delay, Is.GreaterThan(TimeSpan.Zero));
+
+            // Not a positive delay: a completion the watcher saw inside one stamp of the performance counter
+            // reports none, which a CI machine did (work/m4-frame-bench/progress.md, T3). That the delays are
+            // really measured is the sum over many frames above, where a clock tick is certain to fall.
+            Assert.That(last.Observation.Delay, Is.GreaterThanOrEqualTo(TimeSpan.Zero));
             Assert.That(last.Observation.Delay, Is.LessThanOrEqualTo(last.FrameTime));
         });
     }

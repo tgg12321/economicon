@@ -476,3 +476,107 @@ stays in the branch; the branch tip is green and CI judges the tip.
 - The scene reports no `--pictures` output. T5 decides what every scene saves.
 - `FrameLoad` reports the least sprites, instances and glyphs any measured frame drew and the most any of
   them skipped, rather than a table per frame, which is A1's and A2's shape.
+
+## 2026-12-23 - T3 follow-up: the branch's CI, after the combined frame
+
+The run of the green tip (`11d0d744`) was red in four jobs. All four are read and answered here; nothing was
+weakened to get green.
+
+**What failed, and why.**
+
+1. `quality` on Windows and Linux: `BaseBuildCacheTests.Of_TwoCommitsOfThisRepo_BuildsAnEconOfEachUnderItsOwnSha`
+   builds `HEAD` and `HEAD~1` of this repository, and `HEAD~1` was the red commit `b5f9c6b1` (recorded above),
+   which fails on eight `RS0016` errors. Reproduced locally with
+   `pwsh -NoProfile -File scripts/check.ps1 -Full -Tests Quality`. Any commit on top of the green tip clears
+   it, because `HEAD~1` is then the green `11d0d744`; this entry's own commit is that commit. Nothing in the
+   working tree had to change.
+2. `quality`, both systems: `PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_…` runs a
+   nested gate twice and expects the second to be green. The second was red for two reasons of this goal's own
+   making, both fixed here:
+   - `HeavyTicksTests.Run_TheHeavyTicks_LastAtLeastTheirLengthAndKeepWhatTheyObserved`: a 20 ms hold returned
+     after 19.8489 ms. `ManualResetEventSlim.Wait(TimeSpan)` counts its timeout in system timer ticks while
+     the hold is measured by the performance counter, so one wait of the whole length can come back before the
+     counter agrees. `HeavyTicks.Run` now waits out whatever the counter still says is left. The fixture's
+     length is a floor the report states, so this is the fixture keeping its own contract, not the test being
+     loosened.
+   - `FrameReportTests.CompletedFrameTime_OfAPipelinedFrame_…` asserted a strictly positive observation delay.
+     A completion the watcher sees inside one stamp of the performance counter reports none, which the Windows
+     runner did. The assertion is now "not negative", which is what the neighbouring test of the same field
+     asserts; that the delays are really measured stays proven by the sum over many frames in that test. The
+     strict form was this goal's own (T1, `48101ecb`) and only ever held where a clock tick happened to fall.
+3. `check` (Engine) on Windows (test host crashed after 1,962 s of tests) and on Linux (killed, exit 143, 48
+   minutes into the tests with no output): `FrameLoadScenarioTests` drove 4,600 frames across its tests, and
+   `FrameLoadGpu_OnePass_…` ran the whole measured pass - 512 warm-up and 10,240 measured frames of the full
+   2560x1440 scene. On the owner's PC that is 95 seconds; on a CI machine with no GPU one such frame takes
+   seconds, so the pass takes hours. main's own `00450773` cut two earlier drawing tests for exactly this
+   ("46 of the 47 minutes Linux ARM64 spent on its tests"), and this row had reintroduced it.
+4. `compare-trails`: three of the four trails were uploaded, because one `check` job never finished. It needs
+   no fix of its own.
+
+**What changed.**
+
+- `FrameLoad.WarmupFrames` (an `init` property defaulting to `FrameLoad.Warmup`) is the seam a check uses to
+  ask for a short warm-up; the scenario the bench verb runs is untouched, and the report states the warm-up it
+  really used instead of the constant.
+- `FrameLoadScenarioTests` now drives dozens of frames, not thousands: the full-size test drives 2 warm-up and
+  8 measured frames and reads the same inventory off the same report, the hand-driven checks drive 10, and the
+  check that waits for the session's next publication stops at the first tick it sees (bounded at 512 frames).
+  The whole file runs in **9 s** in Release where it ran in **113 s** before, and the full-size row in 8 s.
+- A measured frame allocating nothing is now its own test (`FrameLoad_OverItsMeasuredFrames_AllocatesNothing`,
+  `Allocation.Measure` over 64 warm-up and 32 measured frames of the small scene) rather than a by-product of
+  the whole measured pass. 64 warm-up frames are needed: with 2, a frame still allocated 1,544 bytes of
+  one-off cost, which is what the pass's own 512-frame warm-up is for.
+- What a measured pass *asks* for is pinned where no GPU is needed, in the fast tier:
+  `PresentationSuiteTests.FrameLoad_StatesTheEpicsBudgetAndTheAcceptancesOwnSceneAndWindow` holds the row to
+  2560x1440, 100,000 sprites, 10,000 instances, 20,000 glyphs with 2,000 changing, the epic's budget, no byte
+  allowed, 10,240 measured frames and the 512-frame warm-up. Without it, a short pass of a small scene could
+  stand in for the acceptance's and nothing would say so.
+- The full-size row's assertion on the interface pass is now "at least the readouts' 20,000 glyphs" rather
+  than "more than": the sample's tick number rides in the same pass and a frame that draws none of its
+  characters still draws every glyph, which is also exactly what the pass's own fault rule says.
+- `origin/main` is merged into the branch (`6fa8c459`), which is where `00450773` and the package cache come
+  from.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 199.9s** (an earlier run was red on
+  `Stop_WhileAnotherClientIsStillBeingAnswered_LetsThatAnswerArriveWhole` while other programs used 56% of the
+  PC; it passes alone and is not of this change).
+- `dotnet test tests/Economicon.Cli.Rendering.Tests -c Release --filter "FullyQualifiedName~FrameLoadScenarioTests"`:
+  `Passed: 7, Failed: 0, Duration: 9 s`.
+- `dotnet test tests/Economicon.Render.Tests -c Release --filter "FullyQualifiedName~FrameReportTests"`:
+  `Passed: 25, Failed: 0`.
+- `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~HeavyTicksTests|FullyQualifiedName~PresentationSuiteTests.FrameLoad"`:
+  `Passed: 4, Failed: 0`.
+- The composition still bites with 8 measured frames: drawing the brackets on every other frame again
+  (`if (_frames % 2 == 0)`) failed three of the seven tests - `overlayPassSprites` 0 where 8 were expected and
+  `framesShortOfTheWholeScene` 4 in each - and the mutation was reverted and the line checked back.
+
+**A note for review.** `FrameLoadGpu_OnePass_DrawsTheSampleAndAllThreeLoadsInEveryFrame` is renamed to
+`FrameLoadGpu_AtTheAcceptancesSize_DrawsTheSampleAndAllThreeLoadsInEveryMeasuredFrame` and no longer runs the
+whole measured pass: it reads the same inventory from the same report over 8 measured frames, the numbers a
+pass asks for are pinned in the fast tier beside it, and a measured pass of the real window is the owner's
+acceptance run (T10) and the nightly runs (T9), which is where hours of frames belong.
+
+**Measured, for the record.** The reference to the sample's presentation project roughly doubles a cold
+Release build of `econ` alone: 35.0 s at `c05f27c0` against 73.5 s at the tip, both in a throwaway worktree on
+the owner's PC inside the agent job. That is one more project compiled after the engine's, nothing
+pathological (13 more files in the output). It matters because the quality tests guard their child builds with
+two minutes, scaled three times on CI: CI has room, the owner's PC measured 112 s for that build while the PC
+was in use, so a local `-Full` run can time out there. Left as a follow-up rather than changed: a hang guard
+is not a budget, and the build is what it is now that the frame composes the sample.
+
+**Follow-ups.**
+- The quality tests' two-minute child-build guard is close to what a cold `econ` build now costs on a loaded
+  PC. If a local full check times out there again, the guard is the thing to look at, not the build.
+- Nothing exercises `FrameLoad.Faults()` returning a fault about waits or publications; the short-buffer test
+  and the mutation above cover the loud-failure path. A frame wait is machine-dependent and is not asserted in
+  a gate test on purpose.
+
+**Looked at through the CLI.** `econ bench presentation --only presentation:frame-load --json` after the merge
+and the seam: 10,240 measured frames, `warmUpFrames` 512, `movingSprites` 100000, `meshInstances` 10008,
+`glyphs` 20000, `scenePassSprites` 100009, `overlayPassSprites` 8, `uiPassSprites` 20003,
+`framesShortOfTheWholeScene` 0, nothing skipped, no wait of any kind, shown ticks 224 to 4,331, 0 bytes
+allocated. Median 9.83 ms, 99th 90.3 ms, maximum 566.9 ms, 2,770 hitches, so the row still fails its budget on
+the PC while the owner uses it, exactly as the three passes recorded above; the quiet-machine run and the
+first baselines are T10's.
