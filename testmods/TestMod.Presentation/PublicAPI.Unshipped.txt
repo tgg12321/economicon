@@ -53,12 +53,13 @@ TestMod.Presentation.WarmthTrend
 TestMod.Presentation.WarmthTrend.CopyPointsTo(System.Span<Economicon.UI.ChartPoint> into) -> int
 TestMod.Presentation.WarmthTrend.Dispose() -> void
 TestMod.Presentation.WarmthTrend.Fill(System.ReadOnlySpan<Economicon.UI.ChartPoint> history) -> void
+TestMod.Presentation.WarmthTrend.Follow(TestMod.Presentation.WarmthReadings! readings) -> void
 TestMod.Presentation.WarmthTrend.Paint(System.Span<byte> pixels) -> Economicon.Render.FrameReport!
 TestMod.Presentation.WarmthTrend.Plot.get -> Economicon.UI.LaidOutRect
 TestMod.Presentation.WarmthTrend.PointsHeld.get -> int
 TestMod.Presentation.WarmthTrend.RasterizeAndCarryGlyphs() -> int
 TestMod.Presentation.WarmthTrend.ReadItsFont() -> int
-TestMod.Presentation.WarmthTrend.Record(long tick, System.ReadOnlySpan<TestMod.Presentation.FloorCell> floor) -> bool
+TestMod.Presentation.WarmthTrend.Record(long tick) -> bool
 TestMod.Presentation.WarmthTrend.Report.get -> Economicon.UI.ChartReport
 TestMod.Presentation.WarmthTrend.Text.get -> Economicon.UI.TextFrameReport
 TestMod.Presentation.WarmthTrend.WarmthTrend(Economicon.Platform.App! app, Economicon.Core.JsonLinesLog! log, System.ReadOnlyMemory<byte> file) -> void
@@ -68,6 +69,8 @@ TestMod.Presentation.WarmthReading.Warmth -> long
 TestMod.Presentation.WarmthReading.WarmthReading() -> void
 TestMod.Presentation.WarmthReadings
 TestMod.Presentation.WarmthReadings.Cells.get -> Economicon.UI.RowsOf<TestMod.Presentation.WarmthReading>!
+TestMod.Presentation.WarmthReadings.FloorWarmth.get -> long
+TestMod.Presentation.WarmthReadings.FloorWarmth.set -> void
 TestMod.Presentation.WarmthReadings.Handover.get -> Economicon.Sim.PublicationHandover<TestMod.Presentation.WarmthReading>!
 TestMod.Presentation.WarmthReadings.Rows(int property) -> Economicon.UI.RowSource!
 TestMod.Presentation.WarmthReadings.Subscribe(Economicon.Sim.World! world) -> void
@@ -77,6 +80,7 @@ TestMod.Presentation.WarmthReadings.TakenAt.set -> void
 TestMod.Presentation.WarmthReadings.Text(int property) -> string!
 TestMod.Presentation.WarmthReadings.Tick.get -> long
 TestMod.Presentation.WarmthReadings.Truth(int property) -> bool
+TestMod.Presentation.WarmthReadings.Whole(int property) -> long
 TestMod.Presentation.WarmthReadings.VersionOf(int property) -> int
 TestMod.Presentation.WarmthReadings.WarmthReadings(int bufferCount) -> void
 TestMod.Presentation.WarmthReadings.WholeFloor.get -> bool

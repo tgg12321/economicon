@@ -15,10 +15,11 @@ namespace TestMod.Presentation.Tests;
 
 /// <summary>
 /// The stand-in presentation mod charting a value it publishes itself (goal.md *Charts follow published
-/// data*, work/m5-charts/plan.json T7): it builds a line chart over the engine's public types alone, appends
-/// one point for each publication of its own floor that the frame thread sees, and draws the line inside the
-/// plot. The history it builds is presentation state: a world the mod charts hashes exactly as one it does
-/// not, and a chart built after a load holds nothing until the game fills it.
+/// data*, work/m5-charts/plan.json T7 and T9): it builds a line chart over the engine's public types alone,
+/// binds its series to the floor's whole warmth by the name its own view model gives it, records one point
+/// for each publication the frame thread sees, and draws the line inside the plot. The history it builds is
+/// presentation state: a world the mod charts hashes exactly as one it does not, and a chart built after a
+/// load holds nothing until the game fills it.
 /// </summary>
 // One App at a time in a process, so this fixture never runs beside another that makes one.
 [NonParallelizable]
@@ -102,17 +103,24 @@ public class WarmthTrendTests
     {
         using var run = AWorldOfTheModsFloor();
         ChartEveryPublication(run, ticks: 1);
-        var floor = new FloorCell[FloorModule.Width * FloorModule.Height];
 
         // What a frame opened before the sim published again draws from: the lease it read last time, whose
-        // tick the chart already holds.
-        var recorded = _trend.Record(0, floor);
+        // tick the chart already holds and whose warmth the bound property therefore still reads.
+        var recorded = _trend.Record(run.View.Tick);
 
         Assert.Multiple(() =>
         {
             Assert.That(recorded, Is.False);
             Assert.That(_trend.PointsHeld, Is.EqualTo(1));
         });
+    }
+
+    [Test]
+    public void Record_BeforeTheTrendFollowsAViewModel_SaysSoRatherThanRecordingNothing()
+    {
+        using var unbound = new WarmthTrend(_app, _log, TestFonts.Syncopate());
+
+        Assert.Throws<InvalidOperationException>(() => unbound.Record(tick: 0));
     }
 
     [Test]
@@ -238,20 +246,19 @@ public class WarmthTrendTests
         }
     }
 
-    // What the frame thread does with a publication: take the newest one nobody has taken, append it to the
-    // chart, and give its buffer back.
+    // What the frame thread does with a publication: take the newest one nobody has taken into the mod's own
+    // view model, which gives its buffer back, and record what the binding now reads at that tick.
     private void TakeThePublication(ChartedRun run)
     {
-        if (run.View.Handover.TryTake(out var published))
+        if (run.View.TakeTheNewest())
         {
-            _trend.Record(published.Tick, published.Rows);
-            run.View.Handover.Release();
+            _trend.Record(run.View.Tick);
         }
     }
 
     // A world of the mod's floor alone, built the way any host builds one, with the mod's own view of its
     // warmth subscribed to the publication the mod's module registers.
-    private static ChartedRun AWorldOfTheModsFloor(bool subscribe = true)
+    private ChartedRun AWorldOfTheModsFloor(bool subscribe = true)
     {
         var time = TimeProvider.System;
         var metrics = new MetricSampler(capacity: 1);
@@ -268,16 +275,22 @@ public class WarmthTrendTests
             MaximumLiveEntityIds = 1,
             TimedTickCapacity = 8,
         }.Build();
-        var view = new FloorView(PublicationHandover<FloorCell>.MinimumBufferCount);
+        var view = new WarmthReadings(PublicationHandover<WarmthReading>.MinimumBufferCount);
         if (subscribe)
         {
             view.Subscribe(world);
+
+            // The chart follows the floor's whole warmth by name, through the engine's public binding and
+            // the lookup the build wrote into the mod's own view model (goal.md *Moddability*). A world
+            // nothing reads is charted by nothing, so it is left unbound.
+            _trend.Follow(view);
         }
 
         return new ChartedRun(world, view, metrics, jobs);
     }
 
-    private sealed record ChartedRun(World World, FloorView View, MetricSampler Metrics, JobScheduler Jobs)
+    private sealed record ChartedRun(
+        World World, WarmthReadings View, MetricSampler Metrics, JobScheduler Jobs)
         : IDisposable
     {
         public void Dispose()

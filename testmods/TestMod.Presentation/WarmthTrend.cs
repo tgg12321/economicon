@@ -65,6 +65,7 @@ public sealed class WarmthTrend : IDisposable
     private readonly int _font;
 
     private LineChartWidget? _chart;
+    private BoundValues<WarmthReadings>? _bound;
     private int _chartWidget = WidgetTree.NoWidget;
 
     /// <summary>
@@ -143,21 +144,34 @@ public sealed class WarmthTrend : IDisposable
     public TextFrameReport Text => _text.Report;
 
     /// <summary>
-    /// Appends the whole floor's warmth at <paramref name="tick"/> and answers whether it recorded a point.
-    /// This is what a frame of the mod's own calls with the tick and the rows of the publication it is
-    /// drawing: a frame that reads a publication the chart already holds records nothing.
+    /// Has the trend follow the floor's whole warmth as <paramref name="readings"/> publishes it, found by
+    /// the name the mod's own view model gives it. Binding again follows the view model handed over last.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="readings"/> is null.</exception>
+    public void Follow(WarmthReadings readings)
+    {
+        ArgumentNullException.ThrowIfNull(readings);
+        _bound = new BoundValues<WarmthReadings>(readings);
+        _bound.Charts(_warmth, nameof(WarmthReadings.FloorWarmth), readings.Whole);
+    }
+
+    /// <summary>
+    /// Records what the binding reads at <paramref name="tick"/> and answers whether it recorded a point.
+    /// This is what a frame of the mod's own calls with the tick of the publication it is drawing: a frame
+    /// that reads a publication the chart already holds, or one in which the floor's warmth did not move,
+    /// records nothing.
     /// </summary>
     /// <param name="tick">The publication's tick, which is -1 until the world has published once.</param>
-    /// <param name="floor">The floor's cells as the publication handed them over.</param>
-    public bool Record(long tick, ReadOnlySpan<FloorCell> floor)
+    /// <exception cref="InvalidOperationException">The trend follows no view model yet.</exception>
+    public bool Record(long tick)
     {
-        double warmth = 0;
-        foreach (var cell in floor)
+        if (_bound is null)
         {
-            warmth += cell.Warmth;
+            throw new InvalidOperationException(
+                "The warmth trend records nothing until it follows a view model; call Follow first.");
         }
 
-        return _warmth.AppendIfNewer(tick, warmth);
+        return _bound.Refresh(tick) > 0;
     }
 
     /// <summary>
