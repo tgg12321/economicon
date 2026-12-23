@@ -726,3 +726,56 @@ slice is shortened to what is left rather than overrunning, because T8's rule is
 tick more than was missed. The smaller of the two is taken with a comparison, not `Math.Min`: `System.Math` is
 banned in the simulation tier. The catch-up refuses a negative number of missed ticks and a slice of no ticks
 at construction, where a host's mistake is cheapest to see.
+
+## Adversary round 1 (2026-12-23)
+**Verdict: FIX FIRST.** Three findings, all accepted; the fast check was green in the adversary's own clean
+worktree at b315a704, and its probes held on determinism (1 vs 32 threads over 400,000 workshops), zero
+allocation per tick at 1,000 / 100,000 / 400,000 workshops, the shipped scenario's report, the mod pack's adds,
+replaces, patches and removals, and save-then-continue and save-then-catch-up both landing on the hash of the
+run that never stopped.
+
+**Also red before the review: the full gate, on one test this goal broke.**
+`tests/Economicon.Quality.Tests/SampleValidationTests.cs:183` finds the sample data mod on disk with
+`.Single(...)` over the `samples/*` folders that carry no project, and T6's `samples/IdleGameMod` is now a
+second one, so the type initializer throws and all 13 of that class's tests fail. CI on the branch head
+(run 51223983922) is red on macOS and Windows for this and nothing else; the macOS `multi-peer` job failed with
+"The job was not acquired by Runner of type hosted", a queue-capacity failure, not a real one. The local
+`check.ps1 -Full` on this branch is red on the same test, plus two `Economicon.Cli.Tests` served-world stop-race
+flakes (`EndOfStreamException`), the race already recorded as a follow-up under T7 and T8 and not this goal's.
+Added as T10.
+
+**Findings taken as tasks.**
+- *Finding 1 (bug, `samples/IdleGame/Workshops.cs:151`).* A workshop bought and a restart taken on the same
+  tick: `context.Spawn` settles in the tick's structural phase, so `Restart` cannot see the workshop the buy
+  queued and does not remove it, while `Open()` puts the owned count back to the starting one. The world is
+  left standing 4 workshops believing it owns 3, the extra one produces for ever and the cost curve stays a
+  step cheap. No invariant catches it. Reached by the game's own commands: `PlayerControls` will submit a buy
+  and a restart in one tick; neither bot does, so the soaks cannot see it. T11.
+- *Finding 2 (bug, `samples/IdleGame/Workshops.cs:136`).* A restart on tick 0 founds the starting workshops
+  twice: `RestartAction.Apply` stands them in the command phase and `idle:founding` stands them again in
+  PreUpdate, because `Found` guards only on `context.Tick != 0` and never asks
+  `restarts.EndedARunOn(context.Tick)` the way `WorkingSystem` does. Six standing against three owned.
+  Reachable through content a mod is meant to change: the threshold is a def field, and a pack patching it to
+  0 makes the first restart legal on tick 0. T11.
+- *Finding 3 (moddability, `samples/IdleGame/Workshops.cs:87` and `:380`).* A recipe naming the same good twice
+  among its inputs is not refused at load: `Start` works out the allowance per input independently and then
+  calls `stock.Use` once per input, so the shared good is spent twice, the stockroom goes negative and
+  `idle:nothing-owed` throws twelve ticks in. Every other broken recipe a pack can write is caught at load with
+  a message naming the def, the field and the pack, so this is the one hole in that boundary, and *Done when* 2
+  is about a mod changing recipes. T12.
+
+**Follow-ups (not tasks).** Three mutations survived the fast suite, each a guard against a mod-supplied
+extreme that nothing in the repo reaches: the `cost + 1` floor in `Grown` (`Workshops.cs:298`), the
+exactly-at-threshold restart boundary (`>=` against `>`, `RestartAction.cs:31`) and the one-tick floor in
+`SettleWork` (`Workshops.cs:200`). `Market.UnitsToTheFloor` could overflow for a raw-1 sale impact with a
+near-maximal band; no content can express a raw-1 impact today. Nothing tests what happens when a mod removes
+the good a standing auto-sell order points at (assumption A11 leaves orders alive across a restart).
+`econ run <scenario> --load <save>` throws an unhandled `ReplayRecordedElsewhereException` for any scenario that
+names a pack; it reproduces on the pre-existing `scenarios/pack-load.json`, so it is not this goal's, but
+`scenarios/idle-restart.json` is now a second scenario that hits it. At 400,000 workshops on 4 threads the
+adversary saw a 30 ms maximum tick against a 4.3 ms median while another full gate ran on the same PC; T9's
+timing run is where that gets separated from scheduler contention.
+
+**Notes for review.** Unchanged and both with reasons above: `.github/macos-gate.slnf` (the two new projects
+appended under T1), `src/Economicon.Content/PublicAPI.Unshipped.txt` (`DefDatabase.AllOf<TDef>()` made public
+under T1/T2, with its own test in `DefDatabaseTests`).

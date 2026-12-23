@@ -134,6 +134,43 @@
       "depends": ["T7"],
       "passes": false,
       "blocked_by": "waits on the owner's PC being free for performance runs"
+    },
+    {
+      "id": "T10",
+      "title": "Let the sample content check find its data mod again now the game ships a second one",
+      "acceptance": [
+        "`tests/Economicon.Quality.Tests/SampleValidationTests.cs` finds the sample data mod with more than one pack folder on disk that carries no project, so its type initializer no longer throws `Sequence contains more than one matching element` (adversary round 1).",
+        "A test fails when the finder can match two packs again, so a third pack folder cannot break the class the same way.",
+        "`SamplePackNamesTests` stays green: no file the engine ships, no file of the pack a mod changes and no test but the pack's own names a sample data pack.",
+        "All 13 tests of `SampleValidationTests` pass in `check.ps1 -Full`, and CI on the branch head is green on Windows and macOS."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Make a restart clear every workshop, whatever the tick it lands on",
+      "acceptance": [
+        "A workshop bought and a restart taken in the same tick leaves the game standing exactly the workshops it says it owns; a probe test buys and restarts in one tick and asserts `idle:workshops.standing` is the starting count (adversary round 1, finding 1).",
+        "A restart on tick 0 founds the starting workshops once, not twice: `idle:founding` asks `restarts.EndedARunOn(context.Tick)` as `WorkingSystem` does, with a test driving a restart on tick 0 through a pack that patches the threshold to 0 (adversary round 1, finding 2).",
+        "Each test fails when its fix is reverted, and the standing count and the owned count are tied by an invariant or a test so a later change cannot part them again."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Refuse a recipe that names the same good twice, at load",
+      "acceptance": [
+        "A pack whose recipe lists one good twice among its inputs is refused at load with a message naming the recipe and the good, beside the other recipe checks, instead of spending the good twice and failing `idle:nothing-owed` mid-run (adversary round 1, finding 3).",
+        "A test loads such a pack and asserts the load fails with that message, and fails when the check is reverted.",
+        "The game's own base pack and test pack still load, and a recipe with distinct inputs is unaffected."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
