@@ -153,8 +153,8 @@
         "T7",
         "T8"
       ],
-      "passes": false,
-      "blocked_by": "Q1"
+      "passes": true,
+      "blocked_by": null
     },
     {
       "id": "T10",

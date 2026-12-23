@@ -1163,3 +1163,18 @@ longer `[NonParallelizable]`.
 
 **Not this goal's:** the same run's Windows values job was red on `DefSetFuzzTests` (one case took 1.29 s of its 1 s on a
 busy hosted machine), and the Mac's multi-peer job was cancelled by the queue.
+
+## 2026-12-23 — T9 done: live control and both captures on three systems (orchestrator)
+
+**Run 51423058924** (fbca3f41, started by hand; the Mac's job was cancelled by the hosted queue five times and passed on
+the sixth attempt) is green on every machine. On Windows x64, Linux x64 and macOS ARM64: both controlled runs, their
+eight comparisons with the stored references, and the served pictures of a view and a mod's view on the main thread.
+Linux ARM64 runs the served pictures too and has no references by design. The Mac answered 19 of 19 requests in each
+variant with code 0 and an **empty** error stream, so the drain fix holds where it could not be tested before.
+
+**Opened from the Mac's upload:** the modded held picture (eight figures in the mod's crimson with green, yellow, grey
+and red accents, tick 121 bottom left, the press's magenta mark top right) and the base picture after the run was driven
+on (the same figures in the base pack's blue, moved on, tick 135). Uploads per variant: four pictures, two comparisons,
+the report, every reply and both streams.
+
+**Next: T10**, in a quiet window the orchestrator arranges. Prepare the exact commands first; do not wait for one.

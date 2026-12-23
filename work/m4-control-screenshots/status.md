@@ -1,3 +1,3 @@
-**Now:** The three-system check is built and waiting for a run on the build servers to be started
-**Health:** stuck
-**Updated:** 2026-12-23T18:52:18Z
+**Now:** Live control and screenshots work on all three systems; timing them on your PC is left
+**Health:** on-track
+**Updated:** 2026-12-23T21:42:37Z
