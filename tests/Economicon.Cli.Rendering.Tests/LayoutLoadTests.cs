@@ -44,14 +44,13 @@ public sealed class LayoutLoadTests
     [Test]
     public void RunTick_FrameAfterFrameOverScaleChanges_AllocatesNothing()
     {
-        var before = _load.BytesTheOtherThreadsAllocated;
-
-        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, RunAFrame);
+        var allocated = Allocation.MeasureEveryThread(
+            WarmUpFrames, MeasuredFrames, RunAFrame, () => _load.BytesTheOtherThreadsAllocated);
 
         Assert.Multiple(() =>
         {
-            Assert.That(allocated, Is.Zero, "the frame thread");
-            Assert.That(_load.BytesTheOtherThreadsAllocated - before, Is.Zero, "the other threads");
+            Assert.That(allocated.OnTheCallingThread, Is.Zero, "the frame thread");
+            Assert.That(allocated.OnOtherThreads, Is.Zero, "the other threads");
             Assert.That(_load.ScaleChangesRun, Is.GreaterThan(0), "scale changes over the measured frames");
         });
     }
