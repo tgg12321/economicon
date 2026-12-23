@@ -201,3 +201,60 @@ already publishes it, so every OS in the matrix and T6's published build get the
 only place that satisfies the visibility rule (`--json` and documented exit codes) and can reach `PngDecoder`
 and `PngEncoder`; pwsh cannot decode a PNG at all, a test-only helper cannot run in CI against a published
 binary, and the sample is a game composition, not a tool.
+
+## 2026-12-22 — T2: compare a capture with its reference by decoded pixels
+
+`econ compare-pictures <reference> <actual> [--json] [--difference <file>]` compares two PNGs by decoded
+pixels and says how far apart they are. It decodes both with `PngDecoder` (never compression bytes), requires
+equal dimensions, and reports the metric (`exact-pixels`), the tolerance (0 per channel), how many of how many
+pixels differ and the largest per-channel difference. Exit 0 when every pixel is the same, 1 when the sizes or
+any pixel differ, 2 for a bad command line, 3 when a picture is missing or unreadable or the difference
+picture cannot be written. With `--difference`, a picture of the per-channel absolute difference (alpha
+opaque) is written when, and only when, pixels differ; see A3 for why a size mismatch writes none.
+
+New: `src/Economicon.Cli/ComparePicturesCommand.cs`, `PictureComparison.cs` (the report),
+`PictureVerdict.cs`. Wired into `Verbs.cs` (alphabetically, with its four exit codes), `Verbs.Named.cs` and
+`EconJsonContext.cs` (so the JSON shape stays source-generated, no reflection).
+
+**Evidence**
+- `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~ComparePictures"`: 11 passed, 139 ms.
+  They cover the same-pixels pass, a single channel nudged by 5, a sprite moved three pixels (24 differing,
+  largest 188), different sizes, a missing reference, a missing render, a reference that is not a PNG, the
+  report's fields, the difference picture's contents, no difference picture on a pass, and the usage error.
+- The tests have teeth: blunting `Apart` to `(…) / 256` (every channel difference under 256 reads as 0) turned
+  4 of the 11 red; restored, all 11 pass again.
+- `EveryExitCodeTests` and `HelpAgreesWithTheBinaryTests`: 93 passed, 40 s. Each of the verb's four codes has a
+  row that reaches it for real, and help lists exactly the options the verb's own usage writes.
+- Looked at it, not only the tests. `econ compare-pictures tmp/t2/base.png tmp/t2/base.png` → exit 0,
+  "0 of 3686400 pixels differ, largest channel difference 0". `econ compare-pictures tmp/t2/base.png
+  tmp/t2/modded.png --difference … --json` → exit 1, `pixelsDiffering 4748`, `largestChannelDifference 255`,
+  both 2560x1440. That count is exactly what the independent Python probe measured for the same two captures
+  in the decision record, from a different decoder — two readings of the same difference agreeing.
+  The written difference picture decodes to 1440x2560x4 with exactly 4748 non-black pixels and alpha 255
+  throughout.
+- `scripts/check.ps1`: see the line below.
+
+**Decisions** The comparison rule and where the comparator lives have their decision record above (exact pixel
+equality, tolerance 0, in an `econ` verb). Routine choices this entry covers: the report is a new record,
+`PictureComparison`, because `ComparisonReport` is already `econ bench --against`'s; `Apart` subtracts by hand
+rather than calling `System.Math`, which the simulation tier bans, so the same arithmetic reads the same
+wherever it moves. A3 records why a size mismatch writes no difference picture.
+
+**Notes for review** `.github/sample-capture.ps1 : changed (CI)` is T1's, with T1's reason. This task added no
+new note.
+
+**Follow-ups** The `verdict` field serializes as `PixelsDiffer`, not `pixelsDiffer`: the repo's JSON context
+sets `UseStringEnumConverter` with a camel-case policy for property names only, and this is the first report
+with an enum in it. Harmless and stable, but worth one decision if a later report adds another enum.
+
+**The verb table, split** Adding the verb took `Verbs.cs` to 410 lines and the guard scan said so (limit 400,
+"split it by responsibility"). It is now three files of the same partial class, one per what its verbs act on:
+`Verbs.cs` (98) holds the verbs that answer out of the engine and assembles `All`, `Verbs.Worlds.cs` (180) the
+verbs that run or talk to a world, `Verbs.Results.cs` (177) the verbs that read what a run left. Each group is
+an initialized property; `All` is built in a static constructor, because a field initializer reading the other
+files' properties sees them null (the compiler said so: CS8604) — partial-class initializers run in the order
+the compiler was handed the files. `Verbs.Named.cs`'s `Names` became expression-bodied for the same reason.
+`econ help --json` lists all sixteen verbs in ordinal order, so no verb was lost in the move.
+`AcceptanceRecordTests.BinaryVerbs` read verb names out of `Verbs.cs` alone and so saw only five after the
+split; it now reads every `Verbs*.cs`. That is a test the layout change invalidated, not one weakened to get
+green: it failed loudly first ("econ has no inspect verb"), which is what a scrape of a moved table should do.

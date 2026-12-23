@@ -1,3 +1,3 @@
-**Now:** The sample now renders both looks to a saved picture on command, with proof of what it drew
+**Now:** A saved picture can be checked against the stored one, pixel for pixel, with a picture of what moved
 **Health:** on-track
-**Updated:** 2026-12-22T23:59:00Z
+**Updated:** 2026-12-23T00:45:00Z

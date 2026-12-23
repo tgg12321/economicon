@@ -32,3 +32,18 @@ the script, and the whole point of these tests is that the step CI runs cannot q
 Fifteen tests, 38 s together, in `check.ps1 -Full` and CI.
 **To change it later:** Nothing to redo if the owner is happy; if he wants them fast, the report-reading half
 would move into a C# helper the script shells out to, and the script's own cases would stay slow anyway.
+
+## A3 (T2, 2026-12-22): No difference picture when the two pictures are of different sizes
+**Question:** T2's fourth criterion asks for a pixel difference image "when, and only when, the comparison
+fails". A comparison also fails when the reference and the render are of different sizes, and two pictures of
+different sizes have no per-pixel difference to draw. What should the comparison write then?
+**Options:** (a) Write no difference picture, and say both sizes in the report and in the text line, so the
+reason is in the output rather than in an image nobody can read. (b) Draw the overlap of the two sizes and
+leave the rest black, which invites reading a picture that quietly dropped rows or columns. (c) Draw the
+larger size with the missing region filled, which is the same problem with more code.
+**Chosen:** (a). A size mismatch is a different failure from a pixel mismatch: nothing about it is easier to
+see as an image, and both widths and heights are already in the report (`referenceWidth`, `referenceHeight`,
+`actualWidth`, `actualHeight`) and in the text line, which names both sizes. The difference picture stays what
+it says it is: every channel of every pixel that differs, at the size both pictures share.
+**To change it later:** One branch in the command and one test. No format or report change: the report already
+carries both sizes.
