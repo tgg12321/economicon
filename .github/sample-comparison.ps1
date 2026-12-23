@@ -18,6 +18,9 @@
 #   sample-<system>-<architecture>-<variant>.difference.png       the per-channel difference, written only
 #                                                                 where the pictures differ at all
 #
+# A capture of a named build carries that word before the variant, and so do the two files written beside it;
+# the reference it is held to never does, there being one picture per machine and variant.
+#
 # Anything of those two names an earlier comparison left behind is removed before the run, so a capture that
 # matches is never uploaded beside an older run's difference picture.
 #
@@ -35,6 +38,11 @@ param(
     [string]$Assembly,
 
     [Parameter(Mandatory)][ValidateSet('base', 'modded')][string]$Variant,
+
+    # Which build drew the capture, as .github/sample-capture.ps1 marked it: the regular runtime passes none,
+    # the published binary passes 'aot'. It names the capture and the two files written beside it, and never
+    # the reference, which is one picture per machine and variant however the sample was built.
+    [ValidatePattern('^[a-z0-9]+$')][string]$Build,
 
     # Where .github/sample-capture.ps1 left this machine's capture, and where the report and the difference
     # picture are left beside it.
@@ -55,11 +63,12 @@ $PSNativeCommandUseErrorActionPreference = $false
 $system = if ($IsWindows) { 'windows' } elseif ($IsMacOS) { 'macos' } else { 'linux' }
 $architecture = "$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)".ToLowerInvariant()
 $name = "sample-$system-$architecture-$Variant"
+$captured = if ($Build) { "sample-$system-$architecture-$Build-$Variant" } else { $name }
 
 $reference = Join-Path $References "$name.png"
-$actual = Join-Path $Captures "$name.png"
-$reportedTo = Join-Path $Captures "$name.comparison.json"
-$difference = Join-Path $Captures "$name.difference.png"
+$actual = Join-Path $Captures "$captured.png"
+$reportedTo = Join-Path $Captures "$captured.comparison.json"
+$difference = Join-Path $Captures "$captured.difference.png"
 
 foreach ($stale in @($reportedTo, $difference)) {
     if (Test-Path -LiteralPath $stale) { Remove-Item -LiteralPath $stale -Force }
@@ -108,7 +117,7 @@ catch {
 }
 
 if ($comparison) {
-    "$name  $($comparison.verdict) against $reference"
+    "$captured  $($comparison.verdict) against $reference"
     "  rule: $($comparison.metric), tolerance $($comparison.tolerancePerChannel) per channel"
     "  measured: $($comparison.pixelsDiffering) of $($comparison.pixelsCompared) pixels differ, largest channel difference $($comparison.largestChannelDifference)"
     if ($comparison.differencePicture) {

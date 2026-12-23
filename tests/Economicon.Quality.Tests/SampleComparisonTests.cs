@@ -28,6 +28,9 @@ public class SampleComparisonTests
     private const string BaseVariant = "base";
     private const string ModdedVariant = "modded";
 
+    // The word the NativeAOT job marks the published binary's captures with (.github/sample-capture.ps1).
+    private const string NativeBuild = "aot";
+
     // Tiny: these tests are about the helper, not about a 1440p scene. Four pixels are enough for one of
     // them to differ.
     private const int Width = 2;
@@ -227,7 +230,56 @@ public class SampleComparisonTests
         });
     }
 
-    private static Task<CommandResult> CompareAsync(Places places, string variant) =>
+    // A capture of a named build is held to the machine's own reference, which carries no build: there is one
+    // picture per machine and variant, and a build of its own would mean the published binary was held to a
+    // picture nobody has looked at (work/m4-sample-ci/goal.md, "The existing NativeAOT job publishes and runs
+    // the sample").
+    [Test]
+    public async Task SampleComparison_OfANamedBuild_HoldsItToTheReferenceOfTheMachine_NotOfTheBuild()
+    {
+        using var folder = ScratchFolder.Create();
+        var places = Places.In(folder);
+        var name = ThisMachine.SampleNamed(BaseVariant, NativeBuild);
+        Picture(places.Reference(ThisMachine.SampleNamed(BaseVariant)), shade: 10);
+        Picture(places.Capture(name), shade: 10);
+
+        var held = await CompareAsync(places, BaseVariant, NativeBuild);
+
+        Assert.That(held.ExitCode, Is.EqualTo(Held), held.Output);
+        using var report = JsonDocument.Parse(File.ReadAllText(places.Report(name)));
+        var comparison = report.RootElement;
+        Assert.Multiple(() =>
+        {
+            // The report and the difference picture are named after the capture, so the build's own upload
+            // carries them and neither build's comparison can overwrite the other's.
+            Assert.That(comparison.GetProperty("actual").GetString(), Does.Contain($"{name}.png"));
+            Assert.That(
+                comparison.GetProperty("reference").GetString(),
+                Does.Contain($"{ThisMachine.SampleNamed(BaseVariant)}.png"));
+            Assert.That(comparison.GetProperty("verdict").GetString(), Is.EqualTo("Same"));
+        });
+    }
+
+    [Test]
+    public async Task SampleComparison_WhenANamedBuildsCaptureDiffers_ExitsRed_AndDrawsTheDifferenceUnderItsOwnName()
+    {
+        using var folder = ScratchFolder.Create();
+        var places = Places.In(folder);
+        var name = ThisMachine.SampleNamed(ModdedVariant, NativeBuild);
+        Picture(places.Reference(ThisMachine.SampleNamed(ModdedVariant)), shade: 10);
+        Picture(places.Capture(name), shade: 10, oddPixel: 200);
+
+        var refused = await CompareAsync(places, ModdedVariant, NativeBuild);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused.ExitCode, Is.EqualTo(Refused), refused.Output);
+            Assert.That(refused.Output, Does.Contain(name));
+            Assert.That(new FileInfo(places.Difference(name)).Length, Is.GreaterThan(0));
+        });
+    }
+
+    private static Task<CommandResult> CompareAsync(Places places, string variant, string build = "") =>
         Command.RunAsync(
             Worktree.Root,
             RunTimeout,
@@ -241,6 +293,7 @@ public class SampleComparisonTests
                 "-Variant", variant,
                 "-Captures", places.Captures,
                 "-References", places.References,
+                .. build.Length > 0 ? new[] { "-Build", build } : [],
             ]);
 
     /// <summary>A picture of one flat shade, with one pixel of another where a difference is wanted.</summary>

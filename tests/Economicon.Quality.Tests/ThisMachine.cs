@@ -18,6 +18,9 @@ internal static class ThisMachine
     /// <summary>What this machine's capture or reference of <paramref name="variant"/> is called.</summary>
     public static string SampleNamed(string variant) => $"sample-{Trail}-{variant}";
 
+    /// <summary>What this machine's capture of <paramref name="variant"/> from the named build is called.</summary>
+    public static string SampleNamed(string variant, string build) => $"sample-{Trail}-{build}-{variant}";
+
     private static string System() =>
         OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : "linux";
 

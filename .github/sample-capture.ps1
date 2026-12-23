@@ -26,6 +26,9 @@
 #   sample-<system>-<architecture>-<variant>.stdout.txt   everything the run printed, the report included
 #   sample-<system>-<architecture>-<variant>.stderr.txt   everything the run complained about
 #
+# A capture of a named build carries that word before the variant - sample-<system>-<architecture>-aot-base -
+# so the published binary's four files sit beside the regular runtime's in one folder.
+#
 # It also prints the picture's sha256, so a reference committed from a capture can be traced to the run that
 # drew it from that run's log alone.
 #
@@ -48,6 +51,12 @@ param(
     [string]$Assembly,
 
     [Parameter(Mandatory)][ValidateSet('base', 'modded')][string]$Variant,
+
+    # Which build drew it, added to the capture's name: the regular runtime passes none, and the published
+    # binary passes 'aot', so the two builds' captures of one variant sit in one folder without one
+    # overwriting the other. The references carry no build: there is one picture per machine and variant,
+    # however the sample that drew it was built.
+    [ValidatePattern('^[a-z0-9]+$')][string]$Build,
 
     # Where the picture, the report and the two streams are left.
     [Parameter(Mandatory)][string]$Into,
@@ -73,7 +82,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 
 $system = if ($IsWindows) { 'windows' } elseif ($IsMacOS) { 'macos' } else { 'linux' }
 $architecture = "$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)".ToLowerInvariant()
-$name = "sample-$system-$architecture-$Variant"
+$name = if ($Build) { "sample-$system-$architecture-$Build-$Variant" } else { "sample-$system-$architecture-$Variant" }
 
 $null = New-Item -ItemType Directory -Force -Path $Into
 $picture = Join-Path $Into "$name.png"

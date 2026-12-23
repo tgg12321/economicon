@@ -28,6 +28,9 @@ public class SampleCaptureTests
     private const string BaseVariant = "base";
     private const string ModdedVariant = "modded";
 
+    // The word the NativeAOT job marks its captures with, which is what the published binary's files carry.
+    private const string NativeBuild = "aot";
+
     // Small, and in sizes and a tick none of the sample's defaults would give, so a report that agrees with
     // them is a report of what the helper asked for. The reference captures are 2560x1440; these tests are
     // about the helper, not the picture.
@@ -247,6 +250,32 @@ public class SampleCaptureTests
         });
     }
 
+    // The native build's capture sits in the same folder as the regular runtime's, so its name has to say
+    // which build drew it: two captures under one name would overwrite each other, and the comparison would
+    // hold whichever ran last (work/m4-sample-ci/goal.md, "The existing NativeAOT job publishes and runs the
+    // sample").
+    [Test]
+    public async Task SampleCapture_WhenTheBuildIsNamed_CarriesItInEveryFileItLeaves()
+    {
+        using var folder = ScratchFolder.Create();
+
+        var held = await CaptureAsync(folder, BaseVariant, "dotnet", Sample, build: NativeBuild);
+
+        var name = ThisMachine.SampleNamed(BaseVariant, NativeBuild);
+        Assert.That(held.ExitCode, Is.EqualTo(Held), held.Output);
+        Assert.Multiple(() =>
+        {
+            Assert.That(new FileInfo(folder.PathOf($"{name}.png")).Length, Is.GreaterThan(0));
+            Assert.That(File.ReadAllText(folder.PathOf($"{name}.stdout.txt")), Does.Contain("\"variant\""));
+            Assert.That(File.Exists(folder.PathOf($"{name}.json")), Is.True);
+            Assert.That(File.Exists(folder.PathOf($"{name}.stderr.txt")), Is.True);
+
+            // The unmarked name is the regular runtime's, and this capture must not have taken it.
+            Assert.That(File.Exists(folder.PathOf($"{ThisMachine.SampleNamed(BaseVariant)}.png")), Is.False);
+            Assert.That(held.StandardOutput, Does.Contain(name));
+        });
+    }
+
     /// <summary>
     /// A stand-in sample: it prints what the real one printed for this size and variant with one thing
     /// replaced, writes a picture or does not, waits, and exits with the code given. Nothing but the report,
@@ -278,7 +307,12 @@ public class SampleCaptureTests
     }
 
     private static Task<CommandResult> CaptureAsync(
-        ScratchFolder folder, string variant, string sample, string assembly, int timeoutSeconds = 60) =>
+        ScratchFolder folder,
+        string variant,
+        string sample,
+        string assembly,
+        int timeoutSeconds = 60,
+        string build = "") =>
         Command.RunAsync(
             Worktree.Root,
             RunTimeout,
@@ -296,6 +330,7 @@ public class SampleCaptureTests
                 "-Width", Text(CaptureWidth),
                 "-Height", Text(CaptureHeight),
                 "-TimeoutSeconds", Text(timeoutSeconds),
+                .. build.Length > 0 ? new[] { "-Build", build } : [],
             ]);
 
     private static string Sha256Of(string path)
