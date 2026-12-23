@@ -15,8 +15,9 @@ public sealed partial class LineChartWidget
     /// </summary>
     private const int LongestNoteLine = 19 + 2 + 24 + 1;
 
-    // What a series holding no point at all notes, which no reading can be: a tick is never negative.
-    private static readonly ChartPoint NoReading = new(-1, 0);
+    // What a series holding no point at all notes, which no reading can be: a tick is never negative. A
+    // property and not a static field, because a presentation assembly holds no static state of its own.
+    private static ChartPoint NoReading => new(-1, 0);
 
     /// <summary>
     /// Whether the chart answers the pointer, which it does only to fill a note, and only once a frame has

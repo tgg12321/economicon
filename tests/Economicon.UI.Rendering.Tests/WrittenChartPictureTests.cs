@@ -35,6 +35,12 @@ public class WrittenChartPictureTests
     private const int LargestFontBytes = 4 * 1024 * 1024;
     private const int MostFramesWaitingForTheGlyphs = 64;
 
+    /// <summary>How long the pointer rests on the chart before its note opens.</summary>
+    private const int NoteDelay = 100;
+
+    /// <summary>What the note wraps at, and the space between its text and its edges.</summary>
+    private const int NoteWidestLine = 300;
+
     /// <summary>The history the line chart shows: three series long enough to need reducing.</summary>
     private const int SeriesCount = 3;
     private const int PointsAppended = 4_000;
@@ -67,6 +73,17 @@ public class WrittenChartPictureTests
 
     private static readonly Rgba BarInk = new(241, 196, 15, 255);
 
+    /// <summary>The colours the open note is drawn in, which nothing else in the picture is drawn in.</summary>
+    private static readonly WidgetLooks NoteLooks = WidgetLooks.Neutral with
+    {
+        Tooltip = new TooltipLooks
+        {
+            Background = new Rgba(246, 246, 250, 255),
+            Text = new Rgba(10, 10, 14, 255),
+            DelayInMilliseconds = NoteDelay,
+        },
+    };
+
     private App _app;
     private JsonLinesLog _log;
     private Renderer _renderer = null!;
@@ -76,6 +93,7 @@ public class WrittenChartPictureTests
     private UiDrawer _drawer = null!;
     private WidgetTree _tree = null!;
     private UiDrawList _list = null!;
+    private WidgetLooks _looks;
 
     [OneTimeSetUp]
     public void CreateTheApp()
@@ -98,6 +116,7 @@ public class WrittenChartPictureTests
         _target = _renderer.CreateOffscreenTarget(Width, Height);
         _pixels = new byte[Width * Height * OffscreenTarget.BytesPerPixel];
         _tree = new WidgetTree();
+        _looks = default;
     }
 
     [TearDown]
@@ -177,6 +196,52 @@ public class WrittenChartPictureTests
         TestContext.Out.WriteLine(picture);
     }
 
+    [Test]
+    public void Draw_ALineChartThePointerRestsOn_WritesItsPictureWithTheNoteOpen()
+    {
+        _looks = NoteLooks;
+        var face = TheFace();
+        var chart = new LineChartWidget(face, PixelSize) { Style = Style };
+        for (var series = 0; series < SeriesCount; series++)
+        {
+            chart.Add(GeneratedHistory(series), SeriesInks[series]);
+        }
+
+        var note = new TooltipWidget(
+            string.Empty, face, PixelSize, NoteWidestLine, new Padding(8, 5, 8, 5));
+        chart.Note = note;
+        _tree.Add(
+            WidgetTree.Root,
+            _tree.KindFor(WidgetTree.LineChart),
+            new WidgetLayout { Width = Width, Height = Height },
+            chart);
+        _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.Tooltip), new WidgetLayout(), note);
+        _list = ADrawListFor(quads: 256, lines: SeriesCount, points: SeriesCount * 2 * Width);
+        _tree.LayOut(Width, Height);
+
+        // The pointer points at the chart of the frame before it, and then rests the delay out over a column
+        // in the middle of the plot, where all three lines have a reading to show.
+        DrawUntilTheGlyphsAreDrawn();
+        PointAtTheChart(Width / 2, 0);
+        PointAtTheChart(Width / 2, NoteDelay);
+        _tree.LayOut(Width, Height);
+        DrawUntilTheGlyphsAreDrawn();
+        var picture = SaveThePicture("line-chart-tooltip");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(note.IsOpen(_tree, NoteLooks), Is.True, "the note the pointer rested for");
+            Assert.That(
+                note.Text.Text.Split('\n'),
+                Has.Length.EqualTo(SeriesCount),
+                "one reading a series: " + note.Text.Text);
+            Assert.That(PixelsOf(NoteLooks.Tooltip.Background), Is.GreaterThan(0), "pixels of the note");
+            AssertThePictureIsThere(picture);
+        });
+
+        TestContext.Out.WriteLine(picture);
+    }
+
     /// <summary>
     /// A history the owner can follow: a slow swing with a faster one on top of it, each series offset from
     /// the last, so the three lines sweep the plot without lying on each other.
@@ -205,6 +270,9 @@ public class WrittenChartPictureTests
 
         return values;
     }
+
+    private void PointAtTheChart(int x, long atMilliseconds) =>
+        _tree.ReportPointer(new PointerFrame(x, Height / 2) { AtMilliseconds = atMilliseconds }, NoteLooks);
 
     private static UiDrawList ADrawListFor(int quads, int lines, int points) =>
         new(
@@ -289,7 +357,7 @@ public class WrittenChartPictureTests
     {
         _text.StartFrame();
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, default);
+        _tree.WriteDrawList(_list, _looks);
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
         _renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(Width, Height));
         _drawer.Draw(_list, UiScale.One, Font);
