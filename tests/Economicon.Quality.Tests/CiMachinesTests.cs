@@ -15,15 +15,18 @@ public class CiMachinesTests
     /// <summary>Starting pwsh takes about a second; half a minute means something is stuck.</summary>
     private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
 
+    // The last value is whether the machine captures the sample scene, which is the machines whose reference
+    // pictures are committed and no others: Linux ARM64 is here for the x64/ARM64 comparison and has none
+    // (work/m4-sample-ci/goal.md, *Done when*, "Six stored references and a stated comparison rule").
     private static readonly string[] BranchMachines =
     [
-        "windows-latest windows-x64 Engine",
-        "ubuntu-latest linux-x64 Engine",
-        "ubuntu-24.04-arm linux-arm64 Engine",
+        "windows-latest windows-x64 Engine true",
+        "ubuntu-latest linux-x64 Engine true",
+        "ubuntu-24.04-arm linux-arm64 Engine false",
     ];
 
     private static readonly string[] MainMachines =
-        [.. BranchMachines, "macos-latest macos-arm64 All .github/macos-gate.slnf"];
+        [.. BranchMachines, "macos-latest macos-arm64 All false .github/macos-gate.slnf"];
 
     [TestCase("refs/heads/goal/some-goal", "push")]
     [TestCase("refs/pull/12/merge", "pull_request")]
@@ -61,7 +64,8 @@ public class CiMachinesTests
         JsonNode.Parse(json)!.AsArray()
             .Select(machine => string.Join(' ', Values(machine!.AsObject().Select(value => value.Value))));
 
-    private static IEnumerable<string> Values(IEnumerable<JsonNode?> nodes) => nodes.Select(node => node!.GetValue<string>());
+    // As JSON writes each value, so a machine's flags read the same way as its names.
+    private static IEnumerable<string> Values(IEnumerable<JsonNode?> nodes) => nodes.Select(node => node!.ToString());
 
     /// <summary>What the script handed GitHub, by output name.</summary>
     private static async Task<Dictionary<string, string>> ChooseAsync(string gitRef, string eventName)

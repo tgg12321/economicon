@@ -145,6 +145,52 @@ jobs:
       - name: The shipped packs validate
         shell: pwsh
         run: pwsh -NoProfile -File .github/sample-validation.ps1 -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+      # The sample scene, drawn at the one recorded specification every reference picture is taken at
+      # (.github/sample-capture.ps1), on the machines whose references are committed: `captures` is set on
+      # those and on no others, so a machine joining or leaving that list is one line in ci-machines.ps1.
+      # The driver setup is the gate action's, which installs Mesa's software Vulkan driver on Linux; the
+      # sample draws offscreen and needs no display server of its own.
+      - name: Build the sample scene
+        if: ${{ matrix.captures && !cancelled() }}
+        shell: pwsh
+        run: dotnet build samples/SampleScene.Run -c Release --nologo
+      # One step per variant, each run whatever the step before it did: the two pictures are what the two
+      # comparisons need, and a base capture that fails must not take the modded one with it. The helper
+      # stops a sample that hangs after five minutes; the step bound ends a run that never got that far.
+      - name: Capture the base sample scene
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 10
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-capture.ps1
+          -Sample dotnet -Assembly samples/SampleScene.Run/bin/Release/net10.0/SampleScene.Run.dll
+          -Variant base -Into "$env:RUNNER_TEMP/sample-captures"
+      - name: Capture the modded sample scene
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 10
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-capture.ps1
+          -Sample dotnet -Assembly samples/SampleScene.Run/bin/Release/net10.0/SampleScene.Run.dll
+          -Variant modded -Into "$env:RUNNER_TEMP/sample-captures"
+      # The picture, the report beside it and both streams of the run, one artifact per variant so a failed
+      # capture's evidence downloads on its own. The names are the helper's, which are the system, the
+      # architecture and the variant - the same words as the trail. `error` because an upload that found
+      # nothing only warns by default, and a run that captured nothing would say so where nobody reads it.
+      - name: Upload the base capture
+        if: ${{ matrix.captures && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: sample-${{ matrix.trail }}-base
+          path: ${{ runner.temp }}/sample-captures/sample-${{ matrix.trail }}-base.*
+          if-no-files-found: error
+      - name: Upload the modded capture
+        if: ${{ matrix.captures && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: sample-${{ matrix.trail }}-modded
+          path: ${{ runner.temp }}/sample-captures/sample-${{ matrix.trail }}-modded.*
+          if-no-files-found: error
 
   # The other half of the gate's tests, on machines of their own: they build and run whole copies of the repo one
   # after another, and in the check job they doubled its time (owner, 2026-12-22). The Mac runs them in its check

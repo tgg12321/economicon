@@ -113,7 +113,7 @@ public class CiWorkflowTests
     [Test]
     public void CheckWorkflow_HoldsTheFingerprintComparisonToBothSampleLinesOnEveryMachine()
     {
-        var step = StepNamed("The content fingerprints are the same bytes");
+        var step = CiWorkflow.StepNamed("The content fingerprints are the same bytes");
 
         Assert.Multiple(() =>
         {
@@ -130,7 +130,7 @@ public class CiWorkflowTests
     [Test]
     public void CheckWorkflow_HoldsTheTrailComparisonToBothPackRulesLinesOnEveryMachine()
     {
-        var step = StepNamed("The trails are the same bytes");
+        var step = CiWorkflow.StepNamed("The trails are the same bytes");
 
         Assert.Multiple(() =>
         {
@@ -165,7 +165,7 @@ public class CiWorkflowTests
     [Test]
     public void CheckWorkflow_PlaysTheShippedScenariosAsBothPeerCountsOnEverySystem()
     {
-        var job = JobNamed("multi-peer");
+        var job = CiWorkflow.JobNamed("multi-peer");
 
         Assert.Multiple(() =>
         {
@@ -180,8 +180,8 @@ public class CiWorkflowTests
     [Test]
     public void CheckWorkflow_RunsTheQualityHalfOnTheSystemsWhoseCheckJobLeavesItOut()
     {
-        var check = JobNamed("check");
-        var quality = JobNamed("quality");
+        var check = CiWorkflow.JobNamed("check");
+        var quality = CiWorkflow.JobNamed("quality");
 
         Assert.Multiple(() =>
         {
@@ -220,43 +220,6 @@ public class CiWorkflowTests
 
         Assert.That(piped, Is.Empty);
     }
-
-    /// <summary>
-    /// One workflow step as one line: the step with this name and every line under it up to the next step,
-    /// so a value written on a continuation line of a folded command is read as part of the command.
-    /// </summary>
-    private static string StepNamed(string name)
-    {
-        var lines = WorkflowLines().Select(line => line.Text).ToArray();
-        var start = Array.FindIndex(lines, text => text.Contains($"- name: {name}", StringComparison.Ordinal));
-        Assert.That(start, Is.GreaterThanOrEqualTo(0), $"a workflow step named '{name}'");
-
-        var after = lines
-            .Skip(start + 1)
-            .TakeWhile(text => !text.Contains("- name:", StringComparison.Ordinal));
-        return string.Join(' ', after.Prepend(lines[start]).Select(text => text.Trim()));
-    }
-
-    /// <summary>
-    /// One workflow job as one line: the line that names it and every line under it up to the next job, so
-    /// what the job runs on and what its steps are given are read together.
-    /// </summary>
-    private static string JobNamed(string name)
-    {
-        var lines = WorkflowLines().Select(line => line.Text).ToArray();
-        var start = Array.FindIndex(lines, text => string.Equals(text, $"  {name}:", StringComparison.Ordinal));
-        Assert.That(start, Is.GreaterThanOrEqualTo(0), $"a workflow job named '{name}'");
-
-        var after = lines.Skip(start + 1).TakeWhile(text => !NamesAJob(text));
-        return string.Join(' ', after.Prepend(lines[start]).Select(text => text.Trim()));
-    }
-
-    // A job's own line: two spaces of indent, a name and a colon. Anything deeper belongs to the job above.
-    private static bool NamesAJob(string text) =>
-        text.StartsWith("  ", StringComparison.Ordinal)
-        && text.Length > 2
-        && text[2] is not (' ' or '#')
-        && text.EndsWith(':');
 
     /// <summary>
     /// Every fingerprint file a command writes, by name, so two commands that must write the same files can
@@ -313,10 +276,5 @@ public class CiWorkflowTests
         return end < 0 ? null : text[start..(end + ".txt".Length)];
     }
 
-    private static IEnumerable<(string File, int Number, string Text)> WorkflowLines() =>
-        from path in Directory
-            .EnumerateFiles(Path.Combine(Worktree.Root, ".github"), "*.yml", SearchOption.AllDirectories)
-            .Order(StringComparer.Ordinal)
-        from line in File.ReadAllLines(path).Select((text, index) => (Number: index + 1, Text: text))
-        select (Path.GetFileName(path), line.Number, line.Text);
+    private static IEnumerable<(string File, int Number, string Text)> WorkflowLines() => CiWorkflow.Lines();
 }

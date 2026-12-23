@@ -1,3 +1,3 @@
-**Now:** A saved picture can be checked against the stored one, pixel for pixel, with a picture of what moved
+**Now:** Both pictures are now taken on Windows and Linux in the check, and download as evidence
 **Health:** on-track
-**Updated:** 2026-12-23T01:03:00Z
+**Updated:** 2026-12-23T01:42:24Z

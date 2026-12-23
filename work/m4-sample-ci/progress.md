@@ -266,3 +266,66 @@ programs were using half of. The gate was green before it and green again after,
 tests pass on their own in 6s, so nothing in this task's change is implicated: the stop handshake reads the
 reply stream without tolerating the server closing it first. The engine's own rule says a check that only
 holds on an idle PC is wrong, so this belongs to whoever owns the serve verbs, not to a retry here.
+
+## 2026-12-23 — T3: both variants captured on Windows and Linux x64, with evidence to download
+
+The check job now draws the sample scene twice on every machine whose reference pictures are committed, and
+uploads each capture on its own. Six steps at the end of the job: build `samples/SampleScene.Run` in Release,
+capture `base`, capture `modded` (each `pwsh -NoProfile -File .github/sample-capture.ps1` into
+`$env:RUNNER_TEMP/sample-captures`), then one `actions/upload-artifact@v7` per variant. No new driver setup and
+no display server: the gate action already installs Mesa's software Vulkan driver on Linux and the sample draws
+offscreen. Every step carries `if: ${{ matrix.captures && !cancelled() }}`, so a variant runs whatever the step
+before it did and the evidence still uploads after a failed capture, but not after a cancelled run. Each capture
+step has `timeout-minutes: 10` over the helper's own five-minute stop. Artifacts are
+`sample-<trail>-<variant>` with path `sample-<trail>-<variant>.*`, so the name itself carries the system, the
+architecture and the variant, and `if-no-files-found: error` makes a run that captured nothing red instead of a
+warning nobody reads.
+
+**Which machines capture** `.github/ci-machines.ps1` gained a `captures` flag per machine: `$true` on
+windows-latest and ubuntu-latest, `$false` on ubuntu-24.04-arm (there for the x64/ARM64 comparison of the
+engine's numbers, with no references of its own) and on macos-latest until T5 commits its references. Chose a
+real JSON boolean over naming systems in each `if:`: one place says which machines capture, and a machine
+joining or leaving the list is one line. Not a string flag — `"false"` is truthy in a GitHub expression, which
+would have run captures on Linux ARM64 silently.
+
+**Evidence** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 262.3s (build 63.1s, tests (fast) 166.4s,
+guard scan 32.4s; the 3s fast-test limit was not judged, other programs used 50% of the PC).
+27 tests over `SampleCaptureStepsTests`, `CiWorkflowTests` and `CiMachinesTests` pass. The new ones:
+`CheckJob_CapturesBothSampleVariants_EachInAStepOfItsOwn`,
+`CheckJob_CapturesEachVariant_WhateverTheStepsBeforeItDid`,
+`CheckJob_CapturesOnTheMachinesThatHaveReferencePictures_AndNamesNoSystemItself`,
+`CheckJob_BoundsEveryCaptureStep`, `CheckJob_PipesNothingOutOfACapture`,
+`CheckJob_UploadsACapture_UnderANameCarryingTheSystemArchitectureAndVariant` and
+`CheckJob_IsRedWhenACaptureUploadFindsNothing` (both variants each). The existing rendering, hash, fingerprint,
+multi-peer and allowed-failure checks keep their coverage: `Workflows_LetNoStepOrJobFailWithoutFailingTheRun`
+already bans `continue-on-error` anywhere in the workflows, which is criterion 4's "no allowed failure".
+Teeth checked by mutating the workflow three ways at once (the base capture's condition and bound replaced by
+`matrix.os == 'windows-latest'`, the modded capture's `-Variant modded` changed to `base`, the modded upload's
+`if-no-files-found: error` deleted): five of the nine capture-step tests went red, one per mutation and more.
+
+**What it looks like, not only the tests** Ran the two capture steps' own command locally against the Release
+build: both exit 0 and print `2560x1440 seed 1`, the base at tick 120 of 120 with 11 sprites and 2 packs, the
+modded at 121 with 12 sprites and 4 packs, 4 frames on direct3d12 each. Each left the four files the uploads
+want — `sample-windows-x64-<variant>.{png,json,stdout.txt,stderr.txt}` — and each upload's glob matches exactly
+its own variant's four and none of the other's. The two PNGs differ in size (18735 and 18704 bytes), so the
+variants really do draw differently. The reports carry `width: 2560`, `height: 1440`, `variant` and `seed`.
+
+**Routine choices** One artifact per variant over one per machine: a failed base capture's evidence downloads on
+its own, and the helper's file names already are `sample-<trail>-<variant>`, so the glob needs no second naming
+scheme. The workflow-reading helpers (`Lines`, `StepNamed`, `JobNamed`) moved out of `CiWorkflowTests` into a
+new `CiWorkflow.cs` with a new `StepsOfTheJob`, because the new tests needed them and `CiWorkflowTests` was
+already near the 400-line limit (precedent: `FullSizeAcceptanceJobTests.cs`). `StepsOfTheJob` skips comment
+lines: a comment runs nothing, and the comment introducing a step sits above it, so read as part of the step
+before it would say that step does what the next one does — that bug made four tests red until it was fixed.
+`CiMachinesTests`'s expected machine strings gained the `captures` flag and now read each JSON value with
+`ToString()` rather than `GetValue<string>()`, which throws on a boolean. That is a test the layout change
+invalidated, not one weakened to get green.
+
+**Reasons for the notes for review** `.github/ci-machines.ps1`: the `captures` flag says which machines render
+the sample. `.github/workflows/ci.yml`: the six capture and upload steps this task adds. Both are CI, which
+`quality/protected-paths.txt` marks `open`.
+
+**Follow-ups** The capture steps build `samples/SampleScene.Run` with their own `dotnet build`; once T6
+publishes the sample in the NativeAOT job, check whether the check job's gate already leaves that build behind
+and the step can go. Nothing yet proves a capture step is red when the helper exits 1 — the helper's own exit
+code is tested in `SampleCaptureTests`, and T7 proves the end-to-end red.

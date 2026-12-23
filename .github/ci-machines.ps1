@@ -5,6 +5,10 @@
 # and in a run started by hand: hosted Macs are few, and a branch waited for one longer than for everything else
 # (owner, 2026-12-22).
 #
+# `captures` is whether the machine renders the sample scene and so needs its reference pictures: the two
+# x64 systems and, once its references are committed, the Mac. Linux ARM64 is here for the x64/ARM64
+# comparison of the engine's numbers and has no references of its own (work/m4-sample-ci/goal.md).
+#
 # On Windows and Linux x64 the quality tests are the quality job's, so the check job runs the engine half here.
 # The Mac runs both halves in its one job. macOS creates a GPU device only on a program's main thread, where no
 # test runs, so its gate checks a solution filter that leaves the test projects that need a device out
@@ -25,13 +29,14 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $machines = @(
-    [ordered]@{ os = 'windows-latest'; trail = 'windows-x64'; tests = 'Engine' }
-    [ordered]@{ os = 'ubuntu-latest'; trail = 'linux-x64'; tests = 'Engine' }
-    [ordered]@{ os = 'ubuntu-24.04-arm'; trail = 'linux-arm64'; tests = 'Engine' }
+    [ordered]@{ os = 'windows-latest'; trail = 'windows-x64'; tests = 'Engine'; captures = $true }
+    [ordered]@{ os = 'ubuntu-latest'; trail = 'linux-x64'; tests = 'Engine'; captures = $true }
+    [ordered]@{ os = 'ubuntu-24.04-arm'; trail = 'linux-arm64'; tests = 'Engine'; captures = $false }
 )
 if ($Ref -ceq 'refs/heads/main' -or $EventName -ceq 'workflow_dispatch') {
     $machines += [ordered]@{
-        os = 'macos-latest'; trail = 'macos-arm64'; tests = 'All'; 'gate-solution' = '.github/macos-gate.slnf'
+        os = 'macos-latest'; trail = 'macos-arm64'; tests = 'All'; captures = $false
+        'gate-solution' = '.github/macos-gate.slnf'
     }
 }
 
