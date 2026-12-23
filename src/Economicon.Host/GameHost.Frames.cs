@@ -18,7 +18,9 @@ public sealed partial class GameHost
         Report.RefusedOrders = 0;
         _pumpStart = Stopwatch.GetTimestamp();
         _events.NextFrame();
-        Bindings.Resolve(_events.Input, WhatTheInterfaceTook());
+        var taken = WhatTheInterfaceTook();
+        AskTheSystemForText(taken.TextIsBeingTyped);
+        Bindings.Resolve(_events.Input, taken);
         Report.HostFrame = _events.Input.Frame;
         Report.PumpedFrame = _events.Input.HasPress ? Report.HostFrame : null;
         Report.ResponseFrame = null;

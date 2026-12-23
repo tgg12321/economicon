@@ -279,13 +279,24 @@ public class TextInputTests
         });
     }
 
-    // Text goes to a window, and an injection made for the process queue alone has none to send it to.
+    // An offscreen host has no window, so there is none for text input to have been started on: text
+    // injected with no window named reaches the frame all the same, which is what lets an agent type into a
+    // host with no window at all (work/m5-keyboard-text-entry/progress.md, T7).
     [Test]
-    public void TypeText_FromAnInjectionWithNoWindow_Throws()
+    public void TypeText_FromAnInjectionWithNoWindow_ReachesTheFrameAllTheSame()
     {
-        var nowhere = new InjectedInput();
+        var nowhere = new InjectedInput(_app);
 
-        Assert.Throws<PlatformException>(() => nowhere.TypeText("a"));
+        nowhere.TypeText("a");
+        _pump.NextFrame();
+
+        var typed = _pump.Input.EventAt(0);
+        var text = typed.Text.ToString();
+        Assert.Multiple(() =>
+        {
+            Assert.That(_pump.Input.EventCount, Is.EqualTo(1));
+            Assert.That(text, Is.EqualTo("a"));
+        });
     }
 
     [Test]

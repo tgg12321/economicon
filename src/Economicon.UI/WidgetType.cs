@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Platform;
 
 namespace Economicon.UI;
 
@@ -69,6 +70,31 @@ public abstract class WidgetType
     /// Called once per key event, the system's repeats of a held key among them, so a kind needs no timer.
     /// </summary>
     protected internal virtual bool Navigate(WidgetTree tree, int widget, NavigationAction action) => false;
+
+    /// <summary>
+    /// Offered the text the system made of the player's keys, while this widget holds the keyboard and reads
+    /// it itself (<see cref="TakesTheKeyboard"/>). A kind answers true when it took the text. One call per
+    /// text event of a frame, in the order they happened, so an input method committing a whole sentence and
+    /// a single letter arrive the same way. A kind the keyboard only navigates never sees this.
+    /// </summary>
+    protected internal virtual bool Type(WidgetTree tree, int widget, ReadOnlySpan<char> text) => false;
+
+    /// <summary>
+    /// Offered what an input method has composed so far, which replaces whatever that method last composed in
+    /// this widget; empty text ends the composition with none of it left behind. <paramref name="caret"/> is
+    /// where in it new typing goes, in UTF-16 units, or -1 when the method said nothing. A kind that shows no
+    /// composition leaves this alone, and then an input method's text reaches it only once it is committed.
+    /// </summary>
+    protected internal virtual bool Compose(
+        WidgetTree tree, int widget, ReadOnlySpan<char> text, int caret) => false;
+
+    /// <summary>
+    /// Offered one editing action while this widget holds the keyboard: selecting with the arrows, a word
+    /// step, deleting, or the clipboard, whichever key the player's bindings put each on. A kind answers true
+    /// when the action is its own. Called once per key event, the system's repeats of a held key among them.
+    /// </summary>
+    protected internal virtual bool Edit(
+        WidgetTree tree, int widget, EditAction action, Clipboard clipboard) => false;
 
     /// <summary>
     /// Told that a click landed on this widget: the pointer was pressed on it and released over it again,

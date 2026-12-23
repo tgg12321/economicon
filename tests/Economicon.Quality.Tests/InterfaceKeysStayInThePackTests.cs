@@ -8,19 +8,19 @@ using NUnit.Framework;
 namespace Economicon.Quality.Tests;
 
 /// <summary>
-/// Which key navigates the interface is pack data and nothing else (goal.md of m5-keyboard-text-entry,
-/// *Approach*, "Default keys"): a player or a mod moves a navigation key by patching the pack, so no file
-/// the engine ships may map one of these actions to a key in code and leave the pack unable to move it. The
-/// actions and the keys are read off the pack rather than listed here, so a navigation action added later is
+/// Which key navigates the interface and which key edits a field is pack data and nothing else (goal.md of
+/// m5-keyboard-text-entry, *Approach*, "Default keys"): a player or a mod moves one by patching the pack, so
+/// no file the engine ships may map one of these actions to a key in code and leave the pack unable to move
+/// it. The actions and the keys are read off the pack rather than listed here, so an action added later is
 /// scanned the day it is written.
 /// </summary>
-public partial class NavigationKeysStayInThePackTests
+public partial class InterfaceKeysStayInThePackTests
 {
     /// <summary>The folder the engine's navigation pack is committed in, from the root of the repo.</summary>
     private const string ThePacksFolder = "packs/economicon.ui";
 
     [Test]
-    public void TheNavigationPack_IsOnDiskAndBindsEveryKeyItsActionsNeed()
+    public void TheInterfacePack_IsOnDiskAndBindsEveryKeyItsActionsNeed()
     {
         // Without this the scan below could pass by finding nothing to look for: a moved or renamed pack
         // would leave it reading an empty list of actions out of an empty list of defs.
@@ -30,6 +30,20 @@ public partial class NavigationKeysStayInThePackTests
     /// <summary>Each action of the pack with the key it is on, which the scan above reads off disk.</summary>
     private static readonly string[] WhatTheNavigationPackBinds =
     [
+        "economicon.ui:extend-left Left",
+        "economicon.ui:extend-right Right",
+        "economicon.ui:extend-to-the-first Home",
+        "economicon.ui:extend-to-the-last End",
+        "economicon.ui:move-word-left Left",
+        "economicon.ui:move-word-right Right",
+        "economicon.ui:extend-word-left Left",
+        "economicon.ui:extend-word-right Right",
+        "economicon.ui:delete-back Backspace",
+        "economicon.ui:delete-forward Delete",
+        "economicon.ui:select-all A",
+        "economicon.ui:copy C",
+        "economicon.ui:cut X",
+        "economicon.ui:paste V",
         "economicon.ui:focus-the-next Tab",
         "economicon.ui:focus-the-previous Tab",
         "economicon.ui:move-up Up",
@@ -52,7 +66,7 @@ public partial class NavigationKeysStayInThePackTests
     /// that press a key for a measurement are naming the machine and not a binding.
     /// </summary>
     [Test]
-    public void NoFileTheEngineShips_NamesANavigationActionAndAKeyTogether()
+    public void NoFileTheEngineShips_NamesAnInterfaceActionAndAKeyTogether()
     {
         var actions = TheNavigationActions();
 
@@ -73,15 +87,18 @@ public partial class NavigationKeysStayInThePackTests
     /// <summary>
     /// The other half of the rule: the pack and the interface name the same actions. An action the pack
     /// binds that the interface knows nothing about would be a key that does nothing, and an action the
-    /// interface navigates by that no binding names would be a move no key can make.
+    /// interface navigates or edits by that no binding names would be a move no key can make. The plain
+    /// arrows, Home and End reach a field as the navigation moves of the same name, so the editing set has
+    /// no bindings of its own for them.
     /// </summary>
     [Test]
-    public void TheActionsTheNavigationPackBinds_AreTheOnesTheInterfaceNavigatesBy()
+    public void TheActionsTheInterfacePackBinds_AreTheOnesTheInterfaceNavigatesAndEditsBy()
     {
         var navigatedBy = Enum.GetValues<NavigationAction>()
             .Select(action => NavigationActions.IdOf(action).ToString());
+        var editedBy = Enum.GetValues<EditAction>().Select(action => EditActions.IdOf(action).ToString());
 
-        Assert.That(TheNavigationActions(), Is.EquivalentTo(navigatedBy));
+        Assert.That(TheNavigationActions(), Is.EquivalentTo(navigatedBy.Concat(editedBy)));
     }
 
     /// <summary>Every C# file of the engine, which is everything under <c>src/</c> but its build output.</summary>

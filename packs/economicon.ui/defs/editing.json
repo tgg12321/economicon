@@ -1,0 +1,125 @@
+// The keys a text field is edited by, beside the navigation keys that move about a screen. The plain arrows,
+// Home and End reach a field as the navigation moves of the same name, so they are not repeated here: what
+// this file binds is everything typing needs that moving about a screen has no name for. The choices are the
+// ones Windows' own fields and every code editor use, which is what a player's hands already know.
+[
+  // Selecting with the arrows and the two ends, which is the same key held with Shift.
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:extend-left-on-shift-left",
+    "action": "economicon.ui:extend-left",
+    "device": "keyboard",
+    "input": "Left",
+    "modifiers": ["shift"]
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:extend-right-on-shift-right",
+    "action": "economicon.ui:extend-right",
+    "device": "keyboard",
+    "input": "Right",
+    "modifiers": ["shift"]
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:extend-to-the-first-on-shift-home",
+    "action": "economicon.ui:extend-to-the-first",
+    "device": "keyboard",
+    "input": "Home",
+    "modifiers": ["shift"]
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:extend-to-the-last-on-shift-end",
+    "action": "economicon.ui:extend-to-the-last",
+    "device": "keyboard",
+    "input": "End",
+    "modifiers": ["shift"]
+  },
+
+  // Whole words. Control and not the shortcut key: a word step is Control and an arrow on the systems this
+  // engine is built for, and a pack of a player's own moves it wherever his keyboard wants it.
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:move-word-left-on-control-left",
+    "action": "economicon.ui:move-word-left",
+    "device": "keyboard",
+    "input": "Left",
+    "modifiers": ["control"]
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:move-word-right-on-control-right",
+    "action": "economicon.ui:move-word-right",
+    "device": "keyboard",
+    "input": "Right",
+    "modifiers": ["control"]
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:extend-word-left-on-control-shift-left",
+    "action": "economicon.ui:extend-word-left",
+    "device": "keyboard",
+    "input": "Left",
+    "modifiers": ["control", "shift"]
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:extend-word-right-on-control-shift-right",
+    "action": "economicon.ui:extend-word-right",
+    "device": "keyboard",
+    "input": "Right",
+    "modifiers": ["control", "shift"]
+  },
+
+  // Deleting, which carries no modifier at all.
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:delete-back-on-backspace",
+    "action": "economicon.ui:delete-back",
+    "device": "keyboard",
+    "input": "Backspace"
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:delete-forward-on-delete",
+    "action": "economicon.ui:delete-forward",
+    "device": "keyboard",
+    "input": "Delete"
+  },
+
+  // Selecting everything and the clipboard, on the key a machine's own shortcuts use: Command on macOS and
+  // Control everywhere else, which is one binding and the shortcut a player expects on every system.
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:select-all-on-shortcut-a",
+    "action": "economicon.ui:select-all",
+    "device": "keyboard",
+    "input": "A",
+    "modifiers": ["shortcut"]
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:copy-on-shortcut-c",
+    "action": "economicon.ui:copy",
+    "device": "keyboard",
+    "input": "C",
+    "modifiers": ["shortcut"]
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:cut-on-shortcut-x",
+    "action": "economicon.ui:cut",
+    "device": "keyboard",
+    "input": "X",
+    "modifiers": ["shortcut"]
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:paste-on-shortcut-v",
+    "action": "economicon.ui:paste",
+    "device": "keyboard",
+    "input": "V",
+    "modifiers": ["shortcut"]
+  }
+]

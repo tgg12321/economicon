@@ -70,8 +70,11 @@ public class NavigationBindingTests
         _pump.NextFrame();
     }
 
+    // The pack binds the twelve moves the interface navigates by and the fourteen edits a field is typed
+    // and corrected with, and nothing else: an action listed here that the interface knows nothing about is
+    // a key that does nothing, which the quality scan judges from the other side.
     [Test]
-    public void Load_TheEnginesNavigationPackAlone_HasNoFaultAndBindsEveryNavigationAction()
+    public void Load_TheEnginesInterfacePackAlone_HasNoFaultAndBindsEveryActionItOwns()
     {
         var bindings = Loaded(NavigationPacks.TheEnginesOwn);
 
@@ -81,6 +84,16 @@ public class NavigationBindingTests
             {
                 Activate,
                 Cancel,
+                new NamespacedId($"{NavigationPacks.Id}:copy"),
+                new NamespacedId($"{NavigationPacks.Id}:cut"),
+                new NamespacedId($"{NavigationPacks.Id}:delete-back"),
+                new NamespacedId($"{NavigationPacks.Id}:delete-forward"),
+                new NamespacedId($"{NavigationPacks.Id}:extend-left"),
+                new NamespacedId($"{NavigationPacks.Id}:extend-right"),
+                new NamespacedId($"{NavigationPacks.Id}:extend-to-the-first"),
+                new NamespacedId($"{NavigationPacks.Id}:extend-to-the-last"),
+                new NamespacedId($"{NavigationPacks.Id}:extend-word-left"),
+                new NamespacedId($"{NavigationPacks.Id}:extend-word-right"),
                 FocusTheNext,
                 FocusThePrevious,
                 MoveDown,
@@ -91,6 +104,10 @@ public class NavigationBindingTests
                 MoveToTheLast,
                 MoveUp,
                 new NamespacedId($"{NavigationPacks.Id}:move-up-a-page"),
+                new NamespacedId($"{NavigationPacks.Id}:move-word-left"),
+                new NamespacedId($"{NavigationPacks.Id}:move-word-right"),
+                new NamespacedId($"{NavigationPacks.Id}:paste"),
+                new NamespacedId($"{NavigationPacks.Id}:select-all"),
             }));
     }
 

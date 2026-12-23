@@ -31,4 +31,12 @@ public readonly record struct TakenInput
     /// already acting on out of its hands.
     /// </remarks>
     public KeySet? KeysTaken { get; init; }
+
+    /// <summary>
+    /// Whether the interface is having text typed into it this frame, which is true exactly while a field
+    /// holds the keyboard. The system sends text only after text input is started for a window, and an input
+    /// method opens its composition window wherever text input is on, so a host starts it while this is true
+    /// and stops it again the moment the player leaves the field. A host with no window has nothing to start.
+    /// </summary>
+    public bool TextIsBeingTyped { get; init; }
 }

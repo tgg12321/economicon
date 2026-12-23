@@ -894,3 +894,31 @@ virtual Economicon.UI.WidgetType.TakesTheKeyboard(Economicon.UI.WidgetTree! tree
 ~override Economicon.UI.WidgetLayout.ToString() -> string
 ~override Economicon.UI.WidgetLooks.Equals(object obj) -> bool
 ~override Economicon.UI.WidgetLooks.ToString() -> string
+Economicon.UI.EditAction
+Economicon.UI.EditAction.Copy = 11 -> Economicon.UI.EditAction
+Economicon.UI.EditAction.Cut = 12 -> Economicon.UI.EditAction
+Economicon.UI.EditAction.DeleteBack = 8 -> Economicon.UI.EditAction
+Economicon.UI.EditAction.DeleteForward = 9 -> Economicon.UI.EditAction
+Economicon.UI.EditAction.ExtendLeft = 0 -> Economicon.UI.EditAction
+Economicon.UI.EditAction.ExtendRight = 1 -> Economicon.UI.EditAction
+Economicon.UI.EditAction.ExtendToTheFirst = 6 -> Economicon.UI.EditAction
+Economicon.UI.EditAction.ExtendToTheLast = 7 -> Economicon.UI.EditAction
+Economicon.UI.EditAction.ExtendWordLeft = 4 -> Economicon.UI.EditAction
+Economicon.UI.EditAction.ExtendWordRight = 5 -> Economicon.UI.EditAction
+Economicon.UI.EditAction.MoveWordLeft = 2 -> Economicon.UI.EditAction
+Economicon.UI.EditAction.MoveWordRight = 3 -> Economicon.UI.EditAction
+Economicon.UI.EditAction.Paste = 13 -> Economicon.UI.EditAction
+Economicon.UI.EditAction.SelectAll = 10 -> Economicon.UI.EditAction
+Economicon.UI.EditActions
+static Economicon.UI.EditActions.IdOf(Economicon.UI.EditAction action) -> Economicon.Core.NamespacedId
+static Economicon.UI.EditActions.TryOf(Economicon.Core.NamespacedId id, out Economicon.UI.EditAction action) -> bool
+Economicon.UI.EditableText.AbandonTheComposition() -> void
+Economicon.UI.EditableText.Compose(System.ReadOnlySpan<char> text, int caret) -> int
+Economicon.UI.EditableText.Composition.get -> System.ReadOnlySpan<char>
+Economicon.UI.EditableText.IsComposing.get -> bool
+Economicon.UI.WidgetTree.Compose(System.ReadOnlySpan<char> text, int caret) -> int
+Economicon.UI.WidgetTree.Edit(Economicon.UI.EditAction action, Economicon.Platform.Clipboard! clipboard) -> int
+Economicon.UI.WidgetTree.Type(System.ReadOnlySpan<char> text) -> int
+virtual Economicon.UI.WidgetType.Compose(Economicon.UI.WidgetTree! tree, int widget, System.ReadOnlySpan<char> text, int caret) -> bool
+virtual Economicon.UI.WidgetType.Edit(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.EditAction action, Economicon.Platform.Clipboard! clipboard) -> bool
+virtual Economicon.UI.WidgetType.Type(Economicon.UI.WidgetTree! tree, int widget, System.ReadOnlySpan<char> text) -> bool

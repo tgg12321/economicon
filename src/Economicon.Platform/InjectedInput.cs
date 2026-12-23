@@ -15,12 +15,20 @@ public sealed unsafe class InjectedInput
 {
     private readonly SDL_WindowID _window;
 
-    // Text goes to a window, and its memory lives in the arena that window's App owns.
-    private readonly App? _app;
+    // Text's memory lives in an arena the App owns, whether or not there is a window to send it to.
+    private readonly App _app;
 
-    /// <summary>Targets the process event queue without a window, for offscreen hosts.</summary>
-    public InjectedInput()
+    /// <summary>
+    /// Targets the process event queue without a window, which is what an offscreen host has. Text injected
+    /// this way names no window and so reaches the frame whatever the system would have done with it: there
+    /// is no window for the system to start text input on, and the interface decides where the text lands.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="app"/> is null.</exception>
+    public InjectedInput(App app)
     {
+        ArgumentNullException.ThrowIfNull(app);
+
+        _app = app;
     }
 
     /// <summary>Creates injection for a window, on the thread that window belongs to.</summary>
@@ -68,8 +76,7 @@ public sealed unsafe class InjectedInput
     /// </summary>
     /// <param name="text">What was typed, which may be one character or a whole input method's commit.</param>
     /// <exception cref="PlatformException">
-    /// This injection has no window, the text is longer than a text slot holds, or every slot is still
-    /// waiting for the pump.
+    /// The text is longer than a text slot holds, or every slot is still waiting for the pump.
     /// </exception>
     public void TypeText(string text)
     {
@@ -96,8 +103,7 @@ public sealed unsafe class InjectedInput
     /// <param name="caret">Where in it new typing goes, in characters, or -1.</param>
     /// <param name="replaced">How many characters new typing replaces, or -1.</param>
     /// <exception cref="PlatformException">
-    /// This injection has no window, the text is longer than a text slot holds, or every slot is still
-    /// waiting for the pump.
+    /// The text is longer than a text slot holds, or every slot is still waiting for the pump.
     /// </exception>
     public void ComposeText(string text, int caret, int replaced)
     {
@@ -176,10 +182,8 @@ public sealed unsafe class InjectedInput
     }
 
     // Text is the one injection whose event points at memory rather than carrying it, so it is the one that
-    // needs the App the window belongs to.
-    private InjectedText TheArena =>
-        _app?.InjectedText ?? throw new PlatformException(
-            "Injected text needs the window it goes to: make the injection with a Window.");
+    // needs the App the queue belongs to.
+    private InjectedText TheArena => _app.InjectedText;
 
     private void PushKey(Key key, SDL_EventType type, bool repeat)
     {

@@ -79,8 +79,10 @@ public sealed unsafe partial class InputState
         _app.ReleaseInjectedText(utf8);
 
         // SDL makes these events for a window that asked for text and no other, but an injected one arrives
-        // whichever way the window is set, so the pump applies the same gate itself.
-        if (!TextInputStartedFor(window))
+        // whichever way the window is set, so the pump applies the same gate itself. An event naming no
+        // window at all is one injected into a host that has none: there is no window to have started text
+        // input on, so the frame keeps it and the interface decides where it lands.
+        if (window != default && !TextInputStartedFor(window))
         {
             return;
         }
