@@ -192,27 +192,6 @@ internal sealed partial class RunReport : IDisposable
     }
 
     /// <summary>
-    /// The stores of the run's world that hold decimal numbers, by <c>pack:name</c>, in the order the world
-    /// holds them: a run of any of them holds on the machine and build that ran it alone (design section 5),
-    /// which a reader of the report has to know before comparing it with another machine's. Empty for a
-    /// world of whole numbers, and written for every run, so no reader has to tell a world of whole numbers
-    /// from a report that predates the field.
-    /// </summary>
-    public void StoresOfDecimalNumbers(World world)
-    {
-        ArgumentNullException.ThrowIfNull(world);
-
-        _writer.WriteStartArray("storesOfDecimalNumbers");
-        foreach (var store in world.StoresOfDecimalNumbers)
-        {
-            _writer.WriteStringValue(store.ToString());
-            FlushWhenTheBufferIsFull();
-        }
-
-        _writer.WriteEndArray();
-    }
-
-    /// <summary>
     /// The content reloads the run applied: how many, and the last one with the tick it was applied at, the
     /// staging the host named in it, and the fingerprint of the content in use from that tick on. A run
     /// whose content never changed says so with none applied and no last, and every run writes the section,

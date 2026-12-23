@@ -424,3 +424,77 @@ that read no pack is written at. No test was removed, skipped or loosened.
 **Follow-up, not a task:** a refused playback carries the code difference only inside the fingerprint parts
 its message already prints; `econ replay --json` has no field of its own for it, which is where T6 puts the
 code hashes.
+
+## 2026-12-23 - T5: Refuse a loaded tier A mod's world for two peers and report it as single-machine
+
+A mod of the authority tier now reaches a world through a pack's own code in the test suite, which is what
+proves the two-peer refusal holds for a loaded mod and not only for one compiled in; and every run's report
+says whether no two peers of a lockstep game could run its world, with the reason.
+
+**The refusal was already right, and nothing had shown it.** `PeerGroup.RefuseWorldsRunningAnAuthorityTierSystem`
+reads the tier off the assembly the system's type lives in (`World.GetSystemTier`), so it covers a mod's code
+as it covers the engine's - but every test of it built the module from a compile-time reference
+(`SessionStartCheckTests.Build_AWorldRunningAnAuthorityTierSystem_RefusesTheGroupNamingTheSystem`), and the
+loader opens a pack's assembly into a context of its own. Had that context resolved `SimAssemblyAttribute` to
+a type of its own, `GetCustomAttribute<SimAssemblyAttribute>()` would have answered null and two peers would
+have started a world whose results hold on one machine alone. `LoadedAuthorityModTests` is that case end to
+end: a pack folder carrying the authority-tier stand-in mod, `econ run --peers 2` over it, the refusal naming
+`authority:warming`. No engine code changed for it.
+
+**The report.** `singleMachine` is a new section of `report.json`: `is` (whether a session start would refuse
+the world), `why` (the first cause as a sentence, null where there is none) and `systems` (every
+authority-tier system in the world's run order, by `pack:name`). `is` is true for either cause a start
+refuses on, the tier of a system or a store of decimal numbers, so a world that is single-machine by what it
+holds alone still says so; `why` names them in the order `PeerGroup` checks them, the tier before the store,
+so the report and a refusal never disagree. `storesOfDecimalNumbers` beside it stays the list for the other
+cause, so nothing is said twice. The section is written for every run, like the stores list, so no reader has
+to tell a lockstep world from a report that predates the field. `RunReport.cs` passed the guard's 400-line
+limit once it was in, so both sections moved to `RunReport.SingleMachine.cs` - what a report says about where
+a run's results hold; nothing changed but which file holds it.
+
+Chose a section of its own over a `tier` field on each entry of `systems`: a reader wants the verdict without
+walking every system of a world of two hundred, and `systems` is in the format's list of what two runs of one
+scenario may differ in (its times), where a result field does not belong.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 78.8s (build 29.7s, fast tests 45.0s, guard
+scan 4.1s; other programs used 18% of this PC). New tests:
+`LoadedAuthorityModTests.Run_OfAPackWhoseCodeBringsAnAuthorityTierSystem_AsPeers_IsRefusedNamingTheModsSystem`,
+`LoadedAuthorityModTests.Report_OfARunOfAPackWhoseCodeBringsAnAuthorityTierSystem_SaysItIsSingleMachine_NamingThatSystem`,
+`RunReportTests.Report_OfARunOfAWorldOfDecimalStoresOnly_SaysItIsSingleMachine_NamingTheStoreAndNoSystem`,
+`RunReportTests.Report_OfARunOfALockstepWorld_SaysItIsNotSingleMachine_WithNoReasonAndNoSystem`,
+`DecimalLoadTests.Run_OfTheShippedDecimalScenario_SaysItIsSingleMachine_NamingItsAuthorityTierSystem` (the one
+world of the repo that is single-machine twice over, which pins the order of the two causes).
+`RunReportTests.WhatMayNotDiffer` gained `singleMachine`, so two runs of one scenario are compared on it.
+Mutation checks: a report that always writes `is` false fails the three tests that expect it true; one that
+never finds an authority-tier system fails the two that name a system and leaves the decimal-store one green,
+which is what says the two causes are told apart; a `PeerGroup` whose tier check never matches fails the
+two-peer refusal.
+
+**Looked at.** A pack folder built by hand, carrying the authority-tier stand-in mod as `code/mod.dll` under
+pack ID `authority`, run through `dotnet run --project src/Economicon.Cli -- run <scenario>`:
+
+- the report of the run says `"is": true`, `"systems": ["authority:warming"]` and "The world runs system
+  'authority:warming' of the authority tier: its results hold on one machine.", with
+  `storesOfDecimalNumbers` empty - the tier alone, with nothing of the world's state decimal;
+- the same scenario at `--peers 2 --json` exits 3 with `"what": "a system of the authority tier"` and
+  `"found": "authority:warming"`, and the line a person reads names the system and the tier;
+- `scenarios/core-load.json`, a lockstep world of 13 systems, reports `{"is": false, "why": null, "systems": []}`.
+
+**File changed with a reason:**
+- `tests/Economicon.Cli.Tests/Economicon.Cli.Tests.csproj` references the authority-tier stand-in mod with
+  `ReferenceOutputAssembly="false"` and stages it under `authoritytier`, as it already does for the
+  late-library mod: a copy beside the tests is one the pack's copy would never be read for, and then the
+  tier a session read would say nothing about the assembly the loader opened. The guard lists no note for it.
+
+**Follow-ups, not tasks:**
+- `econ run` prints nothing about it for a person; neither does it print `storesOfDecimalNumbers`, so the
+  printed summary stays as it was. A line there is worth a task only if the owner asks for one.
+- `ScenarioPeers.Start` hands `ScenarioContent.LoadedFor` an empty code part though the catalog it is given
+  does carry the modules a pack's code brought (`RunCommand` builds it with `ScenarioCode.AddedTo`), so a
+  peered run's fingerprint omits the code it loaded. Every peer of a CLI run loads that code once, in one
+  process, so no peer can differ from another and nothing is refused wrongly; the comment at
+  `ScenarioPeers.cs:142` saying a peered run loads no pack code is stale. T7 is where the fingerprint of a
+  run over a pack folder is proved.
+- `GameHostTests.FaultStaysVisibleUntilStopAndJobsAreJoined` failed once at the start of this session on a
+  1,000 ms driver join while other programs used 23% of the PC, and passed alone and in every later run of
+  the whole fast suite. A timing flake under load, not this task's code.

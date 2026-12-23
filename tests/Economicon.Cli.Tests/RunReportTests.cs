@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using Economicon.Sim;
@@ -443,6 +443,47 @@ public class RunReportTests
         Assert.That(TheStoresOfDecimalNumbers(), Is.Empty);
     }
 
+    /// <summary>
+    /// A world of decimal stores alone - nothing of it comes from an authority-tier assembly - is
+    /// single-machine by what it holds, so the report says it is and names the store rather than a system.
+    /// Catches a report that only ever looks at the tier its systems were built to.
+    /// </summary>
+    [Test]
+    public void Report_OfARunOfAWorldOfDecimalStoresOnly_SaysItIsSingleMachine_NamingTheStoreAndNoSystem()
+    {
+        var path = _scenarios.Write(ScenarioOfTicks(2, checkpointInterval: 1, modules: $$"""
+            { "id": "{{WarmthModule.Named}}", "version": "1.0.0" }
+            """));
+
+        var exitCode = RunTheVerb(
+            path, new FakeClock(Now), new ModuleCatalog(() => new WarmthModule()), out _, out _);
+
+        var single = TheReport().GetProperty("singleMachine");
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(Ok));
+            Assert.That(single.GetProperty("is").GetBoolean(), Is.True);
+            Assert.That(TheSingleMachineSystems(), Is.Empty);
+            Assert.That(single.GetProperty("why").GetString(), Does.Contain(WarmthModule.DriftRate));
+        });
+    }
+
+    // A world a lockstep game's peers may all run says it is not single-machine, with no reason and no
+    // system: a reader never has to tell such a world from a report that predates the field.
+    [Test]
+    public void Report_OfARunOfALockstepWorld_SaysItIsNotSingleMachine_WithNoReasonAndNoSystem()
+    {
+        RunScenario(DiagLoad, out _, out _);
+
+        var single = TheReport().GetProperty("singleMachine");
+        Assert.Multiple(() =>
+        {
+            Assert.That(single.GetProperty("is").GetBoolean(), Is.False);
+            Assert.That(single.GetProperty("why").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(TheSingleMachineSystems(), Is.Empty);
+        });
+    }
+
 
 
     // Every field of a report that two runs of one scenario must agree on, as JSON text: everything but the
@@ -460,6 +501,7 @@ public class RunReportTests
             ["errors"] = report.GetProperty("errors").GetRawText(),
             ["commands"] = report.GetProperty("commands").GetRawText(),
             ["reloads"] = report.GetProperty("reloads").GetRawText(),
+            ["singleMachine"] = report.GetProperty("singleMachine").GetRawText(),
             ["rejectedCommands"] = report.GetProperty("rejectedCommands").GetRawText(),
             ["ticks"] = report.GetProperty("tickTimes").GetProperty("ticks").GetRawText(),
             ["systems"] = string.Join(
@@ -519,6 +561,12 @@ public class RunReportTests
         [.. Directory.GetFiles(_runs.Runs()[0]).Select(Path.GetFileName).Order(StringComparer.Ordinal)!];
 
     private JsonElement TheReport() => ReportIn(_runs.Runs()[0]);
+
+    private string[] TheSingleMachineSystems() =>
+    [
+        .. TheReport().GetProperty("singleMachine").GetProperty("systems").EnumerateArray()
+            .Select(system => system.GetString()!),
+    ];
 
     private string[] TheStoresOfDecimalNumbers() =>
     [

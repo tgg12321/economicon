@@ -1,3 +1,3 @@
-**Now:** Replays and multiplayer starts now refuse a mod rebuilt since. 4 of 8 steps done
+**Now:** The game says when a mod's world can only run on one machine; 5 of 8 steps done
 **Health:** on-track
-**Updated:** 2026-12-23T07:30:00Z
+**Updated:** 2026-12-23T07:56:00Z

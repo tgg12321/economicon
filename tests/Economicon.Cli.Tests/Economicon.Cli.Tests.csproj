@@ -41,6 +41,11 @@
                      ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../testmods/TestLibrary.One/TestLibrary.One.csproj"
                      ReferenceOutputAssembly="false" />
+    <!-- The authority-tier mod a two-peer start must refuse when a pack's code brings it. Not referenced for
+         its types and not beside the tests: the tier a session reads has to come off the assembly the loader
+         opened, so the target below puts it where only a pack a test builds can carry it. -->
+    <ProjectReference Include="../../testmods/TestMod.Authority/TestMod.Authority.csproj"
+                     ReferenceOutputAssembly="false" />
     <!-- The sample base pack: its def types are what the content verb's stage-(b) tests hand in, through the
          same public registry a mod's def type goes through. No engine project names it. -->
     <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
@@ -66,5 +71,12 @@
     </MSBuild>
     <Copy SourceFiles="@(TheLateLibraryMod);@(TheLibraryItIsBuiltOn)"
           DestinationFolder="$(OutDir)latelibrary" />
+  </Target>
+  <Target Name="PutTheAuthorityTierModWhereOnlyAPackCanReachIt" AfterTargets="Build">
+    <MSBuild Projects="../../testmods/TestMod.Authority/TestMod.Authority.csproj" Targets="GetTargetPath"
+             Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework)">
+      <Output TaskParameter="TargetOutputs" ItemName="TheAuthorityTierMod" />
+    </MSBuild>
+    <Copy SourceFiles="@(TheAuthorityTierMod)" DestinationFolder="$(OutDir)authoritytier" />
   </Target>
 </Project>
