@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Render;
 using NUnit.Framework;
 
 namespace Economicon.UI.Tests;
@@ -14,6 +15,10 @@ public class BoundChartsTests
 {
     private const int PlotColumns = 64;
     private const int Capacity = 16;
+    private const int PixelSize = 6;
+    private const int DegreesColumn = 1;
+
+    private static readonly Rgba Ink = new(0, 200, 0, 255);
 
     private WarmthView _view = null!;
     private BoundValues<WarmthView> _bound = null!;
@@ -98,6 +103,122 @@ public class BoundChartsTests
         var thrown = Assert.Throws<ArgumentException>(() => _bound.Charts(_series, "Place", _view.Whole));
 
         Assert.That(thrown!.Message, Does.Contain("WarmthView").And.Contain("Place"));
+    }
+
+    [Test]
+    public void Charts_ABarChartBoundToAListProperty_ShowsOneBarARowInTheListsOwnOrder()
+    {
+        _view.Readings.Take(Degrees(3, 1, 2));
+        var chart = ABarChart();
+
+        _bound.Charts(chart, "Readings", DegreesColumn, Ink, _view.Rows);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(chart.BarCount, Is.EqualTo(3));
+            Assert.That(BarsOf(chart), Is.EqualTo(new double[] { 3, 1, 2 }));
+            Assert.That(chart.Colour, Is.EqualTo(Ink));
+        });
+    }
+
+    [Test]
+    public void Refresh_AListThatGrew_ShowsABarForEveryRowItNowHolds()
+    {
+        var chart = ABarChart();
+        _bound.Charts(chart, "Readings", DegreesColumn, Ink, _view.Rows);
+        _view.Readings.Take(Degrees(3, 1, 2, 4));
+
+        var written = _bound.Refresh(tick: 1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(written, Is.EqualTo(1));
+            Assert.That(BarsOf(chart), Is.EqualTo(new double[] { 3, 1, 2, 4 }));
+        });
+    }
+
+    // A source reports the rows whose values moved and the rows it grew by, and says nothing about rows it
+    // dropped, so a chart that watched the reports alone would keep drawing bars for rows that are gone.
+    [Test]
+    public void Refresh_AListThatShrankWithoutChangingTheRowsItKept_DrawsNoBarForTheRowsItDropped()
+    {
+        _view.Readings.Take(Degrees(3, 1, 2));
+        var chart = ABarChart();
+        _bound.Charts(chart, "Readings", DegreesColumn, Ink, _view.Rows);
+        _view.Readings.Take(Degrees(3, 1));
+
+        var written = _bound.Refresh(tick: 1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(written, Is.EqualTo(1));
+            Assert.That(BarsOf(chart), Is.EqualTo(new double[] { 3, 1 }));
+        });
+    }
+
+    [Test]
+    public void Refresh_AFrameInWhichTheBoundListDidNotMove_WritesIntoNoBarChart()
+    {
+        _view.Readings.Take(Degrees(3, 1, 2));
+        var chart = ABarChart();
+        _bound.Charts(chart, "Readings", DegreesColumn, Ink, _view.Rows);
+
+        Assert.That(_bound.Refresh(tick: 1), Is.Zero);
+    }
+
+    [Test]
+    public void Charts_ABarChartBoundToAWholeNumberColumn_ShowsEachRowsNumber()
+    {
+        _view.Stations.Take([new Station { Entity = 7 }, new Station { Entity = 9 }]);
+        var chart = ABarChart();
+
+        _bound.Charts(chart, "Stations", column: 0, Ink, _view.Rows);
+
+        Assert.That(BarsOf(chart), Is.EqualTo(new double[] { 7, 9 }));
+    }
+
+    [Test]
+    public void Charts_ABarChartBoundToAColumnTheRowsDoNotHave_ThrowsNamingTheColumnCount()
+    {
+        var chart = ABarChart();
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => _bound.Charts(chart, "Stations", column: 1, Ink, _view.Rows));
+    }
+
+    [Test]
+    public void Charts_ABarChartBoundToAPropertyOfAnotherKind_ThrowsNamingTheViewModel()
+    {
+        var chart = ABarChart();
+
+        var thrown = Assert.Throws<ArgumentException>(
+            () => _bound.Charts(chart, "Warmth", column: 0, Ink, _view.Rows));
+
+        Assert.That(thrown!.Message, Does.Contain("WarmthView").And.Contain("Warmth"));
+    }
+
+    private static BarChartWidget ABarChart() => new(new FixedAdvanceFontFace(), PixelSize);
+
+    private static Reading[] Degrees(params int[] degrees)
+    {
+        var rows = new Reading[degrees.Length];
+        for (var row = 0; row < degrees.Length; row++)
+        {
+            rows[row] = new Reading { Entity = row, Degrees = degrees[row] };
+        }
+
+        return rows;
+    }
+
+    private static double[] BarsOf(BarChartWidget chart)
+    {
+        var bars = new double[chart.BarCount];
+        for (var bar = 0; bar < bars.Length; bar++)
+        {
+            bars[bar] = chart.ValueOf(bar);
+        }
+
+        return bars;
     }
 
     private static ChartPoint[] PointsOf(ChartSeries series)
