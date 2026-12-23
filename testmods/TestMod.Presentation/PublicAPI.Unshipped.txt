@@ -72,3 +72,17 @@ const TestMod.Presentation.FloorLedger.ColumnWidth = 32 -> int
 static TestMod.Presentation.FloorLedger.FontId.get -> Economicon.Core.NamespacedId
 static TestMod.Presentation.FloorLedger.Background.get -> Economicon.Render.Rgba
 static TestMod.Presentation.FloorLedger.Tints.get -> Economicon.UI.TableTints
+TestMod.Presentation.FloorBenchmark
+TestMod.Presentation.FloorBenchmark.FloorBenchmark() -> void
+TestMod.Presentation.FloorBenchmark.Frames.get -> int
+TestMod.Presentation.FloorBenchmark.LastShownTick.get -> long
+TestMod.Presentation.FloorBenchmark.CellsDrawnLastFrame.get -> int
+TestMod.Presentation.FloorBenchmark.Scenario() -> Economicon.Core.BenchmarkScenario!
+TestMod.Presentation.FloorBenchmark.ReadTheLastPicture(System.Span<byte> picture) -> void
+TestMod.Presentation.FloorBenchmark.Dispose() -> void
+const TestMod.Presentation.FloorBenchmark.ScenarioName = "testmod:floor-frame" -> string!
+const TestMod.Presentation.FloorBenchmark.FrameWidth = 2560 -> int
+const TestMod.Presentation.FloorBenchmark.FrameHeight = 1440 -> int
+const TestMod.Presentation.FloorBenchmark.PictureBytes = 14745600 -> int
+const TestMod.Presentation.FloorBenchmark.Cells = 40 -> int
+const TestMod.Presentation.FloorBenchmark.TicksPerSecond = 40 -> int

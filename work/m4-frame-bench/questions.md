@@ -165,3 +165,30 @@ separate command from any acceptance run. Both numbers appear side by side in th
 hitches against its own 13.9 ms maximum, and passed.
 **To change it later:** remove the option from `BenchOptions` and `Verbs`, and the threshold parameter from
 `ScenarioMeasurement.Of`; the capture then always reads the scenario's maximum.
+
+## A9 (T7, 2026-12-23): Owner review: the mod's drawn scene is timed on the frame's own CPU time
+**Question:** The engine's drawn scenes are measured by the interval between GPU completions. A mod declares
+its scene through the public `BenchmarkScenario` contract alone. Which clock measures the mod's scene?
+**Options:**
+- *The frame's own CPU time, which the measurement already takes around any tick.* `ScenarioMeasurement`
+  builds the completion-interval pass for a scene only by recognising `FramePass` as the target of the tick
+  delegate the scene returns (`src/Economicon.Cli/ScenarioMeasurement.cs:84`), and `FramePass`,
+  `FrameEvidence` and `FrameHitches` are internal to `Economicon.Cli`, which no mod references. A mod's scene
+  therefore returns a plain frame and the measurement times it on the clock it is handed: that is the whole
+  CPU frame, pump to submit, and not the interval between completions. Everything else is identical - the
+  same host, renderer, publication, report, budget and baseline path. Nothing moves in the engine.
+- *Make the completion-interval pass reachable by a mod.* `FramePass` would move from `Economicon.Cli` to
+  `Economicon.Host` and become public, with `FrameEvidence` and `FrameHitches` beside it, and
+  `ScenarioMeasurement` would read the public type. The mod's row would then be the same metric as the
+  engine's rows. It costs three types of benchmark bookkeeping in the shipped host API, and it touches the
+  hitch capture T1 and T6 built; the goal's scope asks for neither.
+**Chosen:** the frame's own CPU time, and the scene says so. Its report carries
+`"measuredFrameTime": "CPU frame: the interval between GPU completions is the engine's own measurement of its
+own scenes and is not inferred from this."`, and the renderer's own GPU-inclusive `frameTimeMilliseconds` sits
+in the `frame` object of the same report, so both numbers are there and neither stands for the other
+(goal.md, *Visibility*: unavailable GPU timing is labelled, never inferred from CPU time). The mod's scene
+exists to prove a mod reaches the benchmark path, and it does: the same host, the same renderer, the same
+publication, the same report, the same baseline file, measured and judged beside the engine's own rows.
+**To change it later:** move `FramePass`, `FrameEvidence` and `FrameHitches` into `Economicon.Host`, declare
+them public, and have `FloorBenchmark.Start` build one; `ScenarioMeasurement` then finds it as it finds the
+engine's. Nothing of the scene itself changes.

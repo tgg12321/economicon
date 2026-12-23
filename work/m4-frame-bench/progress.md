@@ -1014,3 +1014,120 @@ of a 6.9 ms frame, and `presentation:mesh-load` kept its median budget and its z
 association structural rather than arithmetic, it reuses the bound and the fault the pass already has, and
 its memory is 4 x 64 records in flight plus 16 x 64 held - about 40 KB - whatever the length of the pass.
 Reversing it is deleting `FrameHitches` and the one call to `CaptureHitchesOver`.
+
+## 2026-12-23 - T7: Give the presentation test mod a benchmark scene of its own
+
+The stand-in presentation mod now declares a drawn benchmark of its own, `testmod:floor-frame`, through the
+public `BenchmarkScenario` contract alone, and `econ bench` measures, reports and judges it beside the
+engine's scenes. No file under `src/` names the test mod, and nothing was added to reach it: a caller hands
+the scenario in-process, exactly as the mod's three tick scenarios are handed in today
+(`Program.Run(..., host, scenarios)`).
+
+**What the scene is.** `testmods/TestMod.Presentation/FloorBenchmark.cs`, one frame a tick: a `GameHost` at
+2,560 by 1,440 offscreen, the mod's own `FloorModule` world turning on the host's simulation thread at 40
+ticks a second, the mod's own `FloorView` opened as a view of that host, and every frame drawing all 40 cells
+of the mod's floor from the publication the host hands the view. 512 warm-up frames and 10,240 measured ones -
+the counts the engine's own drawn scenes use and the 10,000 the epic asks of a drawn scene - against the
+epic's frame: a median of 2 ms, a 99th percentile of 6.9 ms and a maximum of 13.9 ms, with no byte allowed.
+
+- **It goes through the public API and nothing else.** `GameHost`, `StartSimulation`, `OpenView`, `NextFrame`,
+  `QueueSpeed`, `TryReadSpeed`, `WaitForFrame`, `ReadPixels`, `SessionPort`, `World.Advance`, `WorldBuilder`,
+  `PublicationHandover`, `RendererSettings` and `BenchmarkScenario` are all declared engine API already; the
+  mod needed no new engine member and no new project reference. It carries the renderer's rectangle texel to
+  the GPU through a view of its own before measuring, as the engine's host scenes do, because a rectangle
+  drawn before that texel arrives is skipped.
+- **Its name is the mod's own pack.** `testmod:floor-frame` runs under the suite `testmod`, beside
+  `testmod:workshop`, `testmod:pricing` and `testmod:sampling`. Chose the mod's own pack over a pack of its
+  own (`testmod-presentation`): the presentation assembly ships inside the same pack and already names its art
+  and its font under `testmod:`, and the caller chooses which of the mod's scenarios it hands in, so a run
+  that wants no GPU simply does not hand this one in.
+- **Its baseline is its own.** The baseline file is keyed by scenario name and machine, so the mod's entry
+  cannot collide with an engine scene's; the test records one for `presentation:frame-load` and one for
+  `testmod:floor-frame` in the same file with numbers nothing of the other's could reach, and the report
+  quotes the mod's.
+- **It says what it drew.** The scene's own report, nested under the row, carries the backend and device, the
+  frame size, the cells it drew of the cells it has, the frames drawn, the first and last published ticks the
+  measured frames showed, the publication wait counts, the renderer's whole frame report and the host's.
+- **It checks what only it can.** Its faults fail the row when a measured frame drew fewer than all 40 cells,
+  when a measured frame found no published tick, when the floor published no new tick while the measured
+  frames drew (which is what a static fixture beside a running world would look like), or when either side
+  waited to hand the publication over.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 102.3s** (build 43.2s, fast tests 53.5s, guard 5.5s),
+  while other programs used 25 % of the PC.
+- The four new checks, each of which fails when its own mechanism is reverted:
+  `Scenario_TheModsDrawnScene_IsTestmodFloorFrameAtTheEpicsSizeWindowAndBudget` (registration: the name, the
+  frame size, the window, the budget the mod hands in, and that nothing runs until a pass starts),
+  `FloorFrame_AFewFrames_DrawTheWarmthTheModsOwnPublicationCarried` (the rendered contribution: the picture is
+  read back and the stove's cell and the far corner carry the warmth the mod's own system wrote for the tick
+  the frame reports showing, which varied from run to run - 3, 9 and 31 - so a static picture could not match
+  it, and the pixel beyond the floor is still the clear colour),
+  `FloorFrame_OnePass_DrawsTheWholeFloorEveryMeasuredFrameAndAllocatesNothing` (execution: a real 10,752-frame
+  pass, zero bytes on the frame thread, no fault of the scene's own) and
+  `BenchJson_TheModsDrawnScene_ReportsItsOwnNumbersDrawingAndBaseline_AndExitsZero` (the report and baseline
+  separation). The last three are of the slow tier: each opens a window and a GPU device.
+- The three slow checks are judged on no machine's speed. The report check hands the verb a standing clock, as
+  `PresentationSuiteTests` does for the engine's own drawn scenes, so every frame reads as no time at all; the
+  real-clock pass asserts allocation and the scene's faults and not its times. What a pass really costs is
+  below, measured through `econ bench` itself.
+
+**Looked at through the CLI.** Two Release passes of `econ bench testmod --json` with the scene handed in,
+while the owner used the PC:
+
+| | median | 99th | maximum | hitches | bytes | cells drawn | floor ticks shown |
+|---|---|---|---|---|---|---|---|
+| first | 0.0505 ms | 0.272 ms | 4.45 ms | 0 | 0 | 40 of 40 | 3 to 33 |
+| second | 0.0545 ms | 0.422 ms | 10.85 ms | 0 | 0 | 40 of 40 | 9 to 44 |
+
+Both on `direct3d12`, NVIDIA GeForce RTX 3090, 10,752 frames drawn, 0 publication waits, and both passed their
+budget. The maxima are the loaded PC rather than the scene - a third pass taken while two other GPU fixtures
+ran in the same process read a maximum of 385 ms and 82 hitches - which is why no test judges these numbers and
+why the quiet-window acceptance is T10's.
+
+**Notes for review this change added.** One: `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt` declares
+`FloorBenchmark` and its members, which is how a mod declares its own API in this repo, as the engine does.
+No test was removed, skipped or loosened, and no budget moved.
+
+**Decisions.**
+
+- *The budget is the epic's frame and is not tightened from these runs.* `testmod:floor-frame` states the same
+  median, 99th percentile and maximum as every drawn scene of the engine's, so two rows of one report compare
+  like with like. It is test data for a stand-in mod and not a budget anyone approved; tightening it to the
+  0.05 ms this scene actually costs would only make the mod's row the first thing to fail on a loaded PC
+  without saying anything more about the path it exists to prove.
+- *A presentation assembly holds no static field of its own.* `PresentationArchitectureTests` failed on the
+  scene's budget, background colour and view ID as `static readonly` fields; they are static properties now,
+  which is what every other constant of this assembly already is.
+
+**Follow-ups.**
+- The engine's `presentation-acceptance` suite cannot name this scene (the goal forbids an engine
+  implementation file naming the test mod), so the mod's scene is its own acceptance run, at the epic's size
+  and window, under its own command. If a later goal gives the acceptance suite a way to be handed extra drawn
+  scenes by its caller, the mod's row belongs in that inventory.
+- The scene draws the mod's floor at one pixel a cell, 40 sprites in a 2,560 by 1,440 frame. It proves the
+  path, not a load; a mod scene that draws at the engine scenes' scale would be a goal of its own.
+
+### Decision: which clock measures a mod's drawn scene (T7, 2026-12-23)
+**Options:**
+- *The frame's own CPU time, taken by the measurement around the tick.* The measurement builds the
+  completion-interval pass only for a scene whose tick delegate targets `FramePass`
+  (`src/Economicon.Cli/ScenarioMeasurement.cs:84`), and `FramePass`, `FrameEvidence` and `FrameHitches` are
+  internal to `Economicon.Cli`, which no mod references and none should. A mod's scene is therefore timed on
+  the clock the measurement holds: the whole CPU frame, pump to submit. Everything else about it is the
+  engine's own path - host, renderer, publication, report, budget, baseline, judgement.
+- *Move the completion-interval pass into `Economicon.Host` and make it public.* The mod's row would then be
+  measured by the same interval as the engine's rows. It puts three types of benchmark bookkeeping into the
+  shipped host API and reworks what T1 and T6 built; the goal's scope asks for neither, and the acceptance
+  criteria of this task ask for measurements, drawing information and a baseline of its own, not for a
+  particular clock.
+**Sources:** the measurement's own recognition of a frame pass and the assemblies each type lives in
+(`src/Economicon.Cli/ScenarioMeasurement.cs:84`, `FramePass.cs`, `FrameHitches.cs`); the host members a mod
+can already reach (`src/Economicon.Host/PublicAPI.Unshipped.txt`: `NextFrame`, `CompletedFrameTime`,
+`WaitForFrame`, `Report.PublicationTick`); and the two Release passes above, whose `frame` object carries the
+renderer's own GPU-inclusive `frameTimeMilliseconds` (0.161 ms) beside the CPU times the row was judged on.
+**Chosen:** the frame's own CPU time, labelled as such in the scene's report, with the renderer's GPU-inclusive
+interval in the same object so a reader has both and neither stands for the other. Recorded as an assumption
+for the owner's review (questions.md, A9); reversing it moves three internal types into the host and changes
+nothing in the scene itself.

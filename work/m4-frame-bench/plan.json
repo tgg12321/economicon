@@ -123,7 +123,7 @@
       "depends": [
         "T5"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "testmods/TestMod/PricingBenchmark.cs and tests/Economicon.Cli.Tests/TestModBenchTests.cs are the in-process pattern for a mod scenario; TestMod.Presentation already draws through FloorView/WidgetShopfront. BenchCommand.Run takes the scenarios it is handed."
     },
