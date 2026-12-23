@@ -1,3 +1,3 @@
-**Now:** The check and the run report show which build of a mod ran; 6 of 8 steps done
+**Now:** A real mod pack is checked end to end and on every machine; 7 of 8 steps done
 **Health:** on-track
-**Updated:** 2026-12-23T08:45:00Z
+**Updated:** 2026-12-23T10:40:17Z

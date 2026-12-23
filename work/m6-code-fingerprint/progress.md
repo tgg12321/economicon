@@ -590,3 +590,140 @@ The behaviour change itself is A6.
   `econ content code`. A reader comparing two machines by the validate output alone compares the one number.
 - `econ run` prints nothing about the code hashes for a person, as it prints nothing about the other two
   sections of the report; the printed summary stays as it was.
+
+## 2026-12-23 - T7: Prove every item through a committed code pack folder and compare it across machines
+
+The repo now holds a pack a player could have installed: `testmods/packs/testpack-rebuilt-code`, whose
+`code/TestMod.Rebuilt.dll` is the first build of the stand-in rebuilt mod, committed as bytes. It loads
+through `econ content code`, `econ content validate` and `econ run`, the committed-pack sweep places it in
+the load order like any other pack, and CI compares the hash of its assembly between machines.
+
+### Decision: how a pack carrying code gives one hash on Windows, Linux and macOS (T7, 2026-12-23)
+**Options:**
+- *Commit the assembly's bytes (chosen).* The same file on every machine, so the only thing a comparison can
+  still find is a hash that is not of the bytes alone - which is the engine's half and the only half this
+  goal is about. It costs one 5 KB binary in a public repo (its source is the mod project beside it, so the
+  licence is met) and a fixture that has to be rebuilt by hand if the engine API it was built against moves.
+- *Build the mod on each machine, with the build made reproducible.* Measured here: a default build of
+  `testmods/TestMod.Rebuilt.One` carries
+  `C:\Users\Trenton\source\repos\economicon--m6-code-fingerprint\testmods\TestMod.Rebuilt.One\obj\Debug\net10.0\TestMod.Rebuilt.pdb`
+  in its own bytes - one machine's folder layout, so three machines could never agree. With
+  `-p:DebugType=none` that string is gone (5,120 bytes against 5,632, no absolute path left in the file), so
+  the option is not impossible; what is left is that the bytes then depend on the compiler, the reference
+  assemblies and the build path, none of which this engine controls. CI would be testing the .NET SDK's
+  reproducibility, and a red comparison would say nothing about the fingerprint.
+- *Leave the comparison to packs of files alone,* which is the hole this task exists to close.
+
+**Sources:** the experiment above, run in this session (`dotnet build testmods/TestMod.Rebuilt.One -c Debug`
+against the same project with `-p:DebugType=none`, both scanned for printable strings); `PackCode.cs:50-59`,
+where a build that cannot compile code at run time refuses a pack that carries any; `docs/formats/pack-code.md`
+("A native build loads no mod code at all").
+**Chosen:** commit the bytes, with the rebuild command and its reason in the pack's own README, and pin the
+hash in a test (`CommittedCodePackTests`). The pinned hash is what a rebuilt fixture fails on first, and it
+is also what proves the number is machine-independent on every machine the gate runs on, which is more than
+a cross-machine comparison can say by itself. Nothing records the hash anywhere else, so a deliberate
+rebuild costs one constant.
+
+### Decision: where the code pack's fingerprint is compared in CI (T7, 2026-12-23)
+**Options:** (a) a third line in the file every build writes - which the NativeAOT job cannot write at all:
+the native build refuses a pack that carries code (`host-loads-no-code`), so `econ content validate` over it
+exits 1 there and the step would fail, and a line it wrote differently would redden the comparison for a
+reason that is not a disagreement; (b) a file of its own, written by every build that loads mod code and
+compared over those machines (chosen); (c) no comparison, leaving the pinned hash as the only evidence.
+**Sources:** `src/Economicon.Mods/PackCode.cs:50-59` and `docs/formats/pack-code.md`, *What the loader does*,
+item 6; `.github/workflows/ci.yml`, the native build's own fingerprint step.
+**Chosen:** (b). `sample-fingerprints.ps1` gained `-CodeOut`: given a file, it takes the code pack's line and
+writes it there; not given one, it reads no pack that carries code at all, which is exactly what the native
+build needs. `ci-machines.ps1` gained a `codetrails` output - one file per machine and none from the native
+build - so the new comparison waits for the files that exist. To change it later: one producing step, one
+upload, one download and one comparison, all beside their sample counterparts.
+
+**What the line carries.** The whole fingerprint and its parts, as the sample lines do, and then the code
+part spelled out per file: `code=testrebuilt/code/TestMod.Rebuilt.dll/0xB5AE85EE3F186417`. Without it a
+machine that hashed the file differently would show up only as a different `value`, with the pack, module and
+content-hash parts all equal and nothing in the line saying which part moved.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 190.8s (build 124.5s, fast tests 61.0s, guard
+scan 5.2s; other programs used 30% of this PC). New tests:
+`CommittedCodePackTests.Code_OfTheCommittedCodePack_IsTheHashOfTheBytesCommitted` (fast),
+`CommittedCodePackTests.ContentCode_OverTheCommittedCodePack_PrintsThatHash`,
+`CommittedCodePackTests.Run_OfAScenarioNamingTheCommittedCodePack_PlaysItsModule_AndReportsThatHash`,
+`SampleFingerprintsTests.SampleFingerprints_WithACodeFileAsked_WritesTheCodePacksLineThereWithTheHashOfItsAssembly`,
+`SampleFingerprintsTests.SampleFingerprints_WithNoCodeFileAsked_WritesTheSampleLinesAlone`,
+`CiWorkflowTests.CheckWorkflow_HoldsTheCodePacksComparisonToItsLineOnEveryMachineThatLoadsModCode`,
+`CiWorkflowTests.Workflows_AskForTheCodePacksFingerprintOnEveryBuildButTheNativeOne`.
+`CommittedPackTests` and `TestPackNamesTests` gained the new pack; `CiMachinesTests` the new count.
+Mutation checks: a pinned hash one digit off fails all three of the pack's own tests, which is what says each
+of them reads the bytes and not only the shape; a script that writes the code line into `-Out` fails the
+sample file's length assertion and the code file's; a `-Required` without the code line leaves the workflow
+test red.
+
+**The full check and the comparison, on real machines.** CI's full check of this branch at
+`fix: compare the code pack over the builds that load mod code` is green (run 51298043660, 43m47s), and its
+comparing job reads: "Trails in codefingerprints: codefingerprint-linux-arm64.txt 445 bytes sha256
+E8DFA725EB4B05E0..., codefingerprint-linux-x64.txt 445 bytes sha256 E8DFA725EB4B05E0...,
+codefingerprint-windows-x64.txt 445 bytes sha256 E8DFA725EB4B05E0... / All 3 trails are the same bytes and
+carry every line that was required." That is the goal's own item: Windows, Linux x64 and Linux ARM64 hashed
+the committed assembly to the same number, and macOS joins the comparison on main. The native build's own
+fingerprint step is green beside it, which is what says `-CodeOut` left that build's file as it was.
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` on this PC was RED in 2,087.8s, on eight tests of three
+fixtures that build a copy of the repo in Release or run the gate in one: every one failed on its own child
+timeout ("Making a base build took longer than 00:02:00 and was stopped", "check.ps1 was stopped after
+00:05:00") while the owner's launchers and this session's own builds were on the machine. Run again:
+`PublicApiGateTests` and `PassBaselinesTests` passed, and `BaseBuildCacheTests` passed 8 of 8 in 15m46s on
+its own with the PC at 2% - the load, not the code. None of the eight touches a pack, a fingerprint or a CI
+file; the build and the guard scan of that run were green, and CI's full check of the same commit is green
+above.
+
+**The trail comparison, by hand.** `.github/sample-fingerprints.ps1` run over the Debug build wrote the two
+sample lines to `-Out` and one line to `-CodeOut`; four copies of that code file, named as the four machines'
+artifacts, through `.github/compare-trails.ps1 -Expected 4 -Required testmods:code-pack`: "All 4 trails are
+the same bytes and carry every line that was required." One copy's code hash changed to
+`0x1111111111111111` and the same comparison reads "The hash trails do not hold up: fingerprint-windows-x64.txt
+differs from fingerprint-linux-x64.txt at line 3, byte 1219", printing both lines - the file named, the part
+named.
+
+**The owner's check, walked by hand.** `dotnet run --project src/Economicon.Cli -- run <scenario>` over the
+committed pack, saving with `--save` and loading with `--load`, then the same scenario over a pack folder
+carrying the mod's *second* build (`dotnet build testmods/TestMod.Rebuilt.Two -c Release -p:DebugType=none`,
+hash `0xDAE3CC3471B59744`):
+
+- the save is made with the committed pack and loads back into it saying only "World built from 1 pack:
+  testrebuilt 1.0.0" and "Save made with 1 pack: testrebuilt 1.0.0";
+- loaded into the run of the other build, the run still passes and prints "The mod code changed since the
+  save was made: pack 'testrebuilt' file 'code/TestMod.Rebuilt.dll' 0xB5AE85EE3F186417 in the save, pack
+  'testrebuilt' file 'code/TestMod.Rebuilt.dll' 0xDAE3CC3471B59744 in this run" - the mod named, its file
+  named, and both builds' hashes.
+
+**Looked at.** The committed folder itself, through `dotnet src/Economicon.Cli/bin/Debug/net10.0/econ.dll`:
+`content code <pack>` prints "1 assembly / code/TestMod.Rebuilt.dll@simulation L loaded" and "1 hashed file /
+code/TestMod.Rebuilt.dll 0xB5AE85EE3F186417"; `content validate <pack> --json` prints
+`"value":"0x7495F5211D39CA15"` with no fault; a run of a scenario naming it writes `"code": [{"pack":
+"testrebuilt", "assemblies": [{"path": "code/TestMod.Rebuilt.dll", "hash": "0xB5AE85EE3F186417"}]}]` - the
+same number from all three.
+
+**One sweep fixed on the way.** `CommittedPackTests` read every `pack.json` under the worktree but `bin/` and
+`obj/`, so the pack folder this task's own by-hand check built under `tmp/` read as a second pack calling
+itself `testrebuilt` and the sweep was red over a pack nobody committed. It now skips `tmp/` too, which is
+where `ScratchFolder` and every by-hand command put their packs.
+
+**Files changed with a reason** (each a "Notes for review" line):
+- `.github/sample-fingerprints.ps1`: `-CodeOut`, the code pack's line and the file it goes in (the decision
+  above).
+- `.github/ci-machines.ps1`: the `codetrails` output, how many of those files the comparison waits for.
+- `.github/workflows/ci.yml`: the code fingerprint written, uploaded, downloaded and compared; one line
+  replaced, the call to `sample-fingerprints.ps1`, which now also names `-CodeOut`.
+
+**Follow-ups, not tasks:**
+- `.github/sample-validation.ps1` reads the rest of the report for the shipped sample packs and not for the
+  code pack, so what CI checks of that pack beyond its number is the validate exit code the fingerprint
+  script already fails on.
+- `Economicon.Render.Tests.MeshSceneTests.MixedScene_OrdersInstancesAndClearsDepth` failed once mid-session on
+  a mesh upload that had not finished, and passed alone and in every later run of the whole fast suite. A
+  timing flake under load, not this task's code (the same shape of flake as T5's).
+- The three fixtures that build a copy of the repo (`BaseBuildCacheTests`, `PublicApiGateTests`,
+  `PassBaselinesTests`) cannot hold their child timeouts when the full check runs them beside each other on a
+  PC that is also gaming: `BaseBuildCache`'s two minutes went to 2m05s on one build here, and the same class
+  alone took 15m46s for eight tests. CI scales those timeouts threefold and is green. Worth the owner's
+  judgement one day, not a task: the fix is a budget, which is his.

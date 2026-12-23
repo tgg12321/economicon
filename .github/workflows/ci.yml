@@ -126,8 +126,8 @@ jobs:
       # data mod over it, each carrying the number and the three parts it is made of. Both commands are the
       # documented ones anybody can run by hand on any machine, so a machine that is not in CI can be
       # compared with CI. No pipe after either: the step fails on their own exit codes.
-      # -CodeOut writes the fifth line into a file of its own: the committed pack that carries a mod's code,
-      # with the hash of the file its bytes became an assembly from. It is a second file because the native
+      # -CodeOut writes one line more, into a file of its own: the committed pack that carries a mod's code,
+      # with the hash of the file its bytes became an assembly from. A file of its own because the native
       # build below refuses a pack that carries code at all, so it has no such line to be compared over
       # (work/m6-code-fingerprint/goal.md, *Done when*, "The same file gives the same fingerprint").
       - name: Write the content fingerprints
