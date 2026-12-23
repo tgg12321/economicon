@@ -1,0 +1,23 @@
+{
+  "picture": "sample-macos-arm64-modded.png",
+  "system": "macos",
+  "architecture": "arm64",
+  "gpuBackend": "metal",
+  "gpu": "The Apple silicon GPU of the macos-latest runner, drawing through Metal.",
+  "revision": "e9ba28f75f5deb0926d5d4d904cf40413d260807",
+  "capture": {
+    "helper": ".github/sample-capture.ps1",
+    "arguments": "--seed 1 --tick 120 --size 2560x1440 --variant modded --press",
+    "seed": 1,
+    "tick": 120,
+    "width": 2560,
+    "height": 1440,
+    "variant": "modded",
+    "press": true,
+    "publicationTick": 121
+  },
+  "sha256": "d65cb70da1f43027ed6bb5df5a734101d3b71d8550c16d5f21d3bc9c8e301ecd",
+  "bytes": 18704,
+  "obtained": "The macos-latest runner drew this picture on metal in run 51238874147 and printed sha256 d65cb70da1f43027ed6bb5df5a734101d3b71d8550c16d5f21d3bc9c8e301ecd of 18704 bytes for sample-macos-arm64-modded.png, at revision e9ba28f75f5deb0926d5d4d904cf40413d260807, which is this branch with the Mac's capture flag set and a throwaway capture workflow added and nothing else. Downloading a runner's artifact needs the owner, so the file committed here is the byte-identical picture captured on the maintainer's Windows 11 x64 PC; the hash the Mac printed for its own picture is this file's hash, so these are that machine's pixels.",
+  "reason": "The committed picture the macos arm64 check compares its modded capture with. Metal, Direct3D 12 and Mesa's software Vulkan all drew these same bytes, and a changed picture is reviewed as a change to this file and its reason, never written by a run."
+}

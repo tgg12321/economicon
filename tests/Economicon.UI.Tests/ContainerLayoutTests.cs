@@ -1,6 +1,5 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
 using NUnit.Framework;
 
 namespace Economicon.UI.Tests;
@@ -18,7 +17,7 @@ public class ContainerLayoutTests
     [SetUp]
     public void SetUp()
     {
-        _tree = new WidgetTree();
+        _tree = new WidgetTree(GaugeType.RegisteredBesideTheEngines());
         _row = _tree.KindFor(WidgetTree.Row);
         _column = _tree.KindFor(WidgetTree.Column);
     }
@@ -159,7 +158,7 @@ public class ContainerLayoutTests
     {
         var gauge = _tree.Add(
             WidgetTree.Root,
-            _tree.KindFor(new NamespacedId("testmod:gauge")),
+            _tree.KindFor(GaugeType.Gauge),
             new WidgetLayout { Width = 12, Height = 6 });
 
         _tree.LayOut(80, 50);

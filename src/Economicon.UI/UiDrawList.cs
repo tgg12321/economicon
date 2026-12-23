@@ -100,14 +100,19 @@ public sealed class UiDrawList
         _glyphCount = 0;
     }
 
-    /// <summary>How many more quads this frame can hold.</summary>
-    internal int RoomForQuads => _quads.Length - _quadCount;
+    /// <summary>
+    /// How many more quads this frame can hold. A widget kind asks before it writes: the add methods do not
+    /// check, so a kind that writes past the room it has overruns the list.
+    /// </summary>
+    public int RoomForQuads => _quads.Length - _quadCount;
 
-    /// <summary>How many more glyph runs this frame can hold.</summary>
-    internal int RoomForGlyphRuns => _glyphRuns.Length - _glyphRunCount;
+    /// <summary>How many more glyph runs this frame can hold, asked as <see cref="RoomForQuads"/> is.</summary>
+    public int RoomForGlyphRuns => _glyphRuns.Length - _glyphRunCount;
 
-    /// <summary>How many more glyphs this frame can hold, over all its runs.</summary>
-    internal int RoomForGlyphs => _glyphs.Length - _glyphCount;
+    /// <summary>
+    /// How many more glyphs this frame can hold, over all its runs, asked as <see cref="RoomForQuads"/> is.
+    /// </summary>
+    public int RoomForGlyphs => _glyphs.Length - _glyphCount;
 
     /// <summary>
     /// Makes this the clip the entries written next are under, and answers nothing: whoever writes them has
@@ -140,7 +145,13 @@ public sealed class UiDrawList
     /// Adds a quad under the current clip, or drops it when the clip does not reach it at all. A quad that
     /// reaches out of its clip is written whole, for the renderer to cut at the clip's edge.
     /// </summary>
-    internal void AddQuad(LaidOutRect rectangle, Rgba tint)
+    /// <remarks>
+    /// There is no room check here: a frame draws thousands of these, and the list a frame is given is sized
+    /// by the screen that owns it. A widget kind checks <see cref="RoomForQuads"/> itself and throws naming
+    /// what it needs, so a list too small for a screen says which widget found it so rather than failing on
+    /// an array's bounds.
+    /// </remarks>
+    public void AddQuad(LaidOutRect rectangle, Rgba tint)
     {
         if (!TheClipReaches(rectangle))
         {
@@ -155,7 +166,11 @@ public sealed class UiDrawList
     /// so that it holds everything the frame draws and no buffer of a widget's own has to outlive the
     /// widget's next layout. A run the current clip does not reach is dropped, glyphs and all.
     /// </summary>
-    internal void AddGlyphRun(LaidOutRect area, int pixelSize, Rgba tint, ReadOnlySpan<LaidOutGlyph> glyphs)
+    /// <remarks>
+    /// There is no room check here, for the reason <see cref="AddQuad"/> gives: the caller checks
+    /// <see cref="RoomForGlyphRuns"/> and <see cref="RoomForGlyphs"/> before it writes.
+    /// </remarks>
+    public void AddGlyphRun(LaidOutRect area, int pixelSize, Rgba tint, ReadOnlySpan<LaidOutGlyph> glyphs)
     {
         if (!TheClipReaches(area))
         {

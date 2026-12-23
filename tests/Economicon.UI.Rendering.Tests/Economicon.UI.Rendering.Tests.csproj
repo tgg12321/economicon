@@ -12,6 +12,9 @@
          (work/m4-gpu-spike, question 3). -->
     <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <!-- The pictures for the owner hold the mod's own widget kind beside the engine's, which is the registry
+         the widget pictures are drawn through. -->
+    <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The box font the other text tests lay out and rasterize, so what is drawn here is the same glyphs

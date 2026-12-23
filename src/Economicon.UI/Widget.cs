@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 namespace Economicon.UI;
 
 /// <summary>
-/// One widget of a <see cref="WidgetTree"/>: what kind it is, what it carries, which children it holds and
+/// One widget of a <see cref="WidgetTree"/>: what kind it is, which children it holds and
 /// the box the last layout gave it. The tree keeps these in one flat array, a parent before its children.
 /// </summary>
 [StructLayout(LayoutKind.Auto)]
@@ -14,10 +14,31 @@ internal struct Widget
     public int FirstChild;
     public int ChildCount;
     public int Kind;
-    public int Payload;
+
+    /// <summary>
+    /// The number this tree gave the widget, counted up once per widget and never given out twice, so a hold
+    /// on a widget taken before a rebuild does not come back as whichever widget took its index.
+    /// </summary>
+    public int Serial;
+
+    /// <summary>How far a scroll container has moved its children up, in logical units. Nothing else uses it.</summary>
+    public int ScrollOffset;
+
+    /// <summary>
+    /// How far the last layout found this scroll container's children could be moved up: 0 when they fit
+    /// inside it. The wheel needs it to tell a container that can still scroll from one at its end.
+    /// </summary>
+    public int ScrollLimit;
 
     /// <summary>The widget holding this one, so a change can be marked from here up to the root.</summary>
     public int Parent;
+
+    /// <summary>
+    /// Which one of this widget's children the screen shows, or <see cref="WidgetTree.EveryChild"/> for all
+    /// of them, which every container answers. The layout asks the kind and leaves the answer here, so the
+    /// draw and a hit test read a number instead of asking again.
+    /// </summary>
+    public int ShownChild;
 
     /// <summary>The layout in which this widget was last laid out, which is how a counter can name it.</summary>
     public int LaidOutAt;

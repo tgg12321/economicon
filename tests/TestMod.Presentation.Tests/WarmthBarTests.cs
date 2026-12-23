@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.UI;
+using Economicon.UI.Tests;
+using NUnit.Framework;
+
+namespace TestMod.Presentation.Tests;
+
+/// <summary>
+/// The widget kind the stand-in presentation mod registers of its own (goal.md *Moddability*): a bar that
+/// fills with one floor cell's warmth and writes the number beside it. The mod reaches the tree, the
+/// registry, the text layout and the draw list through the engine's public API alone, so the quads and glyph
+/// runs here are a mod's own, written by the mod's own code. Its pixels come with the ledger's screen; this
+/// fixture needs no window at all.
+/// </summary>
+[TestFixture]
+public class WarmthBarTests
+{
+    private const int ScreenWidth = 100;
+    private const int ScreenHeight = 40;
+    private const int PixelSize = 2;
+
+    /// <summary>The warmth the bar is full at, which the mod hands the bar rather than the widget holding it.</summary>
+    private const long Warmest = 10;
+
+    /// <summary>A warmth under the bar's highest, three tenths of it, so the fill is a share and not all of it.</summary>
+    private const long SomeWarmth = 3;
+
+    private WidgetTree _tree = null!;
+    private UiDrawList _list = null!;
+    private WarmthBar _bar = null!;
+    private int _widget;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _tree = new WidgetTree(WarmthBarType.RegisteredBesideTheEngineKinds());
+        _bar = new WarmthBar(new FixedAdvanceFontFace(), PixelSize, Warmest) { Warmth = SomeWarmth };
+        _widget = _tree.Add(
+            WidgetTree.Root, _tree.KindFor(WarmthBarType.Kind), new WidgetLayout { Grow = 1 }, _bar);
+        _list = new UiDrawList(new DrawQuad[8], new DrawGlyphRun[8], new LaidOutGlyph[64]);
+    }
+
+    [Test]
+    public void KindFor_TheModsOwnKind_AnswersItBesideTheEnginesOwnKinds()
+    {
+        var table = _tree.KindFor(WidgetTree.Table);
+        var bar = _tree.KindFor(WarmthBarType.Kind);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(bar, Is.Not.EqualTo(table));
+            Assert.That(_tree.IdOfKind(bar), Is.EqualTo(WarmthBarType.Kind));
+            Assert.That(_tree.KindOf(_widget), Is.EqualTo(bar));
+        });
+    }
+
+    [Test]
+    public void WriteDrawList_ABarPartlyWarm_PaintsItsTrackAndAFillAsWideAsItsShareOfIt()
+    {
+        Draw();
+
+        var box = _tree.RectangleOf(_widget);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_list.Quads.Length, Is.EqualTo(2));
+            Assert.That(_list.Quads[0].Rectangle, Is.EqualTo(box));
+            Assert.That(_list.Quads[0].Tint, Is.EqualTo(WarmthBar.Track));
+            Assert.That(
+                _list.Quads[1].Rectangle,
+                Is.EqualTo(new LaidOutRect(box.X, box.Y, (int)(box.Width * SomeWarmth / Warmest), box.Height)));
+            Assert.That(_list.Quads[1].Tint, Is.EqualTo(WarmthBar.Fill));
+        });
+    }
+
+    [Test]
+    public void WriteDrawList_ABarWithNoWarmthAtAll_PaintsItsTrackAlone()
+    {
+        _bar.Warmth = 0;
+
+        Draw();
+
+        Assert.That(_list.Quads.Length, Is.EqualTo(1), "a fill of no width is nothing to draw");
+    }
+
+    [Test]
+    public void WriteDrawList_AWarmthOverTheBarsHighest_FillsItNoFurtherThanItsTrack()
+    {
+        _bar.Warmth = (3 * Warmest) + 1;
+
+        Draw();
+
+        Assert.That(_list.Quads[1].Rectangle, Is.EqualTo(_tree.RectangleOf(_widget)));
+    }
+
+    [Test]
+    public void WriteDrawList_ABarsWarmth_WritesItsNumberAsAGlyphRunOfItsOwn()
+    {
+        Draw();
+
+        var box = _tree.ContentBoxOf(_widget);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_list.GlyphRuns.Length, Is.EqualTo(1));
+            Assert.That(_list.GlyphRuns[0].GlyphCount, Is.EqualTo(1), "a warmth of 3 is one digit");
+            Assert.That(_list.GlyphRuns[0].PixelSize, Is.EqualTo(PixelSize));
+            Assert.That(_list.GlyphRuns[0].X, Is.EqualTo(box.X));
+            Assert.That(_list.GlyphRuns[0].Y, Is.EqualTo(box.Y));
+        });
+    }
+
+    [Test]
+    public void LayOut_AfterTheWarmthChanged_LaysItsNumberOutAgain()
+    {
+        _tree.LayOut(ScreenWidth, ScreenHeight);
+
+        _bar.Warmth = 12;
+        _tree.LayOut(ScreenWidth, ScreenHeight);
+
+        Assert.That(_bar.LaidOut.GlyphCount, Is.EqualTo(2), "a warmth of 12 is two digits");
+    }
+
+    [Test]
+    public void TakesPointer_ABarTheModRegistered_IsTrueSoTheModsKindAnswersForItself()
+    {
+        Assert.That(_tree.TakesPointer(_widget), Is.True);
+    }
+
+    [Test]
+    public void WriteDrawList_ADrawListWithRoomForOneQuad_ThrowsNamingWhatTheBarNeeds()
+    {
+        _list = new UiDrawList(new DrawQuad[1], new DrawGlyphRun[8], new LaidOutGlyph[64]);
+
+        Assert.That(
+            Draw,
+            Throws.InvalidOperationException.With.Message.Contains("needs 2 quads, 1 glyph run and 1 glyph"));
+    }
+
+    private void Draw()
+    {
+        _tree.LayOut(ScreenWidth, ScreenHeight);
+        _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
+        _tree.WriteDrawList(_list, WidgetLooks.Neutral);
+    }
+}

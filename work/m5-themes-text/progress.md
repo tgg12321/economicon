@@ -642,3 +642,20 @@ and language. (4) T5's follow-up (1), a real TrueType file in the committed them
 switching tests read Syncopate from the CLI's font folder instead, which the test project already copies.
 (5) `PresentationSwitch` is not yet reachable from `econ`, for the same reason as T3 and T5: the CLI registers
 no UI def types.
+
+## 2026-12-23 — Merged `main`, and the wait on the widgets is cleared
+
+`origin/main` now carries `m5-widgets` ("docs: finish m5-widgets"), so T7 and T9 are no longer blocked; T8
+still waits on `m5-data-binding`, which is not on `main` (the only binding files there are input and def
+bindings). The merge took two conflicts, both resolved as goal.md's *Shared at the same time* says: both
+sides of `src/Economicon.UI/PublicAPI.Unshipped.txt` and of
+`tests/Economicon.Host.Tests/Economicon.Host.Tests.csproj` were kept, and one declared line was dropped,
+`WidgetTree.WriteDrawList(UiDrawList, TableTints)`, because `m5-widgets` replaced it with
+`WriteDrawList(UiDrawList, WidgetLooks)` and the analyzer refuses a line with no member behind it.
+`WidgetKinds.cs` is gone from `main`, with its IDs moved into `WidgetTree`, which is where this goal's tests
+already read `WidgetTree.Table` from, so nothing here had to change.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` after the merge: `GREEN in 128.1s`. The "Notes for
+review" list is longer from here on: the merge brought in `m5-widgets`'s own notes (the CI workflow, the
+sample reference pictures and provenance, and the declared API of Content, Host, Platform, Render and
+TestMod.Presentation). Those are that goal's and were green on its own pull request.

@@ -22,6 +22,16 @@
     <!-- The pack a game's own look stands in as, with the picture its style names as an icon, beside the
          tests so the host's art source reads it from a path no checkout layout decides. -->
     <Content Include="../../testmods/packs/testpack-themes-base/**/*" LinkBase="testpacks/testpack-themes-base" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The claimed-input tests put a screen in front of the game and want a font whose metrics are whole
+         multiples of its pixel size, with no window and no pack behind it. -->
+    <Compile Include="../Economicon.UI.Tests/FixedAdvanceFontFace.cs" Link="FixedAdvanceFontFace.cs" />
+    <!-- The next-frame tests draw that screen, which wants a font library already read and rows for its
+         table and its list: the same helpers the interface's own drawing tests use. -->
+    <Compile Include="../Economicon.UI.Tests/BoxFonts.cs" Link="BoxFonts.cs" />
+    <Compile Include="../Economicon.UI.Tests/BoxFontFace.cs" Link="BoxFontFace.cs" />
+    <Compile Include="../Economicon.UI.Tests/BoxFontFile.cs" Link="BoxFontFile.cs" />
+    <Compile Include="../Economicon.UI.Tests/FontFiles.cs" Link="FontFiles.cs" />
+    <Compile Include="../Economicon.UI.Tests/WrittenRows.cs" Link="WrittenRows.cs" />
     <!-- The sample game's own scene view, drawn here because this is where a GPU device exists on every OS
          the gate runs. Its pack travels with the reference, so the picture the view names is in the output. -->
     <ProjectReference Include="../../samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />

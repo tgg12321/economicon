@@ -27,17 +27,18 @@ public class ModRebindingTests
     private const string GamesOwn = "testpack.bindings";
     private const string Rebinding = "testpack.rebind";
 
-    // The three actions the pack standing in for a game declares bindings for, and the one the mod brings.
+    // The four actions the pack standing in for a game declares bindings for, and the one the mod brings.
     private static readonly NamespacedId Walk = new($"{GamesOwn}:walk");
     private static readonly NamespacedId Select = new($"{GamesOwn}:select");
     private static readonly NamespacedId Fire = new($"{GamesOwn}:fire");
+    private static readonly NamespacedId Zoom = new($"{GamesOwn}:zoom");
     private static readonly NamespacedId Crouch = new($"{Rebinding}:crouch");
 
     // The key the game's own pack binds walking to, and the one the mod moves it to.
     private const Key TheGamesKey = Key.W;
     private const Key TheModsKey = Key.K;
 
-    private static readonly NamespacedId[] WhatIsBoundAfterTheMod = [Fire, Walk, Crouch];
+    private static readonly NamespacedId[] WhatIsBoundAfterTheMod = [Fire, Walk, Zoom, Crouch];
 
     // What a frame's JSON names as active when the mod's key, the removed binding's mouse button and the
     // pad button it added are all down: walking on its new key and crouching, in the order IDs sort.

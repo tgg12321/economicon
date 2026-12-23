@@ -285,6 +285,49 @@ public class InputStateJsonTests
         });
     }
 
+    /// <summary>
+    /// A frame whose pointer the interface took shows the claim where an agent reads a frame: the mouse
+    /// button and the wheel are in the frame's own state, because the player really did press and turn them,
+    /// and the action they bind is not among the frame's active actions.
+    /// </summary>
+    [Test]
+    public void Write_AFrameWhosePointerTheInterfaceTook_HoldsTheButtonAndTheWheelButNoMouseAction()
+    {
+        var bindings = new InputBindings();
+        using var pack = BindingPack.Holding($$"""
+            [
+              { "type": "{{InputBindings.DefType}}", "id": "{{BindingPack.Id}}:select-on-the-left-button",
+                "action": "{{BindingPack.Id}}:select", "device": "mouse", "input": "Left" },
+              { "type": "{{InputBindings.DefType}}", "id": "{{BindingPack.Id}}:zoom-on-the-wheel",
+                "action": "{{BindingPack.Id}}:zoom", "device": "mouse", "input": "WheelUp" },
+              { "type": "{{InputBindings.DefType}}", "id": "{{BindingPack.Id}}:walk-on-w",
+                "action": "{{BindingPack.Id}}:walk", "device": "keyboard", "input": "W" }
+            ]
+            """);
+        Assert.That(pack.LoadInto(bindings).Errors, Is.Empty);
+
+        _injected.PressMouseButton(MouseButton.Left, 8, 8);
+        _injected.ScrollWheel(0, 1);
+        _injected.PressKey(Key.W);
+        _pump.NextFrame();
+        bindings.Resolve(_pump.Input, new TakenInput { PointerIsTaken = true });
+        var line = JsonWith(bindings);
+        TestContext.Out.WriteLine(line);
+        using var state = JsonDocument.Parse(line);
+
+        var mouse = state.RootElement.GetProperty("mouse");
+        Assert.Multiple(() =>
+        {
+            Assert.That(Names(mouse, "held"), Does.Contain("Left"), "the button the player really held");
+            Assert.That(mouse.GetProperty("wheelY").GetSingle(), Is.EqualTo(1), "the wheel it really turned");
+            Assert.That(
+                state.RootElement.GetProperty("actions").EnumerateArray()
+                    .Select(action => action.GetProperty("id").GetString()),
+                Is.EqualTo(new[] { $"{BindingPack.Id}:walk" }),
+                "the keyboard's action alone");
+        });
+    }
+
     [Test]
     public void Write_AFrameWithNoBindingsToRead_HoldsNoActionsAtAll()
     {

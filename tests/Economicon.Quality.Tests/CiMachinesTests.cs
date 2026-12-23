@@ -12,18 +12,24 @@ namespace Economicon.Quality.Tests;
 [Category("Slow")]
 public class CiMachinesTests
 {
-    /// <summary>Starting pwsh takes about a second; half a minute means something is stuck.</summary>
-    private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
-
+    // The last value is whether the machine captures the sample scene, which is the machines whose reference
+    // pictures are committed and no others: Linux ARM64 is here for the x64/ARM64 comparison and has none
+    // (work/m4-sample-ci/goal.md, *Done when*, "Six stored references and a stated comparison rule").
     private static readonly string[] BranchMachines =
     [
-        "windows-latest windows-x64 Engine .github/gate-rest.slnf",
-        "ubuntu-latest linux-x64 Engine .github/gate-rest.slnf",
-        "ubuntu-24.04-arm linux-arm64 Engine .github/gate-rest.slnf",
+        "windows-latest windows-x64 Engine true .github/gate-rest.slnf",
+        "ubuntu-latest linux-x64 Engine true .github/gate-rest.slnf",
+        "ubuntu-24.04-arm linux-arm64 Engine false .github/gate-rest.slnf",
     ];
 
     private static readonly string[] MainMachines =
-        [.. BranchMachines, "macos-latest macos-arm64 All .github/macos-gate.slnf"];
+        [.. BranchMachines, "macos-latest macos-arm64 All true .github/macos-gate.slnf"];
+
+    // The three systems the goal's comparisons are asked for, and the three whose references are committed
+    // (work/m4-sample-ci/goal.md, *Done when*, "Every push renders and checks both variants on all three
+    // systems"). The capture and comparison steps run wherever this flag is set and name no system
+    // themselves, so a Mac that stopped capturing would leave its job green having drawn nothing.
+    private static readonly string[] TrailsThatCapture = ["windows-x64", "linux-x64", "macos-arm64"];
 
     /// <summary>The machines that run what the check job of the same system leaves out, on every run.</summary>
     private static readonly string[] PartMachines =
@@ -44,7 +50,7 @@ public class CiMachinesTests
     [TestCase("refs/heads/goal/main", "push")]
     public async Task CiMachines_OnABranch_AreWindowsAndBothLinuxProcessors(string gitRef, string eventName)
     {
-        var chosen = await ChooseAsync(gitRef, eventName);
+        var chosen = await CiMachines.ChooseAsync(gitRef, eventName);
 
         AssertChosen(chosen, BranchMachines, trails: "4");
     }
@@ -54,9 +60,17 @@ public class CiMachinesTests
     [TestCase("refs/heads/goal/some-goal", "workflow_dispatch")]
     public async Task CiMachines_OnMainOrStartedByHand_HaveTheMacToo_RunningBothHalvesOfTheGate(string gitRef, string eventName)
     {
-        var chosen = await ChooseAsync(gitRef, eventName);
+        var chosen = await CiMachines.ChooseAsync(gitRef, eventName);
 
         AssertChosen(chosen, MainMachines, trails: "5");
+    }
+
+    [Test]
+    public async Task CiMachines_ThatCaptureTheSampleScene_AreWindowsLinuxX64AndTheMac()
+    {
+        var capturing = await CiMachines.TrailsThatCaptureAsync();
+
+        Assert.That(capturing, Is.EqualTo(TrailsThatCapture));
     }
 
     // The goal's own proof that a mod builds from the packages alone is a quality test
@@ -69,7 +83,7 @@ public class CiMachinesTests
     [Test]
     public async Task CiMachines_AndTheQualityJob_BuildAModOutsideTheRepositoryOnEverySystem()
     {
-        var chosen = await ChooseAsync("refs/heads/main", "push");
+        var chosen = await CiMachines.ChooseAsync("refs/heads/main", "push");
 
         var bothHalves = Machines(chosen["check"])
             .Select(machine => machine.Split(' '))
@@ -108,30 +122,6 @@ public class CiMachinesTests
         JsonNode.Parse(json)!.AsArray()
             .Select(machine => string.Join(' ', Values(machine!.AsObject().Select(value => value.Value))));
 
-    private static IEnumerable<string> Values(IEnumerable<JsonNode?> nodes) => nodes.Select(node => node!.GetValue<string>());
-
-    /// <summary>What the script handed GitHub, by output name.</summary>
-    private static async Task<Dictionary<string, string>> ChooseAsync(string gitRef, string eventName)
-    {
-        using var folder = ScratchFolder.Create();
-        var outputs = folder.PathOf("outputs.txt");
-        var run = await Command.RunAsync(
-            Worktree.Root,
-            RunTimeout,
-            "pwsh",
-            "-NoProfile",
-            "-File",
-            Path.Combine(Worktree.Root, ".github", "ci-machines.ps1"),
-            "-Ref",
-            gitRef,
-            "-EventName",
-            eventName,
-            "-Outputs",
-            outputs);
-        Assert.That(run.ExitCode, Is.Zero, run.Output);
-
-        return (await File.ReadAllLinesAsync(outputs))
-            .Select(line => line.Split('=', 2))
-            .ToDictionary(pair => pair[0], pair => pair[1], StringComparer.Ordinal);
-    }
+    // As JSON writes each value, so a machine's flags read the same way as its names.
+    private static IEnumerable<string> Values(IEnumerable<JsonNode?> nodes) => nodes.Select(node => node!.ToString());
 }

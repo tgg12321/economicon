@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using System.Numerics;
@@ -131,7 +131,10 @@ public class ScaledScreenPictureTests
     private static TableTints Tints => new(
         RowBackground: new Rgba(48, 48, 48, 255),
         CellBox: new Rgba(96, 96, 96, 255),
-        Text: new Rgba(232, 232, 232, 255));
+        Text: new Rgba(232, 232, 232, 255),
+        Header: new Rgba(144, 144, 144, 255),
+        SortedHeader: new Rgba(176, 176, 176, 255),
+        SelectedRow: new Rgba(200, 200, 200, 255));
 
     /// <summary>The container's clip in logical units, which everything the table draws stays inside.</summary>
     private static LaidOutRect Clip => new(SidebarWidth, 0, RowWidth, ClipHeight);
@@ -222,7 +225,7 @@ public class ScaledScreenPictureTests
             _container,
             _tree.KindFor(WidgetTree.Table),
             new WidgetLayout { Width = RowWidth, Height = TableHeight },
-            _tree.PayloadForTable(_table));
+            _table);
         _list = new UiDrawList(
             new DrawQuad[Quads],
             new DrawGlyphRun[Runs],
@@ -415,7 +418,7 @@ public class ScaledScreenPictureTests
     {
         _text.StartFrame();
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, Tints);
+        _tree.WriteDrawList(_list, WidgetLooks.Neutral with { Table = Tints });
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
         _renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(width, height));
         _renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(width, height));

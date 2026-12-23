@@ -10,7 +10,7 @@ namespace Economicon.Cli;
 internal static partial class Verbs
 {
     /// <summary>Every verb's name, as the unknown-verb message and the human help list say them.</summary>
-    public static string Names { get; } = string.Join(", ", All.Select(verb => verb.Name));
+    public static string Names => string.Join(", ", All.Select(static verb => verb.Name));
 
     /// <summary>The verb of that name, or null where the binary has none.</summary>
     public static CommandVerb? Named(string name)
@@ -55,6 +55,9 @@ internal static partial class Verbs
 
     /// <summary>The verb <c>econ call</c>, whose own usage line is the table's entry for it.</summary>
     public static CommandVerb Call => Named("call")!;
+
+    /// <summary>The verb <c>econ compare-pictures</c>, whose own usage line is the table's entry for it.</summary>
+    public static CommandVerb ComparePictures => Named("compare-pictures")!;
 
     /// <summary>The verb <c>econ sweep</c>, whose own usage line is the table's entry for it.</summary>
     public static CommandVerb Sweep => Named("sweep")!;
