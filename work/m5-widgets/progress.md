@@ -777,3 +777,55 @@ pictures are written by their own test, numbered 1-13, in neutral colours.
 Nothing is disagreed with. Every "Notes for review" line the gate printed already has its reason in progress.md
 (T1 for the six renamed or removed payload tests, T3 and T7 for the four `PublicAPI.Unshipped.txt` files), which
 the adversary confirmed; no package, process file, budget or baseline was touched.
+
+## T10 (2026-12-23): a press made in a frame that already carried a click stays with the interface
+The adversary's finding, fixed. One pumped frame can carry a press, its release and a second press, because
+`InputState` collects a whole frame's button changes (`ApplyMouseButtonDown`/`ApplyMouseButtonUp` in
+`src/Economicon.Platform/InputState.cs:245-272` or them with `WentDown`, `WentUp` and `IsDown` all true).
+`WidgetTree.Pointer.cs` threw the second press away in both places that can see such a frame:
+
+- `PressAndHover`, after the whole-click-in-one-frame return, left `_holdingThePointer` at `None`, so the
+  widget never read pressed again and its next release was no click;
+- `ReleaseOrDrag`, when the release of a held press arrived with a new press in the same frame, cleared the
+  hold outright.
+
+Both now keep the hold when the button is still down as the frame ends: `PressAndHover` holds `under` when
+`frame.IsDown`, and `ReleaseOrDrag` passes the hold to the widget under the pointer when
+`frame.WentDown && frame.IsDown` instead of clearing it. One consistent rule - the hold mirrors the button
+being down at the frame's end - and no host change was needed: `GameHost.Input.cs:29` only latched the press
+onto the game because `PointerIsTaken` had gone false under it, which it no longer does. The public summary of
+`ReportPointer` now says so, for a mod reading the contract.
+
+**Evidence.** Four probes, each written red first and each proven to fail when its half of the fix is reverted:
+
+| Probe | Reverting |
+|---|---|
+| `ReportPointer_AWholeClickInAFrameTheButtonIsStillDownAfter_ClicksAgainOnTheNextRelease` | `PressAndHover` |
+| `NextFrame_APressBegunOnAWidgetInTheFrameOfAnEarlierClick_StaysWithTheInterface` | `PressAndHover` |
+| `ReportPointer_AFrameReleasingAHeldPressAndMakingAnother_LeavesTheButtonPressedAndClicksBoth` | `ReleaseOrDrag` |
+| `PointerIsTaken_APressMadeInTheFrameThatReleasedAnotherAndDraggedOff_StaysTrue` | `ReleaseOrDrag` |
+
+On HEAD before the fix all four failed (the UI three with `-1` for the second click, a press that read false and
+`PointerIsTaken` false; the host one with the game holding the mapped action). With it,
+`Economicon.UI.Tests` 688/688 and `tests/Economicon.Host.Tests` 76/76 pass, and
+`pwsh -NoProfile -File scripts/check.ps1` is `GREEN in 180.1s` with the same notes as before this task - this
+task added none and touched no protected file.
+
+**Looked at, not only tested.** A scratch run (since removed) walked a real tree through the four frames and
+printed each one's state: `{"frame":"press+release+press in one frame","clicked":1,"pressed":true,"pointerTaken":true}`,
+then `dragged onto the game, still held` and `released on the game` both with `"pointerTaken":true` and nothing
+hovered. That is goal.md *Approach*, "Claiming input": the press that began on a widget stays with the
+interface all the way to the release, wherever it is dragged.
+
+**The branch's CI.** Run 51296327513 failed on one Windows test,
+`Inspect_OfASnapshotOfDecimalState_PrintsWhatTheLiveQueryPrinted` ("Unable to read beyond the end of the
+stream" stopping the served world), which took the two `compare-trails` jobs down with it - 3 of the 4 trails
+arrived and the 3 that did were the same bytes, so that is the Windows job's absence and not a divergence.
+Nothing in that path is this goal's: it is the control pipe of a spawned `econ serve`, and `main`'s own runs are
+red on unrelated macOS packaging tests. The push of this task re-runs the gate; the finish re-runs the full
+check alone, as the round-1 note says.
+
+**Follow-up noticed (not a task).** There is still no `econ` verb that prints a screen's pointer state
+(hovered, pressed, who holds the pointer), so the look above needed a scratch test. `InputStateJson` shows a
+claimed frame only by omission, which round 1 already listed. Both wait on the scene joining the bench suite
+in the held T9.
