@@ -6,8 +6,8 @@
 # (owner, 2026-12-22).
 #
 # `captures` is whether the machine renders the sample scene and so needs its reference pictures: the two
-# x64 systems and, once its references are committed, the Mac. Linux ARM64 is here for the x64/ARM64
-# comparison of the engine's numbers and has no references of its own (work/m4-sample-ci/goal.md).
+# x64 systems and the Mac. Linux ARM64 is here for the x64/ARM64 comparison of the engine's numbers and has no
+# references of its own (work/m4-sample-ci/goal.md).
 #
 # On Windows and Linux x64 the quality tests are the quality job's, so the check job runs the engine half here.
 # The Mac runs both halves in its one job. macOS creates a GPU device only on a program's main thread, where no
@@ -35,7 +35,7 @@ $machines = @(
 )
 if ($Ref -ceq 'refs/heads/main' -or $EventName -ceq 'workflow_dispatch') {
     $machines += [ordered]@{
-        os = 'macos-latest'; trail = 'macos-arm64'; tests = 'All'; captures = $false
+        os = 'macos-latest'; trail = 'macos-arm64'; tests = 'All'; captures = $true
         'gate-solution' = '.github/macos-gate.slnf'
     }
 }

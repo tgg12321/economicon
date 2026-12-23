@@ -68,3 +68,24 @@ machine's, so nothing here reads as "the same picture will do".
 **To change it later:** Replace the file with the downloaded artifact and update one `obtained` line; the
 hash, the comparison and the tests stay as they are. If a future picture is *not* identical across machines,
 (a) no longer produces the Linux bytes and the task would need (b).
+
+## A5 (T5, 2026-12-22): Owner review: the Mac reference is the Mac's picture, copied here the same way
+**Question:** The Mac's two references must each be the picture a Mac drew. The Mac does not run on a goal
+branch push (it joins on `main`, on the schedule or by hand), and both ways of getting its bytes here -
+`gh workflow run` and `gh run download` - need the owner. How are the macOS ARM64 references obtained?
+**Options:** (a) Extend A4's method to the Mac: push a temporary branch carrying a push-triggered throwaway
+workflow that runs the real capture helper on `macos-latest`, read the printed sha256 out of the run log
+(`gh run view --log` is allowed), and commit bytes whose hash is that hash. (b) Park the task until the owner
+runs the Mac job by hand and downloads the two artifacts: the whole task waits on him, and he repeats it
+whenever a picture changes. (c) Turn the Mac on for every branch push so the goal branch itself produces the
+pictures: changes what the goal says the Mac is for and spends Mac minutes on every push.
+**Chosen:** (a), for A4's reasons. Run 51238874147 on `macos-latest` (job 158270148977) drew both pictures on
+Apple silicon through Metal and printed `sha256 21a70e6f7b7af9cc5c856a5a09894d7d73eb9e090b4d770d7876a86dd99c4971
+of 18735 bytes` for the base and `d65cb70da1f43027ed6bb5df5a734101d3b71d8550c16d5f21d3bc9c8e301ecd of 18704
+bytes` for the modded. Those are the hashes of the committed bytes, so each file is the Mac's own picture bit
+for bit, and the agent opened both pictures. The temporary workflow lived only on the temporary branch; the
+goal branch never carried it.
+**To change it later:** Replace the two files with the downloaded artifacts and update one `obtained` line
+each. The flag, the comparison and the tests stay as they are. Two temporary branches
+(`tmp/m4-sample-ci-mac-capture`, `tmp/m4-sample-ci-mac-capture-2`) are left on GitHub; deleting a remote
+branch needs the owner.

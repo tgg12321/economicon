@@ -23,7 +23,13 @@ public class CiMachinesTests
     ];
 
     private static readonly string[] MainMachines =
-        [.. BranchMachines, "macos-latest macos-arm64 All false .github/macos-gate.slnf"];
+        [.. BranchMachines, "macos-latest macos-arm64 All true .github/macos-gate.slnf"];
+
+    // The three systems the goal's comparisons are asked for, and the three whose references are committed
+    // (work/m4-sample-ci/goal.md, *Done when*, "Every push renders and checks both variants on all three
+    // systems"). The capture and comparison steps run wherever this flag is set and name no system
+    // themselves, so a Mac that stopped capturing would leave its job green having drawn nothing.
+    private static readonly string[] TrailsThatCapture = ["windows-x64", "linux-x64", "macos-arm64"];
 
     [TestCase("refs/heads/goal/some-goal", "push")]
     [TestCase("refs/pull/12/merge", "pull_request")]
@@ -43,6 +49,14 @@ public class CiMachinesTests
         var chosen = await CiMachines.ChooseAsync(gitRef, eventName);
 
         AssertChosen(chosen, MainMachines, trails: "5");
+    }
+
+    [Test]
+    public async Task CiMachines_ThatCaptureTheSampleScene_AreWindowsLinuxX64AndTheMac()
+    {
+        var capturing = await CiMachines.TrailsThatCaptureAsync();
+
+        Assert.That(capturing, Is.EqualTo(TrailsThatCapture));
     }
 
     private static void AssertChosen(Dictionary<string, string> chosen, string[] machines, string trails)
