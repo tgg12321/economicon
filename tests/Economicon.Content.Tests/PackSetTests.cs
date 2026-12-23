@@ -66,6 +66,36 @@ public class PackSetTests
 
     // A pack whose manifest cannot be read has no known ID, so a dependency on it would be reported as
     // missing: ordering runs only once reading found nothing (goal.md, *Precise errors, stage (a)*).
+    // The packs themselves, not only their manifests: whatever loads more than defs out of a pack - a pack's
+    // code above all - needs the open pack to read bytes from, in the order the set resolved.
+    [Test]
+    public void Open_APackSet_GivesThePacksItHoldsOpenInLoadOrder()
+    {
+        using var folder = TestFolder.Create();
+        var basePack = FolderPackAt(folder, "base", Manifest("base"), (Thing, "{}"));
+        var mod = FolderPackAt(folder, "mod", Manifest("alpha.mod", dependencies: "base"));
+
+        using var packs = PackSet.Open([mod, basePack]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(packs.Ok, Is.True, Faults(packs));
+            Assert.That(packs.Opened.Select(pack => pack.Pack), Is.EqualTo(BaseThenTheMod));
+            Assert.That(packs.Opened[0].Read(Thing).Bytes.Length, Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public void Open_APackSetWithAFault_HoldsNoPackOpen()
+    {
+        using var folder = TestFolder.Create();
+        var broken = FolderPackAt(folder, "base", """{ "id": "base", """);
+
+        using var packs = PackSet.Open([broken]);
+
+        Assert.That(packs.Opened, Is.Empty);
+    }
+
     [Test]
     public void Open_APackWhoseManifestCannotBeRead_ReportsThatFaultAloneAndNoMissingDependency()
     {

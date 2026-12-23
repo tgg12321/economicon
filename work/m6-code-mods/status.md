@@ -1,3 +1,3 @@
-**Now:** The package modders build with is finished; loading a mod's code is under way
+**Now:** Loading mod code and the package modders build with are finished; saves are next
 **Health:** on-track
-**Updated:** 2026-12-23T04:20:00Z
+**Updated:** 2026-12-23T04:06:42Z

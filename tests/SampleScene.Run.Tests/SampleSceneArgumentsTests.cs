@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using NUnit.Framework;
+
+namespace SampleScene.Run.Tests;
+
+/// <summary>
+/// The sample program's command line, read without a GPU: what a run is asked for, and what it says when the
+/// line does not say it. Every refusal has to name the part that was wrong, because the owner reads only the
+/// message the program printed.
+/// </summary>
+[TestFixture]
+public sealed class SampleSceneArgumentsTests
+{
+    [Test]
+    public void Parse_WithACaptureFile_TakesTheDefaultsAroundIt()
+    {
+        var arguments = SampleSceneArguments.Parse(["--capture", "scene.png"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments, Is.EqualTo(new SampleSceneArguments(
+            "scene.png",
+            SampleSceneArguments.DefaultSeed,
+            Tick: 0,
+            SampleSceneArguments.DefaultWidth,
+            SampleSceneArguments.DefaultHeight,
+            Modded: false,
+            Press: false)));
+    }
+
+    [Test]
+    public void Parse_WithAWindow_AsksForNoPicture()
+    {
+        var arguments = SampleSceneArguments.Parse(["--window"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.Capture, Is.Null, "a windowed run writes no picture");
+    }
+
+    [Test]
+    public void Parse_WithAPress_AsksForTheBoundKeyToBePressed()
+    {
+        var arguments = SampleSceneArguments.Parse(["--capture", "scene.png", "--press"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.Press, Is.True);
+    }
+
+    [Test]
+    public void Parse_WithEverySetting_ReadsThemAll()
+    {
+        var arguments = SampleSceneArguments.Parse(
+            ["--capture", "out/scene.png", "--seed", "7", "--tick", "12", "--size", "2560x1440", "--variant", "modded"],
+            out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments, Is.EqualTo(new SampleSceneArguments(
+            "out/scene.png",
+            Seed: 7,
+            Tick: 12,
+            Width: 2560,
+            Height: 1440,
+            Modded: true,
+            Press: false)));
+    }
+
+    [Test]
+    public void Parse_WithTheBaseVariant_LoadsNoMod()
+    {
+        var arguments = SampleSceneArguments.Parse(["--capture", "scene.png", "--variant", "base"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.Modded, Is.False);
+    }
+
+    [Test]
+    public void Parse_WithNeitherAWindowNorACapture_SaysOneIsNeeded()
+    {
+        var arguments = SampleSceneArguments.Parse([], out var error);
+
+        Assert.That(arguments, Is.Null);
+        Assert.That(error, Does.Contain("--window").And.Contain("--capture"));
+    }
+
+    [Test]
+    public void Parse_WithBothAWindowAndACapture_SaysOnlyOne()
+    {
+        var arguments = SampleSceneArguments.Parse(["--window", "--capture", "scene.png"], out var error);
+
+        Assert.That(arguments, Is.Null);
+        Assert.That(error, Does.Contain("--window").And.Contain("--capture"));
+    }
+
+    [TestCase("")]
+    [TestCase("-")]
+    [TestCase("--seed")]
+    public void Parse_WithACaptureThatIsNoFile_NamesTheCapture(string file)
+    {
+        var arguments = SampleSceneArguments.Parse(["--capture", file], out var error);
+
+        Assert.That(arguments, Is.Null);
+        Assert.That(error, Does.Contain("--capture"));
+    }
+
+    [TestCase("x")]
+    [TestCase("-1")]
+    [TestCase("1.5")]
+    [TestCase("")]
+    public void Parse_WithASeedThatIsNoWholeNumber_NamesTheSeed(string seed)
+    {
+        var arguments = SampleSceneArguments.Parse(["--capture", "scene.png", "--seed", seed], out var error);
+
+        Assert.That(arguments, Is.Null);
+        Assert.That(error, Does.Contain("--seed").And.Contain(seed));
+    }
+
+    [TestCase("x")]
+    [TestCase("-1")]
+    public void Parse_WithATickThatIsNoWholeNumber_NamesTheTick(string tick)
+    {
+        var arguments = SampleSceneArguments.Parse(["--capture", "scene.png", "--tick", tick], out var error);
+
+        Assert.That(arguments, Is.Null);
+        Assert.That(error, Does.Contain("--tick").And.Contain(tick));
+    }
+
+    [TestCase("256")]
+    [TestCase("256x")]
+    [TestCase("256x128x64")]
+    [TestCase("wide")]
+    public void Parse_WithASizeThatIsNoPairOfSides_NamesTheSize(string size)
+    {
+        var arguments = SampleSceneArguments.Parse(["--capture", "scene.png", "--size", size], out var error);
+
+        Assert.That(arguments, Is.Null);
+        Assert.That(error, Does.Contain("--size").And.Contain(size));
+    }
+
+    [TestCase("0x128")]
+    [TestCase("256x0")]
+    [TestCase("8192x1440")]
+    [TestCase("2560x8192")]
+    public void Parse_WithASideOutsideWhatTheRendererTakes_NamesTheSize(string size)
+    {
+        var arguments = SampleSceneArguments.Parse(["--capture", "scene.png", "--size", size], out var error);
+
+        Assert.That(arguments, Is.Null);
+        Assert.That(error, Does.Contain("--size").And.Contain(size));
+    }
+
+    [Test]
+    public void Parse_WithTheSizeTheFrameBudgetIsStatedAt_ReadsIt()
+    {
+        var arguments = SampleSceneArguments.Parse(["--capture", "scene.png", "--size", "2560x1440"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That((arguments?.Width, arguments?.Height), Is.EqualTo((2560, 1440)));
+    }
+
+    [TestCase("mod")]
+    [TestCase("Modded")]
+    [TestCase("")]
+    public void Parse_WithAVariantThatIsNeitherBaseNorModded_NamesTheVariant(string variant)
+    {
+        var arguments = SampleSceneArguments.Parse(["--capture", "scene.png", "--variant", variant], out var error);
+
+        Assert.That(arguments, Is.Null);
+        Assert.That(error, Does.Contain("--variant"));
+    }
+
+    [Test]
+    public void Parse_WithAnOptionItDoesNotKnow_NamesTheOption()
+    {
+        var arguments = SampleSceneArguments.Parse(["--capture", "scene.png", "--frames", "4"], out var error);
+
+        Assert.That(arguments, Is.Null);
+        Assert.That(error, Does.Contain("--frames"));
+    }
+
+    [Test]
+    public void Parse_WithAnOptionMissingItsValue_NamesTheOption()
+    {
+        var arguments = SampleSceneArguments.Parse(["--capture", "scene.png", "--tick"], out var error);
+
+        Assert.That(arguments, Is.Null);
+        Assert.That(error, Does.Contain("--tick"));
+    }
+
+    [Test]
+    public void Parse_WithEveryRefusal_SaysHowTheProgramIsCalled()
+    {
+        _ = SampleSceneArguments.Parse(["--nonsense"], out var error);
+
+        Assert.That(error, Does.Contain(SampleSceneArguments.Usage));
+    }
+}

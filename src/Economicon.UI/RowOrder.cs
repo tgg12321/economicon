@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 
@@ -42,6 +42,12 @@ internal sealed class RowOrder
     /// The source's row numbers in display order, built again first if the source has gained or lost rows
     /// since the last call, so a caller never reads an order shorter or longer than the source.
     /// </summary>
+    /// <summary>
+    /// How many times the order has been built, which tells a table its rows may show in another order.
+    /// Compared for equality, so a count that wrapped still reads as another ordering.
+    /// </summary>
+    internal int Orderings { get; private set; }
+
     internal ReadOnlySpan<int> Current()
     {
         if (_rowCount != _rows.RowCount)
@@ -81,6 +87,11 @@ internal sealed class RowOrder
 
     private void Build(bool reuseTheOrder)
     {
+        unchecked
+        {
+            Orderings++;
+        }
+
         var rowCount = _rows.RowCount;
         EnsureRoomFor(rowCount);
         if (!reuseTheOrder)

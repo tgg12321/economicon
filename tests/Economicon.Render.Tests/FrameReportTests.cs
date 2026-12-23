@@ -216,6 +216,9 @@ public class FrameReportTests
         using var writer = new Renderer(_app, new RendererSettings(3, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
         var texture = _renderer.CreateTexture(1, 1, new byte[4]);
         Uploads.Finish(_renderer, _target, texture);
+        // The renderer's own rectangle texel reaches the GPU first, so the frames below carry only what
+        // this test gave them (work/m5-layout-tree/progress.md, T7).
+        Uploads.Finish(writer, _target);
         writer.WriteTexture(texture, 0, 1, new byte[4]);
         Assert.That(writer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True);
         writer.BeginFrame(_target, White, clears: 1);

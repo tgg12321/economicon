@@ -30,6 +30,9 @@ public sealed partial class PackManifest
     internal const string DependenciesField = "dependencies";
     internal const string VersionsField = "versions";
     internal const string CarriesCodeField = "carriesCode";
+    internal const string AssembliesField = "assemblies";
+    internal const string PathField = "path";
+    internal const string RunsField = "runs";
 
     private PackManifest(
         string id,
@@ -37,6 +40,7 @@ public sealed partial class PackManifest
         PackVersionRange gameVersions,
         ImmutableArray<PackDependency> dependencies,
         bool carriesCode,
+        ImmutableArray<PackAssembly> assemblies,
         ContentLocation where,
         ContentLocation idWhere,
         ContentLocation gameVersionsWhere)
@@ -46,6 +50,7 @@ public sealed partial class PackManifest
         GameVersions = gameVersions;
         Dependencies = dependencies;
         CarriesCode = carriesCode;
+        Assemblies = assemblies;
         Where = where;
         IdWhere = idWhere;
         GameVersionsWhere = gameVersionsWhere;
@@ -65,6 +70,12 @@ public sealed partial class PackManifest
 
     /// <summary>Whether the pack carries code. Its code is not loaded; a game shows this to the player.</summary>
     public bool CarriesCode { get; }
+
+    /// <summary>
+    /// The assemblies the pack carries, in the order the manifest names them, which is the order they load
+    /// in. Empty when the pack carries no code.
+    /// </summary>
+    public ImmutableArray<PackAssembly> Assemblies { get; }
 
     /// <summary>The pack and manifest file this came from, at the line the manifest opens on.</summary>
     public ContentLocation Where { get; }
@@ -100,12 +111,19 @@ public sealed partial class PackManifest
             });
         }
 
+        var assemblies = ImmutableArray.CreateBuilder<PackAssembly>(Assemblies.Length);
+        foreach (var assembly in Assemblies)
+        {
+            assemblies.Add(assembly with { Where = assembly.Where with { Pack = Id } });
+        }
+
         return new PackManifest(
             Id,
             Version,
             GameVersions,
             dependencies.MoveToImmutable(),
             CarriesCode,
+            assemblies.MoveToImmutable(),
             Where with { Pack = Id },
             IdWhere with { Pack = Id },
             GameVersionsWhere with { Pack = Id });
@@ -119,7 +137,10 @@ public sealed partial class PackManifest
         var (bytes, fault) = pack.Read(FileName);
         if (fault is null)
         {
-            return Read(pack.Pack, bytes);
+            var read = Read(pack.Pack, bytes);
+            return read.Manifest is { } manifest && AssemblyNotInThePackFault(pack, manifest) is { } missing
+                ? new PackManifestResult(null, missing)
+                : read;
         }
 
         // A folder with no manifest is not a pack at all, which is a plainer thing to be told than that one
@@ -136,6 +157,31 @@ public sealed partial class PackManifest
                     Ids = [pack.Pack],
                 })
             : new PackManifestResult(null, fault);
+    }
+
+    /// <summary>
+    /// The fault the manifest has when it names an assembly the pack does not hold, pointing at the line that
+    /// named it, or <see langword="null"/> when the pack holds every one. Only reading a manifest from its
+    /// pack can tell: reading bytes alone has no pack to look in.
+    /// </summary>
+    private static ContentError? AssemblyNotInThePackFault(ContentPack pack, PackManifest manifest)
+    {
+        foreach (var assembly in manifest.Assemblies)
+        {
+            if (ImmutableArray.BinarySearch(pack.Files, assembly.Path, StringComparer.Ordinal) < 0)
+            {
+                return new ContentError(
+                    ContentErrorKind.FileNotInPack,
+                    ContentStage.Reading,
+                    assembly.Where,
+                    $"this pack names '{assembly.Path}' as an assembly it carries but holds no file there")
+                {
+                    Ids = [assembly.Path],
+                };
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

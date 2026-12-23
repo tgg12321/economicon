@@ -59,7 +59,8 @@ public sealed partial class EngineSuite
     private Action<long> StartTableLoad(
         TimeProvider time, int warmUpFrames, int measuredFrames, int sortEveryFrames)
     {
-        var load = new TableLoad(time, warmUpFrames, measuredFrames, sortEveryFrames);
+        var load = new TableLoad(
+            time, TableLoadSize.Full, new FixedAdvanceFace(), warmUpFrames, measuredFrames, sortEveryFrames);
         _tableLoad = load;
 
         return load.RunFrame;

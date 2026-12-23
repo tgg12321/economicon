@@ -47,4 +47,46 @@ internal struct SpriteInstance
         _blue = sprite.Tint.Blue,
         _alpha = sprite.Tint.Alpha,
     };
+
+    /// <summary>
+    /// The record for one sprite cut to a clip's edges, which the caller has judged to cross it: the part
+    /// inside the clip, carrying the texture coordinates of the texels under that part. A sprite is an
+    /// axis-aligned rectangle, so the cut is exact and leaves the sprite in the batch it was already in
+    /// (progress.md, T7).
+    /// </summary>
+    internal static SpriteInstance CutTo(
+        in Sprite sprite, Texture texture, float clipLeft, float clipTop, float clipRight, float clipBottom)
+    {
+        var left = sprite.Position.X;
+        var top = sprite.Position.Y;
+        var right = left + sprite.Size.X;
+        var bottom = top + sprite.Size.Y;
+        var cutLeft = MathF.Max(left, clipLeft);
+        var cutTop = MathF.Max(top, clipTop);
+        var cutRight = MathF.Min(right, clipRight);
+        var cutBottom = MathF.Min(bottom, clipBottom);
+
+        var texCoordLeft = sprite.Source.Left * texture.TexelsAcross;
+        var texCoordTop = sprite.Source.Top * texture.TexelsDown;
+        var texCoordRight = (sprite.Source.Left + sprite.Source.Width) * texture.TexelsAcross;
+        var texCoordBottom = (sprite.Source.Top + sprite.Source.Height) * texture.TexelsDown;
+        var acrossPerUnit = (texCoordRight - texCoordLeft) / (right - left);
+        var downPerUnit = (texCoordBottom - texCoordTop) / (bottom - top);
+
+        return new SpriteInstance
+        {
+            _left = cutLeft,
+            _top = cutTop,
+            _width = cutRight - cutLeft,
+            _height = cutBottom - cutTop,
+            _texCoordLeft = texCoordLeft + ((cutLeft - left) * acrossPerUnit),
+            _texCoordTop = texCoordTop + ((cutTop - top) * downPerUnit),
+            _texCoordRight = texCoordRight - ((right - cutRight) * acrossPerUnit),
+            _texCoordBottom = texCoordBottom - ((bottom - cutBottom) * downPerUnit),
+            _red = sprite.Tint.Red,
+            _green = sprite.Tint.Green,
+            _blue = sprite.Tint.Blue,
+            _alpha = sprite.Tint.Alpha,
+        };
+    }
 }

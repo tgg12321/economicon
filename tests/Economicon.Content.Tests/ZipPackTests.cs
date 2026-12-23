@@ -72,6 +72,38 @@ public class ZipPackTests
         }
     }
 
+    // A host may close its packs and run the code they carried afterwards (src/Economicon.Cli/ScenarioCode.cs
+    // does), and that code may ask for a file at any time. A closed archive holds nothing, so a read there
+    // threw an exception out of the pack where a folder's read quietly went on. Both kinds answer one fault
+    // now, naming the pack and the file (work/m6-mod-loader/goal.md, T9).
+    [Test]
+    public void Read_AfterThePackWasClosed_GivesTheSameContentErrorForBothKinds()
+    {
+        var files = PackFiles();
+        using var folder = TestFolder.Create();
+        foreach (var file in files)
+        {
+            folder.WriteBytes(file.Path, file.Bytes);
+        }
+
+        using var holder = TestFolder.Create();
+        holder.WriteBytes(Archive, TestZip.Of(files));
+        var asFolder = OpenFolderWithoutFault(folder);
+        var asZip = OpenWithoutFault(holder);
+        asFolder.Dispose();
+        asZip.Dispose();
+
+        var fromFolder = asFolder.Read("defs/goods.json");
+        var fromZip = asZip.Read("defs/goods.json");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(fromZip.Error?.Kind, Is.EqualTo(ContentErrorKind.FileUnreadable));
+            Assert.That(fromZip.Error?.Where, Is.EqualTo(new ContentLocation(Pack, "defs/goods.json", 0, 0)));
+            Assert.That(fromFolder.Error, Is.EqualTo(fromZip.Error));
+        });
+    }
+
     [Test]
     public void Open_WithNoArchiveAtThePath_GivesAContentErrorRatherThanAnException()
     {
