@@ -185,5 +185,8 @@ questions.md holds no unanswered `Q` entry.
   after, on a PC 22% and 36% busy with the owner's own programs. The spread between runs (up to 84.4s at 43%
   busy) is that load, not the generator; the first run after any change to the analyzer assembly rebuilds every
   project and took 132.4s.
-- **CI:** the branch cannot start a run of its own — the owner's workflow runs a branch in full only once it has
-  a pull request — so the run this goal is judged on is this pull request's own, recorded below.
+- **CI:** green. The branch cannot start a run of its own — the owner's workflow runs a branch in full only once
+  it has a pull request — so the run this goal is judged on is this pull request's: run `51442575204` at
+  `69cbe8a6`, **all 19 jobs green**, `compare-trails` among them. That covers Windows x64, Linux x64 and Linux
+  ARM64, the three systems a pull request runs by the owner's own machine list; the Mac joins on `main`, which is
+  after the merge and every night.

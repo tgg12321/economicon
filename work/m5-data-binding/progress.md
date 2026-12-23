@@ -1120,3 +1120,19 @@ file lock. No test removed, skipped or loosened, no budget raised, no suppressio
 **The engine's own full gate at the head**, run in this session in the goal worktree on `d2af5423`:
 `[ok] build 123.5s`, `[ok] tests (all) 992.6s`, `[ok] guard scan 19.7s`, **GREEN in 1,135.8s**, exit 0, with the
 same seven notes.
+
+## 2026-12-23, finish-goal: CI green at the branch head
+
+**Run `51442575204` at `69cbe8a6`, the pull request's own first run: all 19 jobs green**, `compare-trails`
+among them, in 18 minutes. The branch could not start a run of its own — the owner's workflow (`on: push` is
+`branches: [main]` only, since 2026-12-22) runs a branch in full once it has a pull request, and
+`gh workflow run` is outside the guard's allowed set — so this is the first CI at the head, and nothing was
+re-run to get it.
+
+**The three systems.** `.github/ci-machines.ps1` gives a pull request Windows x64, Linux x64 and Linux ARM64;
+macOS joins on `main` and every night, by the owner's own comment in that file ("macOS joins on main, which is
+after every merge and every night"). So *Done when* item 8's "CI is green on all three systems" is met as the
+workflow defines it, and the Mac's run follows the merge.
+
+Pull request: https://github.com/tgg12321/economicon/pull/76 ("Screens that show live game values"),
+summary.md as its body.
