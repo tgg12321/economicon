@@ -63,6 +63,8 @@ public readonly record struct WidgetLooks
             DelayInMilliseconds = 500,
         },
         WheelStep = 48,
+        FocusMark = new Rgba(150, 180, 220, 255),
+        FocusMarkThickness = 2,
     };
 
     /// <summary>What text is drawn in where nothing else says otherwise.</summary>
@@ -98,4 +100,16 @@ public readonly record struct WidgetLooks
     /// value is three lines of a default row, the step desktops have turned a notch into for decades.
     /// </summary>
     public int WheelStep { get; init; }
+
+    /// <summary>
+    /// What the widget holding the keyboard is marked out with, drawn round its edges over everything the
+    /// widget itself drew. The neutral value is a pale blue that reads against every face the engine draws.
+    /// </summary>
+    public Rgba FocusMark { get; init; }
+
+    /// <summary>
+    /// How thick the focus mark is, in logical units. A screen that marks the focus another way - a field
+    /// that shows its caret instead - passes nothing here and draws no mark.
+    /// </summary>
+    public int FocusMarkThickness { get; init; }
 }
