@@ -8,9 +8,16 @@ public sealed class SessionPort
     internal Func<bool> TryAdvance { get; }
     internal SubmitOrder Submit { get; }
     internal Func<long> Tick { get; }
+    internal Action<long>? TakeEvents { get; }
 
-    /// <summary>Bind TryAdvance, Submit and a read of Tick on the same session.</summary>
-    public SessionPort(Func<bool> tryAdvance, SubmitOrder submit, Func<long> tick)
+    /// <summary>
+    /// Bind TryAdvance, Submit and a read of Tick on the same session. takeEvents, when the game's composition
+    /// code gives one, runs on the simulation thread after every tick that closed, with the number of that
+    /// tick: copy each outbound event type's OutboundLastTick into an <see cref="OutboundEvents{T}"/> there and
+    /// keep no span of it, because the next tick that closes replaces what the span reads. A throw from it
+    /// faults the simulation.
+    /// </summary>
+    public SessionPort(Func<bool> tryAdvance, SubmitOrder submit, Func<long> tick, Action<long>? takeEvents = null)
     {
         ArgumentNullException.ThrowIfNull(tryAdvance);
         ArgumentNullException.ThrowIfNull(submit);
@@ -18,5 +25,6 @@ public sealed class SessionPort
         TryAdvance = tryAdvance;
         Submit = submit;
         Tick = tick;
+        TakeEvents = takeEvents;
     }
 }

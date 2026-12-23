@@ -28,7 +28,7 @@ that many, which is how the byte format writes a string.
 ```
 head, once, identity first so a refusal needs only the opening bytes
   bytes  "ESAV", the four bytes a save starts with
-  u8     format version, 1
+  u8     format version, 2 when the head carries the code its packs brought, 1 when it does not
   u32    simulation version, the engine behaviour the world ran on
   i64    the tick the world was at, so listing a folder of saves costs only their heads
   u32 + bytes  the hash over the defs of the content; no bytes names no content at all
@@ -37,6 +37,10 @@ head, once, identity first so a refusal needs only the opening bytes
     i32          version major
     i32          version minor
     i32          version patch
+  u32    how many assembly files the packs brought, at format version 2 only, then that many
+    u32 + bytes  the ID of the pack that carried the file
+    u32 + bytes  the file's path inside that pack
+    u64          the hash of the bytes it was loaded from
   u32    how many modules the world loaded, then that many in registration order
     u32 + bytes  the module as pack:name
     i32          version major
@@ -89,11 +93,17 @@ later build may add a kind the way this version added the session's, and a build
 file and gets every part it does know. Only a change that breaks a reader of this version raises the format
 version, and then this build refuses the file, naming its version and the one the build reads.
 
-The head has no such room: it is positional and read in one pass, so a build reads the head of its own
-format version and nothing else. The fingerprint and the pack count were written as a block of no bytes and
+The head has no such room: it is positional and read in one pass, so a build reads the head of a format
+version it knows and nothing else. The fingerprint and the pack count were written as a block of no bytes and
 a count of zero before any content was loaded, and filling them in kept the format version where it was: a
 save that names no content is still that block and that count, so the saves written before carry what a
 reader of this version expects.
+
+The code its packs brought is the one part the head had no room for at all: a reader of version 1 would take
+the count of files for a chunk kind, so the version is what says the part is there. A save is written at the
+lowest version that can hold it - version 1 when the packs brought no code, which is that save in every byte,
+and version 2 when they did - and this build reads both. It is the rule a zip entry's "version needed to
+extract" follows: the number says what a reader must understand to read this file, not what its writer knew.
 
 ## Writing one
 
@@ -142,5 +152,8 @@ a save whose two ticks disagree, naming both.
 - **A tick costs it nothing.** Taking the snapshot copies the world's stores on its own thread; the head, the
   compressing and the writing all happen on the saving thread.
 - **A save says what it needs.** Every part a build has to have to load the world - the engine behaviour, the
-  modules, the packs, the stores and their versions - and the tick it was taken at are in the head, in bytes
-  a reader can refuse on without reading the world.
+  modules, the packs, the code those packs brought, the stores and their versions - and the tick it was taken
+  at are in the head, in bytes a reader can refuse on without reading the world.
+- **A save knows which build of a mod made it.** The code part hashes the bytes every assembly of a pack was
+  loaded from, so a mod rebuilt under the version it already had is a different fingerprint. It is not a
+  changed module and does not refuse the save; a build that loads such a save says which pack's code moved.

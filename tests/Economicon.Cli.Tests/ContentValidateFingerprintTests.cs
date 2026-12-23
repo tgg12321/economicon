@@ -3,6 +3,7 @@
 using System.Text.Json;
 using Economicon.Content;
 using Economicon.Core;
+using Economicon.Mods;
 using Economicon.Sim;
 using NUnit.Framework;
 using SampleBasePack;
@@ -72,6 +73,29 @@ public class ContentValidateFingerprintTests
             ModulesOf(report.RootElement.GetProperty("fingerprint")), Is.EqualTo(TheModsModuleAlone));
     }
 
+    /// <summary>
+    /// The number this verb prints for a set of packs that carry code is the number a run over the same packs
+    /// takes: the verb hashes the assemblies the loader opened and no module is made to get them
+    /// (work/m6-code-fingerprint/goal.md, Done when, last item). Without the code part two builds of one mod
+    /// under one version would print one number here and be told apart everywhere else.
+    /// </summary>
+    [Test]
+    public void ContentValidate_APackCarryingAMod_PrintsTheValueTakenOverTheCodeThatPackLoaded()
+    {
+        using var folder = PackFolder.Create();
+        var carrier = folder.PackCarrying("carrier", TheModsAssembly);
+
+        var run = Validate([carrier], new ModuleCatalog(() => new WorkshopModule()));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.Zero, run.Error);
+            Assert.That(
+                ValueOf(run), Is.EqualTo(FingerprintOf(carrier, overTheCodeItCarries: true).ToString()));
+            Assert.That(ValueOf(run), Is.Not.EqualTo(FingerprintOf(carrier).ToString()));
+        });
+    }
+
     [Test]
     public void ContentValidate_TheSameSourcesTwice_PrintsTheSameFingerprint()
     {
@@ -127,13 +151,19 @@ public class ContentValidateFingerprintTests
     /// The fingerprint of what <paramref name="source"/> loads as, taken through the public API alone, run by
     /// a host whose catalog carries the mod's module and nothing else.
     /// </summary>
-    private static ContentFingerprint FingerprintOf(string source)
+    private static ContentFingerprint FingerprintOf(string source, bool overTheCodeItCarries = false)
     {
         var defTypes = Registered();
         using var packs = PackSet.Open([source]);
         var load = ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]));
-        return ContentFingerprint.Of(load, packs, defTypes, [TheModsModule]);
+        var code = overTheCodeItCarries ? LoadedCode.Of(packs).Fingerprinted : [];
+        return ContentFingerprint.Of(load, packs, defTypes, [TheModsModule], code);
     }
+
+    // The mod's assembly as any pack's bytes: read off the disk beside these tests and written into a pack
+    // folder, so the loader reaches it the way it reaches a modder's.
+    private static byte[] TheModsAssembly =>
+        File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestMod.dll"));
 
     private static string? ValueOf((int ExitCode, string Output, string Error) run)
     {

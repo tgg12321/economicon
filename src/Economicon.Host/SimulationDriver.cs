@@ -241,6 +241,27 @@ internal sealed class SimulationDriver : IDisposable
         }
     }
 
+    /// <summary>Run one tick if the session can, and carry what it published out to the frame.</summary>
+    private void Advance(TimeSpan interval, long now, ref long start)
+    {
+        if (!_session.TryAdvance())
+        {
+            Volatile.Write(ref _waiting, Tick);
+            _wake.WaitOne(1);
+            return;
+        }
+
+        var finished = _clock.GetTimestamp();
+        start = _clock.GetElapsedTime(now, finished) >= interval ? finished : now;
+        Volatile.Write(ref _waiting, -1);
+        var closed = _session.Tick() - 1;
+
+        // Carried before the new tick is published, so a frame that sees the tick finds that tick's events
+        // already in the buffer. Tick is the tick the session runs next, so the one that closed is one behind.
+        _session.TakeEvents?.Invoke(closed);
+        Volatile.Write(ref _tick, closed + 1);
+    }
+
     private void Run()
     {
         try
@@ -274,18 +295,7 @@ internal sealed class SimulationDriver : IDisposable
                     continue;
                 }
 
-                if (_session.TryAdvance())
-                {
-                    var finished = _clock.GetTimestamp();
-                    start = _clock.GetElapsedTime(now, finished) >= interval ? finished : now;
-                    Volatile.Write(ref _waiting, -1);
-                    Volatile.Write(ref _tick, _session.Tick());
-                }
-                else
-                {
-                    Volatile.Write(ref _waiting, Tick);
-                    _wake.WaitOne(1);
-                }
+                Advance(interval, now, ref start);
             }
         }
         catch (Exception cause)

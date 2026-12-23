@@ -35,6 +35,22 @@ public sealed class HostFrameReport
     /// <summary>Mapped orders refused because the queue was full during this frame.</summary>
     public int RefusedOrders { get; internal set; }
 
+    /// <summary>Row values this frame's views applied from the newest publication, over every view.</summary>
+    public int BindingChanges { get; internal set; }
+
+    /// <summary>Row positions this frame's views compared against the publication, over every view.</summary>
+    public int RowsCompared { get; internal set; }
+
+    /// <summary>Visible rows this frame's views read again because their values changed, over every view.</summary>
+    public int RowsRebuilt { get; internal set; }
+
+    /// <summary>
+    /// Outbound events dropped by a full buffer since the simulation started, over every type. It counts up,
+    /// unlike the per-frame numbers: a frame that drops events is a frame that fell behind, and the total is
+    /// what says how much a run lost.
+    /// </summary>
+    public long DroppedEvents { get; internal set; }
+
     /// <summary>Pump to the observed GPU completion of <see cref="ResponseSubmission"/>, null until then.</summary>
     public TimeSpan? ResponseLatency { get; internal set; }
 
@@ -50,6 +66,10 @@ public sealed class HostFrameReport
             json.WriteStartObject();
             json.WriteNumber("hostFrame", HostFrame);
             json.WriteNumber("refusedOrders", RefusedOrders);
+            json.WriteNumber("droppedEvents", DroppedEvents);
+            json.WriteNumber("bindingChanges", BindingChanges);
+            json.WriteNumber("rowsCompared", RowsCompared);
+            json.WriteNumber("rowsRebuilt", RowsRebuilt);
             long? common = Shown.Count == 0 ? null : Shown[0].Tick;
             json.WriteStartObject("publicationTicks");
             foreach (var view in Shown)

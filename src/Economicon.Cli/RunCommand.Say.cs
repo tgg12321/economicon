@@ -20,6 +20,7 @@ internal static partial class RunCommand
         output.WriteLine($"Run {run.Folder.RunId} written to {run.Folder.Path}");
         SayWhichPacksBuiltIt(PackListing.Of(run.Packs, skipped: 0, scenario.Settings.PageSize), output);
         SayWhichPacksTheSaveWasMadeWith(run.Loaded, scenario.Settings.PageSize, output);
+        SayWhetherTheSavesCodeChanged(run.Loaded, run.Fingerprint, output);
         if (run.KeptSnapshot is { } snapshot)
         {
             output.WriteLine($"World kept as {snapshot}, which econ inspect answers queries on");
@@ -64,6 +65,23 @@ internal static partial class RunCommand
             ? string.Empty
             : ": " + string.Join(", ", packs.Shown.Select(pack => $"{pack.Id} {pack.Version}"));
         output.WriteLine($"Save made with {counted}{named}");
+    }
+
+    // A mod rebuilt under the version it already had is not a changed module, so the save loaded (goal.md,
+    // "Saves"); what is left to say is which pack's code moved, which is the one thing about the load a
+    // player cannot see for himself. Only the code part is asked about: a pack the save had and this run has
+    // not is the two pack lines above, and the defs are the run's own content.
+    private static void SayWhetherTheSavesCodeChanged(
+        LoadedSave? loaded, ContentFingerprint now, TextWriter output)
+    {
+        if (loaded?.Metadata.Content?.TheCodeDifferenceFrom(now) is not { } changed)
+        {
+            return;
+        }
+
+        output.WriteLine(
+            $"The mod code changed since the save was made: {changed.Expected} in the save, "
+            + $"{changed.Found} in this run");
     }
 
     // Bounded the same way as the claims: a page of the changes the watches saw and then how many there

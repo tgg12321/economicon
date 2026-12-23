@@ -14,9 +14,9 @@ namespace Economicon.Mods.Tests;
 /// <summary>
 /// A mod's system costs a tick no more than an engine one: a world whose schedule holds a system that came
 /// out of a pack folder allocates nothing per tick (.claude/rules/performance.md; work/m6-mod-loader/goal.md).
-/// Loading reads bytes, makes a context and reflects over a type, all of which allocate; none of that may
-/// reach the tick, and a delegate, a boxed value or a closure left on the path from the loaded module into
-/// the schedule would show here as bytes per tick.
+/// Loading reads bytes, hashes them for the fingerprint, makes a context and reflects over a type, all of
+/// which allocate; none of that may reach the tick, and a delegate, a boxed value or a closure left on the
+/// path from the loaded module into the schedule would show here as bytes per tick.
 /// </summary>
 // Allocation.Measure counts the bytes of one thread, so nothing else may run beside this fixture.
 [NonParallelizable]
@@ -38,7 +38,8 @@ public class LoadedSystemAllocationTests
     {
         using var folder = TestFolder.Create();
         using var packs = PackSet.Open([StandInPacks.CodePackAt(folder, PackId, StandInPacks.Lockstep)]);
-        var loaded = PackModules.Of(LoadedCode.Of(packs));
+        var code = LoadedCode.Of(packs);
+        var loaded = PackModules.Of(code);
         var floor = loaded.Modules.Single(module => module.Id == TheFloorModule).New();
         using var host = new WorldUnderTest();
         var world = host.Build([floor]);
@@ -49,6 +50,10 @@ public class LoadedSystemAllocationTests
         {
             Assert.That(allocated, Is.Zero);
             Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+
+            // The pack's code was hashed, and hashed at load: the bytes were read and folded once, before
+            // the first tick, so none of those bytes is on the count above.
+            Assert.That(code.Packs.Single().Hashed.Single().Hash, Is.Not.Zero);
 
             // The ticks ran the mod's own system, not an empty schedule: every cell of its floor has warmed.
             Assert.That(

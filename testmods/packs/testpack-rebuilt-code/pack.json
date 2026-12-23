@@ -1,0 +1,14 @@
+// The one pack committed in this repo that carries code: a mod's assembly, as a player would install it,
+// with the bytes committed rather than built here. A build's own bytes carry the machine they were built on
+// (work/m6-code-fingerprint/progress.md, T7), so a pack whose code this repo rebuilt could never give the
+// same fingerprint on Windows, Linux and macOS, which is the one thing CI compares it for.
+// The assembly is testmods/TestMod.Rebuilt.One, built as README.md in this folder says; its other build is
+// what the save, replay and session refusals are proved against.
+{
+  "id": "testrebuilt",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": [],
+  "carriesCode": true,
+  "assemblies": [{ "path": "code/TestMod.Rebuilt.dll", "runs": "simulation" }]
+}

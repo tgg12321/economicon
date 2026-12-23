@@ -967,3 +967,8 @@ at 61bcbb12 on 2026-12-23. status.md is `stuck` until one of those lifts.
 `ChartLoadTests` reads `BytesTheOtherThreadsAllocated` ahead of the warm-up frames. That order made three sister tests
 red online with 24 bytes a background thread allocates once. Use `Allocation.MeasureEveryThread(...)` as
 `LayoutLoadTests` and `DrawnTableLoadTests` on `main` do. The budget stays 0 bytes.
+
+## 2026-12-23 — Orchestrator: data binding is merged in, T9 is workable
+`goal/m5-data-binding` passed its review and is merged into this branch, both sides of every conflict kept. The wait of
+T9 on it is cleared. `ChartLoadTests` now counts the other threads after the warm-up (`Allocation.MeasureEveryThread`),
+still 0 bytes, so the note above is done. **Do not wait for online runs in a session**; the plan's text is fixed.

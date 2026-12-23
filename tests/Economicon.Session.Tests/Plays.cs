@@ -69,12 +69,33 @@ internal static class Plays
     }
 
     /// <summary>
-    /// The largest claim a peer may send: as many packs and modules as a claim carries, each named as long
-    /// as a name may be.
+    /// <paramref name="count"/> assemblies whose pack IDs and paths inside their pack are each as long as
+    /// one may be, which is the heaviest code part a peer can claim.
     /// </summary>
-    internal static ContentFingerprint TheHeaviestClaim(int packs, int modules) =>
+    internal static FingerprintedCode[] LongestNamedCode(int count)
+    {
+        var code = new FingerprintedCode[count];
+        for (var file = 0; file < count; file++)
+        {
+            var number = file.ToString(CultureInfo.InvariantCulture);
+            var id = "c" + new string('x', NamespacedId.MaxPackIdLength - 1 - number.Length) + number;
+            var path = new string('z', ContentLimits.MaxPathLength - number.Length) + number;
+            code[file] = new FingerprintedCode(id, path, (ulong)file);
+        }
+
+        return code;
+    }
+
+    /// <summary>
+    /// The largest claim a peer may send: as many packs, modules and assemblies as a claim carries, each
+    /// named as long as a name may be.
+    /// </summary>
+    internal static ContentFingerprint TheHeaviestClaim(int packs, int modules, int codeFiles = 0) =>
         ContentFingerprint.Of(
-            LongestNamedPacks(packs), Named(LongestNamedModules(modules)), contentHash: 0xFEDC_BA98_7654_3210);
+            LongestNamedPacks(packs),
+            Named(LongestNamedModules(modules)),
+            LongestNamedCode(codeFiles),
+            contentHash: 0xFEDC_BA98_7654_3210);
 
     /// <summary>These modules as a fingerprint names them, by ID and version.</summary>
     internal static FingerprintedModule[] Named(IReadOnlyList<IModule> modules)

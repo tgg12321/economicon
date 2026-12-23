@@ -49,7 +49,8 @@ public class InspectRuleBindingsTests
     private static string TheSnapshot(SnapshotFolder folder, string pack, bool withDemand)
     {
         IModule[] modules = withDemand ? [new SampleModule(), new DemandModule()] : [new SampleModule()];
-        var content = ScenarioContent.LoadedFrom([BasePack.Folder, pack], TheModules.DefTypes(), TheModules.RuleValues());
+        var content = ScenarioContent.LoadedFrom(
+            [BasePack.Folder, pack], TheModules.DefTypes(), TheModules.RuleValues(), []);
         Assert.That(content.Defs, Is.Not.Null, string.Join(Environment.NewLine, content.Faults));
         using var jobs = new JobScheduler(threadCount: 1);
         using var metrics = new MetricSampler(capacity: 1);

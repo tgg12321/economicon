@@ -62,6 +62,28 @@ TestMod.Presentation.WarmthTrend.Record(long tick, System.ReadOnlySpan<TestMod.P
 TestMod.Presentation.WarmthTrend.Report.get -> Economicon.UI.ChartReport
 TestMod.Presentation.WarmthTrend.Text.get -> Economicon.UI.TextFrameReport
 TestMod.Presentation.WarmthTrend.WarmthTrend(Economicon.Platform.App! app, Economicon.Core.JsonLinesLog! log, System.ReadOnlyMemory<byte> file) -> void
+TestMod.Presentation.WarmthReading
+TestMod.Presentation.WarmthReading.Cell -> long
+TestMod.Presentation.WarmthReading.Warmth -> long
+TestMod.Presentation.WarmthReading.WarmthReading() -> void
+TestMod.Presentation.WarmthReadings
+TestMod.Presentation.WarmthReadings.Cells.get -> Economicon.UI.RowsOf<TestMod.Presentation.WarmthReading>!
+TestMod.Presentation.WarmthReadings.Handover.get -> Economicon.Sim.PublicationHandover<TestMod.Presentation.WarmthReading>!
+TestMod.Presentation.WarmthReadings.Rows(int property) -> Economicon.UI.RowSource!
+TestMod.Presentation.WarmthReadings.Subscribe(Economicon.Sim.World! world) -> void
+TestMod.Presentation.WarmthReadings.TakeTheNewest() -> bool
+TestMod.Presentation.WarmthReadings.TakenAt.get -> string!
+TestMod.Presentation.WarmthReadings.TakenAt.set -> void
+TestMod.Presentation.WarmthReadings.Text(int property) -> string!
+TestMod.Presentation.WarmthReadings.Tick.get -> long
+TestMod.Presentation.WarmthReadings.Truth(int property) -> bool
+TestMod.Presentation.WarmthReadings.VersionOf(int property) -> int
+TestMod.Presentation.WarmthReadings.WarmthReadings(int bufferCount) -> void
+TestMod.Presentation.WarmthReadings.WholeFloor.get -> bool
+TestMod.Presentation.WarmthReadings.WholeFloor.set -> void
+TestMod.Presentation.WarmthReadings.Write(System.ReadOnlySpan<Economicon.Core.EntityId> ids, System.Span<TestMod.Presentation.WarmthReading> rows) -> void
+TestMod.Presentation.WarmthReadings.Write(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values, System.Span<TestMod.Presentation.WarmthReading> rows) -> void
+TestMod.Presentation.WarmthReadings.Write(int column, System.ReadOnlySpan<long> values, System.Span<TestMod.Presentation.WarmthReading> rows) -> void
 TestMod.Presentation.WidgetShopfront
 TestMod.Presentation.WidgetShopfront.Dispose() -> void
 TestMod.Presentation.WidgetShopfront.Paint(System.Span<byte> pixels) -> Economicon.Render.FrameReport!
@@ -102,6 +124,12 @@ static TestMod.Presentation.WarmthBarType.Registrant.get -> Economicon.Core.Name
 static TestMod.Presentation.WarmthTrend.Background.get -> Economicon.Render.Rgba
 static TestMod.Presentation.WarmthTrend.FontId.get -> Economicon.Core.NamespacedId
 static TestMod.Presentation.WarmthTrend.Ink.get -> Economicon.Render.Rgba
+static TestMod.Presentation.WarmthReadings.BoundCommandNames.get -> string!
+static TestMod.Presentation.WarmthReadings.BoundPropertyNames.get -> string!
+static TestMod.Presentation.WarmthReadings.BoundViewName.get -> string!
+static TestMod.Presentation.WarmthReadings.KindOf(int property) -> Economicon.UI.BoundKind
+static TestMod.Presentation.WarmthReadings.TryCommandNamed(string! name, out int command) -> bool
+static TestMod.Presentation.WarmthReadings.TryPropertyNamed(string! name, out int property) -> bool
 static TestMod.Presentation.WidgetShopfront.Background.get -> Economicon.Render.Rgba
 static TestMod.Presentation.WidgetShopfront.Banner.get -> Economicon.Core.NamespacedId
 static TestMod.Presentation.WidgetShopfront.Sign.get -> Economicon.Core.NamespacedId

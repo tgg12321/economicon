@@ -56,7 +56,7 @@ internal static partial class SampleContent
         var load = ContentLoad.Of(packs, defTypes, ModuleRuleValues.Of(Modules()));
         var named = Array.ConvertAll(
             Modules(), static module => new FingerprintedModule(module.Id, module.Version));
-        return (DatabaseOf(load), load.Rules, ContentFingerprint.Of(load, packs, defTypes, named));
+        return (DatabaseOf(load), load.Rules, ContentFingerprint.Of(load, packs, defTypes, named, []));
     }
 
     /// <summary>The slot of the def called <paramref name="id"/>, which the pack holds.</summary>

@@ -183,6 +183,36 @@ public class TableRebuildTests
     }
 
     [Test]
+    public void LayOut_TheFirstLayout_CountsEveryVisibleRowReLaidOut()
+    {
+        LayOut();
+
+        Assert.That(_table.RowsRebuilt, Is.EqualTo(3));
+    }
+
+    [Test]
+    public void LayOut_AFrameInWhichNothingChanged_CountsNoRowReLaidOut()
+    {
+        LayOut();
+
+        LayOut();
+
+        Assert.That(_table.RowsRebuilt, Is.Zero);
+    }
+
+    [Test]
+    public void LayOut_AFrameInWhichOneVisibleRowChanged_CountsThatRowAloneReLaidOut()
+    {
+        LayOut();
+        _stock[1] = 5L;
+        _rows.Changed(1, 1);
+
+        LayOut();
+
+        Assert.That(_table.RowsRebuilt, Is.EqualTo(1));
+    }
+
+    [Test]
     public void LayOut_AnotherRowTakingTheSlotOfOneThatChangedWhileItLeft_BuildsTheTextOfTheRowThatArrived()
     {
         LayOut();

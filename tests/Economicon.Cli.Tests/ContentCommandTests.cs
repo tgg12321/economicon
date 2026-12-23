@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using NUnit.Framework;
@@ -52,10 +52,10 @@ public class ContentCommandTests
     {
         using var folder = PackFolder.Create();
         var basePack = folder.Pack("base-folder", PackFolder.Manifest("base"));
-        var mod = folder.Zip(
+        var mod = folder.ZipCarrying(
             "mod",
             PackFolder.Manifest("alpha.mod", dependencies: "base", carriesCode: true),
-            (PackFolder.CodePath, "not really an assembly, but a file the pack holds"));
+            TheModsAssembly);
 
         var run = Run(["content", "validate", mod, basePack, "--json", "--game", "1.2.0"]);
 
@@ -614,6 +614,11 @@ public class ContentCommandTests
         return [.. report.RootElement.GetProperty("errors").GetProperty("shown")
             .EnumerateArray().Select(fault => fault.GetProperty("kind").GetString()!)];
     }
+
+    // The mod's assembly as any pack's bytes: validate loads the code of a set it takes a fingerprint over,
+    // so a pack of this set that says it carries code has to carry code a load can read.
+    private static byte[] TheModsAssembly =>
+        File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestMod.dll"));
 
     private static (int ExitCode, string Output, string Error) Run(string[] arguments)
     {
