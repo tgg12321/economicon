@@ -238,7 +238,7 @@ public class CiWorkflowTests
 
     // A finished goal's pull request is the only full run its branch gets, so losing that trigger would merge work
     // nothing checked; a push trigger wider than main brings back the runs nobody waits for. Pull requests run no
-    // Mac job, so main's push and the nightly run are where a Mac-only fault is seen.
+    // Mac job, and neither does main's push, so the nightly run is where a Mac-only fault is seen.
     [Test]
     public void CheckWorkflow_RunsOnEveryPullRequest_EveryPushToMain_EveryNight_AndByHand()
     {
