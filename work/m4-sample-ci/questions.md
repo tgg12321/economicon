@@ -16,7 +16,7 @@ render, and no platform the goal names is skipped.
 **To change it later:** Two reference PNGs with provenance, a repeated-capture measurement on that machine and
 one flag in the check matrix that turns its capture steps on. No comparator or helper change.
 
-## A2 (T1, 2026-12-22): The capture helper's own tests run in the slow tier, not the fast one
+## A2 (T1, 2026-12-22): The capture helper's own tests run with the slow checks, not the quick ones
 **Question:** T1's last criterion asks that the helper's tests run "at a small picture size inside the fast-test
 limit". Starting pwsh costs about a second before the sample has drawn anything, and these tests start pwsh and
 then a second process inside it. Should they be fast-tier tests?
@@ -90,7 +90,7 @@ each. The flag, the comparison and the tests stay as they are. Two temporary bra
 (`tmp/m4-sample-ci-mac-capture`, `tmp/m4-sample-ci-mac-capture-2`) are left on GitHub; deleting a remote
 branch needs the owner.
 
-## Q1 (T5, 2026-12-22): Start one Mac check run so the Mac's own pictures are checked against the stored ones?
+## Q1 (T5, 2026-12-22): Start one Mac run so its own pictures are checked against the stored ones?
 **Decision:** Will you start one Mac run of the checks by hand, or wait until this work is merged?
 **Why it matters:** The Mac drew both pictures and they match what is stored, but the automatic check that
 compares them has not run on a Mac yet, so nothing has proved it catches a Mac that drifts.
@@ -189,7 +189,7 @@ pixels differ, largest channel difference 243`, modded `240 of 3686400, largest 
 shipped build's two captures in the native job failed the same way against the Linux references, while that
 job's check that the two builds agree still held at 0 differing pixels.
 
-## A7 (T7, 2026-12-23): Owner review: the full check is red on this PC on main as well, so the goal is not held for it
+## A7 (T7, 2026-12-23): Owner review: the full check is red on this PC on main too, so the goal is not held
 
 **Question:** The goal asks for `scripts/check.ps1 -Full` green in this worktree. It is red here - may the
 goal be finished without it?

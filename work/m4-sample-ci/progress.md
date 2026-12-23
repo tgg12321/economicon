@@ -673,3 +673,42 @@ concurrency comment and this branch's `native-aot` timeout line, both already ex
 - The two-minute limit on the builds those quality tests spawn is marginal on this PC (A7). Worth a goal of
   its own: measure the fresh-copy `dotnet build src/Economicon.Cli` here and decide whether the limit, or the
   way the tests spawn builds, should change.
+
+## finish-goal (2026-12-23)
+
+**Adversary round 1 - SHIP, no findings.** The review ran against commit `9be66bc8` with `main` as the base.
+It found no goal gap, no bug and no untested behavior: every *Done when* item it could test is met. What it
+proved for itself, rather than took from progress.md: the six committed references each carry the sha256 its
+own runner's log printed (runs 51226538172 for Windows and Linux, 51238874147 for the Mac), so no reference is
+another machine's pixels; the Mac really compares (run 51242771256, `0 of 3686400 pixels differ` for both
+variants on Metal); the deliberate red is the comparison itself and nothing else (run 51303768210, all three
+check jobs and `native-aot` red on their own comparison steps after both captures held); and it reproduced the
+documented capture and comparison commands at HEAD on this PC, six captures to the same two hashes. It tried
+four ways to make the check pass vacuously - a 1280x720 capture in the base capture's place (`SizesDiffer`,
+exit 1), a 5120x2880 capture (refused, exit 1 with both streams kept), a comparison that can never fail a job
+(`$run.ExitCode -eq 0` to `$true`: 7 of 19 `SampleComparison*` tests red) and a build comparison that never
+compares (`$disagreements = @()`: 10 of 22 `SampleBuilds*` tests red) - and each was caught. Its own full-gate
+run was red on exactly the thirteen build-spawning tests A7 names, while five lanes were building; it could
+not therefore confirm or deny A7 from a quiet PC.
+
+Its nine notes, all non-blocking. Fixed here, no second review: three owner-text slips in questions.md (A2's
+heading said "tier", Q1's heading was 86 characters and A7's 94, against the 80 and 90 the workflow doc sets).
+The rest are follow-ups below, except two that need nothing: the `native-aot` job's growth from about 3 to 11
+minutes is the two sample builds it now does, with its raised timeout and reason already recorded in the T6
+entry; and every "Notes for review" line in the gate output is accounted for (the `.github/*` CI files, each
+with a reason per task, and the two "removes a line" entries explained in the T6 entry) - no suppression, no
+skipped, removed or renamed test, no loosened budget, no package, no process file.
+
+**Follow-ups from the review**
+- `.github/sample-builds.ps1:60-69` leaves `frames` and `spritesSkipped` out of the fields two builds may
+  differ in, so the shipped and ordinary builds must have drawn the same *number* of frames. `frames` is the
+  readiness loop's count, closer to timing than to the stable fields the goal lists; all of the review's and
+  this session's captures reported 4, but a slow runner could turn that step red with identical pictures.
+  Adding the two to the transient list is a line and a test, and is not what the goal's own use reaches.
+- `tests/Economicon.Quality.Tests/AcceptanceRecordTests.cs:528` scrapes every `Verbs*.cs` with a pattern that
+  also matches option names, so `--difference` and `file` sit in its "binary verbs" list. The assertion only
+  goes one way, so nothing is wrong today; the list reads stricter than it is.
+- The check job has no test pinning its capture steps to the recorded specification the way the native job's
+  `NativeAotJob_CapturesAtTheOneRecordedSpecification` does. A step that passed its own `-Width` is caught
+  only by the comparison's size mismatch - which the review proved does catch it - so the gap is in what the
+  tests say, not in what CI does.
