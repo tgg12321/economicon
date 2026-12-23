@@ -897,3 +897,11 @@ from two sessions ago: the last four pushes, T7's two and this task's, have star
 that exists is that one, and it is red for the reason T7 recorded - the hosted queue cancelled both macOS
 jobs, so `compare-trails` found three trails where it wants four, and the three it found are identical to the
 byte. Nothing to act on here; the next session checks again.
+
+**No workable task is left.** T1 to T8 pass. T9 is the held measurement task - every timing on the owner's
+PC, every baseline and adding `bind-load` to the `presentation` suite of `econ bench` - which goal.md
+(*Performance*) says stays blocked until he lifts the pause and is never counted as passed, and which also
+waits on `m4-frame-bench` reaching `main`. goal.md says the goal can finish and merge without it, with each
+held measurement listed in the summary as an open follow-up with its command and budget, so the next session
+runs `finish-goal` rather than looking for another task. Health is `on-track`, not `stuck`: nothing is
+waiting on an answer, the repo is green and the branch is ready for its review.
