@@ -717,3 +717,63 @@ suite is T9 and held with the timings.
 press, which `NextFrame_AViewRespondingToAFrameWithNoPress_ReportsTheFrameItRespondedIn` holds.
 `PooledCopyFirstSaveAllocationTests` failed once in the fast check on the busy PC and passed 5 of 5 alone; nothing here
 touches saving. T9 stays open as goal.md allows: finish the goal with it listed as an open measurement.
+
+## Adversary round 1 (2026-12-23): FIX FIRST
+Reviewed `96b49e8a` on `goal/m5-widgets`. Verdict **FIX FIRST**: one bug, nine notes, three risks. T9 was
+excluded from the review as goal.md *Performance* holds it.
+
+**The finding, taken as T10.** `WidgetTree.Pointer.cs:106-121` and `:123-141` throw away the second press when
+one pumped frame carries more than one button transition (down-up-down, or up-down while a press is held). The
+widget never reads pressed again, its release is no click, and `PointerIsTaken` goes false while the button is
+physically still down, so `GameHost.Input.cs:29` latches the held press onto the game. That is goal.md
+*Approach*, "Claiming input" ("a press that began on a widget stays with the UI") and T3 acceptance 4, and it is
+the next value of exactly the input goal.md *Dependencies* calls out under "Two sources of press state": one
+`InputState` frame holding a whole frame's presses. Three `Economicon.UI.Tests` probes and one
+`Economicon.Host.Tests` probe fail on HEAD; the adversary's own fix (keep the hold when `IsDown` is still true
+at the frame's end) turns all four green with 688/688 UI and 76/76 host tests still passing. T10 carries those
+probes as its acceptance.
+
+**The gate could not be judged this session.** `check.ps1 -Full` came back `RED in 1,708.6s`, and the
+adversary's two runs `RED in 927.2s` and `RED in 1,596.6s`. Every failure in all three is machine contention,
+not this goal: `dotnet build` two-minute timeouts inside `BaseBuildCache` and the quality release-build tests, a
+file-in-use in the sample-scene test, and `KeyboardInputTests.PressKey_InjectedFromAnotherThreadWhileThePumpRuns_LandsEveryKeyInExactlyOneFrame`,
+which passes 18 of 18 alone. The gate ran beside the adversary's own worktree builds, roughly 300 `dotnet`
+processes at once. Build and guard scan were green in every run and no widget, host, UI or CLI test failed in
+any of them. The full gate is re-run alone when T10 is done; CI is the honest verdict on *Done when* 8.
+
+**Probes that held** (the adversary's, for the record): `widgets-load` at 4x the suite's size (420 widgets,
+1280x720, 8 warm-up and 64 measured frames) allocates 0 bytes on the frame, upload and glyph threads and
+re-lays out 0 widgets on a warmed frame with tooltips opening; dropping the held-press term from
+`PointerIsTaken`, or `MouseWheel` from the claim in `InputBindings.Resolve`, each fails named tests;
+`WidgetHandle.None` being (0,0) with serials from 1 means a rebuild never resurrects hover, press or selection
+on a reused index; a clock stepping backwards cannot pop a tooltip open; every *Done when* 1 and 2 case has a
+named test; `tradegame-game` references only `Economicon.Core`, so no public-API change here can reach it; the
+pictures are written by their own test, numbered 1-13, in neutral colours.
+
+**Follow-ups from the review (not tasks; the goal's own use does not reach them).**
+- A disabled button answers no pointer, so a click on a greyed-out button falls through and gives the game its
+  mapped order. *Done when* 5 is written about a widget that takes pointer input, so this is not a gap, but the
+  owner should be told a dead button is click-through; whether it should swallow the click is his call.
+- `PointerFrame.WheelNotches` is an `int` while `InputState.WheelY` is a `float`, so the sample conversion
+  truncates a precision-trackpad notch to 0: the interface scrolls nothing while a wheel-bound game action
+  still fires. The goal's own use is a mouse with whole notches and touch is out of scope, so this waits on a
+  decision about accumulating fractions.
+- `UiDrawList.AddQuad` and `AddGlyphRun` are public with no room check, so a mod kind that miscounts gets an
+  array's `IndexOutOfRangeException` rather than a message naming the kind; every engine kind checks first, as
+  documented.
+- `WidgetTree`'s descent stack is shared by layout, draw and hit test, so a mod kind calling `WidgetUnder` from
+  its own `LayOut` or `WriteDrawList` corrupts the walk instead of being refused.
+- `InputStateJson` shows a claimed frame only by omission; a `pointerTaken` field would say it outright.
+- The four `UiFrameReport` numbers are reachable from code and tests only; no `econ` verb prints them, because
+  the scene joins the bench suite in the held T9 (`layout-load` has the same gap today).
+- Nothing calls `ReportThePointerLeft` outside tests, so a game that forgets it leaves a button pressed and
+  `PointerIsTaken` stuck on after focus loss.
+- A tooltip whose own widget sits in an unchosen tab is still written to the frame, since `DrawnOverEverything`
+  is written from the drawn list rather than the walk that skips a hidden tab; nothing in the goal builds that
+  shape.
+- A click handler assumes layout boxes are current, so a screen drawn without a layout after a click would show
+  the old chosen tab with the new header tint; the documented frame order avoids it.
+
+Nothing is disagreed with. Every "Notes for review" line the gate printed already has its reason in progress.md
+(T1 for the six renamed or removed payload tests, T3 and T7 for the four `PublicAPI.Unshipped.txt` files), which
+the adversary confirmed; no package, process file, budget or baseline was touched.

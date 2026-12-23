@@ -152,6 +152,21 @@
       ],
       "passes": false,
       "blocked_by": "Held by goal.md, *Performance*: waits on the owner's PC being free for performance runs and on m4-frame-bench reaching main. Never counted as passed; the goal merges with these listed as open measurements."
+    },
+    {
+      "id": "T10",
+      "title": "Keep a press that starts in a frame which already carried a button transition with the interface",
+      "acceptance": [
+        "A pumped frame carrying more than one button transition keeps the new press. Three probes in `Economicon.UI.Tests`, each failing on `96b49e8a`: a frame with a press and its release together followed by a frame with a release reports the second click on the same widget (was -1); a frame carrying a release and another press while the button stays down leaves the widget pressed and makes its later release a click; and after such a frame the pointer dragged off the widget while still held keeps `PointerIsTaken` true.",
+        "The host no longer latches a still-held widget press onto the game (`src/Economicon.Host/GameHost.Input.cs`), proven by `NextFrame_APressBegunOnAWidgetInTheFrameOfAnEarlierClick_StaysWithTheInterface` in `tests/Economicon.Host.Tests` - move, press, release, press in one frame over the widget, then drag onto the game, and the game must not hold the mapped action. It is the mirror of the passing `NextFrame_APressBegunOnAWidgetAndDraggedOntoTheGame_GivesNoOrder` (goal.md *Approach*, \"Claiming input\"; T3 acceptance 4; *Done when* 5).",
+        "The hold is kept when the button is still down at the frame's end, in `WidgetTree.Pointer.cs` (`PressAndHover` after the whole-click-in-one-frame return, and `ReleaseOrDrag` when `WentDown && IsDown`). Each of the four probes fails when the fix is reverted.",
+        "`Economicon.UI.Tests` and `tests/Economicon.Host.Tests` are green with the probes added, and `pwsh -NoProfile -File scripts/check.ps1` is green."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
