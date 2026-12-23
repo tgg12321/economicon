@@ -39,6 +39,12 @@ public class SampleBuildsTests
     // build produced in this configuration.
     private static readonly string Econ = Path.Combine(AppContext.BaseDirectory, "econ.dll");
 
+    private static readonly string[] MayDiffer =
+    [
+        "contentRoot", "capture", "hostFrame", "submittedFrame", "completedFrame", "unfinishedFrames",
+        "pumpedFrame", "responseFrame", "responseSubmission", "fenceObservation",
+    ];
+
     private static readonly string Script = Path.Combine(Worktree.Root, ".github", "sample-builds.ps1");
 
     [Test]
@@ -132,6 +138,8 @@ public class SampleBuildsTests
     [TestCase("\"submittedFrame\":7", "\"submittedFrame\":9", TestName = "SampleBuilds_WhenAnotherFrameWasSubmitted_Holds")]
     [TestCase("\"completedFrame\":7", "\"completedFrame\":9", TestName = "SampleBuilds_WhenAnotherFrameCompleted_Holds")]
     [TestCase("\"unfinishedFrames\":1", "\"unfinishedFrames\":2", TestName = "SampleBuilds_WhenMoreFramesWereStillInFlight_Holds")]
+    [TestCase("\"fenceObservation\":{\"frames\":9,", "\"fenceObservation\":{\"frames\":13,", TestName = "SampleBuilds_WhenMoreCompletionsWereSeen_Holds")]
+    [TestCase("\"responseSubmission\":55", "\"responseSubmission\":38", TestName = "SampleBuilds_WhenAnotherSubmissionCarriedTheResponse_Holds")]
     public async Task SampleBuilds_WhenOnlyATransientFieldDiffers_Holds(string reported, string insteadOf)
     {
         using var folder = ScratchFolder.Create();
@@ -144,6 +152,19 @@ public class SampleBuildsTests
         var held = await CompareBuildsAsync(places);
 
         Assert.That(held.ExitCode, Is.EqualTo(Held), held.Output);
+    }
+
+    // The whole list by name, so a field added to what the builds may differ in is seen here and needs a case above.
+    [Test]
+    public void SampleBuilds_LetsTheBuildsDifferInTheseFieldsAlone()
+    {
+        var script = File.ReadAllText(Script);
+        var from = script.IndexOf("$transient = @(", StringComparison.Ordinal);
+        var list = script[from..script.IndexOf("\n)", from, StringComparison.Ordinal)];
+
+        Assert.That(
+            list.Split('\n').Skip(1).Select(field => field.Trim().Trim('\'')),
+            Is.EquivalentTo(MayDiffer));
     }
 
     // A publish that drew nothing must be a failure and not a pass over nothing: the step before this one
@@ -225,9 +246,10 @@ public class SampleBuildsTests
         "capture":"/regular/base.png","width":2,"height":2,"frames":4,"requestedTick":120,
         "publicationTick":120,"spritesDrawn":11,"spritesSkipped":0,"figuresDrawn":8,"glyphsDrawn":3,
         "glyphsPending":0,"gpuBackend":"vulkan","host":{"hostFrame":7,"refusedOrders":0,
-        "publicationTick":120,"render":{"submittedFrame":7,"completedFrame":7,"unfinishedFrames":1,
+        "publicationTick":120,"responseSubmission":55,"render":{"submittedFrame":7,"completedFrame":7,"unfinishedFrames":1,
         "frameTimeMilliseconds":2.4911,"cpuTimeToSubmitMilliseconds":2.5,"targetWidth":2,"targetHeight":2,
         "drawCalls":3,"spritesDrawn":11,"spritesSkipped":0,
+        "fenceObservation":{"frames":9,"delayMilliseconds":0.1},
         "passes":[{"pass":"shadows","drawCalls":0},{"pass":"scene","drawCalls":2},{"pass":"ui","drawCalls":1}]}}}
         """.ReplaceLineEndings(string.Empty);
 

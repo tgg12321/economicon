@@ -768,3 +768,12 @@ tests. Four different tests have now failed the gate in this session under other
 build-spawning quality tests (A7), a window-pump test, a 3s-limit CLI test and now an allocation assertion -
 and the fast gate was GREEN twice on this same commit between them. The load, not the work, is what these
 measure; the goal that measures this PC (A7's follow-up) should decide what such tests may assume.
+
+## T8 (2026-12-23, the orchestrating session): the two builds may differ in how many frames a run took
+**Decision.** Two more report fields may differ between the builds: `fenceObservation` and `responseSubmission`.
+Both count the host's own frames, which grow with how long a run waits for its content. Evidence: runs 51303768210
+(13 against 9) and 51344846867 (7 against 9; 38 against 55) disagreed on them with 0 of 3,686,400 pixels differing.
+The seed, dimensions, variant, ticks, backend, pass order and drawing counts are still compared, one test each.
+**Tests.** A case for each moved field, both red before the change, and `SampleBuilds_LetsTheBuildsDifferInTheseFieldsAlone`,
+which holds the whole list. `main` (the widgets, the idle rules, the Mac packaging fix) is merged in.
+**Open until the pull request's run is green:** T8's last acceptance is that run; the merge waits for it.

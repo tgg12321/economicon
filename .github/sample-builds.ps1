@@ -16,8 +16,9 @@
 #
 #   the reports the two runs printed, field by field, except where two runs of the same scene are allowed to
 #   differ: how long a frame took (anything in milliseconds), where on the machine the files were
-#   (contentRoot, capture) and which of the host's own frames the picture came out of. Everything else is
-#   compared, so a field the sample gains later is compared without this script being touched.
+#   (contentRoot, capture), which of the host's own frames the picture came out of and how many frames the run
+#   took to get there. Everything else is compared, so a field the sample gains later is compared without this
+#   script being touched.
 #
 # What it leaves in -Captures, beside the named build's capture, so that build's own upload carries them:
 #
@@ -54,7 +55,8 @@ $ErrorActionPreference = 'Stop'
 # more use in a CI log than the runtime's.
 $PSNativeCommandUseErrorActionPreference = $false
 
-# What a run of the same scene may differ in: times, where the files are, and the host's own frame numbers.
+# What a run of the same scene may differ in: times, where the files are, and the host's own frame numbers
+# and counts, which grow with how long the run waited for its content.
 # Everything else is compared, so a new report field is held to agreement until someone says otherwise.
 $transient = @(
     'contentRoot'
@@ -65,6 +67,8 @@ $transient = @(
     'unfinishedFrames'
     'pumpedFrame'
     'responseFrame'
+    'responseSubmission'
+    'fenceObservation'
 )
 
 $system = if ($IsWindows) { 'windows' } elseif ($IsMacOS) { 'macos' } else { 'linux' }

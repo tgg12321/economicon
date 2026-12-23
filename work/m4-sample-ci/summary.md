@@ -7,7 +7,6 @@
 - Moving a piece three pixels was proved to turn all three red
 
 **Before you merge:**
-- Not ready yet: one check still compares how many frames each build needed
 - The Mac is checked when work lands and nightly, not on this request
 - Please delete the three throwaway branches; one must never be merged
 
@@ -171,24 +170,9 @@ fast gate is green. `../tradegame-game` built against this worktree is green in 
 there. Full-gate time is unchanged by this goal: on the quietest measurement either side, `main` took 1,131.4s
 and this branch 880.3s.
 
-### Still to do before this merges (T8)
+### The two builds' reports (T8)
 
-CI on the branch head runs on this pull request - branch pushes have started nothing since the owner's
-2026-12-22 trigger change, and `gh workflow run` is outside what an agent session may call - so run
-51344846867 (commit `91abdccf`) is the first full run of the merged head, and it is **red in one job**.
-
-Every picture in it is right. Both check jobs captured both variants and compared them at `0 of 3686400
-pixels differ` against their own references, and `native-aot` published the sample, captured both variants
-from the published output and matched them both against the Linux references and against the same run's
-regular-runtime captures, again at `0 of 3686400`. What failed is the two steps that compare the two builds'
-*reports*: the native build reported `host.render.fenceObservation.frames = 7` against the regular runtime's 9
-for the base scene, and 38 against 55 for both `host.render.fenceObservation.frames` and
-`host.responseSubmission` in the modded scene. Those are the host's own frame counters, set by how many frames
-the bounded readiness preparation needed on that runner at that moment - the transient frame identifiers this
-goal's *Done when* exempts, not the drawing counts it requires. The adversary named this risk as its note 3
-before the run proved it.
-
-T8 in plan.json fixes it: move those counters to the fields the two builds may differ in, with a test per
-moved field and a test holding the list, keeping every field that does prove the two builds drew the same
-scene. This summary stands for everything above it; the goal is not finished until T8 is green on this run's
-successor.
+The first full run of the merged head (51344846867) was red in one job with every picture right: the comparison of the
+two builds' reports read two of the host's own frame counters, `fenceObservation` and `responseSubmission`, which
+depend on how long a run waits for its content. Those two may now differ; a test per field and one over the whole list
+hold it, and everything that shows the two builds drew the same scene is still compared.
