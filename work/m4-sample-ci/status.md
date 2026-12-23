@@ -1,3 +1,3 @@
-**Now:** The shipped build draws and checks both pictures; waiting on your answer about one Mac run
+**Now:** The shipped build draws and checks both pictures; one Mac run still needs your go-ahead
 **Health:** slowed
-**Updated:** 2026-12-23T04:36:00Z
+**Updated:** 2026-12-23T05:21:09Z

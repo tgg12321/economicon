@@ -463,6 +463,20 @@ modded native picture where the base one goes and both the reference comparison 
 exited 1, each with its own difference picture (`…aot-base.difference.png` and
 `…aot-base.builds.difference.png`, 4748 of 3686400 pixels).
 
+**On CI** Run 51248468083 (commit 97507794) is green in every job. The `native-aot` job published the sample
+for linux-x64 with no trim or ahead-of-time warning and drew all four pictures through Mesa's software Vulkan
+driver: the two native captures printed `tick 120 of 120` with `4 frames on vulkan` and
+`sha256 21a70e6f…9c4971 of 18735 bytes` (base) and `tick 121 of 120` with `d65cb70d…301ecd of 18704 bytes`
+(modded) - the same bytes as the committed Linux x64 references and as the regular-runtime captures of that
+same job. All four comparison steps printed `measured: 0 of 3686400 pixels differ`, and both builds-agree
+steps `held: the aot build drew and reported the same scene as the regular runtime`, so the reports agreed
+field by field as well. Each upload found 10 files (the native picture, report, both streams, its reference
+comparison and the builds comparison, plus the regular-runtime picture, report and both streams):
+`sample-linux-x64-aot-base` (artifact 17627972866) and `sample-linux-x64-aot-modded` (17627228034). The whole
+job took 11 minutes of its 45. The Windows and Linux check jobs of the same run are green too, so the `-Build`
+parameter left the unmarked path the references are compared on alone. The full-size acceptance job, which
+failed on a save budget in run 51226538172, passed here.
+
 ### Decision: how the shipped build's captures are told apart and proved equal (T6, 2026-12-23)
 **Options:** (a) mark the native capture's name with the build and take both builds' captures in this one job,
 into one folder - both pictures, both reports and every comparison result side by side, each named for the
