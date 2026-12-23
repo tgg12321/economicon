@@ -557,6 +557,7 @@ Economicon.UI.UiFrameReportJson
 Economicon.UI.UiScale
 Economicon.UI.UiScale.Denominator.get -> int
 Economicon.UI.UiScale.Equals(Economicon.UI.UiScale other) -> bool
+Economicon.UI.UiScale.LogicalAt(int pixels) -> int
 Economicon.UI.UiScale.LogicalOf(int pixels) -> int
 Economicon.UI.UiScale.Numerator.get -> int
 Economicon.UI.UiScale.PixelsOf(Economicon.UI.LaidOutRect logical) -> Economicon.UI.LaidOutRect
@@ -660,7 +661,7 @@ Economicon.UI.WidgetTree.KindFor(Economicon.Core.NamespacedId id) -> int
 Economicon.UI.WidgetTree.KindOf(int widget) -> int
 Economicon.UI.WidgetTree.LayOut(int widthInPixels, int heightInPixels) -> void
 Economicon.UI.WidgetTree.LayOut(int widthInPixels, int heightInPixels, Economicon.UI.UiScale scale) -> void
-Economicon.UI.WidgetTree.LogicalOf(int pixels) -> int
+Economicon.UI.WidgetTree.LogicalAt(int pixels) -> int
 Economicon.UI.WidgetTree.MillisecondsHovered.get -> int
 Economicon.UI.WidgetTree.Navigate(Economicon.UI.NavigationAction action) -> int
 Economicon.UI.WidgetTree.PixelRectangleOf(int widget) -> Economicon.UI.LaidOutRect

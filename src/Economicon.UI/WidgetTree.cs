@@ -213,14 +213,14 @@ public sealed partial class WidgetTree
     }
 
     /// <summary>
-    /// What a distance in the pixels of the target this screen was last laid out for comes to in its logical
-    /// units: how a widget that answers where inside its own content the pointer landed - the caret of a
-    /// text field - reads a pointer's pixels.
+    /// How far along a point this many pixels from a widget's own edge stands, in the logical units the
+    /// screen is laid out in: how a widget that answers where inside its own content the pointer landed -
+    /// the caret of a text field - reads a pointer's pixels.
     /// </summary>
-    public int LogicalOf(int pixels)
+    public int LogicalAt(int pixels)
     {
         ThrowIfThereAreNoPixelsYet();
-        return _scale.LogicalOf(pixels);
+        return _scale.LogicalAt(pixels);
     }
 
     /// <summary>

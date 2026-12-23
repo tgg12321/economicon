@@ -150,7 +150,7 @@ internal sealed class TextFieldType() : WidgetType(WidgetTree.TextField)
         WidgetTree tree, int widget, TextFieldWidget field, PointerFrame frame)
     {
         var box = tree.PixelsOf(tree.ContentBoxOf(widget));
-        return tree.LogicalOf(frame.XInPixels - box.X) + field.Editable.ScrollInPixels;
+        return tree.LogicalAt(frame.XInPixels - box.X) + field.Editable.ScrollInPixels;
     }
 
     // A press close enough behind the last one to be a double click. A field pressed for the first time has

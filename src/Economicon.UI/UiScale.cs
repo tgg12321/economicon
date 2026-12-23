@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using System.Runtime.InteropServices;
@@ -113,6 +113,18 @@ public readonly record struct UiScale
             top,
             PixelsOf(logical.X + logical.Width) - left,
             PixelsOf(logical.Y + logical.Height) - top);
+    }
+
+    /// <summary>
+    /// Answers how far along a point this many pixels from somewhere stands, in logical units, rounding
+    /// down. A distance and not a size: no pixels is no units, and a point left of or above whatever it is
+    /// measured from is a negative number of units, which is how a pointer outside a widget reads.
+    /// <see cref="LogicalOf"/> is the one to ask for a size instead, which must be a whole unit at least.
+    /// </summary>
+    public int LogicalAt(int pixels)
+    {
+        ThrowIfNoFactoryBuiltIt();
+        return (int)DMath.FloorDivide((long)pixels * Denominator, Numerator);
     }
 
     /// <summary>
