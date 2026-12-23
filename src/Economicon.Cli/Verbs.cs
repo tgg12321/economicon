@@ -99,6 +99,27 @@ internal static partial class Verbs
             ],
             (options, host) => CallCommand.Run(options, host.Output, host.Error)),
         new(
+            "compare-pictures",
+            "Compares a rendered picture with the reference picture stored for a machine, pixel for pixel, "
+                + "and says how far apart they are and where to look.",
+            "<reference> <actual>",
+            [
+                VerbOption.Alone("--json", "Print the comparison as JSON instead of as text."),
+                new(
+                    "--difference",
+                    "file",
+                    "Where to write a picture of the difference, written only when the pictures differ."),
+            ],
+            [
+                VerbExit.Ok("every pixel of the two pictures is the same"),
+                new(ExitCode.DifferencesFound, "the pictures are of different sizes, or at least one pixel differs"),
+                VerbExit.UsageError(TheCommandLineWasWrong),
+                VerbExit.EngineError(
+                    "a picture is not there or could not be read, or the difference picture could not be "
+                        + "written"),
+            ],
+            (options, host) => ComparePicturesCommand.Run(options, host)),
+        new(
             "content",
             "Loads a set of content packs through the API a game uses and shows what it found: the load "
                 + "order, where one path comes from, the rules the defs carry, one def as it was loaded, "
