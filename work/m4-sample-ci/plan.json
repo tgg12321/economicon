@@ -86,7 +86,7 @@
         "T4"
       ],
       "passes": false,
-      "blocked_by": "Q1"
+      "blocked_by": null
     },
     {
       "id": "T6",

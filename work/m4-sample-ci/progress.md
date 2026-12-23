@@ -512,3 +512,17 @@ copies of the packs are read as committed content and fault as duplicate pack id
 job now builds the sample twice (a regular build and an AOT publish), which is most of the time it added;
 if the job grows too long, the regular-runtime capture is the part a downloaded check-job artifact could
 replace, at the cost of a dependency between the jobs.
+
+## Orchestrator note (2026-12-23): the Mac comparison is proved; how to finish T5 and T7
+**Q1 is answered.** Run 51242771256 (commit 6dadae8b), its Mac job started again by hand, is green on every job.
+`macos-latest` captured both variants and both comparison steps said "Same", 0 of 3,686,400 pixels differing. T5 can
+be recorded as done on that evidence.
+
+**Merge `origin/main` first, before T7.** `main` now runs a branch in full only on its pull request; a push to a branch
+without one starts nothing. Its conflicts with this branch are `ci-machines.ps1`, `CiMachinesTests.cs`, `CiWorkflow.cs`
+and `CiWorkflowTests.cs`: keep both sides' meaning (each machine keeps its `captures` value and its `gate-solution`;
+the capture steps stay in the check job; keep one copy of the helpers both sides added).
+
+**T7's runs are started by the orchestrator.** A run by hand is the only one with a Mac. Commit the moved sprite on a
+throwaway branch `tmp/m4-sample-ci-moved-sprite`, push it, finish everything else T7 asks for, and then block T7 with
+"waits on the orchestrator starting the moved-sprite run". Its result will be written here and T7 unblocked.
