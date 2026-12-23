@@ -1,3 +1,3 @@
-**Now:** Text editing works: caret, selection, word steps, copy and paste; 5 of 9 steps done
+**Now:** The box you type in is on screen: click, drag and select; 6 of 9 steps done
 **Health:** on-track
-**Updated:** 2026-12-23T18:22:00Z
+**Updated:** 2026-12-23T19:15:00Z

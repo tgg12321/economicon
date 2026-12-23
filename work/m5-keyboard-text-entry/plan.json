@@ -92,7 +92,7 @@
         "A numbered picture of the field with a selection, in neutral colours, is written under `work/m5-keyboard-text-entry/pictures/`."
       ],
       "depends": ["T2", "T4", "T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

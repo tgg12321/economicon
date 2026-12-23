@@ -143,3 +143,26 @@ kinds, anything against spaces, which makes `one.two` one word and means a step 
 cost the same. Combining marks and characters above the basic plane never decide a kind, because a word step
 walks whole characters and asks only the first code point of each.
 **To change it later:** One method of three lines and the cases in two test tables.
+
+## A9 (T6, 2026-12-23): Owner review: the interface says which keys it took, and a held key stays with the game
+**Question:** How does the interface tell the game's bindings that the keyboard is its own over a frame?
+**Options:** One flag, as the pointer has, which can only mean the whole keyboard at once and cannot hold back
+the one key navigation just used while leaving the rest to the game; or the set of keys the interface took
+this frame, which a field fills with every key and a list fills with the arrow it answered. The set is
+32 bytes, built once by whoever fills it and cleared each frame, so a frame still allocates nothing.
+**Chosen:** The set of keys. It is the only shape that answers all three cases the goal asks for (every key
+while a field is typed in, the navigation keys alone while another widget holds the focus, nothing while the
+game has the keyboard), and the rule that a key held since before the claim stays with the game until it is
+released lives in one place beside it, so a game that writes its own input step cannot forget it.
+**To change it later:** The member on the value the interface answers with is public API, so a game that fills
+it would have to change with it; the rule that keeps a held key with the game is one block of the frame's
+resolve and two sets.
+
+## A10 (T6, 2026-12-23): Owner review: a widget kind that follows a press is offered every frame of it
+**Question:** How does a kind that drags something out - a field dragging a selection - see the whole press?
+**Options:** A new member on the widget kind offered the frame while this widget holds the press, from the
+frame it began in to the frame it comes up in; or the finished click alone, which every other kind uses and
+which cannot tell a drag from a click at all.
+**Chosen:** The new member. Dragging a selection with the pointer is in the goal, and a kind a mod registers
+gets it through the same member the engine's field does. The click a kind already answers is untouched.
+**To change it later:** One member of the public widget kind, which a mod's kind may already be using.

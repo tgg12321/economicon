@@ -801,3 +801,137 @@ still lists are T2's, already explained in its entry. No test was removed, skipp
   with whatever submits it, not with the model.
 - **The model reaches no CLI output.** `econ` shows nothing of a field's text, caret or selection, because
   nothing is on a screen until T6 puts it there; T9's typing scene and `m5-ui-control` are where that lands.
+
+### Decision: how a press turns into a caret position without measuring every prefix again (T6, 2026-12-23)
+**Options:** (a) Ask `TextLayout.PenAfter` for each boundary of the text in turn, which is the one way T5
+left from a character index to a pixel; it walks the text once per boundary, so a press in a full field walks
+it 256 times. (b) Walk the text once and keep where the pen stood after every position, which a press then
+reads. (c) Read the glyphs the layout wrote, which carries no character index at all and writes nothing for a
+space (T5's first decision), so it cannot answer this.
+**Sources:** The measurement below, on this PC, in the fast tier's Debug build. The face is `BoxFontFace`,
+which kerns and has glyphs of several widths, over a field of 245 characters, in the shape a press dragging a
+selection makes: one caret placement per frame.
+
+| | Per drag frame |
+|---|---|
+| (a) a measurement per boundary | 2.637 ms |
+| (b) one walk, then a read per boundary | 0.019 ms |
+
+**Chosen:** (b), as `TextLayout.PenAfterEach`, with the buffer it fills allocated once with the field
+(one `int` per character, 1 KB at the largest field). A drag is a per-frame path and 2.6 ms of a 6.9 ms frame
+for one press is a hitch waiting to happen; the two agree over every boundary by test
+(`PenAfterEach_EachBoundaryOfARunOfText_IsWherePenAfterPutsThatPrefix`), so the one way from an index to a
+pixel is still one way.
+
+## T6 (2026-12-23): the text field on the tree, the mouse selecting in it, and the keyboard claimed
+
+**What changed.** `TextFieldWidget` is one widget of the new `engine:text-field` kind, registered beside the
+engine's other kinds in the same registry a mod uses: it holds T5's `EditableText`, the face and size its
+text is drawn in, whether it is enabled, and whether a press is dragging a selection out of it now. Its
+`TextFieldType` lays the text out as one line (at exactly the width the text comes to, which is a width no
+wrap can be taken at), draws the field's face, the selection behind the characters it covers, the text
+scrolled by however far the caret needed, and the caret while the field holds the keyboard, all clipped to
+the field's own edges. `TextFieldLooks` carries its colours, the caret's thickness and the double-click time;
+`WidgetLooks.Neutral` fills them in. `EditableText` gained `Show` (the game's view puts a value in), `Changed`
+and `TakeTheChange` (the data-binding hand-off `m5-data-binding` left to this goal), and `PlaceTheCaretAt`
+and `SelectTheWordAt`, which turn a pixel into a caret position and into the word around it.
+
+Two new members on the public widget kind carry the rest: `TakeThePointer`, offered the frame to the widget
+holding a press from the frame it began in to the frame it comes up in (A10), and `TakesTheKeyboard`, which a
+field answers true and which `WidgetTree.KeyboardIsTaken` reads. The tree also gained `FocusNothing` (Escape
+in a field) and `LogicalAt`, which turns a pointer's pixels into the logical units a widget's content is laid
+out in; `UiScale.LogicalAt` is the same for a position, beside `LogicalOf`, which is for a size and refuses
+anything under one whole unit.
+
+Claiming is one new member on `TakenInput`: `KeysTaken`, the keys the interface used over the frame, as a
+`KeySet` (which `Economicon.Platform` already had and which is now public). A binding on a key in that set
+reads as though nothing touched it, except a key held since before the interface took the keyboard, which
+stays with the game until it is released - `InputBindings.Resolve` keeps that set itself, so a game writing
+its own input step cannot forget the rule (A9). The whole keyboard is `KeySet.AddEveryKey`.
+
+**Routine choices.** Chose to end a selection drag from the field's own `StartLayout`, which the tree calls
+for every widget of the kind as a layout starts, over a "you lost the focus" call from the tree: the focus is
+worked out as it is asked for (a widget disabled or hidden loses it with nothing called at all), so a push
+would be wrong in exactly the cases the goal names. Chose to let the field treat the pointer being down
+without a drag of its own under way as the press, rather than waiting to see the frame the button went down
+in: a frame that releases one press and begins another is offered to the widget the release belonged to, and
+a field whose press began in such a frame still places its caret on the next one.
+
+**What is T7's and not this task's.** The caret keys, the clipboard keys and typing itself are the next task
+(goal.md, *Approach*, item 6: "composition, clipboard and keyboard claiming in a running host"), so the field
+answers Escape of the navigation actions and leaves the rest to the host. Nothing in `Economicon.Host`
+changed, so its `PublicAPI.Unshipped.txt` did not either: the input step that fills `KeysTaken` is a game's
+own code (the host assembly cannot see `Economicon.UI` at all), and the running-host proof is T7's first and
+fourth acceptance items.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 96.4s` (build 34.9s, fast tests 55.9s,
+guard scan 5.5s). 32 new tests. The ones that carry the task:
+`WriteDrawList_AFieldShowingText_PaintsItsFaceAndThenTheText`,
+`WriteDrawList_AFieldHoldingTheKeyboard_PaintsACaretWhereTheCaretStands` and its twin for a field without it,
+`WriteDrawList_AFieldWithSomethingSelected_PaintsTheSelectionUnderThoseCharacters`,
+`WriteDrawList_TextWiderThanTheFieldWithTheCaretAtItsEnd_PlacesTheRunLeftOfTheFieldsEdge` (which also holds
+the caret inside the field's own box, the follow-up T5 left),
+`WriteDrawList_ADisabledField_PaintsItInTheDisabledColours`,
+`Show_AValueFromTheGamesView_LeavesTheFieldReadingAsUnchanged` and
+`Insert_TypedTextAfterAValueWasShown_MarksTheFieldChangedUntilTheChangeIsTaken`;
+`ReportPointer_APressInTheMiddleOfTheText_PutsTheCaretWhereItLanded`,
+`..._APressInTheRightHalfOfACharacter_PutsTheCaretAfterThatCharacter`,
+`..._ThePointerDraggedWhileTheButtonIsDown_ExtendsTheSelectionToWhereItIs`,
+`..._TheButtonComingUpAfterADrag_EndsTheDragAndKeepsTheSelection`,
+`..._ASecondPressInsideTheDoubleClickTime_SelectsTheWordUnderIt` with its twin past that time,
+`..._ADoubleClickOnTheSpaceBetweenTwoWords_SelectsTheSpaceAndNeitherWord`,
+`Navigate_CancelWhileTheFieldHoldsTheKeyboard_LeavesTheFieldWithNothingFocused`,
+`Navigate_CancelWhileAPressIsStillDraggingASelection_EndsTheDrag`,
+`LayOut_AFieldThatLostTheKeyboardWhileAPressWasDraggingASelection_EndsTheDrag`,
+`ReportPointer_ADragInAFieldThatLostTheKeyboardMidDrag_ExtendsNothingMore`,
+`KeyboardIsTaken_AFieldThenAButtonThenNothingFocused_IsTrueOnlyForTheField`; and in the platform,
+`Resolve_WithTheWholeKeyboardTaken_SubmitsNoActionOnAKeyAndLeavesTheMouseAlone`,
+`Resolve_WithOneKeyTaken_SubmitsEveryOtherKeysActionAsBefore`,
+`Resolve_AKeyHeldSinceBeforeTheKeyboardWasTaken_KeepsActingUntilItIsReleased`,
+`Resolve_AKeyTheGameKeptPressedAgainWhileTheKeyboardIsStillTaken_SubmitsNothing` and
+`Resolve_AKeyHeldThroughTheClaimAndAfterIt_SubmitsItsActionOnceTheClaimIsOver`.
+
+**Speed.** `TextFieldAllocationTests.RunFrame_PressingDraggingAndDrawingATextField_AllocatesNothing`: 0 bytes
+over 1,000 measured frames after 20 warm-up frames, for a press, a drag, a release, a layout and a draw of a
+field holding text wider than itself. The drag's own cost is the decision record above: 0.019 ms per frame on
+a 245-character field.
+
+**What I looked at, not only the tests.** `work/m5-keyboard-text-entry/pictures/text-field-with-a-selection.png`,
+written by `TextFieldPictureTests` and opened: the numbered label, the field holding the keyboard with
+`depot` behind a blue selection and the pale focus mark round it, and a second field beside it holding
+neither. And one field driven through a run of pointer work, printed after each step (the field reaches no
+CLI until T9):
+
+```
+shown                text=grain depot caret=11 selected=      scroll=4 changed=False selecting=False focused=-1
+pressed at 24        text=grain depot caret=7  selected=      scroll=4 changed=False selecting=True  focused=1
+dragged to 40        text=grain depot caret=11 selected=epot  scroll=4 changed=False selecting=True  focused=1
+released             text=grain depot caret=11 selected=epot  scroll=4 changed=False selecting=False focused=1
+double-clicked at 8  text=grain depot caret=5  selected=grain scroll=4 changed=False selecting=False focused=1
+typed x over it      text=x depot     caret=1  selected=      scroll=0 changed=True  selecting=False focused=1
+caret to the end     text=x depot     caret=7  selected=      scroll=0 changed=True  selecting=False focused=1
+escape               text=x depot     caret=7  selected=      scroll=0 changed=True  selecting=False focused=-1
+```
+
+`keyboardTaken` follows `focused` exactly in that run: false before the press, true from the press to Escape,
+false again after it. Three things in it are the task's own. The press at 24 pixels lands on caret 7 because
+the text is 44 units wide in a 40-unit field and so starts 4 units left of it: a press is read against the
+text and not against the box. The double click at 8 selects `grain` and not the space or `depot` beside it.
+And `changed` goes true only when the player's own edit changes the text, not when the view showed a value.
+
+**Notes for review.** `src/Economicon.UI/PublicAPI.Unshipped.txt` declares the 46 members this task adds
+(the field widget and its kind, the looks, the five on `EditableText`, `TextLayout.PenAfterEach`, the tree's
+three and the kind's two); `src/Economicon.Platform/PublicAPI.Unshipped.txt` declares `KeySet`, its six
+public members and `TakenInput.KeysTaken`, which is how an interface says what it took of the keyboard. The
+public API analyzer makes an undeclared public member a build error. The two "test removed or renamed" notes
+the check still lists are T2's, already explained in its entry. No test was removed, skipped or loosened here.
+
+**Follow-ups noticed.**
+- **A second press that begins in the frame a first one is released in reaches its widget a frame late.**
+  The tree offers such a frame to the widget the release belonged to. The field is written not to care (it
+  takes the pointer being down as the press), but a kind that reads `WentDown` itself would miss it.
+- **`WidgetLooks.Neutral` is one property per kind of widget and is at the length limit.** The field's
+  colours went into a private property of their own to keep it under it; the next kind added will want the
+  same, and the whole neutral look would read better as one property per kind.
+- **A field cannot yet be driven by widget ID or read from the CLI.** `m5-ui-control` and T9's scene are
+  where that lands, as T5's entry already noted.
