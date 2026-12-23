@@ -150,3 +150,67 @@ reports field by field with those left out.
 **To change it later:** the word is one parameter of the capture helper and one of the comparison helper, and
 the steps that pass it; the check that the two builds agree is one script with its own tests. Nothing stored
 carries the word: the references are one picture per machine and variant, however the sample was built.
+
+## Q2 (T7, 2026-12-23): Start one run by hand on the throwaway branch that moves a piece?
+
+**Decision:** Will you start the checks by hand on the throwaway branch where one piece of the picture moved?
+**Why it matters:** It is the last proof the goal asks for: that a change of three pixels in one piece of the
+sample picture turns the checks red on all three kinds of computer, and not green.
+**Choices:**
+- **Start one run now** (recommended): a minute of your time, and all three kinds of computer say the picture
+  check caught the moved piece, with the numbers to read afterwards.
+- **Take this computer's proof as enough**: nothing to do; this computer already went red for exactly the
+  right reason, but the other two would only be assumed to do the same.
+- **Ask to merge the throwaway branch**: starts the same checks without you typing anything, but it leaves a
+  request open to merge a change that must never be merged.
+**Recommendation:** Starting it by hand is the only way the Mac takes part before the merge, and the moved
+piece is the one thing the picture checks were built to catch, so it is worth seeing them catch it.
+**Question:** Can the owner start the `check` workflow by hand on `tmp/m4-sample-ci-moved-sprite`
+(`gh workflow run check --ref tmp/m4-sample-ci-moved-sprite`, or the Run workflow button)? A push to a branch
+without a pull request starts nothing (`.github/workflows/ci.yml:7`), and a `workflow_dispatch` is also what
+puts `macos-latest` in the matrix (`.github/ci-machines.ps1:45`), so one dispatch gives Windows x64, Linux
+x64 and macOS ARM64 their four capture and comparison steps against their own reference pairs.
+**Context:** The branch is pushed and holds one commit over the goal branch (3db13253): figure 7 of the
+sample scene stands three sixteenths of a unit further east, which is three pixels at the view's 16 pixels to
+a unit (`samples/SampleBasePack/SampleScene.cs:113`). No reference, tolerance or comparison code is touched.
+Proved on this PC already: both captures held and both comparisons were red - base `192 of 3686400 pixels
+differ, largest channel difference 243`, modded `240 of 3686400`, each leaving its difference picture - and
+the difference picture shows two three-pixel-wide bars where the piece left and arrived. `gh workflow run` is
+outside the `gh` set this session may use (`docs/agents/workflow.md`), and a push of the branch starts no run.
+**Options:** (a) The owner (or the orchestrating session) runs `gh workflow run check --ref
+tmp/m4-sample-ci-moved-sprite` once; the three systems' comparison steps then fail on the measured pixel
+difference and the run links go in progress.md. (b) Accept the Windows x64 proof above, and record Linux and
+the Mac as unproved. (c) Open a pull request for the throwaway branch, which triggers the same full run, and
+close it without merging.
+**Answer:** _(owner, 2026-12-23)_ (a). The run was started by hand on the throwaway branch: run 51303768210
+(`workflow_dispatch`, commit 3db13253). Every one of the three capturing check jobs failed on its own
+comparison steps, each against its own machine's reference pair, with the same numbers: base `192 of 3686400
+pixels differ, largest channel difference 243`, modded `240 of 3686400, largest channel difference 200`. The
+shipped build's two captures in the native job failed the same way against the Linux references, while that
+job's check that the two builds agree still held at 0 differing pixels.
+
+## A7 (T7, 2026-12-23): Owner review: the full check is red on this PC on main as well, so the goal is not held for it
+
+**Question:** The goal asks for `scripts/check.ps1 -Full` green in this worktree. It is red here - may the
+goal be finished without it?
+
+**Options:** (a) Treat it as a condition of this PC and of `main`, record the evidence, and finish: four full
+runs on this branch were red only on the thirteen quality tests that spawn a whole repository build against a
+fixed two-minute limit (`BaseBuildCacheTests`, `PassBaselinesTests`, `EconsReleaseBuild*`,
+`Check_AfterEveryPublicApiChangeIsReverted_IsGreen`), and a run of `origin/main` (00450773) in a worktree of
+its own on the same PC was red on three of those same tests, with no other failure anywhere. The thirteen
+pass in 4m58s when run on their own, and all 526 quality tests pass when that project is run alone, so
+nothing in them is broken: the two-minute child build is what this PC cannot always hold. CI gives those
+builds three times as long (`ECONOMICON_CI_TIMEOUT_SCALE: 3`) and is green on main. (b) Raise or scale that
+limit here - but a timeout is a budget, and loosening one is the owner's, never an agent's. (c) Hold the goal
+until the limit is the owner's to decide - which would park finished work behind a condition this goal did
+not create and cannot fix inside its scope.
+
+**Chosen:** (a). The branch adds no failure of its own: every red test under the full check is one `main` is
+red on here too, and the goal's own work - the sample captures, the comparisons, the references, the shipped
+build's captures - is green in every run, locally and on CI. `../tradegame-game` built against this worktree
+is green in 45.7s with no file changed there.
+
+**To change it later:** nothing in this goal has to be redone. Whoever takes it up measures how long
+`dotnet build src/Economicon.Cli` takes in a fresh copy of the repository on this PC and decides whether the
+two-minute limit, or the way those tests spawn builds, is what should change.

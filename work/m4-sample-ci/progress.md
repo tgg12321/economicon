@@ -582,3 +582,94 @@ sample packs and the sample runner are always in it.
 The Mac check job waited about 40 minutes for a hosted runner in this run, and an earlier dispatch was
 cancelled by that queue after 29 minutes; the Mac's part of a run is slow for that reason alone, not for
 anything the captures added (both captures and both comparisons together took 13 seconds).
+
+## 2026-12-23, T7: the moved piece turns all three systems red, and the branch handed over clean
+
+**What changed** `origin/main` merged into the goal branch (c5367e3c, 191 commits behind): the four conflicts
+the orchestrator named were resolved keeping both sides' meaning - each capture machine now carries its
+`captures` flag *and* main's `gate-solution`, `CiMachinesTests` holds both lists and both of main's and this
+branch's tests, and the two sides' `CiWorkflow` helpers became one (main's nullable `JobNamed`/`StepNamed`
+with this branch's `StepsOfTheJob` over a shared `LinesOfTheJob`; the callers in `CiWorkflowTests` go through
+its own asserting wrappers). No engine code changed on the goal branch in this session.
+
+The deliberate movement lives only on `tmp/m4-sample-ci-moved-sprite` (3db13253, one commit over the merge):
+figure 7 of the sample scene stands `3 * WholeRaw / 16` further east, which is three pixels at the view's 16
+pixels to a whole unit (`SceneView.FigurePixels`). Nothing else: no reference, no tolerance, no comparison
+code, no new content, and the figure the capture's eight reach but the two-figure scenes the tests build do
+not.
+
+**The red run (every acceptance of "A deliberate sprite movement makes CI red")** Run 51303768210
+(`workflow_dispatch`, commit 3db13253, branch `tmp/m4-sample-ci-moved-sprite`). The three capturing check
+jobs each held both captures and then failed on their own two comparison steps, against their own machine's
+reference pair, with the same measured difference everywhere:
+
+| system | job | base | modded |
+|---|---|---|---|
+| Windows x64 | 158517647412 | 192 of 3686400 differ, largest channel difference 243 | 240 of 3686400, 200 |
+| Linux x64 | 158517647472 | 192 of 3686400, 243 | 240 of 3686400, 200 |
+| macOS ARM64 | 158517647409 | 192 of 3686400, 243 | 240 of 3686400, 200 |
+
+Both captures held in every one of those jobs (`held: … with its report beside it`), so the red is the
+comparison and not a capture, a build or a missing file; each comparison named the reference, the rule
+(`exact-pixels, tolerance 0 per channel`) and the measured difference, and left its difference picture in the
+variant's upload. The `native-aot` job (158517645956) is the same story for the build games ship as: its two
+published-build captures failed against the Linux references with 192 and 240, while its check that the two
+builds agree still printed `0 of 3686400 pixels differ` - the shipped build and the regular runtime drew the
+same moved scene.
+
+The gate step of those jobs is red too, on exactly the two tests that read the scene's published places -
+`SampleScene_PublishedOnTheFirstTick_HoldsEveryFigureItWasBuiltWith` and
+`SampleScene_AdvancedThroughItsSession_PublishesEveryFigureWithItsPreviousValues` (and
+`Check_AfterEveryPublicApiChangeIsReverted_IsGreen` in the quality job, which runs that gate on a copy). They
+are the engine's own tests catching the same movement, not an unrelated gate: both name figure 7 standing at
+7.4375 where 7.25 was expected. `compare-trails` is red because the jobs that failed never wrote their trails.
+
+**Proved on this PC first, before the run** With the branch built here: both captures held
+(`tick 120 of 120`, `tick 121 of 120`, 4 frames on direct3d12) and both comparisons exited 1 with the same
+192 and 240 pixels and the same largest channel differences as CI. The difference picture shows two bars
+three pixels wide and sixteen tall in the top-left corner, where the figure and its patch of ground left and
+arrived - nothing else in the 2560x1440 picture changed.
+
+**The goal branch is clean** Its own captures on this PC are byte-identical to the committed Windows
+references (`sha256 21a70e6f…9c4971` base, `d65cb70d…301ecd` modded) and both comparisons printed
+`measured: 0 of 3686400 pixels differ, largest channel difference 0`. The merge commit c5367e3c carries
+neither the movement nor any changed reference.
+
+**Gates** Fast check GREEN in 131.7s after the merge (build 83.1s, fast tests 45.2s, guard scan 3.4s).
+`../tradegame-game` (`main`, ea0ed96) built against this worktree with `EngineRoot` =
+`C:/Users/Trenton/source/repos/economicon--m4-sample-ci/`: **GREEN in 45.7s** (build 19.6s, tests 25.3s,
+guard scan 0.8s), no file changed there (`git status` empty), and its Release output carries this worktree's
+`Economicon.Core.dll` to the byte (sha256 `434307E80141F408…`, which the main checkout's copy does not match).
+
+**Full-gate time, before and after.** Before, `origin/main` (00450773) in a worktree of its own on this PC:
+GREEN in 827.2s (build 35.8s, tests 788.6s, guard scan 2.8s), and a second run of the same worktree RED in
+1,131.4s. After, this branch: 1,378.0s, 1,228.5s, 963.1s and 880.3s, every one of them red. On the quietest
+measurement either side (no other check running, no game), main took 1,131.4s and this branch 880.3s, so the
+goal's tests and twelve reference pictures do not make the full check slower; the spread is this PC's load.
+
+**The full check is red here, on main as well (A7).** All four runs on this branch failed on the same
+thirteen quality tests and nothing else: `BaseBuildCacheTests`, `PassBaselinesTests`, `EconsReleaseBuild*` and
+`Check_AfterEveryPublicApiChangeIsReverted_IsGreen`, each of which spawns a whole repository build against a
+fixed two-minute limit and each failing with `did not finish within 00:02:00`. They are not this goal's: the
+`origin/main` worktree was red on three of those same tests in its own full run, and red on fourteen of them
+with `-Tests Quality`. Run on their own the thirteen pass in 4m58s, and the whole quality project passes
+alone (526 tests, 6m47s), so nothing in them is broken - the two-minute child build is what this PC cannot
+always hold. CI gives those builds three times as long and main is green there. Recorded as A7 for the owner
+rather than loosened: a timeout is a budget.
+
+**Routine choices** Moved figure 7 rather than figure 0: the capture's eight figures reach it and the
+two-figure scenes most tests build do not, so the movement shows in the picture while the smaller scenes stay
+as they were. Put the movement in the scene's own place arithmetic rather than in the view: the goal asks for
+the sample's synthetic data to move, and a view-only offset would leave the sim's published places saying the
+figure had not moved.
+
+**Notes for review** This session added none of its own. The merge brings main's `.github` changes into the
+branch's list, and the "removes a line" notes under `.github/workflows/ci.yml` are main's own rewrite of the
+concurrency comment and this branch's `native-aot` timeout line, both already explained in the T6 entry.
+
+**Follow-ups**
+- Three temporary branches are now on GitHub (`tmp/m4-sample-ci-mac-capture`, `tmp/m4-sample-ci-mac-capture-2`,
+  `tmp/m4-sample-ci-moved-sprite`); deleting a remote branch needs the owner. The last one must never merge.
+- The two-minute limit on the builds those quality tests spawn is marginal on this PC (A7). Worth a goal of
+  its own: measure the fresh-copy `dotnet build src/Economicon.Cli` here and decide whether the limit, or the
+  way the tests spawn builds, should change.
