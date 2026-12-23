@@ -684,3 +684,71 @@ by the new target.
 - `ECON0003`'s message prints the folder with mixed separators on Windows (`…\mod/pack/`), because the
   property is built with `/` so the same targets work on Linux and macOS. Readable, but a path-normalising
   helper would read better.
+
+## 2026-12-22 — T8: Pack and upload on every push, and build the mod on all three systems
+
+Every push now produces the four packages a modder installs and uploads them as the run's download, and the
+three machine systems that build a mod from packages alone are held there by a test. Nothing is published to
+any feed, and no workflow carries the command or the key that would publish one.
+
+**Changed:** `.github/workflows/ci.yml` (a new `packages` job), `tests/Economicon.Quality.Tests/CiWorkflow.cs`
+(new: the workflow-reading helper lifted out of `CiWorkflowTests`),
+`tests/Economicon.Quality.Tests/CiWorkflowTests.cs` (two tests; its three private readers now call the helper),
+`tests/Economicon.Quality.Tests/CiMachinesTests.cs` (one test).
+
+**Evidence.** `scripts/check.ps1` GREEN in 190.0s (build 106.4s, fast tests 70.5s, guard scan 12.0s).
+`dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~CiWorkflowTests|FullyQualifiedName~CiMachinesTests"`
+→ 21 passed, 0 failed. The three new tests, each against an acceptance item, and each watched go red when the
+thing it guards is reverted:
+
+- `CheckWorkflow_PacksThePackagesOnEveryPush_AndUploadsThemAsADownload` — the `packages` job packs the
+  solution, uploads the result, and treats an empty upload as an error. Red when `upload-artifact` is swapped
+  for `download-artifact`, and red again when `if-no-files-found: error` is dropped.
+- `Workflows_SendNoPackageToAnyFeed` — no workflow line outside a comment holds `nuget push`, `--api-key` or
+  `NUGET_API_KEY`. Red, naming `ci.yml:200`, when a `dotnet nuget push … --api-key ${{ secrets.NUGET_API_KEY }}`
+  step is added.
+- `CiMachines_AndTheQualityJob_BuildAModOutsideTheRepositoryOnEverySystem` — the systems that run the quality
+  half (where `ModOutsideTheRepositoryTests` lives) are exactly Windows, Linux and the Mac: Windows and Linux
+  from the `quality` job's matrix, the Mac from the `check` machine that runs `All`. Red when the quality
+  matrix is narrowed to Windows alone.
+
+**What the job actually did,** not only what the tests say: run 51202986545 on this branch, job `packages`,
+every step green including `Upload the packages` — and that step is set to fail on an empty folder, so a
+green upload is a download with packages in it.
+
+**Measured CI time (acceptance item 4).** The `packages` job ran **51 s** wall clock on `ubuntu-latest`
+(00:03:51Z to 00:04:42Z), checkout and .NET setup included. It is a job of its own, so it runs beside the
+others and adds **nothing to the run's wall clock**: the same run's `check` and `multi-peer` jobs are minutes
+long (the two previous pushes on this branch ran 6m14s and 11m22s before being superseded). Locally, a pack
+from a cold checkout — `artifacts/` and every `bin/Release` and `obj/Release` deleted first — took **27.3 s**
+on the owner's PC and produced exactly `Economicon.Content`, `Economicon.Core`, `Economicon.ModSdk` and
+`Economicon.Sim` at `0.1.0-alpha`. That cold run is why the job needs no build step before the pack: the pack
+rebuilds `artifacts/Economicon.Analyzers.dll` itself.
+
+**Why the job packs the solution and not a list of projects.** `dotnet pack Economicon.slnx` packs whatever
+the solution marks packable, and `ShippedPackagesTests` already holds that set to exactly these four. A fifth
+package added later ships without an edit here; one dropped by mistake is red in the gate, not silently
+missing from the download.
+
+**Why one machine and not the matrix.** A NuGet package carries the same build output whichever system packed
+it, and the three systems already build and test those four projects in their own gates. Packing on three
+would triple the job for three identical downloads.
+
+**Why the Mac's third system is not a fourth machine in the quality job.** `macos-latest` joins a run only on
+`main`, nightly, or when started by hand — this repo's existing CI layout, which the goal's acceptance item
+names ("the place this repo's CI layout gives it"). On those runs the Mac's `check` job runs `tests: All`,
+which includes the quality half, and `GateSolutionTests` keeps the quality test project inside the Mac's gate
+solution filter. So the new test reads the two halves together rather than asserting a machine list.
+
+**Notes for review:** this change added one, `.github/workflows/ci.yml : changed (CI)` — the new `packages`
+job, which is this task's whole subject (goal.md, *Done when*: "CI packs them on every push and uploads
+them"). The other eight the gate lists are T1's and T2's, already reasoned about in their entries.
+
+**Follow-ups (not tasks):**
+
+- `CiWorkflow.JobNamed` and `StepNamed` scan every workflow line per call; with 14 call sites that is a few
+  milliseconds of re-reading. Caching the lines once per fixture would be tidier, not faster in any way that
+  matters.
+- The uploaded download expires on GitHub's default schedule. If the loader goal wants the packages to
+  outlive a run, that is a retention setting and the owner's call, since it is the first step toward
+  publishing.
