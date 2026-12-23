@@ -142,6 +142,21 @@ Economicon.UI.DrawGlyphRun.X.get -> int
 Economicon.UI.DrawGlyphRun.X.init -> void
 Economicon.UI.DrawGlyphRun.Y.get -> int
 Economicon.UI.DrawGlyphRun.Y.init -> void
+Economicon.UI.DrawPolyline
+Economicon.UI.DrawPolyline.Clip.get -> int
+Economicon.UI.DrawPolyline.Clip.init -> void
+Economicon.UI.DrawPolyline.Deconstruct(out int FirstPoint, out int PointCount, out float Width, out Economicon.Render.Rgba Tint, out int Clip) -> void
+Economicon.UI.DrawPolyline.DrawPolyline() -> void
+Economicon.UI.DrawPolyline.DrawPolyline(int FirstPoint, int PointCount, float Width, Economicon.Render.Rgba Tint, int Clip) -> void
+Economicon.UI.DrawPolyline.Equals(Economicon.UI.DrawPolyline other) -> bool
+Economicon.UI.DrawPolyline.FirstPoint.get -> int
+Economicon.UI.DrawPolyline.FirstPoint.init -> void
+Economicon.UI.DrawPolyline.PointCount.get -> int
+Economicon.UI.DrawPolyline.PointCount.init -> void
+Economicon.UI.DrawPolyline.Tint.get -> Economicon.Render.Rgba
+Economicon.UI.DrawPolyline.Tint.init -> void
+Economicon.UI.DrawPolyline.Width.get -> float
+Economicon.UI.DrawPolyline.Width.init -> void
 Economicon.UI.DrawQuad
 Economicon.UI.DrawQuad.Clip.get -> int
 Economicon.UI.DrawQuad.Clip.init -> void
@@ -389,10 +404,13 @@ Economicon.UI.UiDrawList
 Economicon.UI.UiDrawList.Clips.get -> System.ReadOnlySpan<Economicon.UI.LaidOutRect>
 Economicon.UI.UiDrawList.GlyphRuns.get -> System.ReadOnlySpan<Economicon.UI.DrawGlyphRun>
 Economicon.UI.UiDrawList.Glyphs.get -> System.ReadOnlySpan<Economicon.UI.LaidOutGlyph>
+Economicon.UI.UiDrawList.LinePoints.get -> System.ReadOnlySpan<System.Numerics.Vector2>
+Economicon.UI.UiDrawList.Polylines.get -> System.ReadOnlySpan<Economicon.UI.DrawPolyline>
 Economicon.UI.UiDrawList.Quads.get -> System.ReadOnlySpan<Economicon.UI.DrawQuad>
 Economicon.UI.UiDrawList.StartFrame(Economicon.UI.LaidOutRect area) -> void
 Economicon.UI.UiDrawList.Textures.get -> System.ReadOnlySpan<Economicon.Core.NamespacedId>
 Economicon.UI.UiDrawList.UiDrawList(Economicon.UI.DrawQuad[]! quads, Economicon.UI.DrawGlyphRun[]! glyphRuns, Economicon.UI.LaidOutGlyph[]! glyphs) -> void
+Economicon.UI.UiDrawList.UiDrawList(Economicon.UI.DrawQuad[]! quads, Economicon.UI.DrawGlyphRun[]! glyphRuns, Economicon.UI.LaidOutGlyph[]! glyphs, Economicon.UI.DrawPolyline[]! polylines, System.Numerics.Vector2[]! linePoints) -> void
 Economicon.UI.UiDrawer
 Economicon.UI.UiDrawer.Draw(Economicon.UI.UiDrawList! list, Economicon.UI.UiScale scale, int font) -> void
 Economicon.UI.UiDrawer.UiDrawer(Economicon.Render.IRenderer! renderer, Economicon.UI.TextDrawer! text) -> void
@@ -488,6 +506,7 @@ override Economicon.UI.ChartAxis.GetHashCode() -> int
 override Economicon.UI.ChartPoint.GetHashCode() -> int
 override Economicon.UI.ChartSeriesReport.GetHashCode() -> int
 override Economicon.UI.DrawGlyphRun.GetHashCode() -> int
+override Economicon.UI.DrawPolyline.GetHashCode() -> int
 override Economicon.UI.DrawQuad.GetHashCode() -> int
 override Economicon.UI.FontMetrics.GetHashCode() -> int
 override Economicon.UI.GlyphMetrics.GetHashCode() -> int
@@ -522,6 +541,8 @@ static Economicon.UI.ChartSeriesReport.operator ==(Economicon.UI.ChartSeriesRepo
 static Economicon.UI.ChartSeriesReportJson.Write(Economicon.UI.ChartSeriesReport report, System.IO.Stream! output) -> void
 static Economicon.UI.DrawGlyphRun.operator !=(Economicon.UI.DrawGlyphRun left, Economicon.UI.DrawGlyphRun right) -> bool
 static Economicon.UI.DrawGlyphRun.operator ==(Economicon.UI.DrawGlyphRun left, Economicon.UI.DrawGlyphRun right) -> bool
+static Economicon.UI.DrawPolyline.operator !=(Economicon.UI.DrawPolyline left, Economicon.UI.DrawPolyline right) -> bool
+static Economicon.UI.DrawPolyline.operator ==(Economicon.UI.DrawPolyline left, Economicon.UI.DrawPolyline right) -> bool
 static Economicon.UI.DrawQuad.operator !=(Economicon.UI.DrawQuad left, Economicon.UI.DrawQuad right) -> bool
 static Economicon.UI.DrawQuad.operator ==(Economicon.UI.DrawQuad left, Economicon.UI.DrawQuad right) -> bool
 static Economicon.UI.FontLibrary.FileOf(Economicon.Core.NamespacedId font) -> string!
@@ -584,6 +605,8 @@ virtual Economicon.UI.FontFileReader.Invoke(System.ReadOnlyMemory<byte> file) ->
 ~override Economicon.UI.ChartSeriesReport.ToString() -> string
 ~override Economicon.UI.DrawGlyphRun.Equals(object obj) -> bool
 ~override Economicon.UI.DrawGlyphRun.ToString() -> string
+~override Economicon.UI.DrawPolyline.Equals(object obj) -> bool
+~override Economicon.UI.DrawPolyline.ToString() -> string
 ~override Economicon.UI.DrawQuad.Equals(object obj) -> bool
 ~override Economicon.UI.DrawQuad.ToString() -> string
 ~override Economicon.UI.FontMetrics.Equals(object obj) -> bool

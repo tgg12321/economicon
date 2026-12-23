@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Numerics;
 using Economicon.Core;
 using Economicon.Render;
 
 namespace Economicon.UI;
 
 /// <summary>
-/// What a frame of UI draws, in draw order: first every quad, then every glyph run. The buffers are the
+/// What a frame of UI draws, in draw order: first every quad, then every line, then every glyph run. The buffers are the
 /// caller's, so a frame of drawing allocates nothing; each kind of item has its own buffer, so walking the
 /// list is a tight loop per kind with no test on each item and a new kind costs no bytes on the old ones.
 /// Every entry carries the clip it is drawn under and the texture it is drawn from as indices into
@@ -27,6 +28,8 @@ public sealed class UiDrawList
     private readonly DrawQuad[] _quads;
     private readonly DrawGlyphRun[] _glyphRuns;
     private readonly LaidOutGlyph[] _glyphs;
+    private readonly DrawPolyline[] _polylines;
+    private readonly Vector2[] _linePoints;
 
     // The ids the indices above stand for, in that order. Instance state and not static, so one process can
     // draw many worlds, and an array so that a kind of texture a mod brings costs one more entry.
@@ -42,25 +45,58 @@ public sealed class UiDrawList
     private int _quadCount;
     private int _glyphRunCount;
     private int _glyphCount;
+    private int _polylineCount;
+    private int _linePointCount;
+
+    /// <summary>
+    /// A list for a screen that draws no lines, which is every screen without a chart on it.
+    /// </summary>
+    /// <param name="quads">Where the quads go; its length is how many the frame can hold.</param>
+    /// <param name="glyphRuns">Where the glyph runs go.</param>
+    /// <param name="glyphs">Where the runs' glyphs go, which every run points into.</param>
+    public UiDrawList(DrawQuad[] quads, DrawGlyphRun[] glyphRuns, LaidOutGlyph[] glyphs)
+        : this(quads, glyphRuns, glyphs, [], [])
+    {
+    }
 
     /// <summary>A list that writes into these buffers, which stay the caller's to size and to keep.</summary>
     /// <param name="quads">Where the quads go; its length is how many the frame can hold.</param>
     /// <param name="glyphRuns">Where the glyph runs go.</param>
     /// <param name="glyphs">Where the runs' glyphs go, which every run points into.</param>
-    public UiDrawList(DrawQuad[] quads, DrawGlyphRun[] glyphRuns, LaidOutGlyph[] glyphs)
+    /// <param name="polylines">Where the lines go.</param>
+    /// <param name="linePoints">Where the lines' points go, which every line points into.</param>
+    public UiDrawList(
+        DrawQuad[] quads,
+        DrawGlyphRun[] glyphRuns,
+        LaidOutGlyph[] glyphs,
+        DrawPolyline[] polylines,
+        Vector2[] linePoints)
     {
         ArgumentNullException.ThrowIfNull(quads);
         ArgumentNullException.ThrowIfNull(glyphRuns);
         ArgumentNullException.ThrowIfNull(glyphs);
+        ArgumentNullException.ThrowIfNull(polylines);
+        ArgumentNullException.ThrowIfNull(linePoints);
         _quads = quads;
         _glyphRuns = glyphRuns;
         _glyphs = glyphs;
+        _polylines = polylines;
+        _linePoints = linePoints;
     }
 
     /// <summary>The quads this frame draws, in draw order, before any glyph run.</summary>
     public ReadOnlySpan<DrawQuad> Quads => _quads.AsSpan(0, _quadCount);
 
-    /// <summary>The glyph runs this frame draws, in draw order, over the quads.</summary>
+    /// <summary>The lines this frame draws, in draw order, over the quads and under every glyph run.</summary>
+    public ReadOnlySpan<DrawPolyline> Polylines => _polylines.AsSpan(0, _polylineCount);
+
+    /// <summary>
+    /// The points the lines point into. A line's points are
+    /// <c>LinePoints.Slice(line.FirstPoint, line.PointCount)</c>, in pixels of the target.
+    /// </summary>
+    public ReadOnlySpan<Vector2> LinePoints => _linePoints.AsSpan(0, _linePointCount);
+
+    /// <summary>The glyph runs this frame draws, in draw order, over the quads and the lines.</summary>
     public ReadOnlySpan<DrawGlyphRun> GlyphRuns => _glyphRuns.AsSpan(0, _glyphRunCount);
 
     /// <summary>
@@ -98,6 +134,8 @@ public sealed class UiDrawList
         _quadCount = 0;
         _glyphRunCount = 0;
         _glyphCount = 0;
+        _polylineCount = 0;
+        _linePointCount = 0;
     }
 
     /// <summary>How many more quads this frame can hold.</summary>
@@ -108,6 +146,12 @@ public sealed class UiDrawList
 
     /// <summary>How many more glyphs this frame can hold, over all its runs.</summary>
     internal int RoomForGlyphs => _glyphs.Length - _glyphCount;
+
+    /// <summary>How many more lines this frame can hold.</summary>
+    internal int RoomForPolylines => _polylines.Length - _polylineCount;
+
+    /// <summary>How many more line points this frame can hold, over all its lines.</summary>
+    internal int RoomForLinePoints => _linePoints.Length - _linePointCount;
 
     /// <summary>
     /// Makes this the clip the entries written next are under, and answers nothing: whoever writes them has
@@ -148,6 +192,22 @@ public sealed class UiDrawList
         }
 
         _quads[_quadCount++] = new DrawQuad(rectangle, tint, _clip, NoTexture);
+    }
+
+    /// <summary>
+    /// Adds a line through these points under the current clip, copied into the list so that it holds
+    /// everything the frame draws. A line is written whole, for the renderer to cut at the clip's edge: its
+    /// points are in pixels and the clip is in logical units, so only the renderer, which draws both in the
+    /// same units, can say which part of it the clip shows.
+    /// </summary>
+    /// <param name="points">Where the line goes, in pixels of the target, at least two of them.</param>
+    /// <param name="width">How wide to draw it, in pixels.</param>
+    /// <param name="tint">The colour to draw it in, alpha premultiplied.</param>
+    internal void AddPolyline(ReadOnlySpan<Vector2> points, float width, Rgba tint)
+    {
+        points.CopyTo(_linePoints.AsSpan(_linePointCount));
+        _polylines[_polylineCount++] = new DrawPolyline(_linePointCount, points.Length, width, tint, _clip);
+        _linePointCount += points.Length;
     }
 
     /// <summary>

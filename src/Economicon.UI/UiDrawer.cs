@@ -7,8 +7,8 @@ namespace Economicon.UI;
 
 /// <summary>
 /// Draws a frame of interface through <see cref="RenderPass.Ui"/>: every quad of a <see cref="UiDrawList"/>
-/// as a filled rectangle, then every glyph run as text, each under the clip it was written with and at the
-/// pixels <see cref="UiScale"/> puts it at (design section 10).
+/// as a filled rectangle, then every line, then every glyph run as text, each under the clip it was written
+/// with and at the pixels <see cref="UiScale"/> puts it at (design section 10).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -19,7 +19,8 @@ namespace Economicon.UI;
 /// </para>
 /// <para>
 /// Every quad is drawn in its tint alone and every run from the atlas pages, which is what
-/// <see cref="UiDrawList"/> writes; a kind of texture a mod brings would gain its case here.
+/// <see cref="UiDrawList"/> writes; a kind of texture a mod brings would gain its case here. A line carries
+/// no texture at all, so it is drawn from its own points and never batched with the quads.
 /// </para>
 /// </remarks>
 public sealed class UiDrawer
@@ -52,11 +53,17 @@ public sealed class UiDrawer
     {
         ArgumentNullException.ThrowIfNull(list);
 
-        var clips = list.Clips;
-
-        // Nothing has been clipped this frame, so the first entry of either kind hands the renderer its clip.
+        // Nothing has been clipped this frame, so the first entry of any layer hands the renderer its clip.
         var clip = -1;
 
+        DrawQuads(list, scale, ref clip);
+        DrawLines(list, scale, ref clip);
+        DrawGlyphRuns(list, scale, font, ref clip);
+    }
+
+    private void DrawQuads(UiDrawList list, UiScale scale, ref int clip)
+    {
+        var clips = list.Clips;
         foreach (var quad in list.Quads)
         {
             if (quad.Clip != clip)
@@ -72,7 +79,30 @@ public sealed class UiDrawer
                 new Vector2(rectangle.Width, rectangle.Height),
                 quad.Tint);
         }
+    }
 
+    private void DrawLines(UiDrawList list, UiScale scale, ref int clip)
+    {
+        var clips = list.Clips;
+        var points = list.LinePoints;
+        foreach (var line in list.Polylines)
+        {
+            if (line.Clip != clip)
+            {
+                clip = line.Clip;
+                ClipTo(clips[clip], scale);
+            }
+
+            // A line's points and width are already in pixels: whatever wrote it chose the pixel each point
+            // falls on, which for a chart series is the pixel column it was reduced to.
+            _renderer.DrawLine(
+                RenderPass.Ui, points.Slice(line.FirstPoint, line.PointCount), line.Width, line.Tint);
+        }
+    }
+
+    private void DrawGlyphRuns(UiDrawList list, UiScale scale, int font, ref int clip)
+    {
+        var clips = list.Clips;
         var glyphs = list.Glyphs;
         foreach (var run in list.GlyphRuns)
         {
