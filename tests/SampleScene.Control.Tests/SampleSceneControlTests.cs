@@ -32,6 +32,13 @@ public sealed class SampleSceneControlTests
     // How many ticks the client steps one at a time before it reads where the run has got to.
     private const int Steps = 10;
 
+    // The tick a held run is started at: enough ticks for the scene to have published figures, and few
+    // enough that a machine reaches it in a moment.
+    private const long HeldAt = 25;
+
+    // How long a resumed run is given to run ten ticks of its own, which is half a second at its own speed.
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+
     private string _folder = null!;
 
     [SetUp]
@@ -84,6 +91,41 @@ public sealed class SampleSceneControlTests
     }
 
     [Test]
+    public void ControlledRun_StartedAtATick_ShowsThatTickUntilAClientDrivesItOn()
+    {
+        using var run = ControlledRun.StartAt(_folder, Width, Height, HeldAt);
+        using var client = ControlCaller.ConnectTo(_folder);
+
+        var held = Picture(client.Call("world:screenshot"));
+        var paused = TickOf(client.Call("world:pause", id: 2));
+        var reached = TickOf(client.Call("world:run-to", id: 3, arguments: $$"""{"tick":{{paused + Steps}}}"""));
+        var driven = Picture(client.Call("world:screenshot", id: 4));
+        _ = client.Call("host:stop", id: 5);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(held.ShownTick, Is.EqualTo(HeldAt), "a run serves the tick its line asked for, not a later one");
+            Assert.That(driven.ShownTick, Is.EqualTo(HeldAt + Steps), "and the tick the client drove it to");
+        });
+
+        Assert.That(run.FinishesWell(), Is.EqualTo(ExitCode.Ok));
+    }
+
+    [Test]
+    public void ControlledRun_Resumed_RunsOnOfItsOwnAgain()
+    {
+        using var run = ControlledRun.StartAt(_folder, Width, Height, HeldAt);
+        using var client = ControlCaller.ConnectTo(_folder);
+
+        var released = TickOf(client.Call("world:resume"));
+        var ranOn = SpinWait.SpinUntil(() => TickOf(client.Call("world:tick", id: 2)) > released + Steps, Patience);
+        _ = client.Call("host:stop", id: 3);
+
+        Assert.That(ranOn, Is.True, $"a resumed run reached {Steps} more ticks on its own within {Patience}");
+        Assert.That(run.FinishesWell(), Is.EqualTo(ExitCode.Ok));
+    }
+
+    [Test]
     public void ControlledRun_AskedForAViewItNeverOpened_RefusesAndGoesOnServing()
     {
         using var run = ControlledRun.Start(_folder, Width, Height);
@@ -121,14 +163,16 @@ public sealed class SampleSceneControlTests
 
     private static long TickOf(string answer) => Result(answer).GetProperty("tick").GetInt64();
 
-    private static (string Path, int Width, int Height, long Bytes) Picture(string answer)
+    private static (string Path, int Width, int Height, long Bytes, long? ShownTick) Picture(string answer)
     {
         var result = Result(answer);
+        var shown = result.GetProperty("shownTick");
         return (
             result.GetProperty("path").GetString()!,
             result.GetProperty("width").GetInt32(),
             result.GetProperty("height").GetInt32(),
-            result.GetProperty("bytes").GetInt64());
+            result.GetProperty("bytes").GetInt64(),
+            shown.ValueKind == JsonValueKind.Null ? null : shown.GetInt64());
     }
 
     private static JsonElement Result(string answer)

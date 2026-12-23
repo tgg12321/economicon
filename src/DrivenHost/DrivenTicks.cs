@@ -33,6 +33,7 @@ internal sealed class DrivenTicks
     private readonly GameHost _host;
     private readonly Rgba _clear;
     private readonly Action? _drewAFrame;
+    private readonly Action? _letTimeRunOn;
 
     // The boundary the run is held at, or -1 while it runs on its schedule. A step counts from a boundary,
     // so stepping is refused until a pause has named one.
@@ -46,12 +47,17 @@ internal sealed class DrivenTicks
     /// client steps reaches ticks whose text has glyphs nobody has rasterized yet, and the loading those
     /// need is asked for here, exactly as the program's own loop asks for it.
     /// </param>
-    public DrivenTicks(GameHost host, Rgba clear, Action? drewAFrame = null)
+    /// <param name="letTimeRunOn">
+    /// Run when a client resumes, for a program whose run is held at one tick by a clock of its own rather
+    /// than by its speed: without it a resumed run would keep its speed and still never reach a tick.
+    /// </param>
+    public DrivenTicks(GameHost host, Rgba clear, Action? drewAFrame = null, Action? letTimeRunOn = null)
     {
         ArgumentNullException.ThrowIfNull(host);
         _host = host;
         _clear = clear;
         _drewAFrame = drewAFrame;
+        _letTimeRunOn = letTimeRunOn;
     }
 
     /// <summary>How many frames this run has drawn, counted by the frame thread alone.</summary>
@@ -79,6 +85,7 @@ internal sealed class DrivenTicks
     /// <summary>Let the run go on at its normal speed, answering the boundary it was released from.</summary>
     public long Resume()
     {
+        _letTimeRunOn?.Invoke();
         _host.QueueSpeed(NormalRate);
         var released = SpeedAcknowledged("resumed");
         _pausedAt = -1;

@@ -124,18 +124,22 @@ internal static class SampleSceneRun
 
         // After the host, so it stops before the renderer whose atlas pages its passes write to goes.
         using var loading = new SceneLoadingThread(() => view.SendGlyphsToTheGpu());
-        var clock = windowed ? null : new CaptureClock(arguments.Tick);
+        // A capture and a controlled run are both taken at one named tick: the clock stops the simulation
+        // on it, so a client reaches a run that is where its line said and goes nowhere until it is driven.
+        var clock = arguments.Capture is null && arguments.Control is null
+            ? null
+            : new CaptureClock(arguments.Tick);
         host.StartSimulation(1, 16, 128, jobs => Start(host, view, log, metrics, jobs, arguments.Seed, clock), clock);
 
         // The scene's recolour goes on the action the packs bound, so pressing that key plays the sample
         // the way a game would, in a window or on the one frame a capture presses it for.
         SceneView.MapTheRecolour(host.Commands);
         var frame = DrawUntilTheSceneIsReady(host, view, loading, frames, arguments.Tick, longestWait);
-        frame = arguments.Control is { } runFolder
-            ? ServeUntilStopped(host, view, loading, runFolder, error, frame, longestWait)
-            : clock is null
-                ? DrawUntilClosed(host, loading, frame)
-                : TheCapturedFrame(host, view, loading, clock, frame, arguments, longestWait);
+        frame = clock is not { } held
+            ? DrawUntilClosed(host, loading, frame)
+            : arguments.Control is { } runFolder
+                ? ServeUntilStopped(host, view, loading, runFolder, error, frame, longestWait, held)
+                : TheCapturedFrame(host, view, loading, held, frame, arguments, longestWait);
 
         var report = ReportOf(arguments, packs, frames, frame, view, host);
         if (arguments.Capture is { } file && report.Complete)
@@ -470,9 +474,10 @@ internal static class SampleSceneRun
         string runFolder,
         TextWriter error,
         FrameReport drawn,
-        TimeSpan longestWait)
+        TimeSpan longestWait,
+        CaptureClock clock)
     {
-        var ticks = new DrivenTicks(host, Background, loading.Wake);
+        var ticks = new DrivenTicks(host, Background, loading.Wake, () => clock.RunOnTo(long.MaxValue));
         using var control = HostControl.AskedFor(
             runFolder, folder => HostControl.MethodsFor(ticks, host.RequestStop, folder), error)
             ?? throw new InvalidOperationException($"The sample could not serve control from '{runFolder}'.");

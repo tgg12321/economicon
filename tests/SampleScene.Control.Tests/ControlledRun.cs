@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using Economicon.Session;
 using NUnit.Framework;
 using SampleScene.Run;
@@ -23,11 +24,10 @@ internal sealed class ControlledRun : IDisposable
     private readonly StringWriter _complained = new();
     private int _code = -1;
 
-    private ControlledRun(string runFolder, int width, int height)
+    private ControlledRun(string[] line, string runFolder)
     {
         _runFolder = runFolder;
-        _thread = new Thread(() => _code = Program.Run(
-            ["--control", runFolder, "--seed", "1", "--size", $"{width}x{height}"], _printed, _complained))
+        _thread = new Thread(() => _code = Program.Run(line, _printed, _complained))
         {
             IsBackground = true,
             Name = "sample control run",
@@ -35,9 +35,28 @@ internal sealed class ControlledRun : IDisposable
     }
 
     /// <summary>Starts the run and waits until a client could find it through its run folder.</summary>
-    public static ControlledRun Start(string runFolder, int width, int height)
+    public static ControlledRun Start(string runFolder, int width, int height) =>
+        Started(["--control", runFolder, "--seed", "1", "--size", $"{width}x{height}"], runFolder);
+
+    /// <summary>
+    /// Starts a run held at <paramref name="tick"/>, as a capture is taken at one, optionally of the modded
+    /// variant with the key the packs bind to the scene's recolour already pressed.
+    /// </summary>
+    public static ControlledRun StartAt(
+        string runFolder, int width, int height, long tick, bool modded = false, bool press = false)
     {
-        var run = new ControlledRun(runFolder, width, height);
+        string[] line =
+        [
+            "--control", runFolder, "--seed", "1", "--size", $"{width}x{height}",
+            "--tick", tick.ToString(CultureInfo.InvariantCulture),
+            "--variant", modded ? "modded" : "base",
+        ];
+        return Started(press ? [.. line, "--press"] : line, runFolder);
+    }
+
+    private static ControlledRun Started(string[] line, string runFolder)
+    {
+        var run = new ControlledRun(line, runFolder);
         run._thread.Start();
         if (!SpinWait.SpinUntil(
             () => ConnectionFile.ReadFrom(runFolder) is not null || run._thread.Join(0), Patience))
