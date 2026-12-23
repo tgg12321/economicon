@@ -225,3 +225,24 @@ PC is busy with a game while agents work. The thousand-workshop case measures th
 **Chosen:** The hundred-thousand-workshop case is marked slow and runs in the full check and on every push;
 the thousand-workshop case stays in the fast tier.
 **To change it later:** One attribute on one test.
+
+## A18 (T12, 2026-12-23): A recipe that names one good twice is refused, not read as one bigger input
+**Question:** Should a recipe listing the same good twice among its inputs be refused at load, or should the
+two counts be added up into one input?
+**Options:** Adding them up accepts a pack nobody meant to write and hides the mistake: the modder asked for
+two entries and gets one, and a later read of the def file does not say why the numbers differ from the run.
+Refusing names the recipe and the good and sends the modder to the line, which is what every other broken
+recipe in this game already gets. Nothing in the repo writes such a recipe, so no content changes either way.
+**Chosen:** Refused at load, beside the other recipe checks, with a message naming the recipe and the good.
+**To change it later:** The check would become a fold over the inputs before they are stored, and the test and
+its two fixture packs would turn into tests of the added-up counts.
+
+## A19 (T12, 2026-12-23): A broken recipe is named by its own id, not by the kind that runs it
+**Question:** The game's other recipe refusals name the workshop kind ("the recipe of the kind 'x'"), because
+a reference carries a def's slot and not its name. Should this one do the same?
+**Options:** Naming the kind is one line and matches the siblings, but two kinds may run one recipe, and the
+modder patched the recipe, not the kind. Naming the recipe needs the slot turned back into a name, which the
+engine exposes only through the defs of a type, so the recipes are walked once on the failure path.
+**Chosen:** The recipe's own id, found by walking the loaded recipes when the refusal is raised. The walk
+never runs on a load that holds.
+**To change it later:** One helper and the message; the other refusals would still name the kind.

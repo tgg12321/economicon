@@ -169,7 +169,7 @@
         "The game's own base pack and test pack still load, and a recipe with distinct inputs is unaffected."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

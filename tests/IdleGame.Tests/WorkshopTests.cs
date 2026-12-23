@@ -105,6 +105,18 @@ internal sealed class WorkshopTests
         });
     }
 
+    [TestCase("doubled-input", "idle:press")]
+    [TestCase("doubled-late-input", "idle:assemble")]
+    public void Workshops_OfAPackWhoseRecipeNamesAGoodTwice_RefuseToBuildTheWorld(string pack, string recipe)
+    {
+        var defs = IdleWorld.Content(IdleWorld.Pack(pack));
+
+        Assert.That(
+            () => new IdleWorld(defs),
+            Throws.TypeOf<WorldLoadException>()
+                .With.Message.Contains(recipe).And.Message.Contains("idle:ore"));
+    }
+
     [Test]
     public void World_SayingItOwnsMoreWorkshopsThanStand_FailsItsInvariant()
     {

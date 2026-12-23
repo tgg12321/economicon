@@ -244,7 +244,8 @@ public sealed class IdleModule : IModule
             typeof(long),
             typeof(long),
             typeof(long));
-        var workshops = new Workshops(builder, stock, kinds, StockRowOfEachDef(builder.Defs, goods));
+        var workshops = new Workshops(
+            builder, stock, kinds, StockRowOfEachDef(builder.Defs, goods), GoodIds(goods));
         var (upgrades, restarts) = AddEarnedNumbers(builder, workshops, market, kinds, prices, goods.Length);
         var selling = new SellAction(market, stock, coins, sales);
         AddSystems(

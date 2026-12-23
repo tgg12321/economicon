@@ -864,3 +864,37 @@ start over on tick 0); that list is documented as the place a pack committed lat
 
 **Follow-up (not a task).** `BuyWorkshopAction.Apply` no longer uses its `SystemContext`; the parameter stays
 because `IAction<T>` declares it.
+
+## T12 (2026-12-23): a recipe that names the same good twice is refused at load
+
+Every other broken recipe a pack can write is caught while the world is built, with a message naming the def
+and the field. One was not: a recipe listing one good twice among its inputs. `Start` works the allowance of
+each input out against the whole stock on its own and then takes each one, so the shared good was spent twice,
+the stockroom went below nothing and `idle:nothing-owed` stopped the world a dozen ticks into the run.
+
+The check sits beside the others, in the read of a kind: as each input is read, the inputs of that recipe read
+so far are searched for the same stock row, and a second sighting is refused. The search starts at the
+recipe's own first input (`inputRows.IndexOf(stockRow, _inputFirst[row])`), not at the start of the shared
+list, or a good another kind's recipe already takes would mask the duplicate in a later one. `Workshops` now
+also holds the goods in stock row order, which is what lets the message name the good; the recipe's own name
+comes from walking the loaded recipes, on the failure path only (assumption A19).
+
+**Evidence.** Red first, both cases: with the check out, a pack patching `idle:press` to take ore twice built
+a world and ran. Green after: 114 of 114 in `IdleGame.Tests` (15 s), and the second case proved the slice
+search is what catches it - with the search starting at the list's head, `doubled-late-input` (the same good
+twice in `idle:assemble`, which is read after `idle:press` already took ore) passed the world build; with the
+slice search, both fixture packs are refused. The base pack, the test pack `samples/IdleGameMod` and the six
+older fixture packs all still load, which is what the other 112 tests say.
+
+**Looked at it, not only the tests.** Ran a scenario over the base pack plus `doubled-input` through
+`econ run --json` and read the refusal an agent or a modder would see: "Module 'idle:game' failed while it
+registered: The recipe 'idle:press' names the good 'idle:ore' twice among its inputs, and a recipe names each
+input once: how much of a good a run may take is worked out against the whole stock, so a good named twice
+would be spent twice over." The scratch scenario was deleted again.
+
+**Decided, not parked.** Two assumptions, A18 (refuse rather than add the two counts up) and A19 (name the
+recipe rather than the kind that runs it).
+
+**Notes for review.** `CommittedPackTests` gained the lines for the two new fixture packs
+(`idlegame.doubled-input`, `idlegame.doubled-late-input`), which is the list's documented place for a pack
+committed later.

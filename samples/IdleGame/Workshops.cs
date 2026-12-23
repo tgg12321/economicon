@@ -42,6 +42,9 @@ internal sealed class Workshops
     private readonly EntityQuery _standing;
     private readonly TableStore _stock;
     private readonly TableStore _kinds;
+
+    // The goods in stock row order, so a recipe a pack wrote wrong can be refused by the good's own name.
+    private readonly NamespacedId[] _goods;
     private readonly Counter<long> _worked;
     private readonly Counter<long> _chunks;
     private readonly ChunkRuns _runs;
@@ -81,13 +84,19 @@ internal sealed class Workshops
     /// <param name="stock">The store holding how much of each good the game has, one row per good.</param>
     /// <param name="kinds">The store holding how many of each kind stand and what the next one costs.</param>
     /// <param name="stockRowOfGood">Which row of that store each def slot holds, and -1 for a def that is no good.</param>
+    /// <param name="goods">The goods in stock row order, which is what names one in a message about a recipe.</param>
     /// <exception cref="ArgumentException">
     /// A kind's recipe takes fewer than one tick or asks for fewer than one of an input, a kind starts with
     /// more workshops than may ever stand, a kind's cost curve starts below a coin or climbs by a factor
-    /// outside one to the steepest allowed, or a recipe names a good no loaded pack holds a stock row for.
-    /// The message names the def at fault.
+    /// outside one to the steepest allowed, or a recipe names a good no loaded pack holds a stock row for or
+    /// names one good twice among its inputs. The message names the def at fault.
     /// </exception>
-    internal Workshops(ModuleBuilder builder, TableStore stock, TableStore kinds, int[] stockRowOfGood)
+    internal Workshops(
+        ModuleBuilder builder,
+        TableStore stock,
+        TableStore kinds,
+        int[] stockRowOfGood,
+        NamespacedId[] goods)
     {
         _kind = builder.AddComponent<long>(IdleModule.WorkshopKind);
         _progress = builder.AddComponent<long>(IdleModule.WorkshopProgress);
@@ -95,6 +104,7 @@ internal sealed class Workshops
         _standing = builder.AddQuery(_kind, _progress);
         _stock = stock;
         _kinds = kinds;
+        _goods = goods;
 
         var meter = builder.Metrics.CreateMeter("idle");
         _worked = meter.CreateCounter<long>(WorkedSeries);
@@ -471,7 +481,13 @@ internal sealed class Workshops
                 throw TakesNothing(kind.Id, input.Count);
             }
 
-            inputRows.Add(StockRowOf(input.Good, kind.Id, stockRowOfGood));
+            var stockRow = StockRowOf(input.Good, kind.Id, stockRowOfGood);
+            if (inputRows.IndexOf(stockRow, _inputFirst[row]) >= 0)
+            {
+                throw TakesTheSameGoodTwice(RecipeNamed(defs, kind.Def.Recipe), _goods[stockRow]);
+            }
+
+            inputRows.Add(stockRow);
             inputCounts.Add(input.Count);
         }
 
@@ -501,6 +517,30 @@ internal sealed class Workshops
             FormattableString.Invariant(
                 $"The recipe of the kind '{kind}' asks for {count} of an input, and an input asks for at least one."),
             nameof(kind));
+
+    private static ArgumentException TakesTheSameGoodTwice(NamespacedId recipe, NamespacedId good) =>
+        new(
+            FormattableString.Invariant(
+                $"The recipe '{recipe}' names the good '{good}' twice among its inputs, and a recipe names each input once: how much of a good a run may take is worked out against the whole stock, so a good named twice would be spent twice over."),
+            nameof(recipe));
+
+    // The name of the recipe a reference points at. A reference carries a def's slot and not its name, and
+    // the database gives names only with the defs of a type, so the recipes are walked to find it. Only a
+    // message about a recipe a pack wrote wrong asks for this, never a load that holds.
+    private static NamespacedId RecipeNamed(DefDatabase defs, ContentRef reference)
+    {
+        foreach (var (id, _) in defs.AllOf<RecipeDef>())
+        {
+            if (defs.TryGetSlot(id, out var slot) && slot == reference.DenseId)
+            {
+                return id;
+            }
+        }
+
+        throw new ArgumentException(
+            FormattableString.Invariant($"The loaded content holds no recipe at {reference}."),
+            nameof(reference));
+    }
 
     private static int StockRowOf(ContentRef good, NamespacedId kind, int[] stockRowOfGood)
     {

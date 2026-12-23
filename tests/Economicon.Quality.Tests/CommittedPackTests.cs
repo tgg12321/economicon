@@ -43,6 +43,8 @@ public class CommittedPackTests
         "idle IdTieBreak -",
         "idlegame.added-upgrade IdTieBreak -",
         "idlegame.crowd IdTieBreak -",
+        "idlegame.doubled-input IdTieBreak -",
+        "idlegame.doubled-late-input IdTieBreak -",
         "idlegame.free-restart IdTieBreak -",
         "idlegame.many IdTieBreak -",
         "idlegame.odd-market IdTieBreak -",
