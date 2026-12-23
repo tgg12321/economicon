@@ -727,3 +727,80 @@ where `ScratchFolder` and every by-hand command put their packs.
   PC that is also gaming: `BaseBuildCache`'s two minutes went to 2m05s on one build here, and the same class
   alone took 15m46s for eight tests. CI scales those timeouts threefold and is green. Worth the owner's
   judgement one day, not a task: the fix is a budget, which is his.
+
+## 2026-12-23 - T8: Play a recorded run of a code pack back through econ replay
+
+`econ replay` and `econ bisect` now load the code of the packs their command line names, so a recorded run of
+a mod plays back on the module that mod's assembly declares and is held to the very build the recording was
+made on. Before this, those verbs read the packs for their defs alone (`NamedPacks.Read` went straight to
+`ScenarioContent.LoadedFrom`), so a recording of a code pack could not play at all: the playback had neither
+the mod's module nor its code, and the refusal read "the playback has no code from pack 'testrebuilt'" - the
+right answer for what the CLI had gathered and the wrong thing to tell a player (T4's own note).
+
+**One path, three verbs.** The loading sits in `NamedPacks.Read`, which is the one call `replay`, `bisect` and
+`inspect` read their named packs through, so all three get it at once rather than two of them growing a copy.
+It now takes the host's `ModuleCatalog` instead of the def types and rule values pulled off it, loads the
+packs' code (`PackSet.Open`, then `LoadedCode.Of`, then `PackModules.Of` - the public calls a game's host
+uses), hands back the catalog with whatever modules that code brought, and passes the hashed assemblies into
+the content read so the fingerprint carries the code part. The def types come off the extended catalog, so a
+mod's own def types are in place before its defs are read. `econ inspect` gets the same: a snapshot of a
+world a mod took part in is restored into a world of that mod's module, which it could not find before.
+
+Chose extending `NamedPacks.Read` over a second loader beside it: the three verbs already share that one
+call, and the run path's own loader (`ScenarioCode`) stays where it is because a scenario's packs come from
+the scenario file, not from a command line. The check for a pack's module hitting one the host already has is
+`ScenarioCode.AlreadyHeldBy`, now internal and called from both, so that fault has one definition and one
+wording.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 99.5s (build 30.2s, fast tests 62.7s, guard
+scan 6.6s; other programs used 36% of this PC). New tests, all in `CodePackReplayTests`:
+`Replay_OfARecordingOverAPackCarryingCode_GivenThatPack_ReachesEveryCheckpoint`,
+`Replay_OfThatRecording_GivenTheOtherBuildOfTheMod_IsRefusedNamingThePackAndBothHashes`,
+`Bisect_OverTwoRunsOfAPackCarryingCode_ReSimulatesBothOnThatCode_AndFindsNoParting`,
+`Bisect_OverTwoRunsOfAPackCarryingCode_GivenTheOtherBuild_SaysItCannotCompareThem`,
+`Replay_OfARecordingOverAPackThatCarriesNoCode_OpensNothingUnderItsCodeFolder`.
+The mod built twice under one assembly name is staged into `rebuilds/one` and `rebuilds/two` beside the CLI
+tests, referenced for neither its types nor its output, exactly as `Economicon.Mods.Tests` stages it: the only
+copy a playback can load is the one the pack carries.
+
+Mutation checks: with the code loading taken back out, four of the five fail (the fifth is the no-code pack,
+which is the one that must not move). The two bisect tests use runs of different lengths on purpose - two
+runs of one scenario agree at every checkpoint, so the trails answer and no world is ever built, which would
+have made the test pass whether or not the code was loaded; the longer run's tail forces a re-simulation of
+each, and the test pins `reSimulations` at 2. The no-code test puts a file that is no assembly under a pack's
+`code/` folder with `carriesCode` false: the playback passes, which it could not if anything had opened it.
+
+**Looked at.** The committed code pack through `dotnet src/Economicon.Cli/bin/Debug/net10.0/econ.dll`, against
+a pack folder carrying the mod's second build (`dotnet build testmods/TestMod.Rebuilt.Two -c Release
+-p:DebugType=none`, hash `0x51F917B952FECEC2` against the committed `0xB5AE85EE3F186417`):
+
+- `run` over a scenario naming the committed pack: "Ran ... 4 of 4 ticks of 1 systems. Pass.", "World built
+  from 1 pack: testrebuilt 1.0.0";
+- `replay <recording> --pack <the committed pack>`: "Played the replay back: 4 of 4 checkpoints over 4 ticks.
+  Pass." and the final hash, exit 0;
+- `replay <recording> --pack <the other build>`: exit 3 and "The replay was recorded over other content: the
+  pack code differs. It records pack 'testrebuilt' file 'code/TestMod.Rebuilt.dll' 0xB5AE85EE3F186417, and
+  the playback has pack 'testrebuilt' file 'code/TestMod.Rebuilt.dll' 0x51F917B952FECEC2." - the mod named,
+  its file named, both builds' hashes;
+- `bisect <a 4-tick run> <a 6-tick run> --pack <the committed pack> --json`: tick null, reSimulations 2,
+  exit 0 - both runs really re-simulated on the module the pack's code brought;
+- `bisect` of those same two runs over the other build: "Cannot compare the two runs: ..." with the same two
+  hashes, exit 3.
+
+**Two test call sites changed, and no expectation between them:** `ScenarioContent.LoadedFrom(folders,
+defTypes, values)` now also takes the packs' hashed code, so the two tests that call it for a pack carrying
+none (`InspectRuleBindingsTests.TheSnapshot`, `ScenarioPackReplayTests.TheContentOfTheSamplePack`) pass an
+empty list. No assertion of either moved. Every other replay, bisect and inspect test is green unedited, and
+so are the replay goldens.
+
+**A consequence worth naming:** on a build that cannot load mod code at all (NativeAOT), `econ inspect`,
+`replay` and `bisect` over a pack that carries code now fault with "this pack carries code, and a native
+build loads no mod code" where `inspect` used to answer def queries from such a pack. That is the honest
+answer - a snapshot of a modded world cannot be restored there either way - and a pack carrying no code is
+untouched, which is what the sample packs CI's native job reads are.
+
+**Follow-ups, not tasks:**
+- `econ replay --json` still has no field of its own for a code difference (T4's follow-up stands): the
+  hashes reach a tool through the fingerprint parts the refusal prints.
+- `econ inspect` loading a pack's code has no test of its own; it comes along the shared path and that path's
+  existing tests are green. Worth one when a snapshot of a modded world is taken for something else.

@@ -46,6 +46,13 @@
          opened, so the target below puts it where only a pack a test builds can carry it. -->
     <ProjectReference Include="../../testmods/TestMod.Authority/TestMod.Authority.csproj"
                      ReferenceOutputAssembly="false" />
+    <!-- The mod built twice under one assembly name, one module ID and one version: what a playback of a
+         code pack's recording is held to the build of. Neither build is referenced for its types and neither
+         may land beside the tests, so the only copy a playback can load is the one the pack carries. -->
+    <ProjectReference Include="../../testmods/TestMod.Rebuilt.One/TestMod.Rebuilt.One.csproj"
+                     ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../testmods/TestMod.Rebuilt.Two/TestMod.Rebuilt.Two.csproj"
+                     ReferenceOutputAssembly="false" />
     <!-- The sample base pack: its def types are what the content verb's stage-(b) tests hand in, through the
          same public registry a mod's def type goes through. No engine project names it. -->
     <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
@@ -71,6 +78,23 @@
     </MSBuild>
     <Copy SourceFiles="@(TheLateLibraryMod);@(TheLibraryItIsBuiltOn)"
           DestinationFolder="$(OutDir)latelibrary" />
+  </Target>
+  <!-- The two builds of the rebuilt mod, each in a folder of its own: both carry the assembly name
+       TestMod.Rebuilt, so one destination would have the second overwrite the first. The layout
+       CodePackReplayTests reads. -->
+  <Target Name="PutBothBuildsOfTheRebuiltModWhereOnlyAPackCanReachThem" AfterTargets="Build">
+    <MSBuild Projects="../../testmods/TestMod.Rebuilt.One/TestMod.Rebuilt.One.csproj" Targets="GetTargetPath"
+             Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework)">
+      <Output TaskParameter="TargetOutputs" ItemName="TheFirstBuildOfTheRebuiltMod" />
+    </MSBuild>
+    <MSBuild Projects="../../testmods/TestMod.Rebuilt.Two/TestMod.Rebuilt.Two.csproj" Targets="GetTargetPath"
+             Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework)">
+      <Output TaskParameter="TargetOutputs" ItemName="TheSecondBuildOfTheRebuiltMod" />
+    </MSBuild>
+    <Copy SourceFiles="@(TheFirstBuildOfTheRebuiltMod)"
+          DestinationFiles="@(TheFirstBuildOfTheRebuiltMod->'$(OutDir)rebuilds/one/%(Filename)%(Extension)')" />
+    <Copy SourceFiles="@(TheSecondBuildOfTheRebuiltMod)"
+          DestinationFiles="@(TheSecondBuildOfTheRebuiltMod->'$(OutDir)rebuilds/two/%(Filename)%(Extension)')" />
   </Target>
   <Target Name="PutTheAuthorityTierModWhereOnlyAPackCanReachIt" AfterTargets="Build">
     <MSBuild Projects="../../testmods/TestMod.Authority/TestMod.Authority.csproj" Targets="GetTargetPath"

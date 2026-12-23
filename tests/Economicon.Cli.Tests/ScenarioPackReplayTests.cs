@@ -273,7 +273,7 @@ public class ScenarioPackReplayTests
     private static (ScenarioWorldContent World, ContentFingerprint Fingerprint) TheContentOfTheSamplePack()
     {
         var read = ScenarioContent.LoadedFrom(
-            [BasePack.Folder], Catalog.DefTypes(), Catalog.RuleValues());
+            [BasePack.Folder], Catalog.DefTypes(), Catalog.RuleValues(), []);
         return read is { Defs: { } defs, Fingerprint: { } fingerprint }
             ? (new ScenarioWorldContent(defs, read.Rules), fingerprint)
             : throw new InvalidOperationException(string.Join("; ", read.Faults));

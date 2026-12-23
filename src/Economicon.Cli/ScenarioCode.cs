@@ -8,9 +8,10 @@ using Economicon.Sim;
 namespace Economicon.Cli;
 
 /// <summary>
-/// The code a scenario's packs carry, read into the catalog its run is built from: the one place <c>econ</c>
-/// loads a pack's own assembly. A scenario whose packs carry the module it names runs on the module the pack
-/// brought, with nothing of that mod compiled into the binary (work/m6-mod-loader/goal.md, Done when, item 1).
+/// The code a scenario's packs carry, read into the catalog its run is built from. A scenario whose packs
+/// carry the module it names runs on the module the pack brought, with nothing of that mod compiled into the
+/// binary (work/m6-mod-loader/goal.md, Done when, item 1). A verb working on a file rather than a scenario
+/// loads the code of the packs its command line names the same way (<see cref="NamedPacks"/>).
 /// </summary>
 internal static class ScenarioCode
 {
@@ -69,7 +70,7 @@ internal static class ScenarioCode
     /// A fault for every module a pack declares that the host's catalog already has. The two would be modules
     /// of one ID in one run, which no world can tell apart, and the host's one is not the pack's to replace.
     /// </summary>
-    private static ImmutableArray<ContentError> AlreadyHeldBy(
+    internal static ImmutableArray<ContentError> AlreadyHeldBy(
         ModuleCatalog catalog, ImmutableArray<PackModule> brought)
     {
         var held = catalog.Ids;

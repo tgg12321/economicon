@@ -1,3 +1,3 @@
-**Now:** A real mod pack is checked end to end and on every machine; 7 of 8 steps done
+**Now:** Recorded runs of a mod pack play back and compare; all 8 steps done
 **Health:** on-track
-**Updated:** 2026-12-23T10:40:17Z
+**Updated:** 2026-12-23T11:21:00Z
