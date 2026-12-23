@@ -110,6 +110,11 @@ the allowed `gh` set, and auto mode denied pushing a temporary branch that would
 (the earlier capture branches were allowed; the same push is now refused as undermining oversight). Everything
 else in T5 is committed and green: run 51238874147 on `macos-latest` drew both pictures through Metal and
 printed the hashes of the two committed references (A5).
+A run by hand was started on this branch on 2026-12-23 (run 51242771256, `workflow_dispatch`, commit
+6dadae8b): its Mac check job waited 29 minutes for a runner, ran no step and was cancelled by the hosted
+queue, so the Mac comparison is still unproved. A dispatch run is in a concurrency group of its own, so the
+agents' pushes do not cancel it; the macOS queue at that hour does. Another run by hand, or one on a quieter
+hour, is what it needs.
 **Options:** (a) The owner runs `gh workflow run check --ref goal/m4-sample-ci` (or the Run workflow button)
 once; the Mac job's four capture and comparison steps then prove the comparison on a Mac before the merge.
 (b) The owner allows this session to push a temporary branch (or to run `gh workflow run`), and the agent
