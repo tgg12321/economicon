@@ -161,3 +161,99 @@ tasks: never write into the worktree while a gate is running in it.
   a steady publication rate the span is constant. Hysteresis would cost a wider bucket array.
 - `Resize` allocates when the new width needs more bucket slots. It runs on a layout change, and the
   allocation test covers the frame path instead.
+
+## 2026-12-23 - T2: axis ticks, labels and the value-to-pixel mapping
+
+`ChartAxis` covers a range of values over a number of plot pixels, running either `Across` or `Up`. It places
+its ticks on round values, maps a value to a physical pixel and back, and lays its labels out through
+`TextLayout`, dropping the ones that would overlap. `ChartAxisJson` writes the whole axis as JSON so an agent
+can read it without a window. New files: `ChartAxis.cs`, `ChartAxis.Labels.cs`, `AxisDirection.cs`,
+`AxisTick.cs`, `AxisLabels.cs`, `ChartAxisJson.cs`; tests `ChartAxisTests`, `ChartAxisPixelTests`,
+`ChartAxisLabelTests`, `ChartAxisAllocationTests`, `ChartAxisJsonTests`.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 133.2s** (build 75.5 s, fast tests 54.1 s,
+guard scan 3.5 s). 56 axis tests pass. Against the task's acceptance:
+
+- *Ticks on round values, with a case each for a range of zero, across zero, very large and very small*:
+  `Of_ARangeOfZero_WidensItAroundTheValueAndKeepsTheTicksRound`,
+  `Of_ARangeOfZeroAtZero_GivesARangeAroundZero`, `Of_ARangeAcrossZero_PutsATickOnZero`,
+  `Of_AVeryLargeRange_PutsTicksOnRoundValuesOfItsOwnSize`,
+  `Of_AVerySmallRange_PutsTicksOnRoundValuesOfItsOwnSize`, plus
+  `Of_ARange_StepsByOneTwoOrFiveTimesAPowerOfTen` over seven ranges and
+  `Of_EveryRangeItTakes_PutsEveryTickOnAMultipleOfTheStep` over 66 ranges.
+- *Labels thinned until no two overlap, measured through TextLayout, with a count of what was dropped*:
+  `LayOutLabels_AnAxisAcrossANarrowPlot_ThinsTheLabelsUntilNoTwoTouch`,
+  `LayOutLabels_AnUprightAxisWithNoRoomForEveryLabel_KeepsEveryNthTickAndSaysHowManyItDropped`,
+  `LayOutLabels_APlotTooNarrowForEveryLabel_KeepsTheHighestTickLabelledAsWellAsTheLowest`, and
+  `LayOutLabels_EveryPlotSizeAndPixelSizeItTakes_LeavesNoTwoLabelsOverlapping` over 5 plot widths x 3 pixel
+  sizes x 4 targets. `AxisLabels.Dropped` is the count, and it is in the JSON as `labelsDropped`.
+- *The same digits under a non-English system language*:
+  `LayOutLabels_UnderASystemLanguageThatWritesADecimalCommaAndItsOwnSign_WritesTheSameDigits` sets a culture
+  with a decimal comma, a point for grouping and `!` for the minus sign, and still reads `-2.0` and `-1.5`.
+- *A value maps inside the plot at scales 1, 1.5 and 2, ends on the edges, reversible to within a pixel*:
+  `PixelOf_EveryValueOfTheRange_FallsInsideThePlotAtTheDisplaysScale` and
+  `ValueAt_ThePixelAValueFallsOn_IsThatValueToWithinAPixel`, each over 1001 values in both directions at the
+  three scales through `UiScale.PixelsOf`; `PixelOf_TheEndsOfAnUprightAxis_AreTheTopAndBottomRowsOfThePlot`
+  and `PixelOf_TheEndsOfAnAxisAcrossThePlot_AreItsLeftAndRightColumns`.
+- *Laying out again after the range changes allocates nothing, including new maxima every frame*:
+  `LayOutLabels_WhileTheRangeKeepsGrowing_AllocatesNothing` (a new range every frame, 2,000 measured frames,
+  0 bytes), `LayOutLabels_AnAxisOfFractionsAcrossThePlot_AllocatesNothing` and
+  `PixelOf_EveryFrameOfASeries_AllocatesNothing`.
+
+**Looked at it, not only the tests.** `tmp/axis/look` lays six axes out through the real Syncopate face and
+prints each as `ChartAxisJson`, at display scales 1, 3/2 and 2. A price that never moved (42 to 42) comes out
+as 20 to 70 with 42 inside it; profit and loss (-3,200 to 9,700) as -5,000 to 10,000 with a tick on zero; a
+debt of 2.5 trillion as 0 to 3 trillion stepping by 500 billion; an interest rate of 0.0125 to 0.0475 as 0.01
+to 0.05 stepping by 0.01, labelled `0.01` to `0.05`. Ticks along the bottom of an 800-unit plot keep all
+eleven labels; the same eleven in a 120-unit panel keep three (0, 50000, 100000) at every scale, with the
+lowest on pixel 0 and the highest on the last pixel of the plot.
+
+### Decision: where ticks fall and which labels go when they do not all fit (T2, 2026-12-23)
+
+**Options.**
+- *Round steps of 1, 2 or 5 times a power of ten, with the range rounded outwards to whole steps.* D3's
+  `d3.ticks` is exactly this: "Each value is a power of ten multiplied by 1, 2 or 5", and `scale.ticks(count)`
+  returns values that "are uniformly spaced, have human-readable values (such as multiples of powers of 10),
+  and are guaranteed to be within the extent of the domain", with the count "only a hint".
+- *Thinning by a whole step versus greedily keeping a label that clears the last one kept.* Chart.js skips by
+  a whole step: `autoSkip` "automatically calculates how many labels can be shown and hides labels
+  accordingly", and its implementation computes `const step = Math.ceil(calculateSpacing(...))` and then
+  `skip()`, whose own doc reads "Keeps the indexes from `start` to `end`, both included, `step` apart".
+  Nothing in it compares a candidate label against the last one kept.
+
+**Sources** (all opened in this session):
+- https://d3js.org/d3-array/ticks (`d3.ticks`, `d3.tickStep`)
+- https://d3js.org/d3-scale/linear (`scale.ticks`)
+- https://www.chartjs.org/docs/latest/axes/cartesian/ (`autoSkip`, `autoSkipPadding`, `maxTicksLimit`)
+- https://raw.githubusercontent.com/chartjs/Chart.js/master/src/core/core.scale.autoskip.js (`autoSkip`, `skip`)
+
+**Chosen: round steps of 1, 2 or 5, and thinning by a whole step, widened to a step that divides the ticks
+exactly whenever one fits.** The round-step rule is settled prior art and needs no experiment. For thinning,
+the uniform step is what Chart.js does and it keeps the gaps even, which is what a reader notices; the extra
+rule on top is mine. Without it the kept ticks are counted from the lowest, so the highest tick - the top of
+the range the chart is showing - can be the one unlabelled number on the axis. Preferring a wider step that
+divides the ticks exactly keeps both ends labelled and the gaps even, at the cost of a label or two: in the
+120-unit panel above, a step of 6 ticks would have fitted and a step of 5 was taken, showing 3 labels instead
+of 2 and ending on 100000 rather than 60000.
+
+**Routine choices,** one line each. Labels are formatted with `double.TryFormat` into the caller's character
+buffer, invariantly, with as many decimal places as the step's power of ten is below zero: no string is made,
+so nothing reaches the heap, and the digits are the same under every system language (A3). The step is held
+as its mantissa and its power of ten rather than as a double, and a tick is the whole multiple of the mantissa
+divided by the exact power of ten, because a power of ten below zero is not an exact double and multiplying a
+rounded step would round twice. `Math.Pow` is not used anywhere: its result is not promised to be identical on
+every platform, so powers of ten are built by multiplying, which is exact to 10^22. The index of a tick is
+corrected against the tick values themselves after `Math.Floor`, because the quotient of two inexact doubles
+can land a step out.
+
+**Notes for review this task added.** `src/Economicon.UI/PublicAPI.Unshipped.txt : changed (the declared
+public API)` - the 63 lines the new public types need (`ChartAxis`, `AxisDirection`, `AxisTick`, `AxisLabels`,
+`ChartAxisJson`); the build is red without them. Every other note in the check's list predates this branch.
+
+**Follow-ups noticed (not tasks).**
+- `AxisLabels.WidestLabel` is the widest of all the axis's labels, dropped ones included, because the
+  dropping was decided against that width. A chart whose widest label was dropped reserves a few pixels more
+  gutter than it needs, which no reader can see.
+- An upright axis thins its labels by the font's line height, which is the same for every label, so it never
+  needs the widths it measures for that decision; it measures them anyway, for the gutter. Measuring only the
+  widest would save a few microseconds on a layout change, not on the frame path.

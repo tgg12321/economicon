@@ -36,7 +36,7 @@
         "Laying ticks and labels out again after the range changes allocates nothing per frame, including a series that keeps setting new maxima."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

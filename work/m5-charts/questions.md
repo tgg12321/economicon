@@ -42,3 +42,39 @@ prove the running reduction and a full pass agree exactly.
 
 **To change it later:** drawing the part-way-out group would mean reading its points back from the ring
 whenever one leaves, which is bounded work but not free; nothing above the series would change.
+
+## A3 (T2, 2026-12-23): Axis numbers are plain digits, and thinning keeps the top and bottom ones
+
+**Question:** How are the numbers beside a chart written, and which of them go when they will not all fit?
+
+**Options:**
+- Plain digits, as many decimal places as the spacing between the numbers needs, written the same way in
+  every system language. Long for very large amounts (a debt of two and a half trillion is thirteen digits).
+- Shortened amounts ("2.5M", "1.2bn"). Shorter to read, but the suffixes are words the game would have to
+  choose and translate, which is content, not engine behaviour.
+
+**Chosen:** plain digits. The suffixes a number is shortened with are text a game writes, so a chart that
+invented its own would be making a design decision; a game that wants them can format its own axis later.
+When the numbers will not all fit, every second, fifth or tenth of them is kept rather than keeping whichever
+happens to clear the last one, so the gaps stay even; and where a wider spacing divides the numbers exactly,
+it is taken so that the top and the bottom of the range are always among the ones shown. The chart reports
+how many it dropped.
+
+**To change it later:** shortening would be a formatting choice handed in from outside the axis, which is a
+parameter and a few lines; nothing above the axis would change.
+
+## A4 (T2, 2026-12-23): An axis refuses a range it could not label honestly
+
+**Question:** What does an axis do with a range no reader could use, such as a window of one unit around a
+number with twenty digits?
+
+**Options:**
+- Refuse it, saying what was wrong. The numbers a game shows stay far inside the limit.
+- Show it anyway. The ticks would then be closer together than the numbers themselves can tell apart, so the
+  chart would print the same number several times down the side and the same value twice.
+
+**Chosen:** refuse it, with a message naming the range, and a test for each refusal. The limits are an amount
+beyond a sextillion and a range narrower than about one part in a thousand million million of its own size.
+
+**To change it later:** showing more would mean holding the numbers in a wider form than the engine's, which
+is a change to the whole presentation path, not to the axis.
