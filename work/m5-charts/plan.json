@@ -92,7 +92,7 @@
         "The reduced-size functional run is in the fast tier and the full-size counting run is marked slow."
       ],
       "depends": ["T4", "T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

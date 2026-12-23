@@ -32,8 +32,8 @@ public sealed class ChartLoad : IDisposable
     /// <summary>The height in pixels of the target the budget was measured on.</summary>
     public const int SceneHeight = 1_440;
 
-    /// <summary>The pixel size the axis labels are laid out at, as the other interface scenes use.</summary>
-    public const int PixelSize = 8;
+    // The pixel size the axis labels are laid out at, as the other interface scenes use.
+    private const int PixelSize = 8;
 
     // A reduction only means something over a history of more than one point, and the scene's own shape is a
     // ring that drops a point as it appends one: a series of a single point would be neither.
@@ -115,17 +115,8 @@ public sealed class ChartLoad : IDisposable
     public static ChartLoad AtSize(int pointsPerSeries, int widthInPixels, int heightInPixels) =>
         new("chart-load-small", pointsPerSeries, widthInPixels, heightInPixels);
 
-    /// <summary>The GPU the scene drew on, as SDL names it.</summary>
-    public string? GpuBackend => _scene.GpuBackend;
-
-    /// <summary>The GPU device the scene drew on, as SDL names it.</summary>
-    public string? GpuDevice => _scene.GpuDevice;
-
     /// <summary>The points the frames so far have appended, over all the series together.</summary>
     public long PointsAppended => _pointsAppended;
-
-    /// <summary>The draw calls the last frame's interface pass issued.</summary>
-    public int UiDrawCalls => _scene.UiDrawCalls;
 
     /// <summary>The bytes the upload and glyph threads have allocated since the scene started.</summary>
     public long BytesTheOtherThreadsAllocated => _scene.BytesTheOtherThreadsAllocated;
@@ -233,8 +224,8 @@ public sealed class ChartLoad : IDisposable
 
     // Every ring starts full, because a chart whose history is still filling reads and draws less than one
     // that has been running: the frames the budget is about all drop a point to make room for the one they
-    // append. The rings reduce to the whole target's columns to begin with, which is never fewer than the
-    // plot's own, so the first frame's resize to the plot narrows the buckets and never grows them.
+    // append. The rings reduce to the whole target's columns to begin with and the chart narrows them to the
+    // plot's own on its first frame, which is inside the warm-up: after that the plot never changes width.
     private void FillTheSeries(int pointsPerSeries, int widthInPixels)
     {
         var history = new ChartPoint[pointsPerSeries];
@@ -293,7 +284,7 @@ public sealed class ChartLoad : IDisposable
         writer.WriteNumber("pointsDrawn", lines.PointsDrawn + bars.PointsDrawn);
         writer.WriteNumber("mostPointsDrawnInASeries", MostPointsDrawnInASeries());
         writer.WriteNumber("segments", lines.Segments + bars.Segments);
-        writer.WriteNumber("uiDrawCalls", UiDrawCalls);
+        writer.WriteNumber("uiDrawCalls", _scene.UiDrawCalls);
         writer.WriteNumber("glyphsDrawn", _scene.LastText.GlyphsDrawn);
         writer.WriteNumber("quads", _list.Quads.Length);
         writer.WriteNumber("polylines", _list.Polylines.Length);

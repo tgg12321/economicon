@@ -598,3 +598,86 @@ public API)` - the 14 lines `BarChartWidget` and its members, `ChartStyle.BarGap
   socket, and passed on its own and in the next whole check. A socket test that depends on how the two ends
   are scheduled is a flake waiting to happen on the owner's PC; worth a look from whoever owns the control
   API next.
+
+## 2026-12-23 - T6: the chart-load scene, its allocation test and its counts
+
+`ChartLoad` is the `chart-load` scene, beside `LayoutLoad` and `DrawnTableLoad` in `Economicon.Cli`: a line
+chart of 16 series over a bar chart of 200 bars, three quarters of the screen to one quarter, drawn into an
+offscreen target through the real font. Every ring starts full - the series are filled before the first frame,
+not grown into - so every frame the scene runs drops a point to make room for the one it appends, which is the
+state the budget is about. `BeforeTick` works out the next value of every charted property and of the 200 bars
+(what a publication would carry); `RunTick` appends a point to every series, hands the bars over again, lays
+the screen out, writes it into one draw list and draws it. `Full()` is the shape the budget names (16 series of
+100,000 points at 2560x1440); `AtSize` is the same scene through the same code at a series size and target a
+fast test can run. The scene is **not** registered as an `econ bench` scenario: that is held with the timing
+(goal.md, *Performance*; T10).
+
+**What the scene reports.** `LastFrameJson` gives `seriesCount`, `bars`, `plotColumns`, `pointsHeld`,
+`pointsRead`, `pointsDrawn`, `mostPointsDrawnInASeries`, `segments`, `uiDrawCalls`, `glyphsDrawn` and the four
+draw-list lengths, built outside the frame so a measured frame never pays for it.
+
+**Evidence.** `GREEN in 126.6s` (build 20.6s, fast tests 99.5s, guard scan 6.5s) on a PC 45% busy with other
+programs. The tests that hold each acceptance item:
+
+- The scene exists and runs: `ChartLoadTests` (fast tier, 16 series of 2,000 points at 320x192) -
+  `TheScenesShape_IsTheOneTheBudgetWasMeasuredOn` pins 16 / 100,000 / 200 / 2560x1440,
+  `LastFrameJson_AfterAFrame_ReportsWhatTheChartsHeldReadAndDrew`,
+  `LastFrameJson_BeforeTheFirstFrame_IsTheJsonNull`, and `AtSize_WithFewerPointsThanASeriesNeeds_IsRefused`.
+- **0 bytes per warmed frame while every series goes on growing:**
+  `RunTick_FrameAfterFrameWhileEverySeriesGrows_AllocatesNothing` - 0 bytes on the frame thread and 0 on the
+  upload and glyph threads over 8 measured frames, with 16 points appended every one of them.
+- **At most two points a series a pixel column**, at both sizes:
+  `ChartLoadTests.RunTick_AtTheReducedSize_...` and the full-size counting run
+  `ChartLoadCountTests.RunTick_AtTheFullSeriesSize_DrawsAtMostTwoPointsASeriesAPixelColumn`
+  (`[Category("Slow")]`). At full size: `plotColumns` 2,516, `mostPointsDrawnInASeries` **5,032**, which is
+  exactly twice the columns and not one point over.
+- The reduction is doing its job: `ChartLoadCountTests.RunTick_AtTheFullSeriesSize_ReadsTheArrivingPointAndTheOneItPushesOut`
+  - a steady frame reads **232** points of the 1,600,200 held (two a series, plus the 200 bars it is handed).
+
+**Looked at it.** The full-size frame's own report, read from the slow run:
+
+```
+{"frame":0,"seriesCount":16,"bars":200,"plotColumns":2516,"pointsHeld":1600200,"pointsRead":232,
+ "pointsDrawn":80712,"mostPointsDrawnInASeries":5032,"segments":80496,"uiDrawCalls":3,"glyphsDrawn":68,
+ "quads":221,"polylines":16,"linePoints":80512,"glyphRuns":19,"glyphs":68}
+```
+
+16 series of 100,000 points and 200 bars reach the GPU as **three draw calls** - one batch of quads, one of
+line segments, one of glyphs - which is what keeping the three layers apart was for.
+
+**Memory, measured.** `ChartSeriesMemoryTests.ChartSeries_OfAHundredThousandPoints_CostsLittleMoreThanItsPointsAlone`
+measures the bytes a series really allocates rather than working them out from the layout of a point: a series
+of **100,000 points reducing to 2,560 columns costs 1,805,024 bytes** - 1,600,000 of history and **205,024 of
+reduction data**, 12.8% over the history itself. Sixteen of them are 27.5 MB. The test holds a series to within
+a quarter more than its points alone, which is what would catch reduction data that grew with the history
+rather than with the plot.
+
+**The renderer's line budget had to be stated, not defaulted.** `RendererSettings.DefaultLineSegmentsPerFrame`
+is 65,536, which its own comment says covers 16 series across a 1,920-pixel plot. The scene's plot is 2,516
+pixels wide, so its frames write **80,496** segments and the default would have refused them. `UiScene.Of` now
+takes the line segments a scene needs beside the sprites it needs; the two scenes that draw no lines pass
+`UiScene.NoLines`, which is the one segment the renderer will not go below. One line of behaviour change in two
+existing files, no change to what either scene draws.
+
+**Decisions.** Routine choices, one line each: the scene stacks a line chart over a bar chart in the root
+column at shares 3 to 1 rather than giving the bar chart a fixed height, because the shares hold at every
+target size the scene runs at, so the small run is the same screen as the full one; the rings are filled with
+`Fill` before the first frame rather than grown a point at a time, because a scene that grew into 1.6 million
+points would spend its first 100,000 frames in a state the budget is not about; `AtSize` reduces the points a
+series holds and the target, and keeps 16 series and 200 bars, because those are the scene's shape and cost
+almost nothing; both charts draw in one neutral grey, because what colour a series is drawn in is a game's
+decision and a load scene makes none.
+
+**Notes for review this task added.** None. The two the check lists (`src/Economicon.Render` and
+`src/Economicon.UI` declared public API) predate this task (T3 and T4/T5): this task changed no public API
+file, no setting and no test.
+
+**Follow-ups noticed (not tasks).**
+- The scene is built and counted but not timed, and is not in the `presentation` suite of `econ bench`. That
+  is T10, held on the owner's pause on heavy performance work.
+- `ChartSeries.Resize` rebuilds its bucket array whenever the slot count changes, growing or shrinking, so a
+  screen whose chart changed width every frame would allocate every frame. Nothing the goal reaches does that
+  - a plot changes width when a layout changes - and the scene's one resize is inside its warm-up.
+- A series whose ticks are not consecutive (the real case T7 builds: publications the frame thread skipped)
+  spans more ticks per point, so its reduction window shifts more often. The scene appends a point a tick, so
+  it never pays for that; worth a count of its own once T7's appending from publications exists.
