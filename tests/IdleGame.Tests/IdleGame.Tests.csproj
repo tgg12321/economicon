@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../samples/IdleGame/IdleGame.csproj" />
+    <ProjectReference Include="../../src/Economicon.Persistence/Economicon.Persistence.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
