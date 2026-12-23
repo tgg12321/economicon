@@ -10,6 +10,10 @@ namespace Economicon.Cli;
 /// <summary>A moving field of curved tiles. The benchmark uses 100 columns and 100 rows.</summary>
 public sealed class MeshLoad : IDisposable
 {
+    // The frame the upload run begins on, well inside the measured window: the maximum the run is held to is
+    // a promise about the frames a mesh replacement lands in.
+    private const long FrameTheUploadStartsAt = 100;
+
     private static readonly Rgba Night = new(9, 19, 35, 255);
     private readonly App _app;
     private readonly JsonLinesLog _log;
@@ -73,7 +77,11 @@ public sealed class MeshLoad : IDisposable
     /// <summary>Update every transform and submit the frame, including its selection brackets.</summary>
     public void RunTick()
     {
-        _upload?.Start(FramesRun);
+        if (FramesRun == FrameTheUploadStartsAt)
+        {
+            _upload?.Start();
+        }
+
         _renderer.BeginFrame(_target, Night, 1);
         _renderer.UseCamera(RenderPass.Scene, _camera);
         _field.DrawTheTiles(_renderer, FramesRun);
@@ -121,7 +129,7 @@ public sealed class MeshLoad : IDisposable
         return upload is not null
             ? new UploadRun(
                 upload, _renderer, _field.Mesh, _field.VertexPositions, _field.TexelCoordinates,
-                _field.TriangleIndices)
+                _field.TriangleIndices, UploadRun.Allowance)
             : null;
     }
 }

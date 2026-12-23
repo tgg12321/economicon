@@ -101,6 +101,7 @@ Economicon.Render.Renderer
 Economicon.Render.Renderer.BeginFrame(Economicon.Render.OffscreenTarget! target, Economicon.Render.Rgba clearColour, int clears) -> void
 Economicon.Render.Renderer.BeginFrame(Economicon.Render.WindowTarget! target, Economicon.Render.Rgba clearColour, int clears) -> void
 Economicon.Render.Renderer.BytesTheUploadThreadAllocated.get -> long
+Economicon.Render.Renderer.BytesTheLoadingThreadAllocated.get -> long
 Economicon.Render.Renderer.CreateOffscreenTarget(int width, int height) -> Economicon.Render.OffscreenTarget!
 Economicon.Render.Renderer.CreateTexture(int width, int height, System.ReadOnlyMemory<byte> pixels) -> Economicon.Render.Texture!
 Economicon.Render.Renderer.CreateWindowTarget(Economicon.Platform.Window! window) -> Economicon.Render.WindowTarget!

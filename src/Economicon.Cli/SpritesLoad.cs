@@ -100,7 +100,7 @@ public sealed partial class SpritesLoad : IDisposable
         JsonLinesLog? log = null;
         Renderer? renderer = null;
         OffscreenTarget? target = null;
-        ArtTexture[] artTextures = [];
+        ArtField? artTextures = null;
         var built = false;
         try
         {
@@ -128,7 +128,7 @@ public sealed partial class SpritesLoad : IDisposable
         _renderer = renderer;
         _target = target;
         _field = field;
-        _art = artTextures;
+        _art = artTextures!;
     }
 
     /// <summary>SDL's name for the GPU backend the scene drew on, for the pass's report.</summary>

@@ -19,6 +19,14 @@ public sealed unsafe partial class Renderer
     public long BytesTheUploadThreadAllocated => _uploads.AllocatedOnTheUploadThread;
 
     /// <summary>
+    /// The bytes the thread that reads and decodes art files has allocated, as of the last texture it
+    /// finished; none for a renderer that was given no art source. A measurement of a frame counts it beside
+    /// the upload thread's, because no thread can read another's count and work pushed off the frame is
+    /// still work the scene does.
+    /// </summary>
+    public long BytesTheLoadingThreadAllocated => _loads?.AllocatedOnTheLoadingThread ?? 0;
+
+    /// <summary>
     /// The managed id of the thread that last read and decoded an art file, or 0 if none has been loaded yet,
     /// which a test compares with the thread running frames.
     /// </summary>
