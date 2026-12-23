@@ -1,3 +1,3 @@
-**Now:** In final review before it comes to you
+**Now:** Fixing one problem the final review found: a silent empty table
 **Health:** on-track
-**Updated:** 2026-12-23T19:12:00Z
+**Updated:** 2026-12-23T19:55:00Z

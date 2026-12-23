@@ -136,6 +136,21 @@
       "blocked_by": null
     },
     {
+      "id": "T10",
+      "title": "Refuse a bound list whose row type gives the lookup no column it can read",
+      "acceptance": [
+        "A `[Bound]` list whose row type declares its columns as auto-properties (`public long Degrees { get; set; }`), so the generator finds no field it can read, is refused as a build error on the list property's own line, with its own diagnostic ID listed in `src/Economicon.Analyzers/AnalyzerReleases.Unshipped.md` and present in `tests/Economicon.Analyzers.Tests/CompilerWarmUp.cs`; the message names the view model, the list property and the row type and says what a column has to be. A test asserts the ID, the message and the line.",
+        "A row type whose columns are fields the generated nested class cannot reach (private or protected) is refused the same way, so no view model ever produces `CS0122` inside generated source. A test over such a row type reads the refusal and asserts no generated file compiles with an inaccessible member.",
+        "A refused row type produces the refusal and no generated file; the generator's `MarkRowsThatMoved` arm that clears every row is reachable only from a row type with no member at all, or is removed with the refusal taking its place, proved by a test.",
+        "The golden generated source and the caching test still hold, `testmods/TestMod.Presentation` and every view model in the repo still build, and the full gate is green."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
       "id": "T9",
       "title": "Measure bind-load on the owner's PC and record its baseline",
       "acceptance": [

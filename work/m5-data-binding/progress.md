@@ -932,3 +932,52 @@ without one starts nothing"), so the run this goal is judged on is the pull requ
 this session. The only run that exists on the branch is `51351812075` at `e25f993d`, red for the reason T7
 recorded: the hosted queue never acquired a runner for both macOS jobs, so `compare-trails` found three trails
 where it wants four and the three were identical to the byte.
+
+## 2026-12-23 — Adversary round 1
+
+**Verdict: FIX FIRST.** The adversary's own full gate in its own worktree at `6125cbc4`: `GREEN in 778.5s`
+(build 107.3s, tests 661.2s, guard scan 9.8s), and the fast gate green again after every probe was reverted.
+It confirmed, among much else, the mutation proof on `RowsRebuilt`, the threaded host tests 5 runs in a row
+with no flake, the event hand-over's keep-the-oldest behaviour and its single log line, the moddability path
+through public API only, and the four binding numbers in the frame report's JSON. Its Release probe of
+`RowsOf.Take` at the scene's exact 64-byte row shape: 10,000 rows median 0.0242 ms / p99 0.0324 / max 0.0342
+and **0 bytes**, 40,000 rows 0.1721 ms, 160,000 rows 0.5818 ms — linear, worst 1.1× the median, 0 bytes at
+every size (the PC was not idle; T9 holds the real numbers).
+
+**The one blocking finding, agreed, now T10.** A `[Bound]` list whose row type declares its columns as
+auto-properties — `public long Degrees { get; set; }`, the most ordinary way to write a C# struct — is
+accepted silently as a list of **zero** columns: `ColumnsOf` (`src/Economicon.Analyzers/ViewModelMembers.cs:178`)
+walks the row's fields and skips `IsImplicitlyDeclared`, which is exactly what an auto-property's backing
+field is, and `MovedRowsOf` (`src/Economicon.Analyzers/ViewModelSource.Rows.cs:55`) then writes
+`moved.Clear()` for the no-column case. The build is green, the table lays out no cell and no row is ever
+reported changed. That is the failure A6 rejected option (a) for, and it is reached by this goal's own use:
+*Done when* item 7 is a mod writing a view model over a row type of its own, and a mod author gets a dead
+table with nothing anywhere saying why. The same root cause has a milder face: a row whose fields are
+`private` generates code that cannot read them, so the author gets `CS0122` **inside generated source**, which
+is what A16 exists to prevent. Verified in this session by reading both methods. Added as T10 with the
+finding's own probe as its acceptance.
+
+**Notes taken as follow-ups, not tasks** (true, but the goal's own use does not reach them):
+- `src/Economicon.Host/SimulationDriver.cs:258` claims an ordering invariant (events carried before the new
+  tick is published) that nothing guards: swapping `TakeEvents` and the `_tick` write leaves all 86
+  `GameHostTests` green. Nothing is lost or reordered either way, so no *Done when* item rests on it; a test
+  that pins the order would keep the comment honest.
+- No widget can show a `Whole` or `FixedPoint` property yet — `BoundValues.Shows` takes a `TextWidget` or a
+  `CheckboxWidget` only — so `[Bound] public partial long X` is a value no screen uses until `m5-themes-text`,
+  which is where the per-kind readers belong.
+- `m5-layout-files` wants pack, file and line in the two binding refusals; `Shows`, `Gives` and `Rows` throw
+  `ArgumentException` with nowhere to carry a source place, so that goal re-words the message after catching
+  it or adds an overload that takes one.
+- `RowSource.ChangeCountOf` is public and throws `IndexOutOfRangeException`, not `ArgumentOutOfRangeException`,
+  for a negative row.
+- T8's mechanism choice (`ActionCommands.Submit` over a new `GameHost.TryQueueOrder`) has its options, its
+  evidence and its reversal cost in questions.md A14 but no `### Decision:` heading here, as T1, T2, T4, T5, T6
+  and T7 have. The substance is recorded; only the placement differs.
+
+**Fixed in this session, no second review earned.** `src/Economicon.Cli/Economicon.Cli.csproj` listed
+`InternalsVisibleTo Include="Economicon.Cli.Rendering.Tests"` twice after T6 added it beside the entry that
+was already there; the duplicate is gone and T6's reason now sits above the one remaining entry.
+
+**Nothing parked for the owner and nothing disagreed with.** Every gate note has its reason, no process file is
+touched, no test was removed, skipped, renamed or loosened, no package was added and no budget moved — the
+adversary checked each of those itself.
