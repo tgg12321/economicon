@@ -1,3 +1,3 @@
-**Now:** Finished; waiting for you to merge
-**Health:** on-track
-**Updated:** 2026-12-23T14:05:00Z
+**Now:** Fixing one check that compared how many frames each build needed
+**Health:** slowed
+**Updated:** 2026-12-23T14:35:00Z

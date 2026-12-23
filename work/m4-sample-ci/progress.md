@@ -729,3 +729,24 @@ quiet: 56 `dotnet` processes were up by the time it finished, other lanes having
 zero keys in 1,000 frames when several builds run beside it. It belongs with the two-minute-limit follow-up
 above: the same goal that measures this PC's build time should decide what a window-pump test may assume about
 a loaded machine.
+
+**CI on the branch head is red, and the adversary's note 3 was right (T8).** The pull request (#73) is what
+starts a run on this branch now, so it is the first full run of the merged head: run 51344846867 (commit
+`91abdccf`). Every check job is green - Windows x64 and Linux x64 each captured both variants and both
+comparisons printed `0 of 3686400 pixels differ` against their own references - and the `native-aot` job
+published the sample, captured both variants from the published output and matched both against the Linux
+references and against the same run's regular-runtime captures at `0 of 3686400 pixels differ`. Every picture
+in the run is identical. What failed is the two steps that compare the two builds' *reports*: the aot build
+reported `host.render.fenceObservation.frames = 7` against the regular runtime's 9 for the base scene, and 38
+against 55 for both `host.render.fenceObservation.frames` and `host.responseSubmission` in the modded scene.
+
+Those are the host's own frame counters, decided by how many frames the bounded readiness preparation needed
+on that runner at that moment - the "transient frame identifiers" the goal's own *Done when* says need not
+match, not the "drawing counts" it says must. The adversary named this exactly (note 3): `.github/
+sample-builds.ps1:60-69` leaves `frames` out of the transient list, so the two builds must have drawn the same
+*number* of frames. Every capture taken until now, on this PC and on the runners, happened to report the same
+count, which is why it had never been red. Recorded as T8 rather than fixed in this session: a review session
+that also builds outgrows its context.
+
+**Follow-up closed.** The `frames`/`spritesSkipped` follow-up above is now T8; `host.responseSubmission`
+belongs with it.

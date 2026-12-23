@@ -121,6 +121,23 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Stop the two builds' agreement check from reading the readiness loop's frame counters",
+      "acceptance": [
+        "A decision record in progress.md says which report fields the two builds of one commit must agree on and which they may not, measured against the goal's own list (seed, dimensions, variant, requested and shown tick, backend, pass order and drawing counts are compared; elapsed times, machine-local paths and transient frame identifiers are not), and names each field it moves with the evidence that it is timing and not scene content.",
+        "The shipped build's and the regular runtime's captures of one commit no longer disagree over a host frame counter that the bounded readiness loop decides: run 51344846867 failed with the aot build reporting host.render.fenceObservation.frames = 7 against the regular runtime's 9 for the base scene, and 38 against 55 for both host.render.fenceObservation.frames and host.responseSubmission in the modded scene, while every picture in that run was identical (0 of 3686400 pixels differ against the Linux references and against each other).",
+        "The fields that do prove the two builds drew the same scene keep being compared: a test fails when the agreement check stops comparing the seed, the dimensions, the variant, the requested or shown tick, the backend, the pass order or the per-pass drawing counts, and a probe that changes one of those in a stand-in report turns it red.",
+        "A test holds the new transient list itself, so a later field cannot be added to it without a reason, and the test for each moved field fails when the move is reverted.",
+        "CI on the branch head is green in every job, the native job included, with both the pictures and the remaining report fields compared as before."
+      ],
+      "depends": [
+        "T6",
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
