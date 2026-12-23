@@ -29,6 +29,23 @@ public readonly record struct WidgetLooks
         ButtonPadding = new Padding(6, 3, 6, 3),
         Table = new TableTints(
             new Rgba(32, 32, 32, 255), new Rgba(58, 58, 58, 255), new Rgba(222, 222, 222, 255)),
+        List = new ListTints(
+            new Rgba(26, 26, 26, 255),
+            new Rgba(32, 32, 32, 255),
+            new Rgba(58, 78, 108, 255),
+            new Rgba(222, 222, 222, 255)),
+        Checkbox = new CheckboxLooks
+        {
+            Box = new Rgba(58, 58, 58, 255),
+            HoveredBox = new Rgba(78, 78, 78, 255),
+            DisabledBox = new Rgba(44, 44, 44, 255),
+            Tick = new Rgba(222, 222, 222, 255),
+            DisabledTick = new Rgba(128, 128, 128, 255),
+            Label = new Rgba(222, 222, 222, 255),
+            DisabledLabel = new Rgba(128, 128, 128, 255),
+            BoxSize = 14,
+            Gap = 6,
+        },
         TooltipDelayInMilliseconds = 500,
         WheelStep = 48,
     };
@@ -52,6 +69,10 @@ public readonly record struct WidgetLooks
     public Padding ButtonPadding { get; init; }
 
     public TableTints Table { get; init; }
+
+    public ListTints List { get; init; }
+
+    public CheckboxLooks Checkbox { get; init; }
 
     /// <summary>How long the pointer rests on a widget before its tooltip shows.</summary>
     public int TooltipDelayInMilliseconds { get; init; }

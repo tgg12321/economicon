@@ -28,6 +28,13 @@ public sealed partial class WidgetTree
     {
         ThrowIfThereAreNoPixelsYet();
         var clicked = PressAndHover(frame);
+        if (clicked != NoWidget)
+        {
+            // A widget only takes a press when its kind said it answers the pointer, so a clicked widget has
+            // a kind of its own: a container never reaches here.
+            _types.TypeOf(_widgets[clicked].Kind)!.Clicked(this, clicked, frame);
+        }
+
         TurnTheWheel(frame, looks);
         return clicked;
     }
@@ -114,6 +121,15 @@ public sealed partial class WidgetTree
             widget != NoWidget;
             widget = TheWidgetAbove(widget))
         {
+            // A kind that scrolls itself, such as a list, is offered the notches first; a scroll container
+            // has no kind of its own, so the two never both answer for one widget.
+            var type = _types.TypeOf(_widgets[widget].Kind);
+            if (type is not null
+                && type.TakeTheWheel(this, widget, frame.WheelNotches, looks.WheelStep))
+            {
+                return;
+            }
+
             if (_widgets[widget].Kind == ScrollKind && CanScroll(widget, frame.WheelNotches))
             {
                 ScrollByWheel(widget, frame.WheelNotches, looks.WheelStep);

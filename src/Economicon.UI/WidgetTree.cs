@@ -33,6 +33,12 @@ public sealed partial class WidgetTree
     /// <summary>A widget showing one <see cref="ButtonWidget"/>: a face, a label and what the pointer does.</summary>
     public static NamespacedId Button => new("engine:button");
 
+    /// <summary>A widget showing one <see cref="ListWidget"/>: the rows of a one-column source.</summary>
+    public static NamespacedId List => new("engine:list");
+
+    /// <summary>A widget showing one <see cref="CheckboxWidget"/>: a box, a label and whether it is on.</summary>
+    public static NamespacedId Checkbox => new("engine:checkbox");
+
     /// <summary>
     /// A container that places its children top to bottom like a column, moves them up by how far it is
     /// scrolled, and clips them to its own content box.

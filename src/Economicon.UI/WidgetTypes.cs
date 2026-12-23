@@ -29,6 +29,8 @@ public sealed class WidgetTypes
         Register(Engine, new TableType());
         Register(Engine, new TextType());
         Register(Engine, new ButtonType());
+        Register(Engine, new ListType());
+        Register(Engine, new CheckboxType());
     }
 
     /// <summary>How many kinds are registered.</summary>

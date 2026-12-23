@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+
+namespace Economicon.UI;
+
+/// <summary>
+/// The <c>engine:list</c> kind: the rows of one <see cref="ListWidget"/> that its box reaches, each across
+/// the whole width of the list, with the row the pointer picked in its own colour.
+/// </summary>
+internal sealed class ListType() : WidgetType(WidgetTree.List)
+{
+    protected internal override void LayOut(WidgetTree tree, int widget, LaidOutRect clip) =>
+        tree.StateOf<ListWidget>(widget).LayOut(tree.ContentBoxOf(widget), clip);
+
+    protected internal override void WriteDrawList(
+        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+    {
+        var rows = tree.StateOf<ListWidget>(widget);
+        ThrowIfThereIsNoRoom(list, rows.RowsLaidOut);
+
+        var tints = looks.List;
+        list.AddQuad(tree.RectangleOf(widget), tints.Background);
+        foreach (var row in rows.RowsShown)
+        {
+            var box = rows.RectangleOf(row);
+            list.AddQuad(box, row.Row == rows.SelectedRow ? tints.SelectedRow : tints.RowBackground);
+            var glyphs = rows.GlyphsOf(row);
+            if (glyphs.Length > 0)
+            {
+                list.AddGlyphRun(box, rows.PixelSize, tints.Text, glyphs);
+            }
+        }
+    }
+
+    // A click on a list picks a row, so the list answers the pointer rather than letting the click fall
+    // through to the container behind it, whether or not the click lands on a row.
+    protected internal override bool TakesPointer(WidgetTree tree, int widget) => true;
+
+    protected internal override void Clicked(WidgetTree tree, int widget, PointerFrame frame) =>
+        tree.StateOf<ListWidget>(widget).SelectTheRowAt(tree, frame.XInPixels, frame.YInPixels);
+
+    protected internal override bool TakeTheWheel(
+        WidgetTree tree, int widget, int notches, int stepInLogicalUnits) =>
+        tree.StateOf<ListWidget>(widget).TakeTheWheel(notches, stepInLogicalUnits);
+
+    protected internal override bool StartLayout(WidgetTree tree, int widget)
+    {
+        var rows = tree.StateOf<ListWidget>(widget);
+        rows.StartLayout();
+        return rows.MustLayOutAgain();
+    }
+
+    protected internal override void MakeStale(WidgetTree tree, int widget) =>
+        tree.StateOf<ListWidget>(widget).MakeEverythingStale();
+
+    // Room for every kind is checked before anything is written, so a list too long for the list leaves no
+    // half-written frame behind. Glyphs are counted at the most a row can hold, which is what the buffers
+    // behind the rows are sized at, so the check needs no look at the text.
+    private static void ThrowIfThereIsNoRoom(UiDrawList list, int rowsLaidOut)
+    {
+        var quads = 1 + rowsLaidOut;
+        var glyphs = rowsLaidOut * TableWidget.CharactersPerCell;
+        if (list.RoomForQuads >= quads && list.RoomForGlyphRuns >= rowsLaidOut && list.RoomForGlyphs >= glyphs)
+        {
+            return;
+        }
+
+        throw new ArgumentException(
+            string.Format(
+                CultureInfo.InvariantCulture,
+                "The draw list has room for {0} more quads, {1} more glyph runs and {2} more glyphs, and this "
+                    + "list needs {3}, {4} and {5}.",
+                list.RoomForQuads,
+                list.RoomForGlyphRuns,
+                list.RoomForGlyphs,
+                quads,
+                rowsLaidOut,
+                glyphs),
+            nameof(list));
+    }
+}

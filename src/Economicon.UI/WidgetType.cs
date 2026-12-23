@@ -45,6 +45,25 @@ public abstract class WidgetType
     protected internal abstract bool TakesPointer(WidgetTree tree, int widget);
 
     /// <summary>
+    /// Told that a click landed on this widget: the pointer was pressed on it and released over it again,
+    /// which is where a kind that answers clicks changes its own state. <paramref name="frame"/> is the frame
+    /// the release arrived in, so a kind that cares where the click landed reads the pointer from it. A kind
+    /// that answers no click leaves this alone.
+    /// </summary>
+    protected internal virtual void Clicked(WidgetTree tree, int widget, PointerFrame frame)
+    {
+    }
+
+    /// <summary>
+    /// Offered the notches a wheel turned over this widget, each worth
+    /// <paramref name="stepInLogicalUnits"/>. A kind that scrolls takes them and answers true; one that
+    /// cannot move any further the way the wheel turned answers false, which leaves the notches to whatever
+    /// holds the widget, so a list scrolled to its bottom carries on scrolling the page it sits in.
+    /// </summary>
+    protected internal virtual bool TakeTheWheel(
+        WidgetTree tree, int widget, int notches, int stepInLogicalUnits) => false;
+
+    /// <summary>
     /// Told to every widget of this kind as a layout of the screen starts, whether or not that layout reaches
     /// the widget. It answers true when the widget's own state has moved since the last layout, so the tree
     /// lays it out again even though its box stood still.
