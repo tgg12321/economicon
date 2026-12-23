@@ -872,3 +872,56 @@ or budget was touched and no check was weakened.
   assumption rather than an `Owner review:` one; it is listed in the summary either way.
 
 **Nothing disagreed with.** Both findings are accepted as tasks; the rest are accepted as follow-ups above.
+
+## T9 (2026-12-23): the CLI's changed-code line, tested
+
+The behaviour goal.md names as the owner's own check - a save loaded after the mod was rebuilt saying so -
+now has a test. `tests/Economicon.Cli.Tests/CodePackSaveTests.cs` holds two cases of the shape
+`CodePackReplayTests` holds the replay refusal to: the mod built twice under one assembly name, one module ID
+and one version, each build written into a pack folder of its own, neither referenced for its types.
+
+- `Run_LoadingASaveMadeOnTheOtherBuildOfItsMod_SaysWhichPacksCodeChanged`: the run passes (the save is not
+  refused for the changed code alone) and prints the pack, the file and both builds' hashes, each hash read
+  back through `PackSet.Open` and `LoadedCode.Of` rather than written into the test.
+- `Run_LoadingASaveMadeOnTheBuildItIsRunningOn_SaysNothingAboutTheCode`: the packs line is printed as always
+  and nothing claims the code moved.
+
+**The mutation.** Taking `SayWhetherTheSavesCodeChanged` out of `Say` and deleting the method - the adversary's
+finding, which left the whole CLI suite at `Failed: 0, Passed: 1895` - now turns
+`..._SaysWhichPacksCodeChanged` red: `Failed: 1, Passed: 1` over the filter. Restored with
+`git checkout -- src/Economicon.Cli/RunCommand.Say.cs`.
+
+**The packs it uses.** The two staged rebuilds (`rebuilds/one`, `rebuilds/two` beside the test build), not the
+committed pack folder: the committed bytes are what three machines are compared over, and the tests that read
+them where they lie are slow-tier child-process runs in `Economicon.Quality.Tests`. What this test is about is
+the line the verb prints, which the pack's path says nothing about, so it stays in the fast tier. The
+committed pack is what the by-hand look below used.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 102.0s (build 26.7s, fast tests 62.2s, guard
+scan 12.9s; other programs used 35% of this PC). No new "Notes for review" lines.
+
+**Looked at.** The committed code pack (`testmods/packs/testpack-rebuilt-code`, build one, hash
+`0xB5AE85EE3F186417`) and a second folder under the same pack ID and version carrying build two
+(`0x6493565E79CDC7EF`), through `dotnet src/Economicon.Cli/bin/Debug/net10.0/econ.dll`. A save made over the
+first, then loaded into a run of each:
+
+```
+=== LOAD ON THE SAME BUILD ===
+Ran 'test:a-rebuilt-mods-save': 2 of 2 ticks of 1 systems, seed 3. Pass.
+Run 20261223-142118-a430cb written to ...\tmp\t9\runs\20261223-142118-a430cb
+World built from 1 pack: testrebuilt 1.0.0
+Save made with 1 pack: testrebuilt 1.0.0
+=== LOAD ON THE OTHER BUILD ===
+Ran 'test:a-rebuilt-mods-save': 2 of 2 ticks of 1 systems, seed 3. Pass.
+Run 20261223-142119-9190c4 written to ...\tmp\t9\runs\20261223-142119-9190c4
+World built from 1 pack: testrebuilt 1.0.0
+Save made with 1 pack: testrebuilt 1.0.0
+The mod code changed since the save was made: pack 'testrebuilt' file 'code/TestMod.Rebuilt.dll' 0xB5AE85EE3F186417 in the save, pack 'testrebuilt' file 'code/TestMod.Rebuilt.dll' 0x6493565E79CDC7EF in this run
+```
+
+Both runs left exit code 0 and an empty error stream.
+
+**Worth knowing for the next by-hand look.** The first pass of this one was read off a stale `econ.dll`: the
+mutation check above rebuilt the CLI without the line, and restoring the source does not rebuild the binary,
+so the "other build" load looked silent until `dotnet build src/Economicon.Cli` was run again. Rebuild after
+reverting a mutation before believing anything a hand-run verb prints.

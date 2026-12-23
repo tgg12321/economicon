@@ -1,3 +1,3 @@
-**Now:** Fixing 2 problems the final review found
-**Health:** slowed
-**Updated:** 2026-12-23T13:05:00Z
+**Now:** Testing what a loaded save says about a rebuilt mod; 9 of 10 steps done
+**Health:** on-track
+**Updated:** PLACEHOLDER
