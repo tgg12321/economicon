@@ -681,3 +681,80 @@ file, no setting and no test.
 - A series whose ticks are not consecutive (the real case T7 builds: publications the frame thread skipped)
   spans more ticks per point, so its reduction window shifts more often. The scene appends a point a tick, so
   it never pays for that; worth a count of its own once T7's appending from publications exists.
+
+## 2026-12-23 — T7: Append from publications and chart a mod's own series
+
+**What changed.** A chart can now be fed straight from publications, and the stand-in presentation mod
+charts a value of its own.
+
+- `ChartSeries.AppendIfNewer(tick, value)` (`src/Economicon.UI/ChartSeries.cs`): records the value a
+  publication carried unless the series already holds that tick or a newer one, and answers whether it
+  recorded a point. This is what a frame calls with the tick and the value of the lease it is drawing, so a
+  frame opened between two publications records nothing, a publication the frame thread never saw leaves no
+  point, and a lease from before the world's first publication (tick -1) leaves the chart empty. The strict
+  `Append`, which refuses a tick it has seen, stays for a game filling a history whose ticks it is sure of,
+  and is what the new way calls once it has decided (questions.md, A12).
+- `TestMod.Presentation.WarmthTrend` (237 lines): the mod's own screen for the warmth of its whole floor
+  over time. It builds a line chart, adds a series of the value it publishes itself, appends one point per
+  publication its own frame reads, and draws the chart into an offscreen picture — through the engine's
+  public API alone, as `FloorLedger` does for a table.
+
+**Evidence.** `GREEN in 234.4s` (build 106.2s, fast tests 113.5s, guard scan 14.7s).
+
+- **One point a publication, never the same tick twice, each point with its own tick:**
+  `ChartSeriesTests.AppendIfNewer_APublicationAfterTheNewestPoint_RecordsItAndSaysSo`,
+  `..._ThePublicationItAlreadyHolds_LeavesNoSecondPoint`,
+  `..._APublicationOlderThanTheNewestPoint_LeavesNoPoint`,
+  `..._BeforeTheFirstPublication_LeavesNoPoint`,
+  `..._PublicationsTheFrameThreadSkipped_LeaveNoPointAndKeepEachPointsOwnTick`,
+  `..._AValueThatIsNotANumber_Throws`.
+- **The mod's chart over real publications of its own floor:**
+  `WarmthTrendTests.Record_ThePublicationsOfTheModsOwnFloor_HoldsExactlyTheValuesTheyCarriedInTickOrder`
+  drives a world of the mod's floor module, subscribes the mod's own view to the publication its module
+  registers, advances twelve ticks and takes each publication the way a frame thread does. The chart holds
+  twelve points, each the floor's whole warmth at the end of its tick, at that publication's tick.
+  `..._ThePublicationTheChartAlreadyHolds_LeavesNoSecondPoint` and
+  `..._PublicationsTheFrameThreadSkipped_LeavesThoseTicksOutAndKeepsTheRestsOwnTicks` (ticks 0 and 3, no
+  points for the two publications the frame thread was too busy to take).
+- **Presentation state.** `WarmthTrendTests.Advance_OfAWorldTheModCharts_LeavesItsHashesAsARunNoChartReadsLeavesThem`:
+  two worlds of the same seed over the same twelve ticks, one charted and one with nothing subscribed, give
+  the same `StateHashNow()` and the same `FinalStateHash()` while the chart does hold its twelve points — so
+  nothing of a chart is hashed or reaches the simulation. That it is never *saved* is structural and already
+  tested: `PresentationArchitectureTests.PresentationProject_ReachesNoProjectThatWritesOrOrdersSimState`
+  holds `Economicon.UI`, where a series lives, to reaching neither `Economicon.Persistence` nor
+  `Economicon.Sim`, so no save or snapshot can name it.
+  `WarmthTrendTests.PointsHeld_AChartBuiltAfterALoad_IsNothingUntilTheGameFillsIt`: a trend built afresh over
+  a world that is already twelve ticks in holds nothing until the game fills it from a history of its own.
+- **A published value survives reduction:**
+  `ChartSeriesReductionTests.CopyPointsTo_APointNeitherTheLowestNorTheHighestOfItsColumn_AnswersTheValueAsPublished`
+  — a column of three points reduces to its lowest and highest, and the series still answers 7.25 for the
+  point the reduction left out. (This one passed against T1's code as written; it is the acceptance item
+  written down as a test, and it fails if reduction ever starts overwriting the ring.)
+- **Nothing on the heap:** `ChartSeriesAllocationTests.AppendIfNewer_APublicationOfferedOverSeveralFrames_AllocatesNothing`
+  — 0 bytes over 2,000 measured frames, each offering a publication, half of them one the series already held.
+
+**Looked at it.** The paint test writes the mod's picture out (`warmth-trend.png`, beside the test binary;
+the path is printed to the test output) and I opened it: a green line climbing left to right across the plot,
+the grid and the tick labels 0, 5 and 10 along the bottom, the value labels up the left gutter, and nothing
+of the series outside the plot — which
+`Paint_TheModsChartOfItsOwnPublishedValue_DrawsItsLineInsideThePlotAndNowhereElse` also counts in pixels
+(every pixel of the mod's own ink is inside the plot rectangle).
+
+**Decisions.** Routine choices, one line each: the mod charts the floor's whole warmth rather than one
+cell's, because it is one number a tick the mod works out from the publication it already reads and
+`FloorModule.WarmthAfter` gives the test its exact expectation; the trend is a screen of its own rather than
+a chart added to `FloorLedger`, because the ledger's own picture tests measure a table's layout to the pixel
+and a chart beside it would move them; the trend's chart warms its glyphs up over a short history of its own,
+because a chart with no history labels no axis and so asks for no glyph.
+
+**Notes for review this task added.** One: `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt` —
+`WarmthTrend` is new public API of the mod, declared as a mod declares its own (the other two listed,
+`Economicon.Render` and `Economicon.UI`, predate this task; `Economicon.UI`'s gained one line here,
+`ChartSeries.AppendIfNewer`). No setting changed and no test was removed, renamed or skipped.
+
+**Follow-ups noticed (not tasks).**
+- The mod's trend sizes its draw list for `ChartAxis.LargestTickCount` ticks an axis rather than for the
+  tick target its style asks for, which is generous by about seven times. It costs a few kilobytes once, at
+  load, and it cannot be wrong; a game that cared would size for its own style.
+- `WarmthTrend` repeats the font, atlas, glyph supply and draw list plumbing `FloorLedger` already has. If a
+  third mod screen wants it, the three should share a small opener rather than a fourth copy.

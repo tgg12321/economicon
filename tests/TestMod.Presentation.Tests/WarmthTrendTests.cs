@@ -156,16 +156,17 @@ public class WarmthTrendTests
         var kept = new ChartPoint[Ticks];
         _trend.CopyPointsTo(kept);
 
-        // What a load leaves: the world is at its saved tick and the chart is built afresh, since no
-        // publication of the ticks before the load ever reaches it.
-        _trend.Fill([]);
-        var afterTheLoad = _trend.PointsHeld;
-        _trend.Fill(kept);
+        // What a load leaves: the world is at its saved tick and the screen's chart is built afresh, since
+        // no publication of the ticks before the load ever reaches it and nothing of the chart was saved.
+        using var afterTheLoad = new WarmthTrend(_app, _log, TestFonts.Syncopate());
+        var openedEmpty = afterTheLoad.PointsHeld;
+        afterTheLoad.Fill(kept);
 
         Assert.Multiple(() =>
         {
-            Assert.That(afterTheLoad, Is.Zero);
-            Assert.That(_trend.PointsHeld, Is.EqualTo(Ticks), "a game that kept a history of its own");
+            Assert.That(run.World.Tick, Is.EqualTo(Ticks), "the world went on from where it was loaded");
+            Assert.That(openedEmpty, Is.Zero);
+            Assert.That(afterTheLoad.PointsHeld, Is.EqualTo(Ticks), "a game that kept a history of its own");
         });
     }
 

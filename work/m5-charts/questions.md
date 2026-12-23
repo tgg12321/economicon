@@ -208,3 +208,22 @@ shows the gap. Where two bars would land on one unit, the second takes the next 
 standing behind the first, so it is at most a unit from its own tick and never hidden.
 
 **To change it later:** a style field would go, or gain a rule; the placement is eight lines of one method.
+
+## A12 (T7, 2026-12-23): A chart quietly ignores a publication it already holds
+
+**Question:** A frame drawing between two publications reads the publication it read last time. Should
+appending that one be refused, as appending an older tick is, or quietly leave the history as it is?
+
+**Options:** Refuse it, so every caller has to compare ticks itself before it appends, and every screen
+carries the same comparison. Or give the series a second way in that compares the tick itself and answers
+whether it recorded anything, leaving the strict append for a caller with a history of its own.
+
+**Chosen:** a second way in (`ChartSeries.AppendIfNewer`), which a screen calls with the tick and the value
+of the lease it is drawing. A publication the series already holds, and a lease from before the world's
+first publication (tick -1), leave the history untouched and answer false; a value that is not a finite
+number is still refused, because that is a fault in the caller and not a tick it has seen before. The strict
+`Append` stays for a game filling a history whose ticks it is sure of, and is what the new way calls once it
+has decided.
+
+**To change it later:** one method of six lines, its declared line in the public API file, and the screens
+that call it, which would go back to comparing ticks themselves.

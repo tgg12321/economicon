@@ -106,7 +106,7 @@
         "A point's value as published survives reduction: over a pixel column whose minimum and maximum are both other points, the series still answers the published value of the point asked for."
       ],
       "depends": ["T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

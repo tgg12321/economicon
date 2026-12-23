@@ -67,4 +67,34 @@ internal sealed class ChartSeriesAllocationTests
 
         Assert.That(allocated, Is.Zero);
     }
+
+    [Test]
+    public void AppendIfNewer_APublicationOfferedOverSeveralFrames_AllocatesNothing()
+    {
+        // What a screen really does: every frame offers the publication it is drawing, and the frame between
+        // two publications offers the one the series already holds, which records nothing.
+        var recorded = 0;
+        var left = 0;
+
+        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, frame =>
+        {
+            if (_series.AppendIfNewer(Capacity + (frame / 2), (frame * 37) % 101))
+            {
+                recorded++;
+            }
+            else
+            {
+                left++;
+            }
+
+            _series.Reduce(_into);
+        });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(recorded, Is.EqualTo((WarmUpFrames + MeasuredFrames) / 2), "a publication every other frame");
+            Assert.That(left, Is.EqualTo((WarmUpFrames + MeasuredFrames) / 2), "the frames that offered one it already held");
+        });
+    }
 }
