@@ -232,3 +232,26 @@ actually Option and an arrow and Command and an arrow is the start of the line.
 shortcuts really are the machine's own on every system; a word step is Control and an arrow on the systems
 this engine is built for, and nothing in the engine stops a pack moving it.
 **To change it later:** Two lines of the pack per key, which is what a player's or a mod's own pack does.
+
+## A15 (T8, 2026-12-23): A number field reads and writes numbers exactly as the game's own files do
+**Question:** What plain form does a number field read and write for a whole number and for a fixed-point step?
+**Options:** The engine's own number grammar, the one every content file is written in and the exact inverse
+of how a fixed-point value prints, which reads every digit over whole numbers and names the reason when it
+refuses; or the platform's own invariant parsing, which also ignores the system language but accepts forms
+the engine's files do not, gives no reason, and rounds a fixed-point value differently.
+**Chosen:** the engine's own grammar. A number copied between a field and a file means the same thing either
+way, the same text is the same value on every machine, and the refusals the field shows come from the same
+reader a modder is told off by. A whole number shows as its digits, a step as the shortest decimal that reads
+back as the same value: 1.5, 2, 0, -1234.5.
+**To change it later:** one method of the range, and the tests that pin the texts it writes.
+
+## A16 (T8, 2026-12-23): A refused number is marked by the field's own face
+**Question:** How is a number field holding something its range refuses marked?
+**Options:** The field's face, in a colour of the look; a bar along its bottom edge, as the caret and the
+focus mark are drawn; or the text itself in another colour.
+**Chosen:** the face. It is the one mark that shows on an empty field, on the field holding the keyboard
+(where the focus mark already covers the edges), and in a picture with no colour to speak of, and it costs
+nothing on the frame path. What the refusal is - not a number, past what the type holds, under the lowest,
+over the highest - is readable from the field's state whatever the look does.
+**To change it later:** one method of the kind that draws every field, and the three tests that read the face
+out of the draw list and out of the picture's pixels.

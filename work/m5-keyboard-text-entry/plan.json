@@ -120,7 +120,7 @@
         "A numbered picture of a refused number, in neutral colours, is written under `work/m5-keyboard-text-entry/pictures/`."
       ],
       "depends": ["T5", "T6"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

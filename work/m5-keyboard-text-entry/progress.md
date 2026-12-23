@@ -1119,3 +1119,100 @@ was skipped or loosened.
 - **The claim is worked out at the start of a frame.** A field that gains the keyboard by Tab part-way through
   a frame does not claim that frame's remaining keys, and one that loses it part-way still claims them. One
   frame either way, and no test in the goal reaches it.
+
+## T8 (2026-12-23): the number field
+
+`engine:number-field` is a second kind on the widget tree, drawn, pointed at and typed in exactly as a text
+field is. Its state, `NumberFieldWidget`, is a `TextFieldWidget` that reads the text it holds as one of the
+engine's two exact numbers - a `long` or a `Fixed64` - inside a `NumberRange` built with the field. The player
+types freely; after every edit the text is read, and a text that is not a number the range holds leaves the
+field refused (`NumberRefusal`) with every character still in it. A view puts a value in with
+`ShowTheWholeNumber` or `ShowTheStep` and reads it back from `WholeNumber` or `Step`.
+
+**Evidence.** `GREEN in 324.3s` (build, fast tests, guard scan) with the picture test in. 34 tests over the
+field itself and its kind: `NumberFieldTests` (shows and reads both kinds, the lowest `long`, the refusals,
+two cultures) and `NumberFieldWidgetTests` (the faces, typing through the tree, Backspace back into range).
+The refusal mark was seen failing first: with `TheFaceOf` painting the usual face,
+`WriteDrawList_AFieldHoldingSomethingThatIsNoNumber_PaintsTheRefusedFace` and
+`...AFieldHoldingANumberOverItsHighest...` gave `Expected: Rgba { Red = 9, ... } But was: Rgba { Red = 1, ... }`.
+The step path and the range were seen failing the same way before they were written
+(`Expected: AboveTheHighest But was: None`, `Expected: "1.5" But was: <string.Empty>`).
+`RunFrame_TypingIntoANumberFieldAndDrawingIt_AllocatesNothing` proves 0 bytes over 1,000 frames that type a
+digit, draw the refused field, take the digit off and draw it again.
+
+**What I looked at, not only the tests.** `work/m5-keyboard-text-entry/pictures/refused-number.png`, drawn by
+`NumberFieldPictureTests` through the real renderer at 420x150 in the neutral colours: three numbered rows,
+"1 a number" holding 240 on the usual face, "2 letters" holding `12kg` and "3 too large" holding 10000, both
+of those on the refusal face, with the focus mark round the second. There is no CLI verb that reads a widget
+tree yet (that is `m5-ui-control`, out of this goal's scope), so the picture and the drawn pixels the test
+reads out of it are what shows the kind working.
+
+### Decision: what plain form does a number field read and write? (T8, 2026-12-23)
+**Options:**
+- *The engine's own number grammar (`Economicon.Core.NumberText`), culture-invariant.* It is what every
+  content file is written in: a minus sign, digits, at most one point, no exponent and no group separators;
+  every digit is read over whole numbers, so the same text is the same value on every machine, and it is the
+  exact inverse of `Fixed64.ToString`. Already proven by `m1-fixed-math` and `m3-defs-binding` over generated
+  texts and round trips.
+- *`long.TryParse` and a decimal parse under `CultureInfo.InvariantCulture`.* Also language-independent, but
+  it accepts forms the engine's files do not (`+5`, `1e3`, leading zeros, a point with nothing after it),
+  gives no reason when it refuses, and would read a `Fixed64` through `decimal` or `double`, which does not
+  round the way the engine's own reader does.
+**Sources:** `src/Economicon.Core/NumberText.cs` and its fault list, `src/Economicon.Core/Fixed64.Display.cs`
+(ten decimal places, the fewest that tell two values apart), `src/Economicon.Content/CanonicalText.cs` (a
+`Fixed64` is written as the shortest decimal that reads back as the same value), and the goal's own decision
+"Numbers do not follow the system language" (goal.md, *Decisions already made*).
+**Chosen:** `NumberText`. A field now reads exactly what a modder may write in a file and writes exactly what
+such a file holds: a whole number as its digits, a step as its ten places with the zeros a reader supplies
+anyway dropped (`1.5`, `2`, `0`, `-1234.5`). One form for files and fields means a value copied either way
+means the same thing, and the parser's faults are what the refusal below is built on. Proven under the
+invariant culture and under one that writes a comma for the point, a point for the group and `!` for the
+sign: the same text, the same value, the same refusals.
+
+### Decision: how is a refused number marked? (T8, 2026-12-23)
+**Options:**
+- *The field's own face, in a colour of the look (`TextFieldLooks.RefusedBackground`).* One quad, nothing
+  added to the draw list, no layout change, and it reads whether or not the field holds the keyboard. The
+  neutral look's value is `74, 32, 32`, the one warm tone in it, as dark as the greys around it.
+- *A bar along the field's bottom edge, the way a thickness-of-zero caret and focus mark are drawn.* It
+  would need a second quad and a thickness, and the focus mark already runs along those edges at two logical
+  units, so the mark would be hidden on the field the player is actually typing in - which is the field he
+  has to be told about.
+- *The text in a colour of its own.* The text is what the player is reading as he types; recolouring it moves
+  his eye to the characters rather than to the field, and an empty refused field would show no mark at all.
+**Sources:** the goal's own `Agents decide` list names this as ours; `src/Economicon.UI/WidgetLooks.cs` for how
+the neutral look is built and for the thickness-of-zero convention; the picture above, which shows all three
+fields side by side.
+**Chosen:** the face. It is the one mark that is visible on an empty field, on a focused field under the focus
+mark, and in a greyscale picture, and it costs nothing on the frame path. The refusal itself is also readable
+without any look at all: `NumberFieldWidget.Refusal` says which of the four reasons it is, which is what a
+view, a test or an agent reads.
+
+**Routine choices.** The number field is a second registration of the one field kind rather than a widget type
+of its own: a number field is drawn, pointed at, navigated and typed in exactly as a text field, and only its
+state differs, so `WidgetTypes` registers `TextFieldType` under both IDs and `TextFieldWidget` answers an
+internal `Refused` that `NumberFieldWidget` overrides. A separate ID rather than a flag on the text field, so
+a screen read as data says which fields take numbers. A field holds at least `NumberRange.LongestText` (22)
+characters and 32 by default, which leaves room to type a number too large to hold - a field that could not
+hold one could never refuse one. The value a field answers while it is refused is the last number it read,
+and a value the view shows is read at once, so a field edited into nonsense still answers the number it was
+last given.
+
+**Notes for review.** One new line in the check's list: `src/Economicon.UI/PublicAPI.Unshipped.txt` changed,
+because the number field, its range, its two enums and the looks' refused colour are new public API and the
+analyzer makes an undeclared public member a build error. The two "test removed or renamed" notes are T2's,
+already explained in its entry; no test was removed, skipped or loosened in this task.
+
+**Follow-ups noticed.**
+- **A number field reads its text only when something asks.** The reading is lazy on the text's revision, so
+  two edits with nothing reading in between leave the field answering the value it last read rather than the
+  one in the middle. A frame reads it every draw and a shown value is read at once, so nothing in the goal
+  reaches it; a field edited by a test or a tool with no draw between the edits would.
+- **Two pre-existing tests are flaky on a busy PC**, both seen once here while other programs held about half
+  the machine, both green on their own and on the next run of the check, and neither touched by this task.
+  `Economicon.Cli.Tests.ServeCommandTests.Stop_WhileAnotherClientIsStillBeingAnswered_LetsThatAnswerArriveWhole`
+  failed with `System.IO.EndOfStreamException` at `ControlClient.Receive`: it gives the serve 400 ms to end
+  before it reads the last answer. `SampleScene.Run.Tests.SampleSceneFailureTests.Run_WithNoPacksBesideIt_NamesTheContentAndWritesNoPicture`
+  failed with `Access to the path '...\bin\Debug\net10.0\samples' is denied`: it moves that folder aside and
+  back while something else still holds it. A check that only holds on a quiet PC is wrong (workflow doc), so
+  both are worth a task of their own; neither is this goal's.

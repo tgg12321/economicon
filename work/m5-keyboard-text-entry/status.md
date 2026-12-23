@@ -1,3 +1,3 @@
-**Now:** Typing, an input method and the clipboard all work in a running game; the number field is next
+**Now:** Number fields hold counts and prices and mark what they refuse; the typing scene is next
 **Health:** on-track
-**Updated:** 2026-12-23T20:15:00Z
+**Updated:** 2026-12-23T21:15:00Z
