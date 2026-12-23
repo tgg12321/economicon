@@ -100,7 +100,7 @@ public sealed partial class EngineSuite
         _artLoad = load;
         ReadWhereTheGarbageCollectorStands();
 
-        return load.FrameTick();
+        return load.FrameTick(time);
     }
 
     // Kept as the reading to subtract from, the way the autosave scene keeps its own (AutosaveLoad).

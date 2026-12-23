@@ -47,6 +47,7 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
     private readonly ManualResetEventSlim _release = new();
     private readonly PressResponses _responses = new();
     private GameHost _host = null!;
+    private FramePass? _pass;
     private FenceTrace? _fences;
     private FrameReport _render = null!;
     private int _applied;
@@ -62,7 +63,7 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
     public ModuleVersion Version => new(1, 0, 0);
     public IReadOnlyList<NamespacedId> DependsOn => [];
 
-    internal Action<long> Start()
+    internal Action<long> Start(TimeProvider time)
     {
         OpenTheHost();
         _host.StartSimulation(Workers, 80, 1, jobs =>
@@ -96,9 +97,21 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
         }
 
         _tick = _host.Tick;
-        return new FramePass(Frame, () => _render.SubmittedFrame, () => _render.CompletedFrame,
-            _host.CompletedFrameTime, Drain).Tick;
+        _pass = new FramePass(Frame, Evidence, () => _render.CompletedFrame, _host.CompletedFrameTime, Drain, time);
+        return _pass.Tick;
     }
+
+    // Read straight after the frame the pass has just drawn, while the host's report and the renderer's still
+    // hold that frame: the pass keeps this until the GPU reports the frame finished, which is many frames
+    // later (FrameEvidence).
+    private FrameEvidence Evidence() => new(
+        _render.SubmittedFrame,
+        _host.Report.PublicationTick,
+        _render.CpuTimeToSubmit,
+        CpuFrameTime: default,
+        _render.DrawCalls,
+        _render.SpritesDrawn,
+        _render.MeshInstancesDrawn);
 
     // The renderer's own texel for filled rectangles reaches the GPU over a frame of its own, and a rectangle
     // drawn before it arrives is skipped, so the run starts once one has been drawn. The frames that takes are
@@ -292,6 +305,7 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
             json.WriteNumber("responses", _responses.Responses);
             json.WriteNumber("maximumLatencyFrame", _responses.MaximumFrame);
             json.WriteNumber("maximumLatencyMilliseconds", _responses.Maximum.TotalMilliseconds);
+            WriteTheSlowestFrame(json);
             json.WritePropertyName("frame");
             json.WriteRawValue(_host.Report.ToJson());
             if (_fences is { } fences)
@@ -303,6 +317,34 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
         }
 
         return Encoding.UTF8.GetString(bytes.WrittenSpan);
+    }
+
+    // The measured frame that took the longest, as it was submitted rather than as the report reads now: its
+    // GPU-inclusive interval, the CPU frame behind it, the renderer's own part of that, the tick it showed and
+    // what it drew (goal.md, *Visibility*). A completion arrives many frames after its submission, so these
+    // are the only numbers that can be read against it.
+    private void WriteTheSlowestFrame(Utf8JsonWriter json)
+    {
+        json.WriteNumber("measuredCompletions", _pass?.Completions ?? 0);
+        json.WriteStartObject("slowestCompletedFrame");
+        var slowest = _pass?.Slowest ?? default;
+        json.WriteNumber("submittedFrame", slowest.SubmittedFrame);
+        if (slowest.ShownTick is { } tick)
+        {
+            json.WriteNumber("shownTick", tick);
+        }
+        else
+        {
+            json.WriteNull("shownTick");
+        }
+
+        json.WriteNumber("frameTimeMilliseconds", (_pass?.SlowestFrameTime ?? TimeSpan.Zero).TotalMilliseconds);
+        json.WriteNumber("cpuFrameTimeMilliseconds", slowest.CpuFrameTime.TotalMilliseconds);
+        json.WriteNumber("cpuTimeToSubmitMilliseconds", slowest.CpuTimeToSubmit.TotalMilliseconds);
+        json.WriteNumber("drawCalls", slowest.DrawCalls);
+        json.WriteNumber("spritesDrawn", slowest.SpritesDrawn);
+        json.WriteNumber("meshInstancesDrawn", slowest.MeshInstancesDrawn);
+        json.WriteEndObject();
     }
 
     public void Dispose()

@@ -33,7 +33,7 @@ public class ScenarioMeasurementTests
                     completed = submitted - 1;
                 }
             },
-            () => submitted,
+            () => new FrameEvidence(submitted, null, default, default, 0, 0, 0),
             () => completed,
             frame =>
             {
@@ -44,7 +44,8 @@ public class ScenarioMeasurementTests
             {
                 drains++;
                 completed = submitted;
-            });
+            },
+            TimeProvider.System);
         var scenario = new BenchmarkScenario("test:frames", 2, 5, Budget, _ => frames.Tick) { MayAllocate = true };
 
         var result = ScenarioMeasurement.Of(scenario, new FakeClock(default));
@@ -61,12 +62,14 @@ public class ScenarioMeasurementTests
         long submitted = 10;
         long completed = 8;
         var frames = new FramePass(
-            () => submitted++,
-            () => submitted,
+            // One frame behind at every submission, which is what a renderer with frames in flight does.
+            () => completed = submitted++ - 1,
+            () => new FrameEvidence(submitted, null, default, default, 0, 0, 0),
             () => completed,
             frame => TimeSpan.FromMicroseconds(frame),
             // A drain that leaves the last frame in flight: one measured tick would go uncounted.
-            () => completed = submitted - 1);
+            () => completed = submitted - 1,
+            TimeProvider.System);
         var scenario = new BenchmarkScenario("test:unfinished", 2, 5, Budget, _ => frames.Tick) { MayAllocate = true };
 
         Assert.That(

@@ -11,7 +11,7 @@ public sealed partial class SpritesLoad
 
     internal int PeakUnfinishedFrames { get; private set; }
 
-    internal Action<long> FrameTick() => FramePass.Bind(RunTick, () => _lastFrame!, _renderer);
+    internal Action<long> FrameTick(TimeProvider time) => FramePass.Bind(RunTick, () => _lastFrame!, _renderer, time);
 
     /// <summary>Moves every sprite and submits one frame of them.</summary>
     /// <exception cref="PlatformException">SDL would not draw the frame.</exception>

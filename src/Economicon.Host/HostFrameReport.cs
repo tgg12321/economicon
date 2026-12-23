@@ -31,6 +31,33 @@ public sealed class HostFrameReport
     /// <summary>Mapped orders refused because the queue was full during this frame.</summary>
     public int RefusedOrders { get; internal set; }
 
+    /// <summary>
+    /// The publication tick every view shown this frame drew, null where no view showed one or two views
+    /// showed different ticks. Read it with the frame it belongs to: a measurement that keeps a frame's
+    /// numbers past the next pump copies this out with them.
+    /// </summary>
+    public long? PublicationTick
+    {
+        get
+        {
+            if (Shown.Count == 0)
+            {
+                return null;
+            }
+
+            var common = Shown[0].Tick;
+            foreach (var view in Shown)
+            {
+                if (view.Tick != common)
+                {
+                    return null;
+                }
+            }
+
+            return common;
+        }
+    }
+
     /// <summary>Pump to the observed GPU completion of <see cref="ResponseSubmission"/>, null until then.</summary>
     public TimeSpan? ResponseLatency { get; internal set; }
 
@@ -46,19 +73,14 @@ public sealed class HostFrameReport
             json.WriteStartObject();
             json.WriteNumber("hostFrame", HostFrame);
             json.WriteNumber("refusedOrders", RefusedOrders);
-            long? common = Shown.Count == 0 ? null : Shown[0].Tick;
             json.WriteStartObject("publicationTicks");
             foreach (var view in Shown)
             {
                 WriteFrame(json, view.Id.ToString(), view.Tick);
-                if (view.Tick != common)
-                {
-                    common = null;
-                }
             }
 
             json.WriteEndObject();
-            WriteFrame(json, "publicationTick", common);
+            WriteFrame(json, "publicationTick", PublicationTick);
             WriteFrame(json, "pumpedFrame", PumpedFrame);
             WriteFrame(json, "responseFrame", ResponseFrame);
             WriteFrame(json, "responseSubmission", ResponseSubmission);

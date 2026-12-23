@@ -494,6 +494,44 @@ public class FrameReportTests
     }
 
     [Test]
+    public void CompletedFrameTime_OfAPipelinedFrame_IsTheWholeSpanBetweenItsOwnObservedCompletions()
+    {
+        // A measuring pass reads each frame's interval by that frame's own number, because a completion
+        // arrives long after its submission (work/m4-d3d12-frame-budget/progress.md, T4). Each interval is
+        // the whole span between the stamps the watcher took, so the delay it reports for a frame is inside
+        // that frame's time and is never taken out of it to make a budget.
+        using var renderer = new Renderer(
+            _app,
+            new RendererSettings(RendererSettings.MostFramesInFlight, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame),
+            _log);
+        using var target = renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
+        FrameReport? last = null;
+        for (var frame = 1; frame <= RendererSettings.MostFramesInFlight; frame++)
+        {
+            renderer.BeginFrame(target, White, clears: 1);
+            last = renderer.EndFrame();
+        }
+
+        renderer.WaitForSubmittedFrames();
+
+        Assert.Multiple(() =>
+        {
+            for (var frame = 2; frame <= RendererSettings.MostFramesInFlight; frame++)
+            {
+                Assert.That(
+                    renderer.CompletedFrameTime(frame),
+                    Is.EqualTo(Stopwatch.GetElapsedTime(
+                        renderer.CompletedTimestamp(frame - 1), renderer.CompletedTimestamp(frame))),
+                    $"Frame {frame}");
+            }
+
+            Assert.That(last!.Observation.Frames, Is.EqualTo(RendererSettings.MostFramesInFlight));
+            Assert.That(last.Observation.Delay, Is.GreaterThan(TimeSpan.Zero));
+            Assert.That(last.Observation.Delay, Is.LessThanOrEqualTo(last.FrameTime));
+        });
+    }
+
+    [Test]
     public void ToJson_OfAFrameReport_IsOneObjectThatParsesBackIntoEveryField()
     {
         var report = FrameOfSpritesInEveryDrawingPass();

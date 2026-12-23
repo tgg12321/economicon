@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Runtime.InteropServices;
+
+namespace Economicon.Cli;
+
+/// <summary>
+/// What one submitted frame drew and cost on the CPU, kept from its submission until its own GPU completion
+/// is observed, so a completion is never reported with a later frame's numbers. The GPU finishes a frame well
+/// after the CPU has moved on and a measuring pass never waits for its own submission, so by the time a
+/// completion arrives the renderer's report holds a newer frame (<see cref="FramePass"/>).
+/// </summary>
+/// <param name="SubmittedFrame">The one-based submission this evidence belongs to.</param>
+/// <param name="ShownTick">The publication tick the frame drew, or null where the pass runs no session.</param>
+/// <param name="CpuTimeToSubmit">
+/// The renderer's own part of the frame: the start of <c>IRenderer.BeginFrame</c> until the GPU had the
+/// commands (<see cref="Render.FrameReport.CpuTimeToSubmit"/>).
+/// </param>
+/// <param name="CpuFrameTime">
+/// The whole CPU frame, which the pass times itself: everything the tick does, including the pump, the input
+/// state and the published rows a view reads before <c>IRenderer.BeginFrame</c>. A source of evidence leaves
+/// it at zero and <see cref="FramePass"/> fills it in, because the pass is what holds the frame's clock.
+/// </param>
+/// <param name="DrawCalls">How many times the frame told the GPU to draw.</param>
+/// <param name="SpritesDrawn">How many sprites the frame drew, glyphs among them.</param>
+/// <param name="MeshInstancesDrawn">How many mesh instances the frame drew.</param>
+[StructLayout(LayoutKind.Auto)]
+internal readonly record struct FrameEvidence(
+    long SubmittedFrame,
+    long? ShownTick,
+    TimeSpan CpuTimeToSubmit,
+    TimeSpan CpuFrameTime,
+    int DrawCalls,
+    int SpritesDrawn,
+    int MeshInstancesDrawn);
