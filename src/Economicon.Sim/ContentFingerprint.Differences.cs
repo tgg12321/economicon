@@ -33,7 +33,7 @@ public sealed partial class ContentFingerprint
         ArgumentNullException.ThrowIfNull(other);
         return ThePackDifferenceFrom(other)
             ?? TheModuleDifferenceFrom(other)
-            ?? TheCodeDifferenceFrom(other)
+            ?? TheCodeItDiffersFrom(other)
             ?? TheContentDifferenceFrom(other);
     }
 
@@ -201,7 +201,21 @@ public sealed partial class ContentFingerprint
         return false;
     }
 
-    private ContentDifference? TheCodeDifferenceFrom(ContentFingerprint other) =>
+    /// <summary>
+    /// The first difference in the code the packs brought, whatever the other three parts say, or null when
+    /// both sides loaded the same bytes from the same files of the same packs. A loaded save is what this
+    /// answers for: a mod rebuilt under its old version is not a changed module and does not refuse the save,
+    /// so the one thing a build owes the player there is to name the pack whose code moved.
+    /// </summary>
+    /// <param name="other">The fingerprint to compare this one's code against.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="other"/> is null.</exception>
+    public ContentDifference? TheCodeDifferenceFrom(ContentFingerprint other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return TheCodeItDiffersFrom(other);
+    }
+
+    private ContentDifference? TheCodeItDiffersFrom(ContentFingerprint other) =>
         ThePackWhoseCodeEitherSideIsMissing(Code, other.Code, mine: true)
             ?? ThePackWhoseCodeEitherSideIsMissing(other.Code, Code, mine: false)
             ?? TheFileOutOfPlaceIn(other);

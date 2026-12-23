@@ -46,8 +46,9 @@ public sealed class SaveMetadata
 
     /// <summary>
     /// The fingerprint of the content the world was built from: every pack it loaded with its version, in
-    /// load order, the hash over their defs, and the modules below. Null for a save written by a host that
-    /// fingerprints no content, which is what every save written before a build computed one holds.
+    /// load order, the code those packs brought, the hash over their defs, and the modules below. Null for a
+    /// save written by a host that fingerprints no content, which is what every save written before a build
+    /// computed one holds.
     /// </summary>
     public ContentFingerprint? Content { get; }
 
@@ -82,6 +83,9 @@ public sealed class SaveMetadata
         var contentHash = ContentHashIn(ref reader, limits.MaxFingerprintBytes, fingerprintAt);
         var packs = PacksIn(ref reader, limits.MaxPacks, bytesBeforeTheHead);
         RefusePacksWithNoFingerprint(contentHash, packs, fingerprintAt);
+        var code = formatVersion == SaveFormat.Version
+            ? CodeIn(ref reader, limits.MaxCodeFiles)
+            : [];
         var modulesAt = bytesBeforeTheHead - reader.Remaining;
         var modules = ModulesIn(ref reader, limits.MaxModules);
         var storesAt = bytesBeforeTheHead - reader.Remaining;
@@ -90,7 +94,7 @@ public sealed class SaveMetadata
             formatVersion,
             simulationVersion,
             tick,
-            FingerprintOf(contentHash, packs, modules),
+            FingerprintOf(contentHash, packs, code, modules),
             modules,
             stores,
             modulesAt,
@@ -110,15 +114,18 @@ public sealed class SaveMetadata
         }
     }
 
+    // Two versions, because a save whose packs brought no code is written at the version that came before
+    // the code part and is that save in every byte (SaveFormat): this build writes the newer only where
+    // there is code to put in it, and reads either.
     private static void RefuseAnotherVersion(byte formatVersion)
     {
-        if (formatVersion != SaveFormat.Version)
+        if (formatVersion is not (SaveFormat.Version or SaveFormat.VersionBeforeCode))
         {
             throw new ByteFormatException(
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"The save is of format version {formatVersion}, and this build reads version "
-                    + $"{SaveFormat.Version}."),
+                    + $"{SaveFormat.Version} and version {SaveFormat.VersionBeforeCode}."),
                 SaveFormat.Magic.Length,
                 "format version");
         }
@@ -227,10 +234,34 @@ public sealed class SaveMetadata
         }
     }
 
+    // Every assembly a pack of the run brought, with the hash of the bytes it was loaded from. A mod rebuilt
+    // under its old version is a save of the same packs, modules and defs and of other code, so this is the
+    // part that tells one build of a player's mod folder from another.
+    private static FingerprintedCode[] CodeIn(ref ByteReader reader, int maxFiles)
+    {
+        // A file takes at least its pack's length and one character, its own length and one character, and
+        // its hash, and the count is read under the bytes left, so a save cannot ask for an array larger
+        // than itself.
+        var count = reader.ReadCount("pack code", maxFiles, (2 * (sizeof(uint) + 1)) + sizeof(ulong));
+        var code = new FingerprintedCode[count];
+        for (var at = 0; at < count; at++)
+        {
+            code[at] = new FingerprintedCode(
+                reader.ReadPackId("pack code pack"),
+
+                // Bounded by the head it is written in: the path is named and compared, never opened, so
+                // what a reader owes it is a length it cannot grow past and valid text.
+                reader.ReadText("pack code file", SaveFormat.HeadByteLimit),
+                reader.ReadUInt64("pack code hash"));
+        }
+
+        return code;
+    }
+
     // The fingerprint's third part is the module list the head already holds, so a save carries one list of
     // modules and never two that could disagree, and the value is recomputed from the parts on the way out.
     private static ContentFingerprint? FingerprintOf(
-        ulong? contentHash, FingerprintedPack[] packs, SavedModule[] modules)
+        ulong? contentHash, FingerprintedPack[] packs, FingerprintedCode[] code, SavedModule[] modules)
     {
         if (contentHash is not { } hash)
         {
@@ -243,7 +274,7 @@ public sealed class SaveMetadata
             fingerprinted[at] = new FingerprintedModule(modules[at].Id, modules[at].Version);
         }
 
-        return ContentFingerprint.Of(packs, fingerprinted, [], hash);
+        return ContentFingerprint.Of(packs, fingerprinted, code, hash);
     }
 
     private static SavedModule[] ModulesIn(ref ByteReader reader, int limit)

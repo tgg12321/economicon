@@ -38,3 +38,24 @@ that the numbers, goldens and recorded fingerprints do not move, and they do not
 lists: an added `[]`, with no expectation of any test touched.
 **To change it later:** give the parameter a default (which needs RS0026 to stop applying) or add the second
 overload; no stored format and no number depends on the choice.
+
+## A3 (T3, 2026-12-23): Owner review: A rebuilt mod does not stop an old save loading; the game says so
+**Question:** What should happen to a player's save when he loads it after the mod that made it was
+rebuilt under the version number it already had?
+**Options:**
+- *Load it and say the code changed (chosen).* The save opens as it always did, and the run says which mod's
+  code is not the code the save was made with. A player who updates a mod keeps his games. What he does not
+  get is a guarantee: the mod's new code may read the old state differently, and nothing can tell him in
+  advance whether it will, because only the mod's own code knows what it changed.
+- *Refuse it.* No save is ever opened by code that did not write it, so no game can quietly go wrong. Every
+  mod update would end every game made with that mod, which is the risk goal.md names under "Risks and
+  unknowns" - and a mod author who rebuilds for a one-line fix would break his players' games.
+- *Ask the player.* He is told and chooses. Nothing in the engine asks a player anything yet: that is a
+  game's screen, and this goal builds no screens.
+**Chosen:** Load it and say the code changed, which is the engine's existing rule for a changed module: a
+save is refused for a module the world has not got, or has at another version, and a mod rebuilt under its
+old version is neither. The new part is that the run now says which pack's code moved, where before it could
+not know. A mod whose code is gone altogether is still refused, with the same list of what the save needs
+that it always gave.
+**To change it later:** the save already carries everything a refusal would need, so refusing instead is one
+check in the loader and its message; a save written today would be refused by a build that made that change.

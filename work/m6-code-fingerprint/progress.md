@@ -251,3 +251,96 @@ and `ContentFingerprint.Differences.cs`, which holds the whole comparison and no
 `ReloadPreparation` fingerprints the reloaded content with an empty one, and nothing threads the running
 world's code through to it. No task of this goal reaches it (`econ`'s reload paths run on worlds with no code
 pack), and the fix is one field on `ReloadPreparation` set where it is constructed.
+
+## 2026-12-23 - T3: Record the code part in saves and say what changed when a mod was rebuilt
+
+A save's head now carries the code its packs brought, and a run that loads a save says which pack's code is
+not the code the save was made with. `SaveWriter` writes the part after the pack list and `SaveMetadata`
+reads it back into the fingerprint, so a save's number is the number its run took and a save browser names
+the mod code a save needs before a byte of its world is read. `ContentFingerprint.TheCodeDifferenceFrom` is
+now public (it was the private step of `FirstDifferenceFrom`): the CLI needs the code difference on its own,
+because a pack the save had and this run has not would otherwise hide a rebuilt mod behind a pack-list
+difference. `econ run` prints one line from it when a loaded save's code differs.
+
+Nothing refuses a rebuilt mod: the engine's existing rule refuses a save for a module the world has not got,
+or has at another version, and a mod rebuilt under its old version is neither (questions.md, A3, an "Owner
+review:" entry).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 141.7s (build 16.7s, fast tests 106.3s,
+guard scan 18.6s; other programs used 43% of the PC). New tests, all in
+`Economicon.Persistence.Tests.SaveContentTests`:
+`ReadMetadata_OfASaveWrittenOverPacksThatBroughtCode_NamesEveryAssemblyWithTheHashItWasLoadedFrom`,
+`ReadMetadata_OfASaveOverPacksThatBroughtNoCode_IsOfTheFormatVersionFromBeforeTheCodePart`,
+`Load_OfASaveWhoseModWasRebuiltUnderTheSameVersion_LoadsTheWorldAndNamesThePackWhoseCodeChanged`,
+`Load_OfASaveWhoseCodeModIsGone_IsRefusedByTheModuleListNamingTheModuleTheWorldHasNot`,
+`ReadMetadata_OfASaveNamingMoreCodeFilesThanTheCallerAllows_IsRefusedNamingTheLimit`.
+Mutation checks: writing version 2 for every save that names content fails
+`..._IsOfTheFormatVersionFromBeforeTheCodePart` and three older fingerprint tests; a writer that carries no
+code at all (the file as `main` has it) fails the four code tests above and the limit test. The golden
+`Save.Bytes.verified.txt` and every other save fixture passed unedited, which is the *Nothing moves without
+code mods* item: a save of packs that brought no code is byte for byte the save this repo wrote before.
+
+**Looked at.** Two pack folders under one pack ID and one module version, each carrying one of the two builds
+of the stand-in rebuilt mod, run through `dotnet run --project src/Economicon.Cli -- run <scenario>`:
+
+- a save made with build one has `02` as its version byte, and a save of a scenario with no pack has `01`;
+- loading that save into a run of build one prints nothing beyond "Save made with 1 pack: testrebuilt 1.0.0";
+- loading it into a run of build two runs to Pass and prints "The mod code changed since the save was made:
+  pack 'testrebuilt' file 'code/TestMod.Rebuilt.dll' 0x0A77196A8F3F31F7 in the save, pack 'testrebuilt' file
+  'code/TestMod.Rebuilt.dll' 0x8899459E4853F7C3 in this run";
+- loading it into a run that does not name the mod's module at all is refused with the list that was always
+  there: "The save is not of this world's modules: 'testrebuilt:count' 1.0.0 is in the save and not in this
+  world; 'diag:load' 1.0.0 is in this world and not in the save."
+
+### Decision: how a save carries the code part while every save written before it still reads (T3, 2026-12-23)
+**Options:**
+- *A new chunk kind beside the snapshot's and the session's.* The format already says a reader steps over a
+  kind it does not know, so no version moves and a save with no code is unchanged. But the code would then
+  sit behind the head, and `SaveReader.ReadMetadata` - the call a save browser lists a folder with, and the
+  call that builds `SaveMetadata.Content` - reads the head and stops. A browser would report a fingerprint
+  that says no code was loaded for a save made entirely of code mods, which is a wrong number in the one type
+  whose job is to be exactly right.
+- *The head, with the format version raised to 2 for every save.* Identity stays in the head, where the
+  format's own promise puts it ("identity comes first"). But the version byte is the fifth byte of every
+  save, so every save of a game with no code mods would be written differently than before, against this
+  task's own second item and the goal's *Nothing moves without code mods*.
+- *The head, written at the lowest version that can hold the save (chosen).* Version 1 when the packs brought
+  no code, which is that save in every byte, and version 2 when they did; this build reads both.
+
+**Sources:** PKWARE's ZIP APPNOTE 6.3.11, section 4.4.3.1, "version needed to extract": "This value is based
+on the specific format features a ZIP program MUST support to be able to extract the file", with "If multiple
+features are applied to a file, the minimum version MUST be set to the feature having the highest value", and
+the table of 4.4.3.2 giving feature-dependent values ("1.0 - Default value", "4.5 - File uses ZIP64 format
+extensions") - https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT. The rejected chunk option is
+PNG's rule for the same problem, which works because a PNG decoder may ignore what it does not know: "A
+decoder encountering an unknown chunk in which the ancillary bit is 1 can safely ignore the chunk and proceed
+to display the image" - http://www.libpng.org/pub/png/spec/1.2/PNG-Structure.html, section 3.3. A save's code
+part is not ignorable in that way: the fingerprint it belongs to is what a replay and a session start refuse
+on.
+
+**Chosen:** the head, at the lowest version that can hold the save. It is the only one of the three that
+keeps both of this task's first two items: identity stays in bytes a reader refuses on without reading the
+world, and a save of a game with no code mods keeps its bytes. What it costs is that a build of the format
+version before this one refuses a save carrying code, which is right - it could not tell one build of a mod
+from another - and one more branch in the reader. To change it later: the reader's version check and the
+writer's choice of byte, with every save written at version 2 refused by a build that dropped the branch.
+
+**Files changed with a reason** (each a "Notes for review" line):
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt` declares `ContentFingerprint.TheCodeDifferenceFrom`, the code
+  comparison on its own, which `econ run` needs to name a rebuilt mod whatever else differs.
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt` declares `SaveReadLimits.MaxCodeFiles` and moves
+  `SaveWriter.Format` to 2.
+
+Two test expectations were changed, both because this task changes exactly that behaviour: the two
+assertions that a save's head is written at `SaveWriter.Format` (`SaveTests` and `SaveReaderTests`) now
+expect `SaveFormat.VersionBeforeCode`, which is what a save of no content is written at. No test was removed,
+skipped or loosened.
+
+**Follow-ups, not tasks:**
+- The printed line has no counterpart in `report.json` or `econ run --json`; the run report's code hashes are
+  T6, which is where that field belongs.
+- The end-to-end proof of the printed line through a pack folder in the test suite is T7's: the CLI test
+  project does not build the two builds of the rebuilt mod, and wiring that in would duplicate the committed
+  pack folder T7 is for. T3's own proof of it is the run above, by hand.
+- `SayWhetherTheSavesCodeChanged` asks only about the code part, so a run whose pack list also moved still
+  names the rebuilt mod; the pack difference is already the two pack lines above it.

@@ -124,6 +124,7 @@ Economicon.Sim.ContentFingerprint.FirstDifferenceFrom(Economicon.Sim.ContentFing
 Economicon.Sim.ContentFingerprint.Modules.get -> System.Collections.Immutable.ImmutableArray<Economicon.Sim.FingerprintedModule>
 Economicon.Sim.ContentFingerprint.Packs.get -> System.Collections.Immutable.ImmutableArray<Economicon.Sim.FingerprintedPack>
 Economicon.Sim.ContentFingerprint.ReasonItDiffersFrom(Economicon.Sim.ContentFingerprint! other) -> string?
+Economicon.Sim.ContentFingerprint.TheCodeDifferenceFrom(Economicon.Sim.ContentFingerprint! other) -> Economicon.Sim.ContentDifference?
 Economicon.Sim.ContentFingerprint.Value.get -> ulong
 Economicon.Sim.ContentFingerprint.WithItsParts() -> string!
 Economicon.Sim.ContentReload

@@ -35,7 +35,7 @@ public class SaveTests
         save.World.RestoreInto(loaded);
         Assert.Multiple(() =>
         {
-            Assert.That(save.Metadata.FormatVersion, Is.EqualTo(SaveWriter.Format));
+            Assert.That(save.Metadata.FormatVersion, Is.EqualTo(SaveFormat.VersionBeforeCode));
             Assert.That(save.Metadata.SimulationVersion, Is.EqualTo(EngineInfo.SimulationVersion));
             Assert.That(save.Metadata.Tick, Is.EqualTo(world.Tick));
             Assert.That(save.Metadata.Content, Is.Null, "this save names no content");
