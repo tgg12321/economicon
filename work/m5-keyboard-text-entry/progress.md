@@ -34,3 +34,50 @@ failing on this PC while several agents build. It changes no check and no budget
 **Cleaning up.** Before a recursive delete, resolve the target to an absolute path, list what it holds and confirm it
 is the scratch folder you made. Pass that absolute path: never a bare glob, a variable that could be empty, or a
 delete after a `cd`. If it holds anything you do not recognise, leave it and say so.
+
+## Planned 10 tasks (2026-12-23)
+
+Ten tasks, two past the six-to-eight the planning skill asks for, which goal.md foresaw (*Risks and
+unknowns*, "Goal size"): the goal carries two halves that barely touch (text in `Economicon.Platform`, focus
+and fields in `Economicon.UI`) and eight *Done when* items, one of which is the gate. The split follows
+goal.md's own *Approach* almost exactly; where it differs:
+
+- The platform half stayed one task (T1) rather than splitting the clipboard off, because all of it is the
+  same file set and the clipboard object is what the field's copy and paste in T5 is written against.
+- goal.md's task 5 ("text editing model ... then the text field on the tree") became T5 and T6: the model is
+  testable with no tree and the field on the tree pulls in the mouse, the draw list and the host's keyboard
+  claiming, which is more than one session.
+- goal.md's task 7 bundled the number field, the rebinding mod, the typing scene, the allocation tests and
+  the gates. The rebinding mod moved into T3, beside the default pack it patches, because together they are
+  *Done when* 3; the number field is T8 on its own; the scene, the allocation tests and the mod's focusable
+  widget are T9. `finish-goal` runs the full gate and CI once at the end, so no task re-runs them.
+- The held measurements are T10 alone, blocked from the start with goal.md's reason, never counted as passed.
+
+**What each task proves.** T1 → *Done when* 4. T2 → 1. T3 → 3. T4 → 2. T5 and T6 → 5 (T6 also 7). T7 → 4, 5
+and 7. T8 → 6. T9 → 7 and *Moddability*. T10 → the full-size half of 7, held. *Done when* 8 is the gate and
+CI, which `finish-goal` confirms.
+
+**Risks planned early.** Each risk sits inside the first task that needs its answer, as the skill asks, and
+none is big enough to stop the goal, so none is a spike of its own:
+
+- *Clusters* (what `TextLayout` reports per glyph) is T5's first acceptance criterion. It is the one risk that
+  could reshape a model: `LaidOutGlyph` is `(Glyph, X, Y)` with no character index, and `LaidOutText` says a
+  space gets no glyph, so turning a caret index into an x needs a decision before the model is written.
+- *Focus after a rebuild* is T2's first criterion; `WidgetHandle` already exists for exactly this, so the
+  decision is which of handle or index the focus field holds.
+- *Injected text needs memory that outlives the push* is T1's first criterion, together with the ordered
+  buffer's size and overflow rule.
+- *Composition differs by system* is proved by injection in T7; a check with a real input method stays a
+  follow-up in the summary, as goal.md directs.
+- *Tests and the owner's clipboard* is T1's fourth criterion: the in-memory clipboard is the only one tests see.
+
+**A constraint the plan is built around.** `Economicon.UI` references `Economicon.Core`, `Economicon.Content`
+and `Economicon.Render`, and deliberately not `Economicon.Platform` (m5-widgets, A4), so the widget tree can
+see neither `InputState` nor `Key` nor a resolved action. Navigation therefore has to reach the tree as a
+value the interface owns, beside `PointerFrame`; that is T4's first decision record, and it is why T3 (the
+bindings and the pack) comes before T4 rather than after it.
+
+**Files outside src this plan expects an agent to change, each with its reason in progress.md when it happens:**
+the `PublicAPI.Unshipped.txt` files of `Economicon.Platform` (T1), `Economicon.UI` (T2, T5, T6, T8) and
+`Economicon.Host` (T6), a new default-bindings data pack and a new test pack under `testmods/packs` (T3), and
+`TestMod.Presentation` with its own public API file (T9). No process file is needed by any task.
