@@ -68,6 +68,14 @@ internal sealed class PackCodeSet
     internal PackAssemblies? ContextOf(string pack) => At(pack)?.Context;
 
     /// <summary>
+    /// Every file of <paramref name="pack"/> whose bytes became an assembly, hashed, sorted by path. Asked
+    /// once the whole set is loaded, never pack by pack: a later pack of the run may be built on an earlier
+    /// pack's private library, which is read into the earlier pack's context when the later one loads.
+    /// </summary>
+    internal ImmutableArray<HashedAssembly> HashedIn(string pack) =>
+        At(pack)?.Context?.Hashed() ?? [];
+
+    /// <summary>
     /// The assembly <paramref name="name"/> asks for, served out of the pack that carries the file: the
     /// asking pack's own copy first, because a private library belongs to the pack that ships it, and
     /// otherwise the first pack of the run that carries a file of that name. Null when no pack carries one,

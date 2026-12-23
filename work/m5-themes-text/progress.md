@@ -731,3 +731,9 @@ styled screen. (3) The engine ships one accent, used as the pressed fill for a b
 that wants a pressed colour apart from its accent has no field for it. (4) The two theme pictures are written
 by a test, not by a CLI verb, so the owner's "edit a colour and see it change" step runs a test command until
 T9 gives `econ` a screen.
+
+## 2026-12-23 — Orchestrator: data binding is merged in, T8 onwards is workable
+`goal/m5-data-binding` passed its review and is merged into this branch. Both sides of every conflict are kept; the
+bind-load scene, its host test and the bound-values allocation test no longer hand looks to the tree, as this goal's
+other scenes already do not. Any wait on `m5-data-binding` is cleared. **Do not wait for online runs in a session**;
+the plan's text is fixed (only `passes` and `blocked_by` change, added tasks go at the end of the list).

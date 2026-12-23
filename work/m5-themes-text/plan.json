@@ -34,7 +34,9 @@
         "Resolution runs once per theme change into dense arrays; reading a resolved style per frame is an array read, not a dictionary lookup by string, and allocates 0 bytes after warm-up.",
         "The resolved theme writes as JSON without a window, listing every widget type, style class, value and source pack, so an agent can check its own work."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -48,7 +50,9 @@
         "Text lookup by ID and filling a placeholder allocate 0 bytes after warm-up.",
         "progress.md records the escape for braces and which language is the default when a pack names none."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -61,7 +65,9 @@
         "`Fixed64` values print exactly, with no float on the way.",
         "Formatting a number into a text's buffer allocates 0 bytes."
       ],
-      "depends": ["T3"],
+      "depends": [
+        "T3"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -74,7 +80,9 @@
         "A hosted game draws a themed icon through `GameHost`'s art source (the parameter is already on `main`): a test passes a pack's art in and the icon loads by ID instead of throwing.",
         "Reading a resolved font or icon per frame allocates 0 bytes."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -88,7 +96,9 @@
         "A second test font with many distinct characters switches without the table blanking, including across an atlas refill.",
         "Registering a font while a load runs is proven safe, or the loading path avoids it; progress.md records which and the evidence."
       ],
-      "depends": ["T5"],
+      "depends": [
+        "T5"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -102,7 +112,10 @@
         "Warmed frames allocate 0 bytes with styling in place.",
         "The change is committed one widget at a time, so the keyboard lane's edits to lists, tabs and the table merge cleanly."
       ],
-      "depends": ["T2", "T6"],
+      "depends": [
+        "T2",
+        "T6"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -115,9 +128,13 @@
         "A bound value changing rebuilds only the texts that use it, proven by a count.",
         "Frames after such a rebuild allocate 0 bytes."
       ],
-      "depends": ["T3", "T4", "T7"],
+      "depends": [
+        "T3",
+        "T4",
+        "T7"
+      ],
       "passes": false,
-      "blocked_by": "waits on m5-data-binding reaching main"
+      "blocked_by": null
     },
     {
       "id": "T9",
@@ -129,7 +146,11 @@
         "Two mods patching different fields of one style both take effect, and on the same field the later in load order wins.",
         "progress.md records load time and memory for 10,000 generated texts, and the full gate is green locally with `tradegame-game` built unchanged."
       ],
-      "depends": ["T6", "T7", "T8"],
+      "depends": [
+        "T6",
+        "T7",
+        "T8"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -140,7 +161,9 @@
         "The switch scene is added to the `presentation` suite of `econ bench` with its first baseline.",
         "Every timing in the goal's budget table is measured on the owner's PC in Release at 2560x1440 and recorded in progress.md."
       ],
-      "depends": ["T9"],
+      "depends": [
+        "T9"
+      ],
       "passes": false,
       "blocked_by": "held: waits on the owner lifting the pause on heavy performance work and on m4-frame-bench reaching main; never counted as passed"
     }

@@ -69,6 +69,13 @@ public sealed record SaveReadLimits
     public int MaxPacks { get; init; } = 256;
 
     /// <summary>
+    /// The most assembly files a save's head may name as the code its packs brought. A pack carries a mod
+    /// and the private libraries it needs, so a handful apiece: 1,024 is four files for every pack
+    /// <see cref="MaxPacks"/> allows, and the head's own 64 KiB bounds them in bytes besides.
+    /// </summary>
+    public int MaxCodeFiles { get; init; } = 1024;
+
+    /// <summary>
     /// The most player slots the session a save carries may have named. A lockstep session orders a handful
     /// of peers, so 256 is far past any game this engine plays and within the 64 KiB a session is written
     /// in, which holds 8,191 slots at the eight bytes a slot's sequence number takes.

@@ -65,7 +65,22 @@ internal static class Replays
     /// reads - so it is left empty here.
     /// </summary>
     internal static readonly ContentFingerprint ContentRecorded =
-        ContentFingerprint.Of(PacksRecorded, [], ContentHashRecorded);
+        ContentFingerprint.Of(PacksRecorded, [], [], ContentHashRecorded);
+
+    /// <summary>The code the packs of a recording brought, as the head names it where there is any.</summary>
+    internal static readonly FingerprintedCode[] CodeRecorded =
+    [
+        new(PacksRecorded[0].Id, "code/Sample.dll", 0x1122_3344_5566_7788),
+        new(PacksRecorded[1].Id, "code/Weather.dll", 0x99AA_BBCC_DDEE_FF00),
+    ];
+
+    /// <summary>
+    /// The content a recording over code mods was made over: the packs above with the assemblies they
+    /// brought, which is the part a replay of the newest version carries and one of the version before does
+    /// not.
+    /// </summary>
+    internal static readonly ContentFingerprint ContentRecordedWithCode =
+        ContentFingerprint.Of(PacksRecorded, [], CodeRecorded, ContentHashRecorded);
 
     /// <summary>
     /// A replay recorded over packs, which the shapes before it are not: the pack list and the content hash
@@ -75,8 +90,15 @@ internal static class Replays
     internal static readonly byte[] PackedShape = BytesOf(commands: 1, checkpoints: 1, ContentRecorded);
 
     /// <summary>
+    /// A replay recorded over packs that brought code, which carries the code part the shapes before it have
+    /// no bytes of at all.
+    /// </summary>
+    internal static readonly byte[] CodedShape = BytesOf(commands: 1, checkpoints: 1, ContentRecordedWithCode);
+
+    /// <summary>
     /// The replays a fuzz case starts from: one with nothing recorded, one of a single tick, runs long
-    /// enough to hold several checkpoints among their commands, and one recorded over packs.
+    /// enough to hold several checkpoints among their commands, one recorded over packs and one over packs
+    /// that brought code.
     /// </summary>
     internal static readonly byte[][] Shapes =
     [
@@ -87,6 +109,7 @@ internal static class Replays
         BytesOf(commands: 4, checkpoints: 2),
         BytesOf(commands: 8, checkpoints: 4),
         PackedShape,
+        CodedShape,
     ];
 
     /// <summary>How many modules a replay of <see cref="Shapes"/> names.</summary>
@@ -183,8 +206,24 @@ internal static class Replays
         WorldInputAt(replay, WorldInput.ChunkSize) - sizeof(ulong) - sizeof(ulong);
 
     /// <summary>
-    /// Where the replay says how many packs it was recorded over: the pack list ends at the content hash,
-    /// and the count stands in front of the packs <see cref="PacksRecorded"/> holds.
+    /// Where <see cref="CodedShape"/> says how many assemblies its packs brought: the code part ends at the
+    /// content hash, and the count stands in front of the files <see cref="CodeRecorded"/> holds. Only a
+    /// replay that carries code has these bytes at all.
+    /// </summary>
+    internal static int CodeCountAt(byte[] replay)
+    {
+        var listed = 0;
+        foreach (var assembly in CodeRecorded)
+        {
+            listed += (2 * sizeof(uint)) + assembly.PackId.Length + assembly.Path.Length + sizeof(ulong);
+        }
+
+        return ContentHashAt(replay) - listed - sizeof(uint);
+    }
+
+    /// <summary>
+    /// Where the replay says how many packs it was recorded over: the pack list ends at the content hash of
+    /// a replay with no code, and the count stands in front of the packs <see cref="PacksRecorded"/> holds.
     /// </summary>
     internal static int PackCountAt(byte[] replay)
     {

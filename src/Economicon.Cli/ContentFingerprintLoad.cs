@@ -11,7 +11,7 @@ namespace Economicon.Cli;
 /// The load <c>engine:content-fingerprint</c> measures: the content fingerprint of the set
 /// <see cref="PatchedContentLoad"/> builds - <c>content-read</c>'s 20,000 defs with a mod's 2,000 patches,
 /// 1,000 replaces, 500 removes and 5,000 added defs over them - taken once a tick through the one call a
-/// save, a replay or a joining client makes (<see cref="ContentFingerprint.Of(ContentLoad, PackSet, DefTypeRegistry, IReadOnlyList{FingerprintedModule})"/>).
+/// save, a replay or a joining client makes (<see cref="ContentFingerprint.Of(ContentLoad, PackSet, DefTypeRegistry, IReadOnlyList{FingerprintedModule}, IReadOnlyList{FingerprintedCode})"/>).
 /// <para>
 /// Writing the two packs, reading them and loading them happen in the scenario's start, which is not timed,
 /// as <see cref="DefsLookupLoad"/>'s database is built there: what a tick measures is the fingerprint of
@@ -138,7 +138,7 @@ public sealed class ContentFingerprintLoad : IDisposable
     public void RunTick()
     {
         var fingerprint = ContentFingerprint.Of(
-            _content, _packs, _defTypes, _modules);
+            _content, _packs, _defTypes, _modules, []);
 
         Value = fingerprint.Value;
         ContentHash = fingerprint.ContentHash;

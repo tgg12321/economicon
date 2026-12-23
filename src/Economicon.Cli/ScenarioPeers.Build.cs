@@ -75,7 +75,7 @@ internal sealed partial class ScenarioPeers
         for (var peer = 0; peer < modules.Length; peer++)
         {
             claimed[peer] = ContentFingerprint.Of(
-                loaded.Packs, ScenarioContent.Fingerprinted(modules[peer]), loaded.ContentHash);
+                loaded.Packs, ScenarioContent.Fingerprinted(modules[peer]), loaded.Code, loaded.ContentHash);
         }
 
         return claimed;

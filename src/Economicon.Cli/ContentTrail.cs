@@ -57,7 +57,7 @@ internal static class ContentTrail
         }
 
         var fingerprint = ContentFingerprint.Of(
-            load, packs, defTypes, ModuleCatalog.OfTheEngine.IdsWithVersions);
+            load, packs, defTypes, ModuleCatalog.OfTheEngine.IdsWithVersions, []);
 
         // The number first, then the packs, the modules and the defs the content part was taken over, and
         // the content hash last: a comparison that stops on this line reads the three parts in the order the

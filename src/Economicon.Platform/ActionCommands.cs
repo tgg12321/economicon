@@ -67,6 +67,29 @@ public sealed class ActionCommands
     }
 
     /// <summary>
+    /// Submits the command mapped to <paramref name="action"/> once, now, with no key pressed: what a screen
+    /// does when a button bound to that command is clicked. Allocates nothing.
+    /// </summary>
+    /// <exception cref="ArgumentException">No mapped action has that ID.</exception>
+    public void Submit(NamespacedId action)
+    {
+        foreach (var mapped in _mapped)
+        {
+            if (mapped.Action != action)
+            {
+                continue;
+            }
+
+            Submit(mapped);
+            return;
+        }
+
+        throw new ArgumentException(
+            $"The action '{action}' gives no command: map it with Add before a screen gives it.",
+            nameof(action));
+    }
+
+    /// <summary>
     /// Submits one command for every mapped action pressed in the frame <paramref name="bindings"/> last
     /// resolved, which a host does once a frame, after the pump and after resolving. Allocates nothing.
     /// </summary>
@@ -81,10 +104,15 @@ public sealed class ActionCommands
                 continue;
             }
 
-            _payload.Clear();
-            mapped.Payload(_payload);
-            _submit(mapped.CommandType, _payload.Written);
+            Submit(mapped);
         }
+    }
+
+    private void Submit(Mapped mapped)
+    {
+        _payload.Clear();
+        mapped.Payload(_payload);
+        _submit(mapped.CommandType, _payload.Written);
     }
 
     private readonly record struct Mapped(

@@ -22,9 +22,10 @@ internal static class Program
 
     /// <summary>
     /// Runs one command line, writing to the given streams, and returns the code it exits with. A run that did
-    /// not draw the whole scene writes no picture, so a failure is never read as a scene that was empty.
+    /// not draw the whole scene writes no picture, so a failure is never read as a scene that was empty. The
+    /// packs are the ones beside the program unless <paramref name="content"/> names another folder of them.
     /// </summary>
-    public static int Run(string[] args, TextWriter output, TextWriter error)
+    public static int Run(string[] args, TextWriter output, TextWriter error, string? content = null)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
@@ -38,7 +39,7 @@ internal static class Program
         // The top of the program, where a failure becomes a message and a code instead of a stack trace.
         try
         {
-            var report = SampleSceneRun.Draw(arguments, Frames, LongestUploadWait);
+            var report = SampleSceneRun.Draw(arguments, Frames, LongestUploadWait, content ?? SampleSceneRun.BesideTheProgram);
             output.WriteLine(report.ToJson());
             if (report.Complete)
             {

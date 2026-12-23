@@ -37,8 +37,8 @@ action physics, complex animation pipelines (blend trees, inverse kinematics, re
 visual scene editor, VR. If a future game needs one of these, it is added as an optional module, never in the core.
 
 **Platforms:** PC: Windows, Linux and macOS from day one. Tested in CI on every pull request: Windows x64,
-Linux x64, Linux ARM64. Tested after every merge to `main` and every night: macOS ARM64 (owner, 2026-12-22: hosted Macs are
-scarce and held every branch up). Expected to work but untested until CI covers them: Windows ARM64, macOS x64.
+Linux x64, Linux ARM64. Tested every night: macOS ARM64 (owner, 2026-12-23: hosted Macs are
+scarce and held every merge up). Expected to work but untested until CI covers them: Windows ARM64, macOS x64.
 
 **Consoles are not a goal.** These are mouse-and-keyboard games with deep menus. No decision is made for a
 console, no work is deferred for one, and agents do not weigh console support. Three habits that cost little now
@@ -256,7 +256,7 @@ Mod logic is bound by the tier of the state it touches: rules in data are evalua
 mod module declares its tier and builds with the same analyzers (7.1).
 
 Verification (CI, every pull request): record → replay → equal hash; thread sweep; JIT vs NativeAOT; **x64 vs ARM64** (the
-matrix has a Linux ARM64 runner on every pull request and the ARM64 Mac on `main`). Tier A is also compared across
+matrix has a Linux ARM64 runner on every pull request and the ARM64 Mac every night). Tier A is also compared across
 the matrix as a report, not a gate: if x64 and ARM64 agree in practice, single-machine games get cross-platform
 replays for free, and we learn it early.
 
@@ -605,7 +605,7 @@ field images (M2) make its output visible without a renderer.
 ## 15. Open questions for the owner
 
 1. ~~CI cost~~ — decided 2026-12-04: the engine repo is public, so the CI matrix runs for free; since
-   2026-12-22 its Mac runs on `main` and every night, and the rest on pull requests and `main`, not on every push.
+   2026-12-23 its Mac runs every night, and the rest on pull requests and `main`, not on every push.
 2. ~~Engine name~~ — decided 2026-12-04: **Economicon**.
 3. ~~Planet sim placement~~ — decided 2026-12-04: it lives in the game repo (`tradegame-game`).
 4. ~~Reference hardware~~ — decided 2026-12-05: the performance targets in section 9 are measured on the owner's

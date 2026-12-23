@@ -40,11 +40,7 @@ internal static class StampedCompilation
         // opens with a using directive is compiled exactly as it was written.
         SyntaxTree[] trees = tier is null
             ? [CSharpSyntaxTree.ParseText(source)]
-            : [
-                CSharpSyntaxTree.ParseText(source),
-                CSharpSyntaxTree.ParseText(
-                    $"[assembly: Economicon.Core.SimAssembly(Economicon.Core.SimTier.{tier})]"),
-            ];
+            : [CSharpSyntaxTree.ParseText(source), Stamp(tier)];
 
         return CSharpCompilation.Create(
             "Scratch",
@@ -52,6 +48,16 @@ internal static class StampedCompilation
             [.. References, .. alsoReferencing],
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
     }
+
+    /// <summary>
+    /// <paramref name="compilation"/> with the tier's stamp added, for a test that has to read a compilation
+    /// something else built, a generator's own output among it, as simulation code.
+    /// </summary>
+    public static Compilation AsTier(Compilation compilation, string tier) =>
+        compilation.AddSyntaxTrees(Stamp(tier));
+
+    private static SyntaxTree Stamp(string tier) =>
+        CSharpSyntaxTree.ParseText($"[assembly: Economicon.Core.SimAssembly(Economicon.Core.SimTier.{tier})]");
 
     private static bool IsError(Diagnostic diagnostic) => diagnostic.Severity == DiagnosticSeverity.Error;
 
