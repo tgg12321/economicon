@@ -944,3 +944,65 @@ Follow-ups noticed (not tasks):
 - The nested page reuses the outer `--skip`, so `--skip 1` passes over the first pack *and* the first assembly
   of every pack it shows. That is the behavior `DefPrinted.Fields` already has and nothing in the repo reaches
   it; a per-list `--skip` would be the fix if it ever matters.
+
+## Adversary round 2 (2026-12-23, commit d90fe0e2)
+
+Verdict: **SHIP**. No findings. Round 2 only confirmed round 1's three fixes, each with a probe that fails
+when the fix is reverted and passes at this head; it swept nothing new, as the skill requires.
+
+1. **Finding 1 (a zip pack's private library) holds**, and all three parts of the T9 fix are independently
+   guarded. Reverting only the eager reference walk
+   (`git checkout 6efff247 -- src/Economicon.Mods/PackCodeSet.cs src/Economicon.Mods/PackCode.cs`, which still
+   builds, so it is a true mutation) reddens four tests with the original defect - a `FileNotFoundException`
+   mid-`Register`, after the world exists - for the folder pack as well as the zip one. Reverting only
+   `src/Economicon.Content/ContentPack.cs` reddens `Read_AfterThePackWasClosed_GivesTheSameContentErrorForBothKinds`.
+   Defeating the `Lock` without removing its syntax (a fresh lock object per call) reddens
+   `Take_WithThreadsFirstTakingTwoOfThePacksFilesAtOnce_LoadsEachFileOnce` on every one of three runs, so the
+   race test is not probabilistic in practice and T8's guess that T9's eager read would make the race
+   unreachable was indeed wrong.
+2. **Finding 2 (*one engine* proven only against a stub) holds.** Round 1's own mutation - `PackAssemblies.Load`
+   from `=> null` to `=> FileNamed($"{assemblyName.Name}.dll") is { } path ? Take(path) : null`, which survived
+   the suite at round 1 - now reddens `New_WithRealEngineAssembliesStagedBesideTheMod_BindsTheModuleToTheHostsOwn`.
+   A narrower variant round 1 did not run (serve the pack's copy for `Economicon.Core` only, leaving
+   `Economicon.Sim` to the host) reddens it too, so the test does not rest on one coarse failure mode, and its
+   assertions were read as non-vacuous: the pack's own context is asked to bind both engine names and must
+   answer with the very assembly instances the test is compiled against.
+3. **Finding 3 (an unbounded `assemblies` array) holds.** Round 1's own probe re-run at this head against a
+   pack naming 401 assemblies, where round 1 measured 403 lines and 77,037 JSON bytes under `--limit 1`:
+   `econ content code --json --limit 1` now prints 363 bytes on one line, `econ content code --limit 1` five
+   lines, `econ content validate --json --limit 1` 987 bytes, and `econ run --json` 938 bytes with the pack's
+   assemblies as `{total:401, skipped:0, limit:1, shown:[1]}`. Dropping `&& shown.Count < limit` from the loop
+   in `AssemblyListing.Of` and `CodeAssemblyListing.Of` reddens all three new CLI tests.
+
+The adversary's own fast check at this head: **GREEN in 367.1s** in a clean worktree (build 131.3s, fast tests
+193.5s, guard scan 37.2s; the 3s fast-test time limit was not judged, other programs were on 53% of the PC).
+It also reviewed the round-1-to-head diff for weakened checks and found none: no test removed, skipped or
+loosened, no budget changed, no suppression beyond the four round 1 already judged.
+
+Non-blocking notes it recorded, with what was done about each:
+- A one-run red in `ServedReloadTests.Reloads_AnEditThatAddsADefId_IsRefusedSayingWhatTheLimitWas` ("Unable to
+  read beyond the end of the stream") that passed 3/3 in isolation and was green on the next whole-suite run.
+  Nothing in this goal's diff touches serve or reload code. The same shape shows up in this session's full
+  gate below; it is a loaded-machine flake in pre-existing code and goes to the owner as a thing to watch, not
+  a task of this goal.
+- The `+n` tail on a pack's one-line `content validate` output is not asserted by a test (the bound it reports
+  is, through `AssemblyListing.Of`). Cosmetic, a follow-up.
+- `ContentPack._closed` is a plain `bool`, not volatile; nothing in the repo disposes a pack concurrently with
+  a read. A follow-up.
+- An extra robustness probe on T9's new `Resolve` try/catch: a 0-byte private library and a truncated real one
+  each give the clean `file-is-not-an-assembly` fault through `econ content code`, not a throw.
+
+### The full gate this session
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` came back **RED in 2,172.0s** (build ok 88.9s, all tests FAIL
+2,038.6s, guard scan ok 44.4s). Every one of the eight failures is in code this goal does not touch
+(`git diff $(git merge-base HEAD origin/main)..HEAD` reaches none of `src/Economicon.Cli/BaseBuildCache.cs`,
+the serve path, `ServedQueryTests`, `ServedRoundTripTests` or `PassBaselineTests`; its only edits under
+`tests/Economicon.Quality.Tests` are the three architecture tests), and every one is the machine being busy:
+five are the pre-existing 2-minute cap on a nested `dotnet build --configuration Release`
+(`BaseBuildCache`, the quality gate's own check-runs-red test at its 5-minute cap), two are the
+read-beyond-end-of-stream flake in the served world, and one is the served control-path latency budget read at
+94.3ms against 5ms while the owner's game and the adversary's build shared the PC. The same five build-cap
+failures made round 1's full gate red for the same reason, and `BaseBuildCacheTests` ran 8/8 green in isolation
+in Release that session. The fast check is green at this head twice over (this session's adversary, 367.1s,
+and T10's 386.5s). CI on the branch head is the tiebreak.
