@@ -1,3 +1,3 @@
-**Now:** Keys now move inside lists, tabs and big tables; 4 of 9 steps done
+**Now:** Text editing works: caret, selection, word steps, copy and paste; 5 of 9 steps done
 **Health:** on-track
-**Updated:** 2026-12-23T17:40:43Z
+**Updated:** 2026-12-23T18:22:00Z

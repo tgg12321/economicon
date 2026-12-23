@@ -636,3 +636,168 @@ removed, skipped or loosened in this task.
   in the engine binds two navigation actions to one key with the same modifiers, and a host only navigates by
   what it answers, so no case in this goal reaches it; a game that wants every action of a key event would
   want it to answer a run rather than one.
+
+### Decision: How does a caret position become an x on screen? (T5, 2026-12-23)
+**Options:** (a) *Walk the characters before the caret and add up kerning and advance, by the same rule the
+layout's pen uses* (chosen: `TextLayout.PenAfter`). (b) Read the x off the glyph the layout wrote for that
+character. (c) Lay the text before the caret out again and take `LaidOutText.Width`.
+**Sources:** An experiment over the repo's own committed font (Syncopate, laid out at 32 px through
+`TextLayout.Of`) this session, printing what the layout reports per run:
+
+| text | UTF-16 units | glyphs written | width | glyph positions |
+|------|--------------|----------------|-------|-----------------|
+| `e` | 1 | 1 | 30 | g70@x0 |
+| `e` + U+0301 | 2 | 1 | 63 | g70@x0 |
+| `a b` | 3 | 2 | 69 | g66@x0, g67@x41 |
+| U+1D400 | 2 | 0 | 33 | none |
+| `A` U+1D400 `A` | 4 | 2 | 87 | g34@x0, g34@x60 |
+
+(b) is impossible: there is no index from a character to a glyph. A space writes no glyph at all (`a b` is
+three characters and two glyphs), a glyph the face draws nothing for writes none either (U+1D400 is two
+characters, one advance of 33 px and no glyph), and a combining mark the face lacks writes none while still
+advancing the pen 33 px. The glyph buffer holds what a renderer must draw, nothing else, and `LaidOutGlyph`
+is `(Glyph, X, Y)`, so no entry says which character it came from. (c) is wrong at a space: `LaidOutText.Width`
+is "the pen after that line's last glyph that was not a space", so the caret after a typed space would sit
+before it, and it costs a whole layout and a glyph buffer per query besides.
+**Chosen:** (a). `TextLayout.PenAfter(text, face, pixelSize)` adds kerning and advance per code point, which is
+exactly what `TextPen.Place` does to the pen for a space and for every other glyph alike. It needs no buffer,
+allocates nothing and is O(characters before the caret), which a 256-unit field bounds.
+`PenAfter_TextThatEndsInAGlyph_IsTheWidthTheLayoutReports` holds the two answers to each other over runs whose
+pairs kern both ways, and fails if the kerning's sign is flipped (checked against that mutation this session);
+`PenAfter_EachPrefixOfARunOfText_IsWhereTheLayoutPutThatGlyph` maps each prefix onto the layout's own glyph x.
+
+### Decision: What is one caret step over a combining mark and over a character above the basic plane? (T5, 2026-12-23)
+**Options:** (a) *One step is one .NET text element* (chosen), using
+`StringInfo.GetNextTextElementLength(ReadOnlySpan<char>)`. (b) Hand-written rules: step over a surrogate pair
+as one, and over the combining categories (Mn, Me, Mc) with the character before them. (c) One step is one
+UTF-16 unit, which is what an index into the buffer naturally is.
+**Sources:** A second experiment this session, over .NET 10's own answer:
+
+| text | UTF-16 units | next text element |
+|------|--------------|-------------------|
+| `e` + U+0301 | 2 | 2 |
+| `e` + U+0301 + U+0308 | 3 | 3 |
+| U+1D400 | 2 | 2 |
+| a lone high surrogate | 2 | 1 |
+| an emoji joined by zero-width joiners | 8 | 8 |
+| a flag of two regional indicators | 4 | 4 |
+| CR LF | 2 | 2 |
+| `ab` | 2 | 1 |
+
+and the measurement beside it: 1,024 walks of a mixed run after 64 warm-up walks allocated **0 bytes**, so
+.NET's segmentation is managed code over the span and not a call into ICU with a string behind it. (c) is what
+goal.md rules out directly (*Risks*, "Clusters": caret steps follow whole text elements) - Left would land
+between the two halves of a surrogate pair, and Backspace would leave half a character in the buffer. (b)
+would mean carrying a subset of UAX #29 by hand and would still land inside an emoji made of joiners, which
+the table above shows .NET already handles.
+**Chosen:** (a). The caret follows whole text elements, so a step over U+1D400 moves two units, a step over a
+letter with two marks moves all three, and Backspace takes the lot. The word steps walk text elements too and
+classify by the first code point of each, so a combining mark is never a word boundary of its own
+(`Move_AWordStepOverACharacterWithACombiningMark_NeverLandsBetweenTheTwo`). A lone surrogate is a text element
+on its own, so a caret in broken text still makes progress rather than sticking. The trade-off taken: where
+the face has no glyph for part of an element the layout still draws one advance per code point, so one caret
+step can cover several drawn cells (an emoji of joiners is 8 units, 1 step and 4 advances). That is what every
+desktop field does - the caret follows the character a person sees, not what the font happened to fall back
+to - and it is what goal.md asks for.
+
+## T5 (2026-12-23): the text editing model - caret, selection, word steps and the 256-unit limit
+
+**What changed.** `EditableText` is the text a field holds and everything the keyboard does to it, with no
+widget and no window behind it: one `char` buffer allocated when the field is built (1 to 256 UTF-16 units,
+`MostCharactersAFieldHolds`), the caret, the other end of the selection, and how far the text is scrolled.
+`CaretStep` names the six moves - left, right, word left, word right, to the start, to the end - and `Move`
+takes each either extending the selection or dropping it. `Insert` puts typed text, a composition or a paste
+in where the caret stands, in place of whatever was selected; `DeleteBack` and `DeleteForward` are Backspace
+and Delete; `SelectAll` selects everything; `Copy`, `Cut` and `Paste` go through T1's `Clipboard`.
+`CaretInPixels` and `ScrollToShowTheCaret` turn a caret position into pixels and keep it in view.
+`TextLayout.PenAfter` is the new piece in the layout that makes that possible (first decision above).
+
+**Routine choices.** Chose a `Clipboard` parameter on `Copy`, `Cut` and `Paste` over a clipboard of the UI's
+own: `Economicon.UI` already sits above `Economicon.Platform` through `Economicon.Render`, both are the
+presentation layer (design section 3), and `Clipboard` is an abstract class with no SDL type on it, so a
+second abstraction would only be a second name for the same thing. Chose to strip line breaks out of what is
+put in over cutting the text at the first break: the HTML specification's value sanitization for a one-line
+text input is "strip newlines from the value", so pasting two lines into a field keeps both lots of text
+rather than losing the second. Chose to refuse everything after the first character that does not fit, rather
+than skipping it and taking a narrower one after it, so text never arrives out of order; a character of two
+units with one unit of room left goes in neither half. Chose a word step of three kinds - spaces, letters and
+digits, and everything else - over two, which is what Windows' own fields and every code editor do, so
+`one.two` is three words rather than one. Chose to split the model across `EditableText.cs` and
+`EditableText.Caret.cs` because it passed the 400-line limit the guard scan holds files to.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 131.5s` (build 35.5s, fast tests 85.1s,
+guard scan 10.8s; the 3 s per-test limit was not judged because other programs used 37% of the PC). 66 new
+tests. The ones that carry the task:
+`Insert_TheWholeOfWhatAFieldHoldsAndOneMore_StopsAtTwoHundredAndFiftySix`,
+`Insert_MoreThanTheFieldHolds_KeepsWhatFitsAndRefusesTheRest`,
+`Insert_IntoAFullFieldWithOneUnitLeftAndACharacterOfTwoUnits_TakesNeitherHalf`,
+`Insert_ALineBreakInTheTextPasted_PutsNoSecondLineInTheField` and
+`Paste_TextWithLineBreaks_PutsNoSecondLineInTheField`,
+`Insert_TheFieldsOwnText_IsRefused`,
+`Move_RightOverACharacterOutsideTheBasicPlane_StepsOverBothOfItsUnits` with its left-hand twin,
+`Move_RightOverACharacterWithACombiningMark_StepsOverTheMarkToo` and
+`Move_LeftOverACharacterWithTwoCombiningMarks_StepsOverAllThree`,
+`Move_AWordStepOverACharacterWithACombiningMark_NeverLandsBetweenTheTwo`,
+`Move_WordRight_ReachesTheStartOfTheNextWord` and `Move_WordLeft_ReachesTheStartOfTheWordBefore` with their
+seven cases each, `Move_ExtendingTheSelectionThenNot_KeepsTheAnchorThenDropsIt`,
+`Move_WithoutExtendingWhileSomethingIsSelected_CollapsesToThatEndOfIt`,
+`Move_ExtendingBackOverTheAnchor_SelectsTheOtherWayRound`,
+`SelectAll_OnAFieldWithText_SelectsEverythingAndLeavesTheCaretAtTheEnd`,
+`DeleteBack_OverACharacterOfSeveralUnits_TakesTheWholeCharacter` over both cases,
+`Cut_WithSomethingSelected_PutsItOnTheClipboardAndTakesItOutOfTheField`,
+`Paste_MoreThanTheFieldHolds_KeepsWhatFitsAndRefusesTheRest`,
+`ScrollToShowTheCaret_TextWiderThanTheFieldWithTheCaretAtItsEnd_ScrollsTheCaretIntoView`,
+`..._TheCaretBackAtTheStartOfWideText_ScrollsBackToTheLeftEdge`,
+`..._ACaretAlreadyInView_LeavesTheScrollWhereItWas` and
+`..._TextCutBackToLessThanTheField_LeavesNoEmptyGapOnTheRight`. Every clipboard test holds an
+`InMemoryClipboard`, so none of them touches the PC's own.
+
+Two guardrails were checked against a mutation rather than trusted: flipping the sign of the kerning in
+`PenAfter` fails five pen tests, and stepping one UTF-16 unit instead of one text element fails the four
+cluster tests (`Move_RightOverACharacterOutsideTheBasicPlane_...`,
+`Move_RightOverACharacterWithACombiningMark_...`, `Move_AWordStepOverACharacterWithACombiningMark_...` and
+`DeleteForward_OverACharacterOutsideTheBasicPlane_...`). Both mutations were reverted.
+
+**Speed.** `EditableTextAllocationTests`: 0 bytes over 1,024 measured runs after 64 warm-up runs, for typing a
+character and taking it back; for all six caret steps over text holding a combining mark and a character above
+the basic plane; for the caret walking end to start of a full 256-unit field with the scroll following it; and
+for selecting everything and retyping over it. Copy and paste are left out of the measurement, because the
+clipboard is a `string` and goal.md allows those to allocate.
+
+**What I looked at, not only the tests.** A field 24 units long and ten characters wide, driven through a
+run of real edits and printed after each one (the field has no screen until T6, so this is the model's own
+state rather than a frame report):
+
+```
+typed "grain depot"           {"text":"grain depot","length":11,"caret":11,"caretInPixels":88,"scrollInPixels":8}
+typed a marked letter and one above the plane
+                              {"length":15,"caret":15,"caretInPixels":112,"scrollInPixels":32}
+word right                    {"caret":6,"caretInPixels":48,"scrollInPixels":0}
+word right, selecting         {"caret":13,"selected":"depoté","caretInPixels":104,"scrollInPixels":24}
+cut (clipboard now "depoté")  {"text":"grain 😀","length":8,"caret":6,"scrollInPixels":0}
+end, then paste               {"text":"grain 😀depoté","length":15,"caret":15,"caretInPixels":112}
+paste past the limit          {"text":"grain 😀depotéa very lo","length":24,"caret":24,"scrollInPixels":104}
+```
+
+Three things in that run are the task's own. The 15 units at 112 pixels is the mismatch the first decision is
+about: 15 UTF-16 units are 14 advances, because the mark and the character above the plane each cost fewer
+glyph cells than units. The selection ending at 13 is the second decision: the word step stopped past the
+combining mark rather than at 12, between the `e` and its mark. And the paste refused 23 of the 32 non-break
+units the clipboard held, keeping the nine that fit in order and dropping no line break into the field.
+
+**Notes for review.** `src/Economicon.UI/PublicAPI.Unshipped.txt` declares the 27 members this task adds
+(`EditableText` and its 20, `CaretStep` and its six values, and `TextLayout.PenAfter`); the public API
+analyzer makes an undeclared public member a build error. The two "test removed or renamed" notes the check
+still lists are T2's, already explained in its entry. No test was removed, skipped or loosened here.
+
+**Follow-ups noticed.**
+- **A caret at the very end of wide text sits on the field's right edge, not a pixel inside it.**
+  `ScrollToShowTheCaret` keeps `CaretInPixels - ScrollInPixels` inside 0 to the width inclusive, so a caret at
+  the end of text wider than the field lands exactly on the width. Whoever draws the caret (T6) has to reserve
+  its line inside the field's own box rather than at that x; the model has no business knowing how wide a
+  caret is drawn.
+- **A field cannot yet be given a value.** The game's view has no way to put text in a field but to type it
+  one insert at a time, and nothing reads a field back out as a command. Both belong with the widget (T6) and
+  with whatever submits it, not with the model.
+- **The model reaches no CLI output.** `econ` shows nothing of a field's text, caret or selection, because
+  nothing is on a screen until T6 puts it there; T9's typing scene and `m5-ui-control` are where that lands.

@@ -78,7 +78,7 @@
         "Text wider than the field scrolls so that the caret stays in view, proven by the offset the model reports, and the model is tested with no window and allocates nothing per edit."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

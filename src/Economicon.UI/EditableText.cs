@@ -101,6 +101,15 @@ public sealed partial class EditableText
             return 0;
         }
 
+        // Putting the field's own buffer back into itself would read characters the shift had already moved.
+        // Nothing asks it to, and a clear refusal is better than text that quietly comes out scrambled.
+        if (text.Overlaps(_text))
+        {
+            throw new ArgumentException(
+                "A field cannot be given its own text to put in: copy it out of the field first.",
+                nameof(text));
+        }
+
         DeleteTheSelection();
 
         var refused = 0;

@@ -123,6 +123,17 @@ internal sealed class EditableTextTests
     }
 
     [Test]
+    public void Insert_TheFieldsOwnText_IsRefused()
+    {
+        var field = new EditableText(16);
+        field.Insert("abc");
+
+        // The shift that makes room would move the very characters it was about to read, so the field
+        // refuses rather than scrambling its own text.
+        Assert.That(() => field.Insert(field.Text), Throws.TypeOf<ArgumentException>());
+    }
+
+    [Test]
     public void Insert_OverASelection_ReplacesIt()
     {
         var field = new EditableText(16);

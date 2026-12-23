@@ -119,3 +119,27 @@ have: a closed engine set, with the content - which key does what - entirely in 
 stays testable without a window, because a test calls the move directly.
 **To change it later:** The list is one enum and one table of IDs beside it. Adding a move is a line in each
 plus whatever answers it; letting a mod add one would mean widgets comparing IDs, which is the option above.
+
+## A7 (T5, 2026-12-23): Pasting two lines into a field keeps both lots of text, joined into one
+**Question:** A field shows one line. When text with line breaks in it is pasted, is the text after the first
+break kept and joined on, or dropped?
+**Options:** Strip the breaks and keep the text around them, which is the value sanitization the HTML
+specification gives a one-line text input ("strip newlines from the value") and what browsers do; or stop at
+the first break, which older Windows edit controls did and which silently loses whatever followed it.
+**Chosen:** Strip the breaks and keep the text. Someone pasting a two-line address into a one-line field is
+far more likely to want to fix the joined-up result than to find half of it gone with nothing said. Nothing is
+lost without a reason: the only text a paste refuses is what passes the field's length, and the field reports
+how much that was.
+**To change it later:** One branch in the insert loop, with its two tests. The field's length limit and the
+count of what it refused are unaffected either way.
+
+## A8 (T5, 2026-12-23): A word step treats letters, punctuation and spaces as three different things
+**Question:** What is one word, for the step the control key makes with the left and right arrows?
+**Options:** Three kinds - a run of letters and digits, a run of anything else that is not a space, and spaces
+between them - which is what Windows' own fields and every code editor do, so `one.two` is three words; or two
+kinds, anything against spaces, which makes `one.two` one word and means a step crosses a whole
+`good.price.base` at once.
+**Chosen:** Three kinds. It is what a person moving through a name or an identifier expects, and both rules
+cost the same. Combining marks and characters above the basic plane never decide a kind, because a word step
+walks whole characters and asks only the first code point of each.
+**To change it later:** One method of three lines and the cases in two test tables.
