@@ -270,7 +270,7 @@ existing fixture builds, so the gate pays for the feed and the restore once.
 way a host makes one (packs read for content, the mod's module made from the code its pack carries), naming
 no type of the mod.
 
-**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 190.2s, no "Notes for review" lines.
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 95.3s, no "Notes for review" lines.
 `IdleGameCodeModBuildTests` 9 passed in 7s (the five pack cases of T2 and the four new ones):
 `Run_OfTheGamesPackAndTheMod_WritesTheModsStoreEveryTick`,
 `Command_OfTheModsOwn_TakesTheScrapItAsksForOutOfTheHeap`,

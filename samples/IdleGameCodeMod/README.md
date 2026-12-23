@@ -34,11 +34,11 @@ registered through the same module API the game's own code uses. An order for mo
 is refused with `idle.code:not-in-the-heap` and changes nothing, which is what keeps every player of a game
 on the same heap.
 
-The heap shows up in `econ inspect` with no work of the mod's own, as any store does - name the packs the
-snapshot's world was built from and query it:
+The heap shows up in `econ inspect` with no work of the mod's own, as any store does. Run the game with
+`--snapshot`, then from the run folder it left, naming the packs that run's world was built from:
 
 ```
-econ inspect <run>/world.snapshot idle.code:heap --pack samples/IdleGame/pack --pack <your built pack>
+econ inspect world.snapshot idle.code:heap --pack samples/IdleGame/pack --pack <your built pack>
 ```
 
 ## From an empty folder to a built pack
