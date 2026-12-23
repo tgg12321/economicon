@@ -35,8 +35,6 @@ internal sealed class BindLoad : IDisposable
     // The columns a row shows: the entity it is, and every value it carries.
     private const int Columns = BindLoadModule.ValuesPerEntity + 1;
 
-    // The same greys the table load draws in: nothing about a colour changes what a frame costs, and one set
-    // of them across the load scenes says so.
     private readonly JsonLinesLog _log = new(Stream.Null, 0, LogLevel.Information);
     private readonly MetricSampler _metrics = new(8);
     private readonly BindLoadModule _module;

@@ -737,3 +737,6 @@ T9 gives `econ` a screen.
 bind-load scene, its host test and the bound-values allocation test no longer hand looks to the tree, as this goal's
 other scenes already do not. Any wait on `m5-data-binding` is cleared. **Do not wait for online runs in a session**;
 the plan's text is fixed (only `passes` and `blocked_by` change, added tasks go at the end of the list).
+
+**Notes for review.** `TableWidget.Styling.cs` is new: the merge took `TableWidget.cs` over the 400-line limit, so what a
+theme sets on a table moved to its own part unchanged.
