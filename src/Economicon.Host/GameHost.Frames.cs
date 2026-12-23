@@ -72,12 +72,12 @@ public sealed partial class GameHost
         }
     }
 
-    // Hold each submission's pump start and whether it carried a response until its completion is attributed.
+    // Hold each submission's pump start and whether it carried the response to a press until its completion is attributed.
     private void RecordSubmission(FrameReport report)
     {
         var slot = (int)(report.SubmittedFrame % _pumpStarts.Length);
         _pumpStarts[slot] = _pumpStart;
-        _carriedResponse[slot] = Report.ResponseFrame == Report.HostFrame;
+        _carriedResponse[slot] = Report.PumpedFrame is not null && Report.ResponseFrame == Report.HostFrame;
     }
 
     // The GPU finishes a frame well after the CPU has moved on, and an ordinary frame never waits for its own

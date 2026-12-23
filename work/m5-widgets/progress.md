@@ -709,3 +709,11 @@ note can open. `layout-load` still builds its JSON by hand rather than through `
 this scene, because a scenario's report wants the scene's own numbers (panels, rows, tooltips) beside the
 four the tree counts. The engine CLI shows neither scene; registering `widgets-load` in the presentation
 suite is T9 and held with the timings.
+
+## Orchestrator note (2026-12-23): merged with main, ready for the finish
+`main` is merged in (the mod loader, the graphics driver goal, the faster online run). `NextFrame` moved to
+`GameHost.Frames.cs` there, so the interface's input step is called from it and its helper is in `GameHost.Input.cs`.
+`main` also attributes a response's latency to the submission that carried it; it now does so only for a frame with a
+press, which `NextFrame_AViewRespondingToAFrameWithNoPress_ReportsTheFrameItRespondedIn` holds.
+`PooledCopyFirstSaveAllocationTests` failed once in the fast check on the busy PC and passed 5 of 5 alone; nothing here
+touches saving. T9 stays open as goal.md allows: finish the goal with it listed as an open measurement.
