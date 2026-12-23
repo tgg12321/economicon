@@ -36,9 +36,7 @@
         "A tick allocates 0 bytes after warm-up with 1,000 workshops (outcome 7).",
         "An invariant fails the world when any stock or coin count goes negative, and overflow of a count or of coins fails rather than wrapping (outcome 6)."
       ],
-      "depends": [
-        "T1"
-      ],
+      "depends": ["T1"],
       "passes": true,
       "blocked_by": null
     },
@@ -52,9 +50,7 @@
         "Price floor, ceiling, drift size and recovery rate are def fields in the base pack, with no number of the market in C# (outcome 2).",
         "Metric series for coins, stock per good and workshop count are registered, so `econ run --json` reports least, last and greatest for each over the run (outcome 1)."
       ],
-      "depends": [
-        "T2"
-      ],
+      "depends": ["T2"],
       "passes": true,
       "blocked_by": null
     },
@@ -68,9 +64,7 @@
         "Upgrade effects (faster work, more output, a better price) are written as effects and conditions in the rules layer against registered rule values bound to the game's stores (outcomes 2, 3).",
         "Auto-sell sells a good's stock each tick while it is on for that good and nothing while it is off (outcome 1)."
       ],
-      "depends": [
-        "T3"
-      ],
+      "depends": ["T3"],
       "passes": true,
       "blocked_by": null
     },
@@ -84,9 +78,7 @@
         "A test reads the shipped scenario, runs it and asserts the restart happened and that the report carries coins, stock and workshops over time (outcome 1).",
         "The shipped scenario gives the same hash recorded and replayed and between two and four in-process peers, through the sweeps that already walk `scenarios/` (outcome 4)."
       ],
-      "depends": [
-        "T4"
-      ],
+      "depends": ["T4"],
       "passes": true,
       "blocked_by": null
     },
@@ -100,9 +92,7 @@
         "A test builds the game's projects outside the solution against the engine by path and fails if they reach anything but the engine's public API (outcome 9).",
         "Any public member the game needed is listed in the engine's `PublicAPI.Unshipped.txt` (appended) with its own test and a line in progress.md (goal.md *Scope*)."
       ],
-      "depends": [
-        "T5"
-      ],
+      "depends": ["T5"],
       "passes": true,
       "blocked_by": null
     },
@@ -116,9 +106,7 @@
         "A bot run gives the same hash at 1 and 8 threads and replayed from its command log (outcome 4).",
         "A tick allocates 0 bytes after warm-up with 100,000 workshops (outcome 7)."
       ],
-      "depends": [
-        "T5"
-      ],
+      "depends": ["T5"],
       "passes": true,
       "blocked_by": null
     },
@@ -132,9 +120,7 @@
         "Catching up N ticks gives the same hash as playing those N ticks live (outcome 8).",
         "The catch-up's slices and progress are visible as JSON from the CLI, so an agent can watch one without a window (outcome 8)."
       ],
-      "depends": [
-        "T5"
-      ],
+      "depends": ["T5"],
       "passes": false,
       "blocked_by": null
     },
@@ -145,9 +131,7 @@
         "The large world is registered as a benchmark scenario in its own partial file, with only appended lines in the shared lists (goal.md *Performance*).",
         "Its timing run on the owner's PC meets the budget, recorded in progress.md with the machine, the scenario and the median, 99th percentile and maximum (goal.md *Performance*)."
       ],
-      "depends": [
-        "T7"
-      ],
+      "depends": ["T7"],
       "passes": false,
       "blocked_by": "waits on the owner's PC being free for performance runs"
     }
