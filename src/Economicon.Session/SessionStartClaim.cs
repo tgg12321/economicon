@@ -66,8 +66,7 @@ internal static class SessionStartClaim
     /// The most bytes a claim can take: the kind byte, the three counts, <see cref="MostPacks"/> packs,
     /// <see cref="MostModules"/> modules whose IDs are each as long as an ID may be,
     /// <see cref="MostCodeFiles"/> assemblies named at the longest a pack ID and a path may be, and the
-    /// content hash. A
-    /// message longer than this is refused before a single field of it is read, so what a peer sends is
+    /// content hash. A message longer than this is refused before a single field of it is read, so what a peer sends is
     /// bounded whatever it says about itself; a session of the engine's own capacities carries more than this
     /// in one message (<see cref="PlaySessionBuilder.DefaultMessageByteLimit"/>), which the claim's tests pin.
     /// </summary>
@@ -91,8 +90,7 @@ internal static class SessionStartClaim
         ArgumentNullException.ThrowIfNull(fingerprint);
         RefuseMoreThanAClaimCarries("packs", fingerprint.Packs.Length, MostPacks, nameof(fingerprint));
         RefuseMoreThanAClaimCarries("modules", fingerprint.Modules.Length, MostModules, nameof(fingerprint));
-        RefuseMoreThanAClaimCarries(
-            "assemblies", fingerprint.Code.Length, MostCodeFiles, nameof(fingerprint));
+        RefuseMoreThanAClaimCarries("assemblies", fingerprint.Code.Length, MostCodeFiles, nameof(fingerprint));
 
         into.Clear();
         into.WriteByte(PeerMessage.SessionStartKind);

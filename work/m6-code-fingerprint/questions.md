@@ -59,3 +59,21 @@ not know. A mod whose code is gone altogether is still refused, with the same li
 that it always gave.
 **To change it later:** the save already carries everything a refusal would need, so refusing instead is one
 check in the loader and its message; a save written today would be refused by a build that made that change.
+
+## A4 (T4, 2026-12-23): A game claims at most 256 mod assemblies when it starts a multiplayer game
+**Question:** How many assemblies may a peer name in the one message it sends before the first tick, when a
+save and a replay each allow 1,024?
+**Options:**
+- *256, as many as the packs a claim already carries (chosen).* A claim is read under a byte limit that has
+  to fit one message of the transport, and the largest claim has to fit the limit a session of the engine's
+  own capacities gives it (`PlaySessionBuilder.DefaultMessageByteLimit`, 163,853 bytes). With 256 packs,
+  256 modules and 256 assemblies each named at the longest a name may be, the largest claim is 120,853 bytes;
+  at 1,024 assemblies it would be 323,605, which no default session could send.
+- *1,024, the same number as a save and a replay.* One number everywhere, at the cost of a message limit
+  raised for every session whether it loads code or not, or of a claim that has to be split across messages -
+  and the session protocol sends one message per claim by design.
+**Chosen:** 256. A game that loaded more than 256 assemblies is refused where the claim is written
+(`SessionStartClaim.Write`) rather than where it is read, so no peer can send a claim no peer could take
+back. A mod brings one assembly, or two with a private library, so 256 is a hundred-mod game with libraries.
+**To change it later:** the constant and the message limit a session is built with; a build with a higher
+number can read every claim written at this one, because the count is in the message.

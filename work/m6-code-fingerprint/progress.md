@@ -344,3 +344,83 @@ skipped or loosened.
   pack folder T7 is for. T3's own proof of it is the run above, by hand.
 - `SayWhetherTheSavesCodeChanged` asks only about the code part, so a run whose pack list also moved still
   names the rebuilt mod; the pack difference is already the two pack lines above it.
+
+## 2026-12-23 - T4: Refuse a replay and a session start whose code differs
+
+A replay's head and a session start claim now carry the code their packs brought, so the two checks that
+hold a run to the content it was recorded or started on hold it to the build of each mod as well.
+
+**The replay.** `ReplayWriter` writes the code part right after the pack list and before the content hash,
+and `Replay` reads it back into the fingerprint; `ReplayedRun.TheContentHere` already took the host's
+`Code`, so the refusal came for free once the file carried the part. A replay whose packs brought no code
+is written at `ReplayFormat.VersionBeforeCode` (3) and is that replay in every byte; one that carries code
+is written at version 4, and this build reads both. That follows T3's decision for the save, for the same
+reason and with the same sources (see its record above): the head is positional, so a reader of version 3
+would take the count of files for the first bytes of the content hash, and raising the version for every
+replay would move the fifth byte of a run with no code mods, against *Nothing moves without code mods*.
+`ReplayReadLimits.MaxCodeFiles` bounds the part at 1,024, as a save's does.
+
+**The claim.** `SessionStartClaim` writes the code part after the module list; the bounded reader reads it
+under `MostCodeFiles` (256) and a path length of `ContentLimits.MaxPathLength`, and refuses a count past
+that, a pack ID that is not one, a path longer than a pack allows, and anything that runs past
+`MostBytes`, each as it already refused a bad pack or module. The largest claim a peer may send is now
+120,853 bytes against the 163,853 a default session's transport carries, which the claim's own test pins.
+256 rather than the 1,024 a save and a replay allow, because a claim has to fit one message
+(questions.md, A4). A game that loaded more is refused where the claim is written, not where it is read.
+
+`Replay.cs` passed the guard's 400-line limit once the code reader was in it, so the head reading
+(the version check, the opening bytes, the modules, the content, the code, the world inputs) moved to
+`Replay.Head.cs` and the chunk reading stayed; nothing changed but which file holds it.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 224.6s (build 115.2s, fast tests 98.4s,
+guard scan 11.0s; other programs used 45% of the PC). New tests:
+`ReplayContentTests.ReadFrom_ARecordingOverAPackThatBroughtCode_ReadsBackEveryAssemblyWithTheHashItWasLoadedFrom`,
+`ReplayContentTests.ReadFrom_ARecordingOverPacksThatBroughtNoCode_IsOfTheFormatVersionFromBeforeTheCodePart`,
+`ReplayContentTests.Of_ARecordingOfAModRebuiltSince_PlayedBackOnTheOtherBuild_RefusesNamingThePackAndBothHashes`,
+`BadReplayTests.ReadFrom_OfAReplayNamingMoreCodeFilesThanTheCallersLimit_IsRefusedNamingTheLimitAndTheCode`,
+`SessionStartClaimTests.Read_AClaimOfAPeerWhosePacksBroughtCode_ReadsBackEveryAssemblyWithTheHashItWasLoadedFrom`,
+`SessionStartClaimTests.Read_AClaimWhoseCodeCountWasChanged_RefusesItNamingThePeerAndTheTick`,
+`SessionStartClaimTests.Read_AClaimWhoseCodeNamesAPackIdThatIsNotOne_RefusesItNamingThePeerAndTheTick`,
+`SessionStartClaimTests.Read_AClaimWhoseCodePathIsLongerThanAPackAllows_RefusesItNamingThePeerAndTheTick`,
+`SessionStartCheckTests.Build_APeerRunningAnotherBuildOfAModsCode_RefusesTheGroupNamingTheModAndBothHashes`.
+`Replays.Shapes` gained a replay recorded over packs that brought code, so every replay fuzz case now
+damages that shape too. Mutation checks: a writer that always writes the newest version fails
+`..._IsOfTheFormatVersionFromBeforeTheCodePart`; a writer that carries no code at all fails the three code
+tests above and the limit test; a claim writer that writes no code part fails the four claim tests and the
+two-peer refusal. The golden `Replay.Bytes.verified.txt`, `Replay.SnapshotBytes.verified.txt` and every
+other replay fixture passed unedited, which is the *Nothing moves without code mods* item.
+
+**Looked at.** Two pack folders under one pack ID, one module version and one file name, each holding one
+of the two builds of the stand-in rebuilt mod, run through
+`dotnet run --project src/Economicon.Cli -- run <scenario>`:
+
+- the replay of a run over build one has `04` as its version byte and carries
+  `code/TestMod.Rebuilt.dll 0xF12D43DBA943A373` in its head; the replay of the same scenario over build two
+  carries `0x008B68DD2C8F9934` for the same pack, version, module and file name;
+- the replay of `scenarios/core-load.json`, which names no pack, has `03` as its version byte;
+- `econ run <scenario> --peers 2` over the code pack starts and runs: "Compared 5 checkpoints of every
+  peer's state: they agree", so a claim that carries the code part still fits one message of a default
+  session and no peer is refused for having loaded the same code as the other.
+
+**A new task, T8.** `econ replay --pack <folder>` cannot play a code pack's recording back: the catalog it
+plays on is `ModuleCatalog.OfTheEngine` and `NamedPacks.Read` loads no pack code at all, so the playback
+has neither the mod's module nor its code. `econ run` is the one verb that loads a pack's assembly
+(`ScenarioCode`). Before this task that showed up as a module the catalog has not; now the content
+fingerprint refuses first, with "It records the code of pack 'testrebuilt', and the playback has no code
+from pack 'testrebuilt'" - the right refusal for what the CLI gathered, and the wrong thing to tell a
+player. It earns a task rather than a follow-up because the goal's last *Done when* item is a test mod
+proving each item through a pack folder, and the replay item cannot be proved that way until the verb loads
+the code. T8 is after T7 in the plan, whose own items are content, run, save and CI.
+
+**Files changed with a reason** (each a "Notes for review" line):
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt` declares `ReplayReadLimits.MaxCodeFiles` and moves
+  `ReplayWriter.Format` to 4, the newest version this build writes.
+
+One test expectation was changed, because this task changes exactly that behaviour: the assertion in
+`ReplayTests.ReadFrom_OfTheReplayOfARun_GivesBackEveryPartAsItWasRecorded` that a replay's head is written
+at `ReplayWriter.Format` now expects `ReplayFormat.VersionBeforeCode`, which is what a recording of a run
+that read no pack is written at. No test was removed, skipped or loosened.
+
+**Follow-up, not a task:** a refused playback carries the code difference only inside the fingerprint parts
+its message already prints; `econ replay --json` has no field of its own for it, which is where T6 puts the
+code hashes.

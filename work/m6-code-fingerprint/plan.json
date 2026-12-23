@@ -68,7 +68,7 @@
       "depends": [
         "T2"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
@@ -113,6 +113,21 @@
       "depends": [
         "T3",
         "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Play a recorded run of a code pack back through econ replay",
+      "acceptance": [
+        "`econ replay --pack <folder>` over a pack that carries code loads that code, so the playback's module list and its code part are the ones the recording was made on, and a recording of a code mod plays to its last checkpoint.",
+        "A playback given the other build of that mod is refused naming the mod and both hashes, through the verb and not only in the engine.",
+        "`econ bisect` over two runs of a code pack reads their code the same way, or says plainly that it cannot.",
+        "A run of a pack that carries no code loads no assembly, and every existing replay and bisect test is green unedited."
+      ],
+      "depends": [
+        "T4"
       ],
       "passes": false,
       "blocked_by": null
