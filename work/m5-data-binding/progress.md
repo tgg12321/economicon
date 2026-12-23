@@ -981,3 +981,76 @@ was already there; the duplicate is gone and T6's reason now sits above the one 
 **Nothing parked for the owner and nothing disagreed with.** Every gate note has its reason, no process file is
 touched, no test was removed, skipped, renamed or loosened, no package was added and no budget moved — the
 adversary checked each of those itself.
+
+## 2026-12-23 — T10: refuse a bound list whose row gives the lookup no column
+
+The one blocking finding of the adversary's first round. A `[Bound]` list over a row type the generator can
+read no field of was written anyway, as a list of **zero** columns: the table bound, laid out no cell, reported
+no row as changed, and nothing anywhere said why. Three row types reach it — one that declares its columns as
+auto-properties (`public long Degrees { get; set; }`, the most ordinary way to write the struct), one with no
+member at all, and one whose fields are `private` — and the third also generated `was[row]._warmth` inside the
+rows class, which is `CS0122` in generated source on a line its author never wrote (what A16 exists to prevent).
+
+**Two refusals, each on the line its author has to change.**
+- `ECON0137` on the list property's own line: the row type gives the lookup no column it can read. The row type
+  is what the author handed the list, and no single field of it is what to fix, so the list is where it points.
+  Names the view model, the list, the row type and what a column has to be.
+- `ECON0138` on the field's own line: a field of a column's type the view model cannot reach. Read with
+  Roslyn's `Compilation.IsSymbolAccessibleWithin`, so it is the compiler's own accessibility rule and not a
+  guess from the `private` keyword — `internal` from another assembly is caught too, and a row nested inside
+  the view model is not let off (C# gives an enclosing type no access to a nested type's private members, which
+  a probe in this session confirmed: the generated class reported `CS0122` for exactly that shape).
+
+A field the lookup cannot reach is refused on its own rather than skipped, so a row with one good column beside
+one unreachable field is not a table that quietly shows one column fewer than its author declared.
+`ECON0137` is held back when a field of the same row was already refused (by either `ECON0133` or `ECON0138`):
+those errors already say which field to fix, and a second error about the row as a whole would send the author
+looking for a second problem. Chose two IDs over one: the two point at different lines and read differently, and
+one descriptor carries one message.
+
+**The dead arm is gone.** `MovedRowsOf` had an arm that wrote `moved.Clear()` when a row type had no column.
+Nothing can reach it now — a row with no member at all is refused by `ECON0137`, which
+`Generate_ARowWithNoMemberAtAll_IsRefused` pins — so it is deleted and the generated comparison always has a
+field to read.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `[ok] build 115.2s`, `[ok] tests (fast) 61.9s`,
+`[ok] guard scan 5.4s`, **GREEN in 182.5s**. Seven new test cases in
+`tests/Economicon.Analyzers.Tests/ViewModelRefusalTests.cs`:
+`Generate_ARowWhoseColumnsAreProperties_NamesTheViewModelTheListAndTheRowWhereTheListIsDeclared` (the ID, the
+message and the line `(16,` the list is declared on), `Generate_ARowTheLookupCanReadNoColumnOf_...` over a row
+with no member, a row of nothing but a constant and a row of nothing but a static field, and
+`Generate_ARowFieldTheLookupCannotRead_...` over a private field beside a column and as the row's only field,
+each asserting the message names the row, the field and the view model, the line `(9,18)` it is declared on,
+that no file was written and that no generated file left a `CS0122` behind. The golden
+(`ViewModelGenerator.WarmthView.verified.txt`) and all four caching tests are unchanged and green, which is the
+proof that what the generator writes for every view model that has columns is byte-identical to before.
+
+**Looked at it in a real build, not only in the tests.** The generator tests drive the compiler in-process;
+these two errors were also read out of an ordinary `dotnet build testmods/TestMod.Presentation` with the mod's
+own row type broken each way in turn, then restored:
+```
+WarmthReadings.cs(43,42): error ECON0137: View model 'WarmthReadings' binds the list 'Cells' over row
+'WarmthReading', which gives the lookup no column it can read: a column is a field of the row, of type long or
+Fixed64, one column each in the order they are declared. A property is not a column, because the build reads a
+row's columns by field; declare each of them as 'public long Name;'.
+
+WarmthReading.cs(19,18): error ECON0138: Row 'WarmthReading' holds '_warmth', which view model
+'WarmthReadings' cannot read: a row's columns are read from the class the list is bound on, so each column is
+a field that class can reach. Make it 'public long Name;', or leave it out of the row.
+```
+No `CS0122` appeared in either build, and with the row restored the mod builds with `0 Error(s)`. That is the
+moddability side of this too: a mod author gets the error on their own line, in their own build.
+
+**No new notes for review.** The seven the check lists are the earlier tasks', each with its reason above. The
+two new rule IDs are in `src/Economicon.Analyzers/AnalyzerReleases.Unshipped.md` and in
+`tests/Economicon.Analyzers.Tests/CompilerWarmUp.cs`, as that file's header requires, so neither rule's first
+run lands on whichever fast test the compiler happens to reach first.
+
+**Follow-up noticed (not a task).** `protected` on a row field is C#'s own error in a struct (CS0666) and
+`RowsOf<TRow>` takes `unmanaged` rows only, so the only unreachable fields that can really occur are `private`
+and `internal` from another assembly; the test covers `private`, and a cross-assembly row struct with internal
+fields has no second assembly to be written in within these tests.
+
+**The full gate on this task's commit** (`6c7ef59a`), which acceptance item 4 asks for:
+`pwsh -NoProfile -File scripts/check.ps1 -Full`: `[ok] build 79.1s`, `[ok] tests (all) 792.5s`,
+`[ok] guard scan 27.0s`, **GREEN in 898.7s**, exit 0, with the same seven notes and no new one.
