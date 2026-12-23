@@ -698,3 +698,94 @@ virtual Economicon.UI.FontFileReader.Invoke(System.ReadOnlyMemory<byte> file) ->
 ~override Economicon.UI.UiScale.ToString() -> string
 ~override Economicon.UI.WidgetLayout.Equals(object obj) -> bool
 ~override Economicon.UI.WidgetLayout.ToString() -> string
+Economicon.UI.LanguageDef
+Economicon.UI.LanguageDef.<Clone>$() -> Economicon.UI.LanguageDef!
+Economicon.UI.LanguageDef.Code.get -> string!
+Economicon.UI.LanguageDef.Code.init -> void
+Economicon.UI.LanguageDef.Equals(Economicon.UI.LanguageDef? other) -> bool
+Economicon.UI.LanguageDef.IsDefault.get -> bool
+Economicon.UI.LanguageDef.IsDefault.init -> void
+Economicon.UI.LanguageDef.LanguageDef() -> void
+Economicon.UI.PackLanguage
+Economicon.UI.PackLanguage.<Clone>$() -> Economicon.UI.PackLanguage!
+Economicon.UI.PackLanguage.Code.get -> string!
+Economicon.UI.PackLanguage.Code.init -> void
+Economicon.UI.PackLanguage.Equals(Economicon.UI.PackLanguage? other) -> bool
+Economicon.UI.PackLanguage.Id.get -> Economicon.Core.NamespacedId
+Economicon.UI.PackLanguage.Id.init -> void
+Economicon.UI.PackLanguage.IsDefault.get -> bool
+Economicon.UI.PackLanguage.IsDefault.init -> void
+Economicon.UI.PackLanguage.PackLanguage() -> void
+Economicon.UI.PackLanguage.Where.get -> Economicon.Content.ContentLocation
+Economicon.UI.PackLanguage.Where.init -> void
+Economicon.UI.PackText
+Economicon.UI.PackText.<Clone>$() -> Economicon.UI.PackText!
+Economicon.UI.PackText.Equals(Economicon.UI.PackText? other) -> bool
+Economicon.UI.PackText.Id.get -> Economicon.Core.NamespacedId
+Economicon.UI.PackText.PackText() -> void
+override Economicon.UI.LanguageDef.Equals(object? obj) -> bool
+override Economicon.UI.LanguageDef.GetHashCode() -> int
+override Economicon.UI.LanguageDef.ToString() -> string!
+override Economicon.UI.PackLanguage.Equals(object? obj) -> bool
+override Economicon.UI.PackLanguage.GetHashCode() -> int
+override Economicon.UI.PackLanguage.ToString() -> string!
+override Economicon.UI.PackText.Equals(object? obj) -> bool
+override Economicon.UI.PackText.GetHashCode() -> int
+override Economicon.UI.PackText.ToString() -> string!
+static Economicon.UI.LanguageDef.operator !=(Economicon.UI.LanguageDef? left, Economicon.UI.LanguageDef? right) -> bool
+static Economicon.UI.LanguageDef.operator ==(Economicon.UI.LanguageDef? left, Economicon.UI.LanguageDef? right) -> bool
+static Economicon.UI.PackLanguage.operator !=(Economicon.UI.PackLanguage? left, Economicon.UI.PackLanguage? right) -> bool
+static Economicon.UI.PackLanguage.operator ==(Economicon.UI.PackLanguage? left, Economicon.UI.PackLanguage? right) -> bool
+static Economicon.UI.PackText.operator !=(Economicon.UI.PackText? left, Economicon.UI.PackText? right) -> bool
+static Economicon.UI.PackText.operator ==(Economicon.UI.PackText? left, Economicon.UI.PackText? right) -> bool
+Economicon.UI.PackText.Id.init -> void
+Economicon.UI.PackText.Language.get -> string!
+Economicon.UI.PackText.Language.init -> void
+Economicon.UI.PackText.Text.get -> Economicon.Core.NamespacedId
+Economicon.UI.PackText.Text.init -> void
+Economicon.UI.PackText.Value.get -> string!
+Economicon.UI.PackText.Value.init -> void
+Economicon.UI.PackText.Where.get -> Economicon.Content.ContentLocation
+Economicon.UI.PackText.Where.init -> void
+Economicon.UI.TextDef
+Economicon.UI.TextDef.<Clone>$() -> Economicon.UI.TextDef!
+Economicon.UI.TextDef.Equals(Economicon.UI.TextDef? other) -> bool
+Economicon.UI.TextDef.Language.get -> string!
+Economicon.UI.TextDef.Language.init -> void
+Economicon.UI.TextDef.Text.get -> string!
+Economicon.UI.TextDef.Text.init -> void
+Economicon.UI.TextDef.TextDef() -> void
+Economicon.UI.TextDef.Value.get -> string!
+Economicon.UI.TextDef.Value.init -> void
+Economicon.UI.TextLibrary
+Economicon.UI.TextLibrary.Choose(string! language) -> void
+Economicon.UI.TextLibrary.CutTexts.get -> int
+Economicon.UI.TextLibrary.DefaultLanguage.get -> string!
+Economicon.UI.TextLibrary.Fill(int number, System.Span<char> into, params System.ReadOnlySpan<Economicon.UI.TextValue> values) -> int
+Economicon.UI.TextLibrary.Language.get -> string!
+Economicon.UI.TextLibrary.Languages.get -> System.Collections.Immutable.ImmutableArray<Economicon.UI.PackLanguage!>
+Economicon.UI.TextLibrary.Load(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
+Economicon.UI.TextLibrary.NumberOf(Economicon.Core.NamespacedId text) -> int
+Economicon.UI.TextLibrary.TextLibrary(Economicon.Core.JsonLinesLogger! logger) -> void
+Economicon.UI.TextLibrary.Texts.get -> System.Collections.Immutable.ImmutableArray<Economicon.UI.PackText!>
+Economicon.UI.TextValue
+Economicon.UI.TextValue.Deconstruct(out string! Name, out string! Value) -> void
+Economicon.UI.TextValue.Equals(Economicon.UI.TextValue other) -> bool
+Economicon.UI.TextValue.Name.get -> string!
+Economicon.UI.TextValue.Name.init -> void
+Economicon.UI.TextValue.TextValue() -> void
+Economicon.UI.TextValue.TextValue(string! Name, string! Value) -> void
+Economicon.UI.TextValue.Value.get -> string!
+Economicon.UI.TextValue.Value.init -> void
+override Economicon.UI.TextDef.Equals(object? obj) -> bool
+override Economicon.UI.TextDef.GetHashCode() -> int
+override Economicon.UI.TextDef.ToString() -> string!
+override Economicon.UI.TextValue.GetHashCode() -> int
+static Economicon.UI.TextDef.operator !=(Economicon.UI.TextDef? left, Economicon.UI.TextDef? right) -> bool
+static Economicon.UI.TextDef.operator ==(Economicon.UI.TextDef? left, Economicon.UI.TextDef? right) -> bool
+static Economicon.UI.TextLibrary.LanguageDefType.get -> Economicon.Core.NamespacedId
+static Economicon.UI.TextLibrary.TextDefType.get -> Economicon.Core.NamespacedId
+static Economicon.UI.TextValue.operator !=(Economicon.UI.TextValue left, Economicon.UI.TextValue right) -> bool
+static Economicon.UI.TextValue.operator ==(Economicon.UI.TextValue left, Economicon.UI.TextValue right) -> bool
+~override Economicon.UI.TextValue.Equals(object obj) -> bool
+~override Economicon.UI.TextValue.ToString() -> string

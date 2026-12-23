@@ -7,7 +7,7 @@ using Economicon.Sim;
 namespace Economicon.UI.Tests;
 
 /// <summary>
-/// The module the engine's theme and style def types reach a load through, which is what a pack of themes is
+/// The module the engine's theme, style, language and text def types reach a load through, which is what a pack of themes is
 /// read against. A game's host registers them the same way, with its own serializer context.
 /// </summary>
 internal sealed class ThemeModule : IModule
@@ -27,5 +27,7 @@ internal sealed class ThemeModule : IModule
         ArgumentNullException.ThrowIfNull(defTypes);
         defTypes.Add<ThemeDef>(ThemeLibrary.ThemeDefType, ThemeDefs.Default);
         defTypes.Add<StyleDef>(ThemeLibrary.StyleDefType, ThemeDefs.Default);
+        defTypes.Add<LanguageDef>(TextLibrary.LanguageDefType, ThemeDefs.Default);
+        defTypes.Add<TextDef>(TextLibrary.TextDefType, ThemeDefs.Default);
     }
 }

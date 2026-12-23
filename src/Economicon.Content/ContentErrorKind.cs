@@ -251,4 +251,22 @@ public enum ContentErrorKind
 
     /// <summary>Making a module a pack's code declares threw, so the module cannot reach a world.</summary>
     ModuleThrewWhenMade = 72,
+
+    /// <summary>
+    /// Two defs word one text in one language, so which wording a widget would show is not knowable and one
+    /// of them would never be read.
+    /// </summary>
+    TextWordedTwiceInOneLanguage = 73,
+
+    /// <summary>
+    /// A wording's placeholder is not written the way one is: it is never closed, it names nothing between
+    /// its braces, or a brace of the wording's own was not doubled.
+    /// </summary>
+    MalformedPlaceholder = 74,
+
+    /// <summary>
+    /// A wording fills a placeholder the wording of the same text in the default language has not, so
+    /// nothing the code filling that text hands it would fill the placeholder.
+    /// </summary>
+    PlaceholderTheFallbackLacks = 75,
 }
