@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using System.Numerics;
@@ -222,7 +222,7 @@ public class ScaledScreenPictureTests
             _container,
             _tree.KindFor(WidgetTree.Table),
             new WidgetLayout { Width = RowWidth, Height = TableHeight },
-            _tree.PayloadForTable(_table));
+            _table);
         _list = new UiDrawList(
             new DrawQuad[Quads],
             new DrawGlyphRun[Runs],
@@ -415,7 +415,7 @@ public class ScaledScreenPictureTests
     {
         _text.StartFrame();
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, Tints);
+        _tree.WriteDrawList(_list, WidgetLooks.Neutral with { Table = Tints });
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
         _renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(width, height));
         _renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(width, height));

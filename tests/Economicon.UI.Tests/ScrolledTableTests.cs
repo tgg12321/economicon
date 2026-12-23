@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Render;
 using NUnit.Framework;
@@ -52,7 +52,7 @@ internal sealed class ScrolledTableTests
             _scroll,
             _tree.KindFor(WidgetTree.Table),
             new WidgetLayout { Width = TableWidth, Height = TableHeight },
-            _tree.PayloadForTable(_table));
+            _table);
         _list = new UiDrawList(new DrawQuad[64], new DrawGlyphRun[64], new LaidOutGlyph[1024]);
     }
 
@@ -90,7 +90,7 @@ internal sealed class ScrolledTableTests
         _tree.LayOut(ScreenWidth, ScreenHeight);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
 
-        _tree.WriteDrawList(_list, Tints);
+        _tree.WriteDrawList(_list, WidgetLooks.Neutral with { Table = Tints });
 
         Assert.Multiple(() =>
         {

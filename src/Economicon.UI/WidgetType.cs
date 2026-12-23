@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+
+namespace Economicon.UI;
+
+/// <summary>
+/// One kind of widget: what a text, a button or a table of its own does when a screen is laid out, drawn or
+/// pointed at. A game or a mod registers one instance of a type per kind in a <see cref="WidgetTypes"/>, and
+/// every widget of that kind on every screen is served by that one instance, so a type holds no state of its
+/// own: a widget's state is the object the tree was given for it (<see cref="WidgetTree.StateOf{T}"/>).
+/// </summary>
+/// <remarks>
+/// The engine's own kinds subclass this through the same registry a mod uses, so a screen cannot tell them
+/// apart. The members are what the engine calls each frame; a kind that has nothing to do in one of the
+/// phases that has a default leaves it alone.
+/// </remarks>
+public abstract class WidgetType
+{
+    protected WidgetType(NamespacedId id) => Id = id;
+
+    /// <summary>The ID this kind is registered under, which is what anything outside this run reads.</summary>
+    public NamespacedId Id { get; }
+
+    /// <summary>
+    /// Measures and places whatever the widget holds inside the box the tree gave it, which is
+    /// <see cref="WidgetTree.RectangleOf"/>, clipped to <paramref name="clip"/>. Called only for a widget the
+    /// tree is laying out again, never for one whose box and state both stood still.
+    /// </summary>
+    protected internal abstract void LayOut(WidgetTree tree, int widget, LaidOutRect clip);
+
+    /// <summary>
+    /// Writes the widget into a frame of a draw list, in the colours and sizes of <paramref name="looks"/>.
+    /// The clip is already set to the area the widget is drawn inside. A type that writes more than the list
+    /// has room for must say so rather than write half of itself: check
+    /// <see cref="UiDrawList.RoomForQuads"/> and its neighbours first.
+    /// </summary>
+    protected internal abstract void WriteDrawList(
+        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks);
+
+    /// <summary>
+    /// Whether this widget answers the pointer at all: false leaves the pointer to whatever is behind it, so a
+    /// disabled button shows neither hover nor press.
+    /// </summary>
+    protected internal abstract bool TakesPointer(WidgetTree tree, int widget);
+
+    /// <summary>
+    /// Told to every widget of this kind as a layout of the screen starts, whether or not that layout reaches
+    /// the widget. It answers true when the widget's own state has moved since the last layout, so the tree
+    /// lays it out again even though its box stood still.
+    /// </summary>
+    protected internal virtual bool StartLayout(WidgetTree tree, int widget) => false;
+
+    /// <summary>
+    /// Throws away whatever the widget cached of the last layout, because something no mark can describe
+    /// reached it, such as the screen changing scale.
+    /// </summary>
+    protected internal virtual void MakeStale(WidgetTree tree, int widget)
+    {
+    }
+}

@@ -36,7 +36,7 @@ internal sealed class NestedTableTests
         var body = _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.Row), new WidgetLayout { Grow = 1 });
         _sidebar = _tree.Add(body, _tree.KindFor(WidgetTree.Column), new WidgetLayout { Width = SidebarWidth });
         _tableWidget = _tree.Add(
-            body, _tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 }, _tree.PayloadForTable(_table));
+            body, _tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 }, _table);
     }
 
     [Test]

@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 namespace Economicon.UI;
 
 /// <summary>
-/// One widget of a <see cref="WidgetTree"/>: what kind it is, what it carries, which children it holds and
+/// One widget of a <see cref="WidgetTree"/>: what kind it is, which children it holds and
 /// the box the last layout gave it. The tree keeps these in one flat array, a parent before its children.
 /// </summary>
 [StructLayout(LayoutKind.Auto)]
@@ -14,7 +14,15 @@ internal struct Widget
     public int FirstChild;
     public int ChildCount;
     public int Kind;
-    public int Payload;
+
+    /// <summary>
+    /// The number this tree gave the widget, counted up once per widget and never given out twice, so a hold
+    /// on a widget taken before a rebuild does not come back as whichever widget took its index.
+    /// </summary>
+    public int Serial;
+
+    /// <summary>How far a scroll container has moved its children up, in logical units. Nothing else uses it.</summary>
+    public int ScrollOffset;
 
     /// <summary>The widget holding this one, so a change can be marked from here up to the root.</summary>
     public int Parent;

@@ -38,6 +38,11 @@ Economicon.UI.AtlasStatistics.RasterizedThisFrame.init -> void
 Economicon.UI.AtlasStatistics.Refills.get -> int
 Economicon.UI.AtlasStatistics.Refills.init -> void
 Economicon.UI.AtlasStatisticsJson
+Economicon.UI.ButtonWidget
+Economicon.UI.ButtonWidget.ButtonWidget(string! label, Economicon.UI.IFontFace! face, int pixelSize) -> void
+Economicon.UI.ButtonWidget.Enabled.get -> bool
+Economicon.UI.ButtonWidget.Enabled.set -> void
+Economicon.UI.ButtonWidget.Label.get -> Economicon.UI.TextWidget!
 Economicon.UI.ColumnKind
 Economicon.UI.ColumnKind.FixedPoint = 2 -> Economicon.UI.ColumnKind
 Economicon.UI.ColumnKind.Text = 0 -> Economicon.UI.ColumnKind
@@ -310,6 +315,13 @@ Economicon.UI.TextFrameReport.TextFrameReport() -> void
 Economicon.UI.TextFrameReport.TextFrameReport(int GlyphsDrawn, int GlyphsPending, int PagesWaitingForTheGpu, Economicon.UI.AtlasStatistics Atlas, System.ReadOnlyMemory<string!> AtlasPages) -> void
 Economicon.UI.TextFrameReportJson
 Economicon.UI.TextLayout
+Economicon.UI.TextWidget
+Economicon.UI.TextWidget.Face.get -> Economicon.UI.IFontFace!
+Economicon.UI.TextWidget.LaidOut.get -> Economicon.UI.LaidOutText
+Economicon.UI.TextWidget.PixelSize.get -> int
+Economicon.UI.TextWidget.Text.get -> string!
+Economicon.UI.TextWidget.Text.set -> void
+Economicon.UI.TextWidget.TextWidget(string! text, Economicon.UI.IFontFace! face, int pixelSize) -> void
 Economicon.UI.TrueTypeFonts
 Economicon.UI.UiDrawList
 Economicon.UI.UiDrawList.Clips.get -> System.ReadOnlySpan<Economicon.UI.LaidOutRect>
@@ -330,6 +342,15 @@ Economicon.UI.UiScale.Numerator.get -> int
 Economicon.UI.UiScale.PixelsOf(Economicon.UI.LaidOutRect logical) -> Economicon.UI.LaidOutRect
 Economicon.UI.UiScale.PixelsOf(int logical) -> int
 Economicon.UI.UiScale.UiScale() -> void
+Economicon.UI.WidgetHandle
+Economicon.UI.WidgetHandle.Deconstruct(out int Widget, out int Serial) -> void
+Economicon.UI.WidgetHandle.Equals(Economicon.UI.WidgetHandle other) -> bool
+Economicon.UI.WidgetHandle.Serial.get -> int
+Economicon.UI.WidgetHandle.Serial.init -> void
+Economicon.UI.WidgetHandle.Widget.get -> int
+Economicon.UI.WidgetHandle.Widget.init -> void
+Economicon.UI.WidgetHandle.WidgetHandle() -> void
+Economicon.UI.WidgetHandle.WidgetHandle(int Widget, int Serial) -> void
 Economicon.UI.WidgetLayout
 Economicon.UI.WidgetLayout.CrossAlignment.get -> Economicon.UI.CrossAlignment
 Economicon.UI.WidgetLayout.CrossAlignment.init -> void
@@ -357,39 +378,86 @@ Economicon.UI.WidgetLayout.Shrink.init -> void
 Economicon.UI.WidgetLayout.WidgetLayout() -> void
 Economicon.UI.WidgetLayout.Width.get -> int
 Economicon.UI.WidgetLayout.Width.init -> void
+Economicon.UI.WidgetLooks
+Economicon.UI.WidgetLooks.ButtonFace.get -> Economicon.Render.Rgba
+Economicon.UI.WidgetLooks.ButtonFace.init -> void
+Economicon.UI.WidgetLooks.ButtonLabel.get -> Economicon.Render.Rgba
+Economicon.UI.WidgetLooks.ButtonLabel.init -> void
+Economicon.UI.WidgetLooks.ButtonPadding.get -> Economicon.UI.Padding
+Economicon.UI.WidgetLooks.ButtonPadding.init -> void
+Economicon.UI.WidgetLooks.DisabledButtonFace.get -> Economicon.Render.Rgba
+Economicon.UI.WidgetLooks.DisabledButtonFace.init -> void
+Economicon.UI.WidgetLooks.DisabledButtonLabel.get -> Economicon.Render.Rgba
+Economicon.UI.WidgetLooks.DisabledButtonLabel.init -> void
+Economicon.UI.WidgetLooks.Equals(Economicon.UI.WidgetLooks other) -> bool
+Economicon.UI.WidgetLooks.HoveredButtonFace.get -> Economicon.Render.Rgba
+Economicon.UI.WidgetLooks.HoveredButtonFace.init -> void
+Economicon.UI.WidgetLooks.PressedButtonFace.get -> Economicon.Render.Rgba
+Economicon.UI.WidgetLooks.PressedButtonFace.init -> void
+Economicon.UI.WidgetLooks.Table.get -> Economicon.UI.TableTints
+Economicon.UI.WidgetLooks.Table.init -> void
+Economicon.UI.WidgetLooks.Text.get -> Economicon.Render.Rgba
+Economicon.UI.WidgetLooks.Text.init -> void
+Economicon.UI.WidgetLooks.TooltipDelayInMilliseconds.get -> int
+Economicon.UI.WidgetLooks.TooltipDelayInMilliseconds.init -> void
+Economicon.UI.WidgetLooks.WidgetLooks() -> void
 Economicon.UI.WidgetTree
-Economicon.UI.WidgetTree.Add(int parent, int kind, Economicon.UI.WidgetLayout layout, int payload = -1) -> int
+Economicon.UI.WidgetTree.Add(int parent, int kind, Economicon.UI.WidgetLayout layout, object? state = null) -> int
 Economicon.UI.WidgetTree.ChildCountOf(int widget) -> int
 Economicon.UI.WidgetTree.ChildOf(int widget, int child) -> int
+Economicon.UI.WidgetTree.Clear() -> void
 Economicon.UI.WidgetTree.ClipOf(int widget) -> Economicon.UI.LaidOutRect
+Economicon.UI.WidgetTree.ContentBoxOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.Count.get -> int
+Economicon.UI.WidgetTree.HandleOf(int widget) -> Economicon.UI.WidgetHandle
 Economicon.UI.WidgetTree.IdOfKind(int kind) -> Economicon.Core.NamespacedId
+Economicon.UI.WidgetTree.IsHovered(int widget) -> bool
+Economicon.UI.WidgetTree.IsPressed(int widget) -> bool
 Economicon.UI.WidgetTree.KindFor(Economicon.Core.NamespacedId id) -> int
 Economicon.UI.WidgetTree.KindOf(int widget) -> int
 Economicon.UI.WidgetTree.LayOut(int widthInPixels, int heightInPixels) -> void
 Economicon.UI.WidgetTree.LayOut(int widthInPixels, int heightInPixels, Economicon.UI.UiScale scale) -> void
-Economicon.UI.WidgetTree.PayloadForTable(Economicon.UI.TableWidget! table) -> int
-Economicon.UI.WidgetTree.PayloadOf(int widget) -> int
 Economicon.UI.WidgetTree.PixelRectangleOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.PixelsOf(Economicon.UI.LaidOutRect logical) -> Economicon.UI.LaidOutRect
-Economicon.UI.WidgetTree.WriteDrawList(Economicon.UI.UiDrawList! list, Economicon.UI.TableTints tints) -> void
 Economicon.UI.WidgetTree.RectangleOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.ReportChanged(int widget) -> void
+Economicon.UI.WidgetTree.ReportHovered(int widget) -> void
+Economicon.UI.WidgetTree.ReportNothingHovered() -> void
+Economicon.UI.WidgetTree.ReportPressed(int widget) -> void
+Economicon.UI.WidgetTree.ReportReleased() -> void
 Economicon.UI.WidgetTree.ScrollByWheel(int widget, int notches, int stepInLogicalUnits) -> void
 Economicon.UI.WidgetTree.ScrollOffsetOf(int widget) -> int
 Economicon.UI.WidgetTree.ScrollTo(int widget, int offset) -> void
 Economicon.UI.WidgetTree.SetLayout(int widget, Economicon.UI.WidgetLayout layout) -> void
 Economicon.UI.WidgetTree.StaleSweeps.get -> int
+Economicon.UI.WidgetTree.StateOf<T>(int widget) -> T!
+Economicon.UI.WidgetTree.TakesPointer(int widget) -> bool
+Economicon.UI.WidgetTree.Types.get -> Economicon.UI.WidgetTypes!
 Economicon.UI.WidgetTree.WasLaidOutAgain(int widget) -> bool
+Economicon.UI.WidgetTree.WidgetOf(Economicon.UI.WidgetHandle handle) -> int
 Economicon.UI.WidgetTree.WidgetTree() -> void
+Economicon.UI.WidgetTree.WidgetTree(Economicon.UI.WidgetTypes! types) -> void
 Economicon.UI.WidgetTree.WidgetUnder(int xInPixels, int yInPixels) -> int
 Economicon.UI.WidgetTree.WidgetsLaidOutAgain.get -> int
+Economicon.UI.WidgetTree.WriteDrawList(Economicon.UI.UiDrawList! list, Economicon.UI.WidgetLooks looks) -> void
+Economicon.UI.WidgetType
+Economicon.UI.WidgetType.Id.get -> Economicon.Core.NamespacedId
+Economicon.UI.WidgetType.WidgetType(Economicon.Core.NamespacedId id) -> void
+Economicon.UI.WidgetTypes
+Economicon.UI.WidgetTypes.Count.get -> int
+Economicon.UI.WidgetTypes.IdOfKind(int kind) -> Economicon.Core.NamespacedId
+Economicon.UI.WidgetTypes.KindFor(Economicon.Core.NamespacedId id) -> int
+Economicon.UI.WidgetTypes.Register(Economicon.Core.NamespacedId registrant, Economicon.UI.WidgetType! type) -> int
+Economicon.UI.WidgetTypes.WidgetTypes() -> void
 abstract Economicon.UI.RowSource.ColumnCount.get -> int
 abstract Economicon.UI.RowSource.FixedPointOf(int row, int column) -> Economicon.Core.Fixed64
 abstract Economicon.UI.RowSource.KindOfColumn(int column) -> Economicon.UI.ColumnKind
 abstract Economicon.UI.RowSource.RowCount.get -> int
 abstract Economicon.UI.RowSource.TextOf(int row, int column) -> System.ReadOnlySpan<char>
 abstract Economicon.UI.RowSource.WholeOf(int row, int column) -> long
+abstract Economicon.UI.WidgetType.LayOut(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.LaidOutRect clip) -> void
+abstract Economicon.UI.WidgetType.TakesPointer(Economicon.UI.WidgetTree! tree, int widget) -> bool
+abstract Economicon.UI.WidgetType.WriteDrawList(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.UiDrawList! list, Economicon.UI.WidgetLooks looks) -> void
 const Economicon.UI.FontLibrary.FontFileExtension = ".ttf" -> string!
 const Economicon.UI.FontLibrary.FontFolder = "fonts" -> string!
 const Economicon.UI.PackFontResult.NoFont = -1 -> int
@@ -398,7 +466,6 @@ const Economicon.UI.UiDrawList.GlyphPages = 1 -> int
 const Economicon.UI.UiDrawList.NoTexture = 0 -> int
 const Economicon.UI.UiScale.LargestPlayerMultiplier = 300 -> int
 const Economicon.UI.UiScale.SmallestPlayerMultiplier = 50 -> int
-const Economicon.UI.WidgetTree.NoPayload = -1 -> int
 const Economicon.UI.WidgetTree.NoWidget = -1 -> int
 const Economicon.UI.WidgetTree.Root = 0 -> int
 override Economicon.UI.AtlasGlyph.GetHashCode() -> int
@@ -417,7 +484,9 @@ override Economicon.UI.RegisteredFont.GetHashCode() -> int
 override Economicon.UI.TableTints.GetHashCode() -> int
 override Economicon.UI.TextFrameReport.GetHashCode() -> int
 override Economicon.UI.UiScale.GetHashCode() -> int
+override Economicon.UI.WidgetHandle.GetHashCode() -> int
 override Economicon.UI.WidgetLayout.GetHashCode() -> int
+override Economicon.UI.WidgetLooks.GetHashCode() -> int
 static Economicon.UI.AtlasGlyph.operator !=(Economicon.UI.AtlasGlyph left, Economicon.UI.AtlasGlyph right) -> bool
 static Economicon.UI.AtlasGlyph.operator ==(Economicon.UI.AtlasGlyph left, Economicon.UI.AtlasGlyph right) -> bool
 static Economicon.UI.AtlasStatistics.operator !=(Economicon.UI.AtlasStatistics left, Economicon.UI.AtlasStatistics right) -> bool
@@ -464,13 +533,24 @@ static Economicon.UI.UiScale.One.get -> Economicon.UI.UiScale
 static Economicon.UI.UiScale.PixelInTheWindow(float position, int windowSize, int windowSizeInPixels) -> int
 static Economicon.UI.UiScale.operator !=(Economicon.UI.UiScale left, Economicon.UI.UiScale right) -> bool
 static Economicon.UI.UiScale.operator ==(Economicon.UI.UiScale left, Economicon.UI.UiScale right) -> bool
+static Economicon.UI.WidgetHandle.None.get -> Economicon.UI.WidgetHandle
+static Economicon.UI.WidgetHandle.operator !=(Economicon.UI.WidgetHandle left, Economicon.UI.WidgetHandle right) -> bool
+static Economicon.UI.WidgetHandle.operator ==(Economicon.UI.WidgetHandle left, Economicon.UI.WidgetHandle right) -> bool
 static Economicon.UI.WidgetLayout.operator !=(Economicon.UI.WidgetLayout left, Economicon.UI.WidgetLayout right) -> bool
 static Economicon.UI.WidgetLayout.operator ==(Economicon.UI.WidgetLayout left, Economicon.UI.WidgetLayout right) -> bool
+static Economicon.UI.WidgetLooks.Neutral.get -> Economicon.UI.WidgetLooks
+static Economicon.UI.WidgetLooks.operator !=(Economicon.UI.WidgetLooks left, Economicon.UI.WidgetLooks right) -> bool
+static Economicon.UI.WidgetLooks.operator ==(Economicon.UI.WidgetLooks left, Economicon.UI.WidgetLooks right) -> bool
+static Economicon.UI.WidgetTree.Button.get -> Economicon.Core.NamespacedId
 static Economicon.UI.WidgetTree.Column.get -> Economicon.Core.NamespacedId
 static Economicon.UI.WidgetTree.Row.get -> Economicon.Core.NamespacedId
 static Economicon.UI.WidgetTree.Scroll.get -> Economicon.Core.NamespacedId
 static Economicon.UI.WidgetTree.Table.get -> Economicon.Core.NamespacedId
+static Economicon.UI.WidgetTree.Text.get -> Economicon.Core.NamespacedId
+static Economicon.UI.WidgetTypes.Engine.get -> Economicon.Core.NamespacedId
 virtual Economicon.UI.FontFileReader.Invoke(System.ReadOnlyMemory<byte> file) -> Economicon.UI.IFontFace!
+virtual Economicon.UI.WidgetType.MakeStale(Economicon.UI.WidgetTree! tree, int widget) -> void
+virtual Economicon.UI.WidgetType.StartLayout(Economicon.UI.WidgetTree! tree, int widget) -> bool
 ~override Economicon.UI.AtlasGlyph.Equals(object obj) -> bool
 ~override Economicon.UI.AtlasGlyph.ToString() -> string
 ~override Economicon.UI.AtlasStatistics.Equals(object obj) -> bool
@@ -503,5 +583,9 @@ virtual Economicon.UI.FontFileReader.Invoke(System.ReadOnlyMemory<byte> file) ->
 ~override Economicon.UI.TextFrameReport.ToString() -> string
 ~override Economicon.UI.UiScale.Equals(object obj) -> bool
 ~override Economicon.UI.UiScale.ToString() -> string
+~override Economicon.UI.WidgetHandle.Equals(object obj) -> bool
+~override Economicon.UI.WidgetHandle.ToString() -> string
 ~override Economicon.UI.WidgetLayout.Equals(object obj) -> bool
 ~override Economicon.UI.WidgetLayout.ToString() -> string
+~override Economicon.UI.WidgetLooks.Equals(object obj) -> bool
+~override Economicon.UI.WidgetLooks.ToString() -> string

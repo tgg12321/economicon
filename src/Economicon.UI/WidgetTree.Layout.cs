@@ -98,7 +98,7 @@ public sealed partial class WidgetTree
             _widgets[Root].Changed = true;
         }
 
-        StartTheTables();
+        StartTheKindsThatDraw();
         Descend();
     }
 
@@ -150,7 +150,8 @@ public sealed partial class WidgetTree
     private LaidOutRect ClipForTheChildrenOf(int widget, LaidOutRect clip) =>
         _widgets[widget].Kind == ScrollKind ? clip.IntersectedWith(ContentBoxOf(widget)) : clip;
 
-    // Every widget and every table, because a scale reaches all of them and no mark below the root can say so.
+    // Every widget and whatever its kind laid out inside it, because a scale reaches all of them and no mark
+    // below the root can say so.
     private void MakeEverythingStale()
     {
         for (var widget = 0; widget < Count; widget++)
@@ -158,23 +159,24 @@ public sealed partial class WidgetTree
             _widgets[widget].Changed = true;
         }
 
-        foreach (var table in _tables)
+        for (var drawn = 0; drawn < _drawnCount; drawn++)
         {
-            table.MakeEverythingStale();
+            var widget = _drawn[drawn];
+            _types.TypeOf(_widgets[widget].Kind)!.MakeStale(this, widget);
         }
 
         StaleSweeps++;
     }
 
-    // Every table starts the layout, so that one it skips reports nothing rebuilt rather than last layout's
-    // numbers, and a table whose rows, order or scroll moved asks for its widget to be laid out again.
-    private void StartTheTables()
+    // Every kind that draws is told the layout is starting, so that a widget the descent skips reports
+    // nothing rebuilt rather than last layout's numbers, and one whose own state moved - a table's rows,
+    // order or scroll, a text's characters - asks for its widget to be laid out again.
+    private void StartTheKindsThatDraw()
     {
-        foreach (var widget in _tableWidgets)
+        for (var drawn = 0; drawn < _drawnCount; drawn++)
         {
-            var table = _tables[_widgets[widget].Payload];
-            table.StartLayout();
-            if (table.MustLayOutAgain())
+            var widget = _drawn[drawn];
+            if (_types.TypeOf(_widgets[widget].Kind)!.StartLayout(this, widget))
             {
                 ReportChanged(widget);
             }
@@ -210,12 +212,9 @@ public sealed partial class WidgetTree
 
     private void Arrange(int widget, LaidOutRect clip)
     {
-        var holder = _widgets[widget];
-        if (holder.Kind == TableKind)
-        {
-            _tables[holder.Payload].LayOut(holder.Rectangle, clip);
-        }
+        _types.TypeOf(_widgets[widget].Kind)?.LayOut(this, widget, clip);
 
+        var holder = _widgets[widget];
         if (holder.ChildCount == 0)
         {
             return;
@@ -224,29 +223,16 @@ public sealed partial class WidgetTree
         if (holder.Kind != RowKind && holder.Kind != ColumnKind && holder.Kind != ScrollKind)
         {
             throw new InvalidOperationException(
-                $"Widget {widget} is of kind {_kinds.IdOf(holder.Kind)}, which lays no children out. "
+                $"Widget {widget} is of kind {_types.IdOfKind(holder.Kind)}, which lays no children out. "
                 + $"Only {Row}, {Column} and {Scroll} do.");
         }
 
-        var scrolled = holder.Kind == ScrollKind ? _scrollOffsets[holder.Payload] : 0;
         var reached = _layout.Arrange(
-            _widgets, holder, ContentBoxOf(widget), holder.Kind == RowKind, scrolled);
+            _widgets, holder, ContentBoxOf(widget), holder.Kind == RowKind, holder.ScrollOffset);
         if (holder.Kind == ScrollKind)
         {
-            _scrollOffsets[holder.Payload] = reached;
+            _widgets[widget].ScrollOffset = reached;
         }
-    }
-
-    /// <summary>The box a widget's children are laid out in: its own rectangle, inside its padding.</summary>
-    private LaidOutRect ContentBoxOf(int widget)
-    {
-        var box = _widgets[widget].Rectangle;
-        var padding = _widgets[widget].Layout.Padding;
-        return new LaidOutRect(
-            box.X + padding.Left,
-            box.Y + padding.Top,
-            AtLeastNothing(box.Width - padding.Left - padding.Right),
-            AtLeastNothing(box.Height - padding.Top - padding.Bottom));
     }
 
     private int WithTheChildrenOf(int widget, int waiting, LaidOutRect clip)

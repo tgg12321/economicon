@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text;
 using System.Text.Json;
@@ -219,7 +219,7 @@ public sealed class LayoutLoad : IDisposable
     {
         _tree.LayOut(_widthInPixels, _heightInPixels, _scale);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, TableLoad.Tints);
+        _tree.WriteDrawList(_list, WidgetLooks.Neutral with { Table = TableLoad.Tints });
         _scene.DrawOneFrame(_list, _scale);
         _frame++;
         _framesRun++;
@@ -242,7 +242,7 @@ public sealed class LayoutLoad : IDisposable
             WidgetTree.Root,
             tree.KindFor(WidgetTree.Table),
             new WidgetLayout { Height = TableHeight },
-            tree.PayloadForTable(table));
+            table);
         var nested = tree.Add(WidgetTree.Root, columnKind, new WidgetLayout { Grow = 1 });
 
         var remaining = widgets - tree.Count;

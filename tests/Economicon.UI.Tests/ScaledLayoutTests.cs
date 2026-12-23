@@ -55,7 +55,7 @@ public class ScaledLayoutTests
             column,
             new WidgetLayout { Width = SidebarWidth, Gap = SidebarGap, CrossAlignment = CrossAlignment.Stretch });
         _tableWidget = _tree.Add(
-            _screen, _tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 }, _tree.PayloadForTable(_table));
+            _screen, _tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 }, _table);
         _header = _tree.Add(_sidebar, row, new WidgetLayout { Height = HeaderHeight });
         _body = _tree.Add(_sidebar, row, new WidgetLayout { Grow = 1 });
     }
@@ -162,7 +162,7 @@ public class ScaledLayoutTests
         var tree = new WidgetTree();
         var widget = tree.Add(
             WidgetTree.Root, tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 },
-            tree.PayloadForTable(table));
+            table);
 
         tree.LayOut(3414, 1920, scale);
 

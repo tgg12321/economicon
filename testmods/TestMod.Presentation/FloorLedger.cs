@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 using Economicon.Platform;
@@ -196,7 +196,7 @@ public sealed class FloorLedger : IDisposable
             _container,
             _tree.KindFor(WidgetTree.Table),
             new WidgetLayout { Height = _rows.RowCount * RowHeight },
-            _tree.PayloadForTable(_table));
+            _table);
         return read;
     }
 
@@ -223,7 +223,7 @@ public sealed class FloorLedger : IDisposable
         _rows.Take(floor);
         _tree.LayOut(Width, Height);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, Tints);
+        _tree.WriteDrawList(_list, WidgetLooks.Neutral with { Table = Tints });
 
         _text.StartFrame();
         _renderer.BeginFrame(_picture, Background, clears: 1);

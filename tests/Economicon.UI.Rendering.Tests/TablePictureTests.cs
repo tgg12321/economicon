@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Numerics;
 using Economicon.Core;
@@ -211,7 +211,7 @@ public class TablePictureTests
             container,
             _tree.KindFor(WidgetTree.Table),
             new WidgetLayout { Width = TableWidth, Height = TableHeight },
-            _tree.PayloadForTable(_table));
+            _table);
         _tree.LayOut(TargetWidth, TargetHeight);
         _list = new UiDrawList(
             new DrawQuad[Quads],
@@ -316,7 +316,7 @@ public class TablePictureTests
     {
         _text.StartFrame();
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, Tints);
+        _tree.WriteDrawList(_list, WidgetLooks.Neutral with { Table = Tints });
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
         _renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(TargetWidth, TargetHeight));
         _renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(TargetWidth, TargetHeight));

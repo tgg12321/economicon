@@ -15,11 +15,7 @@ internal static class Trees
 
     /// <summary>Puts a table in a container, growing to fill it.</summary>
     internal static int TableIn(WidgetTree tree, int container, TableWidget table) =>
-        tree.Add(
-            container,
-            tree.KindFor(WidgetTree.Table),
-            new WidgetLayout { Grow = 1 },
-            tree.PayloadForTable(table));
+        tree.Add(container, tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 }, table);
 
     internal static int WithTable(WidgetTree tree, TableWidget table) =>
         TableIn(tree, BodyUnderTheRoot(tree), table);
