@@ -665,3 +665,137 @@ failing on this PC while several agents build. It changes no check and no budget
 **Cleaning up.** Before a recursive delete, resolve the target to an absolute path, list what it holds and confirm it
 is the scratch folder you made. Pass that absolute path: never a bare glob, a variable that could be empty, or a
 delete after a `cd`. If it holds anything you do not recognise, leave it and say so.
+
+## 2026-12-23 - merge of `main` and T7: widgets bind by name
+
+### The merge of `origin/main` (515a06bf)
+`m5-widgets` is on `main`, and the orchestrator note asked for the merge before any task. Nine files
+conflicted; each was design, not text.
+
+- `GameHost.cs` / `GameHost.Frames.cs`: `NextFrame` moved to the new file on `main`. The three per-frame
+  binding counts and the dropped-event count now reset there. The reset grew the method past the 50-line
+  limit, so it is one named step, `ForgetTheLastFrame`.
+- `HostFrameReport.cs`, `src/Economicon.Host/PublicAPI.Unshipped.txt`,
+  `src/Economicon.UI/PublicAPI.Unshipped.txt`, `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt`: both
+  sides' members kept, the old `GameHost` constructor line dropped for `main`'s wider one.
+- `RowSource.cs`: `main`'s `Reports` count plus this branch's fuller note on `ChangeCountOf`.
+- `TableWidget.cs`: `main` now takes the first laid-out position from the clip, not the scroll offset; this
+  branch's `reread` count rides along.
+- `TableRebuildTests.cs`, `GameHostTests.Driver.cs`: both sides' tests and both sides' parameters.
+
+Then the build said what the merge left: `WidgetTree.AddTable` is gone (a table is added through the registry's
+`Add` with `KindFor(WidgetTree.Table)`), `UiDrawList.StartFrame` takes the root's rectangle, a kind's draw goes
+through the tree with `WidgetLooks`, and `TableTints` has six colours. The bind-load scene now draws with
+`TableLoad.Tints`, the same greys, since no colour changes what a frame costs.
+
+**One real defect the merge exposed.** `TableWidget.RowsRebuilt` was written only inside the row layout, and
+`main` skips that layout entirely when nothing the table shows has moved - so a frame that laid nothing out
+reported the count of the last frame that did. `StartLayout` now clears it beside the cell-text counts, which
+is the frame-report contract: the per-frame numbers hold what this frame did.
+`LayOut_AFrameInWhichNothingChanged_CountsNoRowReLaidOut` fails when that line is reverted.
+
+**Evidence.** `GREEN in 246.8s` (build 103.7s, fast tests 138.7s, guard scan 4.3s) at the merge commit
+`d6d75b70`; the guard scan is clean, the process files the merge brought in are `main`'s own bytes
+(`git diff origin/main` over them is empty).
+
+### T7 - bind text, checkbox, list and table widgets by name
+A screen now points a widget at a view model's property by name, through the same call a mod makes.
+
+**What was built.**
+- `src/Economicon.UI/IBoundView.cs`: what every view model has - its own name, its property names, the
+  name-to-index lookup, the kind of each index and each property's change count. The generator adds the base
+  list and writes `BoundViewName` and `BoundPropertyNames`; the kinds' readers stay written only for the kinds
+  a view model holds, so a widget bound to a kind it could never hold is still a build error (A11).
+- `src/Economicon.UI/BoundValues.cs` with `BoundText`, `BoundTruth` and `BoundRows`: one screen's bindings.
+  `Shows` resolves the name once, checks the kind, writes the value in at once and remembers the version;
+  `Refresh` writes into a widget only where the version moved and answers how many it wrote into; `Rows`
+  answers the `RowSource` a table or a list is built over (A13).
+- `src/Economicon.UI/ListWidget.cs`: `TextOf(LaidOutCell)`, so a list's rows can be read as a table's cells
+  already could - which is how the list's binding is proved, and what the visibility rule asks of a screen.
+- The generated text reader answers the string the value holds rather than a span over it (A12), so a bound
+  label costs nothing when it changes.
+- `testmods/TestMod.Presentation/WarmthReadings.cs` and `src/Economicon.Cli/BindLoadView.cs`: each had a
+  hand-written `TableOf` doing by hand what `BoundValues.Rows` now does. Both are gone; the mod's screen and
+  the engine's own load scene bind through the engine's path. The mod's view model gained a bound text
+  (`TakenAt`) and a bound truth (`WholeFloor`), both filled from its publication, so a label and a checkbox
+  are proved over a real publication too.
+
+### Decision: how a widget reads a view model's value with no reflection (T7, 2026-12-23)
+**Options:** one interface carrying only the members every view model has, with the kind's reader handed in as
+a method of the view model; the same interface with all five readers always generated, which would turn A3's
+build-time refusal of a kind the view model has none of into a run-time throw; or no interface, each screen
+passing the lookup's members in or closing over them, which repeats the plumbing per screen and leaves the two
+refusals without one place to be worded.
+**Sources:** the generator's own shape from T1 and T2, which already writes `TryPropertyNamed`, `KindOf` and
+`VersionOf` into every view model and a reader only per kind held
+(`src/Economicon.Analyzers/ViewModelSource.cs:110` and the golden); `main`'s widget registry, which took the
+same decision for widget kinds - an object carrying its own behaviour over a table of delegates - and measured
+virtual dispatch per drawn widget at ratio 1.000 (`work/m5-widgets/progress.md`, T1); the repo's own named
+delegates for one-off seams (`DrawView`, `SubmitOrder`, `TakeInput` in `Economicon.Host`); and this task's own
+measurement, below.
+**Chosen:** the interface with the reader handed in. It keeps the build-time refusal, words both failures once,
+and costs one interface call and one delegate call per bound widget per frame. Measured with
+`BoundValuesAllocationTests` (2,000 measured frames after 20 warm-up): **0 bytes** both on a frame in which no
+bound property moved and on a frame in which a label and a checkbox were both written into. Recorded as A11
+with the owner-review heading, because the binding call is what every game's screen is written against.
+
+**Evidence.** Fast gate `GREEN in 214.4s` (build 87.4s, fast tests 114.1s, guard scan 12.9s; the fast-test
+time limit was not judged, other programs used 40% of this PC). Tests, one per acceptance item:
+- Item 1, each of the four kinds shows the value: `Refresh_ATextWidgetBoundToATextProperty_ShowsWhatThe`
+  `PropertyHolds`, `Refresh_ACheckboxBoundToATruthProperty_ShowsWhetherThePropertyIsTrue`,
+  `Rows_AListBoundToAListProperty_ShowsTheValuesOfItsRows` (through `ListWidget.TextOf`),
+  `Rows_ATableBoundToAListProperty_ShowsTheValuesOfItsRows`, and
+  `Shows_ATextWidgetBoundToAPropertyAlreadyFilled_ShowsItWithoutWaitingForAFrame`. Over a real publication:
+  `WarmthTableTests.LayOut_ATableBoundToTheModsWarmthByName_ShowsTheCellsThePublicationHandedOver` and
+  `Refresh_ALabelAndACheckboxBoundToTheModsViewModelByName_ShowWhatThePublicationHandedOver`.
+- Item 2, no layout work when nothing moved, by count:
+  `LayOut_AFrameInWhichNoBoundPropertyMoved_LaysOutNoBoundWidgetAgain` (the tree's own
+  `WidgetsLaidOutAgain` is 0), `Refresh_AFrameInWhichNoBoundPropertyMoved_WritesIntoNoWidget` and
+  `Refresh_AFrameInWhichOneBoundPropertyMoved_WritesIntoThatWidgetAlone`.
+- Item 3, unknown name: `Shows_ANameTheViewModelDoesNotHave_ThrowsNamingTheViewModelTheNameAndTheNamesItHas`,
+  and `Rows_ANameNoBoundListOfTheViewModelHas_RefusesNamingTheViewModelAndTheNamesItHas` from the mod.
+- Item 4, wrong kind: `Shows_ANameOfTheWrongKindForTheWidget_ThrowsNamingBothKindsTheViewModelAndTheName` and
+  `Rows_ANameOfTheWrongKindForATable_ThrowsNamingBothKindsTheViewModelAndTheName`.
+- Item 5, rows added and removed between frames:
+  `LayOut_ABoundListThatGainedAndLostRowsBetweenFrames_ShowsWhatTheNewestRowsHold` reads the cells at two
+  rows, then three, then one.
+- The generator: `Generate_AViewModelOfEveryKind_WritesABoundViewWithItsOwnNameAndItsPropertyNames`, the
+  golden, and the existing reflection, determinism and caching tests (378/378 in that project).
+
+**Looked at.** The bind-load scene, which now binds its table through `BoundValues`, run on the GPU
+(`dotnet test tests/Economicon.Cli.Rendering.Tests --filter "FullyQualifiedName~BindLoadScene"`, 2/2):
+
+```
+{"backend":"direct3d12","rows":10000,"columns":8,"changedPerTick":1000,"requestedRate":40,"frames":3,
+ "framesWithNewRows":2,"bindingChanges":12000,"rowsCompared":20000,"rowsRebuilt":12,"publicationWaits":0,
+ "simWaits":0,"lastFrame":3,
+ "frame":{"hostFrame":3,"bindingChanges":0,"rowsCompared":10000,"rowsRebuilt":0, ...}}
+```
+
+The scene binds and draws exactly as it did before the binding went through the engine's path, with no
+publication wait on either side. The last frame is the interesting one: it took a publication, compared all
+10,000 rows, found no row of them changed, and so laid out nothing and reported `rowsRebuilt` 0 - which before
+the merge fix would have reported the previous frame's count.
+
+**Notes for review added by this task, each with its reason:**
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` - `IBoundView`, `BoundValues<TView>`, the three reader delegates
+  and `ListWidget.TextOf`: the binding API a game and a mod write against, and a list's rows made readable.
+- `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt` - the mod's two new bound properties and the two
+  generated readers they bring, less the `TableOf` the engine's own call replaced.
+- `src/Economicon.Host/PublicAPI.Unshipped.txt` and `src/Economicon.Sim/PublicAPI.Unshipped.txt` - the merge:
+  both sides' members, minus the `GameHost` constructor line `main` widened.
+- `tests/Economicon.Analyzers.Tests/ViewModelGenerator.WarmthView.verified.txt` - the generated view model now
+  carries the interface, its own name and its property names, and its text reader answers a string (A11, A12).
+- `WarmthTableTests.TableOf_ANameNoBoundListOfTheViewModelHas_Refuses` renamed to
+  `Rows_ANameNoBoundListOfTheViewModelHas_RefusesNamingTheViewModelAndTheNamesItHas`: the member it tested
+  was replaced by the engine's own call, and the refusal it asserts is now worded by the engine.
+
+**Follow-ups noticed (not tasks).**
+- No screen in the repo yet passes `Refresh`'s count into `ViewFrame.ReportBinding`, because the two screens
+  that bind are a table and a mod test; a screen with bound scalars should add it to `changesApplied` so the
+  work shows in the frame report's JSON.
+- A view model with a bound property called `BoundViewName` or `BoundPropertyNames` would clash with the two
+  generated statics. The generator refuses two properties alike (A7) but not one named after these; a mod
+  would see the compiler's own error rather than a diagnostic pointing at the line.
+- Whole-number and fixed-point properties have no widget to bind to yet: text placeholders (`m5-themes-text`)
+  and chart series (`m5-charts`) are the goals that read them.

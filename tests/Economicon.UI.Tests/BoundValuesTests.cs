@@ -141,8 +141,8 @@ public class BoundValuesTests
         Assert.That(list.TextOf(list.RowsShown[0]).ToString(), Is.EqualTo("7"));
     }
 
-    // Rows added and taken away between two frames: a table over a bound list follows what the publication
-    // last held, and does not keep a row the newest one no longer has.
+    // Rows added and taken away between frames: a table over a bound list shows what the newest publication
+    // held, and keeps no row of an older one, however many rows that one had.
     [Test]
     public void LayOut_ABoundListThatGainedAndLostRowsBetweenFrames_ShowsWhatTheNewestRowsHold()
     {
@@ -152,17 +152,22 @@ public class BoundValuesTests
         var tree = new WidgetTree();
         tree.Add(WidgetTree.Root, tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 }, table);
         tree.LayOut(120, 4 * RowHeight);
-        var before = table.RowsLaidOut;
+        var twoRows = (table.RowsLaidOut, First: table.TextOf(table.Cells[0]).ToString());
 
         _view.Readings.Take([Of(9, 3), Of(10, 4), Of(11, 5)]);
+        tree.LayOut(120, 4 * RowHeight);
+        var threeRows = (table.RowsLaidOut, First: table.TextOf(table.Cells[0]).ToString(),
+            Last: table.TextOf(table.Cells[4]).ToString());
+
+        _view.Readings.Take([Of(12, 6)]);
         tree.LayOut(120, 4 * RowHeight);
 
         Assert.Multiple(() =>
         {
-            Assert.That(before, Is.EqualTo(2));
-            Assert.That(table.RowsLaidOut, Is.EqualTo(3));
-            Assert.That(table.TextOf(table.Cells[0]).ToString(), Is.EqualTo("9"));
-            Assert.That(table.TextOf(table.Cells[4]).ToString(), Is.EqualTo("11"));
+            Assert.That(twoRows, Is.EqualTo((2, "7")));
+            Assert.That(threeRows, Is.EqualTo((3, "9", "11")));
+            Assert.That(table.RowsLaidOut, Is.EqualTo(1));
+            Assert.That(table.TextOf(table.Cells[0]).ToString(), Is.EqualTo("12"));
         });
     }
 

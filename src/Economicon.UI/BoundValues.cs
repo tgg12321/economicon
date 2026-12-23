@@ -31,9 +31,6 @@ public sealed class BoundValues<TView>
         _view = view;
     }
 
-    /// <summary>How many bound widgets this screen holds, over every kind.</summary>
-    public int Count => _textCount + _truthCount;
-
     /// <summary>
     /// Has <paramref name="widget"/> show the text property called <paramref name="name"/>, starting with
     /// what it holds now.

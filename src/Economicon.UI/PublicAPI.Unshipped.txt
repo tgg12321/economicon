@@ -52,7 +52,6 @@ Economicon.UI.BoundText
 Economicon.UI.BoundTruth
 Economicon.UI.BoundValues<TView>
 Economicon.UI.BoundValues<TView>.BoundValues(TView! view) -> void
-Economicon.UI.BoundValues<TView>.Count.get -> int
 Economicon.UI.BoundValues<TView>.Refresh() -> int
 Economicon.UI.BoundValues<TView>.Rows(string! name, Economicon.UI.BoundRows! rows) -> Economicon.UI.RowSource!
 Economicon.UI.BoundValues<TView>.Shows(Economicon.UI.CheckboxWidget! widget, string! name, Economicon.UI.BoundTruth! truth) -> void

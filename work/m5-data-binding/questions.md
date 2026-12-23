@@ -200,3 +200,66 @@ out per publishing frame.
 **To change it later:** `BindLoadValues.Change` and the stride guard in `BindLoadModule`'s constructor, plus
 the expected counts in `BindLoadTests` and the baseline T9 records, since a different pattern changes how many
 rows a frame lays out again.
+
+## A11 (T7, 2026-12-23): Owner review: a screen reaches a value by name through one shared door
+
+**Question:** How does a widget read a view model's value when the engine's widget code knows nothing about
+that view model's class?
+
+**Options:**
+
+- One interface, `IBoundView`, carrying only what every view model has - its own name, its property names,
+  the name-to-index lookup, the kind of each index and each property's change count - with the reader of a
+  kind handed to the binding as a method of that view model (`view.Text`, `view.Truth`, `view.Rows`). No
+  reflection, one interface call per bound widget per frame, and the build still refuses a widget bound to a
+  kind the view model holds none of (A3's choice: the reader of a kind is written only where there is one).
+- Make the generator write a reader for every kind into every view model, so the interface carries all five
+  and nothing is handed in. Simpler calls, but a view model with no text would answer a text binding with a
+  throw at run time where today the build refuses it, which gives up the refusal A3 was written for.
+- No interface: have each screen pass the lookup's own members in, or close over them in a lambda per value.
+  Nothing new in the engine's public surface, but every screen repeats the plumbing and the two refusals
+  (unknown name, wrong kind) have nowhere to come from, so each screen would word its own.
+
+**Chosen:** the interface, with the kind's reader handed in. It keeps the build-time refusal, keeps the
+engine's public surface to one interface, three one-line delegate types and `BoundValues<TView>`, and both
+refusals are worded once, naming the view model, the name asked for, the names it has and both kinds.
+Measured: a frame's refresh allocates 0 bytes whether nothing moved or every bound value moved
+(`BoundValuesAllocationTests`, 2,000 measured frames after warm-up).
+
+**To change it later:** the generated base list and two generated members, `IBoundView`, `BoundValues<TView>`
+and every `Shows` and `Rows` call in a game's or a mod's screens. The engine's binding API is what a game
+writes against, so it is dearer to change once games ship than anything else this goal added.
+
+## A12 (T7, 2026-12-23): A bound value's text is the string the view model holds, not a copy of it
+
+**Question:** Does the generated text reader answer the characters of the value or the string behind them?
+
+**Options:**
+
+- Answer the `string`. A text widget holds a string, so the binding hands over the one the view model already
+  has and nothing is built. The row readers of a table keep answering spans, because `RowSource` asks for
+  spans and a row's text is formatted into the table's own buffer.
+- Answer `ReadOnlySpan<char>`, as T2 first wrote it. A text widget would then have to be given a string built
+  from the span, so every change of a bound label would allocate one on the frame path.
+
+**Chosen:** the string, for the whole-kind reader only. The allocation test above is what says it holds: a
+frame that writes a new value into both a label and a checkbox allocates 0 bytes.
+
+**To change it later:** one line of the generator, the golden file, and any caller that took a span.
+
+## A13 (T7, 2026-12-23): A bound table or list is pointed at its rows once and never refreshed
+
+**Question:** Does a table bound to a list property get its rows re-read every frame, as a label does?
+
+**Options:**
+
+- Resolve the name once, at setup, and build the table over the `RowSource` it answers. The rows report their
+  own changes to whatever reads them (A5, A9), so a table already lays out only the rows whose values moved,
+  and a refresh of the binding would find nothing to do.
+- Hold the list in the binding too and hand the table new rows each frame. It would duplicate the change
+  reporting the rows already do and give a table two sources of truth about what moved.
+
+**Chosen:** resolve once. `BoundValues.Rows` answers the `RowSource` a table or a list is built over, and the
+per-frame refresh covers the scalar kinds alone.
+
+**To change it later:** `BoundValues.Rows` and the few lines of each screen that build a table.
