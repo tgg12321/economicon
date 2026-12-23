@@ -126,7 +126,7 @@ public class ModOutsideTheRepositoryTests
         _folder.Write("NuGet.config", RestoreOnlyFrom(feed));
         _folder.Write(ModProject, ModProjectFile("L", "../" + PrivateLibraryProject));
         _folder.Write("harvest/HarvestModule.cs", HarvestModuleSource);
-        _folder.Write("harvest/pack/pack.json", ManifestOf("harvest"));
+        _folder.Write("harvest/pack/pack.json", ManifestOf("harvest", "Harvest.dll"));
         _folder.Write("harvest/pack/data/harvest.json", ContentFile);
         _folder.Write(PrivateLibraryProject, ModProjectFile("L"));
         _folder.Write("tally/Tally.cs", TallySource);
@@ -446,7 +446,7 @@ public class ModOutsideTheRepositoryTests
         // output folder and no other case may depend on which build ran when.
         _folder.Write(RenamedContentProject, ModProjectFile("L"));
         _folder.Write("renamed/Tally.cs", TallySource);
-        _folder.Write("renamed/pack/pack.json", ManifestOf("renamed"));
+        _folder.Write("renamed/pack/pack.json", ManifestOf("renamed", "Renamed.dll"));
         _folder.Write("renamed/pack/data/early.json", ContentFile);
         var first = await DotnetBuild.RunAsync(_folder.PathOf(RenamedContentProject), BuildTimeout);
         Assert.That(first.ExitCode, Is.Zero, first.Output);
@@ -722,15 +722,17 @@ public class ModOutsideTheRepositoryTests
 
     /// <summary>
     /// A pack's manifest, written by the modder and copied into the pack as it stands: the fields are the
-    /// mod loader's (work/m6-mod-sdk/questions.md, A1), and this says only what makes a folder a pack.
+    /// mod loader's (work/m6-mod-sdk/questions.md, A1), and this says only what makes a folder a pack: who it is,
+    /// and the assembly its code starts from, at the place under code/ the build lays it (docs/formats/pack-code.md).
     /// </summary>
-    private static string ManifestOf(string pack) =>
+    private static string ManifestOf(string pack, string assembly) =>
         $$"""
         {
           "id": "{{pack}}",
           "version": "1.0.0",
           "gameVersions": "(,)",
-          "carriesCode": true
+          "carriesCode": true,
+          "assemblies": [{ "path": "code/{{assembly}}", "runs": "simulation" }]
         }
         """;
 

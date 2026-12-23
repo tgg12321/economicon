@@ -912,3 +912,16 @@ the reference.
   stamp is lost.
 - The out-of-repo fixture now builds 13 mod projects in one `OneTimeSetUp`. Fine today; worth watching if
   more fixtures are added, since each is a real restore and build into a fresh temp folder.
+
+## 2026-12-22 (orchestrator) — landed with the mod loader, the graphics driver goal and faster test runs
+
+This branch carries `m6-mod-loader`, `m4-d3d12-frame-budget` and `ci-one-run-per-commit` to `main` in one run. Reasons
+for the changes the guard scan lists:
+- `ModOutsideTheRepositoryTests`: its manifest names its assembly, which the mod loader now requires (docs/formats/pack-code.md).
+- `TestLibrary.One/Two`: an assembly version only, so no project names a package version of its own.
+- `MeshSceneTests`: finish the renderer's own texel first; it was counted as a chunk of the mesh on a slow machine.
+- `ci.yml`, `ci-machines.ps1`, `gate-cli.slnf`, `gate-rest.slnf` (owner, 2026-12-22): a branch is run in full on its pull
+  request and not on every push; the CLI's tests have a machine of their own; restored packages are cached.
+- `PublicApiGateTests` (renamed): the unchanged tree is checked once after every case, not once per case.
+- `BaseBuildCacheTests`, `RepoCopyTests`, `PassBaselinesTests`: share one finished build or copy, and prove a build
+  measures with one scenario instead of the whole suite: 1,374 s of tests before, about 190 s after, on the owner's PC.

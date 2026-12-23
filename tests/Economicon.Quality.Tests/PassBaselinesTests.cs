@@ -72,7 +72,7 @@ public class PassBaselinesTests
         var cannotBeRead = TheFoldersOwnBaselines(folder);
 
         var run = await RunInAsync(
-            folder, "bench", "engine", "--json", "--baselines", folder.PathOf("nothing-is-at-this.jsonl"));
+            folder, "bench", "engine", "--only", "engine:diag-load", "--json", "--baselines", folder.PathOf("nothing-is-at-this.jsonl"));
 
         Assert.That(File.Exists(cannotBeRead), Is.True, "the file this run must ignore has to be there");
         Assert.That(run.StandardError, Is.Empty);
