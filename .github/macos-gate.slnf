@@ -26,6 +26,16 @@
       "testmods/TestMod/TestMod.csproj",
       "testmods/TestMod.Authority/TestMod.Authority.csproj",
       "testmods/TestMod.Presentation/TestMod.Presentation.csproj",
+      "testmods/TestMod.NoDeclaration/TestMod.NoDeclaration.csproj",
+      "testmods/TestMod.BadDeclaration/TestMod.BadDeclaration.csproj",
+      "testmods/TestMod.Shelf/TestMod.Shelf.csproj",
+      "testmods/TestMod.WideShelf/TestMod.WideShelf.csproj",
+      "testmods/TestMod.NeedsLibrary/TestMod.NeedsLibrary.csproj",
+      "testmods/TestMod.Throws/TestMod.Throws.csproj",
+      "testmods/TestMod.NeedsWithdrawn/TestMod.NeedsWithdrawn.csproj",
+      "testmods/TestMod.LateLibrary/TestMod.LateLibrary.csproj",
+      "testmods/TestLibrary.One/TestLibrary.One.csproj",
+      "testmods/TestLibrary.Two/TestLibrary.Two.csproj",
       "tests/Economicon.Analyzers.Tests/Economicon.Analyzers.Tests.csproj",
       "tests/Economicon.Core.Tests/Economicon.Core.Tests.csproj",
       "tests/Economicon.FloatMath.Tests/Economicon.FloatMath.Tests.csproj",
@@ -44,6 +54,8 @@
       "tests/Economicon.Session.Tests/Economicon.Session.Tests.csproj",
       "tests/Economicon.HotReload.Tests/Economicon.HotReload.Tests.csproj",
       "tests/Economicon.UI.Tests/Economicon.UI.Tests.csproj",
+      "src/Economicon.Mods/Economicon.Mods.csproj",
+      "tests/Economicon.Mods.Tests/Economicon.Mods.Tests.csproj",
       "tests/SampleScene.Run.Tests/SampleScene.Run.Tests.csproj"
     ]
   }

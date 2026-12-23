@@ -205,4 +205,50 @@ public enum ContentErrorKind
     /// <summary>The file is in the pack but the file system would not give its bytes: it is held open by
     /// another writer, or the pack folder's permissions refuse the read.</summary>
     FileUnreadable = 60,
+
+    /// <summary>The pack carries code and this host loads none: a native build has no way to load an
+    /// assembly, so a pack that needs one cannot be part of the run.</summary>
+    HostLoadsNoCode = 61,
+
+    /// <summary>The manifest says the pack's assembly is part of the simulation, but the assembly carries no
+    /// tier stamp, so there is nothing that says which determinism rules it was built under.</summary>
+    AssemblyNotStampedWithTier = 62,
+
+    /// <summary>The pack's assembly declares no module, so loading it would add nothing to a run: a mod's
+    /// code reaches the engine through the modules its assembly declares and through nothing else.</summary>
+    AssemblyDeclaresNoModule = 63,
+
+    /// <summary>A type the assembly declares as one of its modules cannot be used as one: it does not
+    /// implement the module interface, or it cannot be made without arguments.</summary>
+    DeclaredModuleUnusable = 64,
+
+    /// <summary>The manifest says the pack carries code but names no assembly to load, so nothing the pack
+    /// says it brings would ever run.</summary>
+    CodeWithNoAssemblyNamed = 65,
+
+    /// <summary>The manifest names an assembly without saying the pack carries code, so a host deciding by
+    /// that field alone would skip code the pack means to run.</summary>
+    AssemblyNamedWithoutCode = 66,
+
+    /// <summary>Two packs' assemblies declare a module of one ID, which no world could tell apart, so neither
+    /// pack's code can be part of a run.</summary>
+    DuplicateModuleId = 67,
+
+    /// <summary>A pack's code is built on an assembly another pack carries, and the manifest never named that
+    /// pack as a dependency, so a run could start with the code and without the pack it needs.</summary>
+    CodeFromAnUndeclaredPack = 68,
+
+    /// <summary>A pack's code declares a module whose ID is not under the pack's own ID, so the pack would
+    /// answer for content another pack's ID stands for.</summary>
+    ModuleIdOutsideItsPack = 69,
+
+    /// <summary>The file a pack names as code is not a .NET assembly the runtime can load.</summary>
+    FileIsNotAnAssembly = 70,
+
+    /// <summary>A pack's code asks for a member that is not in the assembly the run handed it, which is what
+    /// a mod built against a build it was not given looks like.</summary>
+    CodeNeedsAMissingMember = 71,
+
+    /// <summary>Making a module a pack's code declares threw, so the module cannot reach a world.</summary>
+    ModuleThrewWhenMade = 72,
 }

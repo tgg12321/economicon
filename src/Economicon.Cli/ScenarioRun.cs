@@ -66,7 +66,7 @@ internal sealed partial class ScenarioRun : IDisposable
         ScenarioFile scenario, ModuleCatalog catalog, RunFolder folder, TimeProvider time, bool writesTrace,
         bool capturesHitches, bool keepsSnapshot, JobScheduler jobs, FileStream logFile, JsonLinesLog log,
         MetricSampler metrics, Profiler profiler, World world, ScenarioAssertions claims, RunWatches? watches,
-        RunReloads? reloads, PlayedWorld played, ScriptedCommands scripted)
+        RunReloads? reloads, PlayedWorld played, ScriptedCommands scripted, long codeLoadNanoseconds)
     {
         _scenario = scenario;
         _catalog = catalog;
@@ -97,7 +97,7 @@ internal sealed partial class ScenarioRun : IDisposable
         _metricsOfTheRun = RunMetrics.Over(_metrics);
         _reportFile = folder.CreateFile(RunFiles.Report);
         _report = RunReport.Opened(
-            _reportFile, scenario, folder, writesTrace, keepsSnapshot, jobs.ThreadCount);
+            _reportFile, scenario, folder, writesTrace, keepsSnapshot, jobs.ThreadCount, codeLoadNanoseconds);
         _hitches = capturesHitches
             ? new HitchCapture(
                 folder.CreateFile(RunFiles.Hitches, FileAccess.ReadWrite),

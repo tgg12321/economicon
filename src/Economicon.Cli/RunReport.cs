@@ -49,14 +49,14 @@ internal sealed partial class RunReport : IDisposable
     /// </summary>
     public static RunReport Opened(
         Stream output, ScenarioFile scenario, RunFolder folder, bool writesTrace, bool keepsSnapshot,
-        int workerThreads)
+        int workerThreads, long codeLoadNanoseconds = 0)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(folder);
 
         var report = new RunReport(output);
-        report.WriteTheHead(scenario, folder, writesTrace, keepsSnapshot, workerThreads);
+        report.WriteTheHead(scenario, folder, writesTrace, keepsSnapshot, workerThreads, codeLoadNanoseconds);
         return report;
     }
 
@@ -322,7 +322,8 @@ internal sealed partial class RunReport : IDisposable
     }
 
     private void WriteTheHead(
-        ScenarioFile scenario, RunFolder folder, bool writesTrace, bool keepsSnapshot, int workerThreads)
+        ScenarioFile scenario, RunFolder folder, bool writesTrace, bool keepsSnapshot, int workerThreads,
+        long codeLoadNanoseconds)
     {
         _writer.WriteStartObject();
         _writer.WriteNumber("formatVersion", Format);
@@ -359,6 +360,9 @@ internal sealed partial class RunReport : IDisposable
             _writer.WriteNull("snapshot");
         }
 
+        // What reading the code of this run's packs cost, zero where its scenario named none. Reported and
+        // not judged: it is load time, once, before the first tick (work/m6-mod-loader/goal.md, Performance).
+        _writer.WriteNumber("codeLoadNanoseconds", codeLoadNanoseconds);
         _writer.WriteEndObject();
 
         ReportJson.Scenario(_writer, scenario, scenario.Seed, workerThreads);
