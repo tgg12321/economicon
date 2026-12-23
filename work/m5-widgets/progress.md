@@ -190,3 +190,70 @@ registry built once at start-up but means a game registering kinds in a loop wou
 `ClipOf` still walks every parent of a widget to find the scroll containers above it; the draw walk already
 carries the clip down, so a widget asked for its clip on its own pays for the walk. Neither is reached by what
 this goal builds.
+
+## 2026-12-22 - T2: the pointer goes to the widget it is over
+
+### Decision: which nested scroll area takes the wheel (T2, 2026-12-22)
+**Options:** (1) The innermost scroll container under the pointer takes every notch, and one at its end
+swallows the rest, so the page behind a finished list never moves; (2) the innermost container that can still
+scroll that way takes the notches, and one already at its end passes them out to the container above it
+("scroll chaining"); (3) the outermost container takes them, and an inner list only scrolls when the page
+cannot.
+**Sources:** MDN, `overscroll-behavior` (read 2026-12-22,
+https://developer.mozilla.org/en-US/docs/Web/CSS/overscroll-behavior): chaining is what the web does unless a
+page asks for otherwise - "once the dialog box's scroll boundary is reached, the underlying page will then
+start to scroll", and the default value `auto` "Allows the default behavior at a scroll boundary. Scrolling may
+continue in another scroll container." Option (1) is the same page's opt-in `contain`, which exists for
+dialogs and maps, not for lists. The page's own nested example also shows the pointer deciding which container
+scrolls: "the outer container will not scroll unless you move your cursor out of the inner container." The WPF
+`ScrollViewer` reference (read 2026-12-22,
+https://learn.microsoft.com/en-us/dotnet/api/system.windows.controls.scrollviewer) says nothing about nested
+wheel routing, so it is no evidence either way.
+**Chosen:** (2), chaining. It is the behaviour a player has met everywhere, and the one this engine's screens
+need: a list inside a panel inside a page is the normal shape, and a list scrolled to its bottom that freezes
+the page under it reads as a stuck wheel. Option (3) would make a list almost unscrollable. Telling a
+container that can still scroll from one at its end needs the range, which no one stored, so layout now also
+records `Widget.ScrollLimit` (how far the last layout found the content could move, `Math.Max(0, -leftOver)`
+in `FlexibleLayout.Arrange`). Between a wheel report and the next layout the raw offset can sit outside
+`[0, ScrollLimit]`; the next layout clamps it, and `CanScroll` reads such an offset the safe way - past the
+top counts as at the top, so the wheel chains outward rather than being eaten.
+
+**What changed:** `WidgetTree.ReportPointer(PointerFrame, WidgetLooks)` is now the one way a pointer reaches
+the widgets, and it returns the widget clicked (`NoWidget` for none); `ReportThePointerLeft()` ends a press
+when the pointer leaves the window or the window loses focus. The four hand-set `Report*` methods are gone:
+nothing sets hover or press from outside any more, the tree works it out from the frame it is given. Routing
+lives in `WidgetTree.Pointer.cs`; hit testing gained a private walk that skips widgets which do not take the
+pointer, so a disabled button is neither hovered nor pressed. Assumptions A4 (the `PointerFrame` value), A5
+(capture) and A6 (the wheel step) record the choices.
+
+**Evidence:** `GREEN in 171.2s` (build 94.9s, fast tests 68.7s, guard scan 7.5s; the PC was 40% busy, so the
+fast-test limit was not judged). `Economicon.UI.Tests` 589/589, up from 550. New: `PointerRoutingTests` (17:
+hover enter and leave, a press that is not yet a click, release inside and outside, a press and release in one
+frame as one click that still shows pressed, the frame after it, a drag off and back, a drag onto another
+button clicking neither, a frame the button is no longer down in, a disabled button, the pointer leaving while
+pressed and coming back, and a release over the widget that took a removed pressed one's index) and
+`WheelRoutingTests` (5: the list alone, chaining out at the bottom and at the top, nothing to scroll, and
+zero bytes). Allocation: `ReportPointer_OverAScreenOfAThousandWidgets_AllocatesNothing` reports a press and a
+notch together over 1,000 widgets on a 2560-pixel screen, 0 bytes;
+`ReportPointer_TheWheelOverAListItScrolls_AllocatesNothing` 0 bytes.
+`LayOut_AFrameInWhichOnlyTheHoverMoved_LaysOutNoWidgetAgain` holds hover to 0 widgets re-laid out.
+
+**Looked at, not only the tests:** the pointer has no `econ` surface yet - T3 gives the host its input step and
+T7 proves a response lands in a running host's pixels - so what was looked at here is the drawn path the change
+touches: `Economicon.Cli.Rendering.Tests` (10/10, 1s) draws the scrolling table and the 5,000-widget layout
+scenes on a real GPU through the layout that now also records the scroll range, and they draw what they drew
+before. The full `table-load` and `layout-load` bench scenarios were not run: the orchestrator note above
+holds heavy runs while other agents use this PC.
+
+**Notes for review (reasons):** `src/Economicon.UI/PublicAPI.Unshipped.txt` changed because the task adds
+`PointerFrame`, `WidgetLooks.WheelStep`, `ReportPointer` and `ReportThePointerLeft` and removes the four
+`Report*` methods they replace. `ButtonWidgetTests`'s disabled-button test was renamed to
+`WriteDrawList_ADisabledButtonThePointerPressesOn_PaintsNeitherHoverNorPress` because the behaviour it asserts
+changed: a disabled button can no longer be hovered at all, so the pointer is pressed on it rather than hover
+and press being set by hand. Three tests in `WidgetIdentityTests` and three in `ButtonWidgetTests` now drive
+the pointer because the methods they called are gone.
+
+**Follow-ups (not tasks):** `PointerFrame` carries one button and a vertical wheel only; a second button, the
+middle button and horizontal wheels are not in this goal. The wheel walks up from the widget under the pointer
+each notch, which is a parent walk per notch rather than per frame; nothing this goal draws makes that
+measurable.
