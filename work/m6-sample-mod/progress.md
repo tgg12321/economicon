@@ -244,3 +244,110 @@ note the check prints is T1's `<Nullable>enable</Nullable>` in the sample's proj
 - `SampleCodeModBuildTests`, `SampleCodeModRunTests` and `ModdingGuideTests` each build the sample once, so a
   full run builds it three times (about 10s each) past the one shared `dotnet pack`. A pack built once and
   shared, as `PackedFeed` does with the feed, would cut that to one; not worth a task at seconds.
+
+## 2026-12-23: T3 - the mod's own def type, its defs, and the store built from them
+
+The mod now brings a def type of its own, `sample.code:part`, with a record (`PartDef`: `start` and `step`,
+both whole numbers) and the one `[JsonSerializable]` line a def type asks of its author (`TallyDefs`). Its
+pack ships two defs of that type in `pack/defs/parts.json` (`part-001` starts at 0 and steps by 3,
+`part-002` starts at 10 and steps by 5), and `TallyModule` registers the def type, gives its store a row per
+part and two columns (the tally and that part's own step), fills both from the defs while the world is built,
+and ticks every row by its own step. The guide grew the def type (section 3), the content file (section 7) and
+a last step that reads a def back (section 10); the committed files and the page's blocks are the same text,
+which `GuidesFiles_AreTheCommittedSample` holds.
+
+**`econ content` had to learn to read a pack's own def types first.** The verb took its def types from the
+host's catalog alone, so the mod's pack - whose def type lives in the pack's own code - had every def of it
+reported as `unknown-def-type`, and `econ content validate` on the built pack, which the guide's own step runs,
+would have exited non-zero. `ContentCommand` now adds the modules the packs' code declares to the host's, the
+way `NamedPacks` already does for `econ inspect` and `econ replay`, and takes both its def types and its rule
+values from that list (`ContentCommand.Modules.cs`). Two things fall out of it:
+
+- The number `econ content validate` prints as the fingerprint over a pack that carries code is now the number
+  a run over the same packs takes. It was not before: a run's def types include the packs' own
+  (`NamedPacks.Read`), and this verb's did not, so the two could never agree on a code pack. No test had
+  caught it because the one that compares them (`ContentValidate_APackCarryingAMod_...`) built its expected
+  value from the same host-only def types the verb used.
+- `econ content validate` now makes the modules a code pack declares, which is the first moment that pack's own
+  code runs (docs/formats/pack-code.md, "What a host can see first"). It already loaded those assemblies for
+  the fingerprint. The verb that lists what a pack carries and makes no module of it is still
+  `econ content code`, untouched; the guide's section 9 now says this outright instead of claiming the check
+  runs no line of the pack's code, which would have been false.
+
+**Evidence.** `check.ps1` GREEN in 123.6s (build 19.4s, fast tests 93.7s, guard scan 10.4s) with no new note,
+while other programs used 44% of the PC. The slow fixtures this task touches are 21 of 21 passed:
+`SampleCodeModRunTests` (now 5, with `InspectOfTheRun_ShowsEachRowStartedFromItsOwnDef` and
+`ContentOfTheModsPack_ShowsItsOwnDefTypeAndItsDefsWithThePackTheyCameFrom`), `ModdingGuideTests` (now 4, with
+`GuidesSteps_PrintTheModsOwnDefFromThePackTheyBuilt`), `SampleCodeModBuildTests` and `SampleCodeModTests`. The
+CLI's own fast case is `ContentDef_ADefOfATypeThePacksOwnCodeBrings_PrintsItWithThatPack`, and all 369 other
+`Economicon.Cli.Tests` content cases pass unchanged.
+
+**The tests have teeth.** Each was run red first. `ContentDef_ADefOfATypeThePacksOwnCodeBrings_...` failed with
+`unknown-def-type 'testmod:widget'` before the verb read the pack's code.
+`InspectOfTheRun_ShowsEachRowStartedFromItsOwnDef` and
+`ContentOfTheModsPack_ShowsItsOwnDefTypeAndItsDefsWithThePackTheyCameFrom` failed on a store of one row and on
+a def nothing had loaded, and `AdvanceOfAWorldHoldingTheMod_AllocatesNothingPerTick` failed comparing one row
+against two. The second-row assertion also holds that the two rows' numbers differ, so a module that read one
+def for every row would still be caught.
+
+**What I looked at.** I packed this checkout, copied the committed mod to a folder outside the repository,
+built it there by hand and ran `econ` on what the build laid out:
+
+- `econ content validate` over the mod's pack alone: one pack in load order, carrying
+  `code/SampleCodeMod.dll@simulation`, `defs: read and checked against the def types this run knows`, and
+  `no faults` - with its def type known only because its own code brought it.
+- `econ content def --id sample.code:part-001`: `sample.code:part-001 sample.code:part slot 0 at sample.code
+  defs/parts.json:6`, then `start whole 0` and `step whole 3` on that same line of that same file; `part-002`
+  prints slot 1 with `start whole 10` and `step whole 5`.
+- `econ content ids`: `2 content ids / 0 sample.code:part-001 / 1 sample.code:part-002`.
+- `econ run` with a snapshot over the base pack and the mod's, at 3 and at 7 ticks:
+  `World built from 2 packs: sample 1.0.0, sample.code 1.0.0`.
+- `econ inspect` of that snapshot on `sample.code:tallies`, both packs named: `columns long long / 2 rows /
+  0 9 3 / 1 25 5` after 3 ticks and `0 21 3 / 1 45 5` after 7. Each row is its own def's start plus its own
+  def's step once a tick, and the step column holds what the def wrote.
+- `econ inspect` with no query: `3 stores`, among them `sample.code:tallies 56 bytes 0x35574E02F18D7EA8` - the
+  store grew from 32 to 56 bytes with its second row and second column, and is hashed into the world's state
+  like any other.
+
+**Decisions with no trade-off** (one line each, as the workflow doc allows):
+- Chose the def type `sample.code:part` over `sample.code:tally`: the module is already `sample.code:tally`,
+  and one string naming both a module and a def type reads as one thing in the verb's output when it is two.
+- Chose two whole-number fields (`start`, `step`) over a field of every kind the loader can read: the base
+  pack already exercises every kind (`ThingDef`), and this file is a page a modder copies.
+- Chose to keep the store's rows fixed to the defs the module names, as `SampleModule.Rows` does, over sizing
+  the store by however many defs of that type a load holds: a store's shape is what saves and state hashes are
+  written against, so content must not decide it.
+- Chose to put each part's step in a column of the store over a private array in the system: it is then in
+  `econ inspect` beside the tally it drives, for no extra work, and the system reads only the store.
+- Chose to rename `pack/defs/tallies.json` to `pack/defs/parts.json`: the file holds parts, and T2 had left it
+  empty for exactly this task.
+- Chose to leave the brought module out where the host's catalog already has one of that ID, rather than
+  reporting a second fault for it: where a world is built from those packs that is already a fault naming the
+  pack (`ScenarioCode.AlreadyHeldBy`), and this verb builds no world.
+
+**Test changes this task needed, each the behavior changing rather than a test weakening:**
+- `SampleCodeModRunTests` reads two rows instead of one and gets its expected numbers from the defs the mod
+  ships (`TheParts`); its allocation test now hands the world the pack's own content, because a store whose
+  rows come from defs is a store of zeros in a world built without them.
+- `SampleCodeModBuildTests` expects `defs/parts.json` in the laid-out pack, the file that replaced
+  `defs/tallies.json`.
+- `ModdingGuideTests.GuidesSteps_LeaveThePackTheLastStepChecks` is now
+  `GuidesSteps_LeaveThePackItsCheckAccepts` and finds the check by its command: the page's last step is no
+  longer the check, because reading a def back comes after it.
+- The four tests that handed `econ content` a def-type registry now hand it the modules that registry was
+  built from (`ContentChecked`, `ContentValidateFingerprintTests`, `ContentSchemaCommandTests`,
+  `ContentWriteCommandTests`). Their def types and values are the same modules' as before, so the validate
+  goldens and the fingerprints they assert are unchanged.
+- `PackFolder.PackCarrying` takes content files beside the code, which is what a pack carrying a mod and defs
+  of that mod's own type looks like.
+
+**Follow-ups noticed (not tasks):**
+- `Profile_PatchedLoad_StaysWithinTheMeasuredLiveMemoryCeiling` (a slow test of `Economicon.Cli.Tests`) fails
+  on this PC at 47.0 MB against a 33.4 MB ceiling. Its test and the code it measures are identical to `main`
+  and nothing of this goal touches that path, so it is not this branch's. It will fail the full check at
+  finish; raising a budget is the owner's, so it is recorded here rather than changed.
+- A pack's own code now brings its def types and rule values to `econ content`, because both come from the one
+  module list. What a run of the verb still cannot know is a game's own catalog: `econ` has the engine's.
+- The scratch folder this session built the mod in lies outside the repository, under the user folder as
+  `economicon-t3-look`, and could not be deleted from here: writes outside the repo are refused. It holds
+  nothing but what this session put there (a copy of the mod and its restored packages).

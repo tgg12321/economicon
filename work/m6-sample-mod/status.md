@@ -1,3 +1,3 @@
-**Now:** The example mod now tracks something of its own and you can watch it change; 2 of 9 steps done
+**Now:** The example mod now brings a new kind of content of its own; 3 of 9 steps done
 **Health:** on-track
-**Updated:** 2026-12-23T21:16:58Z
+**Updated:** 2026-12-23T22:51:42Z

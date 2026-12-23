@@ -48,7 +48,7 @@
         "`econ content` shows the mod's def type and its defs with the pack they came from"
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
