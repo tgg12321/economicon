@@ -645,3 +645,23 @@ in the native image too.
 **Follow-ups:** none blocking. The scene builds the draw list and does not hand it to the renderer, because no
 renderer path consumes a `UiDrawList` yet (the `table-load` scene of the widgets goal does the same); when one
 exists, both scenes should draw what they build.
+
+## Orchestrator note (2026-12-23): `m5-widgets` is on `main`; merge it first
+**First step: merge `origin/main`** (515a06bf or later) into this branch, before any task. It conflicts, and the
+conflicts are design, not text: `m5-widgets` replaced the fixed widget kinds with a registry (`WidgetTypes.Register`,
+`WidgetType` with `LayOut`, `TakesPointer` and `WriteDrawList`; one state object per widget through `StateOf<T>`),
+`WriteDrawList` takes `WidgetLooks`, and `GameHost.NextFrame` moved to `GameHost.Frames.cs` with the interface's input
+step in `GameHost.Input.cs`. Read `work/m5-widgets/summary.md` first.
+Conflicts: `GameHost.cs` (your per-frame binding counts go into `GameHost.Frames.cs`), `HostFrameReport.cs`, `RowSource.cs`,
+`TableWidget.cs`, `TableRebuildTests.cs`, `GameHostTests.Driver.cs` and three public API files. Then T7 and T8 are open.
+T9 still waits on `m4-frame-bench` reaching `main`.
+In the `PublicAPI.Unshipped.txt` files keep both sides, minus whatever no longer exists, and let the build say what is
+left. Files the merge brings in from `main`, process files included, are taken from `main` as they are. Check that no
+conflict marker is left before you commit, and run `check.ps1` on the merge before going on.
+
+**Timeouts.** This session runs with `ECONOMICON_CI_TIMEOUT_SCALE=3`, the scale CI uses, because stuck-build limits kept
+failing on this PC while several agents build. It changes no check and no budget.
+
+**Cleaning up.** Before a recursive delete, resolve the target to an absolute path, list what it holds and confirm it
+is the scratch folder you made. Pass that absolute path: never a bare glob, a variable that could be empty, or a
+delete after a `cd`. If it holds anything you do not recognise, leave it and say so.
