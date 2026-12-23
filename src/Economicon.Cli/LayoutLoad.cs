@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text;
 using System.Text.Json;
@@ -94,7 +94,7 @@ public sealed class LayoutLoad : IDisposable
         var sprites = (rowSlots * (1 + TableColumns))
             + (rowSlots * TableColumns * TableWidget.CharactersPerCell);
 
-        _scene = UiScene.Of(name, widthInPixels, heightInPixels, sprites);
+        _scene = UiScene.Of(name, widthInPixels, heightInPixels, sprites, UiScene.NoLines);
         try
         {
             _rows = new TableLoadRows(TableRows, TableColumns);

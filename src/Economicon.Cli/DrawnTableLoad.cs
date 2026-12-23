@@ -45,7 +45,7 @@ public sealed class DrawnTableLoad : IDisposable
         var sprites = (rowSlots * (1 + TableLoad.Columns))
             + (rowSlots * TableLoad.Columns * TableWidget.CharactersPerCell);
 
-        _scene = UiScene.Of(name, size.AreaWidth, size.AreaHeight, sprites);
+        _scene = UiScene.Of(name, size.AreaWidth, size.AreaHeight, sprites, UiScene.NoLines);
         try
         {
             // The scene is built first because a table lays its cells out in the scene's face as it is built.
