@@ -89,6 +89,20 @@ public class SampleCodeModTests
     }
 
     [Test]
+    public void TheGuide_SaysPlainlyThatModCodeIsNotSandboxed()
+    {
+        // The one thing a modder - and the player who installs what they write - has to be told outright, and
+        // the page says it in a heading of its own (goal.md, *Done when*).
+        var guide = ModdingGuide.Text;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(guide, Does.Contain("## Mod code is not sandboxed"));
+            Assert.That(guide, Does.Contain("There is no sandbox"));
+        });
+    }
+
+    [Test]
     public void SampleCodeMod_NamesTheSdkPackageVersionTheEngineShips()
     {
         // The version is written out, as a modder writes it, so nothing of this repository's reaches the

@@ -161,9 +161,23 @@ public class CommittedPackTests
             .OrderBy(static manifest => manifest.Id, StringComparer.Ordinal),
     ];
 
-    /// <summary>Each committed pack as the loading call takes it: the folder its manifest sits in.</summary>
+    /// <summary>
+    /// Each committed pack as the loading call takes it: the folder its manifest sits in. A mod built from the
+    /// SDK package is left out - the folder committed beside its project is what the build reads, and the pack
+    /// it lays out beside the assembly is the one a game loads, so the committed folder names an assembly that
+    /// is not in it by design (docs/modding/code-mods.md). Its manifest is still read above with every other.
+    /// </summary>
     private static string[] PackFolders() =>
-        [.. Manifests().Select(manifest => Path.GetDirectoryName(manifest)!)];
+        [.. Manifests()
+            .Select(manifest => Path.GetDirectoryName(manifest)!)
+            .Where(folder => !IsLaidOutByItsOwnBuild(folder))];
+
+    // Derived from the project beside the pack rather than named here, so a mod committed later is left out
+    // the day it is written.
+    private static bool IsLaidOutByItsOwnBuild(string packFolder) =>
+        Directory
+            .EnumerateFiles(Path.GetDirectoryName(packFolder)!, "*.csproj")
+            .Any(project => File.ReadAllText(project).Contains("Economicon.ModSdk", StringComparison.Ordinal));
 
     private static bool IsNotThePackCommittedToFault(string folder) =>
         !string.Equals(Path.GetFileName(folder), TheFolderOfThePackCommittedToFault, StringComparison.Ordinal);
