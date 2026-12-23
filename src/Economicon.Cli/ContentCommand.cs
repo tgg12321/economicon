@@ -17,19 +17,18 @@ namespace Economicon.Cli;
 internal static partial class ContentCommand
 {
     /// <summary>
-    /// Runs one <c>econ content</c> command line. <paramref name="defTypes"/> are the def types the packs'
-    /// defs are checked against, or null when none were handed in: without them nothing says what fields a
-    /// def has, so stage (b) is reported as not run rather than reporting every def of every pack as one of a
-    /// type nobody registered. <paramref name="values"/> are the values those same modules let a rule name.
-    /// <paramref name="modules"/> are the modules of the host running the verb, which are one of the three
-    /// parts of the fingerprint it prints.
+    /// Runs one <c>econ content</c> command line. <paramref name="hostModules"/> are the modules of the host
+    /// running the verb: their def types are what the packs' defs are checked against and their rule values
+    /// what those defs' rules may name, and the packs' own code brings its modules in beside them. A host
+    /// that names none registers no def type, so stage (b) is reported as not run rather than reporting every
+    /// def of every pack as one of a type nobody registered. <paramref name="modules"/> are the same host's
+    /// modules with their versions, which are one of the three parts of the fingerprint it prints.
     /// </summary>
     public static int Run(
         string[] options,
         TextWriter output,
         TextWriter error,
-        DefTypeRegistry? defTypes = null,
-        RuleValueCatalogue? values = null,
+        IReadOnlyList<IModule>? hostModules = null,
         IReadOnlyList<FingerprintedModule>? modules = null)
     {
         if (ContentOptions.Parse(options) is not { } asked)
@@ -38,15 +37,16 @@ internal static partial class ContentCommand
         }
 
         // What a def file may hold comes from the def types alone, so schema opens no pack: it writes the
-        // schema of every def type this run knows and reads nothing.
+        // schema of every def type this run knows and reads nothing. No pack is read, so no pack's code
+        // brings a def type to it either.
         return asked.Verb == ContentVerb.Schema
-            ? WriteSchemas(asked, output, error, defTypes)
-            : ReadPacks(asked, options, output, error, defTypes, values, modules ?? []);
+            ? WriteSchemas(asked, output, error, ModuleDefTypes.Of([.. hostModules ?? []]))
+            : ReadPacks(asked, options, output, error, hostModules ?? [], modules ?? []);
     }
 
     private static int ReadPacks(
-        ContentOptions asked, string[] options, TextWriter output, TextWriter error, DefTypeRegistry? defTypes,
-        RuleValueCatalogue? values, IReadOnlyList<FingerprintedModule> modules)
+        ContentOptions asked, string[] options, TextWriter output, TextWriter error,
+        IReadOnlyList<IModule> hostModules, IReadOnlyList<FingerprintedModule> modules)
     {
         PackSet packs;
         try
@@ -71,28 +71,35 @@ internal static partial class ContentCommand
 
         using (packs)
         {
-            // Stage (b) only where the def types are known, and not for the layered answer for one path,
-            // which is about the files of a pack set and says nothing about its defs.
-            // The values a rule may name come from the same modules the def types do. A verb handed none
-            // checks the packs' rules against an empty catalogue, so a pack whose rules name only their own
-            // def's fields loads and one naming a value is reported as naming a value nothing registered.
-            var load = defTypes is { Count: > 0 } && asked.Verb is not (ContentVerb.File or ContentVerb.Code)
-                ? ContentLoad.Of(packs, defTypes, values ?? new RuleValueCatalogue([]), WorldSettingsDef.Check)
-                : null;
-
-            var code = TheCodeOf(asked, packs, load);
-
-            if (ReasonItCouldNotWrite(asked, packs, load, defTypes, out var wrote) is { } why)
-            {
-                return AnEngineError(error, why);
-            }
-
-            return Reported(
-                asked,
-                Report(asked, packs, load, code, defTypes ?? ModuleDefTypes.Of(), wrote, modules),
-                output,
-                error);
+            return Read(asked, packs, output, error, hostModules, modules);
         }
+    }
+
+    // What the verb answers over a pack set that opened: the stages it needs run, and the report written.
+    private static int Read(
+        ContentOptions asked, PackSet packs, TextWriter output, TextWriter error,
+        IReadOnlyList<IModule> hostModules, IReadOnlyList<FingerprintedModule> modules)
+    {
+        // The host's modules and the ones the packs' own code brings, which is where a pack that carries a
+        // mod gets its def types from: a modder checking their own pack has the mod in no catalog, and a run
+        // over the same packs reads them against exactly this list (NamedPacks).
+        var withTheirs = ModulesOf(hostModules, packs, asked.Verb);
+        var defTypes = ModuleDefTypes.Of([.. withTheirs]);
+
+        // Stage (b) only where the def types are known, and not for the layered answer for one path, which is
+        // about the files of a pack set and says nothing about its defs. The values a rule may name come from
+        // the same modules the def types do. A verb whose modules register none checks the packs' rules
+        // against an empty catalogue, so a pack whose rules name only their own def's fields loads and one
+        // naming a value is reported as naming a value nothing registered.
+        var load = defTypes.Count > 0 && asked.Verb is not (ContentVerb.File or ContentVerb.Code)
+            ? ContentLoad.Of(packs, defTypes, ModuleRuleValues.Of([.. withTheirs]), WorldSettingsDef.Check)
+            : null;
+
+        var code = TheCodeOf(asked, packs, load);
+
+        return ReasonItCouldNotWrite(asked, packs, load, defTypes, out var wrote) is { } why
+            ? AnEngineError(error, why)
+            : Reported(asked, Report(asked, packs, load, code, defTypes, wrote, modules), output, error);
     }
 
     /// <summary>

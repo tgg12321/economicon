@@ -84,12 +84,24 @@ internal sealed class PackFolder : IDisposable
     /// which is what a pack with a mod in it looks like: the bytes are written here as any other file would
     /// be, so nothing of the test's own build decides how the loader reaches them.
     /// </summary>
-    public string PackCarrying(string folderName, byte[] code)
+    /// <param name="folderName">What the folder and the pack it holds are called.</param>
+    /// <param name="code">The bytes of the one assembly the manifest names.</param>
+    /// <param name="files">
+    /// The content files the pack carries beside that code, which is what a mod shipping defs of its own
+    /// type looks like.
+    /// </param>
+    public string PackCarrying(string folderName, byte[] code, params (string Path, string Text)[] files)
     {
         ArgumentNullException.ThrowIfNull(code);
+        ArgumentNullException.ThrowIfNull(files);
 
         Write($"{folderName}/pack.json", Manifest(folderName, carriesCode: true));
         WriteBytes($"{folderName}/{CodePath}", code);
+        foreach (var file in files)
+        {
+            Write($"{folderName}/{file.Path}", file.Text);
+        }
+
         return PathOf(folderName);
     }
 
