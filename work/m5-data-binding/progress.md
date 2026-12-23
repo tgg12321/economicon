@@ -1054,3 +1054,69 @@ fields has no second assembly to be written in within these tests.
 **The full gate on this task's commit** (`6c7ef59a`), which acceptance item 4 asks for:
 `pwsh -NoProfile -File scripts/check.ps1 -Full`: `[ok] build 79.1s`, `[ok] tests (all) 792.5s`,
 `[ok] guard scan 27.0s`, **GREEN in 898.7s**, exit 0, with the same seven notes and no new one.
+
+## 2026-12-23 — Adversary round 2
+
+**Verdict: SHIP.** Round 2 only confirmed round 1's one blocking finding (the `[Bound]` list over a row the
+lookup can read no column of, fixed by T10 at `6c7ef59a`); it swept nothing new, as the workflow asks. Its own
+full gate in its own worktree at the head `673fa82e`: `[ok] build 33.6s`, `[ok] tests (all) 924.4s`,
+`[ok] guard scan 25.0s`, **GREEN in 983.1s**, with the same seven notes for review this goal already accounts
+for. **No findings.**
+
+**What it proved, with its own probes rather than the committed tests.** Eighteen probe compilations driving
+`ViewModelGenerator` through `GeneratorRun`, all passing: nine zero-column row shapes (auto-property as
+`{ get; set; }`, `{ get; init; }`, `{ get; }` and over `Fixed64`, a row with no member at all, a row of nothing
+but a method, a constant, a static field, and the mixed case) each report `ECON0137` on the list property's own
+line and write no file; four unreachable-field shapes (`private`, private beside a good column,
+`private readonly`, `private Fixed64`) each report `ECON0138` on the field's own line and write no file; two bad
+lists in one view model report both refusals in declaration order; a row whose only field is badly typed reports
+`ECON0133` alone, with `ECON0137` correctly held back; and a good two-column row is still written, compiles
+clean and still carries `MarkRowsThatMoved`. No `CS0122` in any of them.
+
+**Two shapes the committed tests do not have, and both hold.** A row struct emitted into a *second assembly*
+with an `internal` field, referenced from the view model's compilation, is refused with `ECON0138` — the case
+T10's write-up listed as untested for want of a second assembly. It works because the check asks Roslyn's own
+`Compilation.IsSymbolAccessibleWithin` rather than reading the `private` keyword. And a **positional
+`record struct`** row (`internal record struct Reading(long Entity, Fixed64 Degrees);`), the most ordinary
+modern way to write one, is refused with `ECON0137`.
+
+**Every part of the fix is load-bearing.** Three mutations in its own worktree, each run against the whole
+390-test `Economicon.Analyzers.Tests` suite: removing the accessibility arm in `ColumnsOf` reddens 2 tests
+(`Generate_APrivateRowFieldBesideAColumn_IsRefused`, `Generate_APrivateRowFieldAsTheRowsOnlyField_IsRefused`);
+removing the no-column refusal in `Read` reddens 4 (`Generate_ARowWithNoMemberAtAll_IsRefused`,
+`Generate_ARowOfNothingButAConstant_IsRefused`, `Generate_ARowOfNothingButAStaticField_IsRefused`,
+`Generate_ARowWhoseColumnsAreProperties_...`); and dropping only the `refuses.Count == refusedBefore` guard that
+holds `ECON0137` back reddens 1. Even that sub-clause is pinned by a test. Two weaker mutations never reached
+the tests: the build's own analyzers refused them (CS0162, IDE0060).
+
+**Nothing that worked broke.** `git diff 6c7ef59a..HEAD` over `src/Economicon.Analyzers`, `src/Economicon.UI`,
+the bind-load files and both test projects is **empty** — no m5 code moved since the fix. The golden and the
+four caching tests are unchanged and green, `testmods/TestMod.Presentation` and every other view model build,
+and the deleted `moved.Clear()` arm is unreachable: a `Rows` property with no column can now only come from a
+row whose field was already refused, and that path writes no file at all.
+
+**It checked the guardrails in the diff since round 1 itself.** `786e22e6` loosens nothing: the widget
+allocation test still asserts 0 bytes on the frame thread *and* on every other thread, now reading the
+other-thread baseline after the warm-up through the pre-existing `Allocation.MeasureEveryThread` that the drawn-table
+and layout scenes already use; the missing-packs test still asserts the exit code, the named folder, no picture
+and no output, now against an empty temp folder instead of renaming the live `samples` folder under a Windows
+file lock. No test removed, skipped or loosened, no budget raised, no suppression added.
+
+**Its three notes, all taken as follow-ups** (non-blocking, and none reached by this goal's own use):
+- Its first full gate went red once on
+  `ServeCommandTests.Stop_WhileAnotherClientIsStillBeingAnswered_LetsThatAnswerArriveWhole`
+  (`EndOfStreamException`), with two full gates running on the PC at once; the 21 `ServeCommandTests` pass alone
+  in 5s and its second gate on a quiet machine was green. This goal touches no serve or control-client code, and
+  the flake is already recorded in `work/m4-sample-ci/progress.md` ("Follow-up: a flaky stop in the served-world
+  tests", same message, same stop handshake, a different test). Still open for whoever owns the serve verbs.
+- A cross-assembly row's unreachable field is refused correctly but with no file and no line, because a metadata
+  symbol has no source location and `SourcePlace.Of` falls back to `Location.None`. T10 already listed this case
+  as a follow-up; round 2 shows the refusal itself holds.
+- The positional `record struct` row is the shape most likely to bite a mod author next. It is refused
+  correctly, but it is not among the committed cases; adding it to `ViewModelRefusalTests` is a one-line guard.
+  Taken as a follow-up rather than done here: extra coverage of a path the committed auto-property cases already
+  exercise is a follow-up by the workflow doc, and a review session does not build.
+
+**The engine's own full gate at the head**, run in this session in the goal worktree on `d2af5423`:
+`[ok] build 123.5s`, `[ok] tests (all) 992.6s`, `[ok] guard scan 19.7s`, **GREEN in 1,135.8s**, exit 0, with the
+same seven notes.
