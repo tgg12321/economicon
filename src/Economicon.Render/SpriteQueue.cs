@@ -35,6 +35,15 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
     private readonly int[] _itemsPerPass = new int[PassCount];
     private readonly SpriteOrder _order;
 
+    // The clip each pass is drawing under, as its four edges rather than a rectangle, because every sprite is
+    // tested against them (the draw list measured the same thing in T5). A pass that was given no clip holds
+    // the widest edges there are, so the test a sprite passes is the same one either way and the uncut path
+    // needs no flag of its own.
+    private readonly float[] _clipLeft = new float[PassCount];
+    private readonly float[] _clipTop = new float[PassCount];
+    private readonly float[] _clipRight = new float[PassCount];
+    private readonly float[] _clipBottom = new float[PassCount];
+
     private SDL_GPUGraphicsPipeline* _pipeline;
     private SDL_GPUSampler* _nearest;
     private SDL_GPUSampler* _linear;
@@ -56,6 +65,7 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
         _order = new SpriteOrder(_keys.Length);
         _meshes = new MeshDraw[meshesPerFrame];
         _sorted = new MeshInstance[meshesPerFrame];
+        ClipNothing();
 
         try
         {
@@ -76,10 +86,34 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
         }
     }
 
-    /// <summary>Takes one sprite for a pass. The caller has judged the pass, the texture and the sprite.</summary>
+    /// <summary>Cuts the pass's later sprites to that rectangle, until the frame ends or it is given another.</summary>
+    internal void ClipTo(RenderPass pass, in ClipRect clip)
+    {
+        var which = (int)pass;
+        _clipLeft[which] = clip.Position.X;
+        _clipTop[which] = clip.Position.Y;
+        _clipRight[which] = clip.Position.X + clip.Size.X;
+        _clipBottom[which] = clip.Position.Y + clip.Size.Y;
+    }
+
+    /// <summary>
+    /// Takes one sprite for a pass, cut to the pass's clip. The caller has judged the pass, the texture and
+    /// the sprite. A sprite the clip leaves nothing of is not taken.
+    /// </summary>
     /// <exception cref="InvalidOperationException">The frame already holds as many sprites as it can.</exception>
     internal void Add(RenderPass pass, Texture texture, Material material, in Sprite sprite)
     {
+        var which = (int)pass;
+        var left = sprite.Position.X;
+        var top = sprite.Position.Y;
+        var right = left + sprite.Size.X;
+        var bottom = top + sprite.Size.Y;
+        if (right <= _clipLeft[which] || left >= _clipRight[which]
+            || bottom <= _clipTop[which] || top >= _clipBottom[which])
+        {
+            return;
+        }
+
         if (_count == _capacity)
         {
             throw new InvalidOperationException(
@@ -89,11 +123,15 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
         // The record the GPU reads is built here, where the sprites are walked in the order they were given:
         // building it in the gather below instead meant touching a sprite twice, the second time out of
         // order (progress.md, T8).
-        _records[_count] = SpriteInstance.Of(sprite, texture);
+        _records[_count] = left >= _clipLeft[which] && top >= _clipTop[which]
+            && right <= _clipRight[which] && bottom <= _clipBottom[which]
+            ? SpriteInstance.Of(sprite, texture)
+            : SpriteInstance.CutTo(
+                sprite, texture, _clipLeft[which], _clipTop[which], _clipRight[which], _clipBottom[which]);
         _batchedBy[_count] = new Batched(texture, material);
         _slots[_count + _meshCount] = _count;
         _keys[_count + _meshCount] = KeyOf(pass, sprite.SortKey);
-        _itemsPerPass[(int)pass]++;
+        _itemsPerPass[which]++;
         _count++;
     }
 
@@ -159,13 +197,24 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
         SDL_EndGPUCopyPass(copy);
     }
 
-    /// <summary>Forgets the frame's sprites, so the next frame starts empty.</summary>
+    /// <summary>Forgets the frame's sprites and clips, so the next frame starts empty and cuts nothing.</summary>
     internal void Reset()
     {
         _meshes.AsSpan(0, _meshCount).Clear();
         _meshCount = 0;
         _count = 0;
         _itemsPerPass.AsSpan().Clear();
+        ClipNothing();
+    }
+
+    // Edges no sprite can lie outside, so a pass nobody clipped cuts nothing. Half of float.MaxValue, because
+    // a sprite's own right edge is its position plus its size and the sum must not reach infinity.
+    private void ClipNothing()
+    {
+        _clipLeft.AsSpan().Fill(-float.MaxValue / 2);
+        _clipTop.AsSpan().Fill(-float.MaxValue / 2);
+        _clipRight.AsSpan().Fill(float.MaxValue / 2);
+        _clipBottom.AsSpan().Fill(float.MaxValue / 2);
     }
 
     public void Dispose()
@@ -232,140 +281,5 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
         };
         SDL_BindGPUFragmentSamplers(pass, first_slot: 0, &picture, 1);
         SDL_DrawGPUPrimitives(pass, CornersPerSprite, (uint)sprites, first_vertex: 0, first_instance: 0);
-    }
-
-    private SDL_GPUGraphicsPipeline* CreatePipeline(bool scene)
-    {
-        // A pipeline keeps what it needs of its shaders, so they are released once it is made.
-        var vertex = GpuCommands.CreateShader(_app, VertexShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, samplers: 0, uniformBuffers: 1);
-        try
-        {
-            var fragment = GpuCommands.CreateShader(_app, FragmentShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT, samplers: 1, uniformBuffers: 0);
-            try
-            {
-                return CreatePipeline(vertex, fragment, scene);
-            }
-            finally
-            {
-                SDL_ReleaseGPUShader(_app.Device, fragment);
-            }
-        }
-        finally
-        {
-            SDL_ReleaseGPUShader(_app.Device, vertex);
-        }
-    }
-
-    private SDL_GPUGraphicsPipeline* CreatePipeline(SDL_GPUShader* vertex, SDL_GPUShader* fragment, bool scene)
-    {
-        var records = new SDL_GPUVertexBufferDescription
-        {
-            pitch = SpriteInstance.Bytes,
-            input_rate = SDL_GPUVertexInputRate.SDL_GPU_VERTEXINPUTRATE_INSTANCE,
-        };
-        var attributes = stackalloc SDL_GPUVertexAttribute[]
-        {
-            new() { location = 0, format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4 },
-            new()
-            {
-                location = 1,
-                format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
-                offset = SpriteInstance.TexCoordRectangleOffset,
-            },
-            new()
-            {
-                location = 2,
-                format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM,
-                offset = SpriteInstance.TintOffset,
-            },
-        };
-        var colourTarget = PremultipliedAlphaTarget();
-        var pipeline = new SDL_GPUGraphicsPipelineCreateInfo
-        {
-            vertex_shader = vertex,
-            fragment_shader = fragment,
-            vertex_input_state = new()
-            {
-                vertex_buffer_descriptions = &records,
-                num_vertex_buffers = 1,
-                vertex_attributes = attributes,
-                num_vertex_attributes = 3,
-            },
-            primitive_type = SDL_GPUPrimitiveType.SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP,
-            depth_stencil_state = new()
-            {
-                enable_depth_test = scene,
-                compare_op = SDL_GPUCompareOp.SDL_GPU_COMPAREOP_LESS_OR_EQUAL,
-            },
-            target_info = new()
-            {
-                color_target_descriptions = &colourTarget,
-                num_color_targets = 1,
-                has_depth_stencil_target = scene,
-                depth_stencil_format = scene ? OffscreenTarget.DepthFormat : default,
-            },
-        };
-        var created = SDL_CreateGPUGraphicsPipeline(_app.Device, &pipeline);
-        return created is not null ? created : throw GpuCommands.Failure("create the sprite pipeline");
-    }
-
-    // Premultiplied alpha: result = source + destination * (1 - source alpha), on the colour and on the alpha
-    // (work/m4-render-core/progress.md, T3).
-    internal static SDL_GPUColorTargetDescription PremultipliedAlphaTarget() => new()
-    {
-        format = OffscreenTarget.Format,
-        blend_state = new()
-        {
-            enable_blend = true,
-            src_color_blendfactor = SDL_GPUBlendFactor.SDL_GPU_BLENDFACTOR_ONE,
-            dst_color_blendfactor = SDL_GPUBlendFactor.SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
-            color_blend_op = SDL_GPUBlendOp.SDL_GPU_BLENDOP_ADD,
-            src_alpha_blendfactor = SDL_GPUBlendFactor.SDL_GPU_BLENDFACTOR_ONE,
-            dst_alpha_blendfactor = SDL_GPUBlendFactor.SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
-            alpha_blend_op = SDL_GPUBlendOp.SDL_GPU_BLENDOP_ADD,
-        },
-    };
-
-    private SDL_GPUSampler* CreateSampler(SDL_GPUFilter filter)
-    {
-        var sampler = new SDL_GPUSamplerCreateInfo
-        {
-            min_filter = filter,
-            mag_filter = filter,
-            mipmap_mode = SDL_GPUSamplerMipmapMode.SDL_GPU_SAMPLERMIPMAPMODE_NEAREST,
-            address_mode_u = SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
-            address_mode_v = SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
-            address_mode_w = SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
-        };
-        var created = SDL_CreateGPUSampler(_app.Device, &sampler);
-        return created is not null ? created : throw GpuCommands.Failure($"create the sprite sampler for {filter}");
-    }
-
-    // The staging buffer a frame's records are written into, and the vertex buffer the GPU reads them from.
-    // Dispose releases whichever of the two was made.
-    private void CreateInstanceBuffers(int spritesPerFrame)
-    {
-        var bytes = (uint)checked(spritesPerFrame * SpriteInstance.Bytes);
-        var upload = new SDL_GPUTransferBufferCreateInfo
-        {
-            usage = SDL_GPUTransferBufferUsage.SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
-            size = bytes,
-        };
-        _staging = SDL_CreateGPUTransferBuffer(_app.Device, &upload);
-        if (_staging is null)
-        {
-            throw GpuCommands.Failure($"create a sprite staging buffer of {bytes} bytes");
-        }
-
-        var records = new SDL_GPUBufferCreateInfo
-        {
-            usage = SDL_GPUBufferUsageFlags.SDL_GPU_BUFFERUSAGE_VERTEX,
-            size = bytes,
-        };
-        _instances = SDL_CreateGPUBuffer(_app.Device, &records);
-        if (_instances is null)
-        {
-            throw GpuCommands.Failure($"create a sprite buffer of {bytes} bytes");
-        }
     }
 }

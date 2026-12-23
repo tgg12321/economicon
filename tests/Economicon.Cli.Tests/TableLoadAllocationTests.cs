@@ -24,7 +24,13 @@ internal sealed class TableLoadAllocationTests
     [Test]
     public void Frame_AWarmedFrameOfTheTableLoadShapeWithTheOnesThatSortAmongThem_AllocatesNothing()
     {
-        var load = new TableLoad(TimeProvider.System, WarmUpFrames, MeasuredFrames, SortEveryFrames);
+        var load = new TableLoad(
+            TimeProvider.System,
+            TableLoadSize.Full,
+            new FixedAdvanceFace(),
+            WarmUpFrames,
+            MeasuredFrames,
+            SortEveryFrames);
 
         var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, RunAFrame);
         var counts = load.Counts();
@@ -38,7 +44,7 @@ internal sealed class TableLoadAllocationTests
             Assert.That(counts["framesRun"], Is.EqualTo(WarmUpFrames + MeasuredFrames));
             Assert.That(counts["sortsRun"], Is.EqualTo((WarmUpFrames + MeasuredFrames) / SortEveryFrames));
             Assert.That(counts["cellTextsRebuilt"], Is.GreaterThan(0));
-            Assert.That(counts["rowsLaidOut"], Is.EqualTo(TableLoad.VisibleRows));
+            Assert.That(counts["rowsLaidOut"], Is.EqualTo(TableLoadSize.Full.VisibleRows));
         });
 
         void RunAFrame(int number)

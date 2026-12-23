@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
+using System.Numerics;
 using Economicon.Core;
 using Economicon.Platform;
 using Microsoft.Extensions.Logging;
@@ -38,6 +39,13 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
 
     // Null when the renderer was given no art source: then it has no textures by ID to load.
     private readonly TextureLoads? _loads;
+
+    // One opaque white texel, which every DrawRectangle is a sprite of: the sprite shader multiplies the
+    // texel by the tint, so the rectangle shows the tint and nothing else.
+    private readonly Texture _rectangles;
+
+    /// <summary>The texel the renderer fills rectangles from, for a test that waits until it has reached the GPU.</summary>
+    internal Texture RectangleTexel => _rectangles;
 
     private readonly PassCameras _cameras = new();
 
@@ -81,6 +89,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
             _loads = new TextureLoads(app, art, _uploads, MaxTargetSize, _logger);
         }
 
+        _rectangles = CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
         _slots = new Slot[settings.FramesInFlight];
         _watcher = new Thread(Watch) { IsBackground = true, Name = "GPU fence watcher" };
         _watcher.Start();
@@ -92,36 +101,6 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
             settings.SpritesPerFrame,
             settings.UploadBytesPerFrame,
             MaxTargetSize);
-    }
-
-    private static void CheckTheSettings(RendererSettings settings)
-    {
-        if (settings.FramesInFlight is < FewestFramesInFlight or > MostFramesInFlight)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(settings),
-                settings.FramesInFlight,
-                $"A renderer runs between {FewestFramesInFlight} and {MostFramesInFlight} frames in flight, the range SDL allows.");
-        }
-
-        if (settings.SpritesPerFrame < 1)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(settings),
-                settings.SpritesPerFrame,
-                "A renderer draws at least one sprite a frame.");
-        }
-
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(settings.MeshInstancesPerFrame, nameof(settings));
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(settings.MeshInstancesPerFrame, int.MaxValue / sizeof(MeshInstance), nameof(settings));
-        var bytesOfTheLongestRow = SizeEveryBackendGuarantees * OffscreenTarget.BytesPerPixel;
-        if (settings.UploadBytesPerFrame < bytesOfTheLongestRow)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(settings),
-                settings.UploadBytesPerFrame,
-                $"A frame carries at least one row of the largest texture this renderer allows, which is {bytesOfTheLongestRow} bytes.");
-        }
     }
 
     /// <inheritdoc/>
@@ -204,6 +183,22 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     }
 
     /// <inheritdoc/>
+    public void ClipTo(RenderPass pass, in ClipRect clip)
+    {
+        ThrowIfNoFrameIsRunning();
+        ThrowIfThePassDrawsNothing(pass);
+        _sprites.ClipTo(pass, clip);
+    }
+
+    /// <inheritdoc/>
+    public void DrawRectangle(RenderPass pass, Vector2 position, Vector2 size, Rgba tint, int sortKey = 0) =>
+        DrawSprite(
+            pass,
+            _rectangles,
+            new Material(TextureFilter.Nearest),
+            new Sprite(position, size, WholeTexel, tint, sortKey));
+
+    /// <inheritdoc/>
     public void DrawSprite(RenderPass pass, Texture texture, Material material, in Sprite sprite)
     {
         ArgumentNullException.ThrowIfNull(texture);
@@ -239,6 +234,9 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
 
         _sprites.Add(pass, texture, material, sprite);
     }
+
+    // The whole of the renderer's own texel, which every rectangle is drawn from.
+    private static TexelRect WholeTexel => new(0, 0, 1, 1);
 
     /// <inheritdoc/>
     public FrameReport EndFrame() => EndFrame(SDL_SubmitGPUCommandBufferAndAcquireFence);
@@ -339,6 +337,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         _watcher.Join();
         _uploads.Dispose();
         UploadsStopped = true;
+        _rectangles.Dispose();
         _loads?.ReleaseEveryTexture();
         _sprites.Dispose();
     }
@@ -356,39 +355,4 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         long uploadBytesPerFrame,
         long maxTargetSize);
 
-    // Every target or texture the renderer refuses, with the size asked for and the limit, so an agent sees why.
-    [LogMessage(
-        LogLevel.Error,
-        "Refused a {What} of {Width} by {Height} pixels: this renderer's limit is {MaxTargetSize} pixels on a side")]
-    private static partial void SizeRefused(
-        JsonLinesLogger logger, string what, long width, long height, long maxTargetSize);
-
-    private void ThrowIfOverTheLimit(string what, int width, int height)
-    {
-        if (width >= 1 && height >= 1 && width <= MaxTargetSize && height <= MaxTargetSize)
-        {
-            return;
-        }
-
-        SizeRefused(_logger, what, width, height, MaxTargetSize);
-        var message = width < 1 || height < 1
-            ? $"A {what} of {width} by {height} pixels is not a size: every side must be at least 1 and at most this renderer's limit of {MaxTargetSize} pixels."
-            : $"A {what} of {width} by {height} pixels is over this renderer's limit of {MaxTargetSize} pixels on a side.";
-        throw new ArgumentOutOfRangeException(
-            width < 1 || width > MaxTargetSize ? nameof(width) : nameof(height), message);
-    }
-
-    private static void ThrowIfThePassDrawsNothing(RenderPass pass)
-    {
-        if (pass is < RenderPass.Scene or > RenderPass.Ui)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(pass),
-                pass,
-                $"The {nameof(RenderPass.Scene)}, {nameof(RenderPass.Overlays)} and {nameof(RenderPass.Ui)} passes draw sprites; the {nameof(RenderPass.Shadows)} pass draws shadow casters, of which there are none yet, so it takes neither a camera nor a sprite.");
-        }
-    }
-
-    private OffscreenTarget ThrowIfNoFrameIsRunning() =>
-        _target ?? throw new InvalidOperationException("No frame is running: begin one before drawing or ending it.");
 }

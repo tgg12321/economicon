@@ -317,3 +317,22 @@ Economicon.Render.MaterialDef.Texture.init -> void
 Economicon.Render.PackMaterials.Prepare(Economicon.Render.IRenderer! renderer) -> void
 Economicon.Render.PackMaterials.TryResolve(Economicon.Core.NamespacedId id, out Economicon.Render.MeshMaterial material) -> bool
 Economicon.Render.PackMaterials.Failure(Economicon.Core.NamespacedId id) -> System.Exception?
+Economicon.Render.ClipRect
+Economicon.Render.ClipRect.ClipRect() -> void
+Economicon.Render.ClipRect.ClipRect(System.Numerics.Vector2 Position, System.Numerics.Vector2 Size) -> void
+Economicon.Render.ClipRect.Deconstruct(out System.Numerics.Vector2 Position, out System.Numerics.Vector2 Size) -> void
+Economicon.Render.ClipRect.Equals(Economicon.Render.ClipRect other) -> bool
+Economicon.Render.ClipRect.Position.get -> System.Numerics.Vector2
+Economicon.Render.ClipRect.Position.init -> void
+Economicon.Render.ClipRect.Size.get -> System.Numerics.Vector2
+Economicon.Render.ClipRect.Size.init -> void
+Economicon.Render.IRenderer.ClipTo(Economicon.Render.RenderPass pass, in Economicon.Render.ClipRect clip) -> void
+Economicon.Render.IRenderer.DrawRectangle(Economicon.Render.RenderPass pass, System.Numerics.Vector2 position, System.Numerics.Vector2 size, Economicon.Render.Rgba tint, int sortKey = 0) -> void
+Economicon.Render.Renderer.ClipTo(Economicon.Render.RenderPass pass, in Economicon.Render.ClipRect clip) -> void
+Economicon.Render.Renderer.DrawRectangle(Economicon.Render.RenderPass pass, System.Numerics.Vector2 position, System.Numerics.Vector2 size, Economicon.Render.Rgba tint, int sortKey = 0) -> void
+override Economicon.Render.ClipRect.GetHashCode() -> int
+static Economicon.Render.ClipRect.operator !=(Economicon.Render.ClipRect left, Economicon.Render.ClipRect right) -> bool
+static Economicon.Render.ClipRect.operator ==(Economicon.Render.ClipRect left, Economicon.Render.ClipRect right) -> bool
+~override Economicon.Render.ClipRect.Equals(object obj) -> bool
+~override Economicon.Render.ClipRect.ToString() -> string
+Economicon.Render.WindowTarget.DisplayScale.get -> float

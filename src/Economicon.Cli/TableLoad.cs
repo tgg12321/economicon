@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text;
 using System.Text.Json;
@@ -21,20 +21,11 @@ namespace Economicon.Cli;
 /// </remarks>
 internal sealed class TableLoad
 {
-    /// <summary>The shape goal.md asks for: the rows, the columns and the area they are shown in.</summary>
-    internal const int Rows = 10_000;
+    /// <summary>The columns every row holds, whatever size the run is.</summary>
     internal const int Columns = 8;
-    internal const int AreaWidth = 2_560;
-    internal const int AreaHeight = 1_440;
 
     /// <summary>A row's height in logical units, which with the area's height is what fits on a screen.</summary>
     internal const int RowHeight = 24;
-
-    /// <summary>The rows the area shows whole, which is what a frame may lay out, give or take its edges.</summary>
-    internal const int VisibleRows = AreaHeight / RowHeight;
-
-    /// <summary>How many rows' values the source moves and reports changed every frame.</summary>
-    internal const int ChangedRowsPerFrame = 1_000;
 
     /// <summary>How often the table is re-sorted: once a second at 144 frames a second.</summary>
     internal const int SortEveryFrames = 144;
@@ -46,20 +37,18 @@ internal sealed class TableLoad
     // A table lays out the rows the area shows and up to two beyond it, so the buffers a caller hands in are
     // sized for that many rows of quads, runs and glyphs and never grown again.
     private const int RowsBeyondTheArea = 2;
-    private const int RowSlots = VisibleRows + RowsBeyondTheArea;
-    private const int ColumnWidth = AreaWidth / Columns;
 
-    // The scroll positions a row-by-row scroll walks before it starts again. A table clamps its offset to its
-    // source, so without wrapping a pass of 10,000 frames would stop scrolling part way and measure a view
-    // that never moves.
-    private const int ScrollPositions = Rows - VisibleRows + 1;
+    // The share of the source's rows whose values move every frame: a tenth, which at the shape goal.md names
+    // is the thousand rows of ten thousand it asks for.
+    private const int ChangedRowsShare = 10;
 
     // The colours the table draws in, which a game or a mod reads from its own content: three greys, because
     // nothing about a colour changes what a frame costs.
-    private static readonly TableTints Tints = new(
+    internal static readonly TableTints Tints = new(
         new Rgba(16, 16, 16, 255), new Rgba(32, 32, 32, 255), new Rgba(224, 224, 224, 255));
 
     private readonly TimeProvider _time;
+    private readonly TableLoadSize _size;
     private readonly TableLoadRows _rows;
     private readonly TableWidget _table;
     private readonly WidgetTree _tree;
@@ -79,42 +68,92 @@ internal sealed class TableLoad
     private long _sortsRun;
     private long _cellTextsRebuilt;
     private long _rowsLaidOut;
+    private long _widgetsLaidOutAgain;
 
-    internal TableLoad(TimeProvider time, int warmUpFrames, int measuredFrames, int sortEveryFrames)
+    internal TableLoad(
+        TimeProvider time,
+        TableLoadSize size,
+        IFontFace face,
+        int warmUpFrames,
+        int measuredFrames,
+        int sortEveryFrames)
     {
         ArgumentNullException.ThrowIfNull(time);
+        ArgumentNullException.ThrowIfNull(face);
+        ArgumentOutOfRangeException.ThrowIfLessThan(size.AreaWidth, Columns, nameof(size));
+        ArgumentOutOfRangeException.ThrowIfLessThan(size.AreaHeight, RowHeight, nameof(size));
         ArgumentOutOfRangeException.ThrowIfNegative(warmUpFrames);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(measuredFrames);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sortEveryFrames);
 
+        // A run whose source cannot fill its area would scroll nowhere and lay out fewer rows than the load
+        // is about, so the size is refused rather than quietly measuring a smaller table.
+        ArgumentOutOfRangeException.ThrowIfLessThan(size.Rows, size.VisibleRows, nameof(size));
+
         _time = time;
+        _size = size;
         _warmUpFrames = warmUpFrames;
         _sortEveryFrames = sortEveryFrames;
         _frameCosts = new long[measuredFrames];
-        _rows = new TableLoadRows(Rows, Columns);
+        _rows = new TableLoadRows(size.Rows, Columns);
 
         Span<int> columnWidths = stackalloc int[Columns];
-        columnWidths.Fill(ColumnWidth);
-        _table = new TableWidget(_rows, columnWidths, RowHeight, new FixedAdvanceFace(), PixelSize);
+        columnWidths.Fill(size.AreaWidth / Columns);
+        _table = new TableWidget(_rows, columnWidths, RowHeight, face, PixelSize);
         _tree = new WidgetTree();
-        _tree.AddTable(WidgetTree.Root, _table);
+        _tree.Add(
+            WidgetTree.Root,
+            _tree.KindFor(WidgetTree.Table),
+            new WidgetLayout { Grow = 1 },
+            _tree.PayloadForTable(_table));
 
         // The buffers are the caller's, sized once for the most a frame can write: one row background and one
         // box a cell, a glyph run a cell, and the most glyphs a cell's text can hold.
+        var rowSlots = size.VisibleRows + RowsBeyondTheArea;
         _list = new UiDrawList(
-            new DrawQuad[RowSlots * (1 + Columns)],
-            new DrawGlyphRun[RowSlots * Columns],
-            new LaidOutGlyph[RowSlots * Columns * TableWidget.CharactersPerCell]);
+            new DrawQuad[rowSlots * (1 + Columns)],
+            new DrawGlyphRun[rowSlots * Columns],
+            new LaidOutGlyph[rowSlots * Columns * TableWidget.CharactersPerCell]);
     }
+
+    /// <summary>The rows the area shows whole, which is what a frame may lay out, give or take its edges.</summary>
+    internal int VisibleRows => _size.VisibleRows;
+
+    /// <summary>How many rows' values the source moves and reports changed every frame.</summary>
+    internal int ChangedRowsPerFrame => Math.Max(1, _size.Rows / ChangedRowsShare);
+
+    /// <summary>What the frames wrote, for a scene that draws the load rather than only costing it.</summary>
+    internal UiDrawList DrawList => _list;
+
+    /// <summary>The area the tree is laid out in, in logical units.</summary>
+    internal (int Width, int Height) Area => (_size.AreaWidth, _size.AreaHeight);
+
+    /// <summary>The rows the last frame laid out and drew.</summary>
+    internal int RowsLaidOut => _table.RowsLaidOut;
+
+    /// <summary>The cells whose text the last frame laid out again, which is its glyph runs rebuilt.</summary>
+    internal int CellTextsRebuilt => _table.CellTextsRebuilt;
+
+    /// <summary>The widgets the last frame laid out again.</summary>
+    internal int WidgetsLaidOutAgain => _tree.WidgetsLaidOutAgain;
+
+    /// <summary>The sorts the frames so far ran.</summary>
+    internal long SortsRun => _sortsRun;
+
+    /// <summary>Where the view is, in logical units down the table.</summary>
+    internal int ScrollOffset => _table.ScrollOffset;
+
+    /// <summary>The number of the frame last run, or -1 before the first one.</summary>
+    internal long LastFrame => _lastFrame;
 
     /// <summary>What a pass did, in one line, for whoever reads a report of it.</summary>
     internal string Produced => FormattableString.Invariant(
-        $"{_framesRun} frames of {Rows} rows by {Columns} columns, {_rowsLaidOut} rows laid out a frame, {_sortsRun} sorts, {_cellTextsRebuilt} cell texts read again");
+        $"{_framesRun} frames of {_size.Rows} rows by {Columns} columns, {_rowsLaidOut} rows laid out a frame, {_widgetsLaidOutAgain} widgets laid out a frame, {_sortsRun} sorts, {_cellTextsRebuilt} cell texts read again");
 
     /// <summary>
     /// What the last frame laid out and drew, as one JSON object, or the JSON <c>null</c> before the first
     /// frame: the frame's number, whether it sorted and by what, where the view was, the rows it laid out, the
-    /// cell texts it read again and the quads, runs and glyphs it wrote (goal.md, <c>Visibility</c>). Built
+    /// cell texts it read again, the widgets it laid out again and the quads, runs and glyphs it wrote (goal.md, <c>Visibility</c>). Built
     /// here and nowhere else, so a measured frame never pays for it; the table and the draw list still hold
     /// that frame's work when it is read.
     /// </summary>
@@ -138,6 +177,7 @@ internal sealed class TableLoad
                 writer.WriteNumber("scrollOffset", _table.ScrollOffset);
                 writer.WriteNumber("rowsLaidOut", _table.RowsLaidOut);
                 writer.WriteNumber("cellTextsRebuilt", _table.CellTextsRebuilt);
+                writer.WriteNumber("widgetsLaidOutAgain", _tree.WidgetsLaidOutAgain);
                 writer.WriteNumber("quads", _list.Quads.Length);
                 writer.WriteNumber("glyphRuns", _list.GlyphRuns.Length);
                 writer.WriteNumber("glyphs", _list.Glyphs.Length);
@@ -150,8 +190,8 @@ internal sealed class TableLoad
 
     /// <summary>
     /// The whole numbers a pass leaves behind: the frames and sorts it ran, the rows the area shows, the most
-    /// rows any frame laid out, the cell texts its frames read again, and what a frame that sorts cost beside
-    /// one that did not (goal.md, <c>Visibility</c>). Read after a pass, never by a frame.
+    /// rows any frame laid out, the cell texts its frames read again, the most widgets any frame after the
+    /// first laid out again, and what a frame that sorts cost beside one that did not (goal.md, <c>Visibility</c>). Read after a pass, never by a frame.
     /// </summary>
     internal IReadOnlyDictionary<string, long> Counts()
     {
@@ -172,11 +212,29 @@ internal sealed class TableLoad
             ["visibleRows"] = VisibleRows,
             ["rowsLaidOut"] = _rowsLaidOut,
             ["cellTextsRebuilt"] = _cellTextsRebuilt,
+            ["widgetsLaidOutAgain"] = _widgetsLaidOutAgain,
             ["sortingFrameMedianNanoseconds"] = sorting.Median,
             ["sortingFrameMaximumNanoseconds"] = sorting.Maximum,
             ["otherFrameMedianNanoseconds"] = others.Median,
             ["otherFrameMaximumNanoseconds"] = others.Maximum,
         };
+    }
+
+    /// <summary>
+    /// Forgets the frames run so far, so the next one is the pass's first: a caller that had to run frames
+    /// before the pass (a drawn scene fills its glyph atlas over real frames) reports the pass's counts and
+    /// not theirs. The layout, the sorted order and the cell text stay as they are, which is the point of
+    /// having run them.
+    /// </summary>
+    internal void Restart()
+    {
+        Array.Clear(_frameCosts);
+        _lastFrame = -1;
+        _framesRun = 0;
+        _sortsRun = 0;
+        _cellTextsRebuilt = 0;
+        _rowsLaidOut = 0;
+        _widgetsLaidOutAgain = 0;
     }
 
     /// <summary>
@@ -199,9 +257,9 @@ internal sealed class TableLoad
             _sortsRun++;
         }
 
-        _tree.LayOut(AreaWidth, AreaHeight);
-        _list.StartFrame();
-        _table.WriteDrawList(_list, Tints);
+        _tree.LayOut(_size.AreaWidth, _size.AreaHeight);
+        _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
+        _tree.WriteDrawList(_list, Tints);
         var cost = _time.GetTimestamp() - start;
 
         var measured = frame - _warmUpFrames;
@@ -217,6 +275,13 @@ internal sealed class TableLoad
         {
             _rowsLaidOut = _table.RowsLaidOut;
         }
+
+        // Past the first frame, which lays the screen out from nothing: what a frame of the load really costs
+        // is what it has to lay out again, and a cache that worked leaves only the table.
+        if (frame > 0 && _tree.WidgetsLaidOutAgain > _widgetsLaidOutAgain)
+        {
+            _widgetsLaidOutAgain = _tree.WidgetsLaidOutAgain;
+        }
     }
 
     /// <summary>
@@ -226,8 +291,11 @@ internal sealed class TableLoad
     /// </summary>
     internal void BeforeFrame(long frame)
     {
-        _rows.Change((int)(frame % (Rows - ChangedRowsPerFrame)), ChangedRowsPerFrame);
-        _table.ScrollOffset = (int)(frame % ScrollPositions) * RowHeight;
+        _rows.Change((int)(frame % (_size.Rows - ChangedRowsPerFrame)), ChangedRowsPerFrame);
+
+        // A table clamps its offset to its source, so the scroll wraps to the top at the last row the area
+        // can show: without that a long pass would stop scrolling part way and measure a view that never moves.
+        _table.ScrollOffset = (int)(frame % (_size.Rows - VisibleRows + 1)) * RowHeight;
     }
 
     private bool SortsOn(long frame) => (frame % _sortEveryFrames) == 0;

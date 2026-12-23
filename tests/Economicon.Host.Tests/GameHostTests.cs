@@ -172,4 +172,53 @@ public partial class GameHostTests
     {
         using var next = new App(createGpuDevice: false);
     }
+
+    [TestCase(1f)]
+    [TestCase(2.5f)]
+    public void OpenView_OnAnOffscreenHost_SeesItsDisplayScaleAndTheTargetsPixelSize(float displayScale)
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        var settings = new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame);
+        using var host = new GameHost(log, settings, 12, 8, displayScale: displayScale);
+        var seenScale = 0f;
+        var seenSize = (Width: 0, Height: 0);
+        host.OpenView(new NamespacedId("test:scale"), frame =>
+        {
+            seenScale = frame.DisplayScale;
+            seenSize = frame.SizeInPixels;
+        });
+
+        host.NextFrame(default);
+
+        Assert.That(seenScale, Is.EqualTo(displayScale));
+        Assert.That(seenSize, Is.EqualTo((12, 8)));
+    }
+
+    [TestCase(0f)]
+    [TestCase(-1f)]
+    [TestCase(float.NaN)]
+    public void GameHost_AtADisplayScaleThatIsNotAPositiveNumber_IsRefused(float displayScale)
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        var settings = new RendererSettings(1, 1, RendererSettings.DefaultUploadBytesPerFrame);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+        {
+            using var refused = new GameHost(log, settings, 8, 8, displayScale: displayScale);
+        });
+    }
+
+    [Test]
+    public void GameHost_WithAWindowAndADisplayScaleOfItsOwn_IsRefusedNamingTheDisplay()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        var settings = new RendererSettings(1, 1, RendererSettings.DefaultUploadBytesPerFrame);
+
+        Assert.That(
+            Assert.Throws<ArgumentException>(() =>
+            {
+                using var refused = new GameHost(log, settings, 8, 8, "test:window", displayScale: 2f);
+            })!.Message,
+            Does.Contain("display"));
+    }
 }

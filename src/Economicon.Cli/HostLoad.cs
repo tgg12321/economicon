@@ -30,7 +30,6 @@ internal sealed class HostLoad(int rate) : IModule, ISystem, IPublicationWriter<
     private readonly ManualResetEventSlim _entered = new();
     private readonly ManualResetEventSlim _release = new();
     private GameHost _host = null!;
-    private Texture? _white;
     private FrameReport _render = null!;
     private int _applied;
     private long _scheduled;
@@ -52,13 +51,15 @@ internal sealed class HostLoad(int rate) : IModule, ISystem, IPublicationWriter<
     {
         _host = new GameHost(_log, new RendererSettings(1, 2, RendererSettings.DefaultUploadBytesPerFrame), Width, Height);
         InputFrameBindings.LoadInto(_host.Bindings);
+        // The renderer's own texel for filled rectangles reaches the GPU over a frame of its own, and a
+        // rectangle drawn before it arrives is skipped, so the run starts once one has been drawn.
         var upload = new NamespacedId("bench:upload");
-        _host.OpenView(upload, frame => _white ??= frame.Renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 }));
-        Until(() =>
+        _host.OpenView(upload, frame =>
         {
-            _host.NextFrame(default);
-            return _white!.IsReady;
+            frame.Renderer.UseCamera(RenderPass.Overlays, OrthographicCamera.OverPixels(Width, Height));
+            frame.Renderer.DrawRectangle(RenderPass.Overlays, Vector2.Zero, Vector2.One, new Rgba(255, 255, 255, 255));
         });
+        Until(() => _host.NextFrame(default).SpritesDrawn > 0);
         _host.CloseView(upload);
         _host.StartSimulation(Workers, 80, 1, jobs =>
         {
@@ -153,9 +154,9 @@ internal sealed class HostLoad(int rate) : IModule, ISystem, IPublicationWriter<
     {
         frame.Renderer.UseCamera(RenderPass.Overlays, OrthographicCamera.OverPixels(Width, Height));
         var press = frame.Bindings.Action(_jump).WasPressed;
-        frame.Renderer.DrawSprite(RenderPass.Overlays, _white!, new Material(TextureFilter.Nearest),
-            new Sprite(Vector2.Zero, new Vector2(128), new TexelRect(0, 0, 1, 1),
-                new Rgba((byte)lease.Rows[0], press ? (byte)255 : (byte)0, 100, 255)));
+        frame.Renderer.DrawRectangle(
+            RenderPass.Overlays, Vector2.Zero, new Vector2(128),
+            new Rgba((byte)lease.Rows[0], press ? (byte)255 : (byte)0, 100, 255));
         if (press)
         {
             frame.Respond();
@@ -253,7 +254,6 @@ internal sealed class HostLoad(int rate) : IModule, ISystem, IPublicationWriter<
     public void Dispose()
     {
         _release.Set();
-        _white?.Dispose();
         _host?.Dispose();
         _entered.Dispose();
         _release.Dispose();
