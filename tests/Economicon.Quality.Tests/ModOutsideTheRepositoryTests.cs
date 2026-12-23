@@ -25,6 +25,8 @@ public class ModOutsideTheRepositoryTests
     private const string PresentationProject = "screen/Screen.csproj";
     private const string NoTierProject = "no-tier/NoTier.csproj";
     private const string OddTierProject = "odd-tier/OddTier.csproj";
+    private const string NoGeneratedInfoProject = "no-generated-info/NoGeneratedInfo.csproj";
+    private const string PresentationNoGeneratedInfoProject = "screen-no-generated-info/ScreenNoGeneratedInfo.csproj";
     private const string RenamedContentProject = "renamed/Renamed.csproj";
     private const string PackWithNoManifestProject = "no-manifest/NoManifest.csproj";
 
@@ -42,6 +44,9 @@ public class ModOutsideTheRepositoryTests
 
     // A mod that has a pack folder but no manifest in it, which is a folder no game can load as a pack.
     private static readonly string[] OnlyTheMissingManifestError = ["ECON0003"];
+
+    // A mod the sim ticks whose build writes no generated assembly info, which is where the tier stamp goes.
+    private static readonly string[] OnlyTheUnwritableStampError = ["ECON0004"];
 
     // What the mod's pack folder holds once the build has laid it out, in path order: the modder's own
     // manifest and content file, and under code/ the mod and the modder's library, as the output holds them.
@@ -64,6 +69,12 @@ public class ModOutsideTheRepositoryTests
         .Contain("A (").And
         .Contain("P (");
 
+    // The modder turned one property off and lost another property's effect, so the message has to name
+    // both: the one to put back and the one whose stamp it carries.
+    private static readonly IResolveConstraint NamesBothProperties = Does
+        .Contain("GenerateAssemblyInfo").And
+        .Contain("EconomiconSimTier");
+
     // The determinism rules goal.md asks a mod's build to be held to, in the order a build reports them:
     // floating point in tier L state, enumerating a Dictionary, mutable static state, and async sim code.
     private static readonly string[] TheDeterminismRules = ["ECON0100", "ECON0101", "ECON0102", "ECON0103"];
@@ -83,6 +94,8 @@ public class ModOutsideTheRepositoryTests
     private BuildResult _presentation = null!;
     private BuildResult _noTier = null!;
     private BuildResult _oddTier = null!;
+    private BuildResult _noGeneratedInfo = null!;
+    private BuildResult _presentationNoGeneratedInfo = null!;
     private BuildResult _packWithNoManifest = null!;
 
     /// <summary>
@@ -127,6 +140,11 @@ public class ModOutsideTheRepositoryTests
         _folder.Write("no-tier/Share.cs", FloatingPointSource);
         _folder.Write(OddTierProject, ModProjectFile("l"));
         _folder.Write("odd-tier/Share.cs", FloatingPointSource);
+        _folder.Write(NoGeneratedInfoProject, ModProjectFile("L", writesItsOwnAssemblyInfo: true));
+        _folder.Write("no-generated-info/Share.cs", FloatingPointSource);
+        _folder.Write(
+            PresentationNoGeneratedInfoProject, ModProjectFile("P", writesItsOwnAssemblyInfo: true));
+        _folder.Write("screen-no-generated-info/Share.cs", FloatingPointSource);
         _folder.Write(PackWithNoManifestProject, ModProjectFile("L"));
         _folder.Write("no-manifest/Tally.cs", TallySource);
         _folder.Write("no-manifest/pack/data/harvest.json", ContentFile);
@@ -139,6 +157,9 @@ public class ModOutsideTheRepositoryTests
         _presentation = await DotnetBuild.RunAsync(_folder.PathOf(PresentationProject), BuildTimeout);
         _noTier = await DotnetBuild.RunAsync(_folder.PathOf(NoTierProject), BuildTimeout);
         _oddTier = await DotnetBuild.RunAsync(_folder.PathOf(OddTierProject), BuildTimeout);
+        _noGeneratedInfo = await DotnetBuild.RunAsync(_folder.PathOf(NoGeneratedInfoProject), BuildTimeout);
+        _presentationNoGeneratedInfo = await DotnetBuild.RunAsync(
+            _folder.PathOf(PresentationNoGeneratedInfoProject), BuildTimeout);
         _packWithNoManifest = await DotnetBuild.RunAsync(
             _folder.PathOf(PackWithNoManifestProject), BuildTimeout);
     }
@@ -266,6 +287,7 @@ public class ModOutsideTheRepositoryTests
     [TestCase(ModProject, SimTier.L)]
     [TestCase(TierAProject, SimTier.A)]
     [TestCase(PresentationProject, null)]
+    [TestCase(PresentationNoGeneratedInfoProject, null)]
     public void ModsAssembly_CarriesTheTierItsProjectNames(string project, SimTier? tier)
     {
         // Read off the built file, which is what the engine reads at run time to see what a world a mod
@@ -311,6 +333,39 @@ public class ModOutsideTheRepositoryTests
             Assert.That(_oddTier.ExitCode, Is.Not.Zero, _oddTier.Output);
             Assert.That(_oddTier.Errors.Select(error => error.Code), Is.EqualTo(OnlyTheMissingTierError), _oddTier.Output);
             Assert.That(_oddTier.Errors.Select(error => error.Message).Single(), NamesThePropertyAndItsValues, _oddTier.Output);
+        });
+    }
+
+    [Test]
+    public void SimulationModWritingItsOwnAssemblyInfo_FailsWithTheMessageNamingBothProperties()
+    {
+        // The stamp rides on the generated assembly info, and turning that off takes it away without
+        // touching the tier the project still names: the build would carry no stamp for the engine to read
+        // at load and every determinism rule would judge the mod as if it were presentation code. That is a
+        // mod that desyncs a session, so the combination is refused rather than worked around.
+        Assert.Multiple(() =>
+        {
+            Assert.That(_noGeneratedInfo.ExitCode, Is.Not.Zero, _noGeneratedInfo.Output);
+            Assert.That(
+                _noGeneratedInfo.Errors.Select(error => error.Code),
+                Is.EqualTo(OnlyTheUnwritableStampError),
+                _noGeneratedInfo.Output);
+            Assert.That(
+                _noGeneratedInfo.Errors.Select(error => error.Message).Single(),
+                NamesBothProperties,
+                _noGeneratedInfo.Output);
+        });
+    }
+
+    [Test]
+    public void PresentationModWritingItsOwnAssemblyInfo_BuildsWithNoError()
+    {
+        // A mod that only draws carries no stamp whatever its build writes, so there is nothing for the
+        // generated assembly info to lose and no reason to stand in the modder's way.
+        Assert.Multiple(() =>
+        {
+            Assert.That(_presentationNoGeneratedInfo.Errors, Is.Empty, _presentationNoGeneratedInfo.Output);
+            Assert.That(_presentationNoGeneratedInfo.ExitCode, Is.Zero, _presentationNoGeneratedInfo.Output);
         });
     }
 
@@ -481,11 +536,12 @@ public class ModOutsideTheRepositoryTests
     /// A mod's whole project file: the tier it simulates in and the one package it installs. Nothing about
     /// the engine's own build is repeated here.
     /// </summary>
-    private static string ModProjectFile(string? tier, string? privateLibrary = null) =>
+    private static string ModProjectFile(
+        string? tier, string? privateLibrary = null, bool writesItsOwnAssemblyInfo = false) =>
         $"""
         <Project Sdk="Microsoft.NET.Sdk">
           <PropertyGroup>
-            <TargetFramework>net10.0</TargetFramework>{TierLine(tier)}
+            <TargetFramework>net10.0</TargetFramework>{TierLine(tier)}{GeneratedAssemblyInfoLine(writesItsOwnAssemblyInfo)}
           </PropertyGroup>
           <ItemGroup>
             <PackageReference Include="Economicon.ModSdk" Version="{ShippedPackageSettings.Version}" />{PrivateLibraryLine(privateLibrary)}
@@ -496,6 +552,13 @@ public class ModOutsideTheRepositoryTests
     // The tier line of a mod's project file, left out altogether for a mod that writes none.
     private static string TierLine(string? tier) =>
         tier is null ? "" : $"{Environment.NewLine}    <EconomiconSimTier>{tier}</EconomiconSimTier>";
+
+    // How a modder who hand-writes their assembly attributes turns the generated file off, which is the
+    // file the tier stamp would have been written into.
+    private static string GeneratedAssemblyInfoLine(bool writesItsOwnAssemblyInfo) =>
+        writesItsOwnAssemblyInfo
+            ? $"{Environment.NewLine}    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>"
+            : "";
 
     // A library of the modder's own, split out of the mod the way a mod of any size is split.
     private static string PrivateLibraryLine(string? privateLibrary) =>

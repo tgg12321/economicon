@@ -27,6 +27,22 @@
            Text="$(MSBuildProjectName) does not name a determinism tier the engine knows (EconomiconSimTier is '$(EconomiconSimTier)'). Set EconomiconSimTier in the project file to L (the sim ticks this mod and every machine must reach the same result), A (the sim ticks it on one machine) or P (it only draws, and the sim never ticks it)." />
   </Target>
 
+  <!--
+    The stamp below is written into the generated assembly info, which the SDK writes only while
+    GenerateAssemblyInfo is on (Microsoft.NET.GenerateAssemblyInfo.targets: the GenerateAssemblyInfo target,
+    and the CoreGenerateAssemblyInfo it depends on, both run under that property alone). A modder who writes
+    their assembly attributes by hand turns it off, and the stamp would go with it: the mod would name a tier
+    the engine never reads at load and every determinism rule, each of which reads the tier off the
+    compilation, would judge it as presentation code. Nothing here can tell a hand-written stamp from none,
+    so the combination is refused and the modder told which property to put back. The property is defaulted
+    to true before any target runs, so anything but true here means the file is not written.
+  -->
+  <Target Name="EconomiconModNeedsTheGeneratedAssemblyInfo" BeforeTargets="CoreCompile"
+          Condition="('$(_EconomiconModTier)' == 'L' or '$(_EconomiconModTier)' == 'A') and '$(GenerateAssemblyInfo)' != 'true'">
+    <Error Code="ECON0004"
+           Text="$(MSBuildProjectName) names determinism tier $(_EconomiconModTier) but has GenerateAssemblyInfo set to '$(GenerateAssemblyInfo)'. The tier EconomiconSimTier names is stamped on the assembly through the generated assembly info, and the engine reads that stamp to know a mod is simulation code, so a mod the sim ticks cannot turn it off. Remove GenerateAssemblyInfo (or set it to true) and write any assembly attributes of your own as AssemblyAttribute items, or set EconomiconSimTier to P if the sim never ticks this project." />
+  </Target>
+
   <!-- What nothing built on this engine may call, a mod no more than the engine itself. -->
   <ItemGroup>
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
