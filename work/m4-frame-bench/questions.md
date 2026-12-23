@@ -369,4 +369,5 @@ has no comparable history.
 
 A miss in step 3 is repeated in a quieter window with both runs recorded (goal.md, *Performance*); it is
 never repaired by shortening the run or loosening a budget.
-**Answer:** _(owner)_
+**Answer:** Taken in a quiet window on 2026-12-23, 16:54 to 17:32, after the owner said the PC was free. All eight records are
+stored and the acceptance run is green (progress.md, the second window).

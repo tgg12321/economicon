@@ -1647,3 +1647,47 @@ what the slow frames of frame-load, art-load and mesh-load were doing, and write
 so the game beside it does not matter.
 
 **Next session:** that reading first, as part of T10's evidence, then T11. Do not wait for online runs in a session.
+
+## 2026-12-23 — T10: the second window; all eight baselines stored, acceptance green (orchestrator)
+
+**Conditions.** The owner said the PC was free. Every other lane frozen, no game open, inside the agent job (16 logical
+processors), Ryzen 9 9950X3D and RTX 3090, Release, Direct3D 12, 2560x1440. CPU 1 to 8 %. The owner was at the PC on and
+off, with a browser video on the same card, until about 17:07. Q16's commands exactly, but written to `tmp/window-2/`.
+
+**frame-load over every pass**, ms (budgets: median and p99 6.9, maximum 13.9):
+
+| pass | median | p99 | max | hitches | taken |
+|---|---|---|---|---|---|
+| 1 (chrome 4.6 to 6.2 % and dwm 7.6 to 12.3 % on the card) | 4.85 | 6.70 | **14.67** | 1 | no |
+| 2 (owner active) | 5.80 | **9.43** | **16.01** | 2 | no |
+| 3 (owner active) | 5.02 | **7.04** | 9.06 | 0 | no |
+| 4 (owner active) | 5.17 | **7.37** | 12.86 | 0 | no |
+| 5 (dwm 6 %, chrome 2.3 % before it) | 4.96 | **7.37** | 11.96 | 0 | no |
+| 6 | 4.81 | 6.21 | 7.80 | 0 | 1 of 5 |
+| 7 | 4.87 | 6.23 | 8.20 | 0 | 2 of 5 |
+| 8 | 4.31 | 5.27 | 9.78 | 0 | 3 of 5 |
+| 9 | 4.29 | 5.27 | 9.82 | 0 | 4 of 5 |
+| 10 | 4.28 | 5.21 | 9.51 | 0 | 5 of 5 |
+
+A missed pass is not stored, by the tool's own rule, so frame-load's record is the median of five passes with nothing
+else on the card. **With a browser and an owner sharing the card the scene misses its p99.** That is said here, not hidden:
+the summary must carry it. text-load-refill also missed its maximum in passes 1 and 2 (218.72 and 24.59) and text-load
+in pass 2 (14.44); neither has since.
+
+**Acceptance, three runs**, all kept:
+1. 17:23, before frame-load had a record: every budget met; its only failure is that missing record.
+2. 17:28: every budget met; `heaviest-world` median 58,400 ns against its record of 46,100 (+26.7 %, tolerance 10 %).
+3. 17:32, the repeat goal.md asks for: **exit 0, 8 of 8.** frame-load 4.49 / 5.45 / 9.89, 0 hitches, 0 bytes.
+
+`heaviest-world`'s median also missed in pass 7 (53,700). A 46 microsecond median moves 8 to 12 microseconds from run to
+run, so this row goes red now and then with nothing slower. No tolerance moved. Look at why before finishing: a row
+that cries wolf is a defect of the scene's shape or of what it times, and re-recording or loosening is not the fix.
+
+**Forced-hitch report** (17:29, exit 0): threshold 500,000 ns, 1,001 frames over, 16 captured.
+
+**Picture opened** (`tmp/window-2/pictures-2/presentation-acceptance-frame-load.png`, 2560x1440): sprites, tiles, meshes,
+eight columns of table text and the overlay all in one frame, as the combined scene says.
+
+**Left of T10:** Q16's step 5, both full gates with their times (they need no quiet PC), and the heaviest-world reading.
+Also say in the entry why `text-load-refill` reports 76,000 bytes on the frame thread and no failure. Then T11.
+**Do not wait for online runs in a session.**
