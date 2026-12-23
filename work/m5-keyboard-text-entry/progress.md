@@ -935,3 +935,187 @@ the check still lists are T2's, already explained in its entry. No test was remo
   same, and the whole neutral look would read better as one property per kind.
 - **A field cannot yet be driven by widget ID or read from the CLI.** `m5-ui-control` and T9's scene are
   where that lands, as T5's entry already noted.
+
+## T7 (2026-12-23): typing, composition, the clipboard and the keyboard claim in a running host
+
+**What changed.** Three layers meet here.
+
+In `Economicon.Platform`, a host with no window can now be typed into: the windowless `InjectedInput` takes
+the `App` the queue belongs to (it needs its text arena), and the pump keeps a text event that names no
+window while still gating one that names a window on that window having asked for text. `TakenInput` gained
+`TextIsBeingTyped`, which is how an interface says a field is being typed in.
+
+In `Economicon.Host`, `GameHost` reads that each frame and starts text input on its window while it is true,
+stopping it the moment the player leaves the field; `GameHost.TextInputStarted` reports what it did. An
+offscreen host has no window, so it neither starts anything nor fails.
+
+In `Economicon.UI`, `EditAction` and `EditActions` are the fourteen edits a field is corrected with - selecting
+with the arrows, the word steps, Backspace and Delete, select all, copy, cut and paste - read exactly as the
+navigation moves are (A12). `WidgetTree` gained `Type`, `Compose` and `Edit`, each of which reaches the one
+widget that reads the keyboard itself and no other, and `WidgetType` gained the three members behind them, so
+a widget kind a mod registers reads text the way the engine's field does. `TextFieldWidget` answers all of
+them: the plain arrows, Home and End move the caret, every edit does what its name says, and typed text goes
+in where the caret stands. `EditableText.Composition.cs` is the composition: `Compose`, `IsComposing`,
+`Composition` and `AbandonTheComposition`, held in the field's own text as the characters it will become
+(A13). The engine's pack gained `defs/editing.json`, the fourteen keys (A14).
+
+**Routine choices.** Chose to let a key that moves the caret end a selection the pointer was still dragging
+out, because the player has gone back to the keyboard. Chose to end a composition before any edit of the
+player's own rather than editing inside it: an input method composes against the text as it stands, so
+deleting half of what it is still holding would leave the method and the field disagreeing. Chose to abandon a
+composition from the field's own `StartLayout`, where T6 already ends a selection drag for the same reason:
+the focus is worked out as it is asked for, so nothing pushes a "you lost it" call.
+
+### Decision: where a composition lives while an input method is still composing (T7, 2026-12-23)
+**Options:**
+- *(a) In the field's own text, with the field remembering which run of it is the composition.* The layout,
+  the scroll, the caret, the selection and the drawing all show it with no second path. A game's view that
+  reads the field's value mid-composition sees a half-formed word, so `IsComposing` is there to be read.
+- *(b) A second buffer, laid out and drawn beside the text.* The value a view reads is never half-formed, but
+  five paths through the field each gain a composition case and the field carries a second buffer.
+**Sources:** SDL's own reference input-method demo, `test/testime.c`, keeps the composition as one string it
+*overwrites* on every `SDL_EVENT_TEXT_EDITING` (`SDL_strlcpy(ctx->markedText, event->edit.text, ...)`, not a
+concatenation) and clears it when text is committed (`/* After text inputted, we can clear up markedText
+because it is committed */ ctx->markedText[0] = 0;`), appending the committed text to its own buffer
+(https://raw.githubusercontent.com/libsdl-org/SDL/main/test/testime.c). `SDL_SendEditingText` in
+`src/events/SDL_keyboard.c` keeps no composition state of its own and forwards whatever the platform backend
+passed, so "each event replaces the last" is the demo's contract and not something SDL enforces
+(https://raw.githubusercontent.com/libsdl-org/SDL/main/src/events/SDL_keyboard.c). The wiki pages for
+`SDL_TextEditingEvent`, `SDL_TextInputEvent` and `SDL_StartTextInput` say what the two numbers mean and that
+text input must be started per window, but say nothing about replacing or committing
+(https://wiki.libsdl.org/SDL3/SDL_TextEditingEvent, https://wiki.libsdl.org/SDL3/SDL_TextInputEvent,
+https://wiki.libsdl.org/SDL3/SDL_StartTextInput).
+**Chosen:** (a). It is the shape SDL's own demo uses, and it reaches the player's eyes through paths the field
+already had. The one cost - a view can read a half-formed word - is answered by `IsComposing` rather than by a
+second buffer and five more branches.
+
+The same page fixed a unit: "The start cursor is the position, in **UTF-8 characters**, where new typing will
+be inserted into the editing text" (`SDL_TextEditingEvent`). The first version of `Compose` read that caret as
+UTF-16 units, which is the same number for the Japanese and Chinese characters a method usually composes and
+wrong for anything above the basic plane. It now steps that many whole characters, as every other caret
+position in a field does (`Compose_WithACaretOverCharactersOfTwoUnitsEach_CountsThemAsTheMethodDoes`).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 193.5s` (build 95.9s, fast tests 91.2s,
+guard scan 6.4s; the 3 s per-test limit was not judged because other programs used 35% of the PC). 58 new
+tests. The ones that carry the task:
+
+In a running host, which is the task's own proof -
+`NextFrame_ACharacterTypedIntoAField_ShowsTheCaretMovedOnInThatFramesPixels`,
+`NextFrame_AFrameCarryingOnlyText_IsCountedAsAPumpedFrame` (the gap goal.md listed under *Missing on main*,
+closed by T1 and read here),
+`NextFrame_TheFocusMovedOffAFieldByTab_TakesTheCaretOutOfThatFramesPixels`,
+`NextFrame_AnInjectedComposition_ShowsWhatIsBeingComposedInThatFramesPixels`,
+`NextFrame_TheTextAMethodCommits_ReplacesTheCompositionItWasShowing`,
+`NextFrame_TheFocusLeavingAFieldMidComposition_LeavesNoHalfComposedTextInIt`,
+`NextFrame_APasteFromTheClipboard_PutsItInTheFieldInThatFramesPixels`,
+`NextFrame_BackspaceInAFieldOfText_TakesACharacterOutInThatFramesPixels`,
+`NextFrame_AFieldHoldingTheKeyboardInAnOffscreenHost_StartsNoTextInputAndFailsNothing` and
+`NextFrame_AKeyBoundToACommandWhileAFieldHoldsTheKeyboard_GivesNoOrderUntilTheFieldIsLeft` (the W of "wheat"
+is a letter and not an order to walk: two presses of the key, one order, read at the session's own door).
+
+On the screen without a window - `Type_IntoTheFieldThatHoldsTheKeyboard_PutsTheTextInWhereTheCaretStands`,
+`Type_WhileAWidgetThatDoesNotReadTheKeyboardHoldsIt_ReachesNoWidget`,
+`Type_WithNothingAtAllFocused_ReachesNoWidget`, `Type_OverASelection_PutsTheTextInPlaceOfIt`,
+`Navigate_TheLeftArrowInAField_MovesTheCaretOneCharacterAndStaysInTheField`,
+`Navigate_HomeThenEndInAField_ReachesEachEndOfTheText`,
+`Navigate_AKeyAFieldHasNothingToDoWith_IsLeftToTheHost` over its five cases, the eight `Edit_...` tests for
+the caret moves and word steps, `Edit_DeleteBack_...`, `Edit_DeleteForwardFromTheStart_...`,
+`Edit_CopyThenPasteAtTheStart_PutsTheSelectionInAgain`, `Edit_Cut_...`,
+`Edit_AnyEditWhileAPressIsStillDraggingASelection_EndsTheDrag`,
+`Compose_WhatAnInputMethodHasSoFar_ShowsItInsideTheField`,
+`Compose_ASecondTime_ReplacesWhatTheMethodLastComposed`,
+`Compose_WithACaretOverCharactersOfTwoUnitsEach_CountsThemAsTheMethodDoes`,
+`Compose_WithACaretPastTheWholeComposition_LeavesItAtTheEndOfWhatWentIn`,
+`Type_WhileAMethodIsComposing_PutsTheCommittedTextInPlaceOfTheComposition`,
+`Compose_WithNothingAtAll_EndsTheCompositionAndLeavesNoneOfItBehind`,
+`LayOut_AFieldThatLostTheKeyboardMidComposition_HoldsNoneOfTheHalfComposedText`,
+`Navigate_CancelMidComposition_LeavesTheFieldWithNoneOfTheHalfComposedText` and
+`Edit_DeleteBackMidComposition_TakesTheCompositionOutAndThenEditsTheTextItself`. Every clipboard test holds an
+`InMemoryClipboard`, so none of them touches the PC's own.
+
+The action table - the seven `EditActionTests`, among them
+`TryOf_TheIdOfEveryAction_AnswersThatActionBack`,
+`IdOf_AnEditingAction_IsNeverTheIdOfANavigationAction` and
+`TryOf_LookedUpOverAndOverAsAFramesKeysAre_AllocatesNothing`. And in the platform,
+`TypeText_FromAnInjectionWithNoWindow_ReachesTheFrameAllTheSame`.
+
+Two guardrails were checked against a mutation rather than trusted. Taking
+`AbandonTheComposition` out of the field's `StartLayout` fails
+`LayOut_AFieldThatLostTheKeyboardMidComposition_...` and
+`NextFrame_TheFocusLeavingAFieldMidComposition_...`; making the pump drop a text event that names no window
+fails `TypeText_FromAnInjectionWithNoWindow_...`, `NextFrame_ACharacterTypedIntoAField_...` and
+`NextFrame_AnInjectedComposition_...` while leaving the paste test green, which is right: a paste arrives by
+key and not by text. Both mutations were reverted.
+
+**Speed.** `NextFrame_TypingAndMovingTheFocusEveryFrame_AllocatesNothing`: 0 bytes over 200 measured frames
+after 20 warm-up frames, each frame carrying a character of typing and a move of the focus through a running
+host that lays the screen out, writes its draw list and draws it.
+`Compose_AnInputMethodsCompositionGrowingAndCommitting_AllocatesNothing`: 0 bytes over 1,024 measured runs
+after 64, for a composition growing a character at a time and then committed. Copy and paste are left out of
+both, which goal.md allows to allocate.
+
+**What I looked at, not only the tests.** A field in a running host, driven through a whole run of typing, the
+editing keys, the clipboard and an input method, printed after each step:
+
+```
+clicked into the field       text=""        caret=0  selected=""   composing=False caretColumn=-1 changed=False focused=1 pumped=True
+three quiet frames later     text=""        caret=0  selected=""   composing=False caretColumn=3  changed=False focused=1 pumped=False
+typed "oat"                  text="oat"     caret=3  selected=""   composing=False caretColumn=15 changed=True  focused=1 pumped=True
+backspace                    text="oa"      caret=2  selected=""   composing=False caretColumn=11 changed=True  focused=1 pumped=True
+shift+home                   text="oa"      caret=0  selected="oa" composing=False caretColumn=3  changed=True  focused=1 pumped=True
+copy                         text="oa"      caret=0  selected="oa" composing=False caretColumn=3  changed=True  focused=1 pumped=True
+end, then paste              text="oaoa"    caret=4  selected=""   composing=False caretColumn=19 changed=True  focused=1 pumped=True
+composing                    text="oaoaにほん" caret=5  selected=""   composing=True  caretColumn=23 changed=True  focused=1 pumped=True
+the method commits           text="oaoa日本"  caret=6  selected=""   composing=False caretColumn=27 changed=True  focused=1 pumped=True
+composing again              text="oaoa日本にほ" caret=8 selected=""  composing=True  caretColumn=28 changed=True  focused=1 pumped=True
+tab away mid-composition     text="oaoa日本"  caret=6  selected=""   composing=False caretColumn=-1 changed=True  focused=2 pumped=True
+```
+
+`caretColumn` is read out of the picture the host submitted, not out of the field: it is the one column of the
+caret's own colour in the frame's pixels, and -1 means no caret was drawn at all. Four things in that run are
+the task's own. Typing moves the caret one advance along per character *in the pixels of the frame the
+character arrived in*. The composition is in the field's text and in its picture while it lasts, with the
+caret standing where the method said. The commit puts the committed characters in place of it. And tabbing
+away mid-composition leaves the field holding exactly what it held before the method started, with no caret of
+its own because the button now has the keyboard. The first line of the run is the host's very first frame,
+before the device has drawn anything - which is what the harness's three settling frames exist for, and why
+the second line is the first one to read a caret at all.
+
+The windowed half of the second acceptance item cannot be a test: a windowed host needs a swapchain, and on
+macOS a GPU device exists only on the process main thread, which the gate's tests do not own. It is a check in
+the host smoke program instead, which CI runs with a hidden window on all three systems
+(`dotnet run --project src/Economicon.RenderSmoke -- --host`). It printed `text input: started with the field
+and stopped when it was left`, with a real window behind it, and its exit code fails the step otherwise.
+
+**Notes for review.** Four lines, each a declared public API file: `src/Economicon.Platform` declares the
+windowless injection's new constructor and `TakenInput.TextIsBeingTyped`, `src/Economicon.Host` declares
+`GameHost.TextInputStarted`, and `src/Economicon.UI` declares the editing actions, the tree's three new
+members, the widget kind's three and the four on the editing model. The public API analyzer makes an
+undeclared public member a build error. The two "test removed or renamed" notes the check still lists are
+T2's, already explained in its entry. Three tests of the pack's own contents changed because this task adds
+fourteen bindings to that pack, and one fixture was renamed with them, from
+`NavigationKeysStayInThePackTests` to `InterfaceKeysStayInThePackTests`, because it now holds the editing keys
+to the same rule: `TheInterfacePack_IsOnDiskAndBindsEveryKeyItsActionsNeed`,
+`TheActionsTheInterfacePackBinds_AreTheOnesTheInterfaceNavigatesAndEditsBy` and, in the platform,
+`Load_TheEnginesInterfacePackAlone_HasNoFaultAndBindsEveryActionItOwns`. Each still holds the pack to the same
+guarantee over a longer list; none was weakened. `TypeText_FromAnInjectionWithNoWindow_Throws` became
+`TypeText_FromAnInjectionWithNoWindow_ReachesTheFrameAllTheSame`, which is the behaviour A11 changed. No test
+was skipped or loosened.
+
+**Follow-ups noticed.**
+- **A composition that is abandoned leaves the field reading as changed.** The text goes back to what it was,
+  but `Changed` stays true, so a game's view may submit a value the player never altered. Nothing in this goal
+  reaches it (no view submits yet), and the fix is to remember whether the field was changed before the
+  composition started.
+- **A real input method has still never been tried.** CI proves composition by injection only, as goal.md
+  (*Risks*) says it must. A check with a real method on the owner's PC stays a follow-up for the summary.
+- **Which keys the editing actions are on is not readable from the CLI.** Neither are the navigation keys,
+  which T3 and T4 left the same way, and a key-binding screen is out of this goal (*Scope*). The bindings are
+  pack defs, so whatever reads a pack's defs reads them; nothing prints them as a player's key list.
+- **`DrawnTableLoadTests.RunTick_FrameAfterFrameOverSortsAndScrolls_AllocatesNothing` is flaky on a busy PC.**
+  It failed once here on 24 bytes allocated by a thread other than the frame's, and passed on its own and on
+  every other run of the check, with nothing in this task touching the scene it drives. Worth watching: a
+  budget that only holds on a quiet PC is wrong (workflow doc), and this one is not this goal's.
+- **The claim is worked out at the start of a frame.** A field that gains the keyboard by Tab part-way through
+  a frame does not claim that frame's remaining keys, and one that loses it part-way still claims them. One
+  frame either way, and no test in the goal reaches it.

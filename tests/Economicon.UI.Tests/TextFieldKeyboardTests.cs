@@ -351,6 +351,28 @@ internal sealed class TextFieldKeyboardTests
         Assert.That(_field.Editable.Caret, Is.EqualTo(Text.Length + 1));
     }
 
+    // The method counts its caret in characters, not in the UTF-16 units a field holds, so a composition of
+    // characters that take two units each puts the caret two units along for the method's one character.
+    [Test]
+    public void Compose_WithACaretOverCharactersOfTwoUnitsEach_CountsThemAsTheMethodDoes()
+    {
+        _tree.Focus(_widget);
+
+        _tree.Compose("😀😀😀", caret: 2);
+
+        Assert.That(_field.Editable.Caret, Is.EqualTo(Text.Length + 4));
+    }
+
+    [Test]
+    public void Compose_WithACaretPastTheWholeComposition_LeavesItAtTheEndOfWhatWentIn()
+    {
+        _tree.Focus(_widget);
+
+        _tree.Compose("にほん", caret: 9);
+
+        Assert.That(_field.Editable.Caret, Is.EqualTo(Text.Length + 3));
+    }
+
     // What a method commits arrives as ordinary typed text, which replaces the composition it was showing.
     [Test]
     public void Type_WhileAMethodIsComposing_PutsTheCommittedTextInPlaceOfTheComposition()

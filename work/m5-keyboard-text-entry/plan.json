@@ -106,7 +106,7 @@
         "An allocation test proves 0 bytes per warmed frame while typing and moving the focus in the host; copy and paste may allocate."
       ],
       "depends": ["T1", "T6"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

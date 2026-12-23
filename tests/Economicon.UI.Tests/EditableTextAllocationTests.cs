@@ -43,6 +43,20 @@ internal sealed class EditableTextAllocationTests
         Assert.That(allocated, Is.Zero);
     }
 
+    /// <summary>
+    /// An input method sends the whole of what it has composed on every keystroke, so a composition is as
+    /// much a per-frame path as typing is: each one takes the last out of the field and puts the new one in.
+    /// </summary>
+    [Test]
+    public void Compose_AnInputMethodsCompositionGrowingAndCommitting_AllocatesNothing()
+    {
+        _field.Insert("a name a player typed");
+
+        var allocated = Allocation.Measure(WarmUpEdits, MeasuredEdits, _ => ComposeAndCommit());
+
+        Assert.That(allocated, Is.Zero);
+    }
+
     [Test]
     public void Move_EveryCaretStepOverTextWithMarksAndACharacterOutsideTheBasicPlane_AllocatesNothing()
     {
@@ -74,6 +88,19 @@ internal sealed class EditableTextAllocationTests
     private void TypeAndTakeItBack()
     {
         _field.Insert("x");
+        _field.DeleteBack();
+    }
+
+    // One composition growing a character at a time and then committed, which is what an input method sends
+    // over the frames a player spends on one word.
+    private void ComposeAndCommit()
+    {
+        _field.Compose("に", 1);
+        _field.Compose("にほ", 2);
+        _field.Compose("にほん", 3);
+        _field.AbandonTheComposition();
+        _field.Insert("日本");
+        _field.DeleteBack();
         _field.DeleteBack();
     }
 

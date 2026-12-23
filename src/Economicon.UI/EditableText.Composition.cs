@@ -32,8 +32,8 @@ public sealed partial class EditableText
     /// </summary>
     /// <param name="text">The composition so far, as the method sent it.</param>
     /// <param name="caret">
-    /// Where in the composition new typing goes, in UTF-16 units, or -1 when the method said nothing, which
-    /// leaves the caret after the whole of it.
+    /// Where in the composition new typing goes, counted in characters as the method counts them, or -1 when
+    /// it said nothing, which leaves the caret after the whole of it.
     /// </param>
     /// <returns>The UTF-16 units refused for want of room, 0 when all of it went in.</returns>
     /// <exception cref="ArgumentException"><paramref name="text"/> is this field's own buffer.</exception>
@@ -50,15 +50,32 @@ public sealed partial class EditableText
         _composingFrom = from;
         _composingLength = _caret - from;
 
-        // The caret the method named counts in the composition it sent, which is not always what went in: a
-        // field with no room left for the whole of it keeps the caret at the end of what did.
+        // The method counts its caret in characters and not in UTF-16 units ("The start cursor is the
+        // position, in UTF-8 characters, where new typing will be inserted into the editing text",
+        // SDL_TextEditingEvent), so it is stepped over whole characters of what actually went in: a field
+        // with no room left for the whole composition keeps the caret at the end of what did.
         if (caret >= 0)
         {
-            _caret = _composingFrom + Math.Min(caret, _composingLength);
-            _anchor = _caret;
+            PlaceTheCaretThatManyCharactersIntoTheComposition(caret);
         }
 
         return refused;
+    }
+
+    // That many characters along from where the composition begins, each a whole character as every caret
+    // position in a field is: a caret never lands inside a character of several units or between one and a
+    // mark of its own.
+    private void PlaceTheCaretThatManyCharactersIntoTheComposition(int characters)
+    {
+        var composed = _composingFrom + _composingLength;
+        var at = _composingFrom;
+        for (var character = 0; character < characters && at < composed; character++)
+        {
+            at = CharacterAfter(at);
+        }
+
+        _caret = Math.Min(at, composed);
+        _anchor = _caret;
     }
 
     /// <summary>

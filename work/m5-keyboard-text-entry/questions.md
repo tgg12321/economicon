@@ -166,3 +166,69 @@ which cannot tell a drag from a click at all.
 **Chosen:** The new member. Dragging a selection with the pointer is in the goal, and a kind a mod registers
 gets it through the same member the engine's field does. The click a kind already answers is untouched.
 **To change it later:** One member of the public widget kind, which a mod's kind may already be using.
+
+## A11 (T7, 2026-12-23): Owner review: typing works in a host with no window, so an agent can type headlessly
+**Question:** The system sends text only to a window that asked for it, and an offscreen host has no window
+at all. Does injected text reach such a host, or is typing untestable and undrivable without a window?
+**Options:**
+- *Text injected with no window named reaches the frame* (chosen). The pump keeps a text event that names no
+  window and gates one that names a window on that window having asked for text, exactly as before. Only an
+  injection into a windowless host can make the first kind, because every injection made for a window sets
+  its ID.
+- *Leave the gate as it was and prove typing with a real window.* The next-frame proof would then need a
+  window and a swapchain inside the test tier, which cannot be done on macOS, where a GPU device exists only
+  on the process main thread; the gate's tests do not own it.
+- *Give a windowless host a text-input flag of its own in the platform,* so the gate reads that instead. It
+  emulates a system that is not there: nothing can send text to a host with no window but injection.
+**Chosen:** The first. The visibility rule asks that whatever a person can do, an agent can do with no window
+(design principle 7), and typing is the first thing in this goal a window would otherwise have been needed
+for. The windowed half is still proven, by the host smoke program, which CI runs with a hidden window on all
+three systems.
+**To change it later:** One condition in the pump and the windowless injection's constructor, which now takes
+the application rather than nothing. Every test that types into a host would go back to needing a window.
+
+## A12 (T7, 2026-12-23): Owner review: editing a field is a second closed set of actions beside the moves
+**Question:** The twelve navigation moves have no name for selecting with the arrows, stepping over a word,
+deleting, or the clipboard. How do those keys reach a field, given that the interface reads no key?
+**Options:**
+- *A second closed set, the fourteen editing actions, read exactly as the navigation ones are* (chosen). The
+  host looks a resolved action up in both tables and tells the screen whichever came back; the plain arrows,
+  Home and End stay navigation moves, because one step left inside a field is one character left.
+- *Add the fourteen to the navigation set,* making twenty-six moves. One table and one call, but "navigation"
+  would then name deleting and the clipboard, and every widget kind would answer a switch over all of them.
+- *Let the field read the frame's keys itself.* Refused by A6 and by the dependency rule: the interface holds
+  no reference to the platform's input, and the keys would stop being pack data.
+**Chosen:** The second set. It is the same shape A6 settled for navigation, so a widget kind a mod registers
+answers editing the way the engine's field does, and every editing key is in the pack a player patches. The
+split also keeps each set readable: twelve moves about a screen, fourteen edits inside text.
+**To change it later:** One enum, one table of IDs, one member on the public widget kind and fourteen lines of
+the pack. A mod's kind may already be answering the member.
+
+## A13 (T7, 2026-12-23): Owner review: a composition is held in the field's own text and taken out if abandoned
+**Question:** While an input method is composing, where does what it is composing live: in the field's text,
+or in a buffer of its own drawn beside it?
+**Options:**
+- *In the field's own text, with the field remembering which run of it is the composition* (chosen). The
+  existing layout, scroll, caret and drawing paths show it with no second path at all, and ending a
+  composition is taking that run back out. While it lasts, a game's view that reads the field's value sees
+  what is being composed, so a view that wants committed text alone waits for the field to stop composing.
+- *A second buffer, laid out and drawn beside the text.* The value a view reads would never hold a half-formed
+  word, but the layout, the scroll, the caret and the selection would each need a second path through the
+  composition, and the field would carry a second buffer of its own.
+**Chosen:** The first. It is what SDL's own reference input-method demo does with the two events (its
+composition is one string it overwrites on each editing event and clears when text is committed), and the
+field already had one buffer, one layout and one caret for every other kind of edit. A view is given
+something to read the state by, so the half-formed word is visible rather than hidden.
+**To change it later:** Two fields on the editing model and the one method that puts a composition in; the
+field's own layout and drawing would not change, because they read the text either way.
+
+## A14 (T7, 2026-12-23): The editing keys are the ones Windows' fields use, with whole words on Control
+**Question:** Which keys do the fourteen editing actions ship on?
+**Options:** Shift with an arrow, Home or End to select; Control with an arrow for a whole word; Backspace and
+Delete; and the machine's own shortcut key with A, C, X and V for select all, copy, cut and paste. The
+alternative for the word steps was the shortcut key as well, which is Command on macOS, where a word step is
+actually Option and an arrow and Command and an arrow is the start of the line.
+**Chosen:** Control for the word steps, and the shortcut key for select all and the clipboard. The clipboard
+shortcuts really are the machine's own on every system; a word step is Control and an arrow on the systems
+this engine is built for, and nothing in the engine stops a pack moving it.
+**To change it later:** Two lines of the pack per key, which is what a player's or a mod's own pack does.
