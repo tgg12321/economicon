@@ -128,3 +128,38 @@ acceptance - that the wheel over a widget gives no order and beside it does - ca
 the simulation received.
 **To change it later:** the names are in pack data, so a pack that bound the wheel would have to be rewritten;
 the engine side is one name set, one binding kind and one branch of the read.
+
+## A9 (T4, 2026-12-23): Owner review: a widget kind is told about a click and offered the wheel itself
+**Question:** How does a click, and a wheel notch, reach the state of the widget kind it landed on, so that a
+checkbox toggles, a list picks a row and a mod's own kind can do the same?
+**Options:**
+- A kind is told: `WidgetType` gains `Clicked(tree, widget, frame)` and `TakeTheWheel(tree, widget, notches,
+  step)`, both called by `WidgetTree.ReportPointer`. A kind holds its own answer to the pointer beside its own
+  measure and draw, which is what goal.md asks a mod's kind to have (*Done when* 6). Two more members on the
+  public base class every kind derives from, and every kind pays a virtual call per click.
+- The game is told: `ReportPointer` already answers which widget was clicked, so game code could read that and
+  change the state itself. Nothing is added to `WidgetType`, but the game then has to know every kind it
+  shows: a mod's kind could only answer a click through game code written for that kind, which is the thing
+  goal.md says a mod must not need.
+**Chosen:** the kind is told. The click and the wheel are part of a kind, the way its measure and its draw
+are, and a mod's kind reaches both through the same public base class the engine's kinds use. A scroll
+container is still the tree's own: it has no kind, so the two never both answer for one widget, and a kind
+that cannot scroll any further the way the wheel turned answers false, which leaves the notches to the
+container above it (the rule T2 already set for nested scroll areas).
+**To change it later:** both members are virtual with a do-nothing default, so a kind that ignores them is
+unaffected; taking them off the base class again would mean rewriting the list, the checkbox and every later
+kind that answers the pointer (tabs, the tooltip and the table's own clicks), and the two lines in
+`ReportPointer` that call them.
+
+## A10 (T4, 2026-12-23): A list is one column of rows, built on the table that already shows only what fits
+**Question:** How does a list lay out and draw only the rows its box reaches, and what does it show?
+**Options:** goal.md's *Decisions already made* settles that the list uses the table's realization and change
+counts rather than a copy, so the list holds a `TableWidget` of one column over the caller's row source. The
+alternative, a realization of its own over `CellText`, is the copy that decision rules out.
+**Chosen:** `ListWidget` holds a one-column `TableWidget` and refuses a source of any other column count,
+naming how many columns it had. The list places its rows across its own box, so the table's one column carries
+no width of its own, and nothing of the table leaks: the list answers with its own rows, their rectangles and
+their glyphs. A list of several columns is a table, and which column of a wide source a list would show is a
+choice about what is on screen that nothing in the engine can make.
+**To change it later:** a list over one column of a wider source would need the table to take a column to show,
+or the list to hold its own realization after all, and the refusal and its test would go.

@@ -13,14 +13,21 @@ namespace Economicon.UI.Tests;
 [TestFixture]
 internal sealed class ListWidgetTests
 {
+    /// <summary>
+    /// The screen is twice the list, so what the list lays out comes from the box the tree gave it and not
+    /// from the clip over it: a list that worked on whatever its clip shows would lay out twice these rows.
+    /// </summary>
+    private const int ScreenHeight = 2 * ListHeight;
+
     private const int Screen = 100;
+    private const int ListHeight = Screen;
     private const int RowHeight = 20;
-    private const int VisibleRows = Screen / RowHeight;
+    private const int VisibleRows = ListHeight / RowHeight;
     private const int MostRowsLaidOut = VisibleRows + 2;
     private const int Rows = 20;
     private const int PixelSize = 2;
     private const int Step = 20;
-    private const int Furthest = (Rows * RowHeight) - Screen;
+    private const int Furthest = (Rows * RowHeight) - ListHeight;
 
     /// <summary>A point inside the row drawn third from the top of the list.</summary>
     private const int DownTheThirdRow = (2 * RowHeight) + (RowHeight / 2);
@@ -47,9 +54,12 @@ internal sealed class ListWidgetTests
         _list = new ListWidget(_rows, RowHeight, new FixedAdvanceFontFace(), PixelSize);
         _tree = new WidgetTree();
         _widget = _tree.Add(
-            WidgetTree.Root, _tree.KindFor(WidgetTree.List), new WidgetLayout { Grow = 1 }, _list);
+            WidgetTree.Root,
+            _tree.KindFor(WidgetTree.List),
+            new WidgetLayout { Height = ListHeight },
+            _list);
         _drawList = new UiDrawList(new DrawQuad[64], new DrawGlyphRun[64], new LaidOutGlyph[1024]);
-        _tree.LayOut(Screen, Screen);
+        _tree.LayOut(Screen, ScreenHeight);
     }
 
     [Test]
@@ -69,7 +79,7 @@ internal sealed class ListWidgetTests
     {
         _list.ScrollOffset = RowHeight + 1;
 
-        _tree.LayOut(Screen, Screen);
+        _tree.LayOut(Screen, ScreenHeight);
 
         Assert.Multiple(() =>
         {
@@ -82,7 +92,7 @@ internal sealed class ListWidgetTests
     [Test]
     public void LayOut_AFrameNothingMovedIn_ReadsNoRowsText()
     {
-        _tree.LayOut(Screen, Screen);
+        _tree.LayOut(Screen, ScreenHeight);
 
         Assert.That(_list.RowTextsRebuilt, Is.Zero);
     }
@@ -93,7 +103,7 @@ internal sealed class ListWidgetTests
         _names[0] = "another name";
         _rows.Changed(0, 1);
 
-        _tree.LayOut(Screen, Screen);
+        _tree.LayOut(Screen, ScreenHeight);
 
         Assert.That(_list.RowTextsRebuilt, Is.EqualTo(1));
     }
@@ -103,7 +113,7 @@ internal sealed class ListWidgetTests
     {
         _list.ScrollOffset = Rows * RowHeight * 2;
 
-        _tree.LayOut(Screen, Screen);
+        _tree.LayOut(Screen, ScreenHeight);
 
         Assert.Multiple(() =>
         {
@@ -117,7 +127,7 @@ internal sealed class ListWidgetTests
     {
         Turn(-1);
 
-        _tree.LayOut(Screen, Screen);
+        _tree.LayOut(Screen, ScreenHeight);
 
         Assert.Multiple(() =>
         {
@@ -130,7 +140,7 @@ internal sealed class ListWidgetTests
     public void ReportPointer_TheWheelOverAListAlreadyAtItsBottom_LeavesItThere()
     {
         _list.ScrollOffset = Furthest;
-        _tree.LayOut(Screen, Screen);
+        _tree.LayOut(Screen, ScreenHeight);
 
         Turn(-1);
 
@@ -149,7 +159,7 @@ internal sealed class ListWidgetTests
     public void ReportPointer_AClickOnARowAfterScrolling_PicksTheRowUnderThePointer()
     {
         _list.ScrollOffset = 3 * RowHeight;
-        _tree.LayOut(Screen, Screen);
+        _tree.LayOut(Screen, ScreenHeight);
 
         Click(DownTheThirdRow);
 
@@ -232,7 +242,7 @@ internal sealed class ListWidgetTests
         list.Select(Rows - 1);
 
         shrinking.ShrinkTo(2);
-        _tree.LayOut(Screen, Screen);
+        _tree.LayOut(Screen, ScreenHeight);
 
         Assert.That(list.SelectedRow, Is.EqualTo(ListWidget.NoRow));
     }
@@ -271,8 +281,11 @@ internal sealed class ListWidgetTests
     {
         _tree = new WidgetTree();
         _widget = _tree.Add(
-            WidgetTree.Root, _tree.KindFor(WidgetTree.List), new WidgetLayout { Grow = 1 }, list);
-        _tree.LayOut(Screen, Screen);
+            WidgetTree.Root,
+            _tree.KindFor(WidgetTree.List),
+            new WidgetLayout { Height = ListHeight },
+            list);
+        _tree.LayOut(Screen, ScreenHeight);
     }
 
     private void Turn(int notches) =>

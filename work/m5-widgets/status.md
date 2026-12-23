@@ -1,3 +1,3 @@
-**Now:** A click on a panel no longer also acts on the game behind it; 3 of 9 done
+**Now:** The lists and the tick boxes answer the mouse; tabs and hover notes are next
 **Health:** on-track
-**Updated:** 2026-12-23T04:50:00Z
+**Updated:** 2026-12-23T05:36:08Z

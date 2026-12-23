@@ -326,3 +326,80 @@ follow-up) there is nothing yet to tell them apart.
 assertion with 24 bytes, while other programs used 44% of this PC - the same test, the same count and the same
 symptom logged under T1 (2026-12-22). The fixture then passed on its own and the whole fast check passed again.
 Nothing in this task touches that path. T8's allocation work is where it is worth confirming.
+
+## 2026-12-23 - T4: the list and the checkbox, and a kind that answers a click
+
+**What changed:** `engine:list` and `engine:checkbox`, registered in `WidgetTypes` beside text, button and
+table. `ListWidget` holds a one-column `TableWidget`, so the rows it lays out (the box's rows plus the one
+part way out at each end), the slots their text sits in and the change counts that decide whether to read a
+row again are the table's one implementation and not a copy (goal.md, *Decisions already made*); it adds a
+scroll offset, the row the pointer picked, and the rows as its own rectangles and glyphs. A source of other
+than one column is refused by name. `CheckboxWidget` is a box, a label and whether it is on and enabled.
+
+`WidgetType` gained the two members a kind needs to answer the pointer itself: `Clicked(tree, widget, frame)`,
+called by `ReportPointer` on the widget a click landed on, and `TakeTheWheel(tree, widget, notches, step)`,
+offered to each widget on the walk up from the pointer before the scroll container test. A scroll container
+has no kind of its own, so the two never both answer for one widget; a list that cannot move any further the
+way the wheel turned answers false and the page it sits in scrolls, which is T2's rule for nested scroll
+areas. Assumption A9 records this, headed `Owner review:` because it is public API every mod kind sees; A10
+records the one-column table behind the list.
+
+Colours and sizes went where A2 put them: `ListTints` (background, row background, selected row, text) and
+`CheckboxLooks` (three box fills, two tick fills, two label fills, the box size and the gap) as
+`WidgetLooks.List` and `WidgetLooks.Checkbox`, both filled in by `WidgetLooks.Neutral`. Chose nested groups
+over more flat fields on `WidgetLooks` because `TableTints` is already nested and tabs and the tooltip follow
+in T5; the button's flat fields were left alone rather than reshaped, which is not this task's work.
+
+**Evidence:** `GREEN` on the fast check (build 61.8s, fast tests 126.4s, guard scan 5.8s; other programs used
+48% of this PC, so the fast-test limit was not judged). 24 new tests: `ListWidgetTests` (16: the rows a list
+of twenty in a box of five lays out, one more when scrolled part way into a row, no row text read in a frame
+nothing moved and one row's read after the source reported it changed with a new value, an offset set past the
+end stopping with the last row at the bottom, a notch scrolling by one step, a notch at the bottom leaving it
+there, a click picking the row under the pointer and the right one after scrolling, a click below the last row
+of a short list picking none, the draw list's background then one row background and one run per row, the
+picked row in its own tint, an empty list drawing nothing but its own background and taking a hover and a click,
+a picked row that went away dropped by the next layout, and a source of two columns refused),
+`CheckboxWidgetTests` (7: the box and the label beside it, the tick inside the box, the hovered box, a click
+turning it on, a second click turning it off, a disabled one not toggling, and a disabled one over which the
+pointer rests drawing neither hover nor a live tick), and
+`ListAndCheckboxAllocationTests.RunFrame_HoveringScrollingAndClickingAListAndACheckbox_AllocatesNothing`
+(0 bytes over 2,000 warmed frames of a 500-row list and a checkbox, with the pointer moving between them, a
+notch a frame and a click a frame).
+
+Each new test was checked against a mutation of the code it covers: taking the wheel whatever the offset fails
+`ReportPointer_TheWheelOverAListAlreadyAtItsBottom_LeavesItThere` alone; picking by the row's place on screen
+instead of the source row it reads fails `ReportPointer_AClickOnARowAfterScrolling_PicksTheRowUnderThePointer`
+alone; a disabled checkbox taking the pointer fails both disabled-checkbox tests; and laying the list out over
+the whole source rather than the box fails seven, the count among them. The list fixture lays the list out at
+half the screen's height on purpose, so the count it pins comes from the box the tree gave the list and not
+from the clip over it - with the list grown to the whole screen the two cannot be told apart, and the count
+test passed a mutation it should have caught.
+
+**Looked at, not only the tests:** the draw list and the state of a screen holding an eighty-high list of six
+rows over a checkbox, printed frame by frame (there is no `econ` verb for a widget tree yet; that is
+`m5-ui-control`, and T7 is where a response is proven in a running host's pixels). A fresh screen: the list's
+background quad, then four row quads at y 0, 20, 40, 60, then the checkbox's box at (0, 80, 14, 14), with four
+rows laid out and four row texts read. After a click at y 50: `selected=2`, the third row's quad in the
+selected tint and `laidOutAgain=0` - a click re-lays out nothing. After one notch down: `scroll=40`, rows 2 to
+5 shown, the selected tint now on the row at y 0 because the picked row is source row 2 wherever it has
+scrolled to, `rowTextsRebuilt=2` for exactly the two rows that came into view, `laidOutAgain=1` for the list
+alone. After a click on the checkbox: `checked=True`, the hovered box fill and a tick quad at (3, 83, 8, 8),
+inside the box.
+
+**Notes for review (reasons):**
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` changed: the task adds `ListWidget`, `CheckboxWidget`,
+  `ListTints`, `CheckboxLooks`, the `List` and `Checkbox` kinds and looks, and `WidgetType.Clicked` and
+  `TakeTheWheel`.
+
+**Two things the guard caught and what they cost:** `ListWidget` first held the table's one column width as a
+`static readonly int[]`, which `PresentationArchitectureTests.PresentationAssembly_HasNoStaticFieldOfItsOwn`
+refused - a presentation assembly holds no static state, and an array is mutable; it is a collection
+expression at the call site now. And an `internal PixelSize` added to `TableWidget` for the list's glyph runs
+took that file to 402 lines, over the 400-line limit; the list keeps the pixel size it was built with instead,
+which it already had, and `TableWidget` is untouched by this task.
+
+**Follow-ups (not tasks):** a list draws no hover tint on the row under the pointer, because the tree keeps
+where the pointer was only as which widget it is over and a row is not a widget; nothing in this goal asks for
+one. A checkbox has no pressed look, only hovered, where a button has both. The button's colours and padding
+are still flat fields on `WidgetLooks` while the list's and the checkbox's are nested groups; one shape for all
+of them is worth a pass once T5's tabs and tooltip have landed and the full set is known.
