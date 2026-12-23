@@ -235,4 +235,31 @@ internal sealed class ChartSeriesReductionTests
 
         return lowest;
     }
+
+    /// <summary>
+    /// What a tooltip and a game reading its own history ask for: the value a publication carried, not the
+    /// one the reduction kept. The point asked for here is neither its column's lowest nor its highest, so
+    /// the reduction leaves it out of what is drawn, and the series still answers what was published
+    /// (work/m5-charts/plan.json, T7).
+    /// </summary>
+    [Test]
+    public void CopyPointsTo_APointNeitherTheLowestNorTheHighestOfItsColumn_AnswersTheValueAsPublished()
+    {
+        var series = new ChartSeries(8, plotColumns: 1);
+        series.Append(1, 10);
+        series.Append(2, 7.25);
+        series.Append(3, -4);
+        var into = new ChartPoint[2];
+
+        var drawn = series.Reduce(into);
+        var points = new ChartPoint[3];
+        series.CopyPointsTo(points);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(drawn, Is.EqualTo(2), "the column's lowest and highest and nothing else");
+            Assert.That(into[..2], Is.EqualTo(new[] { new ChartPoint(1, 10), new ChartPoint(3, -4) }));
+            Assert.That(points[1], Is.EqualTo(new ChartPoint(2, 7.25)), "the point the reduction left out");
+        });
+    }
 }

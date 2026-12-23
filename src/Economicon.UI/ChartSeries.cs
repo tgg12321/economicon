@@ -109,6 +109,31 @@ public sealed partial class ChartSeries
     }
 
     /// <summary>
+    /// Appends the value a publication carried, unless the series already holds that tick or a newer one,
+    /// and answers whether it recorded a point. This is what a frame calls with the tick and the value of
+    /// the publication it is drawing: a frame that reads the same publication again records nothing, and a
+    /// publication the frame thread never saw leaves no point at all, so the ticks the points carry are the
+    /// ones the screen really went through. Allocates nothing.
+    /// </summary>
+    /// <param name="tick">
+    /// The tick the value was published at, which is the lease's tick: -1 until the world has published
+    /// once, and that records nothing.
+    /// </param>
+    /// <param name="value">The value as published.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a finite number.</exception>
+    public bool AppendIfNewer(long tick, double value)
+    {
+        if (tick <= _newestTick)
+        {
+            return false;
+        }
+
+        // A tick past the newest point's is 0 or more, since a series with no points at all is at -1.
+        this.Append(tick, value);
+        return true;
+    }
+
+    /// <summary>
     /// Fills the ring from a history of the caller's own, replacing whatever it held: the newest
     /// <see cref="Capacity"/> points of the history, read in one pass.
     /// </summary>

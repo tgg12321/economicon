@@ -114,6 +114,7 @@ Economicon.UI.ChartReport.Segments.init -> void
 Economicon.UI.ChartReportJson
 Economicon.UI.ChartSeries
 Economicon.UI.ChartSeries.Append(long tick, double value) -> void
+Economicon.UI.ChartSeries.AppendIfNewer(long tick, double value) -> bool
 Economicon.UI.ChartSeries.Capacity.get -> int
 Economicon.UI.ChartSeries.ChartSeries(int capacity, int plotColumns) -> void
 Economicon.UI.ChartSeries.ColumnOfTick(long tick) -> int

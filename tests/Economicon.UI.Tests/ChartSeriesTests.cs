@@ -199,4 +199,93 @@ internal sealed class ChartSeriesTests
 
         Assert.That(series.PlotColumns, Is.EqualTo(64));
     }
+
+    [Test]
+    public void AppendIfNewer_APublicationAfterTheNewestPoint_RecordsItAndSaysSo()
+    {
+        var series = new ChartSeries(4, PlotColumns);
+        series.Append(1, 10);
+
+        var recorded = series.AppendIfNewer(2, 20);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded, Is.True);
+            Assert.That(series.PointsHeld, Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public void AppendIfNewer_ThePublicationItAlreadyHolds_LeavesNoSecondPoint()
+    {
+        var series = new ChartSeries(4, PlotColumns);
+        series.Append(5, 10);
+
+        var recorded = series.AppendIfNewer(5, 99);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded, Is.False);
+            Assert.That(series.PointsHeld, Is.EqualTo(1), "a frame that read the same publication twice");
+            Assert.That(TheOnePointOf(series), Is.EqualTo(new ChartPoint(5, 10)));
+        });
+    }
+
+    [Test]
+    public void AppendIfNewer_APublicationOlderThanTheNewestPoint_LeavesNoPoint()
+    {
+        var series = new ChartSeries(4, PlotColumns);
+        series.Append(5, 10);
+
+        var recorded = series.AppendIfNewer(4, 99);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded, Is.False);
+            Assert.That(series.PointsHeld, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void AppendIfNewer_BeforeTheFirstPublication_LeavesNoPoint()
+    {
+        var series = new ChartSeries(4, PlotColumns);
+
+        // What a lease answers until the world has published once, which the first frames of a screen read.
+        var recorded = series.AppendIfNewer(-1, 10);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded, Is.False);
+            Assert.That(series.PointsHeld, Is.Zero);
+        });
+    }
+
+    [Test]
+    public void AppendIfNewer_PublicationsTheFrameThreadSkipped_LeaveNoPointAndKeepEachPointsOwnTick()
+    {
+        var series = new ChartSeries(4, PlotColumns);
+
+        series.AppendIfNewer(1, 10);
+        series.AppendIfNewer(5, 50);
+
+        var points = new ChartPoint[2];
+        series.CopyPointsTo(points);
+        Assert.That(points, Is.EqualTo(new[] { new ChartPoint(1, 10), new ChartPoint(5, 50) }));
+    }
+
+    [Test]
+    public void AppendIfNewer_AValueThatIsNotANumber_Throws()
+    {
+        var series = new ChartSeries(4, PlotColumns);
+
+        Assert.That(() => series.AppendIfNewer(1, double.NaN), Throws.InstanceOf<ArgumentOutOfRangeException>());
+    }
+
+    private static ChartPoint TheOnePointOf(ChartSeries series)
+    {
+        var points = new ChartPoint[1];
+        series.CopyPointsTo(points);
+        return points[0];
+    }
 }
