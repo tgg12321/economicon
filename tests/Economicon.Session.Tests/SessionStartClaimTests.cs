@@ -172,7 +172,7 @@ internal sealed class SessionStartClaimTests
     public void Read_AClaimNamingOnePackTwice_RefusesItNamingThePeerAndTheTick()
     {
         var pack = new FingerprintedPack("testpack.base", new PackVersion(1, 0, 0));
-        var written = Written(ContentFingerprint.Of([pack, pack], [], 0));
+        var written = Written(ContentFingerprint.Of([pack, pack], [], [], 0));
 
         var refusal = Assert.Throws<ByteFormatException>(() => ReadOf(written));
 

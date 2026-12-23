@@ -30,7 +30,9 @@ internal static partial class ContentCommand
             return null;
         }
 
-        var taken = ContentFingerprint.Of(load, packs, defTypes, modules);
+        // No code part: this verb reads a pack set and makes no module, so it loads no assembly to hash
+        // (work/m6-code-fingerprint/plan.json, T6, which decides where it gets one).
+        var taken = ContentFingerprint.Of(load, packs, defTypes, modules, []);
         return new ContentFingerprinted(
             taken.ToString(),
             [.. taken.Packs.Select(pack => new VersionedId(pack.Id, pack.Version.ToString()))],

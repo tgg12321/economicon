@@ -194,7 +194,7 @@ public sealed class Replay
             fingerprinted[module] = new FingerprintedModule(modules[module].Id, modules[module].Version);
         }
 
-        return ContentFingerprint.Of(packs, fingerprinted, contentHash);
+        return ContentFingerprint.Of(packs, fingerprinted, [], contentHash);
     }
 
     /// <summary>

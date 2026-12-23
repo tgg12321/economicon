@@ -162,7 +162,7 @@ internal static class SessionStartClaim
         var modules = ReadModules(ref reader);
         var contentHash = reader.ReadUInt64("claimed content hash");
         reader.ExpectEnd();
-        return ContentFingerprint.Of(packs, modules, contentHash);
+        return ContentFingerprint.Of(packs, modules, [], contentHash);
     }
 
     private static FingerprintedPack[] ReadPacks(ref ByteReader reader, int claimBytes)

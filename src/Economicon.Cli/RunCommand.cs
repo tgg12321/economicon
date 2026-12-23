@@ -274,7 +274,8 @@ internal static partial class RunCommand
             return ScenarioRun.Start(
                 scenario, modules.Catalog, folder, time, jobs, line.Options.WritesTrace,
                 line.Options.CapturesHitches, line.KeepsSnapshot, line.Watches, line.From,
-                loadFrom: line.LoadFrom, codeLoadNanoseconds: modules.LoadNanoseconds);
+                loadFrom: line.LoadFrom, codeLoadNanoseconds: modules.LoadNanoseconds,
+                hashedCode: modules.Hashed);
         }
         catch (IOException cannotReadTheSave)
         {

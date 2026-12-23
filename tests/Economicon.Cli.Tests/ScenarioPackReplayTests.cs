@@ -341,7 +341,7 @@ public class ScenarioPackReplayTests
             [],
             commandLogCopy: null,
             start: null,
-            ContentFingerprint.Of([pack, pack], [], recorded.Content.ContentHash)))
+            ContentFingerprint.Of([pack, pack], [], [], recorded.Content.ContentHash)))
         {
         }
 

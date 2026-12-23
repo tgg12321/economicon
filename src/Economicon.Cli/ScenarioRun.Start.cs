@@ -42,7 +42,8 @@ internal sealed partial class ScenarioRun
         ScenarioFile scenario, ModuleCatalog catalog, RunFolder folder, TimeProvider time, JobScheduler jobs,
         bool writesTrace, bool capturesHitches, bool keepsSnapshot = false,
         IReadOnlyList<StateQuery>? watches = null, long watchesFrom = 0, bool watchesPacks = false,
-        string? loadFrom = null, long codeLoadNanoseconds = 0)
+        string? loadFrom = null, long codeLoadNanoseconds = 0,
+        ImmutableArray<FingerprintedCode> hashedCode = default)
     {
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(catalog);
@@ -52,8 +53,11 @@ internal sealed partial class ScenarioRun
 
         // Before any file is opened: a scenario naming a pack that is not there or holds a fault cannot run,
         // and the only thing its host is handed is the faults, not a half-written folder.
+        // An omitted list is a run whose packs brought no code: `econ run` is the one way in that loads a
+        // scenario's pack code at all (ScenarioCode), so every other caller has none to carry.
+        ImmutableArray<FingerprintedCode> code = hashedCode.IsDefault ? [] : hashedCode;
         var modules = catalog.Build(scenario);
-        var content = ScenarioContent.LoadedFor(scenario, modules, out var packs, out var fingerprint);
+        var content = ScenarioContent.LoadedFor(scenario, modules, code, out var packs, out var fingerprint);
         return Opened(
             scenario, catalog, modules, content, packs, fingerprint, folder, time, jobs, writesTrace, capturesHitches,
             keepsSnapshot, watches, watchesFrom, watchesPacks, loadFrom, codeLoadNanoseconds);

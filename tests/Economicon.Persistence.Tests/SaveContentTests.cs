@@ -37,7 +37,7 @@ public class SaveContentTests
 
     /// <summary>The fingerprint of a world built over those packs, on the module such a world holds.</summary>
     internal static ContentFingerprint OfThosePacks() =>
-        ContentFingerprint.Of(Packs, Saves.Fingerprinted(Saves.Modules), TheHashOfItsDefs);
+        ContentFingerprint.Of(Packs, Saves.Fingerprinted(Saves.Modules), [], TheHashOfItsDefs);
 
     // A save browser lists the mods a save needs without reading any of its world, so the pack list has to
     // come out of the head alone. The bug this test catches is a head that records the fingerprint as one
@@ -69,7 +69,7 @@ public class SaveContentTests
     {
         using var host = new SnapshotHost();
         var world = Saves.Advanced(host, Saves.FewTicks);
-        var content = ContentFingerprint.Of([], Saves.Fingerprinted(Saves.Modules), TheHashOfItsDefs);
+        var content = ContentFingerprint.Of([], Saves.Fingerprinted(Saves.Modules), [], TheHashOfItsDefs);
         using var saved = new MemoryStream(
             Saves.BytesOf(WorldSnapshot.Of(world), SavedStoreVersion.AllOf(world), session: null, content));
 
@@ -114,7 +114,7 @@ public class SaveContentTests
         var save = Saves.BytesOf(
             WorldSnapshot.Of(world), SavedStoreVersion.AllOf(world), session: null, OfThosePacks());
         var loadedNow = ContentFingerprint.Of(
-            [Packs[0]], Saves.Fingerprinted(Saves.Modules), TheHashOfItsDefs);
+            [Packs[0]], Saves.Fingerprinted(Saves.Modules), [], TheHashOfItsDefs);
         using var loading = new SnapshotHost();
         var loaded = loading.Build(new TradeModule());
 
@@ -142,7 +142,7 @@ public class SaveContentTests
         using var host = new SnapshotHost();
         var world = Saves.Advanced(host, Saves.FewTicks);
         var content = ContentFingerprint.Of(
-            ManyPacks(PacksPastWhatAHeadHolds), Saves.Fingerprinted(Saves.Modules), TheHashOfItsDefs);
+            ManyPacks(PacksPastWhatAHeadHolds), Saves.Fingerprinted(Saves.Modules), [], TheHashOfItsDefs);
         using var written = new MemoryStream();
 
         var refusal = Assert.Throws<ByteFormatException>(() => SaveWriter.Write(
@@ -171,7 +171,7 @@ public class SaveContentTests
         using var host = new SnapshotHost();
         var world = Saves.Advanced(host, Saves.FewTicks);
         var twice = ContentFingerprint.Of(
-            [Packs[0], Packs[0]], Saves.Fingerprinted(Saves.Modules), TheHashOfItsDefs);
+            [Packs[0], Packs[0]], Saves.Fingerprinted(Saves.Modules), [], TheHashOfItsDefs);
         using var saved = new MemoryStream(
             Saves.BytesOf(WorldSnapshot.Of(world), SavedStoreVersion.AllOf(world), session: null, twice));
 

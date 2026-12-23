@@ -26,7 +26,7 @@ public class ReplayContentTests
     internal static ContentFingerprint OfTheSamplePack() =>
         ContentFingerprint.Of(
             [SamplePack],
-            [new FingerprintedModule(RecordedRuns.TradeId, new ModuleVersion(1, 0, 0))],
+            [new FingerprintedModule(RecordedRuns.TradeId, new ModuleVersion(1, 0, 0))], [],
             TheHashOfItsDefs);
 
     [Test]
@@ -111,7 +111,7 @@ public class ReplayContentTests
     {
         var replay = RecordedRuns.ReplayOf(Ticks, content: OfTheSamplePack());
         using var host = new SnapshotHost();
-        var edited = ContentFingerprint.Of([SamplePack], [], TheHashOfItsDefs + 1);
+        var edited = ContentFingerprint.Of([SamplePack], [], [], TheHashOfItsDefs + 1);
 
         var refused = Assert.Throws<ReplayRecordedElsewhereException>(() => ReplayedRun.Of(
             replay, RecordedRuns.TheTradeModule, RecordedRuns.HostOf(host) with { Content = edited }));

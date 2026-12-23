@@ -74,7 +74,7 @@ internal static class Plays
     /// </summary>
     internal static ContentFingerprint TheHeaviestClaim(int packs, int modules) =>
         ContentFingerprint.Of(
-            LongestNamedPacks(packs), Named(LongestNamedModules(modules)), contentHash: 0xFEDC_BA98_7654_3210);
+            LongestNamedPacks(packs), Named(LongestNamedModules(modules)), [], contentHash: 0xFEDC_BA98_7654_3210);
 
     /// <summary>These modules as a fingerprint names them, by ID and version.</summary>
     internal static FingerprintedModule[] Named(IReadOnlyList<IModule> modules)

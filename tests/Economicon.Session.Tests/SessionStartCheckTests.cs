@@ -244,7 +244,7 @@ internal sealed class SessionStartCheckTests
     // What a peer claims when it loaded packs: the modules of these tests, under the packs the case names.
     private static ContentFingerprint Loaded(
         IReadOnlyList<FingerprintedPack> packs, ulong contentHash = 0xABCD_EF01_2345_6789) =>
-        ContentFingerprint.Of(packs, Plays.Named([new DriftModule()]), contentHash);
+        ContentFingerprint.Of(packs, Plays.Named([new DriftModule()]), [], contentHash);
 
     // One content module over and over, each at the same version: the count is what the claim refuses, not
     // what the modules are.

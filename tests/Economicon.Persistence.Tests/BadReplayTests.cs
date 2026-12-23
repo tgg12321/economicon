@@ -249,7 +249,7 @@ public class BadReplayTests
     public void ReadFrom_OfAReplayNamingOnePackTwice_IsRefusedAtTheSecondCopyOfTheName()
     {
         var pack = Replays.PacksRecorded[0];
-        var twice = ContentFingerprint.Of([pack, pack], [], Replays.ContentHashRecorded);
+        var twice = ContentFingerprint.Of([pack, pack], [], [], Replays.ContentHashRecorded);
         var bytes = Replays.BytesOf(commands: 1, checkpoints: 1, twice);
 
         var refusal = Assert.Throws<ByteFormatException>(() => Replays.ReadFrom(bytes))!;

@@ -46,6 +46,7 @@ Economicon.Mods.HashedAssembly.Path.get -> string!
 Economicon.Mods.HashedAssembly.Path.init -> void
 Economicon.Mods.LoadedCode
 Economicon.Mods.LoadedCode.Errors.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentError!>
+Economicon.Mods.LoadedCode.Fingerprinted.get -> System.Collections.Immutable.ImmutableArray<Economicon.Sim.FingerprintedCode>
 Economicon.Mods.LoadedCode.Ok.get -> bool
 Economicon.Mods.LoadedCode.Packs.get -> System.Collections.Immutable.ImmutableArray<Economicon.Mods.CodePack>
 Economicon.Mods.PackAssemblyResult

@@ -139,7 +139,9 @@ internal sealed partial class ScenarioPeers : IDisposable
         RefuseWhatNoPeeredRunCouldPlay(scenario, catalog, time, jobs, peerCount, turnDelay);
         // Read the scenario's packs once for all peers, using its modules' def types and rule values.
         // Each peer builds its own module set below, while sharing this content (progress.md, T2).
-        var content = ScenarioContent.LoadedFor(scenario, catalog.Build(scenario), out _, out var loaded);
+        // No code part: a peered run loads no pack code (work/m6-code-fingerprint/plan.json, T5, which
+        // refuses a loaded tier A mod's world at a two-peer start).
+        var content = ScenarioContent.LoadedFor(scenario, catalog.Build(scenario), [], out _, out var loaded);
         var logs = new JsonLinesLog[peerCount];
         var metrics = new MetricSampler[peerCount];
         var worlds = new World[peerCount];

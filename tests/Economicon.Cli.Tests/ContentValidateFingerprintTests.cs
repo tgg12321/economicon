@@ -132,7 +132,7 @@ public class ContentValidateFingerprintTests
         var defTypes = Registered();
         using var packs = PackSet.Open([source]);
         var load = ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]));
-        return ContentFingerprint.Of(load, packs, defTypes, [TheModsModule]);
+        return ContentFingerprint.Of(load, packs, defTypes, [TheModsModule], []);
     }
 
     private static string? ValueOf((int ExitCode, string Output, string Error) run)

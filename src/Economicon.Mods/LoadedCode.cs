@@ -2,6 +2,7 @@
 
 using System.Collections.Immutable;
 using Economicon.Content;
+using Economicon.Sim;
 
 namespace Economicon.Mods;
 
@@ -43,6 +44,28 @@ public sealed class LoadedCode
 
     /// <summary>Whether every assembly the load was to take could be loaded.</summary>
     public bool Ok => Errors.IsEmpty;
+
+    /// <summary>
+    /// Every hashed assembly of every pack of this load, as a content fingerprint carries them: the code
+    /// part of a run made with these packs (<see cref="ContentFingerprint.Of(ContentLoad, PackSet, DefTypeRegistry, IReadOnlyList{FingerprintedModule}, IReadOnlyList{FingerprintedCode})"/>).
+    /// Empty where no pack carried code and where the load has faults, which is a run that cannot start.
+    /// </summary>
+    public ImmutableArray<FingerprintedCode> Fingerprinted
+    {
+        get
+        {
+            var listed = ImmutableArray.CreateBuilder<FingerprintedCode>();
+            foreach (var pack in Packs)
+            {
+                foreach (var assembly in pack.Hashed)
+                {
+                    listed.Add(new FingerprintedCode(pack.Id, assembly.Path, assembly.Hash));
+                }
+            }
+
+            return listed.DrainToImmutable();
+        }
+    }
 
     /// <summary>
     /// Loads the simulation assemblies of every pack in <paramref name="packs"/> that carries code and was not

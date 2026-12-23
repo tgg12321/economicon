@@ -21,6 +21,12 @@ public readonly record struct ContentDifference(string Part, string Expected, st
     public const string TheModuleList = "the module list";
 
     /// <summary>
+    /// The <see cref="Part"/> of a difference in the code the packs brought: the same packs at the same
+    /// versions, and one of them rebuilt, so what ran is not what the versions say.
+    /// </summary>
+    public const string ThePackCode = "the pack code";
+
+    /// <summary>
     /// The <see cref="Part"/> of a difference inside the packs themselves: the same packs and modules, and a
     /// def edited in one of them.
     /// </summary>

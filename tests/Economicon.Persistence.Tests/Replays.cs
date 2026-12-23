@@ -65,7 +65,7 @@ internal static class Replays
     /// reads - so it is left empty here.
     /// </summary>
     internal static readonly ContentFingerprint ContentRecorded =
-        ContentFingerprint.Of(PacksRecorded, [], ContentHashRecorded);
+        ContentFingerprint.Of(PacksRecorded, [], [], ContentHashRecorded);
 
     /// <summary>
     /// A replay recorded over packs, which the shapes before it are not: the pack list and the content hash

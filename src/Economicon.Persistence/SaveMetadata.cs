@@ -243,7 +243,7 @@ public sealed class SaveMetadata
             fingerprinted[at] = new FingerprintedModule(modules[at].Id, modules[at].Version);
         }
 
-        return ContentFingerprint.Of(packs, fingerprinted, hash);
+        return ContentFingerprint.Of(packs, fingerprinted, [], hash);
     }
 
     private static SavedModule[] ModulesIn(ref ByteReader reader, int limit)
