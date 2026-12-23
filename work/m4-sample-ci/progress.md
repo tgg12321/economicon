@@ -757,3 +757,14 @@ belongs with it.
 own (three runs), was last changed on `main` on 2026-12-15 (930447e4) and this branch touches no file near it,
 so it is the same load story as A7 and the window-pump test, in a third place. The fast gate was GREEN in
 94.8s ten minutes earlier on the same commit. It belongs with the goal that measures this PC's load.
+
+**Follow-up: a fourth load-sensitive test, this one an allocation assertion.** The next stop-gate fast run went
+red on `RunTick_FrameAfterFrameOverSortsAndScrolls_AllocatesNothing`
+(`tests/Economicon.Cli.Rendering.Tests/DrawnTableLoadTests.cs:53`): the other threads allocated 24 bytes where
+it requires zero, with the gate reporting other programs on 34% of the PC and 115 `dotnet` processes up. It
+passes three times out of three on its own (41-71 ms). Its subject and its test came from `m5-widgets` on
+2026-12-22 (0969ea1d) and are on `main`; this branch changes no file in `src/Economicon.Cli.Rendering` or its
+tests. Four different tests have now failed the gate in this session under other lanes' load - thirteen
+build-spawning quality tests (A7), a window-pump test, a 3s-limit CLI test and now an allocation assertion -
+and the fast gate was GREEN twice on this same commit between them. The load, not the work, is what these
+measure; the goal that measures this PC (A7's follow-up) should decide what such tests may assume.
