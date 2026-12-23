@@ -40,4 +40,21 @@ internal sealed class WorkshopAllocationTests
 
         Assert.That(bytes, Is.Zero);
     }
+
+    [Test]
+    [Category("Slow")]
+    public void Tick_OverAHundredThousandWorkshops_AllocatesNothing()
+    {
+        using var game = new IdleWorld(
+            IdleWorld.Content(IdleWorld.Pack("crowd")),
+            mostLiveEntityIds: 128 * 1_024);
+
+        var bytes = Allocation.Measure(warmUpRuns: 16, measuredRuns: 64, _ => game.World.Advance());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(game.World.Entities.LiveCount, Is.EqualTo(100_000));
+            Assert.That(bytes, Is.Zero);
+        });
+    }
 }
