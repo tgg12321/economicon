@@ -58,6 +58,21 @@ public static class ResolvedThemeJson
         WriteColour(writer, "surface", resolved.Surface, theme.SourceOf(style, StyleField.Surface));
         WriteColour(writer, "foreground", resolved.Foreground, theme.SourceOf(style, StyleField.Foreground));
         WriteColour(writer, "accent", resolved.Accent, theme.SourceOf(style, StyleField.Accent));
+        WriteColour(
+            writer,
+            "hoveredSurface",
+            resolved.HoveredSurface,
+            theme.SourceOf(style, StyleField.HoveredSurface));
+        WriteColour(
+            writer,
+            "disabledSurface",
+            resolved.DisabledSurface,
+            theme.SourceOf(style, StyleField.DisabledSurface));
+        WriteColour(
+            writer,
+            "disabledForeground",
+            resolved.DisabledForeground,
+            theme.SourceOf(style, StyleField.DisabledForeground));
         WriteText(writer, "font", resolved.Font?.ToString(), theme.SourceOf(style, StyleField.Font));
         WriteText(writer, "icon", resolved.Icon?.ToString(), theme.SourceOf(style, StyleField.Icon));
         WriteSize(writer, "fontSize", resolved.FontSize, theme.SourceOf(style, StyleField.FontSize));

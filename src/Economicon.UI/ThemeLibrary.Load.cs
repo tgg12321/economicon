@@ -116,6 +116,10 @@ public sealed partial class ThemeLibrary
             Surface = TheColour(def, "surface", written.Surface, faults),
             Foreground = TheColour(def, "foreground", written.Foreground, faults),
             Accent = TheColour(def, "accent", written.Accent, faults),
+            HoveredSurface = TheColour(def, "hoveredSurface", written.HoveredSurface, faults),
+            DisabledSurface = TheColour(def, "disabledSurface", written.DisabledSurface, faults),
+            DisabledForeground =
+                TheColour(def, "disabledForeground", written.DisabledForeground, faults),
             Font = written.Font is null ? null : TheId(def, FontField, written.Font, faults),
             Icon = written.Icon is null ? null : TheId(def, IconField, written.Icon, faults),
             FontSize = ThePixels(def, "fontSize", written.FontSize, faults),

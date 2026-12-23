@@ -52,6 +52,9 @@ public class ThemeLoadTests
             Assert.That(table.Surface, Is.EqualTo(new Rgba(255, 255, 255, 255)));
             Assert.That(table.Foreground, Is.EqualTo(new Rgba(27, 27, 27, 255)));
             Assert.That(table.Accent, Is.EqualTo(new Rgba(59, 110, 165, 255)));
+            Assert.That(table.HoveredSurface, Is.EqualTo(new Rgba(232, 232, 232, 255)));
+            Assert.That(table.DisabledSurface, Is.EqualTo(new Rgba(208, 208, 208, 255)));
+            Assert.That(table.DisabledForeground, Is.EqualTo(new Rgba(140, 140, 140, 255)));
             Assert.That(table.Font, Is.EqualTo(new NamespacedId("testpack.themes:body")));
             Assert.That(table.Icon, Is.EqualTo(new NamespacedId("testpack.themes:icon")));
             Assert.That(table.FontSize, Is.EqualTo(14));

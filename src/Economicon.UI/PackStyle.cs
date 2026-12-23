@@ -41,6 +41,19 @@ public sealed record PackStyle
     /// <summary>What a pressed or selected widget is drawn in.</summary>
     public Rgba? Accent { get; init; }
 
+    /// <summary>
+    /// The fill of the box while the pointer rests on the widget. A theme that sets a surface and leaves
+    /// this out leaves the widget's own hovered default standing, which no theme's surface went into, so a
+    /// theme is expected to set the two together.
+    /// </summary>
+    public Rgba? HoveredSurface { get; init; }
+
+    /// <summary>The fill of the box of a widget that answers nothing.</summary>
+    public Rgba? DisabledSurface { get; init; }
+
+    /// <summary>The colour the glyphs of a widget that answers nothing are drawn in.</summary>
+    public Rgba? DisabledForeground { get; init; }
+
     /// <summary>The font the widget's text is drawn in, by ID.</summary>
     public NamespacedId? Font { get; init; }
 

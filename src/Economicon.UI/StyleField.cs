@@ -47,4 +47,13 @@ public enum StyleField
 
     /// <summary>The picture the widget draws as its icon.</summary>
     Icon,
+
+    /// <summary>The fill of the box while the pointer rests on the widget.</summary>
+    HoveredSurface,
+
+    /// <summary>The fill of the box of a widget that answers nothing.</summary>
+    DisabledSurface,
+
+    /// <summary>The colour the glyphs of a widget that answers nothing are drawn in.</summary>
+    DisabledForeground,
 }

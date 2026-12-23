@@ -1147,3 +1147,24 @@ static Economicon.UI.PresentationSwitchJson.NameOf(Economicon.UI.SwitchState sta
 static Economicon.UI.PresentationSwitchJson.Write(Economicon.UI.PresentationSwitch! switching, System.IO.Stream! output) -> void
 ~override Economicon.UI.WidgetLooks.Equals(object obj) -> bool
 ~override Economicon.UI.WidgetLooks.ToString() -> string
+Economicon.UI.PackStyle.HoveredSurface.get -> Economicon.Render.Rgba?
+Economicon.UI.PackStyle.HoveredSurface.init -> void
+Economicon.UI.PackStyle.DisabledSurface.get -> Economicon.Render.Rgba?
+Economicon.UI.PackStyle.DisabledSurface.init -> void
+Economicon.UI.PackStyle.DisabledForeground.get -> Economicon.Render.Rgba?
+Economicon.UI.PackStyle.DisabledForeground.init -> void
+Economicon.UI.ResolvedStyle.HoveredSurface.get -> Economicon.Render.Rgba?
+Economicon.UI.ResolvedStyle.HoveredSurface.init -> void
+Economicon.UI.ResolvedStyle.DisabledSurface.get -> Economicon.Render.Rgba?
+Economicon.UI.ResolvedStyle.DisabledSurface.init -> void
+Economicon.UI.ResolvedStyle.DisabledForeground.get -> Economicon.Render.Rgba?
+Economicon.UI.ResolvedStyle.DisabledForeground.init -> void
+Economicon.UI.StyleDef.HoveredSurface.get -> string?
+Economicon.UI.StyleDef.HoveredSurface.init -> void
+Economicon.UI.StyleDef.DisabledSurface.get -> string?
+Economicon.UI.StyleDef.DisabledSurface.init -> void
+Economicon.UI.StyleDef.DisabledForeground.get -> string?
+Economicon.UI.StyleDef.DisabledForeground.init -> void
+Economicon.UI.StyleField.HoveredSurface = 12 -> Economicon.UI.StyleField
+Economicon.UI.StyleField.DisabledSurface = 13 -> Economicon.UI.StyleField
+Economicon.UI.StyleField.DisabledForeground = 14 -> Economicon.UI.StyleField

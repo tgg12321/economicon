@@ -47,6 +47,7 @@ public class ThemeResolveTests
         Assert.Multiple(() =>
         {
             Assert.That(header.Foreground, Is.EqualTo(new Rgba(0, 0, 0, 255)));
+            Assert.That(header.HoveredSurface, Is.EqualTo(new Rgba(64, 64, 64, 255)));
             Assert.That(header.FontSize, Is.EqualTo(16));
         });
     }
@@ -62,6 +63,10 @@ public class ThemeResolveTests
         {
             Assert.That(header.Background, Is.EqualTo(new Rgba(240, 240, 240, 255)));
             Assert.That(header.Surface, Is.EqualTo(new Rgba(255, 255, 255, 255)));
+            Assert.That(
+                header.DisabledSurface,
+                Is.EqualTo(new Rgba(208, 208, 208, 255)),
+                "a state colour the class leaves out comes from the kind's own style");
             Assert.That(header.Height, Is.EqualTo(22));
             Assert.That(header.Padding, Is.EqualTo(new Padding(8, 4, 8, 4)));
             Assert.That(header.Font, Is.EqualTo(new NamespacedId("testpack.themes:body")));

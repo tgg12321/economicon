@@ -21,6 +21,9 @@
     "surface": "#ffffff",
     "foreground": "#1b1b1b",
     "accent": "#3b6ea5",
+    "hoveredSurface": "#e8e8e8",
+    "disabledSurface": "#d0d0d0",
+    "disabledForeground": "#8c8c8c",
     "font": "testpack.themes:body",
     "icon": "testpack.themes:icon",
     "fontSize": { "pixels": 14 },
@@ -35,6 +38,7 @@
     "widget": "engine:table",
     "styleClass": "header",
     "foreground": "#000000",
+    "hoveredSurface": "#404040",
     "fontSize": { "pixels": 16 }
   },
   // A column in the plain theme, which is where the spacing and the two choices are set.

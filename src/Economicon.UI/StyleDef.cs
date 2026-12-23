@@ -48,6 +48,15 @@ public sealed record StyleDef
     /// <summary>The one colour that stands out: what a pressed or selected widget is drawn in.</summary>
     public string? Accent { get; init; }
 
+    /// <summary>The fill of the box while the pointer rests on the widget.</summary>
+    public string? HoveredSurface { get; init; }
+
+    /// <summary>The fill of the box of a widget that answers nothing.</summary>
+    public string? DisabledSurface { get; init; }
+
+    /// <summary>The colour the glyphs of a widget that answers nothing are drawn in.</summary>
+    public string? DisabledForeground { get; init; }
+
     /// <summary>The <c>pack:name</c> of the font the widget's text is drawn in.</summary>
     public string? Font { get; init; }
 

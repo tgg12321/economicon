@@ -171,6 +171,9 @@ public sealed partial class ThemeLibrary
         Set(style.Surface, style, from, StyleField.Surface);
         Set(style.Foreground, style, from, StyleField.Foreground);
         Set(style.Accent, style, from, StyleField.Accent);
+        Set(style.HoveredSurface, style, from, StyleField.HoveredSurface);
+        Set(style.DisabledSurface, style, from, StyleField.DisabledSurface);
+        Set(style.DisabledForeground, style, from, StyleField.DisabledForeground);
         Set(style.Font, style, from, StyleField.Font);
         Set(style.Icon, style, from, StyleField.Icon);
         Set(style.FontSize, style, from, StyleField.FontSize);
@@ -191,12 +194,8 @@ public sealed partial class ThemeLibrary
         }
     }
 
-    private static ResolvedStyle StyleFrom(ReadOnlySpan<PackStyle?> from) => new()
+    private static ResolvedStyle StyleFrom(ReadOnlySpan<PackStyle?> from) => ColoursFrom(from) with
     {
-        Background = from[(int)StyleField.Background]?.Background,
-        Surface = from[(int)StyleField.Surface]?.Surface,
-        Foreground = from[(int)StyleField.Foreground]?.Foreground,
-        Accent = from[(int)StyleField.Accent]?.Accent,
         Font = from[(int)StyleField.Font]?.Font,
         Icon = from[(int)StyleField.Icon]?.Icon,
         FontSize = from[(int)StyleField.FontSize]?.FontSize,
@@ -205,5 +204,16 @@ public sealed partial class ThemeLibrary
         Padding = from[(int)StyleField.Padding]?.Padding,
         MainAlignment = from[(int)StyleField.MainAlignment]?.MainAlignment,
         CrossAlignment = from[(int)StyleField.CrossAlignment]?.CrossAlignment,
+    };
+
+    private static ResolvedStyle ColoursFrom(ReadOnlySpan<PackStyle?> from) => new()
+    {
+        Background = from[(int)StyleField.Background]?.Background,
+        Surface = from[(int)StyleField.Surface]?.Surface,
+        Foreground = from[(int)StyleField.Foreground]?.Foreground,
+        Accent = from[(int)StyleField.Accent]?.Accent,
+        HoveredSurface = from[(int)StyleField.HoveredSurface]?.HoveredSurface,
+        DisabledSurface = from[(int)StyleField.DisabledSurface]?.DisabledSurface,
+        DisabledForeground = from[(int)StyleField.DisabledForeground]?.DisabledForeground,
     };
 }
