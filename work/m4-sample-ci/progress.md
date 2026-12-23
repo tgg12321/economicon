@@ -162,3 +162,42 @@ there beside `sample-validation.ps1` and `compare-trails.ps1`. No workflow file 
 **Follow-up noticed (not this goal's scope).** The helper names the machine from the system and architecture
 alone, so two Windows x64 machines in one matrix would write to the same names. Nothing in the check matrix
 does that today; T6 renders from the published output into its own folder rather than needing a second label.
+
+### Decision: what rule a capture is compared by, and where the comparator lives (T2, 2026-12-22)
+**Options (the rule):**
+(a) **Exact pixel equality**, every decoded RGBA byte the same. Chromium's GPU pixel tests do this by default
+("By default, Gold uses exact matching with support for multiple baselines per test"), and warn that tolerant
+matching "introduces its own set of issues such as possibly causing a test to erroneously pass". T1 measured
+four captures of each variant at 2560x1440 on this PC as byte-identical, so the rule needs no tolerance to
+survive repetition on one backend.
+(b) **Skia Gold's fuzzy matcher**: equal sizes, at most `MaxDifferentPixels` differing, and either a channel-sum
+or a max-channel delta limit per pixel. Its own comment says "if MaxDifferentPixels = 0 this algorithm will
+perform an exact image comparison. If that is intentional, consider using exact matching instead."
+(c) **Unity's graphics-test thresholds**: an average error over the whole image
+(`AverageCorrectnessThreshold`), a per-pixel perceptual delta (`PerPixelCorrectnessThreshold`, deltaE) and a
+ratio of incorrect pixels (`IncorrectPixelsThreshold`).
+**Sources (opened this session):**
+- https://chromium.googlesource.com/chromium/src/+/main/docs/gpu/gpu_pixel_testing_with_gold.md
+- https://skia.googlesource.com/buildbot/+/main/gold-client/go/imgmatching/fuzzy/fuzzy.go
+- https://docs.unity3d.com/Packages/com.unity.testframework.graphics@8.5/api/UnityEngine.TestTools.Graphics.ImageComparisonSettings.html
+**Measurements (this PC, Windows 11, Direct3D 12, Release, 2560x1440; probe in `tmp/t2probe/`):** the scene
+covers almost none of the frame. Of 3,686,400 pixels only 4,206 are not the background colour (0.11 %), in four
+regions. Moving the largest of those regions (64x80 px) right by 1, 2, 3 and 5 px changes 240, 480, 720 and
+1,200 pixels (0.0065 % to 0.033 % of the frame) with a largest per-channel difference of 243, but a mean
+absolute channel difference of only 0.0053, 0.0106, 0.0159 and 0.0264 out of 255. Base against modded differs
+in 4,748 pixels (0.13 %).
+**Chosen: exact pixel equality, tolerance zero.** Every whole-image averaged metric in (c) is blind here: a
+3-pixel sprite move moves the average by 0.0159/255, which no threshold can tell from noise without also
+accepting a frame that is wrong everywhere. A per-channel tolerance would have to stay under 243 to keep
+catching the move, which is zero in all but name, and (b) reduces to (a) at that setting by its own
+documentation. T1's repeated captures show nothing to spend a tolerance on. Cross-backend agreement is still
+unmeasured, so the report carries the *measured* difference (how many pixels differ and the largest per-channel
+difference) rather than a tolerance knob added before anything needs one; if T3 or T5 find a backend that
+differs, the numbers to argue a tolerance from are in each run's report.
+**Options (where it lives):** a new `econ` verb; a second mode of the sample program; a pwsh helper beside
+`.github/sample-capture.ps1`; a test-only helper.
+**Chosen: a new `econ` verb, `compare-pictures`.** The check job already builds `econ` and the native-AOT job
+already publishes it, so every OS in the matrix and T6's published build get the comparator for free. It is the
+only place that satisfies the visibility rule (`--json` and documented exit codes) and can reach `PngDecoder`
+and `PngEncoder`; pwsh cannot decode a PNG at all, a test-only helper cannot run in CI against a published
+binary, and the sample is a game composition, not a tool.
