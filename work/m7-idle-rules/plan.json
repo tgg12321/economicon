@@ -157,7 +157,7 @@
         "Each test fails when its fix is reverted, and the standing count and the owned count are tied by an invariant or a test so a later change cannot part them again."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -29,6 +29,7 @@
     { "select": "idle:kinds/0/0", "expected": 1 },
     { "select": "idle:kinds/0/1", "expected": 17 },
     { "select": "idle:kinds/0/3", "expected": 2 },
+    { "select": "idle:kinds/0/4", "expected": 0 },
     { "select": "idle:upgrades/2/0", "expected": 0 },
     { "select": "idle:coins/0/0", "expected": 158 },
     { "select": "idle:sales/2/1", "expected": 158 },

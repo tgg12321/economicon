@@ -810,3 +810,57 @@ spelled out, because the pack folder is already named in the class and its ID is
 
 **Follow-up (not a task).** The CI step still names both pack folders itself; that is CI's own documented
 command, and the scans `SamplePackNamesTests` runs do not reach `.github`.
+
+## T11 (2026-12-23): a restart clears every workshop, whatever the tick it lands on
+
+Both standing bugs the first adversary round found came from the same place: workshops were stood from two
+places at once. `Buy` stood one in the command phase, and `Restart` stood the starting ones in the command
+phase too, while `Found` stood them again in PreUpdate of tick 0. A spawn recorded in the command phase is
+only in the world at the end of the tick, so the restart that followed a purchase on the same tick could not
+take that purchase out again (four standing against three owned), and on tick 0 a restart and the founding
+each stood the starting three (six against three).
+
+Standing is now recorded in one place. A kind's row carries a fifth number, how many workshops of it the game
+**owes** the world (`idle:kinds` column 4): `Buy` owes one more, `Open` owes the count a new game or a
+restart starts with, and `idle:founding` is the only code that spawns a workshop, standing what is owed and
+clearing the debt. A restart overwrites the debt rather than adding to it, which is what drops a purchase the
+same tick made. Nothing moved in time: a purchase recorded in the command phase and a purchase stood in
+PreUpdate both land at the same `ApplyStructuralChanges`, so a workshop bought on a tick still first works on
+the next one, and every existing test of the game's numbers passed unchanged.
+
+The debt lives in the store rather than in a field of `Workshops` so a saved game restores it: C# fields of a
+module are rebuilt from the defs when a world is made and a restore would not touch them, which would have
+stood the starting workshops a second time on the first tick after a load.
+
+`idle:workshops-stand-as-owned` is the new rule that ties the two counts: the workshops standing must add up
+to what the kinds say they own. It compares two numbers and sums one short array, so it costs nothing at any
+world size (no per-workshop read).
+
+**Evidence.** Red first: `Restart_OnTheSameTickAWorkshopIsBought_LeavesStandingOnlyTheWorkshopsItOwns` gave 4
+against 3, `Restart_OnTheFirstTickOfTheGame_StandsTheStartingWorkshopsOnce` gave 6 against 3 - exactly the two
+findings. Green after: 113 of 113 in `IdleGame.Tests` (16 s). Each fix proved by reverting it behind a probe:
+making `Restart` add the debt instead of overwriting it failed the purchase test through the new rule; making
+`Restart` stand the starting workshops itself again failed the tick-0 test with "The game stands 6 workshops
+and says it owns 3." on tick 0. `World_SayingItOwnsMoreWorkshopsThanStand_FailsItsInvariant` puts the owned
+count at 99 behind the game's back and the next tick fails, so the rule is wired and fires.
+`check.ps1`: GREEN in 98.8s, with the two standing notes and no new one.
+
+**Looked at it, not only the tests.** Ran `scenarios/idle-restart.json` through `econ run --json`: pass, 320
+ticks, 10 of 10 assertions, 0 broken rules, and `idle:workshops-stand-as-owned` listed among the four rules
+checked on all 320 ticks. The scenario gained one assertion, `idle:kinds/0/4` is 0 at the end, which is the
+new column read through the same select path `econ inspect` uses - a debt still owed at the end of a run
+would mean founding had stopped standing what was bought.
+
+**Decided, not parked.** The adversary's suggested fix was to have `idle:founding` ask
+`restarts.EndedARunOn(context.Tick)` and work the count out from what stands. That needs a count of standing
+workshops per kind, which is a read per workshop every tick (400,000 of them at the size T9 benchmarks),
+where the debt column is a short array. The one-place-stands-them shape also makes the two counts equal by
+construction rather than by a check, which is what the third acceptance item asks for. Same behaviour, nothing
+per tick, so this is the fix taken.
+
+**Notes for review.** One new test-side change with its reason: `CommittedPackTests` gained the line for the
+new fixture pack `idlegame.free-restart` (the pack that patches the restart threshold to 0, so a test can
+start over on tick 0); that list is documented as the place a pack committed later belongs.
+
+**Follow-up (not a task).** `BuyWorkshopAction.Apply` no longer uses its `SystemContext`; the parameter stays
+because `IAction<T>` declares it.

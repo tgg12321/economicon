@@ -35,6 +35,6 @@ internal sealed class BuyWorkshopAction(Workshops workshops, TableStore coins) :
     public void Apply(in SystemContext context, in Purchase input)
     {
         Purse.Spend(coins, workshops.NextCost(input.Row));
-        workshops.Buy(in context, input.Row);
+        workshops.Buy(input.Row);
     }
 }

@@ -118,6 +118,40 @@ internal sealed class RestartTests
         Assert.That(game.Stock(Ore), Is.Zero);
     }
 
+    [Test]
+    public void Restart_OnTheSameTickAWorkshopIsBought_LeavesStandingOnlyTheWorkshopsItOwns()
+    {
+        using var game = new IdleWorld(IdleWorld.Content(), guardsItsStores: false);
+        EarnEnoughToStartOver(game);
+        game.SetCoins(10_000);
+
+        game.Buy(DigSite);
+        game.Restart(NewVenture);
+        game.Advance(1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(game.TimesRestarted(NewVenture), Is.EqualTo(1));
+            Assert.That(game.Workshops(DigSite), Is.EqualTo(1));
+            Assert.That(game.Standing, Is.EqualTo(game.StartingWorkshops()));
+        });
+    }
+
+    [Test]
+    public void Restart_OnTheFirstTickOfTheGame_StandsTheStartingWorkshopsOnce()
+    {
+        using var game = new IdleWorld(IdleWorld.Content(IdleWorld.Pack("free-restart")));
+
+        game.Restart(NewVenture);
+        game.Advance(1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(game.TimesRestarted(NewVenture), Is.EqualTo(1));
+            Assert.That(game.Standing, Is.EqualTo(game.StartingWorkshops()));
+        });
+    }
+
     // The first tick the digsite the game starts with hands over its ore: the restart has to land on one, or
     // the test would pass even if the fleet of the run that just ended still worked the tick it was cleared on.
     private const int DeliveryTick = 4;

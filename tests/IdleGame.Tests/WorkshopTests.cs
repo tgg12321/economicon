@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Sim;
 using NUnit.Framework;
 
 namespace IdleGame.Tests;
@@ -17,6 +18,7 @@ internal sealed class WorkshopTests
     private static readonly NamespacedId Ore = new("idle:ore");
     private static readonly NamespacedId Plate = new("idle:plate");
     private static readonly NamespacedId Tool = new("idle:tool");
+    private static readonly NamespacedId DigSite = new("idle:digsite");
 
     [Test]
     public void Workshop_WhoseRecipeTakesNothing_AddsItsOutputEveryRecipeLength()
@@ -101,5 +103,16 @@ internal sealed class WorkshopTests
             Assert.That(game.Stock(Tool), Is.EqualTo(1), "the chain did not reach its finished item");
             Assert.That(game.Stock(Plate), Is.Zero, "the toolworks left the plates it should have taken");
         });
+    }
+
+    [Test]
+    public void World_SayingItOwnsMoreWorkshopsThanStand_FailsItsInvariant()
+    {
+        using var game = new IdleWorld(IdleWorld.Content(), guardsItsStores: false);
+        game.Advance(1);
+
+        game.SetWorkshops(DigSite, 99);
+
+        Assert.That(() => game.Advance(1), Throws.TypeOf<InvariantFailedException>());
     }
 }

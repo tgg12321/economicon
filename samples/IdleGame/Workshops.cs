@@ -130,23 +130,32 @@ internal sealed class Workshops
     internal int KindCount => _startingCount.Length;
 
     /// <summary>
-    /// Records the workshops a new game starts with, as many of each kind as its def asks for. Only the
-    /// first tick founds anything: from then on workshops are bought.
+    /// Stands every workshop the game owes the world and owes no more: the ones a new game or a restart
+    /// starts with, and the ones bought since this ran last.
     /// </summary>
-    internal void Found(in SystemContext context)
+    /// <remarks>
+    /// Every workshop the game ever stands is stood here and nowhere else, which is what keeps what stands
+    /// equal to what the kinds say they own. A purchase and a restart on the one tick would otherwise part
+    /// them: a workshop recorded in the command phase is only in the world at the end of the tick, so the
+    /// restart that follows it cannot take it out again (work/m7-idle-rules/progress.md, T11).
+    /// </remarks>
+    internal void StandWhatIsOwed(in SystemContext context)
     {
-        if (context.Tick != 0)
+        var owed = _kinds.Write<long>(IdleModule.WorkshopsOwed);
+        for (var kind = 0; kind < owed.Length; kind++)
         {
-            return;
-        }
+            for (var stood = 0L; stood < owed[kind]; stood++)
+            {
+                Stand(in context, kind);
+            }
 
-        StandTheStarting(in context);
+            owed[kind] = 0;
+        }
     }
 
     /// <summary>
     /// Clears the run away: every workshop standing goes, and every kind is back at the count and the cost
-    /// its def starts a game at, with the workshops the game starts with stood again. Only the first tick
-    /// founds any, so a run that starts over founds its own here.
+    /// its def starts a game at, owing the workshops the game starts with and nothing a cleared run bought.
     /// </summary>
     internal void Restart(in SystemContext context)
     {
@@ -159,7 +168,6 @@ internal sealed class Workshops
         }
 
         Open();
-        StandTheStarting(in context);
     }
 
     /// <summary>How many workshops of <paramref name="kind"/> the game has standing or about to stand.</summary>
@@ -205,12 +213,14 @@ internal sealed class Workshops
     }
 
     /// <summary>
-    /// Stands another workshop of <paramref name="kind"/> and moves its cost curve on a step, so the one
-    /// after it costs more. The coins are taken by the action that asked for it.
+    /// Owes the world another workshop of <paramref name="kind"/>, which the next founding stands, and moves
+    /// its cost curve on a step, so the one after it costs more. The coins are taken by the action that
+    /// asked for it.
     /// </summary>
-    internal void Buy(in SystemContext context, int kind)
+    internal void Buy(int kind)
     {
-        Stand(in context, kind);
+        var owed = _kinds.Write<long>(IdleModule.WorkshopsOwed);
+        owed[kind] = DMath.Add(owed[kind], 1);
         var owned = _kinds.Write<long>(IdleModule.WorkshopsOwned);
         owned[kind] = DMath.Add(owned[kind], 1);
         var cost = _kinds.Write<long>(IdleModule.NextCost);
@@ -258,12 +268,14 @@ internal sealed class Workshops
     private void Open()
     {
         var owned = _kinds.Write<long>(IdleModule.WorkshopsOwned);
+        var owed = _kinds.Write<long>(IdleModule.WorkshopsOwed);
         var cost = _kinds.Write<long>(IdleModule.NextCost);
         WriteBaseWork();
         SettleWork();
         for (var kind = 0; kind < owned.Length; kind++)
         {
             owned[kind] = _startingCount[kind];
+            owed[kind] = _startingCount[kind];
             cost[kind] = _costBase[kind];
             for (var standing = 0L; standing < _startingCount[kind]; standing++)
             {
@@ -273,17 +285,6 @@ internal sealed class Workshops
     }
 
     // One more workshop of a kind, standing idle, which the next tick to work finds ready to start a run.
-    private void StandTheStarting(in SystemContext context)
-    {
-        for (var kind = 0; kind < _startingCount.Length; kind++)
-        {
-            for (var founded = 0L; founded < _startingCount[kind]; founded++)
-            {
-                Stand(in context, kind);
-            }
-        }
-    }
-
     private void Stand(in SystemContext context, int kind)
     {
         var workshop = context.Spawn(_archetype);

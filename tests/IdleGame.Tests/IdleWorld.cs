@@ -206,6 +206,28 @@ internal sealed class IdleWorld : IDisposable
         return kinds.Read<long>(IdleModule.WorkshopsOwned)[RowOf<WorkshopKindDef>(Defs, kind)];
     }
 
+    /// <summary>Puts the count of workshops <paramref name="kind"/> says it owns at <paramref name="owned"/>.</summary>
+    internal void SetWorkshops(NamespacedId kind, long owned)
+    {
+        var kinds = (TableStore)World.GetStore(IdleModule.Kinds);
+        kinds.Write<long>(IdleModule.WorkshopsOwned)[RowOf<WorkshopKindDef>(Defs, kind)] = owned;
+    }
+
+    /// <summary>How many workshops stand in the world now, as the game reports it at the end of a tick.</summary>
+    internal long Standing => Metric("idle:workshops.standing");
+
+    /// <summary>How many workshops a new game or a restart stands, over every kind the content holds.</summary>
+    internal long StartingWorkshops()
+    {
+        var starting = 0L;
+        foreach (var (_, kind) in Defs.AllOf<WorkshopKindDef>())
+        {
+            starting += kind.StartingCount;
+        }
+
+        return starting;
+    }
+
     /// <summary>What the next workshop of <paramref name="kind"/> costs the game.</summary>
     internal long NextCost(NamespacedId kind)
     {

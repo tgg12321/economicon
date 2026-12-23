@@ -65,6 +65,12 @@ public sealed class IdleModule : IModule
     /// <summary>The column of <see cref="Kinds"/> holding how many units a run of that kind's recipe makes.</summary>
     public const int RunOutput = 3;
 
+    /// <summary>
+    /// The column of <see cref="Kinds"/> holding how many workshops of that kind the game owes the world:
+    /// bought or started with, and not yet stood. The founding of the next tick stands them and clears it.
+    /// </summary>
+    public const int WorkshopsOwed = 4;
+
     /// <summary>The column of <see cref="Owned"/> holding whether the player has bought that upgrade.</summary>
     public const int UpgradeOwned = 0;
 
@@ -201,6 +207,9 @@ public sealed class IdleModule : IModule
     /// <summary>The rule that the game never holds less than nothing of a good or in coins.</summary>
     public static readonly NamespacedId NothingOwed = new("idle:nothing-owed");
 
+    /// <summary>The rule that every kind stands exactly as many workshops as it says it owns.</summary>
+    public static readonly NamespacedId WorkshopsStandAsOwned = new("idle:workshops-stand-as-owned");
+
     /// <summary>The stock row of a def that is no good, and so holds no stock.</summary>
     internal const int NoStockRow = -1;
 
@@ -233,6 +242,7 @@ public sealed class IdleModule : IModule
             typeof(long),
             typeof(long),
             typeof(long),
+            typeof(long),
             typeof(long));
         var workshops = new Workshops(builder, stock, kinds, StockRowOfEachDef(builder.Defs, goods));
         var (upgrades, restarts) = AddEarnedNumbers(builder, workshops, market, kinds, prices, goods.Length);
@@ -246,7 +256,7 @@ public sealed class IdleModule : IModule
             new Reporting(builder, stock, coins, workshops, goods));
         AddCommands(builder, selling, workshops, upgrades, coins, orders);
         AddRestart(builder, new RestartAction(restarts, workshops, upgrades, stock, coins, sales));
-        AddRules(builder, market, stock, coins, sales, goods);
+        AddRules(builder, market, workshops, stock, coins, sales, kinds, goods);
     }
 
     /// <summary>
@@ -310,7 +320,7 @@ public sealed class IdleModule : IModule
         builder.AddSystem(
             new SystemDeclaration(Founding, SystemPhase.PreUpdate, new FoundingSystem(workshops))
             {
-                Writes = [WorkshopKind, WorkshopProgress],
+                Writes = [Kinds, WorkshopKind, WorkshopProgress],
             });
         builder.AddSystem(
             new SystemDeclaration(Working, SystemPhase.Update, new WorkingSystem(workshops, restarts))
@@ -359,7 +369,7 @@ public sealed class IdleModule : IModule
             new ActionDeclaration<Purchase>(BuyWorkshop, new BuyWorkshopAction(workshops, coins))
             {
                 Reads = [Kinds, Coins],
-                Writes = [Kinds, Coins, WorkshopKind, WorkshopProgress],
+                Writes = [Kinds, Coins],
             });
         builder.AddCommandType(BuyWorkshop, buy, ReadPurchase);
         var upgrade = builder.AddAction(
@@ -394,9 +404,11 @@ public sealed class IdleModule : IModule
     private static void AddRules(
         ModuleBuilder builder,
         Market market,
+        Workshops workshops,
         TableStore stock,
         TableStore coins,
         TableStore sales,
+        TableStore kinds,
         IReadOnlyList<(NamespacedId Id, GoodDef Def)> goods)
     {
         builder.AddInvariant(
@@ -413,6 +425,12 @@ public sealed class IdleModule : IModule
             new InvariantDeclaration(NothingOwed, new NothingOwedInvariant(stock, coins, GoodIds(goods)))
             {
                 Reads = [Stock, Coins],
+            });
+        builder.AddInvariant(
+            new InvariantDeclaration(
+                WorkshopsStandAsOwned, new WorkshopsStandAsOwnedInvariant(workshops, kinds))
+            {
+                Reads = [Kinds, WorkshopKind, WorkshopProgress],
             });
     }
 
@@ -460,10 +478,11 @@ public sealed class IdleModule : IModule
     private static InvalidOperationException Missing(NamespacedId good) =>
         new($"The good '{good}' is in the loaded content but has no slot of its own.");
 
-    // The system that records the workshops a new game starts with.
+    // The system that stands the workshops the game owes the world: what a new game or a restart starts
+    // with, and what the player bought.
     private sealed class FoundingSystem(Workshops workshops) : ISystem
     {
-        public void Run(in SystemContext context) => workshops.Found(in context);
+        public void Run(in SystemContext context) => workshops.StandWhatIsOwed(in context);
     }
 
     // The system that lays everything the player has earned over the numbers the content gives, so a tick's
@@ -556,6 +575,29 @@ public sealed class IdleModule : IModule
                         FormattableString.Invariant(
                             $"Selling {sold[row]} of the good '{goods[row]}' earned {earned[row]}, over {most}."));
                 }
+            }
+        }
+    }
+
+    // The rule that ties what stands to what the game says it owns: a workshop stands because a kind owes
+    // one, so a tick that leaves the two apart has lost a workshop or stood one nothing paid for.
+    private sealed class WorkshopsStandAsOwnedInvariant(Workshops workshops, TableStore kinds) : IInvariant
+    {
+        public void Check(in InvariantContext context)
+        {
+            var owned = kinds.Read<long>(WorkshopsOwned);
+            var claimed = 0L;
+            for (var kind = 0; kind < owned.Length; kind++)
+            {
+                claimed = DMath.Add(claimed, owned[kind]);
+            }
+
+            var standing = workshops.StandingCount();
+            if (standing != claimed)
+            {
+                context.Fail(
+                    FormattableString.Invariant(
+                        $"The game stands {standing} workshops and says it owns {claimed}."));
             }
         }
     }
