@@ -369,3 +369,137 @@ whole repository red for every session after it.
 - A kind that shows one child at a time hides the rest from Tab through `ShownChild`, which the layout
   fills in. A screen that has never been laid out reports every child shown, so the order is only right
   after a layout. Every frame lays out before it reads keys, so nothing in the goal reaches it.
+
+### Decision: What shape does the modifier field take, and who wins a key two bindings match on? (T3, 2026-12-23)
+**Options:** (a) *An optional list of names* (chosen): `"modifiers": ["shift"]`, left out entirely by a
+binding that wants none. Reads as `device` and `input` beside it do, and a mod patches the one field.
+(b) *Four true-or-false fields*: four lines in every def that wants none of them, and no way at all to say
+"the key this machine's shortcuts use". (c) *One packed number*: unreadable in a file a player edits.
+For the clash on one key: the binding naming the most held modifiers acts alone (chosen, and what Shift+Tab
+needs), against letting every match act, which would move the focus both ways in one frame.
+**Sources:** The repo's own def files (`testmods/packs/testpack-bindings-base/defs/bindings.json`), where
+every field is one plain value; SDL3's `SDL_Keymod` page (https://wiki.libsdl.org/SDL3/SDL_Keymod), read for
+the folded masks (`SDL_KMOD_SHIFT` is either Shift key), which is where "left and right count the same"
+comes from. Measured: the fast suite's allocation test over 1,024 frames with a key carrying two bindings and
+a modifier held reports 0 bytes.
+**Chosen:** (a), with the walk order worked out once at load (`_byInput`), so resolving a frame is still one
+pass and still allocates nothing. A binding with no list acts whatever else is held, so every binding file
+already committed loads and behaves as before.
+
+### Decision: What are the modifiers called, and what is the cross-platform one called? (T3, 2026-12-23)
+**Options:** (a) *`shift`, `control`, `alt`, `gui`, `shortcut`* (chosen). (b) SDL's own spellings
+(`ctrl`, `gui`): `ctrl` is an abbreviation where nothing else in these files abbreviates. (c) GTK's
+(`<Ctrl>`, `<Meta>`, `<Super>`, `<Primary>`): `primary` already means a mouse button here. (d) Electron's
+`command-or-control`: names two keys for one idea and is the longest of them.
+**Sources:** https://wiki.libsdl.org/SDL3/SDL_Keymod (folded masks `SDL_KMOD_SHIFT`, `SDL_KMOD_CTRL`,
+`SDL_KMOD_ALT`, `SDL_KMOD_GUI`; no cross-platform name, and the GUI comment calls it "often the Windows
+key"); https://docs.gtk.org/gtk4/func.accelerator_parse.html (`<Shift>`, `<Ctrl>`, `<Alt>`, `<Meta>`,
+`<Super>`, `<Hyper>`, with `<Primary>` resolved by a platform call rather than listed on the page);
+Electron's accelerator and keyboard-shortcut docs, which spell the cross-platform one `CommandOrControl` /
+`CmdOrCtrl` and map it to Command on macOS and Control on Windows and Linux.
+**Chosen:** (a). `gui` follows the engine's own key names (`Key.LeftGui`), where `command` is wrong on
+Windows and `super` wrong on macOS; `shortcut` is the plainest name for the idea Electron spells
+`CommandOrControl`. Lower case, as the `device` field's names are: both are a closed engine set, not a name
+read off an input enum.
+
+### Decision: Which keys do the navigation defaults bind? (T3, 2026-12-23)
+**Options:** (a) *What every desktop already does* (chosen). (b) A scheme of our own: no gain, and a player
+would have to learn navigation keys for this game alone.
+**Sources:** The W3C's ARIA Authoring Practices, read this session for the three widgets this goal navigates.
+Listbox (https://www.w3.org/WAI/ARIA/apg/patterns/listbox/): Down and Up move the focused option, Home and
+End reach the first and last and are "strongly recommended for lists with more than five options", Space
+acts. Tabs (https://www.w3.org/WAI/ARIA/apg/patterns/tabs/): Left and Right move between tabs and wrap,
+Home and End reach the first and last, "Space or Enter: Activates the tab", and Tab moves focus *into* the
+strip and then *out* of it rather than between tabs. Grid (https://www.w3.org/WAI/ARIA/apg/patterns/grid/):
+the four arrows move one cell, Page Up and Page Down move "an author-determined number of rows", Home and End
+reach the row's ends, Escape "restores grid navigation", and the whole grid is one tab stop - "Only one of
+the focusable elements contained by the grid is included in the page tab sequence."
+**Chosen:** Tab and Shift+Tab between widgets; the four arrows inside one; Home and End to its first and
+last; Page Up and Page Down by a screenful; Return, KeypadEnter and Space to act; Escape to leave. Twelve
+actions over fourteen bindings. The keypad's Enter is included because it is the same key to a player.
+
+## T3 (2026-12-23): bindings carry modifiers, and the navigation keys ship as a data pack
+
+**What changed.** `InputBindingDef` gained an optional `Modifiers` list, read and checked by the loader
+(`InputBindings.Load.cs`) against the five names in `InputBindings.Modifiers.cs`. Resolving a frame now walks
+the bindings gathered by the input they are on (`_byInput`, built at load), so the binding naming the most
+held modifiers is the only one that acts on that input. The default navigation keys ship as
+`packs/economicon.ui`, an ordinary data pack with its own ID, and `testmods/packs/testpack-ui-rebinding-mod`
+is a data mod that patches one of its bindings onto another key, adds one of its own with a modifier and
+removes one.
+
+**Routine choices.** The pack's folder sits at `packs/economicon.ui`, a new folder at the root of the repo
+rather than inside `src/Economicon.UI`: it is content the engine ships rather than one assembly's asset, it
+mirrors `testmods/packs` where the mod that rebinds it lives, and any project copies it without taking a
+reference on the UI assembly. The action IDs are the engine's own verbs (`economicon.ui:focus-the-next`,
+`move-up-a-page`, `activate`, `cancel`), named so that none of them names a key, which is what lets the
+guardrail test below scan for an action and a key named in one file.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 188.2s` (build 80.1s, fast tests 103.5s,
+guard scan 4.6s; the 3 s per-test limit was not judged because other programs used 40% of the PC). 36 new
+tests. The ones that carry the task:
+`Action_TwoBindingsOnOneKeyWhereOneNamesShift_LeavesOnlyTheOneNamingShiftOnWhileShiftIsHeld` and its pair
+with no Shift held (the rule Shift+Tab needs, both ways),
+`Action_ThreeBindingsOnOneKeyWithTwoModifiersHeld_LeavesOnlyTheOneNamingBothOn`,
+`Action_ABindingWithNoModifierFieldWhileShiftIsHeld_IsOnAsItIsWithNothingHeld` (what every binding file
+written before the field must keep doing),
+`Action_ABindingNamingShiftWhileTheRightShiftKeyIsHeld_IsOnAsItIsWithTheLeft`,
+`Action_ABindingNamingTheShortcutModifierWhileThisMachinesShortcutKeyIsHeld_IsOn` and
+`..._WhileTheOtherSystemsShortcutKeyIsHeld_IsOff` (the two together cover both sides of the macOS split
+across the three systems CI runs),
+`Action_ABindingOnAModifierKeyItself_IsOnWhileThatKeyIsHeld`,
+`Action_AMouseBindingNamingShift_IsOnOnlyWhileAShiftKeyIsHeld`,
+`Load_ABindingNamingAModifierTheEngineDoesNotRead_FailsOnTheLineOfTheModifiers`,
+`Load_TheEnginesNavigationPackAlone_HasNoFaultAndBindsEveryNavigationAction`,
+`Action_ShiftAndTabWithTheEnginesNavigationPackLoaded_MovesTheFocusBackAndNotOn`,
+the twelve cases of `Action_TheKeyTheEnginesNavigationPackBindsItTo_IsPressed`,
+`Action_TheKeyTheModPatchedMovingTheFocusOnOnto_MovesItWhereTheKeyItReplacedNoLongerDoes`,
+`Action_TheBindingTheModAdded_IsOnTheKeyAndModifierTheModNamed`,
+`Action_TheBindingTheModRemoved_IsOffOnThatKeyAndStillOnTheOtherKeyBoundToIt`, and
+`NoFileTheEngineShips_NamesANavigationActionAndAKeyTogether`.
+
+The existing `ModRebindingTests` and `InputBindingTests` pass unchanged, which is the proof that every
+binding file already in the repo loads and behaves as before: all 227 tests of
+`Economicon.Platform.WindowAndInput.Tests` are green.
+
+The guardrail test was checked against a mutation rather than trusted: a file written into
+`src/Economicon.UI` naming `economicon.ui:focus-the-next` and `Key.Tab` together makes it fail with
+`src/Economicon.UI/MutationProbe.cs names 'economicon.ui:focus-the-next' and Key.Tab`, and the file was
+deleted again.
+
+**Speed.** `NextFrame_WithTheBoundActionsResolvedEveryFrame_AllocatesNothing` was extended rather than
+duplicated: the burst now holds Control and E through every frame and the pack carries two bindings on E,
+one of them naming Control, so the measured frames really run the modifier path. 0 bytes over 1,024 frames
+after 64 warm-up frames.
+
+**What I looked at, not only the tests.** The frame's input JSON out of the writer a frame report uses, with
+the navigation pack loaded and Shift and Tab held:
+`{"frame":3,...,"keys":{"held":["Tab","LeftShift"],"pressed":["Tab","LeftShift"],"released":[]},...,"actions":[{"id":"economicon.ui:focus-the-previous","held":true,"pressed":true,"released":false,"value":1}]}`
+- both keys down, and the only action the frame fired is moving the focus back. Moving it on is absent,
+which is the whole point of the modifier field. I also ran
+`econ content ids packs/economicon.ui testmods/packs/testpack-ui-rebinding-mod --json`, which is where the
+follow-up below came from.
+
+**Notes for review.** `src/Economicon.Platform/PublicAPI.Unshipped.txt` changed: it declares the def's new
+`Modifiers` property, which the public API analyzer makes a build error until it is declared.
+`tests/Economicon.Platform.WindowAndInput.Tests.csproj` gained one `Content` line copying `packs/**` beside
+the test, as the line above it already does for `testmods/packs`, so the navigation pack is on disk where a
+game's load order would find it. `CommittedPackTests` and `TestPackNamesTests` gained the two new packs in
+their lists; both tests exist so that a pack committed later is read the day it is written, and a new pack
+belongs in them. No test was removed, skipped or loosened.
+
+**Follow-ups noticed.**
+- **`econ content` cannot read a binding def, so the engine's own navigation pack reports as broken.**
+  `econ content validate packs/economicon.ui` answers with 17 `unknown-def-type` faults on a pack that is
+  correct, because no module of `ModuleCatalog.OfTheEngine` registers `engine:input-binding`; only the
+  input-frame bench scenario registers it, through a module of its own. The fix is a module in the engine's
+  catalog, which is not T3's to make: the catalog's module IDs and versions are part of the content
+  fingerprint, so adding one changes every fingerprint the engine prints. It costs nothing in this goal
+  (nothing here reads bindings through `econ content`; the tests load the pack through `ContentLoad.Of` as a
+  game does), but an agent checking the pack by hand is told a lie, so it should be its own change.
+- **A binding whose modifier is let go reads as off but not as released.** `ActionState.WasReleased` is
+  `_anyReleased && !Held`, and letting Shift go while the key it was held with is still down releases no key,
+  so an action on Shift+key goes off without reading as released. `IsHeld` is right, which is all this goal
+  reads, and `Action_TheModifierReleasedWhileTheKeyIsStillHeld_IsOffFromThatFrameOn` pins that. A game
+  driving logic off `WasReleased` would want `Released = (_anyReleased || _heldLastFrame) && !Held`, which
+  also changes what a taken pointer and an unplugged pad read as, so it is a change of its own.

@@ -344,9 +344,9 @@ Economicon.Platform.InputBindingDef.Device.init -> void
 Economicon.Platform.InputBindingDef.Equals(Economicon.Platform.InputBindingDef? other) -> bool
 Economicon.Platform.InputBindingDef.Input.get -> string!
 Economicon.Platform.InputBindingDef.Input.init -> void
+Economicon.Platform.InputBindingDef.InputBindingDef() -> void
 Economicon.Platform.InputBindingDef.Modifiers.get -> string![]?
 Economicon.Platform.InputBindingDef.Modifiers.init -> void
-Economicon.Platform.InputBindingDef.InputBindingDef() -> void
 Economicon.Platform.InputBindings
 Economicon.Platform.InputBindings.Action(Economicon.Core.NamespacedId action) -> Economicon.Platform.ActionState
 Economicon.Platform.InputBindings.ActionAt(int index) -> Economicon.Core.NamespacedId

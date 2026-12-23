@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text;
+using System.Text.Json;
 using Economicon.Core;
 using NUnit.Framework;
 
@@ -224,6 +226,39 @@ public class NavigationBindingTests
         Resolve(bindings);
 
         Assert.That(bindings.Action(MoveDownAPage).WasPressed, Is.True);
+    }
+
+    /// <summary>
+    /// What an agent with no window reads of a frame of navigation: the input JSON names the actions the
+    /// keys fired, so the pack's defaults can be checked without anyone looking at a screen.
+    /// </summary>
+    [Test]
+    public void Json_OfAFrameWithShiftAndTabHeld_NamesMovingTheFocusBackAndNotMovingItOn()
+    {
+        var bindings = Loaded(NavigationPacks.TheEnginesOwn);
+
+        Press(Key.LeftShift, Key.Tab);
+        Resolve(bindings);
+
+        var line = Json(bindings);
+
+        // The line is what an agent with no window reads, so the run prints the one it asserted on.
+        TestContext.Out.WriteLine(line);
+        using var state = JsonDocument.Parse(line);
+        Assert.That(IdsOfTheActionsIn(state), Is.EqualTo(new[] { $"{NavigationPacks.Id}:focus-the-previous" }));
+    }
+
+    private static string[] IdsOfTheActionsIn(JsonDocument state) =>
+    [
+        .. state.RootElement.GetProperty("actions").EnumerateArray()
+            .Select(action => action.GetProperty("id").GetString() ?? ""),
+    ];
+
+    private string Json(InputBindings bindings)
+    {
+        using var output = new MemoryStream();
+        InputStateJson.Write(_pump.Input, bindings, output);
+        return Encoding.UTF8.GetString(output.ToArray());
     }
 
     // The actions the load left bound, in the order the table holds them.

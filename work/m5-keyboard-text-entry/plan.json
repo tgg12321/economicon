@@ -50,7 +50,7 @@
         "A data mod in `testmods/packs` rebinds one navigation key by a patch, adds one binding and removes one, and a test proves the rebound key acts and the key it replaced does not (goal.md, *Moddability*)."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

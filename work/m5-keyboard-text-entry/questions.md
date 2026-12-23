@@ -51,3 +51,52 @@ writing over text an event still points at.
 **To change it later:** It is behind the injection calls and the pump; nothing outside the platform sees it.
 Changing the number or size of the slots is a constant, and dropping the arena for one of the other two ways
 would be about a day.
+
+## A3 (T3, 2026-12-23): Owner review: a binding lists its modifiers by name, and the longest match wins the key
+**Question:** What shape does the modifier field take on a binding, and what happens when two bindings on one
+key both match?
+**Options:** Three shapes were weighed. A list of names (`"modifiers": ["shift"]`) reads the way the two
+fields beside it already read, leaves the field out entirely when a binding wants none, and lets a mod patch
+the one field without touching the rest of the def. Four true-or-false fields would have put four lines in
+every def that wants none of them and made "the usual shortcut key" impossible to express at all. One packed
+number would have been unreadable in a file a player edits by hand. For two bindings matching on one key:
+the one naming the most modifiers that are held is the only one that acts, which is what every desktop does
+and what Shift+Tab needs; letting both act would have moved the focus two ways at once.
+**Chosen:** One optional list of names. A binding with no list acts whatever else is held, exactly as every
+binding did before the field existed, so every binding file already committed loads and behaves as before.
+Left and right keys of a pair count the same, as SDL's own folded masks do. The order a frame walks the
+bindings in is worked out once when the content loads, so resolving a frame still allocates nothing.
+**To change it later:** The field is read in one method of the loader and the walk is one method of the
+resolve. Changing the shape would rewrite every binding file that names a modifier, which today is the
+engine's navigation pack and one test mod.
+
+## A4 (T3, 2026-12-23): Owner review: the modifiers are named shift, control, alt, gui and shortcut
+**Question:** What are the five modifier names a binding def writes, and which one stands for the key a
+machine's own shortcuts use?
+**Options:** Prior art was read for both. SDL3 names its folded masks `SDL_KMOD_SHIFT`, `SDL_KMOD_CTRL`,
+`SDL_KMOD_ALT` and `SDL_KMOD_GUI`, and has no cross-platform name at all. GTK 4 parses `<Shift>`, `<Ctrl>`,
+`<Alt>`, `<Meta>`, `<Super>` and `<Hyper>`, and resolves a `<Primary>` token through a platform call. Electron
+spells the cross-platform one `CommandOrControl`, short `CmdOrCtrl`, and documents it as Command on macOS and
+Control on Windows and Linux. For the fourth key, `gui` follows the engine's own key names (`Key.LeftGui`),
+where `command` would be wrong on Windows and `super` wrong on macOS. For the fifth, `shortcut` was taken over
+`primary` (which this engine already uses for a mouse button) and over `command-or-control` (longer, and it
+names two keys for one idea).
+**Chosen:** `shift`, `control`, `alt`, `gui` and `shortcut`, in lower case as the `device` field's names are,
+because both are a closed engine set rather than a name read off an input enum. `shortcut` resolves to the
+Command key on macOS and the Control key elsewhere.
+**To change it later:** Each name appears once in one table in the platform, and in the binding files that
+name it. Renaming one would be a find-and-replace plus a line in each affected pack.
+
+## A5 (T3, 2026-12-23): Owner review: the navigation keys are the ones every desktop already uses
+**Question:** Which keys should the default navigation pack bind, and to which actions?
+**Options:** The W3C's ARIA Authoring Practices were read for the list, the tab strip and the grid, because
+they are the written-down form of what every desktop settled on. They give: arrows to move inside a widget,
+Home and End to reach its ends, the page keys to move by a screenful in a grid, Space or Enter to act, Escape
+to leave, and Tab to move between widgets rather than inside one, with a list or a grid counting as a single
+stop. Inventing a scheme of our own was not weighed seriously: a player who has to learn new navigation keys
+for this game alone is the cost, and there is no gain.
+**Chosen:** Tab and Shift+Tab move between widgets; the four arrows move inside one; Home and End reach its
+first and last; the two page keys move by a screenful; Enter, the keypad's Enter and Space act; Escape leaves.
+Twelve actions over fourteen bindings, every one of them in the pack and none in engine code.
+**To change it later:** It is one def file. A game or a player changes any of it with a patch, and nothing in
+the engine has to be rebuilt.
