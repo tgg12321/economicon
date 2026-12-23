@@ -192,3 +192,30 @@ publication, the same report, the same baseline file, measured and judged beside
 **To change it later:** move `FramePass`, `FrameEvidence` and `FrameHitches` into `Economicon.Host`, declare
 them public, and have `FloorBenchmark.Start` build one; `ScenarioMeasurement` then finds it as it finds the
 engine's. Nothing of the scene itself changes.
+
+## A10 (T8, 2026-12-23): Owner review: a speed record is kept per picture setup, written as one line
+**Question:** A stored record of a scene's speed was kept per scenario and machine. Two runs of one scene can
+measure quite different work - another graphics backend, another picture size, another number of pictures in
+flight, another clock. How do those facts enter the record's identity, so that unlike runs never share one?
+**Options:**
+- *One line of text the scene declares, stored as one field of the entry.* The scene composes it from what
+  only it knows (backend, size, queue depth) and the run appends the clock it timed on. Nothing is a closed
+  set, so an add-on's scene can name a fact the engine never heard of, and a reader of the committed file sees
+  the whole shape on the line. A line that differs in any part is a new identity: the run then reports that
+  nothing comparable is stored rather than quietly comparing unlike work.
+- *A named field per fact: backend, width, height, pictures in flight, clock.* Reads tidily for the engine's
+  own scenes and for nothing else: an add-on's scene, a plain numeric scenario and a hosted runner each have
+  facts outside those five and nowhere to put them, and adding a sixth later changes the format of a file that
+  is already committed.
+- *Put the facts in the scene's name instead.* Costs nothing and is what the repository already does for a
+  setting fixed in code. It cannot carry a setting the command line gives: a run asked for a different number
+  of pictures in flight keeps the same name and would be read against the default's record, which is the
+  concealment this goal forbids.
+**Chosen:** the one line. Every record already in the file was written before shapes existed and is left
+exactly as it is, found exactly as it was; only the scenes this goal adds carry a line. A run whose line the
+file does not hold is told which lines it does hold, that this run is not comparable with them, and that they
+are never written over - and a first record for the new line is taken beside them, never over them.
+**To change it later:** every record written under a line would have to be measured again, because a line is
+not a set of fields and cannot be split back into ones it was never built from. That is why one place composes
+the line for every engine scene and the run appends the clock, so each record the engine writes has the same
+parts in the same order.

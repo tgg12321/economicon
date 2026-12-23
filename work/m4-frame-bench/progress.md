@@ -1131,3 +1131,151 @@ renderer's own GPU-inclusive `frameTimeMilliseconds` (0.161 ms) beside the CPU t
 interval in the same object so a reader has both and neither stands for the other. Recorded as an assumption
 for the owner's review (questions.md, A9); reversing it moves three internal types into the host and changes
 nothing in the scene itself.
+
+## 2026-12-23 - T8: Give the new scenes baseline identities and the presentation regression policy
+
+A baseline is now stored under the **shape** a run was measured in as well as its scenario and machine, and
+the presentation acceptance suite's rows **fail** on a difference from that baseline: a median over it by a
+tenth or a 99th percentile over it by a quarter. Every other suite is untouched - a stored baseline there is
+information, as it was.
+
+**How each fact of an identity enters an entry.**
+
+| Fact | Where it is |
+|---|---|
+| machine | the entry's own `cpu`, `architecture`, `os` and `logicalProcessors`, as before |
+| workload | the scenario name and the window `judged` reports; an unlike window has a name of its own |
+| backend | the scene's declared shape, read from the device after the pass |
+| dimensions | the same line |
+| queue depth | the same line (`--frames-in-flight` changes it without changing the name) |
+| timing metric | appended by the pass, which chooses the clock and the scenario cannot know it |
+
+A scene says its own part through the public `BenchmarkScenario.MeasuredUnder`, read once after the pass as
+`Produced` and `Faults` are, because a backend is the device's answer and not the scene's wish. `econ bench`
+appends the clock it timed the pass on (`ScenarioMeasurement.TimingMetric`: *frame completion intervals* for a
+frame pass, *host clock over the whole tick* otherwise) and stores and looks the baseline up under the whole
+line. A scenario that declares no shape keeps exactly the identity it has today, which is what all 65
+committed entries are stored under.
+
+**What a run that has no comparable baseline is told.** A machine holding the scenario under other shapes is
+told apart from one holding it under none: the line names the shapes it holds, the shape this run measured,
+and that the stored ones are never written over. Such a run is still the one failure a `--record` run may
+store a run towards, because the identity is new and nothing of the file's is replaced.
+
+**The regression rule, narrowly.** `PresentationAcceptance` is the one place that sets
+`JudgedAgainstItsBaseline`, and the two shares it is read against stay private to `ScenarioJudgement`: no
+scenario may set them. A judged row's absolute budgets, the zero-byte rule and its own faults fail it
+independently, and its maximum is still held to its budget alone (it swung 487-992 us on unchanged code in
+M0). A failed run is never recorded, and the report now says so instead of leaving a reader to notice the
+absence.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 258.5s** (build 103.1s, fast tests 145.0s, guard
+  10.2s), while other programs used 48 % of the PC.
+- New checks, each failing when its own mechanism is reverted: `BaselineFileTests` (five: two shapes of one
+  scenario kept side by side, the same identity refused with no byte changed, a lookup under another shape
+  reading as none and naming what is held, the field absent from a line with no shape, and two entries of one
+  identity refusing the file); `CommittedBaselinesTests` (every one of the 65 committed entries still found
+  under its own name and machine with no shape, a lookup under a shape finding none and naming the entry as
+  held under none, and the scenes this goal measures having no entry yet); `ScenarioJudgementTests` (seven:
+  equality at each boundary passing, a nanosecond past each failing, the maximum not judged, budget and bytes
+  failing a judged row on their own, a missing baseline, a baseline under another shape, and a shape that is
+  stored being judged normally); `BenchBaselineRegressionTests` (nine, all through the verb: the exit code at
+  and past each boundary, the JSON report's failed row and its identical informational line, a headless row
+  with the same difference passing and still reporting it, bytes failing a judged row, a failed `--record`
+  storing nothing and saying why, a row measured under another shape, and `--against` still refusing a
+  baseline file); `DrawnUnderTests` (the shape line, including under a culture that groups its numbers);
+  `PresentationAcceptanceTests` (every row judged against its baseline, every row declaring a shape, and a row
+  whose scene declares none carrying the acceptance's own window and load).
+
+**Looked at through the CLI.** Release runs on the owner's PC while he used it (the numbers are the loaded
+machine, not the scenes; T10 takes the quiet-window acceptance):
+
+- `econ bench presentation --only presentation:frame-load --json` - the row's identity reads
+  `presentation:frame-load on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 16 logical processors
+  measured under direct3d12, 2560x1440, 2 frames in flight, frame completion intervals`, with no baseline
+  stored for it yet.
+- The same scene against a file holding it under `vulkan, 2560x1440, 2 frames in flight, frame completion
+  intervals`: *"this machine's baselines hold it measured under vulkan ... which is not comparable with this
+  run, measured under direct3d12 ... Record a baseline for this shape on a quiet machine; the stored ones are
+  never written over."*
+- `econ bench presentation-acceptance --json` over the whole inventory, against a hand-written file holding
+  `sprites-load` and `art-load` at 1,000 ns under the shape those rows compose. All 8 rows report
+  `aBaselineDifferenceFailsTheRun: true`; the two seeded rows fail on the rule itself (`the median of 3416900
+  ns is +341590.0 % against its baseline of 1000 ns, more than the 10 % tolerance`, and the same for the 99th
+  percentile), the other six on the baseline they have not got yet, and the run exits 1. Each row's identity
+  carries its window and the load beside it - `presentation-acceptance:frame-load` reads `direct3d12,
+  2560x1440, 2 frames in flight, 10240 measured frames, beside the heaviest world, frame completion
+  intervals`; `presentation-acceptance:heaviest-world` reads `playing its own heaviest world`.
+- `benchmarks/baselines.jsonl` is byte-unchanged by this task, and no run here wrote to it.
+
+**Notes for review this change added.** One: `src/Economicon.Core/PublicAPI.Unshipped.txt` declares
+`BenchmarkScenario.MeasuredUnder`, `BenchmarkScenario.JudgedAgainstItsBaseline` and the two new optional
+parameters of `MeasuredAs`, which is how a scenario - the engine's or a mod's - says what it was measured
+under and whether its baseline judges it. No test was removed, skipped or loosened, no budget moved, and no
+stored baseline was written over.
+
+**Decisions.**
+
+- *`BenchCommand.cs` is split.* Reading the baselines, composing the shape and judging a pass against it moved
+  to `BenchCommand.Baselines.cs`; the verb's own file was over the 400-line guard. No behaviour changed.
+- *A scene with a committed baseline declares no shape yet.* `engine-render:sprites-load`, `art-load`,
+  `presentation:mesh-load`, `mesh-upload`, `text-load`, `text-load-refill` and the four host rows keep the
+  identity their entries were recorded under. Giving them a shape now would invent history those entries do
+  not carry and make the owner's 65 measurements unreachable at a stroke.
+
+**Follow-ups.**
+- The older drawn scenes could declare their shape once the owner is ready to record their baselines again;
+  until then their acceptance rows carry the acceptance's own facts and not a backend. Nothing is wrong
+  today: each such row is a new identity either way.
+- Nothing yet asks a nightly runner's shape of a software-rendered pass. T9's runner baselines will want the
+  same line, and the mechanism takes it as it stands.
+
+### Decision: how a run's shape enters a baseline's identity (T8, 2026-12-23)
+**Options:**
+- *A free line the scenario declares, stored as one field.* The entry gains one optional `measuredUnder`
+  string; equality is ordinal. A scene composes it from what only it knows and the pass appends the clock.
+  No closed set of facts, so a mod's scene can name a fact the engine has never heard of
+  (`.claude/rules/moddability.md`: no `enum`, `switch` or hard-coded list over things a mod could add), and a
+  reader of the committed file sees the whole shape on the line. A typo makes a new identity, which fails
+  towards "no comparable baseline" and never towards a silent comparison.
+- *Named fields on the entry: backend, width, height, framesInFlight, metric.* Each fact its own JSON field,
+  compared field by field. It reads well for the engine's own scenes and nothing else: a mod's scene, a
+  headless scenario and a nightly runner each have facts outside those five and no field to put them in, and
+  adding one later changes the format of a committed file. The six facts the goal names are not the six every
+  scenario has.
+- *Facts in the scenario name, as `engine:jobs-load-8-threads` already does.* Costs no format change and is
+  the repo's existing habit for a configuration that is fixed in code. It cannot carry a fact the command line
+  sets: `--frames-in-flight 3` and a run on another backend keep the name and would be read against the
+  default depth's baseline, which is exactly the concealment the goal forbids.
+**Sources:** the committed file and what it is keyed by today (`src/Economicon.Cli/BaselineEntry.cs`,
+`benchmarks/baselines.jsonl`, 65 entries by scenario plus four machine facts); where the backend becomes known
+(`src/Economicon.Cli/FrameLoad.Report.cs:96`, read from the device after the pass, not before it); where the
+clock is chosen (`src/Economicon.Cli/ScenarioMeasurement.cs:84`, by the tick delegate's target, not by the
+scenario); the queue depth a command line sets (`src/Economicon.Cli/BenchOptions.cs`, `--frames-in-flight`);
+and the three Release runs above, whose identities and refusals are quoted.
+**Chosen:** the free line. It fits the one rule that decides this - a mod must reach the same path - keeps the
+committed entries byte-identical, and makes "not comparable" a visible line in the report rather than a
+missing field. **Reversing it** means reading the line back into named fields: the entries written under it
+would have to be re-recorded, because a line is not a schema and nothing can split
+`direct3d12, 2560x1440, 2 frames in flight, frame completion intervals` back into fields it was never built
+from. That cost is why the line is composed in one place (`DrawnUnder`) and the clock is appended by the pass:
+every entry the engine writes has the same five parts in the same order.
+
+### Decision: where the presentation regression rule is switched on (T8, 2026-12-23)
+**Options:**
+- *The scenario declares it (`BenchmarkScenario.JudgedAgainstItsBaseline`), and the acceptance suite sets it
+  on its rows.* The judge reads a property, names no suite, and a mod's own acceptance suite can hold its
+  scenes to their baselines the same way. The shares themselves stay private to `ScenarioJudgement`, so no
+  scenario can loosen them.
+- *`econ bench` fails on a baseline difference when the suite is `presentation-acceptance`.* One line in the
+  verb and nothing added to the public API. It puts an engine suite's name in the judge, which no mod can
+  reach, and it would judge any row a caller hands under that suite's name rather than the rows the suite
+  itself built.
+**Sources:** how the verb already reaches a scenario's own policy rather than naming suites
+(`BenchmarkScenario.MedianLimit`, `AddedCostLimit`, `Faults`, all read by `ScenarioJudgement`); the report
+field that already says whether a baseline difference fails a run (`ScenarioJudged.ABaselineDifferenceFailsTheRun`,
+hard-wired false until now); and the acceptance run quoted above, where all 8 rows report it true and the two
+with a stored baseline fail on the rule.
+**Chosen:** the scenario declares it. Reversing it is deleting the property and its two lines in the judge.

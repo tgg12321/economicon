@@ -305,5 +305,16 @@ internal sealed record ScenarioReport(
                 $"{ReasonIndent}not recorded: {Scenario} must be within its own budget and within the bytes "
                 + "it is allowed before a run of it may become its baseline.");
         }
+        else if (recording && !Passes)
+        {
+            // A failing run is never the one that refreshes a baseline, and a reader of a recording run is
+            // told so rather than left to notice the absence: what it measured is above, as the evidence of
+            // this run (work/m4-frame-bench/goal.md, "a baseline is never automatically refreshed after
+            // failure").
+            output.WriteLine(
+                $"{ReasonIndent}not recorded: {Scenario} already has a baseline for this machine and this "
+                + "shape, and a stored baseline is never written over - a failed run least of all. Its "
+                + "numbers above stand as evidence of this run.");
+        }
     }
 }

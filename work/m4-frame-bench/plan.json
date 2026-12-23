@@ -140,7 +140,7 @@
       "depends": [
         "T7"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "ScenarioJudgement.cs reports baseline deltas without failing them today; BaselineEntry.cs, BaselineFile.cs, BaselineRecording.cs and benchmarks/baselines.jsonl (66 entries keyed by scenario plus cpu, architecture, os, logical processors) hold the identity. Changing the baseline data file and any declared public API file is the task's to do, with a reason in progress.md."
     },

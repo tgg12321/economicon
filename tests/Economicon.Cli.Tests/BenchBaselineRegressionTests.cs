@@ -158,6 +158,11 @@ public class BenchBaselineRegressionTests
         {
             Assert.That(exitCode, Is.EqualTo(ScenarioFailed), error);
             Assert.That(output, Does.Contain("99th percentile of 50000 ns").And.Contains("tolerance"));
+            Assert.That(
+                output,
+                Does.Contain("not recorded")
+                    .And.Contains("never written over")
+                    .And.Contains("evidence of this run"));
             Assert.That(File.ReadAllBytes(path), Is.EqualTo(asRecorded));
             Assert.That(File.Exists(BaselineRecording.FilePathBeside(path)), Is.False);
         });
