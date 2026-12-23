@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// A hundred thousand workshops across the chain, the world size the goal measures a tick at. Like the "many"
+// pack it only patches how many of each kind are standing when the game opens, and caps each kind there so
+// nothing can be bought on top of them.
+[
+  {
+    "type": "idle:workshop-kind",
+    "id": "idle:digsite",
+    "patch": {
+      "startingCount": 50000,
+      "mostOwned": 50000,
+    },
+  },
+  {
+    "type": "idle:workshop-kind",
+    "id": "idle:pressworks",
+    "patch": {
+      "startingCount": 30000,
+      "mostOwned": 30000,
+    },
+  },
+  {
+    "type": "idle:workshop-kind",
+    "id": "idle:toolworks",
+    "patch": {
+      "startingCount": 20000,
+      "mostOwned": 20000,
+    },
+  },
+]

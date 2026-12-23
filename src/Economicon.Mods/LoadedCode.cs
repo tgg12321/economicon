@@ -2,6 +2,7 @@
 
 using System.Collections.Immutable;
 using Economicon.Content;
+using Economicon.Sim;
 
 namespace Economicon.Mods;
 
@@ -45,6 +46,28 @@ public sealed class LoadedCode
     public bool Ok => Errors.IsEmpty;
 
     /// <summary>
+    /// Every hashed assembly of every pack of this load, as a content fingerprint carries them: the code
+    /// part of a run made with these packs (<see cref="ContentFingerprint.Of(ContentLoad, PackSet, DefTypeRegistry, IReadOnlyList{FingerprintedModule}, IReadOnlyList{FingerprintedCode})"/>).
+    /// Empty where no pack carried code and where the load has faults, which is a run that cannot start.
+    /// </summary>
+    public ImmutableArray<FingerprintedCode> Fingerprinted
+    {
+        get
+        {
+            var listed = ImmutableArray.CreateBuilder<FingerprintedCode>();
+            foreach (var pack in Packs)
+            {
+                foreach (var assembly in pack.Hashed)
+                {
+                    listed.Add(new FingerprintedCode(pack.Id, assembly.Path, assembly.Hash));
+                }
+            }
+
+            return listed.DrainToImmutable();
+        }
+    }
+
+    /// <summary>
     /// Loads the simulation assemblies of every pack in <paramref name="packs"/> that carries code and was not
     /// left out, and lists what it found. No module is made and no declared type is resolved here.
     /// </summary>
@@ -75,14 +98,14 @@ public sealed class LoadedCode
 
             if (Loaded(packs.Opened[i], manifest, set, loaded) is { } assemblies)
             {
-                listed.Add(new CodePack(manifest.Id, manifest.Version, assemblies));
+                listed.Add(new CodePack(manifest.Id, manifest.Version, assemblies, []));
                 continue;
             }
 
             return new LoadedCode([], [], [loaded[^1].Assembly.Error!]);
         }
 
-        return new LoadedCode(listed.DrainToImmutable(), loaded.DrainToImmutable(), []);
+        return new LoadedCode(Hashed(listed.DrainToImmutable(), set), loaded.DrainToImmutable(), []);
     }
 
     /// <summary>
@@ -90,6 +113,20 @@ public sealed class LoadedCode
     /// <see cref="PackModules"/> calls this, and that call is the first time a pack's own types are resolved.
     /// </summary>
     internal ImmutableArray<LoadedAssembly> Assemblies => _loaded;
+
+    // The code part of every pack, filled in once every pack of the set has loaded: a pack that is built on
+    // another pack's private library has that library read into the lending pack's context when it loads, so
+    // asking a pack for its files while the packs after it are still loading would miss one.
+    private static ImmutableArray<CodePack> Hashed(ImmutableArray<CodePack> packs, PackCodeSet set)
+    {
+        var hashed = ImmutableArray.CreateBuilder<CodePack>(packs.Length);
+        foreach (var pack in packs)
+        {
+            hashed.Add(pack with { Hashed = set.HashedIn(pack.Id) });
+        }
+
+        return hashed.MoveToImmutable();
+    }
 
     // Null when an assembly could not be loaded, which the caller reads off the last entry: an assembly that is
     // refused says nothing about the next one, so loading stops at the first fault rather than piling up

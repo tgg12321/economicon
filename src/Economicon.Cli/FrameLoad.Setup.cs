@@ -113,7 +113,7 @@ internal sealed partial class FrameLoad
     // nothing else the scene draws makes sense without its content.
     private static PackSet OpenThePacks(bool modded)
     {
-        var roots = SamplePacks.RootsFor(modded);
+        var roots = SamplePacks.RootsFor(modded, SamplePacks.BesideTheProgram);
         var packs = PackSet.Open(roots, playerOrder: SamplePacks.LoadOrderFor(modded));
         if (packs.Ok)
         {

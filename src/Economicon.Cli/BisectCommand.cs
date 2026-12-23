@@ -56,12 +56,13 @@ internal static class BisectCommand
         // Both re-simulations play a recording back, and a recording holds how many defs its run read and
         // never the defs themselves, so the content comes from the command line. One list serves both: two
         // runs that can be compared at all are of the same scenario, and one database serves many worlds.
+        // The packs' own code is loaded with them, so both worlds are built from the modules a mod brought.
         var content = NamedPacks.Read(
-            asked.Packs, "Cannot compare the two runs", host.Catalog.DefTypes(), host.Catalog.RuleValues(),
-            host.Error, asked.Limit, out var fingerprint);
+            asked.Packs, "Cannot compare the two runs", host.Catalog, host.Error, asked.Limit,
+            out var playing, out var fingerprint);
         return content is not { } world
             ? ExitCode.ContentFaults
-            : Compare(first, second, world, fingerprint, asked, host);
+            : Compare(first, second, world, fingerprint, asked, host with { Catalog = playing });
     }
 
     /// <summary>

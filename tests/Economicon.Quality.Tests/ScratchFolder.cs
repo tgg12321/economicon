@@ -27,7 +27,7 @@ internal sealed class ScratchFolder : IDisposable
     public static ScratchFolder CreateOutsideTheRepository()
     {
         var path = Path.Combine(
-            Path.GetTempPath(), "economicon-quality-tests", Guid.NewGuid().ToString("N"));
+            TempFolder.Path, "economicon-quality-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(path);
         return new ScratchFolder(path);
     }

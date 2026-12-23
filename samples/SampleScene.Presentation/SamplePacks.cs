@@ -26,21 +26,31 @@ public static class SamplePacks
     public const string SceneModId = "sample.scene.mod";
 
     /// <summary>
-    /// Where the sample's base content sits: beside the program itself, never relative to the folder it was
+    /// Where the sample's content sits: beside the program itself, never relative to the folder it was
     /// started from, so a run from anywhere finds the same packs.
     /// </summary>
-    public static string BasePack => Path.Combine(AppContext.BaseDirectory, "samples", "SampleBasePack", "pack");
+    public static string BesideTheProgram => Path.Combine(AppContext.BaseDirectory, "samples");
+
+    /// <summary>Where the sample's base content sits inside a folder of its packs.</summary>
+    public static string BasePackIn(string content) => Path.Combine(content, "SampleBasePack", "pack");
 
     /// <summary>
-    /// The packs a run loads, in load order: the sample's own, then the one holding the look of the scene,
-    /// which patches nothing of the first and only says how the ground under a figure is drawn. A modded run
-    /// loads the sample's data mod last, so what it changes lands over both. The mod comes in two folders
-    /// because the scene's look does: each half changes the defs and files of the pack beside it.
+    /// The packs a run loads out of <paramref name="content"/>, in load order: the sample's own, then the one
+    /// holding the look of the scene, which patches nothing of the first and only says how the ground under a
+    /// figure is drawn. A modded run loads the sample's data mod last, so what it changes lands over both. The
+    /// mod comes in two folders because the scene's look does: each half changes the defs and files of the
+    /// pack beside it.
     /// </summary>
-    public static ImmutableArray<string> RootsFor(bool modded) =>
-        modded
-            ? [BasePack, SceneLookPack, DataMod, SceneMod]
-            : [BasePack, SceneLookPack];
+    public static ImmutableArray<string> RootsFor(bool modded, string content)
+    {
+        var sceneLook = Path.Combine(content, "SampleScenePack");
+        return modded
+            ? [
+                BasePackIn(content), sceneLook, Path.Combine(content, "SampleDataMod", "pack"),
+                Path.Combine(content, "SampleSceneModPack"),
+            ]
+            : [BasePackIn(content), sceneLook];
+    }
 
     /// <summary>
     /// The order a run loads its packs in. Dependencies alone leave the mod and the look of the scene equal,
@@ -50,10 +60,4 @@ public static class SamplePacks
         modded
             ? [BasePackId, SceneLookPackId, DataModId, SceneModId]
             : [BasePackId, SceneLookPackId];
-
-    private static string SceneLookPack => Path.Combine(AppContext.BaseDirectory, "samples", "SampleScenePack");
-
-    private static string DataMod => Path.Combine(AppContext.BaseDirectory, "samples", "SampleDataMod", "pack");
-
-    private static string SceneMod => Path.Combine(AppContext.BaseDirectory, "samples", "SampleSceneModPack");
 }

@@ -29,10 +29,12 @@ public class BenchSuitesTests
     public static IEnumerable<string> EverySuiteTheEnginesScenariosDeclare()
     {
         using var engine = new EngineSuite();
+        using var idle = new IdleGameSuite();
         using var presentation = new PresentationSuite();
         using var acceptance = new PresentationAcceptance();
 
         return engine.Scenarios()
+            .Concat(idle.Scenarios())
             .Concat(presentation.Scenarios())
             .Concat(acceptance.Scenarios())
             .Select(scenario => scenario.Name[..scenario.Name.IndexOf(':', StringComparison.Ordinal)])
@@ -76,7 +78,7 @@ public class BenchSuitesTests
             error.ToString(),
             Does.StartWith(
                 $"Unknown suite 'nosuchsuite'. Suites: {EngineSuite.Name}, {EngineSuite.RenderSuiteName}, "
-                + $"{PresentationSuite.Name}, {PresentationAcceptance.Name}"));
+                + $"{IdleGameSuite.Name}, {PresentationSuite.Name}, {PresentationAcceptance.Name}"));
         Assert.That(output.ToString(), Is.Empty);
     }
 }

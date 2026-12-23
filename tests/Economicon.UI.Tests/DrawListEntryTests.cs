@@ -22,7 +22,10 @@ public class DrawListEntryTests
     private static readonly string[] Header = ["Grain", "Iron", "Cloth"];
 
     private static readonly TableTints Tints = new(
-        new Rgba(10, 20, 30, 255), new Rgba(40, 50, 60, 255), new Rgba(70, 80, 90, 255));
+        new Rgba(10, 20, 30, 255), new Rgba(40, 50, 60, 255), new Rgba(70, 80, 90, 255),
+        new Rgba(100, 110, 120, 255),
+        new Rgba(130, 140, 150, 255),
+        new Rgba(160, 170, 180, 255));
 
     private TableWidget _table = null!;
     private WidgetTree _tree = null!;

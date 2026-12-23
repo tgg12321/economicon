@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// A recipe that names one good twice among its inputs, which is no recipe a workshop can work: each input is
+// worked out against the whole stock, so the good would be spent twice over.
+[
+  {
+    "type": "idle:recipe",
+    "id": "idle:press",
+    "patch": {
+      "inputs": [
+        { "good": "idle:ore", "count": 3 },
+        { "good": "idle:ore", "count": 2 },
+      ],
+    },
+  },
+]

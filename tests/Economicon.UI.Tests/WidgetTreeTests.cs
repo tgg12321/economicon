@@ -1,6 +1,5 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
 using NUnit.Framework;
 
 namespace Economicon.UI.Tests;
@@ -21,7 +20,7 @@ public class WidgetTreeTests
     public void SetUp()
     {
         _rows = new WrittenRows([new string[2]]);
-        _tree = new WidgetTree();
+        _tree = new WidgetTree(GaugeType.RegisteredBesideTheEngines());
     }
 
     [Test]
@@ -47,13 +46,13 @@ public class WidgetTreeTests
     }
 
     [Test]
-    public void KindFor_AKindTheEngineDoesNotKnow_RegistersItUnderItsOwnIndex()
+    public void KindFor_AKindAModRegistered_AnswersItUnderItsOwnIndex()
     {
-        var gauge = _tree.KindFor(new NamespacedId("testmod:gauge"));
+        var gauge = _tree.KindFor(GaugeType.Gauge);
 
         Assert.That(gauge, Is.Not.EqualTo(_tree.KindFor(WidgetTree.Table)));
-        Assert.That(_tree.KindFor(new NamespacedId("testmod:gauge")), Is.EqualTo(gauge));
-        Assert.That(_tree.IdOfKind(gauge), Is.EqualTo(new NamespacedId("testmod:gauge")));
+        Assert.That(_tree.KindFor(GaugeType.Gauge), Is.EqualTo(gauge));
+        Assert.That(_tree.IdOfKind(gauge), Is.EqualTo(GaugeType.Gauge));
     }
 
     [Test]
@@ -63,37 +62,26 @@ public class WidgetTreeTests
     }
 
     [Test]
-    public void Add_WidgetsOfMixedKinds_ReadsBackEachKindItsPayloadAndItsChildren()
+    public void Add_WidgetsOfMixedKinds_ReadsBackEachKindItsStateAndItsChildren()
     {
         var table = new TableWidget(_rows, [10], 4, new FixedAdvanceFontFace(), PixelSize);
         var column = _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.Column), default);
         var row = _tree.Add(column, _tree.KindFor(WidgetTree.Row), default);
-        var held = _tree.Add(
-            row, _tree.KindFor(WidgetTree.Table), default, _tree.PayloadForTable(table));
-        var gauge = _tree.Add(row, _tree.KindFor(new NamespacedId("testmod:gauge")), default);
+        var held = _tree.Add(row, _tree.KindFor(WidgetTree.Table), default, table);
+        var gauge = _tree.Add(row, _tree.KindFor(GaugeType.Gauge), default);
 
         Assert.That(_tree.Count, Is.EqualTo(5));
         Assert.That(_tree.IdOfKind(_tree.KindOf(column)), Is.EqualTo(WidgetTree.Column));
         Assert.That(_tree.IdOfKind(_tree.KindOf(row)), Is.EqualTo(WidgetTree.Row));
         Assert.That(_tree.IdOfKind(_tree.KindOf(held)), Is.EqualTo(WidgetTree.Table));
-        Assert.That(_tree.IdOfKind(_tree.KindOf(gauge)), Is.EqualTo(new NamespacedId("testmod:gauge")));
-        Assert.That(_tree.PayloadOf(held), Is.EqualTo(0));
-        Assert.That(_tree.PayloadOf(gauge), Is.EqualTo(WidgetTree.NoPayload));
+        Assert.That(_tree.IdOfKind(_tree.KindOf(gauge)), Is.EqualTo(GaugeType.Gauge));
+        Assert.That(_tree.StateOf<TableWidget>(held), Is.SameAs(table));
         Assert.That(_tree.ChildCountOf(WidgetTree.Root), Is.EqualTo(1));
         Assert.That(_tree.ChildOf(WidgetTree.Root, 0), Is.EqualTo(column));
         Assert.That(_tree.ChildCountOf(row), Is.EqualTo(2));
         Assert.That(_tree.ChildOf(row, 0), Is.EqualTo(held));
         Assert.That(_tree.ChildOf(row, 1), Is.EqualTo(gauge));
         Assert.That(_tree.ChildCountOf(gauge), Is.Zero);
-    }
-
-    [Test]
-    public void PayloadForTable_TwoTables_GivesEachItsOwnPayload()
-    {
-        var first = _tree.PayloadForTable(new TableWidget(_rows, [10], 4, new FixedAdvanceFontFace(), PixelSize));
-        var second = _tree.PayloadForTable(new TableWidget(_rows, [10], 4, new FixedAdvanceFontFace(), PixelSize));
-
-        Assert.That(second, Is.Not.EqualTo(first));
     }
 
     [Test]
@@ -125,19 +113,25 @@ public class WidgetTreeTests
     }
 
     [Test]
-    public void Add_ATableWithoutTheTableItShows_ThrowsNamingTheKind()
+    public void StateOf_ATableAddedWithoutTheTableItShows_ThrowsNamingTheKind()
     {
+        var empty = _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.Table), default);
+
         Assert.That(
-            () => _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.Table), default),
-            Throws.InstanceOf<ArgumentException>().With.Message.Contains("engine:table"));
+            () => _tree.StateOf<TableWidget>(empty),
+            Throws.InstanceOf<InvalidOperationException>().With.Message.Contains("engine:table"));
     }
 
     [Test]
-    public void Add_APayloadNoTableWasTakenFor_Throws()
+    public void StateOf_AKindAskedForTheStateOfAnother_ThrowsNamingBoth()
     {
+        var table = new TableWidget(_rows, [10], 4, new FixedAdvanceFontFace(), PixelSize);
+        var held = _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.Table), default, table);
+
         Assert.That(
-            () => _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.Table), default, payload: 3),
-            Throws.InstanceOf<ArgumentOutOfRangeException>());
+            () => _tree.StateOf<TextWidget>(held),
+            Throws.InstanceOf<InvalidOperationException>()
+                .With.Message.Contains("TableWidget").And.Message.Contains("TextWidget"));
     }
 
     [Test]
@@ -191,7 +185,7 @@ public class WidgetTreeTests
     [Test]
     public void LayOut_AKindThatLaysNoChildrenOut_ThrowsNamingTheWidgetAndTheKind()
     {
-        var gauge = _tree.Add(WidgetTree.Root, _tree.KindFor(new NamespacedId("testmod:gauge")), default);
+        var gauge = _tree.Add(WidgetTree.Root, _tree.KindFor(GaugeType.Gauge), default);
         _tree.Add(gauge, _tree.KindFor(WidgetTree.Row), default);
 
         Assert.That(

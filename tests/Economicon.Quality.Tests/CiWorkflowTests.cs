@@ -18,6 +18,10 @@ public class CiWorkflowTests
     // The comparison waits for as many files as the script that chose the machines says, never a number of its own.
     private const string TrailsOfTheRun = "${{ needs.machines.outputs.trails }}";
 
+    // The code pack's comparison waits for one file per machine and none from the native build, which
+    // refuses a pack that carries code: that count comes from the same script.
+    private const string CodeTrailsOfTheRun = "${{ needs.machines.outputs.codetrails }}";
+
     // What a line has to say to be sending a package somewhere, rather than producing one: the command that
     // uploads to a feed, and the key such a feed needs. A pack and an upload say none of them.
     private static readonly string[] SendingAPackageToAFeed = ["nuget push", "--api-key", "NUGET_API_KEY"];
@@ -212,6 +216,40 @@ public class CiWorkflowTests
         });
     }
 
+    // The same hole again on the one line that moves when a machine reads a mod's bytes differently: a code
+    // fingerprint file that never had its line appended compares equal to every other such file, and the job
+    // would be green having compared nothing about the pack that carries code. The count is the machines
+    // that load mod code, so the native build's missing file cannot be read as a machine that agreed
+    // (work/m6-code-fingerprint/goal.md, *Done when*, "The same file gives the same fingerprint").
+    [Test]
+    public void CheckWorkflow_HoldsTheCodePacksComparisonToItsLineOnEveryMachineThatLoadsModCode()
+    {
+        var step = StepNamed("The code pack's content fingerprint is the same bytes");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(step, Does.Contain($"-Expected {CodeTrailsOfTheRun}"));
+            Assert.That(step, Does.Contain($"-Required \"{SampleFingerprintLines.CodePack}\""));
+        });
+    }
+
+    // The native build is the one build that writes no code fingerprint, because it loads no mod code at
+    // all: asking it for one would fail its job, and leaving it in the compared count would redden a run
+    // over a file nobody wrote.
+    [Test]
+    public void Workflows_AskForTheCodePacksFingerprintOnEveryBuildButTheNativeOne()
+    {
+        var fingerprinted = BuildsAsked("sample-fingerprints.ps1");
+        var withTheirCode = BuildsAsked("-CodeOut");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(withTheirCode, Is.Not.Empty);
+            Assert.That(fingerprinted, Is.SupersetOf(withTheirCode));
+            Assert.That(withTheirCode, Has.None.Contains("assembly=none"), "the native build asks for none");
+        });
+    }
+
     // The same hole on the engine's own trail: trails that all lost the pack-rules section are the same
     // bytes as each other, so the comparison would be green having said nothing about the rules a pack of
     // files alone brings - the half of the trail that moves when a machine reads those rules differently.
@@ -286,7 +324,7 @@ public class CiWorkflowTests
 
     // A finished goal's pull request is the only full run its branch gets, so losing that trigger would merge work
     // nothing checked; a push trigger wider than main brings back the runs nobody waits for. Pull requests run no
-    // Mac job, so main's push and the nightly run are where a Mac-only fault is seen.
+    // Mac job, and neither does main's push, so the nightly run is where a Mac-only fault is seen.
     [Test]
     public void CheckWorkflow_RunsOnEveryPullRequest_EveryPushToMain_EveryNight_AndByHand()
     {

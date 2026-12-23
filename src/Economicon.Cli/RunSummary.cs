@@ -9,7 +9,9 @@ namespace Economicon.Cli;
 /// kept is named where it kept one and null where it did not, as the report names it. The packs its world was
 /// built from are listed as <c>econ content validate</c> lists them, so a reader of the answer alone sees
 /// which content the run read, beside the packs a save it loaded was made with, or null where it loaded
-/// none. The file it wrote the world to is named where it was asked for one and null where it was not. Everything in full, in each field's own type, is in <c>report.json</c> in the
+/// none. Beside those, the code that save was made with - which build of which mod the state came from - and
+/// the verdict on whether it moved, null where nothing moved, so a rebuilt mod is a field and not only a line
+/// of prose. The file it wrote the world to is named where it was asked for one and null where it was not. Everything in full, in each field's own type, is in <c>report.json</c> in the
 /// folder this names.
 /// </summary>
 internal sealed record RunSummary(
@@ -26,6 +28,8 @@ internal sealed record RunSummary(
     int Systems,
     PackListing Packs,
     SavedPackListing? SavedWith,
+    SavedCodeListing? SavedCode,
+    SavedCodeChanged? CodeChanged,
     string? Saved,
     RunClaims Assertions,
     RunErrors Errors,
@@ -56,6 +60,8 @@ internal sealed record RunSummary(
             run.SystemCount,
             PackListing.Of(run.Packs, skipped: 0, pageSize),
             TheSavedPacksOf(run, pageSize),
+            TheSavedCodeOf(run, pageSize),
+            SavedCodeChanged.Of(run.Loaded?.Metadata.Content?.TheCodeDifferenceFrom(run.Fingerprint)),
             savedTo,
             RunClaims.Of(run.Claims, pageSize),
             RunErrors.Of(run.Errors, pageSize),
@@ -71,5 +77,13 @@ internal sealed record RunSummary(
     private static SavedPackListing? TheSavedPacksOf(ScenarioRun run, int pageSize) =>
         run.Loaded?.Metadata.Content is { } content
             ? SavedPackListing.Of(content.Packs, skipped: 0, pageSize)
+            : null;
+
+    // Which build of which mod the state came from, beside the packs above. A save of packs that brought no
+    // code is a list of none rather than no list: the save says what it was made with either way, and only a
+    // run that loaded none has nothing to answer with.
+    private static SavedCodeListing? TheSavedCodeOf(ScenarioRun run, int pageSize) =>
+        run.Loaded?.Metadata.Content is { } content
+            ? SavedCodeListing.Of(content.Code, skipped: 0, pageSize)
             : null;
 }

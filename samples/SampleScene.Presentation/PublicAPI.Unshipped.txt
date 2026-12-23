@@ -58,9 +58,10 @@ override SampleScene.Presentation.SceneLook.Equals(object? obj) -> bool
 override SampleScene.Presentation.SceneLook.GetHashCode() -> int
 override SampleScene.Presentation.SceneLook.ToString() -> string!
 override SampleScene.Presentation.SceneReadiness.GetHashCode() -> int
-static SampleScene.Presentation.SamplePacks.BasePack.get -> string!
+static SampleScene.Presentation.SamplePacks.BasePackIn(string! content) -> string!
+static SampleScene.Presentation.SamplePacks.BesideTheProgram.get -> string!
 static SampleScene.Presentation.SamplePacks.LoadOrderFor(bool modded) -> System.Collections.Immutable.ImmutableArray<string!>
-static SampleScene.Presentation.SamplePacks.RootsFor(bool modded) -> System.Collections.Immutable.ImmutableArray<string!>
+static SampleScene.Presentation.SamplePacks.RootsFor(bool modded, string! content) -> System.Collections.Immutable.ImmutableArray<string!>
 static SampleScene.Presentation.SceneLook.operator !=(SampleScene.Presentation.SceneLook? left, SampleScene.Presentation.SceneLook? right) -> bool
 static SampleScene.Presentation.SceneLook.operator ==(SampleScene.Presentation.SceneLook? left, SampleScene.Presentation.SceneLook? right) -> bool
 static SampleScene.Presentation.SceneReadiness.operator !=(SampleScene.Presentation.SceneReadiness left, SampleScene.Presentation.SceneReadiness right) -> bool

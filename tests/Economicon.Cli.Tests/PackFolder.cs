@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.IO.Compression;
 using System.Text;
@@ -209,6 +209,27 @@ internal sealed class PackFolder : IDisposable
         }
 
         return full;
+    }
+
+    /// <summary>
+    /// A zip pack of this name under <paramref name="manifest"/>, carrying <paramref name="code"/> as the one
+    /// assembly that manifest names: a mod shipped as an archive, whose bytes a load can really read.
+    /// </summary>
+    public string ZipCarrying(string name, string manifest, byte[] code)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+
+        var full = PathOf($"{name}.zip");
+        using var archive = ZipFile.Open(full, ZipArchiveMode.Create);
+        WriteEntry(archive, "pack.json", Encoding.UTF8.GetBytes(manifest));
+        WriteEntry(archive, CodePath, code);
+        return full;
+    }
+
+    private static void WriteEntry(ZipArchive archive, string path, byte[] bytes)
+    {
+        using var writing = archive.CreateEntry(path, CompressionLevel.Optimal).Open();
+        writing.Write(bytes);
     }
 
     /// <summary>A file that is not a folder and not an archive either, which loading must refuse as one.</summary>

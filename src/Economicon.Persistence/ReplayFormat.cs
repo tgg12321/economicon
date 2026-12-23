@@ -19,6 +19,10 @@ namespace Economicon.Persistence;
 ///   u32   pack count               then, for each pack of the load, in load order:
 ///     u32 + bytes                    its ID
 ///     i32, i32, i32                  its version: major, minor, patch
+///   u32   code file count          version 4 only, then for each assembly a pack of the run brought:
+///     u32 + bytes                    the ID of the pack that carried it
+///     u32 + bytes                    its path inside that pack
+///     u64                            the hash of the bytes it was loaded from
 ///   u64   content hash             the hash over every def those packs resolved to
 ///   u64   seed                     then the world inputs the run was built from, in one fixed order
 ///   i32   chunk size
@@ -45,14 +49,31 @@ namespace Economicon.Persistence;
 /// seed. Chunks of one kind are in the order the run produced them; command-log and checkpoint chunks
 /// interleave as the log's buffer happens to fill.
 /// </code>
+/// The code the packs brought is the fingerprint's fourth part, and a replay that holds it is of version 4:
+/// a reader of version 3 would read the count as the first bytes of the content hash, so the version is what
+/// says the part is there. A replay whose packs brought no code is written at version 3 and is the replay
+/// version 3 wrote, byte for byte, which is what keeps every replay of a game with no code mods where it
+/// was. This build reads both, the way a save does (<see cref="SaveFormat"/>,
+/// work/m6-code-fingerprint/progress.md, T3 and T4).
+/// <para>
 /// A chunk says how long it is before it says anything else, so a reader can step over a kind it does not
 /// know: a later build may add a kind without raising the format version, and only a change that breaks a
 /// reader of this version raises it.
+/// </para>
 /// </remarks>
 internal static class ReplayFormat
 {
-    /// <summary>The version of this layout, raised when a change breaks a reader of the version before.</summary>
-    internal const int Version = 3;
+    /// <summary>
+    /// The newest version of this layout, raised when a change breaks a reader of the version before, and
+    /// the version a replay that carries the code of its packs is written at.
+    /// </summary>
+    internal const int Version = 4;
+
+    /// <summary>
+    /// The version a replay whose packs brought no code is written at: the layout before the code part,
+    /// which such a replay is in every byte. A build reads it as well as <see cref="Version"/>.
+    /// </summary>
+    internal const int VersionBeforeCode = 3;
 
     /// <summary>A chunk of the command log's own bytes.</summary>
     internal const byte CommandLogChunk = 1;

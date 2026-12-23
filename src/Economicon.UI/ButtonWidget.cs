@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Economicon.UI;
+
+/// <summary>
+/// The state of one widget of the <c>engine:button</c> kind: a label and whether the button can be pressed. A
+/// button that cannot shows neither hover nor press, because it takes no pointer at all.
+/// </summary>
+public sealed class ButtonWidget
+{
+    public ButtonWidget(string label, IFontFace face, int pixelSize) =>
+        Label = new TextWidget(label, face, pixelSize);
+
+    /// <summary>The text on the button, which is laid out inside the button's padding.</summary>
+    public TextWidget Label { get; }
+
+    /// <summary>Whether the button answers the pointer. A disabled button is drawn in its own colour.</summary>
+    public bool Enabled { get; set; } = true;
+}

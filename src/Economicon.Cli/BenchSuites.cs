@@ -38,6 +38,15 @@ internal static class BenchSuites
             return BenchTheAcceptance(options, output, error, time, host, suite);
         }
 
+        // The sample game's own suite, which the binary holds because it holds the game's module
+        // (ModuleCatalog): a game in a repo of its own declares its suite the same way and hands it to the
+        // verb the same way (IdleGameSuite).
+        if (string.Equals(suite, IdleGameSuite.Name, StringComparison.Ordinal))
+        {
+            using var idle = new IdleGameSuite();
+            return BenchCommand.Run(options, output, error, time, host, idle.Scenarios());
+        }
+
         // Both suites out of the one list: the engine declares its own scenarios and the rendering scene
         // together, and the verb keeps whichever the asked-for name belongs to, so the scene that needs a GPU
         // is reached only by asking for the rendering suite (questions.md, A5).
@@ -53,8 +62,8 @@ internal static class BenchSuites
         return BenchCommand.UnknownSuite(
             error,
             suite,
-            $"{EngineSuite.Name}, {EngineSuite.RenderSuiteName}, {PresentationSuite.Name}, "
-            + PresentationAcceptance.Name);
+            $"{EngineSuite.Name}, {EngineSuite.RenderSuiteName}, {IdleGameSuite.Name}, "
+            + $"{PresentationSuite.Name}, {PresentationAcceptance.Name}");
     }
 
     // The host rows' queue depth and fence trace are read here, because a scenario is declared before the

@@ -273,7 +273,8 @@ public sealed class ReloadPreparation
                 edit,
                 ReloadAttemptResult.Prepared,
                 new ReloadCandidate(
-                    database, load.Rules, packs.Packs, ContentFingerprint.Of(load, packs, _defTypes, _modules)),
+                    database, load.Rules, packs.Packs,
+                    ContentFingerprint.Of(load, packs, _defTypes, _modules, [])),
                 [],
                 [])
             : new ReloadAttempt(number, edit, ReloadAttemptResult.Refused, null, [], refusals);

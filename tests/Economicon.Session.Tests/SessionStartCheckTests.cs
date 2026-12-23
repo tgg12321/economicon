@@ -28,6 +28,12 @@ internal sealed class SessionStartCheckTests
 
     private static readonly FingerprintedPack Core = new("core", new PackVersion(2, 0, 0));
 
+    // The one assembly that mod's pack brings, and the two builds of it under the same version, as the hash
+    // over the bytes each was loaded from.
+    private const string TheModsAssembly = "code/TestMod.dll";
+    private const ulong TheFirstBuild = 0x0A77_196A_8F3F_31F7;
+    private const ulong TheRebuild = 0x8899_459E_4853_F7C3;
+
     [Test]
     public void Build_AWorldRunningAnAuthorityTierSystem_RefusesTheGroupNamingTheSystem()
     {
@@ -223,6 +229,34 @@ internal sealed class SessionStartCheckTests
         });
     }
 
+    /// <summary>
+    /// The one thing a version number cannot catch: two peers on the same packs, the same modules and the
+    /// same defs, one of them running a mod rebuilt under its old version. Refused before either peer ticks,
+    /// naming the mod, its assembly and both hashes.
+    /// </summary>
+    [Test]
+    public void Build_APeerRunningAnotherBuildOfAModsCode_RefusesTheGroupNamingTheModAndBothHashes()
+    {
+        using var ordering = new WorldHost();
+        using var other = new WorldHost();
+        var setup = Setup(
+            [ordering.Build(new DriftModule()), other.Build(new DriftModule())],
+            [LoadedWithCodeHashedTo(TheFirstBuild), LoadedWithCodeHashedTo(TheRebuild)]);
+
+        var refused = Assert.Throws<SessionStartRefusedException>(() => setup.Build());
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused!.What, Is.EqualTo(ContentDifference.ThePackCode), "what differs");
+            Assert.That(refused.Peer, Is.EqualTo(1), "the peer that claimed the other build");
+            Assert.That(
+                refused.Expected,
+                Does.Contain(SampleMod.Id).And.Contain(TheModsAssembly).And.Contain("0A77196A8F3F31F7"),
+                "the build the ordering peer runs");
+            Assert.That(refused.Found, Does.Contain("8899459E4853F7C3"), "the build the other peer runs");
+            Assert.That(refused.Message, Does.Contain(SampleMod.Id), "the message names the mod");
+        });
+    }
+
     [Test]
     public void Build_APeerClaimingOtherContent_CarriesBothWholeFingerprintsInTheRefusal()
     {
@@ -241,10 +275,19 @@ internal sealed class SessionStartCheckTests
         });
     }
 
+    // What a peer claims when that mod's pack brought code: the same packs, modules and defs on both sides,
+    // and one assembly whose bytes hashed to what the case names.
+    private static ContentFingerprint LoadedWithCodeHashedTo(ulong hash) =>
+        ContentFingerprint.Of(
+            [SampleMod],
+            Plays.Named([new DriftModule()]),
+            [new FingerprintedCode(SampleMod.Id, TheModsAssembly, hash)],
+            contentHash: 0xABCD_EF01_2345_6789);
+
     // What a peer claims when it loaded packs: the modules of these tests, under the packs the case names.
     private static ContentFingerprint Loaded(
         IReadOnlyList<FingerprintedPack> packs, ulong contentHash = 0xABCD_EF01_2345_6789) =>
-        ContentFingerprint.Of(packs, Plays.Named([new DriftModule()]), contentHash);
+        ContentFingerprint.Of(packs, Plays.Named([new DriftModule()]), [], contentHash);
 
     // One content module over and over, each at the same version: the count is what the claim refuses, not
     // what the modules are.

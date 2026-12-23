@@ -28,7 +28,7 @@ internal sealed class RepoCopy : IDisposable
 
     private static async Task<RepoCopy> CreateAsync(bool asARepository)
     {
-        var copy = new RepoCopy(Path.Combine(Path.GetTempPath(), "economicon-quality-tests", Guid.NewGuid().ToString("N")));
+        var copy = new RepoCopy(Path.Combine(TempFolder.Path, "economicon-quality-tests", Guid.NewGuid().ToString("N")));
         Directory.CreateDirectory(copy.Root);
         try
         {

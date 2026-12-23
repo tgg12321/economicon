@@ -9,40 +9,31 @@ namespace SampleScene.Run.Tests;
 /// none of them may leave a picture behind: a file written by a run that drew nothing would read to whoever
 /// started it as a scene that is simply empty.
 /// </summary>
-/// <remarks>
-/// Not parallel: it takes the packs beside these binaries away for the length of one test, which every other
-/// run in this assembly needs.
-/// </remarks>
 [TestFixture]
-[NonParallelizable]
 public sealed class SampleSceneFailureTests
 {
-    private const string PackFolder = "samples";
-
     [Test]
     public void Run_WithNoPacksBesideIt_NamesTheContentAndWritesNoPicture()
     {
-        var packs = Path.Combine(AppContext.BaseDirectory, PackFolder);
-        var asideFromTheRun = Path.Combine(AppContext.BaseDirectory, $"{PackFolder}-aside");
+        var empty = Directory.CreateTempSubdirectory("sample-scene-no-packs-").FullName;
         var capture = CaptureFile();
         using var output = new StringWriter();
         using var error = new StringWriter();
 
-        Directory.Move(packs, asideFromTheRun);
         int code;
         try
         {
-            code = Program.Run(["--capture", capture], output, error);
+            code = Program.Run(["--capture", capture], output, error, empty);
         }
         finally
         {
-            Directory.Move(asideFromTheRun, packs);
+            Directory.Delete(empty);
         }
 
         Assert.Multiple(() =>
         {
             Assert.That(code, Is.EqualTo(ExitCode.CheckFailed));
-            Assert.That(error.ToString(), Does.Contain(PackFolder));
+            Assert.That(error.ToString(), Does.Contain(empty));
             Assert.That(File.Exists(capture), Is.False, "A run that loaded no content wrote a picture.");
             Assert.That(output.ToString(), Is.Empty);
         });

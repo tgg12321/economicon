@@ -139,7 +139,10 @@ internal sealed partial class ScenarioPeers : IDisposable
         RefuseWhatNoPeeredRunCouldPlay(scenario, catalog, time, jobs, peerCount, turnDelay);
         // Read the scenario's packs once for all peers, using its modules' def types and rule values.
         // Each peer builds its own module set below, while sharing this content (progress.md, T2).
-        var content = ScenarioContent.LoadedFor(scenario, catalog.Build(scenario), out _, out var loaded);
+        // No code part: this read does not hash the packs' code, so the fingerprint a peer claims carries
+        // none. All peers are in one process here and no peer prints or compares a fingerprint, so the
+        // omission cannot make two peers disagree (work/m6-code-fingerprint/progress.md, T4's follow-up).
+        var content = ScenarioContent.LoadedFor(scenario, catalog.Build(scenario), [], out _, out var loaded);
         var logs = new JsonLinesLog[peerCount];
         var metrics = new MetricSampler[peerCount];
         var worlds = new World[peerCount];

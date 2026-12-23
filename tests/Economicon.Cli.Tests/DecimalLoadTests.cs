@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using NUnit.Framework;
@@ -57,6 +57,27 @@ public class DecimalLoadTests
             Assert.That(exitCode, Is.EqualTo(Ok), error);
             Assert.That(report.GetProperty("pass").GetBoolean(), Is.True);
             Assert.That(StoresOfDecimalNumbersIn(report), Is.EqualTo(TheDecimalFieldAndTheRate));
+        });
+    }
+
+    /// <summary>
+    /// The one world of the repo that is single-machine twice over: the report says it is and gives the
+    /// tier of its system as the reason, which is the cause a session start refuses it for first, with the
+    /// stores it holds beside it. Catches a report whose reason and whose refusal disagree.
+    /// </summary>
+    [Test]
+    public void Run_OfTheShippedDecimalScenario_SaysItIsSingleMachine_NamingItsAuthorityTierSystem()
+    {
+        RunTheScenario(out _, out var error, "--threads", OneThread);
+
+        var single = ReportIn(_runs.Runs()[0]).GetProperty("singleMachine");
+        Assert.Multiple(() =>
+        {
+            Assert.That(single.GetProperty("is").GetBoolean(), Is.True, error);
+            Assert.That(
+                single.GetProperty("systems").EnumerateArray().Select(system => system.GetString()),
+                Is.EqualTo(new[] { TheErosionStep }));
+            Assert.That(single.GetProperty("why").GetString(), Does.Contain(TheErosionStep));
         });
     }
 

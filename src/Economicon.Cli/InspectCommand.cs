@@ -61,18 +61,21 @@ internal static class InspectCommand
         // go where this verb's every other refusal goes, which is the error stream: what it prints is the
         // answer asked for or nothing at all, so a tool reading JSON from it never reads half an answer.
         var content = NamedPacks.Read(
-            asked.Packs, $"Cannot inspect '{asked.Path}'", host.Catalog.DefTypes(), host.Catalog.RuleValues(),
-            host.Error, asked.Limit, out _);
+            asked.Packs, $"Cannot inspect '{asked.Path}'", host.Catalog, host.Error, asked.Limit,
+            out var catalog, out _);
         if (content is not { } world)
         {
             return ExitCode.ContentFaults;
         }
 
+        // A snapshot of a world a mod took part in is restored into a world of that mod's module, so what
+        // the packs' own code brought joins the catalog the worlds below are built from.
+        var reading = host with { Catalog = catalog };
         return (asked.Query, asked.Image) switch
         {
-            ({ } query, { } file) => Draw(saved, query, file, world, asked, host),
-            ({ } query, _) => Answer(saved, query, world, asked, host),
-            _ => Summarize(saved, asked, host.Output),
+            ({ } query, { } file) => Draw(saved, query, file, world, asked, reading),
+            ({ } query, _) => Answer(saved, query, world, asked, reading),
+            _ => Summarize(saved, asked, reading.Output),
         };
     }
 

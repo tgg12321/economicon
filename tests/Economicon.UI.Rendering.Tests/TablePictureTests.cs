@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Numerics;
 using Economicon.Core;
@@ -143,8 +143,13 @@ public class TablePictureTests
 
     // The cell boxes cover their row's background exactly, so a pixel of the background colour anywhere says
     // the boxes were not drawn over it. White text over a box never makes either colour.
-    private static TableTints Tints =>
-        new(RowBackground: new Rgba(255, 0, 0, 255), CellBox: new Rgba(0, 0, 255, 255), Text: White);
+    private static TableTints Tints => new(
+        RowBackground: new Rgba(255, 0, 0, 255),
+        CellBox: new Rgba(0, 0, 255, 255),
+        Text: White,
+        Header: new Rgba(0, 255, 0, 255),
+        SortedHeader: new Rgba(255, 255, 0, 255),
+        SelectedRow: new Rgba(0, 255, 255, 255));
 
     /// <summary>The container's clip, which everything the table draws must stay inside.</summary>
     private static PixelBlock Clip => new(0, 0, ContainerWidth, ContainerHeight);
@@ -211,7 +216,7 @@ public class TablePictureTests
             container,
             _tree.KindFor(WidgetTree.Table),
             new WidgetLayout { Width = TableWidth, Height = TableHeight },
-            _tree.PayloadForTable(_table));
+            _table);
         _tree.LayOut(TargetWidth, TargetHeight);
         _list = new UiDrawList(
             new DrawQuad[Quads],
@@ -316,7 +321,7 @@ public class TablePictureTests
     {
         _text.StartFrame();
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, Tints);
+        _tree.WriteDrawList(_list, WidgetLooks.Neutral with { Table = Tints });
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
         _renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(TargetWidth, TargetHeight));
         _renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(TargetWidth, TargetHeight));

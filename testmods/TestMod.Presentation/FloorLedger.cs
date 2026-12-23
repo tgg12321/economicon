@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 using Economicon.Platform;
@@ -120,7 +120,9 @@ public sealed class FloorLedger : IDisposable
 
         // The panel is centred on the picture and keeps its padding clear, and it scrolls, which is what makes
         // it show part of a table taller than itself and cut the rest (goal.md *Clipping*).
-        _tree = new WidgetTree();
+        // Built with the mod's own kinds registered beside the engine's, so the mod's screen can hold a
+        // widget kind of its own (WarmthBarType) through the registry the engine's own kinds go through.
+        _tree = new WidgetTree(WarmthBarType.RegisteredBesideTheEngineKinds());
         _tree.SetLayout(
             WidgetTree.Root,
             new WidgetLayout { MainAlignment = MainAlignment.Centre, CrossAlignment = CrossAlignment.Centre });
@@ -151,7 +153,12 @@ public sealed class FloorLedger : IDisposable
     /// that no blend of two of them can reach, so a pixel of the picture says which of them drew it.
     /// </summary>
     public static TableTints Tints => new(
-        new Rgba(255, 0, 0, 255), new Rgba(0, 0, 255, 255), new Rgba(255, 255, 255, 255));
+        new Rgba(255, 0, 0, 255),
+        new Rgba(0, 0, 255, 255),
+        new Rgba(255, 255, 255, 255),
+        new Rgba(0, 255, 0, 255),
+        new Rgba(255, 255, 0, 255),
+        new Rgba(0, 255, 255, 255));
 
     /// <summary>Where the last drawn frame put the panel, in logical units.</summary>
     public LaidOutRect ContainerRectangle => _tree.RectangleOf(_container);
@@ -196,7 +203,7 @@ public sealed class FloorLedger : IDisposable
             _container,
             _tree.KindFor(WidgetTree.Table),
             new WidgetLayout { Height = _rows.RowCount * RowHeight },
-            _tree.PayloadForTable(_table));
+            _table);
         return read;
     }
 
@@ -223,7 +230,7 @@ public sealed class FloorLedger : IDisposable
         _rows.Take(floor);
         _tree.LayOut(Width, Height);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, Tints);
+        _tree.WriteDrawList(_list, WidgetLooks.Neutral with { Table = Tints });
 
         _text.StartFrame();
         _renderer.BeginFrame(_picture, Background, clears: 1);

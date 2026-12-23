@@ -34,6 +34,10 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
 
     private const int PressEvery = 16;
 
+    // How long the held tick waits for the pass to end before it calls the pass stuck. CI draws in software, where
+    // the 2,176 frames took over a minute once (28 ms each, run 51309299046), so this only ends a hang.
+    private static readonly TimeSpan HeldTickGivesUpAfter = TimeSpan.FromMinutes(5);
+
     // The frames Start() spends carrying the renderer's rectangle texel to the GPU, so the trace covers the whole pass.
     private const int Startup = 64;
     private const int Workers = 2;
@@ -237,7 +241,7 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
         {
             _slowStart = Stopwatch.GetTimestamp();
             _entered.Set();
-            if (!_release.Wait(60000))
+            if (!_release.Wait(HeldTickGivesUpAfter))
             {
                 throw new TimeoutException("Host frames did not finish.");
             }

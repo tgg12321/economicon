@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Collections.Immutable;
 using System.Diagnostics;
 using Economicon.Content;
 using Economicon.Core;
@@ -46,11 +45,8 @@ internal static class SampleSceneRun
     /// <summary>What the owner sees in the title bar of a windowed run.</summary>
     public static string WindowTitle => "Economicon sample scene";
 
-    /// <inheritdoc cref="SamplePacks.BasePack"/>
-    public static string ContentRoot => SamplePacks.BasePack;
-
-    /// <inheritdoc cref="SamplePacks.RootsFor"/>
-    public static ImmutableArray<string> ContentRootsFor(bool modded) => SamplePacks.RootsFor(modded);
+    /// <inheritdoc cref="SamplePacks.BesideTheProgram"/>
+    public static string BesideTheProgram => SamplePacks.BesideTheProgram;
 
     /// <summary>
     /// Runs the sample as <paramref name="arguments"/> asks for and says what it drew. It draws at least
@@ -58,14 +54,15 @@ internal static class SampleSceneRun
     /// the tick that was asked for, giving up after <paramref name="longestWait"/>. A windowed run then draws
     /// on until the window is closed. A capture is given a clock of its own, so the simulation stops on the
     /// tick it asked for, and keeps the frame drawn after the scene was ready: two runs of the same seed and
-    /// tick therefore write the same picture.
+    /// tick therefore write the same picture. The packs come out of <paramref name="content"/>.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Fewer than one frame.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The packs beside the program could not be loaded, the glyphs could not be sent to the GPU, or a
+    /// The packs in that folder could not be loaded, the glyphs could not be sent to the GPU, or a
     /// capture's scene was not ready in time, in which case the message names what was unfinished or failed.
     /// </exception>
-    public static SampleSceneReport Draw(SampleSceneArguments arguments, int frames, TimeSpan longestWait)
+    public static SampleSceneReport Draw(
+        SampleSceneArguments arguments, int frames, TimeSpan longestWait, string content)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentOutOfRangeException.ThrowIfLessThan(frames, 1);
@@ -76,7 +73,7 @@ internal static class SampleSceneRun
 
         using var log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
         using var metrics = new MetricSampler(8);
-        using var packs = OpenPacks(arguments.Modded);
+        using var packs = OpenPacks(arguments.Modded, content);
         var windowed = arguments.Capture is null;
         using var host = TheHost(log, arguments, packs, windowed);
 
@@ -100,7 +97,7 @@ internal static class SampleSceneRun
             ? DrawUntilClosed(host, loading, frame)
             : TheCapturedFrame(host, view, loading, clock, frame, arguments, longestWait);
 
-        var report = ReportOf(arguments, packs, frames, frame, view, host);
+        var report = ReportOf(arguments, content, packs, frames, frame, view, host);
         if (arguments.Capture is { } file && report.Complete)
         {
             Write(host, file, arguments, report);
@@ -147,9 +144,9 @@ internal static class SampleSceneRun
 
     // The packs the run draws from, or a failure naming where they were looked for and what was wrong with
     // them: nothing else the run does makes sense without its content.
-    private static PackSet OpenPacks(bool modded)
+    private static PackSet OpenPacks(bool modded, string content)
     {
-        var roots = ContentRootsFor(modded);
+        var roots = SamplePacks.RootsFor(modded, content);
         var packs = PackSet.Open(roots, playerOrder: SamplePacks.LoadOrderFor(modded));
         if (packs.Ok)
         {
@@ -163,8 +160,14 @@ internal static class SampleSceneRun
     }
 
     private static SampleSceneReport ReportOf(
-        SampleSceneArguments arguments, PackSet packs, int frames, FrameReport frame, SceneView view, GameHost host) =>
-        new(ContentRoot,
+        SampleSceneArguments arguments,
+        string content,
+        PackSet packs,
+        int frames,
+        FrameReport frame,
+        SceneView view,
+        GameHost host) =>
+        new(SamplePacks.BasePackIn(content),
             [.. packs.Packs.Select(pack => pack.Manifest.Id)],
             arguments.Variant,
             arguments.Seed,

@@ -37,18 +37,19 @@ internal static partial class ReplayCommand
 
         // A recording holds how many defs its run read and never the defs themselves, so the content a
         // playback needs comes from the command line. The packs are read before any world is built: a pack
-        // that does not load is the fault, not a playback refused for reading no content.
+        // that does not load is the fault, not a playback refused for reading no content. A pack that
+        // carries a mod brings its module too, which is the only place a playback of that run can get it.
         var content = NamedPacks.Read(
-            line.Packs, $"Cannot play '{line.ReplayFile}' back", catalog.DefTypes(), catalog.RuleValues(),
-            error, SnapshotBounds.DefaultLimit, out var fingerprint);
+            line.Packs, $"Cannot play '{line.ReplayFile}' back", catalog, error, SnapshotBounds.DefaultLimit,
+            out var playing, out var fingerprint);
         if (content is not { } world)
         {
             return ExitCode.ContentFaults;
         }
 
         return bundle is null
-            ? PlayItBack(replay, line, output, error, time, catalog, world, fingerprint)
-            : ReproduceTheFailure(bundle, line, output, error, time, catalog, world, fingerprint);
+            ? PlayItBack(replay, line, output, error, time, playing, world, fingerprint)
+            : ReproduceTheFailure(bundle, line, output, error, time, playing, world, fingerprint);
     }
 
     // A replay or the failure bundle of a run comes off a disk, out of a bug report or from another player:

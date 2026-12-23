@@ -61,7 +61,7 @@ public class SaveReaderTests
 
             Assert.Multiple(() =>
             {
-                Assert.That(metadata.FormatVersion, Is.EqualTo(SaveWriter.Format));
+                Assert.That(metadata.FormatVersion, Is.EqualTo(SaveFormat.VersionBeforeCode));
                 Assert.That(metadata.SimulationVersion, Is.EqualTo(EngineInfo.SimulationVersion));
                 Assert.That(metadata.Tick, Is.EqualTo(world.Tick));
                 Assert.That(metadata.Content, Is.Null, "this save names no content");

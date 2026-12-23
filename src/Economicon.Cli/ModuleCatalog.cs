@@ -5,6 +5,7 @@ using Economicon.Authority;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
+using IdleGame;
 using SampleBasePack;
 
 namespace Economicon.Cli;
@@ -69,6 +70,10 @@ public sealed class ModuleCatalog
             // validates or a query prints would be defs of a type nobody registered. A game's own packs join
             // a catalog of its own the same way.
             () => new SampleModule(),
+            // The idle game, the sample game built on the engine: its pack travels beside the
+            // binary too, so econ run, econ inspect and econ content reach the game wherever econ
+            // was published (work/m7-idle-rules/goal.md, outcome 9).
+            () => new IdleModule(),
             // The sample scene, the world the sample program draws: its headless scenarios are swept by the
             // multi-peer and replay jobs like any other the engine ships, and a scenario's world is built
             // from this catalog's modules alone. It brings the scene's simulation and nothing of its look,

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Render;
 using NUnit.Framework;
@@ -182,12 +182,12 @@ internal sealed class ScrollContainerTests
     }
 
     [Test]
-    public void Add_AScrollContainerWithAPayloadOfItsOwn_IsRefused()
+    public void Add_AScrollContainerWithStateOfItsOwn_IsRefused()
     {
         var kind = _tree.KindFor(WidgetTree.Scroll);
 
         Assert.That(
-            () => _tree.Add(WidgetTree.Root, kind, default, 0),
-            Throws.ArgumentException.With.Message.Contains("keeps the scroll offset itself"));
+            () => _tree.Add(WidgetTree.Root, kind, default, new object()),
+            Throws.ArgumentException.With.Message.Contains("keeps no state of its own"));
     }
 }

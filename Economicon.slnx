@@ -24,6 +24,7 @@
     <Project Path="benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/IdleGame/IdleGame.csproj" />
     <Project Path="samples/SampleBasePack/SampleBasePack.csproj" />
     <Project Path="samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
     <Project Path="samples/SampleScene.Run/SampleScene.Run.csproj" />
@@ -40,6 +41,8 @@
     <Project Path="testmods/TestMod.NeedsWithdrawn/TestMod.NeedsWithdrawn.csproj" />
     <Project Path="testmods/TestMod.LateLibrary/TestMod.LateLibrary.csproj" />
     <Project Path="testmods/TestMod.Throws/TestMod.Throws.csproj" />
+    <Project Path="testmods/TestMod.Rebuilt.One/TestMod.Rebuilt.One.csproj" />
+    <Project Path="testmods/TestMod.Rebuilt.Two/TestMod.Rebuilt.Two.csproj" />
     <Project Path="testmods/TestLibrary.One/TestLibrary.One.csproj" />
     <Project Path="testmods/TestLibrary.Two/TestLibrary.Two.csproj" />
   </Folder>
@@ -56,6 +59,7 @@
     <Project Path="tests/Economicon.Testing.Tests/Economicon.Testing.Tests.csproj" />
     <Project Path="tests/Economicon.Testing.BackgroundCollection.Tests/Economicon.Testing.BackgroundCollection.Tests.csproj" />
     <Project Path="tests/Economicon.Sim.Tests/Economicon.Sim.Tests.csproj" />
+    <Project Path="tests/IdleGame.Tests/IdleGame.Tests.csproj" />
     <Project Path="tests/Economicon.Platform.Tests/Economicon.Platform.Tests.csproj" />
     <Project Path="tests/Economicon.Platform.WindowAndInput.Tests/Economicon.Platform.WindowAndInput.Tests.csproj" />
     <Project Path="tests/Economicon.Render.Tests/Economicon.Render.Tests.csproj" />

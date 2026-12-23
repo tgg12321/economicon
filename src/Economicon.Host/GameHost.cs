@@ -20,6 +20,7 @@ public sealed partial class GameHost : IDisposable
     private readonly OffscreenTarget? _offscreen;
     private readonly float _displayScale;
     private readonly List<(NamespacedId Id, DrawView Draw, Action? Close)> _views = [];
+    private TakeInput? _inputStep;
     private SimulationDriver? _driver;
     private ActionCommands? _commands;
 
@@ -37,6 +38,22 @@ public sealed partial class GameHost : IDisposable
 
     /// <summary>Load game bindings between frames. The host resolves them after every pump.</summary>
     public InputBindings Bindings { get; } = new();
+
+    /// <summary>
+    /// The interface's one say over input, set between frames, run on every frame after the pump and before
+    /// the bindings resolve. With none set the host resolves and submits exactly as it would without an
+    /// interface at all.
+    /// </summary>
+    public TakeInput? InputStep
+    {
+        get => _inputStep;
+
+        set
+        {
+            RequireOwner();
+            _inputStep = value;
+        }
+    }
 
     /// <summary>
     /// Use a null title for offscreen rendering. Windows start hidden unless requested. A game hands
