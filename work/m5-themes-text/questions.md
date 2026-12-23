@@ -90,3 +90,26 @@ a theme author can write; unreadable text is not.
 **To change it later:** one method in the resolving code (`RecordTheSlot`) and its tests. Nothing in the file
 format, the def types or the packs changes, and no pack has to be rewritten, so this is cheap to reverse as
 long as no game's themes have been tuned around it.
+
+## A3 (T3, 2026-12-23): A gap in a line of text shows its own name instead of going blank
+
+**Question:** When the code that puts a line of text on screen hands it no value for one of the gaps the
+wording leaves (`{name}`), what should be shown there?
+
+**Options:**
+- *Show the gap's own name in braces* (what I did): the line reads "Test text for {name}." on screen and in
+  the engine's own listing of the loaded text, so whoever is building that screen sees at once which value
+  was not handed over, and the frame is drawn as usual. The cost is that a line like this could reach a
+  player if nobody looked.
+- *Refuse and stop*: the frame would come down with a message naming the gap. It cannot reach a player, but a
+  single forgotten value takes the whole game down, including in a mod's own screen.
+- *Show nothing*: the line reads "Test text for ." A player sees something almost right, and nobody building
+  the screen notices.
+
+**Chosen:** the first. The load already refuses a wording of a second language that leaves a gap its fallback
+has not, so the case left is the code forgetting a value for a gap its own wording leaves, which is a
+mistake in the game's own code and shows up the first time that screen is looked at. Showing the name makes
+it visible without ever bringing a frame down.
+
+**To change it later:** three lines of the filling code and one test. Nothing in the file format, the def
+types or the packs changes, so this is cheap to reverse.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Economicon.Content;
 using Economicon.Core;
 
 namespace Economicon.UI;
@@ -80,7 +81,7 @@ public static class LoadedTextsJson
         writer.WriteEndArray();
     }
 
-    private static void WriteWhere(Utf8JsonWriter writer, NamespacedId def, Economicon.Content.ContentLocation where)
+    private static void WriteWhere(Utf8JsonWriter writer, NamespacedId def, ContentLocation where)
     {
         writer.WriteString("def", def.ToString());
         writer.WriteString("pack", where.Pack);

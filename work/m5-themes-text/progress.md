@@ -262,3 +262,100 @@ from text on every read, which cost 72 bytes a call in the first run of the `Sty
 frame path calls them today, but T7 must read them once rather than per widget. (3) Nothing yet lists the
 styles as the packs wrote them, before resolution flattens them (T1's follow-up 1): `ResolvedThemeJson`
 covers the resolved side only.
+
+## 2026-12-23: T3 — texts per language, with a fallback and placeholders filled from code
+
+**What changed.** New in `src/Economicon.UI`: `TextDef` and `LanguageDef` (the two def types a pack writes),
+`PackText` and `PackLanguage` (what the load read and checked), `TextValue` (one value code fills a
+placeholder with), `TextPart` (a literal part or a slot), `TextLibrary` with `Load`, `Choose`, `NumberOf` and
+`Fill`, and `LoadedTextsJson`. A pack writes one def per wording (`engine:ui-text`, with `text`, `language`
+and `value`) and one per language (`engine:ui-language`, with `code` and `isDefault`), which is the shape A1
+put in front of the owner on day one. A widget asks `NumberOf(text)` once and keeps the number; filling is
+`Fill(number, into, values)`, which copies spans into a buffer the caller owns and reads no braces.
+`testmods/packs/testpack-themes-base/defs/texts.json` carries two languages and five wordings of test text.
+
+**The escape for braces (goal.md, *Agents decide*).** A brace of the wording's own is written doubled, `{{`
+and `}}`, as in a .NET format string. Chosen over a backslash escape because a def file is JSON: `\{` would
+have to be written `\\{` in the file and read as two characters, so a modder would escape twice for one
+brace. A lone `{` or `}` is a load fault rather than a character shown as itself, so a mistyped placeholder
+is caught at load and never reaches a player.
+
+**Which language is the default when a pack names none (goal.md, *Agents decide*).** The default is the
+language of the last language def in load order whose `isDefault` is true; when no def says true, it is the
+first language declared in load order. A game's own pack loads first, so its first language is the default
+and a mod adding a language never takes the default from it, while a mod that means to can say so. Every
+language def states `isDefault`, because the loader refuses a truth field that is neither required nor
+nullable and will not take a nullable one at all (`DefTypeRegistry.Add`), so there is no way to leave it out.
+
+**A text with no wording.** A text ID no pack words at all gets a number of its own (a negative one, read out
+of a list beside the loaded set), and one the language in use and the default language both leave unworded
+reads as nothing; both show the text's ID in place of a wording and are logged once, the first through the
+list of IDs asked for, the second through a flag per text in the published set. Logging sits in `NumberOf`,
+which a widget calls once per language change, so `Fill` stays a pure copy on the frame path.
+
+### Decision: how the wordings of every text and language are held (T3, 2026-12-23)
+**Options:** (a) one dense array of `slot * languages + language`, built at load, with the wording in use read
+as one or two array reads (the second only when the language in use leaves a text unworded). Costs one
+reference per text and language, 10,000 texts in two languages being 160 KB of references, and a load
+rebuilds the whole array. (b) A per-language array rebuilt whenever the language changes, which is half the
+memory of (a) for two languages and one array read instead of two, but makes a change of language O(texts)
+work that T6 then has to move off the frame thread and swap, and makes the fallback a decision taken at
+switch time rather than a read. (c) A dictionary from text ID to wording, read per frame, which goal.md's
+*Performance* rules out ("text lookups per frame are array reads, not dictionary lookups by string").
+**Sources:** the experiment in `TextAllocationTests`: `NumberOf` and `Fill` both measure 0 bytes over 10,000
+calls after warm-up on the committed pack, which is what either (a) or (b) has to hold; goal.md,
+*Performance* and *Switching*, for the per-frame rule and for the switch T6 builds.
+**Chosen:** (a). The fallback is then a property of the loaded set rather than of the moment a language was
+chosen, so `Choose` is one field write and a frame can never see a half-swapped language, which is exactly
+what T6's "loads off the frame thread and changes every widget in one frame" needs. The memory is a reference
+per text and language and nothing more; the wordings themselves are shared, not copied per language.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 151.4s` (build ok, tests (fast) ok, guard
+scan ok). 34 new tests. `TextLoadTests` covers reading a wording whole with its pack, file and line, the
+default language, choosing a language the packs declare, falling back when that language leaves a text
+unworded, refusing a language no pack declares, the default when no pack names one and when two do, a wording
+naming a language no pack declares, and a faulted load leaving the language and the texts already in use in
+use. `TextFillTests` covers a placeholder filled from code, the same placeholder elsewhere in another
+language's wording, doubled braces, a placeholder no value names, a result cut to fit and counted, a cut that
+would fall inside a character written as two, and the two kinds of missing text each logged once.
+`TextFaultTests` covers a text worded twice in one language, four malformed placeholders, a wording using a
+placeholder its fallback lacks, three language codes that are no code, and a mod patching one wording and
+leaving the rest. `TextAllocationTests` holds `NumberOf` and `Fill` at 0 bytes over 10,000 measured calls
+after warm-up, for a text the packs word and for one nothing words. `LoadedTextsJsonTests` reads the written
+JSON back.
+
+**What I looked at, not only the tests.** `econ` still has no UI def types in its registry (goal.md, *Missing
+on main*, left to `m5-layout-files`), so I printed the loaded set through `LoadedTextsJson` from a throwaway
+test (since removed) and read it: two languages sorted by code with `en` marked default and both naming
+`defs/texts.json` and their line; four texts numbered 0 to 3 with their wordings, each naming its own def,
+pack, file and line. Then I filled every text in both languages: `en` gives "Test text one.", "Test text for
+Ada.", the default-only line, "Test text with {braces} in it." and, for an ID nothing words,
+"testpack.themes:no-such-text"; `xx` gives its own two wordings with the placeholder at the front, the same
+default-only line through the fallback, and the same ID for the text nothing words. Nothing was cut.
+
+**Routine choices, one line each.** Chose `{{`/`}}` over a backslash escape (reasoned above). Chose a
+negative number for a text no pack words over growing the published set: the published set then changes only
+when a load publishes one, which is what T6 swaps. Chose to write a placeholder no value names back out with
+its braces rather than throwing or writing nothing: a wording the code forgot to fill is then visible on
+screen and in the JSON instead of silently empty, and no frame can be brought down by a missing value. Chose
+to sort the published languages by code and the text numbers by text ID, so a number depends on what the
+packs wrote and not on the order a list grew in. Chose to let a second language def of one code replace the
+first in load order rather than making it a fault, which is how a patch of any other field already behaves.
+Chose to hold a language code to lowercase letters, digits and hyphens starting with a letter, so the code a
+wording names and the code a host passes can never differ by case.
+
+**Notes for review, with reasons.** `src/Economicon.UI/PublicAPI.Unshipped.txt` changed: `TextDef`,
+`LanguageDef`, `PackText`, `PackLanguage`, `TextValue`, `TextLibrary` and `LoadedTextsJson` are the engine's
+API, since a game's host loads texts and its widgets fill them. `src/Economicon.Content/PublicAPI.Unshipped.txt`
+changed with it: three fault kinds were added (`TextWordedTwiceInOneLanguage`, `MalformedPlaceholder`,
+`PlaceholderTheFallbackLacks`), because `ContentErrorKind` is where a loading stage's own kinds go and a
+modder looking up why a pack was refused needs a name for each.
+
+**Follow-ups noticed.** (1) `Fill` takes a value as a `string`, so a number has to be made into one before it
+can be filled in; T4 adds the formatter and should add a way to fill a number straight into the buffer.
+(2) A wording using a placeholder its fallback lacks is a fault, but a wording that leaves one of the
+fallback's placeholders out is not, and nothing says so on screen either: the value is simply not shown. It
+is a case a translator reaches, so T8 or a follow-up should decide whether that is worth reporting.
+(3) `LoadedTextsJson` writes the wordings as the packs wrote them, not the parts they were parsed into, so a
+reader sees `{name}` rather than the slots; the parts are what a frame copies and seeing them would make a
+filling fault easier to chase.

@@ -15,6 +15,9 @@ namespace Economicon.UI;
 /// </summary>
 public sealed partial class TextLibrary
 {
+    // Where no language sits: what the default and the language in use are before anything is loaded.
+    private const int NoLanguage = -1;
+
     private readonly JsonLinesLogger _logger;
 
     // One thread at a time changes the published set: a load and a host's choice of language both run off
@@ -25,7 +28,7 @@ public sealed partial class TextLibrary
     // ID is a typo still has a number to read by, and what it shows is that ID.
     private readonly Dictionary<NamespacedId, int> _askedFor = [];
 
-    private Loaded _loaded = Loaded.Nothing;
+    private Loaded _loaded = new([], [], [], [], [], [], NoLanguage, NoLanguage);
     private string[] _askedForIds = [];
     private string? _chosen;
     private int _cutTexts;
@@ -87,7 +90,7 @@ public sealed partial class TextLibrary
         {
             var loaded = _loaded;
             var number = NumberOfLanguage(loaded.Languages, language);
-            if (number < 0)
+            if (number == NoLanguage)
             {
                 throw new ArgumentException(
                     $"'{language}' is no language any loaded pack declares. The languages loaded are: "
@@ -133,13 +136,13 @@ public sealed partial class TextLibrary
             }
         }
 
-        return -1;
+        return NoLanguage;
     }
 
     private static string LanguageInUse(Loaded loaded) => CodeOf(loaded, loaded.Chosen);
 
     private static string CodeOf(Loaded loaded, int language) =>
-        language < 0 ? "" : loaded.Languages[language].Code;
+        language == NoLanguage ? "" : loaded.Languages[language].Code;
 
     // The wording in use for a text: the language in use, or the default language when that language has no
     // wording for it. Nothing when neither words it, which is what shows the text's own ID.
@@ -202,8 +205,5 @@ public sealed partial class TextLibrary
         ImmutableArray<TextPart>[] ByLanguage,
         bool[] Logged,
         int Default,
-        int Chosen)
-    {
-        internal static Loaded Nothing { get; } = new([], [], [], [], [], [], -1, -1);
-    }
+        int Chosen);
 }

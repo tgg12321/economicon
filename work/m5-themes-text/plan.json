@@ -49,7 +49,7 @@
         "progress.md records the escape for braces and which language is the default when a pack names none."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

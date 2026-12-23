@@ -349,10 +349,12 @@ public sealed partial class TextLibrary
             byLanguage[(numbers[read.Text.Text] * declared.Length) + language] = read.Parts;
         }
 
-        var theDefault = fallback is null ? -1 : NumberOfLanguage(declared, fallback);
-        var chosen = _chosen is null ? -1 : NumberOfLanguage(declared, _chosen);
+        var theDefault = fallback is null ? NoLanguage : NumberOfLanguage(declared, fallback);
         lock (_changing)
         {
+            // The language a host chose before this load stays chosen when the new set has it, and gives way
+            // to the default when it has not: a load never leaves the library reading a language it lacks.
+            var chosen = _chosen is null ? NoLanguage : NumberOfLanguage(declared, _chosen);
             Volatile.Write(
                 ref _loaded,
                 new Loaded(
@@ -363,7 +365,7 @@ public sealed partial class TextLibrary
                     byLanguage,
                     new bool[ids.Count],
                     theDefault,
-                    chosen < 0 ? theDefault : chosen));
+                    chosen == NoLanguage ? theDefault : chosen));
         }
     }
 
