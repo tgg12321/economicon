@@ -170,6 +170,17 @@ state objects).
   widget test wants a font whose metrics are whole multiples of its pixel size and no window at all. One cref
   in that file became `<c>` text, because the type it named is not compiled into the mod's test project.
 
+**Two flakes seen while this PC was busy, both unrelated to the change and neither reproducible:** one check
+run failed on SDL and the GPU (`SDL is already running in this process`, texture pixels still being carried to
+the GPU) and passed unchanged on the next run. A later run failed
+`DrawnTableLoadTests.RunTick_FrameAfterFrameOverSortsAndScrolls_AllocatesNothing` on its other-threads
+assertion with 24 bytes while other programs used 39% of this PC; the frame thread's own count was 0, and the
+24 bytes were on the renderer's upload thread or the thread glyphs are carried to the GPU on, neither of which
+this task touches. That fixture then passed three runs in a row on its own and the whole fast check passed
+twice more. A one-off allocation on a worker thread under contention (a lock the frame thread and a worker
+thread both want, say) would look exactly like this, but that is a guess and not measured. Worth confirming
+with T8's allocation work, where the other-threads count is the thing being measured.
+
 `WidgetTree.cs` passed the 400-line guard limit once scrolling's members were added back to it, so scrolling
 (the offset, the wheel, and the clip the containers above a widget leave it) now lives in
 `WidgetTree.Scrolling.cs`.
