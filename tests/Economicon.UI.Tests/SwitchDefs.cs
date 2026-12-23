@@ -42,11 +42,15 @@ internal static class SwitchDefs
         ]
         """;
 
-    /// <summary>Two languages, each wording one text, with no character in common.</summary>
+    /// <summary>
+    /// Three languages: two wording one text each with no character in common, and a third whose wordings hold
+    /// every letter and digit, which is the many-charactered language a switch has to warm its way through.
+    /// </summary>
     internal const string Texts = """
         [
           { "type": "engine:ui-language", "id": "testpack.themes:english", "code": "en", "isDefault": true },
           { "type": "engine:ui-language", "id": "testpack.themes:second", "code": "xx", "isDefault": false },
+          { "type": "engine:ui-language", "id": "testpack.themes:wide", "code": "yy", "isDefault": false },
           {
             "type": "engine:ui-text",
             "id": "testpack.themes:line.en",
@@ -60,18 +64,42 @@ internal static class SwitchDefs
             "text": "testpack.themes:line",
             "language": "xx",
             "value": "xyz"
+          },
+          {
+            "type": "engine:ui-text",
+            "id": "testpack.themes:line.yy",
+            "text": "testpack.themes:line",
+            "language": "yy",
+            "value": "QWE"
+          },
+          {
+            "type": "engine:ui-text",
+            "id": "testpack.themes:alphabet.yy",
+            "text": "testpack.themes:alphabet",
+            "language": "yy",
+            "value": "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
           }
         ]
         """;
+
+    /// <summary>The short line the many-charactered language words, which a table draws after a switch.</summary>
+    internal const string WideLine = "QWE";
 
     /// <summary>The theme whose style names a font nothing registers, which is what a refused load is about.</summary>
     internal const string Broken = "testpack.themes:broken";
 
     /// <summary>The two fonts those themes name, in the order they are numbered.</summary>
-    internal static (string Id, IFontFace Face)[] Fonts() =>
+    internal static (string Id, IFontFace? Face)[] Fonts() =>
     [
         (SwitchScene.Body, new BoxFontFace()),
         (SwitchScene.Display, new BoxFontFace(narrowestWidthSixths: 4)),
+    ];
+
+    /// <summary>The same two, with the one the dark theme names left as a file the reader refuses.</summary>
+    internal static (string Id, IFontFace? Face)[] FontsWithNoDisplayFace() =>
+    [
+        (SwitchScene.Body, new BoxFontFace()),
+        (SwitchScene.Display, null),
     ];
 
     /// <summary>The number the body font is registered under, which the plain theme's table names.</summary>

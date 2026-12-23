@@ -856,3 +856,6 @@ Economicon.UI.SwitchState.Refused = 3 -> Economicon.UI.SwitchState
 Economicon.UI.SwitchState.Settled = 0 -> Economicon.UI.SwitchState
 Economicon.UI.SwitchState.Warming = 2 -> Economicon.UI.SwitchState
 virtual Economicon.UI.PresentationLoad.Invoke(System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> Economicon.UI.PresentationSet?
+Economicon.UI.PresentationSwitchJson
+static Economicon.UI.PresentationSwitchJson.NameOf(Economicon.UI.SwitchState state) -> string!
+static Economicon.UI.PresentationSwitchJson.Write(Economicon.UI.PresentationSwitch! switching, System.IO.Stream! output) -> void

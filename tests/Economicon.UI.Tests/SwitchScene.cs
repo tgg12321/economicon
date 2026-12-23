@@ -36,14 +36,17 @@ internal sealed class SwitchScene : IDisposable
     /// <summary>Writes the pack, loads it, reads the fonts and opens the supply.</summary>
     /// <param name="themeDefs">The theme and style defs, as a pack writes them.</param>
     /// <param name="textDefs">The language and wording defs, as a pack writes them.</param>
-    /// <param name="fonts">The fonts the styles name, by ID, in the order they are numbered.</param>
+    /// <param name="fonts">
+    /// The fonts the styles name, by ID, in the order they are numbered. A face of null is a file the reader
+    /// refuses, which is a font a style names and nothing can draw with.
+    /// </param>
     /// <param name="lines">Where the log's lines go, or null to keep none.</param>
     /// <param name="pageSize">How wide one atlas page is, which is how much the warming has room for.</param>
     /// <param name="mostFramesAWarmingTakes">The bound the switch goes ahead at.</param>
     internal SwitchScene(
         string themeDefs,
         string textDefs,
-        (string Id, IFontFace Face)[] fonts,
+        (string Id, IFontFace? Face)[] fonts,
         Stream? lines = null,
         int pageSize = 256,
         int mostFramesAWarmingTakes = 60)
@@ -65,7 +68,7 @@ internal sealed class SwitchScene : IDisposable
         Fonts = new FontLibrary(_files.Read, BoxFonts.LargestFontBytes, _log.CreateLogger("engine:text"));
         foreach (var (id, face) in fonts)
         {
-            Fonts.Register(new NamespacedId(id), _files.Of(face));
+            Fonts.Register(new NamespacedId(id), face is null ? FontFiles.Damaged : _files.Of(face));
         }
 
         new ThreadOfItsOwn(() => Fonts.Load()).Join();
@@ -101,6 +104,9 @@ internal sealed class SwitchScene : IDisposable
 
     /// <summary>The font files of this scene, for a test that holds a read or registers a font of its own.</summary>
     internal FontFiles Files => _files;
+
+    /// <summary>The log everything here writes to, for a test that reads its lines back.</summary>
+    internal JsonLinesLog Log => _log;
 
     /// <summary>Waits for the load of the switch under way to finish on its own thread.</summary>
     internal void WaitForTheLoad()
