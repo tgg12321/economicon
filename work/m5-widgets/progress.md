@@ -403,3 +403,91 @@ where the pointer was only as which widget it is over and a row is not a widget;
 one. A checkbox has no pressed look, only hovered, where a button has both. The button's colours and padding
 are still flat fields on `WidgetLooks` while the list's and the checkbox's are nested groups; one shape for all
 of them is worth a pass once T5's tabs and tooltip have landed and the full set is known.
+
+## 2026-12-23 - T5: tabs, and the tooltip over everything else
+
+**What changed:** `engine:tabs` and `engine:tooltip`, registered in `WidgetTypes` beside text, button, table,
+list and checkbox. `TabsWidget` holds one label per tab, which tab is chosen, and where the last layout put
+each header; the content of a tab is a child widget of the tabs widget, one child per header in header order.
+`TooltipWidget` holds the note, the widget it belongs to as a `WidgetHandle`, and the box the last layout
+worked out for it; whether it is open is no state at all but a question put to the tree
+(`IsOpen(tree, looks)`), so nothing has to be closed when the pointer leaves or when the screen is rebuilt.
+
+Two members went on `WidgetType` for them, both virtual with the old behaviour as their default (assumption
+A11, headed `Owner review:` because it is public API every mod kind sees): `ChildShown(tree, widget, out box)`,
+which a kind answers with the one child of its own the screen shows and the part of itself that child is laid
+out in, and `DrawnOverEverything`, which has a kind's widgets written after every other widget and under the
+frame's own area. The layout stores the first answer on the widget (`Widget.ShownChild`), so the draw and a hit
+test read a number rather than asking again, and `WithTheChildrenOf` - the one walk all three share - carries
+only the child a kind shows. A widget whose kind is no container and answers `EveryChild` still fails as it
+did, naming the widget and the kind.
+
+Colours went where A2 put them: `TabTints` (strip, header, chosen header, label) and `TooltipLooks`
+(background, text, delay) as `WidgetLooks.Tabs` and `WidgetLooks.Tooltip`. The flat
+`WidgetLooks.TooltipDelayInMilliseconds` T1 added is gone, replaced by `Tooltip.DelayInMilliseconds`: T4 chose
+nested groups per widget and the delay belongs with the tooltip's own colours. Sizes that a layout needs are
+the widgets' own, as `ListWidget.RowHeight` is, because a layout runs before any look reaches a widget: the
+header strip's height and a header's padding belong to `TabsWidget`, the widest line and the space around the
+note to `TooltipWidget`.
+
+The clock is the pointer's own frame (A13): `PointerFrame.AtMilliseconds`, and `WidgetTree.MillisecondsHovered`
+counts how long the pointer has rested on the widget it is over. The delay is 500 ms and the placement rule is
+"under the widget it belongs to, above it where the window has no room below, pushed back inside the window on
+both axes" (A12, which records the evidence for both).
+
+**Evidence:** `GREEN` on the fast check (build 56.2s, fast tests 87.9s, guard scan 4.9s; other programs used
+39% of this PC, so the fast-test limit was not judged). 26 new tests: `TabsWidgetTests` (11: the headers of
+several tabs placed left to right, one tab laid out with its content getting the rest, the strip then each
+header then the label inside it, a click on a header choosing that tab, a click on the strip beside every
+header leaving the chosen tab alone, only the chosen tab's content laid out, the swap when another tab is
+chosen, only the chosen tab's content in the draw list, a tab the widget does not have refused, fewer children
+than headers refused naming both, and a tabs widget with no header at all refused), `TooltipWidgetTests` (14:
+closed a millisecond short of the delay and open at it, closed again when the pointer leaves the widget,
+closed while the pointer rests somewhere else, closed when the pointer leaves the screen, closed when the
+widget it belongs to is gone, the box at each of the four corners wholly inside the window, written after every
+other entry over a widget it covers, nothing written while closed, not cut off by the scroll container its
+widget sits in, and no width to wrap at refused), and
+`TabsAndTooltipAllocationTests.RunFrame_HoveringTabsAndOpeningATooltipOverAndOver_AllocatesNothing` (0 bytes
+over 2,000 warmed frames in which the pointer rests on a button until the tooltip opens, then clicks a header).
+
+Each new test was checked against a mutation of the code it covers, nine in all: showing every child rather
+than the chosen one fails `LayOut_Tabs_LaysOutTheChosenTabsContentAndNoOther` alone; not taking the strip off
+the content box fails four; a click that always chooses the first tab fails
+`ReportPointer_AClickOnAHeader_ChoosesThatTab` alone; headers all placed at the left fails three; `>` instead
+of `>=` on the delay fails three, the exactly-at-the-delay test among them; never going above the widget fails
+both bottom corners; not pushing the box back inside the window fails both right-hand corners; not drawing
+over everything fails the two draw-order tests; and restarting the hover clock on every frame rather than on
+every change of what is hovered fails three. The tooltip fixture adds the widget the tooltip covers *after*
+the tooltip on purpose: with it added before, the tooltip is the last widget anyway and the draw-order test
+passes a frame written in plain widget order, which is the mutation it should catch.
+
+**Looked at, not only the tests:** a screen of two tabs over a button and a text, printed frame by frame
+(there is still no `econ` verb for a widget tree; that is `m5-ui-control`, and T7 is where a response is proven
+in a running host's pixels). A fresh screen: the strip 200 by 20, the first header 18 wide for "trade" and the
+second 16 for "army", the chosen header in its own tint, the first tab's button at (0, 20, 40, 20) and the
+second tab's text never laid out at all, `laidOutAgain=4`. The pointer arriving on the button:
+`laidOutAgain=0` and the button's face in the hovered tint - hover re-lays out nothing. At 400 ms of resting:
+`hovered=400ms`, `open=False`, no tooltip in the frame. At 500 ms: `open=True` and the tooltip's quad is the
+last quad of the frame at (0, 40, 30, 12), directly under the button, with its text the last run. A click on
+the second header: `chosen=1`, the tints swap, the second tab's text is laid out at (0, 20, 200, 100), the
+button's quad is gone from the frame and `laidOutAgain=2` - the tabs widget and the tab that came into view.
+
+**Notes for review (reasons):**
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` changed: the task adds `TabsWidget`, `TooltipWidget`,
+  `TabTints`, `TooltipLooks`, the `Tabs` and `Tooltip` kinds and looks, `WidgetTree.EveryChild` and
+  `MillisecondsHovered`, `PointerFrame.AtMilliseconds`, and `WidgetType.ChildShown` and `DrawnOverEverything`;
+  it removes `WidgetLooks.TooltipDelayInMilliseconds`, whose value now lives in `TooltipLooks`.
+
+**What the guard caught and what it cost:** `WidgetTree.cs` reached 409 lines against the 400-line limit, so
+writing a frame of the draw list moved to `WidgetTree.Drawing.cs`, beside the file per responsibility the tree
+already has for layout, pointer, scrolling and hit testing. Nothing else in the tree changed with it.
+
+**Follow-ups (not tasks):** a tooltip whose widget moves is placed from where that widget was until the frame
+after, because the layout decides what to lay out again before it has placed anything; nothing in this goal
+moves a widget while its tooltip is open. A tooltip inside a tab nobody chose is still written to the frame,
+since what is drawn over everything is written from the list of drawn widgets and not from the walk that
+skips a hidden tab; its widget cannot be hovered while the tab is hidden, so it draws nothing in practice.
+Headers are as wide as their own labels, so a strip too narrow for all of them leaves the last ones reaching
+past its right edge, where the frame clips them; nothing chooses a tab the strip does not reach. The button's
+colours and padding are still flat fields on `WidgetLooks` while every other widget's are a nested group; the
+full set is now known, so that pass is worth doing (T4 noticed it first).

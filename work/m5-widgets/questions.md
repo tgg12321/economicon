@@ -163,3 +163,59 @@ their glyphs. A list of several columns is a table, and which column of a wide s
 choice about what is on screen that nothing in the engine can make.
 **To change it later:** a list over one column of a wider source would need the table to take a column to show,
 or the list to hold its own realization after all, and the refusal and its test would go.
+
+## A11 (T5, 2026-12-23): Owner review: a kind can hold several children and show one of them, and can draw over the whole frame
+**Question:** Tabs show the content of one tab at a time and a tooltip must be drawn over everything else in
+the frame. How do both reach the tree, so that a mod's own kind can do either?
+**Options:**
+- Two members on the public base class every kind derives from: `WidgetType.ChildShown(tree, widget, out
+  box)`, which a kind answers with the one child of its own the screen shows and the part of itself that
+  child is laid out in, and `WidgetType.DrawnOverEverything`, which says a kind's widgets are written after
+  every other widget and under the frame's own area rather than the clips of the containers above them. The
+  tree stores the answer to the first on the widget during the layout, so the draw and a hit test read a
+  number instead of asking again, and the walk that carries children skips the ones a kind does not show.
+  Tabs and the tooltip are then ordinary kinds, and a mod's drop-down menu or its own tabs reach both.
+- Tabs and the tooltip known to the tree by name: the tree would test for `engine:tabs` and `engine:tooltip`
+  as it walks. No public API at all, and no mod could ever have a widget that holds alternatives or floats
+  over the screen - the thing goal.md says a mod must not need game code for.
+- The game builds only the chosen tab's widgets each frame and adds the tooltip last: no engine change, but
+  the screen would have to be rebuilt whenever a tab is chosen, throwing away the layout cache the whole goal
+  is built on, and "drawn over everything" would hold only while the game remembered to add it last.
+**Chosen:** the two members. They are virtual with the old behaviour as their default, so every existing kind
+is unaffected and no widget pays for them unless it holds children or floats. A widget whose kind is no
+container and answers that it shows all of its children still fails the way it did before, naming the widget
+and the kind.
+**To change it later:** both are virtual defaults, so a kind that ignores them is unaffected; taking them off
+would mean rewriting tabs, the tooltip, the one field on the widget record and the three walks that read it
+(layout, draw, hit test).
+
+## A12 (T5, 2026-12-23): A tooltip waits half a second, opens under what it belongs to and is pushed back inside the window
+**Question:** How long does a tooltip wait before it opens, where does it go, and what keeps it inside the
+window at a corner of the screen?
+**Options:** 400, 500 or 1000 milliseconds; anchored to the pointer or to the widget it belongs to; cut off at
+the window's edge, flipped to the other side, or pushed back inside it. Desktop toolkits settled on about half
+a second (Windows' own default is 500 ms), and on a note under the thing it describes that is nudged back
+inside the screen rather than hung over the edge.
+**Chosen:** 500 milliseconds, the engine's neutral default and a look a theme replaces. The tooltip sits under
+the widget it belongs to, lined up with that widget's left edge; where the window has no room below it goes
+above that widget instead; and on both axes it is then pushed back inside the window, so a tooltip asked for
+at any of the four corners is wholly inside it. Anchored to the widget and not to the pointer, so the box
+moves only when the widget does and a frame in which the pointer alone moved lays out nothing.
+**To change it later:** the delay is one number in the frame's looks, which a game or a theme already passes.
+The placement is one method of the tooltip's own state with a test per corner; changing the rule means
+rewriting those four expectations.
+
+## A13 (T5, 2026-12-23): A frame of the pointer carries the time it happened at
+**Question:** A tooltip opens on time and not on frames, so the screen needs a clock. Where does it come from?
+**Options:**
+- The pointer's own frame carries it: `PointerFrame.AtMilliseconds`, and the tree counts how long the pointer
+  has rested on the widget it is over (`WidgetTree.MillisecondsHovered`). A host already times its frames, a
+  test sets the clock by reporting a frame at a time, and the tree holds no clock of its own, so one process
+  can show many screens and nothing in presentation reads a wall clock.
+- A clock handed to the tree, as a function or an interface. One more thing every game must supply, and a
+  seam with one consumer.
+**Chosen:** the frame carries it. Only the distance between two frames is read, so the clock may start
+wherever the host likes as long as it only goes forwards; a frame timed before the one before it counts as no
+time at all rather than as a tooltip that opens the moment the clock steps back.
+**To change it later:** one property on the pointer frame and one on the tree; the host passes a number it
+already has.

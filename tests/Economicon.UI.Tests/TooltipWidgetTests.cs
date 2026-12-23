@@ -58,13 +58,16 @@ internal sealed class TooltipWidgetTests
     {
         _tree = new WidgetTree();
         _owner = AButton(_tree, WidgetTree.Root);
-        _under = _tree.Add(
-            WidgetTree.Root,
-            _tree.KindFor(WidgetTree.Text),
-            new WidgetLayout { Width = Screen, Height = Screen - Owner },
-            new TextWidget("x", new FixedAdvanceFontFace(), PixelSize));
+
+        // The tooltip is added before the widget it covers, so a frame that wrote the widgets in the order
+        // they were added would draw that one over the tooltip.
         _tooltip = ANote();
         _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.Tooltip), default, _tooltip);
+        _under = _tree.Add(
+            WidgetTree.Root,
+            _tree.KindFor(WidgetTree.Button),
+            new WidgetLayout { Width = Screen, Height = Screen - Owner },
+            new ButtonWidget("under", new FixedAdvanceFontFace(), PixelSize));
         _tooltip.Owner = _tree.HandleOf(_owner);
         _list = new UiDrawList(new DrawQuad[8], new DrawGlyphRun[8], new LaidOutGlyph[64]);
         _tree.LayOut(Screen, Screen);
@@ -196,7 +199,7 @@ internal sealed class TooltipWidgetTests
 
         Draw();
 
-        Assert.That(_list.Quads.Length, Is.EqualTo(1), "the button's face alone");
+        Assert.That(_list.Quads.Length, Is.EqualTo(2), "the two buttons' faces alone");
     }
 
     [Test]
