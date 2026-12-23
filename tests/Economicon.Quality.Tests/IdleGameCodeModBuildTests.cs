@@ -10,10 +10,15 @@ namespace Economicon.Quality.Tests;
 /// outside the checkout, one package restored from the feed the engine's own packages make, and nothing else.
 /// What comes out has to be a pack a player can install - the manifest, the mod's own content files and its
 /// assembly under code/ - and the game's own tools have to accept it beside the game's pack
-/// (work/m7-idle-mods/goal.md, "C# mod").
+/// (work/m7-idle-mods/goal.md, "C# mod"). What a world of that pack does is in the file beside this one.
 /// </summary>
+/// <remarks>
+/// Not parallelizable: the allocation case beside this one counts the bytes a tick allocates, which NUnit
+/// gives exactly only to a fixture it does not run beside others (<see cref="Economicon.Testing.Allocation"/>).
+/// </remarks>
 [Category("Slow")]
-public class IdleGameCodeModBuildTests
+[NonParallelizable]
+public partial class IdleGameCodeModBuildTests
 {
     /// <summary>The mod's folder name, which it keeps in the modder's folder it is copied into.</summary>
     private const string ModFolder = "IdleGameCodeMod";

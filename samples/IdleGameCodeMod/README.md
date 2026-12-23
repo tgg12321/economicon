@@ -18,9 +18,28 @@ install a code mod you trust, and expect players of a game you mod to want the s
 |------|-----------|
 | `IdleGameCodeMod.csproj` | The project: the framework, the determinism tier, and the one package. |
 | `SalvageModule.cs` | The module: what the mod adds to a world of the idle game. |
+| `SalvagingSystem.cs` | The tick's work: what the mod's own system writes every tick. |
+| `TakeScrapAction.cs` | The one order a player may give the mod, and when it is refused. |
+| `Haul.cs` | What that order carries, in the byte format the engine reads a payload in. |
 | `DeclaredModules.cs` | The one line naming the modules the loader may make from this assembly. |
 | `pack/pack.json` | The manifest: who the pack is, what it needs, and the assembly it carries. |
 | `pack/defs/goods.json` | The mod's own content, in data, read like any other pack's files. |
+
+## What the mod adds
+
+A salvage yard. The town throws scrap on its heap every tick, and the player may order scrap taken off the
+heap. That is one store of the mod's own (`idle.code:heap`, one row, two counts), one system that writes it
+every tick (`idle.code:salvaging`), and one command the game has not got (`idle.code:take-scrap`), all
+registered through the same module API the game's own code uses. An order for more scrap than the heap holds
+is refused with `idle.code:not-in-the-heap` and changes nothing, which is what keeps every player of a game
+on the same heap.
+
+The heap shows up in `econ inspect` with no work of the mod's own, as any store does - name the packs the
+snapshot's world was built from and query it:
+
+```
+econ inspect <run>/world.snapshot idle.code:heap --pack samples/IdleGame/pack --pack <your built pack>
+```
 
 ## From an empty folder to a built pack
 
