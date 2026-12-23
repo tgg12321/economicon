@@ -955,3 +955,4 @@ static Economicon.UI.NumberRange.operator ==(Economicon.UI.NumberRange left, Eco
 static Economicon.UI.WidgetTree.NumberField.get -> Economicon.Core.NamespacedId
 ~override Economicon.UI.NumberRange.Equals(object obj) -> bool
 ~override Economicon.UI.NumberRange.ToString() -> string
+Economicon.UI.EditableText.Revision.get -> int

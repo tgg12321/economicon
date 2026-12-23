@@ -94,9 +94,12 @@ public sealed partial class EditableText
     /// </summary>
     public int ScrollInPixels { get; private set; }
 
-    // How many times the text itself has moved, which is how the field that draws it knows a layout of its
-    // glyphs is stale. The caret and the selection are read live every frame, so neither counts here.
-    internal int Revision => _revision;
+    /// <summary>
+    /// How many times the text itself has moved, which is how a widget kind that draws it knows a layout of
+    /// its glyphs is stale: a kind lays the text out again when this is not the number it last laid out.
+    /// The caret and the selection are read live every frame, so neither counts here.
+    /// </summary>
+    public int Revision => _revision;
 
     /// <summary>Where the selection starts, as a UTF-16 index, which the field reads to draw it.</summary>
     internal int SelectionFrom => SelectionStart;
