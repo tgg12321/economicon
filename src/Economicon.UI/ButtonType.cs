@@ -6,15 +6,17 @@ using Economicon.Render;
 namespace Economicon.UI;
 
 /// <summary>
-/// The <c>engine:button</c> kind: a face in the colour of what the pointer is doing to it, with its label
-/// inside the padding the looks give it. A disabled button takes no pointer, so it is drawn neither hovered
+/// The <c>engine:button</c> kind: a face in the colour its style gives what the pointer is doing to it, with
+/// its label inside that style's padding. A disabled button takes no pointer, so it is drawn neither hovered
 /// nor pressed however the pointer sits.
 /// </summary>
 internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
 {
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
-        tree.StateOf<ButtonWidget>(widget).Label.LayOut(tree.ContentBoxOf(widget).Width);
+        var button = tree.StateOf<ButtonWidget>(widget);
+        button.Label.DrawAt(tree.StyleOf(widget).FontSize);
+        button.Label.LayOut(tree.ContentBoxOf(widget).Width);
         return 1;
     }
 
@@ -38,13 +40,16 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
             TextType.ThrowIfThereIsNoRoom(list, glyphs);
         }
 
-        list.AddQuad(tree.RectangleOf(widget), FaceOf(tree, widget, button, looks));
+        ref readonly var style = ref tree.StyleOf(widget);
+        list.AddQuad(tree.RectangleOf(widget), FaceOf(tree, widget, button, style));
         if (glyphs > 0)
         {
             list.AddGlyphRun(
-                LabelBoxOf(tree, widget, looks),
+                LabelBoxOf(tree, widget, style),
                 button.Label.PixelSize,
-                button.Enabled ? looks.ButtonLabel : looks.DisabledButtonLabel,
+                button.Enabled
+                    ? style.Foreground ?? NeutralLook.Text
+                    : style.DisabledForeground ?? NeutralLook.DisabledText,
                 button.Label.Glyphs);
         }
     }
@@ -58,25 +63,27 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
     protected internal override void MakeStale(WidgetTree tree, int widget) =>
         tree.StateOf<ButtonWidget>(widget).Label.MakeStale();
 
-    private static Rgba FaceOf(WidgetTree tree, int widget, ButtonWidget button, WidgetLooks looks)
+    private static Rgba FaceOf(WidgetTree tree, int widget, ButtonWidget button, in ResolvedStyle style)
     {
         if (!button.Enabled)
         {
-            return looks.DisabledButtonFace;
+            return style.DisabledSurface ?? NeutralLook.DisabledSurface;
         }
 
         if (tree.IsPressed(widget))
         {
-            return looks.PressedButtonFace;
+            return style.Accent ?? NeutralLook.PressedSurface;
         }
 
-        return tree.IsHovered(widget) ? looks.HoveredButtonFace : looks.ButtonFace;
+        return tree.IsHovered(widget)
+            ? style.HoveredSurface ?? NeutralLook.HoveredSurface
+            : style.Surface ?? NeutralLook.Surface;
     }
 
-    private static LaidOutRect LabelBoxOf(WidgetTree tree, int widget, WidgetLooks looks)
+    private static LaidOutRect LabelBoxOf(WidgetTree tree, int widget, in ResolvedStyle style)
     {
         var box = tree.ContentBoxOf(widget);
-        var padding = looks.ButtonPadding;
+        var padding = style.Padding ?? NeutralLook.ButtonPadding;
         return new LaidOutRect(
             box.X + padding.Left,
             box.Y + padding.Top,

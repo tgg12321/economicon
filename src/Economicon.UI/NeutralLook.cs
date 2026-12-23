@@ -13,4 +13,22 @@ internal static class NeutralLook
 {
     /// <summary>What text is drawn in where its style sets no foreground.</summary>
     internal static Rgba Text => new(222, 222, 222, 255);
+
+    /// <summary>What the glyphs of a widget that answers nothing are drawn in.</summary>
+    internal static Rgba DisabledText => new(128, 128, 128, 255);
+
+    /// <summary>The fill of a box nothing is doing to: a button's face, a checkbox's box.</summary>
+    internal static Rgba Surface => new(58, 58, 58, 255);
+
+    /// <summary>The fill of that box while the pointer rests on it.</summary>
+    internal static Rgba HoveredSurface => new(78, 78, 78, 255);
+
+    /// <summary>The fill of a box the pointer is holding down.</summary>
+    internal static Rgba PressedSurface => new(38, 38, 38, 255);
+
+    /// <summary>The fill of the box of a widget that answers nothing.</summary>
+    internal static Rgba DisabledSurface => new(44, 44, 44, 255);
+
+    /// <summary>How far a button's label sits inside its face, in logical units.</summary>
+    internal static Padding ButtonPadding => new(6, 3, 6, 3);
 }
