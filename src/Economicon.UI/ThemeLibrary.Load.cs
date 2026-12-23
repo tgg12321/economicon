@@ -35,6 +35,8 @@ public sealed partial class ThemeLibrary
 
     private const string PaddingField = "padding";
 
+    private const string FontSizeField = "fontSize";
+
     // How a colour is written: a hash and the hexadecimal digits of red, green and blue, with alpha after
     // them when the colour is not opaque. The form every colour picker shows, so a theme reads by eye.
     private const char ColourMark = '#';
@@ -122,7 +124,7 @@ public sealed partial class ThemeLibrary
                 TheColour(def, "disabledForeground", written.DisabledForeground, faults),
             Font = written.Font is null ? null : TheId(def, FontField, written.Font, faults),
             Icon = written.Icon is null ? null : TheId(def, IconField, written.Icon, faults),
-            FontSize = ThePixels(def, "fontSize", written.FontSize, faults),
+            FontSize = TheFontSize(def, written.FontSize, faults),
             Height = ThePixels(def, "height", written.Height, faults),
             Gap = ThePixels(def, "gap", written.Gap, faults),
             Padding = ThePadding(def, written.Padding, faults),

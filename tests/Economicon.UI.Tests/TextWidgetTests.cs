@@ -21,6 +21,8 @@ internal sealed class TextWidgetTests
     private const int BoxHalfAsWide = BoxWideEnough / 2;
     private const int ScreenHeight = 200;
 
+    private const string InkWritten = "#0a141e";
+
     private static readonly Rgba Ink = new(10, 20, 30, 255);
 
     private WidgetTree _tree = null!;
@@ -74,11 +76,12 @@ internal sealed class TextWidgetTests
     }
 
     [Test]
-    public void WriteDrawList_TextInABox_WritesOneRunAtItsBoxInTheLooksTextColour()
+    public void WriteDrawList_TextInABox_WritesOneRunAtItsBoxInItsStylesForeground()
     {
+        _tree.Restyle(Themes.Resolved(Themes.Style(WidgetTree.Text, $"\"foreground\": \"{InkWritten}\"")));
         _tree.LayOut(BoxWideEnough, ScreenHeight);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral with { Text = Ink });
+        _tree.WriteDrawList(_list, WidgetLooks.Neutral);
 
         Assert.Multiple(() =>
         {
@@ -89,6 +92,51 @@ internal sealed class TextWidgetTests
             Assert.That(_list.GlyphRuns[0].GlyphCount, Is.EqualTo(Characters));
             Assert.That(_list.GlyphRuns[0].X, Is.EqualTo(_tree.ContentBoxOf(_widget).X));
             Assert.That(_list.GlyphRuns[0].Y, Is.EqualTo(_tree.ContentBoxOf(_widget).Y));
+        });
+    }
+
+    [Test]
+    public void WriteDrawList_TextNoThemeStyles_WritesItsRunInTheEnginesNeutralInk()
+    {
+        _tree.LayOut(BoxWideEnough, ScreenHeight);
+        _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
+        _tree.WriteDrawList(_list, WidgetLooks.Neutral);
+
+        Assert.That(_list.GlyphRuns[0].Tint, Is.EqualTo(WidgetLooks.Neutral.Text));
+    }
+
+    [Test]
+    public void LayOut_TextWhoseStyleSetsAFontSize_LaysItOutAndDrawsItAtThatSize()
+    {
+        _tree.Restyle(Themes.Resolved(
+            Themes.Style(WidgetTree.Text, "\"fontSize\": { \"pixels\": 4 }")));
+
+        _tree.LayOut(BoxWideEnough, ScreenHeight);
+        _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
+        _tree.WriteDrawList(_list, WidgetLooks.Neutral);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_text.PixelSize, Is.EqualTo(4));
+            Assert.That(_list.GlyphRuns[0].PixelSize, Is.EqualTo(4));
+            Assert.That(_text.LaidOut.Lines, Is.EqualTo(2), "twice the size takes twice the lines");
+        });
+    }
+
+    [Test]
+    public void LayOut_AfterATextsStyleStoppedSettingAFontSize_GoesBackToItsOwnSize()
+    {
+        _tree.Restyle(Themes.Resolved(
+            Themes.Style(WidgetTree.Text, "\"fontSize\": { \"pixels\": 4 }")));
+        _tree.LayOut(BoxWideEnough, ScreenHeight);
+
+        _tree.Restyle(ResolvedTheme.Nothing);
+        _tree.LayOut(BoxWideEnough, ScreenHeight);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_text.PixelSize, Is.EqualTo(PixelSize));
+            Assert.That(_text.LaidOut.Lines, Is.EqualTo(1));
         });
     }
 

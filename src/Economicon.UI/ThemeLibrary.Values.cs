@@ -112,6 +112,32 @@ public sealed partial class ThemeLibrary
         BoundDef def, string field, PixelsDef? written, ICollection<ContentError> faults) =>
         written is null ? null : TheSize(def, $"{field}.pixels", written.Pixels, faults);
 
+    // A font size is bounded by the glyphs that can be rasterized at it, not only by what a layout can count
+    // in pixels: text larger than this is a job for distance fields (TextLayout.LargestPixelSize), and text
+    // at no size at all has no glyphs.
+    private static int? TheFontSize(BoundDef def, PixelsDef? written, ICollection<ContentError> faults)
+    {
+        var reported = faults.Count;
+        var pixels = ThePixels(def, FontSizeField, written, faults);
+        if (faults.Count > reported || pixels is not { } size)
+        {
+            return null;
+        }
+
+        if (size is >= 1 and <= TextLayout.LargestPixelSize)
+        {
+            return size;
+        }
+
+        faults.Add(Fault(
+            def,
+            $"{FontSizeField}.pixels",
+            ContentErrorKind.FieldOutOfRange,
+            FormattableString.Invariant(
+                $"{size} is no font size in pixels. A style sets a font size from 1 to {TextLayout.LargestPixelSize}.")));
+        return null;
+    }
+
     private static Padding? ThePadding(BoundDef def, PaddingDef? written, ICollection<ContentError> faults)
     {
         if (written is null)

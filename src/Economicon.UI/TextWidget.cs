@@ -9,6 +9,7 @@ namespace Economicon.UI;
 /// </summary>
 public sealed class TextWidget
 {
+    private readonly int _ownPixelSize;
     private LaidOutGlyph[] _glyphs;
     private string _text;
     private bool _stale = true;
@@ -21,6 +22,7 @@ public sealed class TextWidget
         ArgumentOutOfRangeException.ThrowIfGreaterThan(pixelSize, TextLayout.LargestPixelSize);
         _text = text;
         _glyphs = new LaidOutGlyph[text.Length];
+        _ownPixelSize = pixelSize;
         Face = face;
         PixelSize = pixelSize;
     }
@@ -44,7 +46,11 @@ public sealed class TextWidget
 
     public IFontFace Face { get; }
 
-    public int PixelSize { get; }
+    /// <summary>
+    /// The size the text is laid out and drawn at: what the style of its widget asks for, or the size it was
+    /// made with where no style asks.
+    /// </summary>
+    public int PixelSize { get; private set; }
 
     /// <summary>How the text came out in the last layout: its width, height, lines and glyphs.</summary>
     public LaidOutText LaidOut { get; private set; }
@@ -54,6 +60,22 @@ public sealed class TextWidget
     internal bool Stale => _stale;
 
     internal void MakeStale() => _stale = true;
+
+    /// <summary>
+    /// Lays the text out at the size its style asks for, or at its own where the style asks for none. A size
+    /// that moved makes the text stale, so the layout after a theme change lays it out again.
+    /// </summary>
+    internal void DrawAt(int? pixelSize)
+    {
+        var size = pixelSize ?? _ownPixelSize;
+        if (size == PixelSize)
+        {
+            return;
+        }
+
+        PixelSize = size;
+        _stale = true;
+    }
 
     internal void LayOut(int wrapWidth)
     {

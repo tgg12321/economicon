@@ -195,6 +195,24 @@ public class ThemeLoadTests
         });
     }
 
+    [TestCase("\"fontSize\": { \"pixels\": 0 }")]
+    [TestCase("\"fontSize\": { \"pixels\": 513 }")]
+    public void Load_AFontSizeNoGlyphCanBeRasterizedAt_ReportsThePackFileAndLineOfThatValue(string written)
+    {
+        using var folder = TestFolder.Create();
+        var themes = new ThemeLibrary();
+
+        var load = ThemePacks.Written(themes, folder, StyleWriting(written));
+
+        var fault = load.Errors.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.FieldOutOfRange));
+            Assert.That(fault.Where.Line, Is.EqualTo(LineOfTheLastField));
+            Assert.That(fault.Message, Does.Contain("is no font size in pixels"));
+        });
+    }
+
     [Test]
     public void Load_AFieldNoStyleHas_ReportsThePackFileAndLineOfThatField()
     {
