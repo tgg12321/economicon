@@ -491,3 +491,76 @@ Headers are as wide as their own labels, so a strip too narrow for all of them l
 past its right edge, where the frame clips them; nothing chooses a tab the strip does not reach. The button's
 colours and padding are still flat fields on `WidgetLooks` while every other widget's are a nested group; the
 full set is now known, so that pass is worth doing (T4 noticed it first).
+
+## 2026-12-23 - T6: the table answers clicks
+
+**What changed:** a table can be built with one name per column (`TableWidget(rows, columnWidths, rowHeight,
+face, pixelSize, headers)`), and it then lays a header per column across the top of its own box, a row high,
+with the rows under it; the constructor without names builds the table there was before, with no strip at all,
+which is what a one-column list is. A click on a header sorts the table by that column through the `SortBy`
+it already had - smallest first, and biggest first on a second click on the same header (A15) - and a click
+anywhere else picks the row drawn there, or nothing where it lands past the last row. What is picked is read
+as `TableWidget.SelectedRow`, a row of the source and not a place on screen (A17), so a sort or a scroll
+leaves it where it is; the next layout drops it when the source has shrunk past it and picks nothing in its
+place. A click on the row already picked leaves it picked (A16). `TableTints` gained `Header`, `SortedHeader`
+and `SelectedRow`, and the header of the sorted column and the picked row's background are drawn in them.
+
+`ListWidget` now keeps what it has picked in the table it already holds rather than in a field of its own:
+`SelectedRow`, `Select` and the rule that drops a row the source no longer has are the table's one
+implementation, and the list keeps only its own hit test, because a list's rows span the box the tree gave it
+while a table's row spans its columns. `TableWidget` is three files now (`TableWidget.cs`,
+`.Drawing.cs`, `.Header.cs`, `.Pointer.cs`): the file was at 399 of the 400-line limit, so the drawing moved
+out whole and the new work went beside it, as the tree already does.
+
+Chose a hit test over the boxes the last layout left (as tabs and the list do) over a division of the
+pointer's y by the row height: one walk over at most a screenful of rows, and it needs no second rule for the
+strip, the row scrolled part way out, or a table whose columns are narrower than its box.
+
+**Evidence:** `GREEN` on the fast check (build 83.7s, fast tests 57.8s, guard scan 7.0s; other programs used
+29% of this PC, so the fast-test limit was not judged). 24 new tests: `TableHeaderTests` (12: one header per
+column across the top, the rows under it, a table built without names having no strip and starting its rows at
+its own top, a table no higher than its strip laying out no row, a click on a header sorting smallest first, a
+second click turning it round, a click on another header starting smallest first again, a click on the rows
+sorting nothing, a click at the top of a table with no names sorting nothing, the headers and their names
+written before the rows, the sorted column's header in its own tint, and fewer names than columns refused
+naming both counts), `TableSelectionTests` (11: a click on a sorted table picking the source row it shows, the
+same on a scrolled table, the pick surviving a sort, the pick surviving a scroll, the pick dropped when the
+source shrinks past it with no other row picked in its place, a second click on the picked row leaving it,
+a click under the last row picking nothing, a click on a header leaving the pick alone, the picked row's
+background in its own tint, a row the source does not have refused, and picking nothing at all), and
+`TableClickAllocationTests.RunFrame_SortingByAHeaderAndPickingRowsOverAndOver_AllocatesNothing` (0 bytes over
+2,000 warmed frames of a 500-row table sorted by a header click and picked at on alternate frames).
+
+Each new test was checked against a mutation of the code it covers, eleven in all: a first click that sorts
+biggest first fails three; a second click that never turns the column round fails one; rows not pushed under
+the strip fails ten, the row-position tests among them; picking by screen position rather than source row
+fails the sorted-table pick; a pick never dropped when the source shrinks fails two (the table's and the
+list's, which now share the rule); a header click that also picks a row fails one; the headers written after
+the rows fails three; the sorted header left in the plain tint fails one; and the picked row left in the plain
+tint fails one.
+
+**Looked at, not only the tests:** a screen of a two-column table of six goods with headers, printed frame by
+frame (there is still no `econ` verb for a widget tree; that is `m5-ui-control`, and T7 is where a response is
+proven in a running host's pixels). A fresh screen: the two headers at (0, 0, 80, 20) and (80, 0, 40, 20),
+three rows under them at y 20, 40 and 60 reading Grain, Iron and Cloth, both header quads in the plain header
+tint, and `laidOutAgain=3`. A click on the stock header: `sorted by 1 Ascending`, order 4,2,1,5,3,0, the rows
+now Salt, Cloth and Iron, that header alone in the sorted tint, `laidOutAgain=1` - the table and nothing else.
+A second click: `Descending`, order 0,3,5,1,2,4, the rows Grain, Wine and Coal. A click on the second row
+shown: `selected=3`, that row's background quad in the selected tint, `laidOutAgain=0` - a pick re-lays out
+nothing. Scrolled two rows down: `selected=3` still, the rows now Coal, Iron and Cloth with the picked row
+scrolled out of sight and no quad in the selected tint. The neutral look's sorted-header grey was 58, the same
+as a cell box, and the print showed every cell box as a sorted header; it is 72 now, so the two can be told
+apart by eye and by pixel.
+
+**Notes for review (reasons):**
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` changed: the task adds the table constructor that takes column
+  names, `TableWidget.HeaderHeight`, `HeaderOf`, `SelectedRow`, `Select` and `NoRow`, and `TableTints.Header`,
+  `SortedHeader` and `SelectedRow` (which change its positional constructor and deconstructor).
+
+**Follow-ups (not tasks):** a header has no hover or pressed look, where a button and a tabs header have one;
+nothing in this goal asks for one. A header's name is laid out again on every layout of the table, as a tab's
+label is, which costs nothing per frame but is work a frame that only scrolled does not need. A table scrolled
+part way through a row draws that row under the strip rather than clipped by it, because the strip and the
+rows are separate boxes of one widget and the frame's clip is the whole table; the rows are clipped at the
+table's own bottom edge the same way, which T7 will see in pixels. The button's colours and padding are still
+flat fields on `WidgetLooks` while every other widget's are a nested group (noticed in T4 and T5).

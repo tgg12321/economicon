@@ -219,3 +219,67 @@ wherever the host likes as long as it only goes forwards; a frame timed before t
 time at all rather than as a tooltip that opens the moment the clock steps back.
 **To change it later:** one property on the pointer frame and one on the tree; the host passes a number it
 already has.
+
+## A14 (T6, 2026-12-23): Owner review: a table's column names are given when it is built, and the rows start under them
+**Question:** A click on a header has to land on a header, so where do a table's headers come from, how high
+is the strip, and what does a table without them do?
+**Options:**
+- The names come in as one string per column when the table is built, beside the column widths, and the strip
+  is as high as a row. The same constructor without names builds a table with no strip at all, which is what a
+  one-column list is. Tabs already take their header labels this way, so a caller meets one shape for both.
+- A strip the caller lays out itself as its own widgets above the table. Every game would then have to keep
+  the header boxes lined up with the columns by hand, and a click on one would reach the table only through
+  game code - the thing a widget kind is for.
+- The row source answers the names, beside the kind of each column. It would tie the names of the columns to
+  the data behind them, so two tables over the same source could not name a column differently, and a source
+  over live simulation data would carry display text.
+- A separate height for the strip, as tabs take. One more number for every table that wants the plain thing,
+  and a strip of another height is a look, which `m5-themes-text` replaces wholesale.
+**Chosen:** names at construction, one per column or none at all (a count that is neither is refused naming
+both counts), and the strip a row high at the top of the table's own box with the rows laid out under it. A
+table no higher than its strip gives the strip what there is and lays out no row, as tabs do with their own.
+The names are laid out as text that wraps inside its column and is clipped, which is what a cell's value does
+(A1). The header of the sorted column is drawn in its own colour, so which column is sorted can be seen as
+well as read.
+**To change it later:** the constructor is public API, so another source for the names means a second
+constructor and the existing one deprecated; the strip's height is one expression and the layout tests that
+pin where the rows start.
+
+## A15 (T6, 2026-12-23): A first click on a header sorts smallest first and a second click turns it round
+**Question:** Which way does the first click on a column's header sort it, and what does the next click do?
+**Options:** smallest first then biggest first, or the other way round. Desktop file managers, spreadsheets
+and web tables settle on ascending for the first click on a fresh column, and on turning the same column round
+on the next click; the table's own unsorted state already reads as ascending, so a first click that sorts
+smallest first changes one thing (the column) rather than two.
+**Chosen:** the first click on a column sorts it smallest first, a second click on the same column sorts it
+biggest first, and a click on another column starts that column smallest first again whichever way the last
+one was. Text sorts by its characters, so smallest first reads as A to Z.
+**To change it later:** one expression in the table's header click, and the three header tests that name a
+direction.
+
+## A16 (T6, 2026-12-23): A click on the row already picked leaves it picked
+**Question:** Does a second click on the row a table already has picked clear the pick, or leave it?
+**Options:** leave it picked, or clear it. Clearing would mean a game that acts on the picked row sees it go
+when the player clicks the row they are looking at, and the list built in T4 already leaves it; a player who
+wants nothing picked clicks past the last row or the game clears it itself.
+**Chosen:** a click on the picked row leaves it picked. A click under the last row of the table picks nothing,
+and whoever holds the table can pick nothing at any time. The list and the table share one implementation of
+what is picked, so both behave the same.
+**To change it later:** one line in the table's row pick and the test that names it.
+
+## A17 (T6, 2026-12-23): Owner review: what a table has picked is a row number, dropped when the source no longer reaches it
+**Question:** The pick must survive sorting and scrolling and go when its row goes. What is a picked row,
+exactly, and when does it go?
+**Options:**
+- The source's own row number. Sorting and scrolling move rows about the screen but not their numbers, so the
+  pick follows the row with no work at all, and it is dropped by the next layout when the source has shrunk
+  past it. A source that loses a row from the middle renumbers the rows after it, so the pick then rests on
+  whatever row took that number.
+- An identity the source hands out per row, which the table remembers. It would survive a row leaving the
+  middle, but every game and mod would have to invent stable ids for rows the simulation already numbers, and
+  the table would read an id per visible row per frame.
+**Chosen:** the source's row number, dropped when it falls outside the source's rows and nothing picked in its
+place. Nothing in the engine takes a row out of the middle of a source today, and the row sources this goal
+reaches grow and shrink at their end.
+**To change it later:** the pick is one field and one comparison in the table's layout; a source-given identity
+would add a member to the public row source every game and mod derives from.
