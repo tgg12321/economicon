@@ -40,6 +40,27 @@ internal sealed class HitTestingAllocationTests
     }
 
     [Test]
+    public void ReportPointer_OverAScreenOfAThousandWidgets_AllocatesNothing()
+    {
+        var clicked = WidgetTree.NoWidget;
+
+        // Pressing and turning the wheel in the same frame is the dearest one: it walks the tree for the
+        // widget the press lands on, and again for the container the notch belongs to.
+        var allocated = Allocation.Measure(
+            WarmUpTests,
+            MeasuredTests,
+            run => clicked = _tree.ReportPointer(
+                new PointerFrame(run % Screen, 7) { WentDown = true, IsDown = true, WheelNotches = 1 },
+                WidgetLooks.Neutral));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(clicked, Is.EqualTo(WidgetTree.NoWidget), "a press alone is no click");
+        });
+    }
+
+    [Test]
     public void WidgetUnder_OverAScreenOfAThousandWidgets_AllocatesNothing()
     {
         var found = WidgetTree.NoWidget;

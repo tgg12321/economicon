@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Render;
 using NUnit.Framework;
@@ -26,7 +26,10 @@ internal sealed class ClippedLayoutCacheTests
 
     private static readonly int[] ColumnWidths = [150, 150];
     private static readonly TableTints Tints =
-        new(new Rgba(10, 10, 10, 255), new Rgba(20, 20, 20, 255), new Rgba(30, 30, 30, 255));
+        new(new Rgba(10, 10, 10, 255), new Rgba(20, 20, 20, 255), new Rgba(30, 30, 30, 255),
+        new Rgba(100, 110, 120, 255),
+        new Rgba(130, 140, 150, 255),
+        new Rgba(160, 170, 180, 255));
 
     private TableWidget _table = null!;
     private WidgetTree _tree = null!;
@@ -47,7 +50,7 @@ internal sealed class ClippedLayoutCacheTests
             _scroll,
             _tree.KindFor(WidgetTree.Table),
             new WidgetLayout { Width = TableWidth, Height = TableHeight },
-            _tree.PayloadForTable(_table));
+            _table);
         _list = new UiDrawList(new DrawQuad[128], new DrawGlyphRun[64], new LaidOutGlyph[2048]);
     }
 
@@ -78,7 +81,7 @@ internal sealed class ClippedLayoutCacheTests
 
         _tree.LayOut(TableWidth, TallScreen);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, Tints);
+        _tree.WriteDrawList(_list, WidgetLooks.Neutral with { Table = Tints });
 
         Assert.Multiple(() =>
         {
@@ -145,7 +148,7 @@ internal sealed class ClippedLayoutCacheTests
             column,
             tree.KindFor(WidgetTree.Table),
             new WidgetLayout { Width = TableWidth, Height = TableHeight },
-            tree.PayloadForTable(table));
+            table);
         tree.LayOut(TableWidth, ShortScreen);
         var box = tree.RectangleOf(column);
 

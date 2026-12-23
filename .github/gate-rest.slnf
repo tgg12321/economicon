@@ -22,6 +22,7 @@
       "src/Economicon.ModSdk/Economicon.ModSdk.csproj",
       "src/Economicon.Mods/Economicon.Mods.csproj",
       "benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj",
+      "samples/IdleGame/IdleGame.csproj",
       "samples/SampleBasePack/SampleBasePack.csproj",
       "samples/SampleScene.Presentation/SampleScene.Presentation.csproj",
       "samples/SampleScene.Run/SampleScene.Run.csproj",
@@ -60,6 +61,7 @@
       "tests/Economicon.UI.Tests/Economicon.UI.Tests.csproj",
       "tests/Economicon.UI.Rendering.Tests/Economicon.UI.Rendering.Tests.csproj",
       "tests/Economicon.Mods.Tests/Economicon.Mods.Tests.csproj",
+      "tests/IdleGame.Tests/IdleGame.Tests.csproj",
       "tests/SampleScene.Run.Tests/SampleScene.Run.Tests.csproj"
     ]
   }

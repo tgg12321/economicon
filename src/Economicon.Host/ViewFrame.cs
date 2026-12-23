@@ -20,10 +20,14 @@ public readonly ref struct ViewFrame
         SizeInPixels = sizeInPixels;
     }
 
-    /// <summary>Mark a visible response to a keyboard or mouse press in this picture.</summary>
+    /// <summary>
+    /// Mark a visible response to this frame's input in this picture. The frame it is called in is the frame
+    /// the report names, so a response to something no press carried - the pointer moving onto a widget, or
+    /// the wheel turning - is reported as well as a response to a press.
+    /// </summary>
     public void Respond()
     {
-        _report.ResponseFrame = _report.PumpedFrame;
+        _report.ResponseFrame = _report.HostFrame;
     }
 
     private readonly HostFrameReport _report;

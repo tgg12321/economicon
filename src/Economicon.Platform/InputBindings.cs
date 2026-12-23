@@ -18,6 +18,8 @@ public sealed partial class InputBindings
 
     private readonly Dictionary<string, int> _mouseButtons = Named<MouseButton>(static button => (int)button);
 
+    private readonly Dictionary<string, int> _mouseWheel = Named<MouseWheel>(static turn => (int)turn);
+
     private readonly Dictionary<string, int> _gamepadButtons =
         Named<GamepadButton>(static button => (int)button);
 
@@ -56,9 +58,11 @@ public sealed partial class InputBindings
 
     /// <summary>
     /// Resolves every bound action from the frame's input state, which a host does once a frame, after the
-    /// pump. Allocates nothing.
+    /// pump and after asking its interface what it took of the frame (<paramref name="taken"/>). What the
+    /// interface took reads as though nothing touched it, so an action bound to both a mouse button and a
+    /// key still answers to the key while the interface holds the pointer. Allocates nothing.
     /// </summary>
-    public void Resolve(InputState input)
+    public void Resolve(InputState input, TakenInput taken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
 
@@ -69,6 +73,11 @@ public sealed partial class InputBindings
 
         foreach (var binding in _bindings)
         {
+            if (taken.PointerIsTaken && binding.Kind is BoundInput.MouseButton or BoundInput.MouseWheel)
+            {
+                continue;
+            }
+
             ReadInto(ref _state[binding.Action], binding, input);
         }
 
@@ -135,32 +144,50 @@ public sealed partial class InputBindings
                     input.WasMouseButtonReleased(button));
                 break;
 
-            // Every pad of the frame, not only the connected ones: a pad pulled out releases what it held,
-            // which is the frame a bound action goes off in. Which player holds which pad is the host's.
-            case BoundInput.GamepadButton:
-                var padButton = (GamepadButton)binding.Code;
-                for (var at = 0; at < input.GamepadCount; at++)
+            // A notch is an impulse and not a button: the action is pressed in each frame the wheel turned
+            // that way and is never held, so a player cannot hold the wheel over the way a key is held. How
+            // far it turned is the action's value, as a stick's push is.
+            case BoundInput.MouseWheel:
+                var notches = (MouseWheel)binding.Code == MouseWheel.WheelUp ? input.WheelY : -input.WheelY;
+                if (notches > 0)
                 {
-                    var pad = input.GamepadAt(at);
-                    action.Button(
-                        pad.IsButtonHeld(padButton),
-                        pad.WasButtonPressed(padButton),
-                        pad.WasButtonReleased(padButton));
+                    action.Button(held: false, pressed: true, released: false);
+                    action.Axis(notches);
                 }
 
                 break;
 
+            case BoundInput.GamepadButton:
             case BoundInput.GamepadAxis:
-                var axis = (GamepadAxis)binding.Code;
-                for (var at = 0; at < input.GamepadCount; at++)
-                {
-                    action.Axis(input.GamepadAt(at).Axis(axis));
-                }
-
+                ReadPadsInto(ref action, binding, input);
                 break;
 
             default:
                 throw new PlatformException($"No input kind {binding.Kind} is read into an action.");
+        }
+    }
+
+    // Every pad of the frame, not only the connected ones: a pad pulled out releases what it held, which is
+    // the frame a bound action goes off in. Which player holds which pad is the host's.
+    private static void ReadPadsInto(ref Resolved action, Binding binding, InputState input)
+    {
+        if (binding.Kind == BoundInput.GamepadAxis)
+        {
+            var axis = (GamepadAxis)binding.Code;
+            for (var at = 0; at < input.GamepadCount; at++)
+            {
+                action.Axis(input.GamepadAt(at).Axis(axis));
+            }
+
+            return;
+        }
+
+        var padButton = (GamepadButton)binding.Code;
+        for (var at = 0; at < input.GamepadCount; at++)
+        {
+            var pad = input.GamepadAt(at);
+            action.Button(
+                pad.IsButtonHeld(padButton), pad.WasButtonPressed(padButton), pad.WasButtonReleased(padButton));
         }
     }
 

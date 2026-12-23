@@ -121,8 +121,17 @@ public sealed partial class InputBindings
             case Keyboard:
                 return TryName(def, binding, _keys, BoundInput.Key, "a key", faults, out what);
 
+            // The mouse's buttons and its wheel are named together, as a gamepad's are below: no name is in
+            // both sets, which InputBindingTests.MouseButtonsAndTheWheel_ShareNoName holds.
             case Mouse:
-                return TryName(def, binding, _mouseButtons, BoundInput.MouseButton, "a mouse button", faults, out what);
+                if (_mouseButtons.TryGetValue(binding.Input, out var button))
+                {
+                    what = (BoundInput.MouseButton, button);
+                    return true;
+                }
+
+                return TryName(
+                    def, binding, _mouseWheel, BoundInput.MouseWheel, "a mouse button or wheel turn", faults, out what);
 
             // A gamepad's buttons and its sticks and triggers are named together: no name is in both sets,
             // which InputBindingTests.GamepadButtonsAndAxes_ShareNoName holds, so one field names either

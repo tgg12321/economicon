@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// A restart a run may take before it has earned anything, which makes the very first tick of a game a tick
+// the player can start over on.
+[
+  {
+    "type": "idle:restart",
+    "id": "idle:new-venture",
+    "patch": {
+      "threshold": 0,
+    },
+  },
+]
