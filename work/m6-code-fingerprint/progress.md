@@ -1119,3 +1119,13 @@ load-sensitive tests (`e65544ed`, `031c2193`).
 to the owner, so this session did not re-run the job and did not push anything whose purpose was to start a
 fresh run. The summary says so under *Before you merge*. This was the second adversary round, so by the
 workflow no task is added for it.
+
+## 2026-12-23, finish-goal: CI green at the branch head
+
+**Run 51408371957 at `49556088`: all twelve jobs green**, `compare-trails` among them, so the committed code
+pack's hash is the same on Windows, Linux and macOS. The `check (windows-latest, windows-x64, Engine)` job
+that was red one run earlier is green here with nothing changed under it but the doc commit, which settles the
+`BenchPackFixture` shared-temp-folder `IOException` as the load wobble the entry above called it. No job was
+re-run to get this: the run came from pushing the summary, which the workflow asks for anyway.
+
+summary.md now records the green run, and the "press run again" line is out of *Before you merge*.

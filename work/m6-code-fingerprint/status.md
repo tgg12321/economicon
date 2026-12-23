@@ -1,3 +1,3 @@
-**Now:** Finished; one check needs pressing again, then it is yours to merge
+**Now:** Finished; waiting for you to merge
 **Health:** on-track
-**Updated:** 2026-12-23T19:05:00Z
+**Updated:** 2026-12-23T19:35:00Z
