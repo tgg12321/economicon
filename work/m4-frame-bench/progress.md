@@ -1328,3 +1328,137 @@ the log itself - all of it `if: ${{ !cancelled() }}`, so a crashed or judged-red
 measurements, baseline comparisons, workload counts and hitch diagnostics behind. Proved by a run that died:
 the Windows job of run 51400774684 took an access violation inside the driver and its artifact still
 uploaded.
+
+**What each hosted arrangement really is.** Measured, not assumed: the Windows runner draws through Direct3D
+12 on the Microsoft Basic Render Driver and the Linux one through Vulkan on llvmpipe, both software
+rasterizers, while the Mac's "Apple Paravirtual device" is Metal on the host's own GPU and is as quick as a
+real machine. A whole nightly pass of the eight scenes at 512 frames took **50 seconds** on the Mac and
+**59 minutes** on Linux.
+
+**One nightly pass per runner, 512 frames a scene** (run 51411780019, medians / 99th percentiles / maxima in
+nanoseconds, GPU-inclusive median beside each):
+
+| Scene | macOS ARM64, metal | Linux x64, llvmpipe |
+|---|---|---|
+| heaviest-world | 1,368,100 / 10,783,100 / 27,397,800 (GPU 1,371,500) | 13,784,800 / 25,300,600 / 50,376,600 (GPU 13,833,100) |
+| sprites-load | 5,449,500 / 14,054,400 / 23,036,600 (GPU 6,821,200) | 16,233,100 / 76,245,900 / 101,982,900 (GPU 578,211,900) |
+| art-load | 6,530,300 / 21,149,700 / 38,085,700 (GPU 8,070,100) | 10,370,700 / 22,667,800 / 60,491,700 (GPU 572,492,100) |
+| mesh-load | 1,076,300 / 2,874,900 / 12,088,300 (GPU 5,190,900) | 7,470,000 / 88,932,000 / 138,328,800 (GPU 957,787,300) |
+| mesh-upload | 793,100 / 2,370,300 / 12,145,300 (GPU 5,610,300) | 6,754,700 / 70,503,800 / 124,552,400 (GPU 999,112,100) |
+| text-load | 2,540,200 / 7,624,200 / 12,380,000 (GPU 2,590,600) | 4,007,800 / 28,182,400 / 79,354,900 (GPU 25,465,000) |
+| text-load-refill | 1,511,200 / 4,806,500 / 7,362,500 (GPU 1,616,100) | 1,478,800 / 14,307,000 / 29,611,000 (GPU 2,078,900) |
+| frame-load | 14,484,700 / 36,892,100 / 89,277,500 (GPU 14,524,600) | 1,575,292,200 / 1,688,588,800 / 1,724,531,300 (GPU 1,575,180,300) |
+
+Both runs failed on nothing but the missing baselines, and every scene allocated zero bytes on the frame
+thread (the two figures in the bytes column are the loading threads' own, which those two scenes report and
+no rule judges, exactly as on the owner's PC).
+
+**This is why the nightly judges a CPU clock.** On llvmpipe the GPU-inclusive interval reaches **1 second a
+frame** on four of the scenes while the CPU frame is 7 to 16 ms: judged on completions, every Linux night
+would be red on the driver's speed alone. The one row where the two are the same is Linux's frame-load, at
+1.58 s either way - there the frame really is blocked, in a place the renderer's own wait does not cover - so
+that row measures llvmpipe rather than the engine. It is still judged, because it is judged against its own
+runner's history and nothing else.
+
+**Windows does not complete, and that is now T11.** `econ` dies with an access violation (0xC0000005) inside
+SDL's uniform push on the Windows runner - four runs for four, in two scenes and both the vertex and the
+fragment call. A single-scene probe crashed too, so it is neither the eight-scene inventory nor the
+acceptance suite, and the pointer each call site passes is the address of a by-value parameter that SDL
+copies synchronously. The runner stays in the matrix: a platform that cannot draw must be loudly red every
+night, never quietly absent.
+
+### Decision: how loose the nightly's allowance against a runner's own baseline is (T9, 2026-12-23)
+**Question:** Every nightly row is judged against that runner's own stored baseline, because the absolute
+budgets are the owner's GPU's. A hosted runner shares its host with other tenants and is handed a different
+CPU from one run to the next. By how much may a nightly median and 99th percentile exceed the stored baseline
+before the night is a regression?
+**Options:**
+- *The owner's own shares, a tenth over the median and a quarter over the 99th percentile.* What every other
+  suite uses. Published measurements say a hosted runner's whole suite lands at about 1.0x, 0.85x or 0.6x of
+  normal depending on which runner it got, and that a baseline taken on a slow runner makes a normal one look
+  about 1.7x slower; a single benchmark ranged 0.28x to 1.7x of its usual time with the CPU type. Those
+  shares would redden most nights on load alone.
+- *Half over on the median, double on the 99th percentile (chosen).* Covers the run-to-run noise that is
+  left once the machine itself is held constant - "most benches move less than 10 % between runs" after the
+  machine effect is removed, and a published study puts the smallest change GitHub Actions can detect at
+  4.41 % for its heavier workload against 1.94 % on bare metal, and says the gap is worse for parallel work,
+  which every scene here is (a simulation turns beside it). Five times that margin on the median, and the
+  99th percentile gets twice the baseline because it is the noisiest of the three: on the owner's own quiet PC
+  background load alone moves it about 15 % (work/m1-measurement/questions.md, Q1).
+- *No judgement against the baseline at all, only reporting.* Then nothing catches a regression on the
+  platforms the owner does not run, which is what this goal item exists for.
+**Sources:** the okane project's own measurements of 40 `main` runs and 6 pull-request comparisons on
+`ubuntu-latest` (https://github.com/xkikeg/okane/issues/625: the 1.0x/0.85x/0.6x whole-suite figure, the
+~1.7x cross-runner comparison, the 0.28x-1.7x per-benchmark range with CPU type, and "most benches move less
+than 10% between runs" once the machine effect is removed); Reichelt, Jung and van Hoorn, *Overhead
+Measurement Noise in Different Runtime Environments* (https://arxiv.org/html/2411.05491v1, Table 1: a minimum
+detectable change of 4.41 % on GitHub Actions against 1.94 % on a Ryzen 7 5700G, and "The performance of
+GitHub Actions is significantly worse for parallel execution"); and the two passes measured above.
+**Chosen:** 150 % of the baseline on the median, 200 % on the 99th percentile, private to the judge so no
+scenario can set them. **The CPU lottery is kept out of the gate by the identity rather than by the
+tolerance**: a baseline is stored under the processor, architecture, operating system and processor count as
+well as the scene and its shape, so a runner handed another CPU is told it has no comparable history instead
+of being read as a regression. That is what makes shares this tight possible at all; without it the published
+0.28x-1.7x range would demand a tolerance that catches nothing.
+**What still has to confirm it:** no row can be judged yet, because no runner has a stored baseline - every
+row above fails on the missing one. The owner's recording dispatch measures each inventory five times per
+runner, and those five reports are the repeated measurement that confirms or revises these two shares before
+any night is judged. They are two constants in one file.
+
+**Where a runner's baselines live, and how the first ones are taken.** `benchmarks/runner-baselines.jsonl`,
+a file of its own beside the owner's `benchmarks/baselines.jsonl`: the owner's 65 entries are never read on a
+runner and can never be written there. The file does not exist yet and is not created empty - a run with no
+file and a run with an empty one are told apart, and the one that exists says something. The procedure:
+
+1. The owner starts the nightly by hand with *Record a run towards this runner's presentation baselines*.
+2. Each platform's job measures the whole inventory as many times as a baseline takes, each run its own
+   program, and the last of them writes the baselines; the gathering file never leaves the job.
+3. The job hands back `runner-baselines.jsonl` and every pass's report as an artifact, and is green only if
+   every scene of the inventory came out of it with a baseline written.
+4. The owner commits that file. From then on the nightly judges against it, and nothing can write over it:
+   `--record` refuses a stored entry, refuses to store a run that failed anything but its missing baseline,
+   and is reachable only from a dispatch that asks for it by name.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 148.5s** (build, fast tests, guard scan), with other
+  programs using 17 % of the PC.
+- New checks, each failing when its own mechanism is reverted: `BenchNightlyTimingTests` (nine - the CPU
+  frame less its wait is what a nightly times and judges; the GPU-inclusive frames and the method beside
+  them; a GPU time four times over budget passing all the same; a CPU frame beyond the nightly tolerance
+  failing and naming the difference; one just inside it passing; an allocating frame failing the zero-byte
+  rule; a baseline of the GPU-inclusive metric reported as not comparable; an ordinary run still timed on its
+  completions; and a shapeless scene's nightly baseline naming its clock); `FrameReportTests` (the wait is
+  nothing on a renderer's first frame, and is the part the CPU time to submit leaves out when a frame is in
+  flight); `PresentationAcceptanceTests` (the nightly window measured and each scene's own warm-up kept, and
+  the window said in what the scenes were measured under); `BenchmarkScenarioTests` (a shorter window is the
+  same scene under a new name, and no window at all is refused); `CiWorkflowTests` (the whole drawn inventory
+  measured under the nightly policy against the runner baselines with no scene left out, a baseline recorded
+  only where a dispatch input asks for it by name, and every pass's report printed in the log).
+- Looked at through the CLI, not only through tests: a Release `econ bench presentation-acceptance --nightly
+  --baselines benchmarks/runner-baselines.jsonl --json` on the owner's PC (41 s for the eight scenes, all
+  eight reporting the missing baseline, zero bytes on every frame thread, every identity carrying the window
+  and the clock); the workflow's own recording loop run against a scratch file, which took five runs, wrote
+  the baseline and left the step green; and the workflow's own log step run against both a real report and a
+  truncated one.
+
+**Reasons for the notes this change adds to "Notes for review".**
+
+- `.github/workflows/nightly.yml : changed (CI)`, and line 20 *removes a line from a CI workflow*: the push
+  trigger's branch list gained a second pattern on the same line, which the scan reads as the first being
+  removed. The job this task is here to add lives in this file; T9's notes name it as the task's to change.
+- `tests : test removed or renamed: Workflows_RecordNoBaseline`: narrowed, not weakened, into
+  `Workflows_RecordABaselineOnlyWhereADispatchInputAsksForItByName`. The old test said no workflow records a
+  baseline at all, which the recording dispatch this task adds makes false; the new one holds that every
+  `--record` in any workflow is behind the dispatch input, that the input exists and that it defaults to off.
+- `src/Economicon.Render/PublicAPI.Unshipped.txt : changed`: one line, `FrameReport.WaitedForAFrameInFlight`.
+  The nightly clock cannot be computed without the renderer saying how long a frame waited.
+
+**Follow-ups noticed, not done here.**
+
+- Linux's frame-load spends 1.58 s inside the CPU frame before submitting, which the renderer's own wait does
+  not account for. Worth finding where a frame blocks on llvmpipe; it does not change what the nightly judges.
+- `--frames-in-flight` and `--trace-fences` are still absent from the bench verb's documented option list.
+- `tests/SampleScene.Run.Tests` leaves a `samples-aside` directory behind when a run is killed, and two of its
+  tests then fail on a locked path; `SampleSceneFailureTests` moves a folder that `SampleSceneWithoutSdlTests`
+  reads in parallel. Pre-existing, hit once in this session and cleared by renaming the folder back.
