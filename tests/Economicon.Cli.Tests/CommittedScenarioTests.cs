@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using Economicon.Core;
@@ -24,9 +24,13 @@ public class CommittedScenarioTests
         "desync-table.json",
         "diag-load.json",
         "dispatch.json",
+        "idle-mod.json",
+        "idle-restart.json",
         "pack-and-mod.json",
         "pack-load.json",
         "pack-mod-load.json",
+        "sample-scene-modded.json",
+        "sample-scene.json",
         "stockroom.json",
         "turn-order.json",
     ];

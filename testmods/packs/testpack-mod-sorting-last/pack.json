@@ -1,10 +1,13 @@
-// A mod whose ID sorts after the base pack's, depends on it, and says it carries code. Its data loads like
-// any other pack's; its code does not load at all, which is all "carries code" means until the mod loader
-// exists.
+// A mod whose ID sorts after the base pack's, depends on it, and says it carries code: it names the one
+// assembly it holds, because a pack that carries code has to say which file that is. Its data loads like any
+// other pack's; opening the pack set still loads no assembly from it, which is what reading a manifest does.
 {
   "id": "testpack.z-mod",
   "version": "0.3.1",
   "gameVersions": "(,)",
   "dependencies": ["testpack.base"],
-  "carriesCode": true
+  "carriesCode": true,
+  "assemblies": [
+    { "path": "code/testpack.z-mod.dll", "runs": "simulation" }
+  ]
 }

@@ -1,15 +1,24 @@
 name: check
 
+# A goal's branch is pushed at every green step, and each push replaced the run of the one before it: 68 of 78 runs
+# were cancelled unread while finished work waited behind them. So a branch is run in full once it has a pull
+# request, which is when its goal is finished, or when somebody starts it by hand (owner, 2026-12-22).
 on:
   push:
+    branches: [main]
   pull_request:
+  # Every night on main, so the Mac checks run daily whether or not anything merged.
+  schedule:
+    - cron: '40 7 * * *'
+  # By hand on any branch: the way to have a Mac check a branch before it merges.
+  workflow_dispatch:
 
 # The one input that chooses what the producing jobs write, and the only line a lane adding a section has to
 # look at. The comparing job holds no list of sections and no list of files.
 env:
   TRAIL: engine
   # The trail that writes the content fingerprint of the engine's generated pack, with and without a mod pack
-  # over it: the second file the comparing job puts four machines' bytes side by side (goal.md, *Done when*).
+  # over it: the second file the comparing job puts every machine's bytes side by side (goal.md, *Done when*).
   FINGERPRINT_TRAIL: content
   # The entities the whole-world equality proofs over core-load build their worlds with here. The hosted
   # runners have four logical CPUs, where the thread sweep's 32-thread run and eight such worlds on one pool
@@ -17,90 +26,57 @@ env:
   # Equality is what CI proves, not speed. Unset anywhere else, and the proofs then run the scenario's own
   # 100,000 entities.
   ECONOMICON_CI_ENTITIES: 10000
-# Agents push at every green step, so a branch's older run is superseded by its newer one; cancelling it keeps
-# the hosted queue (macOS above all) short while several goals run at once.
+# A pull request's older run is superseded by its newer one; cancelling it keeps the hosted queue short.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # Which machines this run uses, and so how many trails the comparing job waits for: one place says both.
+  machines:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      check: ${{ steps.choose.outputs.check }}
+      parts: ${{ steps.choose.outputs.parts }}
+      systems: ${{ steps.choose.outputs.systems }}
+      trails: ${{ steps.choose.outputs.trails }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Choose the machines
+        id: choose
+        shell: pwsh
+        run: ./.github/ci-machines.ps1 -Ref $env:GITHUB_REF -EventName $env:GITHUB_EVENT_NAME -Outputs $env:GITHUB_OUTPUT
+
   check:
+    needs: machines
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
-        # The platform and build each trail is named for. macOS runners are ARM64, so the matrix is also the
-        # x64/ARM64 comparison (design section 5). macOS creates a GPU device only on a program's main thread,
-        # where no test runs, so its gate checks a solution filter that leaves the test projects that need a
-        # device out (work/m4-gpu-spike/questions.md, Q3); the render smoke step checks that macOS draws.
-        include:
-          - os: windows-latest
-            trail: windows-x64
-          - os: ubuntu-latest
-            trail: linux-x64
-          - os: macos-latest
-            trail: macos-arm64
-            gate-solution: .github/macos-gate.slnf
+        include: ${{ fromJSON(needs.machines.outputs.check) }}
     runs-on: ${{ matrix.os }}
-    # About 25 minutes a run on 2026-12-14; the limit only stops a run that hangs.
+    # The limit only stops a run that hangs.
     timeout-minutes: 90
+    env:
+      # Tests that spawn `dotnet build` can starve the next test host on a two-core hosted runner past
+      # vstest's default 90 s connection limit (four of six Windows runs on m1-determinism-analyzers).
+      VSTEST_CONNECTION_TIMEOUT: 300
+      # The same runners ran the programs tests start (fixture builds, the gate on a repo copy, git, econ)
+      # past the timeouts sized for the owner's PC, stopping healthy ones: the 5-minute gate run and the
+      # 1-minute fixture builds on Windows, a 30-second econ run on Linux. Three times over gives the gate run
+      # 15 minutes and a fixture build 3 minutes, while a program that really hangs still fails the job long
+      # before GitHub's 6-hour limit (owner, 2026-12-12). Unset off CI, where every timeout stays as its test
+      # names it.
+      ECONOMICON_CI_TIMEOUT_SCALE: 3
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-dotnet@v4
+      - name: The gate, with main's gate script
+        uses: ./.github/actions/gate
         with:
-          global-json-file: global.json
-      # The Linux runner has no GPU and no Vulkan driver. Mesa's software driver (lavapipe) lets SDL create a
-      # device there (work/m4-gpu-spike/questions.md, Q3, the owner's answer). It is installed for this run
-      # only, and the step prints what the package depends on and the versions it got.
-      - name: Install Mesa's software Vulkan driver (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends mesa-vulkan-drivers
-          apt-cache depends mesa-vulkan-drivers
-          dpkg-query --show mesa-vulkan-drivers libvulkan1
-      # The Linux runner has no display at all, and a swapchain needs a window the display server owns (the
-      # render tests' on-screen check, work/m4-render-core/progress.md, T10). Xvfb is an X server that draws
-      # into memory; it is already on the runner image, so this starts one and names it for the steps below.
-      # Nothing else changes: every other test asks SDL for its offscreen driver by name, whatever DISPLAY
-      # says.
-      - name: Start a virtual display (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          # Wider than the renderer's 4,096-pixel limit, so the render tests can make a window bigger
-          # than the limit allows and see it refused.
-          Xvfb :99 -screen 0 5120x1440x24 &
-          echo "DISPLAY=:99" >> "$GITHUB_ENV"
-          # Its socket appearing is the X server being ready, and needs no package of its own to look at.
-          for _ in $(seq 1 30); do
-            if [ -e /tmp/.X11-unix/X99 ]; then break; fi
-            sleep 1
-          done
-          ls -l /tmp/.X11-unix/
-      # The gate script and the list of owner-controlled files come from main, so a branch cannot be judged
-      # by a gate it has changed itself. Where the matrix names a solution, the gate checks that one, and so
-      # does every gate a test starts on a copy of the repo (ECONOMICON_GATE_SOLUTION).
-      - name: Check (full), with main's gate
-        shell: pwsh
-        # Tests that spawn `dotnet build` can starve the next test host on a two-core hosted runner past
-        # vstest's default 90 s connection limit (four of six Windows runs on m1-determinism-analyzers).
-        # The same runners ran the programs tests start (fixture builds, the gate on a repo copy, git, econ)
-        # past the timeouts sized for the owner's PC, stopping healthy ones: the 5-minute gate run and the
-        # 1-minute fixture builds on Windows, a 30-second econ run on Linux. Three times over gives the gate run
-        # 15 minutes, about half of what a whole Windows job takes (some 1,550 s), and a fixture build 3 minutes,
-        # while a program that really hangs still fails the job long before GitHub's 6-hour limit (owner,
-        # 2026-12-12). Unset off CI, where every timeout stays as its test names it.
-        env:
-          ECONOMICON_GATE_SOLUTION: ${{ matrix.gate-solution }}
-          VSTEST_CONNECTION_TIMEOUT: 300
-          ECONOMICON_CI_TIMEOUT_SCALE: 3
-        run: |
-          git worktree add --detach "$env:RUNNER_TEMP/gate" origin/main
-          $gate = @{ Full = $true }
-          if ($env:ECONOMICON_GATE_SOLUTION) { $gate.Solution = Join-Path $env:GITHUB_WORKSPACE $env:ECONOMICON_GATE_SOLUTION }
-          & "$env:RUNNER_TEMP/gate/scripts/check.ps1" @gate
+          tests: ${{ matrix.tests }}
+          solution: ${{ matrix.gate-solution }}
       # The control API's round-trip budget is the one budget only CI can report: the three platforms take
       # three different transports, and the goal asks for the 99th percentile and the maximum beside the
       # median it holds to 5 ms (work/m2-control-api/goal.md, Done when, "Speed"). The gate runs the test and
@@ -109,9 +85,6 @@ jobs:
       - name: Report the control API's step round trip
         if: ${{ !cancelled() }}
         shell: pwsh
-        env:
-          VSTEST_CONNECTION_TIMEOUT: 300
-          ECONOMICON_CI_TIMEOUT_SCALE: 3
         run: >
           dotnet test tests/Economicon.Cli.Tests -c Release --nologo
           --filter "FullyQualifiedName~ServedRoundTripTests"
@@ -176,19 +149,170 @@ jobs:
       - name: The shipped packs validate
         shell: pwsh
         run: pwsh -NoProfile -File .github/sample-validation.ps1 -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+      # The sample scene, drawn at the one recorded specification every reference picture is taken at
+      # (.github/sample-capture.ps1), on the machines whose references are committed: `captures` is set on
+      # those and on no others, so a machine joining or leaving that list is one line in ci-machines.ps1.
+      # The driver setup is the gate action's, which installs Mesa's software Vulkan driver on Linux; the
+      # sample draws offscreen and needs no display server of its own.
+      - name: Build the sample scene
+        if: ${{ matrix.captures && !cancelled() }}
+        shell: pwsh
+        run: dotnet build samples/SampleScene.Run -c Release --nologo
+      # One step per variant, each run whatever the step before it did: the two pictures are what the two
+      # comparisons need, and a base capture that fails must not take the modded one with it. The helper
+      # stops a sample that hangs after five minutes; the step bound ends a run that never got that far.
+      - name: Capture the base sample scene
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 10
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-capture.ps1
+          -Sample dotnet -Assembly samples/SampleScene.Run/bin/Release/net10.0/SampleScene.Run.dll
+          -Variant base -Into "$env:RUNNER_TEMP/sample-captures"
+      - name: Capture the modded sample scene
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 10
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-capture.ps1
+          -Sample dotnet -Assembly samples/SampleScene.Run/bin/Release/net10.0/SampleScene.Run.dll
+          -Variant modded -Into "$env:RUNNER_TEMP/sample-captures"
+      # Each picture against this machine's own committed reference (.github/sample-references), one step per
+      # variant, after both captures and before the uploads: the comparison report, and the difference
+      # picture a failure leaves, are written beside the capture, so the variant's artifact carries them.
+      # The helper finds this machine's references itself and no step may point it elsewhere, so no job can
+      # be held to another system's pictures; it reads them and never writes them, so a changed picture is a
+      # red step here and a reference change with a reason in the repository, never a quiet update.
+      - name: Compare the base capture with its reference
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant base -Captures "$env:RUNNER_TEMP/sample-captures"
+      - name: Compare the modded capture with its reference
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant modded -Captures "$env:RUNNER_TEMP/sample-captures"
+      # The picture, the report beside it and both streams of the run, one artifact per variant so a failed
+      # capture's evidence downloads on its own. The names are the helper's, which are the system, the
+      # architecture and the variant - the same words as the trail. `error` because an upload that found
+      # nothing only warns by default, and a run that captured nothing would say so where nobody reads it.
+      - name: Upload the base capture
+        if: ${{ matrix.captures && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: sample-${{ matrix.trail }}-base
+          path: ${{ runner.temp }}/sample-captures/sample-${{ matrix.trail }}-base.*
+          if-no-files-found: error
+      - name: Upload the modded capture
+        if: ${{ matrix.captures && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: sample-${{ matrix.trail }}-modded
+          path: ${{ runner.temp }}/sample-captures/sample-${{ matrix.trail }}-modded.*
+          if-no-files-found: error
+
+  # The tests that the check job leaves out on Windows and Linux, in two parts (.github/ci-machines.ps1).
+  check-part:
+    needs: machines
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.machines.outputs.parts) }}
+    runs-on: ${{ matrix.os }}
+    # The limit only stops a run that hangs.
+    timeout-minutes: 90
+    # As in the check job, for the reasons given there.
+    env:
+      VSTEST_CONNECTION_TIMEOUT: 300
+      ECONOMICON_CI_TIMEOUT_SCALE: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The gate, with main's gate script
+        uses: ./.github/actions/gate
+        with:
+          tests: Engine
+          solution: ${{ matrix.gate-solution }}
+
+  # The other half of the gate's tests, on machines of their own: they build and run whole copies of the repo one
+  # after another, and in the check job they doubled its time (owner, 2026-12-22). The Mac runs them in its check
+  # job. Linux ARM64 does not: they test the tools, and that machine is there for the engine's results.
+  quality:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    # The limit only stops a run that hangs.
+    timeout-minutes: 90
+    # As in the check job, for the reasons given there.
+    env:
+      VSTEST_CONNECTION_TIMEOUT: 300
+      ECONOMICON_CI_TIMEOUT_SCALE: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The gate, with main's gate script
+        uses: ./.github/actions/gate
+        with:
+          tests: Quality
+
+  # What a modder installs, produced by the push itself: the mod SDK and the three engine packages a mod
+  # compiles against (work/m6-mod-sdk/goal.md, *Done when*). A run's download is how anyone gets them without
+  # building the engine - the loader goal, the owner, a modder trying the SDK - and it is what the gate's own
+  # package tests read on every machine, so a pack that broke is red there before it is empty here.
+  #
+  # Nothing in this job sends a package anywhere. Publishing is the owner's decision (goal.md, *Out*), and a
+  # version on a feed cannot be taken back, where a download expires with its run.
+  #
+  # One machine, and not the matrix of the check job: a package carries the same build output wherever it was
+  # packed, and the three systems already build and test those four projects in their own gates.
+  packages:
+    runs-on: ubuntu-latest
+    # 27 s of pack on the owner's PC from a cold checkout (work/m6-mod-sdk/progress.md, T8), and the hosted
+    # runners take several times that on build work. The limit only stops a run that hangs.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      # The solution and not a list of projects: what the engine ships is the packable projects of the
+      # solution, which ShippedPackagesTests holds to exactly these four, so a package added or dropped later
+      # needs nothing changed here.
+      - name: Pack the SDK and the engine assemblies a mod compiles against
+        shell: pwsh
+        run: dotnet pack Economicon.slnx -c Release --nologo --output "$env:RUNNER_TEMP/packages"
+      - name: Upload the packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages
+          # The default only warns, which would leave a green run whose download holds no package at all.
+          if-no-files-found: error
 
   # Principle 6's multiplayer check on every push: every scenario the engine ships, played as 2 and as 4
-  # peers of one game in one process, on all three systems (work/m2-multi-peer-checks/goal.md, Done when,
+  # peers of one game in one process, on every machine of the run (work/m2-multi-peer-checks/goal.md, Done when,
   # "The multi-peer CI job"). A job of its own and not a step of the check above, so a peer that drifts on one
   # system is named by a job and the gate's own red is never mixed with it. The script walks the shipped
   # folder itself, so a scenario file added later is played with nothing to change here, and it is red on a
   # folder with no scenario file in it. The slow test tier plays the same set in-process, the stand-in mod's
   # scenarios included (EveryScenarioAsPeersTests).
   multi-peer:
+    needs: machines
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(needs.machines.outputs.systems) }}
     runs-on: ${{ matrix.os }}
     # Under 2 minutes of runs on the owner's PC (10 s) even at the hosted runners' pace; the limit only stops
     # a run that hangs, which a peer waiting on a turn that never arrives would.
@@ -248,8 +372,9 @@ jobs:
   # regular-runtime build prints. Releases still ship on the regular runtime: this is only a check.
   native-aot:
     runs-on: ubuntu-latest
-    # About 3 minutes a run on 2026-12-14.
-    timeout-minutes: 30
+    # About 3 minutes a run on 2026-12-14, before the sample's own publication, four 1440p captures and their
+    # comparisons were added to it (work/m4-sample-ci, T6).
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -279,7 +404,7 @@ jobs:
       # Rules must give the same bits in the native binary (work/m3-rules-compile/goal.md, item 6). Each build
       # compiles and evaluates the 10,000 generated sample rules itself and prints one fingerprint of every
       # result and every failure. The constant below is the one RuleSamplesTests holds each row's bits to in
-      # the three check jobs above; when the samples change, both change together.
+      # the check jobs above; when the samples change, both change together.
       - name: Run rules samples --json on both
         run: |
           dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll rules samples --json > "$RUNNER_TEMP/rules-jit.json"
@@ -464,7 +589,7 @@ jobs:
           picture=$(jq -r '.result.path' "$RUNNER_TEMP/host-aot-picture.json")
           test -s "$picture"
           test "$(jq -r '.result.bytes' "$RUNNER_TEMP/host-aot-picture.json")" -gt 0
-      # The fourth trail: the same bytes, written by the build games ship as. No pipe after the binary, so
+      # One more trail: the same bytes, written by the build games ship as. No pipe after the binary, so
       # the step fails on its own exit code.
       - name: Write the hash trail from the native binary
         run: |
@@ -476,7 +601,7 @@ jobs:
           name: trail-linux-x64-aot
           path: ${{ runner.temp }}/trail-linux-x64-aot.txt
           if-no-files-found: error
-      # The fourth fingerprint file: the same four lines, written by the build games ship as. The native binary
+      # One more fingerprint file: the same four lines, written by the build games ship as. The native binary
       # is econ itself, so it is asked without a runtime in front of it. No pipe after either command, so the
       # step fails on their own exit codes.
       - name: Write the content fingerprints from the native binary
@@ -491,14 +616,116 @@ jobs:
           path: ${{ runner.temp }}/fingerprint-linux-x64-aot.txt
           if-no-files-found: error
       # The same content check on the build games ship as, asked without a runtime in front of it: the
-      # fourth fingerprint comes from this build, so this build's loads are read too.
+      # last fingerprint comes from this build, so this build's loads are read too.
       - name: The shipped packs validate
         run: pwsh -NoProfile -File .github/sample-validation.ps1 -Econ "$RUNNER_TEMP/econ-aot/econ"
+      # The sample as a game ships it (work/m4-sample-ci/goal.md). Publication with NativeAOT holds it to the
+      # trimming and ahead-of-time warnings every warning in this repository is held to, and the captures below
+      # run the published binary itself, so a publish that builds and cannot draw is a red job and not a
+      # surprise in a game.
+      - name: Build the sample scene for the regular runtime
+        run: dotnet build samples/SampleScene.Run -c Release --nologo
+      - name: Publish the sample scene with NativeAOT
+        run: |
+          dotnet publish samples/SampleScene.Run -c Release -r linux-x64 -p:PublishAot=true -o "$RUNNER_TEMP/sample-aot"
+          ls -l "$RUNNER_TEMP/sample-aot"
+      # Both builds draw both variants into one folder, at the helper's own specification - the one every
+      # reference picture is taken at - and the published binary's four files carry the word `aot` before the
+      # variant, so the two builds' pictures and reports sit side by side for the comparisons and the uploads.
+      # Each step runs whatever the one before it did, as in the check job: a variant that cannot draw must be
+      # reported even when another failed first.
+      - name: Capture the base sample scene on the regular runtime
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: >
+          pwsh -NoProfile -File "$GITHUB_WORKSPACE/.github/sample-capture.ps1"
+          -Sample dotnet -Assembly samples/SampleScene.Run/bin/Release/net10.0/SampleScene.Run.dll
+          -Variant base -Into "$RUNNER_TEMP/sample-captures"
+      - name: Capture the modded sample scene on the regular runtime
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: >
+          pwsh -NoProfile -File "$GITHUB_WORKSPACE/.github/sample-capture.ps1"
+          -Sample dotnet -Assembly samples/SampleScene.Run/bin/Release/net10.0/SampleScene.Run.dll
+          -Variant modded -Into "$RUNNER_TEMP/sample-captures"
+      # Run from the published output, which is also the working directory: the sample looks for its packs,
+      # fonts and notices beside itself, so a file publication did not copy cannot be taken from the checkout
+      # instead, and the native libraries the run loads are the published ones.
+      - name: Capture the base sample scene as a native binary
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        working-directory: ${{ runner.temp }}/sample-aot
+        run: >
+          pwsh -NoProfile -File "$GITHUB_WORKSPACE/.github/sample-capture.ps1"
+          -Sample "$RUNNER_TEMP/sample-aot/SampleScene.Run"
+          -Variant base -Build aot -Into "$RUNNER_TEMP/sample-captures"
+      - name: Capture the modded sample scene as a native binary
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        working-directory: ${{ runner.temp }}/sample-aot
+        run: >
+          pwsh -NoProfile -File "$GITHUB_WORKSPACE/.github/sample-capture.ps1"
+          -Sample "$RUNNER_TEMP/sample-aot/SampleScene.Run"
+          -Variant modded -Build aot -Into "$RUNNER_TEMP/sample-captures"
+      # Each native picture against this machine's own committed reference, through the helper the check job
+      # uses: the build games ship as is held to the same stored bytes as every other build on this system.
+      - name: Compare the native base capture with its reference
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: >
+          pwsh -NoProfile -File .github/sample-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant base -Build aot -Captures "$RUNNER_TEMP/sample-captures"
+      - name: Compare the native modded capture with its reference
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: >
+          pwsh -NoProfile -File .github/sample-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant modded -Build aot -Captures "$RUNNER_TEMP/sample-captures"
+      # And against what the regular runtime drew in this same run, picture and report: the fields a picture
+      # cannot show - the backend, the pass order, what each pass drew, the tick shown - have to agree too,
+      # while times, paths and the host's own frame numbers are allowed to differ.
+      - name: The two builds drew and reported the same base scene
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: >
+          pwsh -NoProfile -File .github/sample-builds.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant base -Build aot -Captures "$RUNNER_TEMP/sample-captures"
+      - name: The two builds drew and reported the same modded scene
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: >
+          pwsh -NoProfile -File .github/sample-builds.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant modded -Build aot -Captures "$RUNNER_TEMP/sample-captures"
+      # One artifact per variant, holding both builds' pictures, both reports, what the runs printed and every
+      # comparison result of that variant. The name carries the build, so these downloads sit beside the check
+      # job's captures of this same system rather than over them.
+      - name: Upload the base captures of both builds
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: sample-linux-x64-aot-base
+          path: |
+            ${{ runner.temp }}/sample-captures/sample-linux-x64-aot-base.*
+            ${{ runner.temp }}/sample-captures/sample-linux-x64-base.*
+          if-no-files-found: error
+      - name: Upload the modded captures of both builds
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: sample-linux-x64-aot-modded
+          path: |
+            ${{ runner.temp }}/sample-captures/sample-linux-x64-aot-modded.*
+            ${{ runner.temp }}/sample-captures/sample-linux-x64-modded.*
+          if-no-files-found: error
 
-  # Design section 12's cross-platform hash comparison: the one job that puts four machines' bytes side by
-  # side. Windows, Linux, macOS ARM64 and the native build must have written the same trail to the byte.
+  # Design section 12's cross-platform hash comparison: the one job that puts every machine's bytes side by
+  # side. Every machine of the run and the native build must have written the same trail to the byte.
   compare-trails:
-    needs: [check, native-aot]
+    needs: [machines, check, native-aot]
     # Not a skip, and no step of it is allowed to fail: when a producing job fails, this job still runs and
     # reports the trail that never arrived, so "all equal" can never mean "nothing was compared".
     if: ${{ !cancelled() }}
@@ -506,7 +733,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      # Every trail into one folder under its own name. A pattern and not four names: the job compares
+      # Every trail into one folder under its own name. A pattern and not a list of names: the job compares
       # whatever arrived. download-artifact v8 fails the step itself if a download's hash does not match.
       - name: Download every trail
         uses: actions/download-artifact@v8
@@ -514,18 +741,18 @@ jobs:
           path: ${{ runner.temp }}/trails
           pattern: trail-*
           merge-multiple: true
-      # The reference is the Linux x64 regular build's (goal.md). Four, because four jobs produce one each.
-      # -Required names both pack-rules lines: four trails that all lost that section compare equal, so
+      # The reference is the Linux x64 regular build's (goal.md). The machines job says how many must arrive.
+      # -Required names both pack-rules lines: trails that all lost that section compare equal, so
       # without it the job would be green having said nothing about the rules a pack of files brings -
       # the base pack alone, and that pack with another over it.
-      - name: The four trails are the same bytes
+      - name: The trails are the same bytes
         shell: pwsh
         run: >
           ./.github/compare-trails.ps1
-          -Folder "$env:RUNNER_TEMP/trails" -Expected 4 -Reference "trail-linux-x64.txt"
+          -Folder "$env:RUNNER_TEMP/trails" -Expected ${{ needs.machines.outputs.trails }} -Reference "trail-linux-x64.txt"
           -Required "engine:pack-rules base-pack,engine:pack-rules base-pack-and-mods"
-      # The content fingerprints, the same way and by the same script: four files of two lines, and the
-      # content a run is made of differs between two machines unless all four agree to the byte. These two
+      # The content fingerprints, the same way and by the same script: a file of four lines a machine, and the
+      # content a run is made of differs between two machines unless they all agree to the byte. These two
       # steps run even when a step before them failed, so neither comparison can hide the other.
       - name: Download every content fingerprint
         if: ${{ !cancelled() }}
@@ -534,13 +761,13 @@ jobs:
           path: ${{ runner.temp }}/fingerprints
           pattern: fingerprint-*
           merge-multiple: true
-      # -Required names the two shipped-sample lines .github/sample-fingerprints.ps1 appends: without it, four
+      # -Required names the two shipped-sample lines .github/sample-fingerprints.ps1 appends: without it,
       # fingerprint files that never had them appended would compare equal and the job would be green having
       # compared nothing about the sample base pack or that pack with the sample data mod.
-      - name: The four content fingerprints are the same bytes
+      - name: The content fingerprints are the same bytes
         if: ${{ !cancelled() }}
         shell: pwsh
         run: >
           ./.github/compare-trails.ps1
-          -Folder "$env:RUNNER_TEMP/fingerprints" -Expected 4 -Reference "fingerprint-linux-x64.txt"
+          -Folder "$env:RUNNER_TEMP/fingerprints" -Expected ${{ needs.machines.outputs.trails }} -Reference "fingerprint-linux-x64.txt"
           -Required "samples:base-pack,samples:base-pack-and-data-mod"

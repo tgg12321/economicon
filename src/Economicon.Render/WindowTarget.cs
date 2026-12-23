@@ -49,6 +49,13 @@ public sealed unsafe class WindowTarget : IDisposable
     /// <summary>The height in pixels of the window's drawing area, as of the last frame begun.</summary>
     public int Height => Picture.Height;
 
+    /// <summary>
+    /// How many pixels the window's display puts on a point, so a caller that cannot see the window can size
+    /// interface by it.
+    /// </summary>
+    /// <exception cref="PlatformException">SDL does not know the window's display.</exception>
+    public float DisplayScale => _window.DisplayScale;
+
     // The window's own pixel size right now, which a frame reads to judge against the renderer's limit and
     // to make this frame's picture. The public size above is the picture's, so it keeps agreeing with the
     // buffer ReadPixels asks for.

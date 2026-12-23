@@ -2,6 +2,7 @@
 Economicon.Session.ControlConnection
 Economicon.Session.ControlConnection.ControlConnection(System.IO.Stream! stream, System.ReadOnlySpan<byte> token, System.Collections.Generic.IReadOnlyDictionary<string!, Economicon.Session.ControlMethod!>! methods) -> void
 Economicon.Session.ControlConnection.Dispose() -> void
+Economicon.Session.ControlConnection.IsAnswering.get -> bool
 Economicon.Session.ControlConnection.Serve() -> void
 Economicon.Session.ControlMethod
 Economicon.Session.ControlRefusal

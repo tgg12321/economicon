@@ -23,11 +23,6 @@ public sealed class FloorView : IPublicationWriter<FloorCell>
 {
     private readonly Publication<FloorCell> _reader;
 
-    // The one texel every cell of the floor is drawn with, made in the view's own first draw because a
-    // texture is made through a frame's renderer and a host that only takes pictures runs a frame no sooner.
-    // It is freed with the device the host shuts down, as a view's own textures are.
-    private Texture? _white;
-
     /// <summary>Send the workshop's selection value to the game's command on a bound click.</summary>
     public static void MapSelection(ActionCommands commands, NamespacedId command)
     {
@@ -36,9 +31,9 @@ public sealed class FloorView : IPublicationWriter<FloorCell>
     }
 
     /// <summary>
-    /// Registers the floor as a view of the mod's own, drawn at one pixel per cell from the warmth the
-    /// mod's module published. Laid out from the frame it is handed, never from the host's own size, so the
-    /// same view draws a window's frame and an offscreen picture of whatever size was asked for.
+    /// Registers the floor as a view of the mod's own, each cell a filled rectangle in its warmth at one
+    /// pixel per cell. Laid out from the frame it is handed, never from the host's own size, so the same
+    /// view draws a window's frame and an offscreen picture of whatever size was asked for.
     /// </summary>
     public void Open(GameHost host, World world)
     {
@@ -47,16 +42,15 @@ public sealed class FloorView : IPublicationWriter<FloorCell>
         host.OpenView(FloorModule.WarmthView, Handover, () => Subscribe(world),
             () => world.Unsubscribe(FloorModule.WarmthView), (frame, lease) =>
             {
-                var white = _white ??= frame.Renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
-                var (width, height) = frame.Size;
+                var (width, height) = frame.SizeInPixels;
                 frame.Renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(width, height));
                 var cells = lease.Rows;
                 for (var i = 0; i < cells.Length; i++)
                 {
                     var position = new Vector2(i % FloorModule.Width, i / FloorModule.Width);
                     var warmth = byte.CreateSaturating(cells[i].Warmth);
-                    frame.Renderer.DrawSprite(RenderPass.Scene, white, new Material(TextureFilter.Nearest),
-                        new Sprite(position, Vector2.One, new TexelRect(0, 0, 1, 1), new Rgba(warmth, 0, 0, 255)));
+                    frame.Renderer.DrawRectangle(
+                        RenderPass.Scene, position, Vector2.One, new Rgba(warmth, 0, 0, 255));
                 }
             });
     }

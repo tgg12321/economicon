@@ -150,6 +150,9 @@ Economicon.Sim.CoreLoadModule.FillTicks.get -> int
 Economicon.Sim.CoreLoadModule.Id.get -> Economicon.Core.NamespacedId
 Economicon.Sim.CoreLoadModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
 Economicon.Sim.CoreLoadModule.Version.get -> Economicon.Sim.ModuleVersion
+Economicon.Sim.DeclaredModulesAttribute
+Economicon.Sim.DeclaredModulesAttribute.DeclaredModulesAttribute(params System.Type![]! modules) -> void
+Economicon.Sim.DeclaredModulesAttribute.Modules.get -> System.Collections.Generic.IReadOnlyList<System.Type!>!
 Economicon.Sim.DecimalFieldDrawing
 Economicon.Sim.DesyncDemoModule
 Economicon.Sim.DesyncDemoModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!

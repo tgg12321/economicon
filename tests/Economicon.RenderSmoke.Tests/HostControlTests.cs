@@ -215,7 +215,7 @@ public sealed class HostControlTests
         using var run = new HostedRun();
         Directory.CreateDirectory(_folder);
         var drawnAt = new List<(int Width, int Height)>();
-        run.Host.OpenView(Panel, frame => drawnAt.Add(frame.Size));
+        run.Host.OpenView(Panel, frame => drawnAt.Add(frame.SizeInPixels));
         var paused = run.Ticks.Pause();
         run.Ticks.Draw(ColourOfTick(paused));
         var answer = JsonDocument.Parse(

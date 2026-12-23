@@ -95,8 +95,14 @@ public class TextLoadScenarioTests
                 using var report = JsonDocument.Parse(scenario.LastTickJson!());
                 var frame = report.RootElement.GetProperty("frame").GetProperty("render");
                 var submitted = frame.GetProperty("submittedFrame").GetInt64();
+                var completed = frame.GetProperty("completedFrame").GetInt64();
+
+                // The pass holds a frame queue of its own (progress.md, T4), so completion trails
+                // submission by up to the frames it keeps in flight and no further: a pass that took SDL
+                // but drew nothing retires none, and one that lost its slot bookkeeping trails further.
                 Assert.That(submitted, Is.Positive);
-                Assert.That(frame.GetProperty("completedFrame").GetInt64(), Is.EqualTo(submitted));
+                Assert.That(completed, Is.Positive);
+                Assert.That(submitted - completed, Is.InRange(0, PresentationSuite.HostFramesInFlight));
             }
         }
     }

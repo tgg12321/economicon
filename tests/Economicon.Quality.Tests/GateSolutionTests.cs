@@ -14,6 +14,9 @@ namespace Economicon.Quality.Tests;
 public class GateSolutionTests
 {
     private const string MacGateFilter = ".github/macos-gate.slnf";
+    private const string CliGateFilter = ".github/gate-cli.slnf";
+    private const string ValuesGateFilter = ".github/gate-values.slnf";
+    private const string RestGateFilter = ".github/gate-rest.slnf";
 
     private static readonly string[] TestsThatNeedAGpuDevice =
     [
@@ -29,17 +32,34 @@ public class GateSolutionTests
     [Test]
     public void MacGateFilter_HoldsEveryProjectOfTheSolution_ButTheTestsThatNeedAGpuDevice()
     {
-        var solution = XDocument.Load(Path.Combine(Worktree.Root, "Economicon.slnx"))
-            .Descendants("Project")
-            .Select(project => project.Attribute("Path")?.Value);
+        var solution = ProjectsOfTheSolution();
 
-        Assert.That(ProjectsOfTheMacGateFilter(), Is.EquivalentTo(solution.Except(TestsThatNeedAGpuDevice, StringComparer.Ordinal)));
+        Assert.That(ProjectsOf(MacGateFilter), Is.EquivalentTo(solution.Except(TestsThatNeedAGpuDevice, StringComparer.Ordinal)));
     }
 
+    // A test project in no filter would run on no Windows or Linux machine with every job green; one in two of them
+    // is paid for twice. The projects under test are in all three, so each part builds with nothing left out.
     [Test]
-    public void MacGateFilter_FiltersTheSolutionAtTheRepoRoot()
+    public void SplitGateFilters_TogetherHoldEveryProjectOfTheSolution_AndNoTestProjectTwice()
     {
-        using var filter = JsonDocument.Parse(File.ReadAllText(Path.Combine(Worktree.Root, MacGateFilter)));
+        var solution = ProjectsOfTheSolution();
+        List<string?>[] parts = [ProjectsOf(CliGateFilter), ProjectsOf(ValuesGateFilter), ProjectsOf(RestGateFilter)];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(parts.SelectMany(part => part).Distinct(StringComparer.Ordinal), Is.EquivalentTo(solution));
+            Assert.That(parts.SelectMany(part => part).Where(IsATestProject), Is.Unique);
+            Assert.That(parts, Has.All.Matches<List<string?>>(part => part is not null && part.Exists(IsATestProject)));
+        });
+    }
+
+    [TestCase(MacGateFilter)]
+    [TestCase(CliGateFilter)]
+    [TestCase(ValuesGateFilter)]
+    [TestCase(RestGateFilter)]
+    public void GateFilter_FiltersTheSolutionAtTheRepoRoot(string file)
+    {
+        using var filter = JsonDocument.Parse(File.ReadAllText(Path.Combine(Worktree.Root, file)));
 
         var solution = filter.RootElement.GetProperty("solution").GetProperty("path").GetString();
 
@@ -66,9 +86,19 @@ public class GateSolutionTests
         ]));
     }
 
-    private static List<string?> ProjectsOfTheMacGateFilter()
+    private static bool IsATestProject(string? project) =>
+        project is not null && project.StartsWith("tests/", StringComparison.Ordinal);
+
+    private static List<string?> ProjectsOfTheSolution() =>
+    [
+        .. XDocument.Load(Path.Combine(Worktree.Root, "Economicon.slnx"))
+            .Descendants("Project")
+            .Select(project => project.Attribute("Path")?.Value),
+    ];
+
+    private static List<string?> ProjectsOf(string file)
     {
-        using var filter = JsonDocument.Parse(File.ReadAllText(Path.Combine(Worktree.Root, MacGateFilter)));
+        using var filter = JsonDocument.Parse(File.ReadAllText(Path.Combine(Worktree.Root, file)));
         return [.. filter.RootElement.GetProperty("solution").GetProperty("projects").EnumerateArray()
             .Select(project => project.GetString())];
     }

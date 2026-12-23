@@ -586,6 +586,31 @@ public class ServeCommandTests
         });
     }
 
+    [Test]
+    public void Stop_WhileAnotherClientIsStillBeingAnswered_LetsThatAnswerArriveWhole()
+    {
+        // Longer than a pipe holds, so the host is still writing the answer, which names the method back,
+        // until this client reads it: longer than the serve gives a client that is waiting for nothing.
+        var unknownMethod = new string('m', 32 * 1024);
+        var readsLate = TimeSpan.FromMilliseconds(400);
+        using var scenarios = ScenarioFolder.Create();
+        var serving = StartServing(scenarios.Write(DiagLoad));
+        using var slow = ControlCaller.ConnectTo(serving.Folder);
+        slow.Send(unknownMethod, id: 1);
+
+        using (var other = ControlCaller.ConnectTo(serving.Folder))
+        {
+            _ = other.Call("host:stop", id: 2);
+        }
+
+        // Over a loopback socket the answer fits the connection and the serve may end before it is read.
+        _ = serving.EndsWithin(readsLate);
+        var answer = slow.Receive();
+
+        Assert.That(answer, Does.Contain(unknownMethod));
+        Assert.That(serving.WaitForItToEnd(), Is.EqualTo(Ok));
+    }
+
     // Every tick the world was seen at while it was asked and asked again, each once: one entry, 0, is a
     // world that stood still.
     private static int[] TheTicksAnsweredOver(ControlClient client, int requests)

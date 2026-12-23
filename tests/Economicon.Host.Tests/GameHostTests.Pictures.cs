@@ -250,16 +250,16 @@ public partial class GameHostTests
 
     // The other open view draws in its own pass: a pass takes one camera a frame, however many views draw.
     private static void Fill(ViewFrame frame, Texture white, Rgba colour) =>
-        Paint(frame, white, colour, frame.Size.Width, RenderPass.Scene);
+        Paint(frame, white, colour, frame.SizeInPixels.Width, RenderPass.Scene);
 
     // Half the picture the view is drawing into, whatever size that is: a view that laid out for the window
     // instead would colour four of the capture's six columns, not three.
     private static void FillHalf(ViewFrame frame, Texture white, Rgba colour) =>
-        Paint(frame, white, colour, frame.Size.Width / 2, RenderPass.Overlays);
+        Paint(frame, white, colour, frame.SizeInPixels.Width / 2, RenderPass.Overlays);
 
     private static void Paint(ViewFrame frame, Texture white, Rgba colour, int columns, RenderPass pass)
     {
-        var (width, height) = frame.Size;
+        var (width, height) = frame.SizeInPixels;
         frame.Renderer.UseCamera(pass, OrthographicCamera.OverPixels(width, height));
         frame.Renderer.DrawSprite(pass, white, new Material(TextureFilter.Nearest),
             new Sprite(Vector2.Zero, new Vector2(columns, height), new TexelRect(0, 0, 1, 1), colour));

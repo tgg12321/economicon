@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using NUnit.Framework;
 
 namespace Economicon.Quality.Tests;
@@ -31,8 +32,10 @@ public class SampleValidationTests
     private static readonly string BasePack = Path.Combine(Worktree.Root, "samples", "SampleBasePack", "pack");
 
     // Found on disk rather than named: a test that spelled the data pack out would be a file that knows the
-    // mod, and no file but the pack's own may be one (SamplePackNamesTests).
-    private static readonly string DataMod = TheSamplePackThatBringsFilesAlone();
+    // mod, and no file but the pack's own may be one (SamplePackNamesTests). Bringing files and no code is
+    // what a data mod is, but it no longer picks this one out on its own - another sample ships a data mod
+    // of its own game - so the pack it changes is what tells them apart.
+    private static string DataMod => TheSamplesThatChangeTheBasePackWithoutCode()[0];
 
     // What the real build prints for each of the two loads, captured once: the stand-in cases below start
     // from the real report and take one thing out of it, so no case can pass over a shape econ never writes.
@@ -117,6 +120,17 @@ public class SampleValidationTests
         });
     }
 
+    // The finder below takes the first pack it matches. A second data mod of this base pack committed
+    // beside the one on disk would leave it a choice to make, which is a failure here rather than a load of
+    // whichever folder the file system named first.
+    [Test]
+    public void TheSamplesThatChangeTheBasePackWithoutCode_AreOnePack()
+    {
+        var found = TheSamplesThatChangeTheBasePackWithoutCode();
+
+        Assert.That(found, Has.Length.EqualTo(1), string.Join(", ", found));
+    }
+
     [Test]
     public async Task SampleValidation_WhenTheBuildCannotRun_ExitsRed()
     {
@@ -173,12 +187,27 @@ public class SampleValidationTests
     }
 
     /// <summary>
-    /// The pack folder of the sample that brings files and no code, which is what a data mod is: a sample
-    /// folder with a manifest and no project of its own.
+    /// The pack folder of every sample that changes the base pack above and brings no code of its own: a
+    /// sample folder with a manifest, no project beside it, and the base pack's ID among the packs its
+    /// manifest depends on. The repo commits one of those; that it is one is a test above.
     /// </summary>
-    private static string TheSamplePackThatBringsFilesAlone() => Directory
-        .EnumerateDirectories(Path.Combine(Worktree.Root, "samples"))
-        .Where(sample => !Directory.EnumerateFiles(sample, "*.csproj").Any())
-        .Select(sample => Path.Combine(sample, "pack"))
-        .Single(pack => System.IO.File.Exists(Path.Combine(pack, "pack.json")));
+    private static string[] TheSamplesThatChangeTheBasePackWithoutCode()
+    {
+        var basePack = DeclaredIn(BasePack).Id;
+        return
+        [
+            .. Directory
+                .EnumerateDirectories(Path.Combine(Worktree.Root, "samples"))
+                .Where(sample => !Directory.EnumerateFiles(sample, "*.csproj").Any())
+                .Select(sample => Path.Combine(sample, "pack"))
+                .Where(pack => System.IO.File.Exists(Path.Combine(pack, PackManifest.FileName)))
+                .Where(pack => DeclaredIn(pack).Dependencies.Any(
+                    dependency => string.Equals(dependency.Id, basePack, StringComparison.Ordinal))),
+        ];
+    }
+
+    /// <summary>What a pack folder's manifest declares, read with the engine's own reader.</summary>
+    private static PackManifest DeclaredIn(string pack) => PackManifest
+        .Read(pack, System.IO.File.ReadAllBytes(Path.Combine(pack, PackManifest.FileName)))
+        .Manifest!;
 }

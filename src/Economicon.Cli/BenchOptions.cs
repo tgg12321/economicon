@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
+using Economicon.Render;
+
 namespace Economicon.Cli;
 
 /// <summary>What one command line of <c>bench</c> asked for, read from the words after the verb.</summary>
@@ -10,7 +13,9 @@ internal readonly record struct BenchOptions(
     bool Json,
     bool Record,
     string? Against,
-    string? Pictures)
+    string? Pictures,
+    int FramesInFlight,
+    bool TraceFences)
 {
     /// <summary>The file the baselines are read from when <c>--baselines</c> names none.</summary>
     internal static readonly string DefaultBaselineFile = Path.Combine("benchmarks", "baselines.jsonl");
@@ -20,7 +25,8 @@ internal readonly record struct BenchOptions(
     /// </summary>
     internal static BenchOptions? Of(string suite, string[] afterTheSuite)
     {
-        var options = new BenchOptions(suite, DefaultBaselineFile, true, false, false, null, null);
+        var options = new BenchOptions(
+            suite, DefaultBaselineFile, true, false, false, null, null, PresentationSuite.HostFramesInFlight, false);
         var rest = afterTheSuite.AsSpan();
         while (rest.Length > 0)
         {
@@ -30,7 +36,7 @@ internal readonly record struct BenchOptions(
             }
 
             options = next;
-            rest = rest[(rest[0] is "--json" or "--record" ? 1 : 2)..];
+            rest = rest[(rest[0] is "--json" or "--record" or "--trace-fences" ? 1 : 2)..];
         }
 
         return options;
@@ -43,6 +49,10 @@ internal readonly record struct BenchOptions(
     {
         ["--json", ..] => options with { Json = true },
         ["--record", ..] => options with { Record = true },
+        ["--trace-fences", ..] => options with { TraceFences = true },
+        ["--frames-in-flight", var depth, ..] when int.TryParse(depth, CultureInfo.InvariantCulture, out var frames)
+            && frames is >= RendererSettings.FewestFramesInFlight and <= RendererSettings.MostFramesInFlight =>
+            options with { FramesInFlight = frames },
         ["--baselines", var file, ..] => options with { BaselineFilePath = file, TheDefaultBaselineFile = false },
         ["--pictures", var folder, ..] when !folder.StartsWith('-') => options with { Pictures = folder },
         ["--against", var commitish, ..] when !commitish.StartsWith('-') => options with { Against = commitish },

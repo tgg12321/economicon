@@ -178,7 +178,7 @@ public class ServedScreenshotTests
             host.OpenView(Panel, frame =>
             {
                 white ??= frame.Renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
-                var (width, height) = frame.Size;
+                var (width, height) = frame.SizeInPixels;
                 frame.Renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(width, height));
                 frame.Renderer.DrawSprite(
                     RenderPass.Scene,

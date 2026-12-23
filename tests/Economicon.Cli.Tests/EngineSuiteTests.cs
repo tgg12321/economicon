@@ -390,7 +390,7 @@ public class EngineSuiteTests
                 EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName, SaveLoad,
                 EngineSuite.SaveRemapName, SpritesLoad, ArtLoad,
                 CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff,
-                EngineSuite.SnapshotDiffName,
+                EngineSuite.TableLoadName, EngineSuite.SnapshotDiffName,
             }));
         Assert.That(Named(scenarios, DiagLoad).WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(Named(scenarios, DiagLoad).MeasuredTicks, Is.EqualTo(MeasuredTicks));
@@ -1121,8 +1121,8 @@ public class EngineSuiteTests
         Assert.That(counts, Is.EqualTo(new Dictionary<string, long>(StringComparer.Ordinal) { [UnwrittenStoreHashCount] = 0 }));
     }
 
-    // Nothing but hash-load, autosave-load, art-load, content-fingerprint and the scenarios that churn
-    // entities counts anything beside its times.
+    // Nothing but hash-load, autosave-load, art-load, table-load, content-fingerprint and the scenarios
+    // that churn entities counts anything beside its times.
     [Test]
     public void Scenarios_TheOthers_CountNothing()
     {
@@ -1136,7 +1136,7 @@ public class EngineSuiteTests
                 FourPeers, SweepLoadSolo, SweepLoad, EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName,
                 AutosaveLoad, SpritesLoad, ArtLoad, EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName,
                 CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff, SaveLoad,
-                EngineSuite.SaveRemapName, ContentFingerprintName];
+                EngineSuite.SaveRemapName, ContentFingerprintName, EngineSuite.TableLoadName];
 
         var thatCountNothing = scenarios.Where(
             scenario => !thatCount.Contains(scenario.Name, StringComparer.Ordinal));

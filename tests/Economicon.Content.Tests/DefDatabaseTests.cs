@@ -59,12 +59,13 @@ public class DefDatabaseTests
     /// which carries that same slot (goal.md, T7). Filling an ID table writes into the table the caller
     /// hands in and changes no def of the database (T8). None makes a database of no defs for a world whose
     /// host loaded no content: it is static and returns a new one, so it changes no database anybody holds
-    /// (T2).
+    /// (T2). AllOf hands back every def of one type in slot order as its own array, which a game needs to
+    /// build a row per def of the content it was loaded with (m7-idle-rules, T1).
     /// </summary>
     private static readonly string[] WhatTheDatabaseOffers =
     [
         nameof(DefDatabase.Count), "Get", "Get", "TryGetSlot", nameof(DefDatabase.TheOnly),
-        nameof(DefDatabase.FillContentSection), nameof(DefDatabase.None),
+        nameof(DefDatabase.FillContentSection), nameof(DefDatabase.None), "AllOf",
     ];
 
     /// <summary>A store of a world, standing in for the entries of the table that are not content.</summary>

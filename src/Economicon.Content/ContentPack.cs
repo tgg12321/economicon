@@ -17,6 +17,10 @@ public abstract class ContentPack : IDisposable
     // Reading a file in one piece would mean trusting the length it reports before a byte of it has arrived.
     private const int ChunkBytes = 64 * 1024;
 
+    // Set once the pack is closed, so a read after that is a fault like any other rather than an exception
+    // out of whatever the pack had open.
+    private bool _closed;
+
     private protected ContentPack(string pack, ImmutableArray<string> files, ContentLimits limits)
     {
         Pack = pack;
@@ -39,6 +43,21 @@ public abstract class ContentPack : IDisposable
     public PackFileResult Read(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
+
+        // A host may close its packs and run the code they carried afterwards (src/Economicon.Cli/ScenarioCode.cs
+        // does), and that code may ask for a file at any time. A folder pack holds nothing open and would
+        // read the file as if the pack were still there, an archive would throw out of its closed file: both
+        // are the same mistake and both answer it here.
+        if (_closed)
+        {
+            return new PackFileResult(
+                default,
+                Fault(
+                    Pack,
+                    path,
+                    ContentErrorKind.FileUnreadable,
+                    "this pack was closed before this file was read"));
+        }
 
         if (PackPath.Fault(path) is { } fault)
         {
@@ -72,6 +91,7 @@ public abstract class ContentPack : IDisposable
     /// <summary>Releases what the pack holds open. A folder pack holds nothing; an archive holds its file.</summary>
     public void Dispose()
     {
+        _closed = true;
         Dispose(true);
         GC.SuppressFinalize(this);
     }

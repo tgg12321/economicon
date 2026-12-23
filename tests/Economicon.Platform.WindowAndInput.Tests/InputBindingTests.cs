@@ -23,9 +23,13 @@ public class InputBindingTests
     private static readonly NamespacedId Select = new($"{BindingPack.Id}:select");
     private static readonly NamespacedId Fire = new($"{BindingPack.Id}:fire");
     private static readonly NamespacedId Steer = new($"{BindingPack.Id}:steer");
+    private static readonly NamespacedId Zoom = new($"{BindingPack.Id}:zoom");
     private static readonly NamespacedId NothingBindsIt = new($"{BindingPack.Id}:unbound");
 
     private static readonly NamespacedId[] TheActionsOfEveryKind = [Fire, Select, Steer, Walk];
+
+    // A mouse button binds one, a gamepad button another, and nothing at all binds the third.
+    private static readonly NamespacedId[] TheActionsNoKeyBinds = [Select, Fire, NothingBindsIt];
 
     private App _app;
     private Window _window;
@@ -175,6 +179,38 @@ public class InputBindingTests
     }
 
     [Test]
+    public void TryKey_AnActionAKeyBinds_NamesThatKey()
+    {
+        var bindings = Loaded(
+            Binding("walk-on-w", Walk, "keyboard", "W"),
+            Binding("select-on-click", Select, "mouse", "Left"));
+
+        var bound = bindings.TryKey(Walk, out var key);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(bound, Is.True);
+            Assert.That(key, Is.EqualTo(Key.W));
+        });
+    }
+
+    [TestCaseSource(nameof(TheActionsNoKeyBinds))]
+    public void TryKey_AnActionNoKeyBinds_SaysSoAndNamesNoKey(NamespacedId action)
+    {
+        var bindings = Loaded(
+            Binding("select-on-click", Select, "mouse", "Left"),
+            Binding("fire-on-south", Fire, "gamepad", "South"));
+
+        var bound = bindings.TryKey(action, out var key);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(bound, Is.False);
+            Assert.That(key, Is.EqualTo(Key.Unknown));
+        });
+    }
+
+    [Test]
     public void Action_BoundToAKeyPushedAndLetGoInsideOneFrame_WasPressedAndReleasedAndIsNotHeld()
     {
         var bindings = Loaded(Binding("walk-on-w", Walk, "keyboard", "W"));
@@ -272,6 +308,93 @@ public class InputBindingTests
 
         Assert.That(
             buttons.Intersect(axes, StringComparer.Ordinal).Where(name => !string.Equals(name, nameof(GamepadAxis.Unknown), StringComparison.Ordinal)),
+            Is.Empty);
+    }
+
+    [Test]
+    public void Action_BoundToTheWheelTurnedAwayFromThePlayer_WasPressedAndCarriesTheNotches()
+    {
+        var bindings = Loaded(Binding("zoom-on-the-wheel", Zoom, "mouse", "WheelUp"));
+
+        _injected.ScrollWheel(0, 2);
+        _pump.NextFrame();
+        bindings.Resolve(_pump.Input);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(bindings.Action(Zoom).WasPressed, Is.True);
+            Assert.That(bindings.Action(Zoom).Value, Is.EqualTo(2));
+            Assert.That(bindings.Action(Zoom).IsHeld, Is.False, "a notch is an impulse, never held");
+        });
+    }
+
+    [Test]
+    public void Action_BoundToTheWheelTurnedTheOtherWay_IsNotPressed()
+    {
+        var bindings = Loaded(Binding("zoom-on-the-wheel", Zoom, "mouse", "WheelUp"));
+
+        _injected.ScrollWheel(0, -2);
+        _pump.NextFrame();
+        bindings.Resolve(_pump.Input);
+
+        Assert.That(bindings.Action(Zoom).WasPressed, Is.False);
+    }
+
+    [Test]
+    public void Action_BoundToTheWheelInTheFrameAfterItTurned_IsPressedNoLonger()
+    {
+        var bindings = Loaded(Binding("zoom-on-the-wheel", Zoom, "mouse", "WheelDown"));
+
+        _injected.ScrollWheel(0, -1);
+        _pump.NextFrame();
+        bindings.Resolve(_pump.Input);
+        Assert.That(bindings.Action(Zoom).WasPressed, Is.True, "the frame the wheel turned in");
+
+        _pump.NextFrame();
+        bindings.Resolve(_pump.Input);
+
+        Assert.That(bindings.Action(Zoom).WasPressed, Is.False);
+    }
+
+    /// <summary>
+    /// What the interface took of the frame reads as though nothing touched it: the mouse button and the
+    /// wheel give nothing while the pointer is the interface's, and the keyboard is untouched, so an action
+    /// on both a key and the mouse still answers to its key.
+    /// </summary>
+    [Test]
+    public void Resolve_WithThePointerTaken_LeavesTheMouseAndTheWheelOffAndTheKeyboardAlone()
+    {
+        var bindings = Loaded(
+            Binding("select-on-the-left-button", Select, "mouse", "Left"),
+            Binding("zoom-on-the-wheel", Zoom, "mouse", "WheelUp"),
+            Binding("fire-on-the-right-button", Fire, "mouse", "Right"),
+            Binding("fire-on-space", Fire, "keyboard", "Space"));
+
+        _injected.PressMouseButton(MouseButton.Left, 4, 4);
+        _injected.PressMouseButton(MouseButton.Right, 4, 4);
+        _injected.ScrollWheel(0, 1);
+        _injected.PressKey(Key.Space);
+        _pump.NextFrame();
+        bindings.Resolve(_pump.Input, new TakenInput { PointerIsTaken = true });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(bindings.Action(Select).WasPressed, Is.False, "the button the interface took");
+            Assert.That(bindings.Action(Select).IsHeld, Is.False);
+            Assert.That(bindings.Action(Zoom).WasPressed, Is.False, "the wheel the interface took");
+            Assert.That(bindings.Action(Fire).WasPressed, Is.True, "the key of an action the mouse also binds");
+            Assert.That(bindings.Action(Fire).IsHeld, Is.True);
+        });
+    }
+
+    [Test]
+    public void MouseButtonsAndTheWheel_ShareNoName_SoOneFieldOfADefNamesEither()
+    {
+        var buttons = Enum.GetNames<MouseButton>();
+        var turns = Enum.GetNames<MouseWheel>();
+
+        Assert.That(
+            buttons.Intersect(turns, StringComparer.Ordinal).Where(name => !string.Equals(name, nameof(MouseWheel.Unknown), StringComparison.Ordinal)),
             Is.Empty);
     }
 

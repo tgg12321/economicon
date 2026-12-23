@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using SDL;
@@ -84,8 +85,7 @@ internal sealed unsafe partial class SpriteQueue
             {
                 if (bindSprites)
                 {
-                    SDL_BindGPUGraphicsPipeline(pass, which == RenderPass.Scene ? _scene : _pipeline);
-                    SDL_PushGPUVertexUniformData(commands, 0, (nint)(&worldToClip), (uint)sizeof(Vector4));
+                    _bindTicks += BindSprites(pass, commands, which, worldToClip);
                     bindSprites = false;
                 }
 
@@ -95,7 +95,7 @@ internal sealed unsafe partial class SpriteQueue
                     after++;
                 }
 
-                DrawBatch(pass, batched, sprite, after - batch);
+                _drawCallTicks += DrawBatch(pass, batched, sprite, after - batch);
                 sprite += after - batch;
             }
 
@@ -109,6 +109,15 @@ internal sealed unsafe partial class SpriteQueue
             MeshBatches = meshBatches,
             MeshDrawCalls = meshBatches,
         };
+    }
+
+    private long BindSprites(
+        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Vector4 worldToClip)
+    {
+        var binding = Stopwatch.GetTimestamp();
+        SDL_BindGPUGraphicsPipeline(pass, which == RenderPass.Scene ? _scene : _pipeline);
+        SDL_PushGPUVertexUniformData(commands, 0, (nint)(&worldToClip), (uint)sizeof(Vector4));
+        return Stopwatch.GetTimestamp() - binding;
     }
 
     private int DrawMesh(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, ReadOnlySpan<int> drawn,

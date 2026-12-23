@@ -378,6 +378,10 @@ public class TextureUploadTests
     [Test]
     public void EndFrame_OfAFrameThatCarriedNoPixels_ReportsNoUploadedBytes()
     {
+        // The renderer's own rectangle texel reaches the GPU first, so the frames below carry only what
+        // this test gave them (work/m5-layout-tree/progress.md, T7).
+        Uploads.Finish(_renderer, _target);
+
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
 
         var report = _renderer.EndFrame();
@@ -388,6 +392,9 @@ public class TextureUploadTests
     [Test]
     public void Upload_OfTheLargestTexture_IsSplitAcrossFramesByThePerFrameLimit()
     {
+        // The renderer's own rectangle texel reaches the GPU first, so the frames below carry only what
+        // this test gave them (work/m5-layout-tree/progress.md, T7).
+        Uploads.Finish(_renderer, _target);
         using var texture = _renderer.CreateTexture(LargestSide, LargestSide, _largestPixels);
 
         var (frames, most, total) = Uploads.Carry(_renderer, _target, texture);
@@ -412,6 +419,9 @@ public class TextureUploadTests
     {
         using var renderer = new Renderer(_app, Settings with { UploadBytesPerFrame = SmallestUploadBytesPerFrame }, _log);
         using var target = renderer.CreateOffscreenTarget(TextureWidth, TextureHeight);
+        // The renderer's own rectangle texel reaches the GPU first, so the frames below carry only what
+        // this test gave them (work/m5-layout-tree/progress.md, T7).
+        Uploads.Finish(renderer, target);
         var pixels = new byte[ManyFramesSide * ManyFramesSide * OffscreenTarget.BytesPerPixel];
         using var texture = renderer.CreateTexture(ManyFramesSide, ManyFramesSide, pixels);
 

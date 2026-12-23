@@ -12,19 +12,24 @@ namespace Economicon.Content;
 /// </summary>
 public sealed class PackSet : IDisposable
 {
-    private readonly ImmutableArray<ContentPack> _open;
-
     private PackSet(
         ImmutableArray<ContentPack> open,
         ImmutableArray<OrderedPack> packs,
         ContentLookup lookup,
         ImmutableArray<ContentError> errors)
     {
-        _open = open;
+        Opened = open;
         Packs = packs;
         Lookup = lookup;
         Errors = errors;
     }
+
+    /// <summary>
+    /// The packs it holds open, in load order, one for each entry of <see cref="Packs"/>: what a loader that
+    /// reads more out of a pack than its defs - a pack's code above all - reads its bytes from. Empty when
+    /// <see cref="Errors"/> is not, because a pack set with a fault holds nothing open.
+    /// </summary>
+    public ImmutableArray<ContentPack> Opened { get; }
 
     /// <summary>
     /// The packs in the order they load in, each with the reason it sits where it does. Empty when
@@ -117,7 +122,7 @@ public sealed class PackSet : IDisposable
     /// <summary>Closes every pack it holds open. An archive holds its file until then.</summary>
     public void Dispose()
     {
-        foreach (var pack in _open)
+        foreach (var pack in Opened)
         {
             pack.Dispose();
         }

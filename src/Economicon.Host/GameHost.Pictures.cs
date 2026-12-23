@@ -112,7 +112,7 @@ public sealed partial class GameHost
         FrameReport report;
         try
         {
-            draw(new ViewFrame(_renderer, _events.Input, Bindings, Report, (width, height)));
+            draw(new ViewFrame(_renderer, _events.Input, Bindings, Report, DisplayScale, (width, height)));
             shownTick = Report.Shown.Count > reported ? Report.Shown[reported].Tick : null;
         }
         finally

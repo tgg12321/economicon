@@ -28,6 +28,12 @@ public readonly record struct RendererSettings(int FramesInFlight, int SpritesPe
     /// <summary>Maximum scene mesh instances per frame. Default covers the engine's 10,000-instance workload.</summary>
     public int MeshInstancesPerFrame { get; init; } = 10_000;
 
+    /// <summary>One frame in flight, the fewest a renderer runs: the frame thread waits for every frame.</summary>
+    public const int FewestFramesInFlight = 1;
+
+    /// <summary>Three frames in flight, the most SDL allows a renderer to run.</summary>
+    public const int MostFramesInFlight = 3;
+
     /// <summary>
     /// Two: SDL's own default, and the fastest and steadiest of the three at 100,000 moving sprites (median
     /// 1.04 ms, against 1.40 at one frame in flight and 1.04 at three, whose spread widened)

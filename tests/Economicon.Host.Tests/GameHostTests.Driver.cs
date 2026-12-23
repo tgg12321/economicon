@@ -194,7 +194,7 @@ public partial class GameHostTests
     }
 
     private static SessionPort Build(JsonLinesLog log, MetricSampler metrics, JobScheduler jobs, ITransport transport,
-        Probe probe, IModule? extra = null)
+        Probe probe, IModule? extra = null, NamespacedId? command = null)
     {
         var world = new WorldBuilder(extra is null ? [probe] : [probe, extra])
         {
@@ -214,7 +214,7 @@ public partial class GameHostTests
         {
             SlotCount = 2,
             TurnDelay = 2,
-            CommandTypes = [probe.Id],
+            CommandTypes = command is null ? [probe.Id] : [probe.Id, command.Value],
         }.Build();
         return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow);
     }
@@ -285,6 +285,7 @@ public partial class GameHostTests
         public int MessageByteLimit => _peer.MessageByteLimit;
         internal byte[]? Order;
         internal int OrderOwner;
+        internal int Orders;
 
         public void Send(int toPeer, ReadOnlySpan<byte> message)
         {
@@ -292,6 +293,7 @@ public partial class GameHostTests
             {
                 OrderOwner = Environment.CurrentManagedThreadId;
                 Order = message.ToArray();
+                Orders++;
             }
 
             _peer.Send(toPeer, message);

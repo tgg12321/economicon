@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The kinds of workshop that can be built, each running one recipe. The nth one of a kind costs
+// costBase * costGrowth^n coins, and no more than mostOwned of a kind may ever stand: the cap is what bounds
+// the coins a run can earn (work/m7-idle-rules/progress.md, T1, the game's numbers).
+[
+  {
+    "type": "idle:workshop-kind",
+    "id": "idle:digsite",
+    "label": "digsite",
+    "recipe": "idle:dig",
+    "startingCount": 1,
+    "costBase": 15,
+    "costGrowth": 1.15,
+    "mostOwned": 120
+  },
+  {
+    "type": "idle:workshop-kind",
+    "id": "idle:pressworks",
+    "label": "pressworks",
+    "recipe": "idle:press",
+    "startingCount": 1,
+    "costBase": 150,
+    "costGrowth": 1.15,
+    "mostOwned": 120
+  },
+  {
+    "type": "idle:workshop-kind",
+    "id": "idle:toolworks",
+    "label": "toolworks",
+    "recipe": "idle:assemble",
+    "startingCount": 1,
+    "costBase": 1500,
+    "costGrowth": 1.15,
+    "mostOwned": 120
+  },
+]

@@ -27,8 +27,25 @@ internal static class BenchSuites
 
         if (string.Equals(suite, PresentationSuite.Name, StringComparison.Ordinal))
         {
-            using var presentation = new PresentationSuite();
+            // The host rows' queue depth and fence trace are read here, because a scenario is declared before
+            // the verb reads the line that chose them (work/m4-d3d12-frame-budget, T2). A line the verb will
+            // refuse leaves the rows at their own defaults: nothing is measured from it.
+            var asked = BenchOptions.Of(suite, options[1..]);
+            using var presentation = new PresentationSuite
+            {
+                FramesInFlight = asked?.FramesInFlight ?? PresentationSuite.HostFramesInFlight,
+                TraceFences = asked?.TraceFences ?? false,
+            };
             return BenchCommand.Run(options, output, error, time, host, presentation.Scenarios());
+        }
+
+        // The sample game's own suite, which the binary holds because it holds the game's module
+        // (ModuleCatalog): a game in a repo of its own declares its suite the same way and hands it to the
+        // verb the same way (IdleGameSuite).
+        if (string.Equals(suite, IdleGameSuite.Name, StringComparison.Ordinal))
+        {
+            using var idle = new IdleGameSuite();
+            return BenchCommand.Run(options, output, error, time, host, idle.Scenarios());
         }
 
         // Both suites out of the one list: the engine declares its own scenarios and the rendering scene
@@ -44,6 +61,9 @@ internal static class BenchSuites
         // Said here, before a suite is made, so the message names every suite of the engine where the one that
         // was built could only name its own.
         return BenchCommand.UnknownSuite(
-            error, suite, $"{EngineSuite.Name}, {EngineSuite.RenderSuiteName}, {PresentationSuite.Name}");
+            error,
+            suite,
+            $"{EngineSuite.Name}, {EngineSuite.RenderSuiteName}, {IdleGameSuite.Name}, "
+                + PresentationSuite.Name);
     }
 }

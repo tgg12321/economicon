@@ -20,5 +20,20 @@
          names reaches it both in a checkout and beside the binaries. -->
     <Content Include="pack/**/*.json" CopyToOutputDirectory="PreserveNewest"
              Link="samples/SampleBasePack/pack/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The pictures the pack's art IDs name, on the path the texture loader derives from an ID. -->
+    <Content Include="pack/**/*.png" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleBasePack/pack/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The font the pack's text is set in, on the path the font library derives from an ID, and its licence
+         beside it. It is the one font the repository holds (src/Economicon.Cli/fonts), linked rather than
+         copied so the bytes exist once; the Apache-2.0 notice has to travel with them. -->
+    <Content Include="../../src/Economicon.Cli/fonts/syncopate/Syncopate-Regular.ttf"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleBasePack/pack/fonts/sample/syncopate.ttf" />
+    <Content Include="../../src/Economicon.Cli/fonts/syncopate/LICENSE.txt"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleBasePack/pack/fonts/sample/syncopate-LICENSE.txt" />
+    <Content Include="../../src/Economicon.Cli/fonts/syncopate/README.md"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleBasePack/pack/fonts/sample/syncopate-README.md" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>IdleGame</RootNamespace>
+    <EconomiconSimTier>L</EconomiconSimTier>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
+    <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="pack/**/*.json" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/IdleGame/pack/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

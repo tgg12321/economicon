@@ -51,6 +51,11 @@ internal static class Pixels
         return others;
     }
 
+    /// <inheritdoc cref="CountOtherThan(ReadOnlySpan{byte}, int, PixelBlock, byte, byte, byte, byte)"/>
+    public static int CountOtherThan(
+        ReadOnlySpan<byte> pixels, int pictureWidth, PixelBlock block, Rgba colour) =>
+        CountOtherThan(pixels, pictureWidth, block, colour.Red, colour.Green, colour.Blue, colour.Alpha);
+
     /// <summary>
     /// How far the furthest channel of the block's pixels is from <paramref name="expected"/>, so a test of
     /// colours the GPU computes can state the tolerance it allows per channel.

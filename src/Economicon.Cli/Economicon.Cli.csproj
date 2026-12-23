@@ -59,6 +59,9 @@
     <InternalsVisibleTo Include="Economicon.Cli.WithoutSdl.Tests" />
     <!-- EconProcessTests reads the one verb table to say which commands an unknown verb is answered with,
          so adding a verb cannot leave a second list of them behind (work/m2-control-api/progress.md, T10). -->
+    <!-- The host row's test reads the presses a measured pass must answer, so the number it asserts is the
+         one the pass faults on and not a copy of it (work/m4-d3d12-frame-budget/progress.md, T5). -->
+    <InternalsVisibleTo Include="Economicon.Cli.Rendering.Tests" />
     <InternalsVisibleTo Include="Economicon.Quality.Tests" />
   </ItemGroup>
   <ItemGroup>
@@ -71,6 +74,9 @@
          Machines). -->
     <ProjectReference Include="../Economicon.FloatMath/Economicon.FloatMath.csproj" />
     <ProjectReference Include="../Economicon.Content/Economicon.Content.csproj" />
+    <!-- The mod loader, so econ run builds the modules a scenario's packs carry: the loader is the one place
+         a pack's own assembly is read (work/m6-mod-loader/goal.md, Done when, item 1). -->
+    <ProjectReference Include="../Economicon.Mods/Economicon.Mods.csproj" />
     <!-- The engine suite's reload-under-load scenario watches a pack folder and prepares a reload in the
          background, which is what the hot-reload assembly does (work/m3-hot-reload/goal.md, Performance). -->
     <ProjectReference Include="../Economicon.HotReload/Economicon.HotReload.csproj" />
@@ -99,5 +105,6 @@
          (work/m3-world-content/progress.md, T11). Its files travel with the binary too, so econ run and econ
          content reach a real pack wherever econ was published. -->
     <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
+    <ProjectReference Include="../../samples/IdleGame/IdleGame.csproj" />
   </ItemGroup>
 </Project>

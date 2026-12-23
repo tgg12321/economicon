@@ -9,19 +9,25 @@ namespace Economicon.Host;
 public readonly ref struct ViewFrame
 {
     internal ViewFrame(
-        IRenderer renderer, InputState input, InputBindings bindings, HostFrameReport report, (int Width, int Height) size)
+        IRenderer renderer, InputState input, InputBindings bindings, HostFrameReport report,
+        float displayScale, (int Width, int Height) sizeInPixels)
     {
         _report = report;
         Renderer = renderer;
         Input = input;
         Bindings = bindings;
-        Size = size;
+        DisplayScale = displayScale;
+        SizeInPixels = sizeInPixels;
     }
 
-    /// <summary>Mark a visible response to a keyboard or mouse press in this picture.</summary>
+    /// <summary>
+    /// Mark a visible response to this frame's input in this picture. The frame it is called in is the frame
+    /// the report names, so a response to something no press carried - the pointer moving onto a widget, or
+    /// the wheel turning - is reported as well as a response to a press.
+    /// </summary>
     public void Respond()
     {
-        _report.ResponseFrame = _report.PumpedFrame;
+        _report.ResponseFrame = _report.HostFrame;
     }
 
     private readonly HostFrameReport _report;
@@ -36,8 +42,11 @@ public readonly ref struct ViewFrame
     public InputBindings Bindings { get; }
 
     /// <summary>
-    /// Pixel size of the surface being drawn. A view captured on its own is drawn at the size that capture
-    /// asked for, not the window's, so a view lays out from this and never from the host's current size.
+    /// How many pixels the display puts on a point of interface, as the window reports it, or as the host was
+    /// told for a target with no window. Interface sizes itself from this and the player's own multiplier.
     /// </summary>
-    public (int Width, int Height) Size { get; }
+    public float DisplayScale { get; }
+
+    /// <summary>Width and height in pixels of the picture being drawn.</summary>
+    public (int Width, int Height) SizeInPixels { get; }
 }

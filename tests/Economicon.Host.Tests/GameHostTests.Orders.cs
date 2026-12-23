@@ -23,7 +23,12 @@ public partial class GameHostTests
         {
             smoke.MappedOrder(rate, click: false);
             smoke.MappedOrder(rate, click: true);
+            smoke.SampleSceneRecolour_HeldAtAnySpeed_MarksOneFrameAndRecoloursFromTheTargetTick(rate);
         }
+
+        smoke.SampleSceneView_DrawsOneTintedSpritePerPublishedFigure_AndFollowsTheValuesItPublishes();
+        smoke.SampleSceneInput_InjectedOnEitherSideOfThePump_MarksTheFirstFrameBegunAfterItIsPumped(click: false);
+        smoke.SampleSceneInput_InjectedOnEitherSideOfThePump_MarksTheFirstFrameBegunAfterItIsPumped(click: true);
     }
 
     [Test]
@@ -40,16 +45,16 @@ public partial class GameHostTests
         var load = ContentLoad.Of(packs, ModuleDefTypes.Of(probe), new RuleValueCatalogue([]), host.Bindings.Load);
         Assert.That(load.Errors, Is.Empty);
         var clock = new Clock();
+        // The renderer's own texel for filled rectangles reaches the GPU over a frame of its own, and a
+        // rectangle drawn before it arrives is skipped, so the test starts once one has been drawn.
         var upload = new NamespacedId("test:upload");
-        Texture? texture = null;
-        host.OpenView(upload, frame => texture ??= frame.Renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 }));
-        Assert.That(SpinWait.SpinUntil(() =>
+        host.OpenView(upload, frame =>
         {
-            host.NextFrame(default);
-            return texture?.IsReady == true;
-        }, 10000), Is.True);
+            frame.Renderer.UseCamera(RenderPass.Overlays, OrthographicCamera.OverPixels(8, 8));
+            Pixel(frame.Renderer, 0, 255);
+        });
+        Assert.That(SpinWait.SpinUntil(() => host.NextFrame(default).SpritesDrawn > 0, 10000), Is.True);
         host.CloseView(upload);
-        using var white = texture!;
         var value = new NamespacedId("test:value");
         var id = new NamespacedId("test:effect");
         var floor = new FloorView(3);
@@ -78,13 +83,13 @@ public partial class GameHostTests
                     var key = frame.Input.WasKeyPressed(Key.Space);
                     if (key || frame.Input.WasMouseButtonPressed(MouseButton.Left))
                     {
-                        Pixel(frame.Renderer, white, 0, key ? (byte)255 : (byte)127);
+                        Pixel(frame.Renderer, 0, key ? (byte)255 : (byte)127);
                         frame.Respond();
                     }
 
                     if (!lease.Rows.IsEmpty)
                     {
-                        Pixel(frame.Renderer, white, 1, (byte)lease.Rows[0]);
+                        Pixel(frame.Renderer, 1, (byte)lease.Rows[0]);
                     }
                 });
         };
@@ -96,7 +101,6 @@ public partial class GameHostTests
         Applied(host, rate == 0 ? 20 : rate, 0);
         clock.Add(interval);
         clock.Settle();
-        TheFloorsTexelOnTheGpu(host);
         try
         {
             if (rate == 0)
@@ -202,29 +206,8 @@ public partial class GameHostTests
         }
     }
 
-    // The mod's floor view makes its own texel in its first draw, and a texture's pixels reach the GPU over
-    // the frames after that, so the frames until then skip the floor's sprites (Economicon.Render,
-    // IRenderer). Drawn here, before a press is in flight, so the strict frames below see the whole floor.
-    private static void TheFloorsTexelOnTheGpu(GameHost host)
-    {
-        var pixels = new byte[8 * 8 * 4];
-        Assert.That(
-            SpinWait.SpinUntil(
-                () =>
-                {
-                    host.NextFrame(new Rgba(0, 0, 0, 255));
-                    host.WaitForFrame();
-                    host.ReadPixels(pixels);
-                    return pixels[0] != 0;
-                },
-                10000),
-            Is.True,
-            "the floor's texel reached the GPU");
-    }
-
-    private static void Pixel(IRenderer renderer, Texture white, int x, byte channel) =>
-        renderer.DrawSprite(RenderPass.Overlays, white, new Material(TextureFilter.Nearest),
-            new Sprite(new Vector2(x, 6), Vector2.One, new TexelRect(0, 0, 1, 1), new Rgba(0, channel, 0, 255)));
+    private static void Pixel(IRenderer renderer, int x, byte channel) =>
+        renderer.DrawRectangle(RenderPass.Overlays, new Vector2(x, 6), Vector2.One, new Rgba(0, channel, 0, 255));
 
     private static void Picture(GameHost host, long tick, int marker, int effect, bool closed = false, int refused = 0)
     {

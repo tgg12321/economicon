@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using System.Text.Json;
 using Economicon.Core;
 using NUnit.Framework;
@@ -15,9 +16,19 @@ namespace Economicon.Cli.Rendering.Tests;
 [NonParallelizable]
 public class ArtLoadScenarioTests
 {
-    // Enough frames for 400 MiB of pixels at the renderer's own bytes a frame, and a bound so a scene that
-    // never finishes fails here instead of hanging the gate.
-    private const int MostFramesToWaitForTheArt = 1_000;
+    // A load has stopped, and fails here instead of hanging the gate, once this many frames and this long have
+    // both gone by with no texture arriving. Frames alone cannot say so: the threads that decode and stage the
+    // art run beside them, and a busy machine draws any number of frames before it runs those threads (CI,
+    // Linux: 98 of 100 textures after 1,000 frames).
+    private const int FramesWithoutATextureThatMeanStuck = 1_000;
+    private static readonly TimeSpan TimeWithoutATextureThatMeansStuck = TimeSpan.FromMinutes(2);
+
+    private static readonly (int Sprites, int Width, int Height) FullScene =
+        (SpritesLoad.SceneSprites, SpritesLoad.SceneWidth, SpritesLoad.SceneHeight);
+
+    // Waiting for a hundred textures takes hundreds of frames, and at full size they took 26 minutes on a CI
+    // machine without a GPU. The test that ticks once draws the full scene; the textures are full size in both.
+    private static readonly (int Sprites, int Width, int Height) SmallScene = (1_000, 320, 180);
 
     private EngineSuite _engine = null!;
     private BenchmarkScenario _scenario = null!;
@@ -40,6 +51,7 @@ public class ArtLoadScenarioTests
     [Category("Slow")]
     public void ArtLoadScenario_TickedWhileItsTexturesAreStillLoading_DrawsTheSceneWithoutWaitingForThem()
     {
+        _engine.ArtLoadScene = FullScene;
         var runTick = _scenario.Start(TimeProvider.System);
         runTick(0);
 
@@ -67,12 +79,13 @@ public class ArtLoadScenarioTests
     [Category("Slow")]
     public void ArtLoadScenario_OnceEveryTextureHasReachedTheGpu_DrawsThemAllAndSaysWhatEachCost()
     {
+        _engine.ArtLoadScene = SmallScene;
         var runTick = _scenario.Start(TimeProvider.System);
-        RunUntilTheArtIsReady(runTick);
+        var nextFrame = RunUntilTheArtIsReady(runTick);
 
         // The frame that carried the last texture's rows to the GPU had already drawn when it became ready,
         // so it is the frame after it that draws every texture.
-        runTick(MostFramesToWaitForTheArt);
+        runTick(nextFrame);
 
         var frame = FrameOf(_scenario);
         var report = JsonDocument.Parse(_scenario.LastTickJson?.Invoke() ?? "null");
@@ -82,7 +95,7 @@ public class ArtLoadScenarioTests
             Assert.That(frame.GetProperty("spritesSkipped").GetInt32(), Is.Zero);
             Assert.That(
                 frame.GetProperty("spritesDrawn").GetInt32(),
-                Is.EqualTo(SpritesLoad.SceneSprites + EngineSuite.ArtLoadTextures));
+                Is.EqualTo(SmallScene.Sprites + EngineSuite.ArtLoadTextures));
             Assert.That(
                 frame.GetProperty("drawCalls").GetInt32(),
                 Is.EqualTo(SpritesLoad.Textures + EngineSuite.ArtLoadTextures),
@@ -126,18 +139,33 @@ public class ArtLoadScenarioTests
         return report.RootElement.GetProperty("frame").Clone();
     }
 
-    private void RunUntilTheArtIsReady(Action<long> runTick)
+    // Draws until every texture is on the GPU and says which frame comes next.
+    private long RunUntilTheArtIsReady(Action<long> runTick)
     {
-        for (var frame = 0; frame < MostFramesToWaitForTheArt; frame++)
+        var ready = 0;
+        var frameOfTheLastArrival = 0L;
+        var sinceTheLastArrival = Stopwatch.StartNew();
+        for (var frame = 0L; ; frame++)
         {
             runTick(frame);
-            if (_engine.ArtLoadTexturesReady == EngineSuite.ArtLoadTextures)
+            var readyNow = _engine.ArtLoadTexturesReady;
+            if (readyNow == EngineSuite.ArtLoadTextures)
             {
-                return;
+                return frame + 1;
+            }
+
+            if (readyNow > ready)
+            {
+                ready = readyNow;
+                frameOfTheLastArrival = frame;
+                sinceTheLastArrival.Restart();
+            }
+            else if (frame - frameOfTheLastArrival >= FramesWithoutATextureThatMeanStuck
+                && sinceTheLastArrival.Elapsed >= TimeWithoutATextureThatMeansStuck)
+            {
+                Assert.Fail(
+                    $"{ready} of {EngineSuite.ArtLoadTextures} textures reached the GPU, the last at frame {frameOfTheLastArrival}, and none in the {sinceTheLastArrival.Elapsed.TotalSeconds:0} s and {frame - frameOfTheLastArrival} frames since: {string.Join(' ', _scenario.Faults?.Invoke() ?? [])}");
             }
         }
-
-        Assert.Fail(
-            $"Only {_engine.ArtLoadTexturesReady} of {EngineSuite.ArtLoadTextures} textures reached the GPU in {MostFramesToWaitForTheArt} frames.");
     }
 }

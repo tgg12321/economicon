@@ -14,6 +14,7 @@ namespace Economicon.Cli;
 [JsonSerializable(typeof(DiagRun))]
 [JsonSerializable(typeof(BenchReport))]
 [JsonSerializable(typeof(ComparisonReport))]
+[JsonSerializable(typeof(PictureComparison))]
 [JsonSerializable(typeof(ContentReport))]
 [JsonSerializable(typeof(TrailSummary))]
 [JsonSerializable(typeof(RuleSamplesReport))]

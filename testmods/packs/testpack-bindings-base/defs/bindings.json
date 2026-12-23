@@ -15,6 +15,13 @@
   },
   {
     "type": "engine:input-binding",
+    "id": "testpack.bindings:zoom-on-the-wheel",
+    "action": "testpack.bindings:zoom",
+    "device": "mouse",
+    "input": "WheelUp"
+  },
+  {
+    "type": "engine:input-binding",
     "id": "testpack.bindings:fire-on-a-key",
     "action": "testpack.bindings:fire",
     "device": "keyboard",

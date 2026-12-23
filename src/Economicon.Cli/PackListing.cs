@@ -33,11 +33,19 @@ internal sealed record PackListing(int Total, int Skipped, int Limit, ImmutableA
                     each => new DependencyListed(each.Id, each.Versions?.ToString()))],
                 NameOf(pack.Reason),
                 pack.Reason == PackOrderReason.FollowsDependency ? pack.Follows : null,
-                pack.Manifest.CarriesCode));
+                pack.Manifest.CarriesCode,
+                AssemblyListing.Of(pack.Manifest.Assemblies, skipped, limit)));
         }
 
         return new PackListing(packs.Length, skipped, limit, shown.DrainToImmutable());
     }
+
+    /// <summary>The word a manifest writes for a half of the engine, which this output writes back.</summary>
+    internal static string NameOf(PackAssemblyRuns runs) => runs switch
+    {
+        PackAssemblyRuns.Presentation => "presentation",
+        _ => "simulation",
+    };
 
     /// <summary>The name a pack's place is reported under, which a tool reading this output matches on.</summary>
     private static string NameOf(PackOrderReason reason) => reason switch

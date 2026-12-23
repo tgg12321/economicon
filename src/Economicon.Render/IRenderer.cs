@@ -143,6 +143,35 @@ public interface IRenderer
     public void UseCamera(RenderPass pass, in OrthographicCamera camera);
 
     /// <summary>
+    /// Cuts everything drawn into that pass after this call to the rectangle, in the pass's own world units.
+    /// A pass holds the clip it was last given until the frame ends or it is given another; the clip belongs
+    /// to the pass and to the frame, so no pass starts a frame clipped.
+    /// </summary>
+    /// <remarks>
+    /// Sprites are axis-aligned, so the engine cuts each sprite's rectangle and texture coordinates rather
+    /// than asking the GPU to scissor, and a clip therefore never splits a batch (progress.md, T7).
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The pass draws nothing.</exception>
+    /// <exception cref="InvalidOperationException">No frame is running.</exception>
+    public void ClipTo(RenderPass pass, in ClipRect clip);
+
+    /// <summary>
+    /// Fills a rectangle of the pass's world units with one colour, cut to the pass's clip, ordered among the
+    /// pass's sprites by its sort key. The engine owns the texel it is drawn through, so a caller needs no
+    /// texture of its own for a solid fill.
+    /// </summary>
+    /// <remarks>
+    /// That texel reaches the GPU like any other texture, so rectangles drawn in a renderer's first frames
+    /// are skipped and counted in <see cref="FrameReport.SpritesSkipped"/> until it has arrived.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The pass draws nothing.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// No frame is running, this frame gave that pass no camera, or the frame already holds as many sprites
+    /// as <see cref="RendererSettings.SpritesPerFrame"/> allows.
+    /// </exception>
+    public void DrawRectangle(RenderPass pass, Vector2 position, Vector2 size, Rgba tint, int sortKey = 0);
+
+    /// <summary>
     /// Takes one sprite for one of the frame's passes, drawn through the camera that pass was given. The frame
     /// draws its passes in <see cref="RenderPass"/>'s order, and within a pass draws the sprites from the
     /// lowest <see cref="Sprite.SortKey"/> to the highest, equal keys in the order they were given, however

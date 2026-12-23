@@ -369,4 +369,27 @@ public sealed partial class EngineSuite
         Median: TimeSpan.MaxValue,
         Percentile99: TimeSpan.MaxValue,
         Maximum: TimeSpan.FromMilliseconds(13.9));
+
+    // table-load's definition: one table of 10,000 rows by 8 columns of text, whole numbers and fixed-point
+    // values in a 2,560 by 1,440 area (work/m5-table-spike/goal.md, *Performance*; the shape in TableLoad).
+    // The 10,000 measured frames the goal asks for, after two sorts' worth of warm-up, so the first measured
+    // frame finds a table that has been laid out, sorted and drawn before. A sort lands in 69 measured
+    // frames, which is enough of them to have a median of their own.
+    private const int TableLoadWarmUpFrames = 2 * TableLoad.SortEveryFrames;
+    private const int TableLoadMeasuredFrames = 10_000;
+
+    // The table's budget. goal.md's provisional median is 1 ms; seven Release passes on the owner's PC, four
+    // of them four at a time, measured medians of 6.6 to 6.7 us, 99th percentiles of 71.9 to 124.9 us and
+    // slowest frames of 0.770 to 1.503 ms, every one of them a frame that sorted
+    // (work/m5-table-spike/progress.md, T7). The median is tightened to 50 us, which is 7.5x the slowest
+    // median measured: the median held to a tenth of a microsecond across every pass, but a frame of
+    // microseconds shares its cores with the owner's game, and the baseline comparison is what catches a
+    // regression finer than that. The 99th percentile is 2.4x the worst measured and the maximum 2x the
+    // slowest frame, both of which vary by half a pass to a pass. The maximum stays well under design
+    // section 9's 6.9 ms frame, so a sort that would eat a frame fails the pass instead of passing it. A
+    // provisional budget may be tightened and never loosened (goal.md, *Performance*).
+    private static readonly TickBudget TableLoadBudget = new(
+        Median: TimeSpan.FromMicroseconds(50),
+        Percentile99: TimeSpan.FromMicroseconds(300),
+        Maximum: TimeSpan.FromMilliseconds(3));
 }

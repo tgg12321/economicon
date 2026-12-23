@@ -11,44 +11,51 @@ public class RepoCopyTests
 
     private static readonly TimeSpan GitTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
 
-    [Test]
-    public async Task Create_CopiesTheTrackedFilesIntoACleanGitRepositoryOutsideTheWorktree()
+    // One copy for the tests that only read or change a finished one; its state is read before any of them runs.
+    private RepoCopy _copy = null!;
+    private CommandResult _statusOnceMade = null!;
+
+    [OneTimeSetUp]
+    public async Task CopyTheRepo()
     {
-        using var copy = await RepoCopy.CreateAsync();
+        _copy = await RepoCopy.CreateAsync();
+        _statusOnceMade = await Command.RunAsync(_copy.Root, GitTimeout, "git", "status", "--porcelain");
+    }
 
-        var status = await Command.RunAsync(copy.Root, GitTimeout, "git", "status", "--porcelain");
+    [OneTimeTearDown]
+    public void RemoveTheCopy() => _copy.Dispose();
 
+    [Test]
+    public void Create_CopiesTheTrackedFilesIntoACleanGitRepositoryOutsideTheWorktree()
+    {
         Assert.Multiple(() =>
         {
-            Assert.That(copy.Root, Does.Not.StartWith(Worktree.Root));
-            Assert.That(copy.PathOf("scripts/check.ps1"), Does.Exist);
-            Assert.That(copy.PathOf("tests/Economicon.Quality.Tests/bin"), Does.Not.Exist);
-            Assert.That(status, Is.EqualTo(new CommandResult(0, "", "")));
+            Assert.That(_copy.Root, Does.Not.StartWith(Worktree.Root));
+            Assert.That(_copy.PathOf("scripts/check.ps1"), Does.Exist);
+            Assert.That(_copy.PathOf("tests/Economicon.Quality.Tests/bin"), Does.Not.Exist);
+            Assert.That(_statusOnceMade, Is.EqualTo(new CommandResult(0, "", "")));
         });
     }
 
     [Test]
-    public async Task Replace_ChangesTheFileInTheCopyAndNotInTheWorktree()
+    public void Replace_ChangesTheFileInTheCopyAndNotInTheWorktree()
     {
-        using var copy = await RepoCopy.CreateAsync();
         var inTheWorktree = File.ReadAllText(Path.Combine(Worktree.Root, EngineInfo));
 
-        copy.Replace(EngineInfo, "ContractVersion = 0", "ContractVersion = 1");
+        _copy.Replace(EngineInfo, "ContractVersion = 0", "ContractVersion = 1");
 
         Assert.Multiple(() =>
         {
-            Assert.That(File.ReadAllText(copy.PathOf(EngineInfo)), Does.Contain("ContractVersion = 1"));
+            Assert.That(File.ReadAllText(_copy.PathOf(EngineInfo)), Does.Contain("ContractVersion = 1"));
             Assert.That(File.ReadAllText(Path.Combine(Worktree.Root, EngineInfo)), Is.EqualTo(inTheWorktree));
         });
     }
 
     [Test]
-    public async Task Replace_OfTextTheFileDoesNotHold_Throws()
+    public void Replace_OfTextTheFileDoesNotHold_Throws()
     {
-        using var copy = await RepoCopy.CreateAsync();
-
         Assert.That(
-            () => copy.Replace(EngineInfo, "no such text", "anything"),
+            () => _copy.Replace(EngineInfo, "no such text", "anything"),
             Throws.InvalidOperationException.With.Message.Contains("no such text"));
     }
 

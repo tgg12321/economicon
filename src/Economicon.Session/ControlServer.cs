@@ -27,8 +27,9 @@ public sealed class ControlServer : IDisposable
     /// </summary>
     public const int DefaultRequestCapacity = 16;
 
-    // How long a client's own thread is given, as the serve ends, to finish writing the answer it is on
-    // before its connection is closed under it, and then to notice that it was closed.
+    // As the serve ends: how long a client with nothing left to be answered is given to go by itself before
+    // its connection is closed under it, and how long its thread is given to finish writing an answer it is
+    // on, and then to notice that the connection was closed.
     private static readonly TimeSpan AnswerPatience = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan EndPatience = TimeSpan.FromSeconds(2);
 
@@ -48,7 +49,7 @@ public sealed class ControlServer : IDisposable
     private readonly BlockingCollection<HandedOverRequest> _arrived;
     private readonly CancellationTokenSource _accepting = new();
     private readonly Lock _clients = new();
-    private readonly List<(Thread Thread, Stream Stream)> _connected = [];
+    private readonly List<ConnectedClient> _connected = [];
 
     // The thread accepting clients while the serve is open, and null before it opens and once it has been
     // closed: taken out of this field under Interlocked, so that the serve is closed once however many
@@ -211,21 +212,25 @@ public sealed class ControlServer : IDisposable
 
     private void EndTheConnections()
     {
-        (Thread Thread, Stream Stream)[] connections;
+        ConnectedClient[] connections;
         lock (_clients)
         {
             connections = [.. _connected];
             _connected.Clear();
         }
 
-        foreach (var (thread, stream) in connections)
+        foreach (var client in connections)
         {
+            // A request the world ran is answered on the client's own thread, which a busy machine can leave
+            // waiting its turn: closing the stream before the answer is written would cut it off.
+            _ = SpinWait.SpinUntil(() => !client.IsBeingAnswered, EndPatience);
+
             // A client that has had its answer and gone closes the connection itself; one that stayed is
             // waiting for a request it will never send, and closing the stream is what ends that wait.
-            if (!thread.Join(AnswerPatience))
+            if (!client.Thread.Join(AnswerPatience))
             {
-                stream.Dispose();
-                _ = thread.Join(EndPatience);
+                client.Stream.Dispose();
+                _ = client.Thread.Join(EndPatience);
             }
         }
     }
@@ -258,31 +263,29 @@ public sealed class ControlServer : IDisposable
         }
     }
 
-    private void StartServing(Stream client)
+    private void StartServing(Stream stream)
     {
-        var thread = new Thread(() => ServeOneClient(client))
-        {
-            IsBackground = true,
-            Name = "econ serve client",
-        };
+        var client = new ConnectedClient(stream, ServeOneClient);
 
         lock (_clients)
         {
-            _connected.Add((thread, client));
+            _connected.Add(client);
         }
 
-        thread.Start();
+        client.Thread.Start();
     }
 
-    private void ServeOneClient(Stream client)
+    private void ServeOneClient(ConnectedClient client)
     {
         try
         {
-            using (client)
+            using (client.Stream)
             {
                 using (var handOver = new HandedOverRequest())
-                using (var connection = new ControlConnection(client, _token, MethodsHandedOverBy(handOver)))
+                using (var connection =
+                    new ControlConnection(client.Stream, _token, MethodsHandedOverBy(handOver)))
                 {
+                    client.Connection = connection;
                     connection.Serve();
                 }
 
@@ -290,7 +293,7 @@ public sealed class ControlServer : IDisposable
                 // run -- is still on the connection here, and a connection closed with bytes nobody has read
                 // loses them on the loopback transport. Sending it on its way is the difference between a
                 // client reading why it was refused and a client told only that the connection broke.
-                ControlListener.Drain(client);
+                ControlListener.Drain(client.Stream);
             }
         }
         catch (Exception lost)
@@ -306,7 +309,7 @@ public sealed class ControlServer : IDisposable
         {
             lock (_clients)
             {
-                _ = _connected.Remove((Thread.CurrentThread, client));
+                _ = _connected.Remove(client);
             }
         }
     }
@@ -360,4 +363,28 @@ public sealed class ControlServer : IDisposable
 
     private static InvalidOperationException TheWorldHasStopped() =>
         new("this world has stopped and takes no more requests");
+
+    /// <summary>One connected client: its stream, and the thread that reads its requests and answers them.</summary>
+    private sealed class ConnectedClient
+    {
+        private volatile ControlConnection? _connection;
+
+        public ConnectedClient(Stream stream, Action<ConnectedClient> serve)
+        {
+            Stream = stream;
+            Thread = new Thread(() => serve(this)) { IsBackground = true, Name = "econ serve client" };
+        }
+
+        public Stream Stream { get; }
+
+        public Thread Thread { get; }
+
+        /// <summary>The connection the thread serves, once it has started.</summary>
+        public ControlConnection Connection
+        {
+            set => _connection = value;
+        }
+
+        public bool IsBeingAnswered => _connection is { IsAnswering: true };
+    }
 }
