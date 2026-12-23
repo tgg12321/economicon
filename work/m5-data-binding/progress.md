@@ -905,3 +905,30 @@ waits on `m4-frame-bench` reaching `main`. goal.md says the goal can finish and 
 held measurement listed in the summary as an open follow-up with its command and budget, so the next session
 runs `finish-goal` rather than looking for another task. Health is `on-track`, not `stuck`: nothing is
 waiting on an answer, the repo is green and the branch is ready for its review.
+
+## 2026-12-23 — finish: the gates before the review
+
+**The engine's full gate**, `pwsh -NoProfile -File scripts/check.ps1 -Full` on `e3dada0a`: `[ok] build 81.0s`,
+`[ok] tests (all) 623.4s`, `[ok] guard scan 9.1s`, **GREEN in 713.6s**, exit 0, with the seven notes for review
+this goal's tasks already gave reasons for (the five declared-public-API files, the generator's golden, and
+`tests/Economicon.UI.Tests/Gauge.cs:12`, the explicit layout the padding test needs — T5, line 531).
+
+**The game repo's full gate**, *Done when* item 8's other half, which no task of this goal owned:
+`scripts/check.ps1 -Full` in `../tradegame-game` with `EngineRoot=C:/Users/Trenton/source/repos/economicon--m5-data-binding/`:
+`[ok] build 10.7s`, `[ok] tests (all) 14.5s`, `[ok] guard scan 0.6s`, **GREEN in 25.8s**, exit 0, and that
+repo's `git status --porcelain` empty before and after. `dotnet msbuild src/Game/Game.csproj -getProperty:EngineRoot`
+with the same variable answers this worktree's path, so the run really built against this branch. It matters
+here and could not be derived from the diff the way `bench-ab` derived it: that repo imports
+`quality/Economicon.props`, which wires `src/Economicon.Analyzers` into every project it builds, and this goal
+adds a generator and six diagnostics to that assembly. Nothing in the diff touches `quality/` or
+`src/Economicon.Core`, which is all else the game repo consumes.
+
+**CI cannot be started on this branch, by design.** The owner changed `.github/workflows/ci.yml` on 2026-12-22
+so a branch is run in full only once it has a pull request, or by hand: `on: push` is `branches: [main]` only.
+`gh workflow run` is outside the guard's allowed set (`work/m1-ci-hash-compare/goal.md`, *Agents decide*), so
+this session cannot dispatch one. That is what the last four pushes starting nothing means — not a queue
+problem. The workflow doc agrees ("the full check runs ... on the goal's pull request; a push to a branch
+without one starts nothing"), so the run this goal is judged on is the pull request's, opened at the end of
+this session. The only run that exists on the branch is `51351812075` at `e25f993d`, red for the reason T7
+recorded: the hosted queue never acquired a runner for both macOS jobs, so `compare-trails` found three trails
+where it wants four and the three were identical to the byte.
