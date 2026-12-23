@@ -16,6 +16,14 @@ public sealed partial class WidgetTree
     /// else hovers, and a release anywhere else is no click. A press that began where this screen answers
     /// nothing belongs to whatever is behind it, and no release can turn it into a click here.
     /// </summary>
+    /// <summary>
+    /// Whether the pointer belongs to this screen as the last report left it: the frame reported was over a
+    /// widget that takes the pointer, or a widget of this screen is holding a press that began on it. A host
+    /// asks this to tell the game behind the screen that the click and the wheel are the interface's and not
+    /// its own.
+    /// </summary>
+    public bool PointerIsTaken { get; private set; }
+
     public int ReportPointer(PointerFrame frame, WidgetLooks looks)
     {
         ThrowIfThereAreNoPixelsYet();
@@ -34,6 +42,7 @@ public sealed partial class WidgetTree
         _hovered = WidgetHandle.None;
         _pressed = WidgetHandle.None;
         _holdingThePointer = WidgetHandle.None;
+        PointerIsTaken = false;
     }
 
     private int PressAndHover(PointerFrame frame)
@@ -42,6 +51,10 @@ public sealed partial class WidgetTree
         // whatever took its index.
         var holding = WidgetOf(_holdingThePointer);
         var under = WidgetTakingThePointerUnder(frame.XInPixels, frame.YInPixels);
+
+        // The press the screen is holding counts, including in the frame it is released in: the release
+        // belongs to the widget the press began on, not to the game behind it.
+        PointerIsTaken = holding != NoWidget || under != NoWidget;
         if (holding != NoWidget)
         {
             return ReleaseOrDrag(frame, holding, under);

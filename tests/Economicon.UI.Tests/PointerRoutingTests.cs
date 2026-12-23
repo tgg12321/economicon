@@ -289,6 +289,65 @@ internal sealed class PointerRoutingTests
         Assert.That(_tree.WidgetsLaidOutAgain, Is.Zero);
     }
 
+    [Test]
+    public void PointerIsTaken_ThePointerOverAWidgetThatAnswersIt_IsTrue()
+    {
+        Move(InTheTop);
+
+        Assert.That(_tree.PointerIsTaken, Is.True);
+    }
+
+    [Test]
+    public void PointerIsTaken_ThePointerBesideEveryWidget_IsFalse()
+    {
+        Move(InTheTop);
+
+        Move(Beside);
+
+        Assert.That(_tree.PointerIsTaken, Is.False);
+    }
+
+    [Test]
+    public void PointerIsTaken_ThePointerOverADisabledButton_IsFalse()
+    {
+        _top.Enabled = false;
+
+        Move(InTheTop);
+
+        Assert.That(_tree.PointerIsTaken, Is.False);
+    }
+
+    /// <summary>
+    /// A press that began on a widget keeps the pointer where the pointer goes: dragged off every widget the
+    /// screen still owns it, and the release that ends the press is still the screen's and not the game's.
+    /// </summary>
+    [Test]
+    public void PointerIsTaken_APressDraggedOffEveryWidgetAndReleasedThere_StaysTrueUntilTheFrameAfter()
+    {
+        Press(InTheTop);
+        Assert.That(_tree.PointerIsTaken, Is.True, "the frame the press began in");
+
+        Move(Beside, held: true);
+        Assert.That(_tree.PointerIsTaken, Is.True, "dragged off every widget");
+
+        Release(Beside);
+        Assert.That(_tree.PointerIsTaken, Is.True, "the frame the press ended in");
+
+        Move(Beside);
+
+        Assert.That(_tree.PointerIsTaken, Is.False);
+    }
+
+    [Test]
+    public void PointerIsTaken_AfterThePointerLeftTheWindowWhilePressed_IsFalse()
+    {
+        Press(InTheTop);
+
+        _tree.ReportThePointerLeft();
+
+        Assert.That(_tree.PointerIsTaken, Is.False);
+    }
+
     private int Move((int X, int Y) at, bool held = false) =>
         _tree.ReportPointer(new PointerFrame(at.X, at.Y) { IsDown = held }, WidgetLooks.Neutral);
 
