@@ -44,6 +44,11 @@ internal sealed class WidgetScreen : IDisposable
     private const int SettlingFrames = 3;
 
     private readonly JsonLinesLog _log = new(Stream.Null, world: 0, LogLevel.Warning);
+
+    // The keys the screen used over a frame and whether a field is being typed in, which is the whole of
+    // what a game tells the host about the keyboard: the set is kept and cleared each frame, as TakenInput
+    // asks of whoever fills it.
+    private readonly KeySet _keysTaken = new();
     private readonly PackSet _packs;
     private readonly GameHost _host;
     private readonly WidgetTree _tree = new(WarmthBarType.RegisteredBesideTheEngineKinds());
@@ -55,6 +60,10 @@ internal sealed class WidgetScreen : IDisposable
     private readonly GlyphAtlas _atlas = new(AtlasPageSize, pageCount: 1, padding: 1);
     private readonly FontLibrary _fonts;
     private readonly GlyphSupply _glyphs;
+
+    // The key the loaded pack puts the next-widget move on, read once with the pack rather than per frame:
+    // looking one up asserts, and an assertion allocates whatever the frame it is measured in does.
+    private readonly Key _moveTheFocusOn;
 
     private TextDrawer? _text;
     private UiDrawer? _drawer;
@@ -80,6 +89,7 @@ internal sealed class WidgetScreen : IDisposable
             _glyphs = new GlyphSupply(
                 _atlas, _fonts, GlyphPixelBudget, _log.CreateLogger("engine:text"));
             LoadTheNavigationKeys();
+            _moveTheFocusOn = TheKeyBoundTo(NavigationActions.IdOf(NavigationAction.FocusTheNext));
             Widget = build(_tree);
             _tree.LayOut(Pixels, Pixels);
             _host.InputStep = ReportThePointerAndTheKeyboard;
@@ -109,6 +119,18 @@ internal sealed class WidgetScreen : IDisposable
 
     /// <summary>The screen itself, for a widget whose state is read against the tree it sits in.</summary>
     public WidgetTree Tree => _tree;
+
+    /// <summary>The clipboard the screen's copying, cutting and pasting go through, never the PC's own.</summary>
+    public InMemoryClipboard Clipboard { get; } = new();
+
+    /// <summary>Whether the host has asked the system for text, which an offscreen host never has.</summary>
+    public bool TextInputStarted => _host.TextInputStarted;
+
+    /// <summary>
+    /// The modifier key a machine's own shortcuts are on: Command on macOS, Control everywhere else, which
+    /// is the one key a binding naming the shortcut modifier answers to.
+    /// </summary>
+    public static Key TheShortcutKey => OperatingSystem.IsMacOS() ? Key.LeftGui : Key.LeftControl;
 
     /// <summary>What the last frame of interface cost, as JSON.</summary>
     public string FrameJson()
@@ -170,19 +192,7 @@ internal sealed class WidgetScreen : IDisposable
     {
         ArgumentNullException.ThrowIfNull(alsoHeld);
 
-        var key = TheKeyBoundTo(action);
-        foreach (var modifier in alsoHeld)
-        {
-            _host.Injection.PressKey(modifier);
-        }
-
-        _host.Injection.PressKey(key);
-        Frame();
-        _host.Injection.ReleaseKey(key);
-        foreach (var modifier in alsoHeld)
-        {
-            _host.Injection.ReleaseKey(modifier);
-        }
+        PressAndRelease(TheKeyBoundTo(NavigationActions.IdOf(action)), alsoHeld);
     }
 
     /// <summary>
@@ -191,7 +201,7 @@ internal sealed class WidgetScreen : IDisposable
     /// </summary>
     public void HoldTheKeyBoundTo(NavigationAction action, int repeats)
     {
-        _host.Injection.PressKey(TheKeyBoundTo(action));
+        _host.Injection.PressKey(TheKeyBoundTo(NavigationActions.IdOf(action)));
         PumpTheRepeats(action, repeats);
     }
 
@@ -201,6 +211,56 @@ internal sealed class WidgetScreen : IDisposable
     /// </summary>
     public void RepeatTheHeldKeyBoundTo(NavigationAction action, int repeats) =>
         PumpTheRepeats(action, repeats);
+
+    /// <summary>
+    /// Presses the key the loaded bindings put an editing action on, together with whatever modifiers that
+    /// binding names, and pumps the one frame that answers it.
+    /// </summary>
+    public void PressTheKeyBoundTo(EditAction action, params Key[] alsoHeld)
+    {
+        ArgumentNullException.ThrowIfNull(alsoHeld);
+
+        PressAndRelease(TheKeyBoundTo(EditActions.IdOf(action)), alsoHeld);
+    }
+
+    /// <summary>
+    /// Types text, as the system does once it has made characters of the player's keys, and pumps the one
+    /// frame that answers it. Nothing here presses a key: a letter comes from the system and never from the
+    /// name of a key (goal.md, <i>Decisions already made</i>).
+    /// </summary>
+    public void Type(string text)
+    {
+        _host.Injection.TypeText(text);
+        Frame();
+    }
+
+    /// <summary>
+    /// Injects what an input method has composed so far, and pumps the one frame that answers it.
+    /// </summary>
+    /// <param name="text">The composition, which replaces whatever the method last composed.</param>
+    /// <param name="caret">Where in it new typing goes, or -1 for a method that said nothing.</param>
+    public void Compose(string text, int caret = -1)
+    {
+        _host.Injection.ComposeText(text, caret, replaced: -1);
+        Frame();
+    }
+
+    /// <summary>
+    /// Which column the caret stands in, in the last picture the host submitted, or -1 where no caret is
+    /// drawn. The atlas is left empty on purpose, so the caret's own colour is in the picture nowhere else.
+    /// </summary>
+    public int CaretColumn(int y)
+    {
+        for (var x = 0; x < Pixels; x++)
+        {
+            if (ColourAt(x, y) == WidgetLooks.Neutral.TextField.Caret)
+            {
+                return x;
+            }
+        }
+
+        return -1;
+    }
 
     /// <summary>
     /// Presses a key the navigation pack binds nothing to, and pumps the frame that answers it: the screen
@@ -239,6 +299,24 @@ internal sealed class WidgetScreen : IDisposable
         return tooltip.IsOpen(_tree, WidgetLooks.Neutral);
     }
 
+    /// <summary>Whether the host counted the last frame as one a press was pumped in.</summary>
+    public bool PumpedFrameWasTheLastOne => _host.Report.PumpedFrame == _host.Report.HostFrame;
+
+    /// <summary>
+    /// One frame of typing and a move of the focus, which is the frame the keyboard does its most work in:
+    /// a character arrives, the focus goes round the screen, and every one of them is answered. The character
+    /// alternates, so no frame is answered by a layout the frame before it had already cached.
+    /// </summary>
+    public void TypeAndMoveTheFocusOverAFrame(int run)
+    {
+        // The key is looked up before the measurement, not inside it: looking one up asserts, and an
+        // assertion of its own allocates whatever the frame does.
+        _host.Injection.TypeText(run % 2 == 0 ? "a" : "b");
+        _host.Injection.PressKey(_moveTheFocusOn);
+        _host.NextFrame(new Rgba(0, 0, 0, 255));
+        _host.Injection.ReleaseKey(_moveTheFocusOn);
+    }
+
     /// <summary>
     /// That the screen marked the last frame as its response, and that the host's report names that frame:
     /// the same frame the press was pumped in where one was, and a frame with nothing pumped in it where the
@@ -256,18 +334,32 @@ internal sealed class WidgetScreen : IDisposable
             "the frame a press was pumped in");
     }
 
-    private Key TheKeyBoundTo(NavigationAction action)
+    private Key TheKeyBoundTo(NamespacedId action)
     {
         Assert.That(
-            _host.Bindings.TryKey(NavigationActions.IdOf(action), out var key),
-            Is.True,
-            $"the loaded packs bind {NavigationActions.IdOf(action)} to a key");
+            _host.Bindings.TryKey(action, out var key), Is.True, $"the loaded packs bind {action} to a key");
         return key;
+    }
+
+    private void PressAndRelease(Key key, Key[] alsoHeld)
+    {
+        foreach (var modifier in alsoHeld)
+        {
+            _host.Injection.PressKey(modifier);
+        }
+
+        _host.Injection.PressKey(key);
+        Frame();
+        _host.Injection.ReleaseKey(key);
+        foreach (var modifier in alsoHeld)
+        {
+            _host.Injection.ReleaseKey(modifier);
+        }
     }
 
     private void PumpTheRepeats(NavigationAction action, int repeats)
     {
-        var key = TheKeyBoundTo(action);
+        var key = TheKeyBoundTo(NavigationActions.IdOf(action));
         for (var repeat = 0; repeat < repeats; repeat++)
         {
             _host.Injection.RepeatKey(key);
@@ -289,7 +381,8 @@ internal sealed class WidgetScreen : IDisposable
     // say, and this is the whole of what a game writes to put a screen in front of its own input.
     private TakenInput ReportThePointerAndTheKeyboard(InputState input)
     {
-        NavigateByTheFramesKeys(input);
+        _keysTaken.Clear();
+        TellTheScreenWhatTheKeyboardDid(input);
         _tree.ReportPointer(
             new PointerFrame((int)input.MouseX, (int)input.MouseY)
             {
@@ -300,28 +393,62 @@ internal sealed class WidgetScreen : IDisposable
                 AtMilliseconds = _atMilliseconds,
             },
             WidgetLooks.Neutral);
-        return new TakenInput { PointerIsTaken = _tree.PointerIsTaken };
+        return new TakenInput
+        {
+            PointerIsTaken = _tree.PointerIsTaken,
+            KeysTaken = _keysTaken,
+            TextIsBeingTyped = _tree.KeyboardIsTaken,
+        };
     }
 
-    // The frame's keyboard, event by event in the order it happened: every press and every repeat the system
-    // sent is looked up in the bindings, and whatever navigation action it names is told to the screen. The
-    // repeats are the system's own, so the screen keeps no timer, and nothing here names a key: which key
-    // navigates is the pack's to say.
-    private void NavigateByTheFramesKeys(InputState input)
+    // The frame's keyboard, event by event in the order it happened: text the system made of the keys goes
+    // into whatever is being typed in, an input method's composition is shown there, and every press and
+    // repeat is looked up in the bindings and told to the screen as the navigation move or the edit it names.
+    // The repeats are the system's own, so the screen keeps no timer, and nothing here names a key: which key
+    // does what is the pack's to say. A key the screen used goes into the set the host is told about, and a
+    // field being typed in takes the whole keyboard, because every letter is then the field's.
+    private void TellTheScreenWhatTheKeyboardDid(InputState input)
     {
+        if (_tree.KeyboardIsTaken)
+        {
+            _keysTaken.AddEveryKey();
+        }
+
         for (var at = 0; at < input.EventCount; at++)
         {
             var happened = input.EventAt(at);
-            if (happened.Kind is not (InputEventKind.KeyPress or InputEventKind.KeyRepeat))
+            switch (happened.Kind)
             {
-                continue;
+                case InputEventKind.TypedText:
+                    _tree.Type(happened.Text);
+                    break;
+                case InputEventKind.Composition:
+                    _tree.Compose(happened.Text, happened.CompositionCaret);
+                    break;
+                default:
+                    TellTheScreenWhatAKeyDid(input, happened.Key);
+                    break;
             }
+        }
+    }
 
-            if (_host.Bindings.TryAction(happened.Key, input, out var action)
-                && NavigationActions.TryOf(action, out var navigation))
+    private void TellTheScreenWhatAKeyDid(InputState input, Key key)
+    {
+        if (!_host.Bindings.TryAction(key, input, out var action))
+        {
+            return;
+        }
+
+        if (NavigationActions.TryOf(action, out var navigation))
+        {
+            if (_tree.Navigate(navigation) != WidgetTree.NoWidget)
             {
-                _tree.Navigate(navigation);
+                _keysTaken.Add(key);
             }
+        }
+        else if (EditActions.TryOf(action, out var edit) && _tree.Edit(edit, Clipboard) != WidgetTree.NoWidget)
+        {
+            _keysTaken.Add(key);
         }
     }
 
