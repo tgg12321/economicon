@@ -18,6 +18,10 @@ public class CiWorkflowTests
     // The comparison waits for as many files as the script that chose the machines says, never a number of its own.
     private const string TrailsOfTheRun = "${{ needs.machines.outputs.trails }}";
 
+    // The code pack's comparison waits for one file per machine and none from the native build, which
+    // refuses a pack that carries code: that count comes from the same script.
+    private const string CodeTrailsOfTheRun = "${{ needs.machines.outputs.codetrails }}";
+
     [Test]
     public void Workflows_LetNoStepOrJobFailWithoutFailingTheRun()
     {
@@ -90,9 +94,9 @@ public class CiWorkflowTests
         });
     }
 
-    // Each machine's fingerprint file is two writes: the generated packs the CLI makes, then the packs
-    // committed in the checkout. A job that did only the first would upload a file the comparison is happy
-    // with and the committed packs would go unchecked on that machine, which is the half the goal asks for.
+    // Each machine's fingerprint file is two writes: the generated packs the CLI makes, then the sample packs
+    // the engine ships. A job that did only the first would upload a file the comparison is happy with and
+    // the sample packs would go unchecked on that machine, which is the half the goal asks for.
     [Test]
     public void Workflows_WriteTheSampleFingerprintsIntoEveryFingerprintFileTheyCompare()
     {
@@ -106,13 +110,12 @@ public class CiWorkflowTests
         });
     }
 
-    // Fingerprint files are the same bytes whether or not the pack-folder lines were ever appended to them,
+    // Fingerprint files are the same bytes whether or not the sample lines were ever appended to them,
     // so the comparison has to be told to require them by name. Without that, a producing step that stopped
-    // running would leave the job green having compared nothing about the pack the engine ships, that pack
-    // under the sample data mod, or the pack that carries a mod's code (goal.md, "The fingerprint gate is
-    // complete"; work/m6-code-fingerprint/goal.md, *Done when*, "The same file gives the same fingerprint").
+    // running would leave the job green having compared nothing about the pack the engine ships or about
+    // that pack under the sample data mod (goal.md, "The fingerprint gate is complete").
     [Test]
-    public void CheckWorkflow_HoldsTheFingerprintComparisonToEveryPackFolderLineOnEveryMachine()
+    public void CheckWorkflow_HoldsTheFingerprintComparisonToBothSampleLinesOnEveryMachine()
     {
         var step = StepNamed("The content fingerprints are the same bytes");
 
@@ -120,6 +123,40 @@ public class CiWorkflowTests
         {
             Assert.That(step, Does.Contain($"-Expected {TrailsOfTheRun}"));
             Assert.That(step, Does.Contain($"-Required \"{SampleFingerprintLines.Required}\""));
+        });
+    }
+
+    // The same hole again on the one line that moves when a machine reads a mod's bytes differently: a code
+    // fingerprint file that never had its line appended compares equal to every other such file, and the job
+    // would be green having compared nothing about the pack that carries code. The count is the machines
+    // that load mod code, so the native build's missing file cannot be read as a machine that agreed
+    // (work/m6-code-fingerprint/goal.md, *Done when*, "The same file gives the same fingerprint").
+    [Test]
+    public void CheckWorkflow_HoldsTheCodePacksComparisonToItsLineOnEveryMachineThatLoadsModCode()
+    {
+        var step = StepNamed("The code pack's content fingerprint is the same bytes");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(step, Does.Contain($"-Expected {CodeTrailsOfTheRun}"));
+            Assert.That(step, Does.Contain($"-Required \"{SampleFingerprintLines.CodePack}\""));
+        });
+    }
+
+    // The native build is the one build that writes no code fingerprint, because it loads no mod code at
+    // all: asking it for one would fail its job, and leaving it in the compared count would redden a run
+    // over a file nobody wrote.
+    [Test]
+    public void Workflows_AskForTheCodePacksFingerprintOnEveryBuildButTheNativeOne()
+    {
+        var fingerprinted = BuildsAsked("sample-fingerprints.ps1");
+        var withTheirCode = BuildsAsked("-CodeOut");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(withTheirCode, Is.Not.Empty);
+            Assert.That(fingerprinted, Is.SupersetOf(withTheirCode));
+            Assert.That(withTheirCode, Has.None.Contains("assembly=none"), "the native build asks for none");
         });
     }
 

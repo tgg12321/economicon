@@ -37,6 +37,7 @@ jobs:
       check: ${{ steps.choose.outputs.check }}
       systems: ${{ steps.choose.outputs.systems }}
       trails: ${{ steps.choose.outputs.trails }}
+      codetrails: ${{ steps.choose.outputs.codetrails }}
     steps:
       - uses: actions/checkout@v4
       - name: Choose the machines
@@ -120,24 +121,33 @@ jobs:
           path: ${{ runner.temp }}/trail-${{ matrix.trail }}.txt
           # The default only warns, which would let the comparing job see three files and nobody ask why.
           if-no-files-found: error
-      # The content fingerprints of the same build, five lines in one file: the engine's generated pack and
-      # that pack with a mod pack over it, then the shipped sample pack, the same pack with the sample data
-      # mod over it, and the committed pack that carries a mod's code - each carrying the number and the
-      # parts it is made of, the code pack's line with the hash of the file its bytes became an assembly
-      # from. Both commands are the documented ones anybody can run by hand on any machine, so a machine
-      # that is not in CI can be compared with CI. No pipe after either: the step fails on their own exit
-      # codes.
+      # The content fingerprints of the same build, four lines in one file: the engine's generated pack and
+      # that pack with a mod pack over it, then the shipped sample pack and the same pack with the sample
+      # data mod over it, each carrying the number and the three parts it is made of. Both commands are the
+      # documented ones anybody can run by hand on any machine, so a machine that is not in CI can be
+      # compared with CI. No pipe after either: the step fails on their own exit codes.
+      # -CodeOut writes the fifth line into a file of its own: the committed pack that carries a mod's code,
+      # with the hash of the file its bytes became an assembly from. It is a second file because the native
+      # build below refuses a pack that carries code at all, so it has no such line to be compared over
+      # (work/m6-code-fingerprint/goal.md, *Done when*, "The same file gives the same fingerprint").
       - name: Write the content fingerprints
         shell: pwsh
         run: |
           dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll hash-trail $env:FINGERPRINT_TRAIL --out "$env:RUNNER_TEMP/fingerprint-${{ matrix.trail }}.txt"
-          pwsh -NoProfile -File .github/sample-fingerprints.ps1 -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll -Out "$env:RUNNER_TEMP/fingerprint-${{ matrix.trail }}.txt"
+          pwsh -NoProfile -File .github/sample-fingerprints.ps1 -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll -Out "$env:RUNNER_TEMP/fingerprint-${{ matrix.trail }}.txt" -CodeOut "$env:RUNNER_TEMP/codefingerprint-${{ matrix.trail }}.txt"
           Get-Content -LiteralPath "$env:RUNNER_TEMP/fingerprint-${{ matrix.trail }}.txt"
+          Get-Content -LiteralPath "$env:RUNNER_TEMP/codefingerprint-${{ matrix.trail }}.txt"
       - name: Upload the content fingerprints
         uses: actions/upload-artifact@v7
         with:
           name: fingerprint-${{ matrix.trail }}
           path: ${{ runner.temp }}/fingerprint-${{ matrix.trail }}.txt
+          if-no-files-found: error
+      - name: Upload the code pack's content fingerprint
+        uses: actions/upload-artifact@v7
+        with:
+          name: codefingerprint-${{ matrix.trail }}
+          path: ${{ runner.temp }}/codefingerprint-${{ matrix.trail }}.txt
           if-no-files-found: error
       # What the fingerprints above cannot say: a number is the same on two machines whether or not either
       # read the packs soundly. This reads the rest of the report of both loads of the shipped packs - no
@@ -462,7 +472,7 @@ jobs:
           ./.github/compare-trails.ps1
           -Folder "$env:RUNNER_TEMP/trails" -Expected ${{ needs.machines.outputs.trails }} -Reference "trail-linux-x64.txt"
           -Required "engine:pack-rules base-pack,engine:pack-rules base-pack-and-mods"
-      # The content fingerprints, the same way and by the same script: a file of five lines a machine, and the
+      # The content fingerprints, the same way and by the same script: a file of four lines a machine, and the
       # content a run is made of differs between two machines unless they all agree to the byte. These two
       # steps run even when a step before them failed, so neither comparison can hide the other.
       - name: Download every content fingerprint
@@ -472,15 +482,32 @@ jobs:
           path: ${{ runner.temp }}/fingerprints
           pattern: fingerprint-*
           merge-multiple: true
-      # -Required names the three pack-folder lines .github/sample-fingerprints.ps1 appends: without it,
+      # -Required names the two shipped-sample lines .github/sample-fingerprints.ps1 appends: without it,
       # fingerprint files that never had them appended would compare equal and the job would be green having
-      # compared nothing about the sample base pack, that pack with the sample data mod, or the committed
-      # pack whose code is hashed as it was loaded - the one line that moves when a machine reads a mod's
-      # bytes differently.
+      # compared nothing about the sample base pack or that pack with the sample data mod.
       - name: The content fingerprints are the same bytes
         if: ${{ !cancelled() }}
         shell: pwsh
         run: >
           ./.github/compare-trails.ps1
           -Folder "$env:RUNNER_TEMP/fingerprints" -Expected ${{ needs.machines.outputs.trails }} -Reference "fingerprint-linux-x64.txt"
-          -Required "samples:base-pack,samples:base-pack-and-data-mod,testmods:code-pack"
+          -Required "samples:base-pack,samples:base-pack-and-data-mod"
+      # The committed pack that carries a mod's code, compared the same way but over the machines that load
+      # mod code: the native build refuses such a pack and writes no line for it, so it is not in this count.
+      # The line carries the hash of the file the pack's bytes became an assembly from, which is the part a
+      # machine would read differently if the hash were of anything but the bytes
+      # (work/m6-code-fingerprint/goal.md, *Done when*, "The same file gives the same fingerprint").
+      - name: Download every code pack fingerprint
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/codefingerprints
+          pattern: codefingerprint-*
+          merge-multiple: true
+      - name: The code pack's content fingerprint is the same bytes
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: >
+          ./.github/compare-trails.ps1
+          -Folder "$env:RUNNER_TEMP/codefingerprints" -Expected ${{ needs.machines.outputs.codetrails }}
+          -Reference "codefingerprint-linux-x64.txt" -Required "testmods:code-pack"

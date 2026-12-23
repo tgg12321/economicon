@@ -15,12 +15,12 @@ internal static class SampleFingerprintLines
 
     /// <summary>
     /// The committed pack that carries a mod's code, whose line carries the hash of every file of it whose
-    /// bytes became an assembly: the part of a fingerprint that is new to a pack with code in it, and the
-    /// one the comparison would otherwise never see a pack folder's version of
+    /// bytes became an assembly. It goes into a file of its own, compared over the machines that load mod
+    /// code: the build games ship as refuses a pack that carries code, so it has no such line
     /// (work/m6-code-fingerprint/goal.md, *Done when*, "The same file gives the same fingerprint").
     /// </summary>
     public const string CodePack = "testmods:code-pack";
 
-    /// <summary>Every name as compare-trails.ps1 takes them: one comma-separated -Required string.</summary>
-    public const string Required = BasePack + "," + BasePackAndDataMod + "," + CodePack;
+    /// <summary>The sample names as compare-trails.ps1 takes them: one comma-separated -Required string.</summary>
+    public const string Required = BasePack + "," + BasePackAndDataMod;
 }

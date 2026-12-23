@@ -32,7 +32,7 @@ public class CiMachinesTests
     {
         var chosen = await ChooseAsync(gitRef, eventName);
 
-        AssertChosen(chosen, BranchMachines, trails: "4");
+        AssertChosen(chosen, BranchMachines, trails: "4", codeTrails: "3");
     }
 
     [TestCase("refs/heads/main", "push")]
@@ -42,10 +42,11 @@ public class CiMachinesTests
     {
         var chosen = await ChooseAsync(gitRef, eventName);
 
-        AssertChosen(chosen, MainMachines, trails: "5");
+        AssertChosen(chosen, MainMachines, trails: "5", codeTrails: "4");
     }
 
-    private static void AssertChosen(Dictionary<string, string> chosen, string[] machines, string trails)
+    private static void AssertChosen(
+        Dictionary<string, string> chosen, string[] machines, string trails, string codeTrails)
     {
         var systems = machines.Select(machine => machine.Split(' ')[0]);
         Assert.Multiple(() =>
@@ -53,6 +54,10 @@ public class CiMachinesTests
             Assert.That(Machines(chosen["check"]), Is.EqualTo(machines));
             Assert.That(Values(JsonNode.Parse(chosen["systems"])!.AsArray()), Is.EqualTo(systems));
             Assert.That(chosen["trails"], Is.EqualTo(trails));
+
+            // One file per machine here and none from the native build: it refuses a pack that carries code,
+            // so counting it would wait for a file nobody writes.
+            Assert.That(chosen["codetrails"], Is.EqualTo(codeTrails));
         });
     }
 

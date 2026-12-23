@@ -7,10 +7,11 @@ namespace Economicon.Quality.Tests;
 
 /// <summary>
 /// The producing jobs' own code (<c>.github/sample-fingerprints.ps1</c>), run the way CI runs it. It is what
-/// puts the fingerprint of every pack folder committed in this checkout - the sample base pack with and
-/// without the sample data mod, and the pack that carries a mod's code - into the file four machines are
-/// then compared over (work/m3-fingerprint/goal.md, *Done when*, "The same fingerprint on every machine";
-/// work/m6-code-fingerprint/goal.md, *Done when*, "The same file gives the same fingerprint"), so the ways
+/// puts the fingerprint of every pack folder committed in this checkout into the files machines are then
+/// compared over: the sample base pack with and without the sample data mod, and - in a file of its own,
+/// which only a build that loads mod code writes - the pack that carries a mod's code
+/// (work/m3-fingerprint/goal.md, *Done when*, "The same fingerprint on every machine";
+/// work/m6-code-fingerprint/goal.md, *Done when*, "The same file gives the same fingerprint"). So the ways
 /// it could pass while proving nothing - a line that carries no number, a line written with this machine's
 /// newline, two lines that are the same load twice - are tested here rather than left to one CI run to show.
 /// </summary>
@@ -50,11 +51,10 @@ public class SampleFingerprintsTests
         Assert.Multiple(() =>
         {
             Assert.That(wrote.ExitCode, Is.EqualTo(Wrote), wrote.Output);
-            Assert.That(lines, Has.Length.EqualTo(4));
+            Assert.That(lines, Has.Length.EqualTo(3));
             Assert.That(lines[0], Is.EqualTo("content:one-pack value=0x0000000000000001"));
             Assert.That(lines[1], Does.StartWith(BasePackLine + " value=0x"));
             Assert.That(lines[2], Does.StartWith(ModdedLine + " value=0x"));
-            Assert.That(lines[3], Does.StartWith(CodePackLine + " value=0x"));
         });
     }
 
@@ -84,12 +84,39 @@ public class SampleFingerprintsTests
         });
     }
 
-    // The part of a line that is new to a pack with code in it, and the reason that pack's bytes are
-    // committed rather than built: a machine whose build wrote other bytes writes another hash here, and the
-    // comparison names the file rather than only a whole number nothing in the line explains. A pack of
-    // files alone carries no such piece, so the base pack's line is what says the piece is of the code.
+    // The code pack's line goes into the file of its own -CodeOut names, and carries one part the sample
+    // lines cannot: the hash of the file its bytes became an assembly from. A machine whose build wrote
+    // other bytes writes another hash here, and the comparison names the file rather than only a whole
+    // number nothing in the line explains.
     [Test]
-    public async Task SampleFingerprints_WritesTheCodePacksLine_WithTheHashOfTheFileThatBecameAnAssembly()
+    public async Task SampleFingerprints_WithACodeFileAsked_WritesTheCodePacksLineThereWithTheHashOfItsAssembly()
+    {
+        using var folder = ScratchFolder.Create();
+        var file = folder.PathOf("fingerprint-local.txt");
+        var codeFile = folder.PathOf("codefingerprint-local.txt");
+
+        await WriteAsync(file, codeFile);
+
+        var lines = File.ReadAllLines(codeFile);
+        Assert.Multiple(() =>
+        {
+            Assert.That(lines, Has.Length.EqualTo(1));
+            Assert.That(lines[0], Does.StartWith(CodePackLine + " value=0x"));
+            Assert.That(
+                PiecesStartingWith(lines[0], "code="),
+                Is.EqualTo(new[] { TheCodeThatPackCarries }));
+
+            // The sample file is the one every build writes, the native one included, and no line of it may
+            // hold a hash that build could not take.
+            Assert.That(File.ReadAllLines(file), Has.Length.EqualTo(2));
+            Assert.That(PiecesStartingWith(LineOf(file, BasePackLine), "code="), Is.Empty);
+        });
+    }
+
+    // A build that loads no mod code is asked for no code file, and then reads no pack that carries code:
+    // the one that would fail on the build games ship as.
+    [Test]
+    public async Task SampleFingerprints_WithNoCodeFileAsked_WritesTheSampleLinesAlone()
     {
         using var folder = ScratchFolder.Create();
         var file = folder.PathOf("fingerprint-local.txt");
@@ -98,10 +125,8 @@ public class SampleFingerprintsTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(
-                PiecesStartingWith(LineOf(file, CodePackLine), "code="),
-                Is.EqualTo(new[] { TheCodeThatPackCarries }));
-            Assert.That(PiecesStartingWith(LineOf(file, BasePackLine), "code="), Is.Empty);
+            Assert.That(File.ReadAllLines(file), Has.Length.EqualTo(2));
+            Assert.That(Directory.GetFiles(folder.Root), Has.Length.EqualTo(1));
         });
     }
 
@@ -170,20 +195,26 @@ public class SampleFingerprintsTests
         });
     }
 
-    private static Task<CommandResult> WriteAsync(string file) =>
-        Command.RunAsync(
+    private static Task<CommandResult> WriteAsync(string file, string? codeFile = null)
+    {
+        string[] codeOut = codeFile is null ? [] : ["-CodeOut", codeFile];
+        return Command.RunAsync(
             Worktree.Root,
             RunTimeout,
             "pwsh",
-            "-NoProfile",
-            "-File",
-            Path.Combine(Worktree.Root, ".github", "sample-fingerprints.ps1"),
-            "-Econ",
-            "dotnet",
-            "-Assembly",
-            Econ,
-            "-Out",
-            file);
+            [
+                "-NoProfile",
+                "-File",
+                Path.Combine(Worktree.Root, ".github", "sample-fingerprints.ps1"),
+                "-Econ",
+                "dotnet",
+                "-Assembly",
+                Econ,
+                "-Out",
+                file,
+                .. codeOut,
+            ]);
+    }
 
     private static string LineOf(string file, string name) =>
         Array.Find(File.ReadAllLines(file), line => line.StartsWith(name + " ", StringComparison.Ordinal))

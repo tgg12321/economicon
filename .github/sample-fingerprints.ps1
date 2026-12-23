@@ -1,28 +1,30 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 #
-# The lines of the cross-machine fingerprint file that come from pack folders committed in this checkout:
-# the sample base pack on its own, the same pack with the sample data mod over it
-# (work/m3-fingerprint/goal.md, *Done when*, "The same fingerprint on every machine") and the one committed
-# pack that carries a mod's code (work/m6-code-fingerprint/goal.md, *Done when*, "The same file gives the
-# same fingerprint"). Appended to the file `econ hash-trail content` wrote, so one artifact per machine
-# carries both the generated fixtures and the committed packs and the comparing job needs no second download.
+# The lines of the cross-machine fingerprint files that come from pack folders committed in this checkout.
+# Appended to the file `econ hash-trail content` wrote, so one artifact per machine carries both the
+# generated fixtures and the committed packs and the comparing job needs no second download.
 #
-# Each line is one documented econ command anybody can run by hand, in this checkout, on any machine:
+# -Out, written by every build: the engine's shipped sample content (work/m3-fingerprint/goal.md, *Done
+# when*, "The same fingerprint on every machine").
 #
 #   econ content validate samples/SampleBasePack/pack --json
 #   econ content validate samples/SampleBasePack/pack samples/SampleDataMod/pack --json
+#
+# -CodeOut, written only by a build that loads mod code: the one committed pack that carries a mod's
+# assembly (work/m6-code-fingerprint/goal.md, *Done when*, "The same file gives the same fingerprint"). It
+# is a file of its own because the build games ship as refuses a pack that carries code at all, so the
+# native build has no line to write here and cannot be compared over one.
+#
 #   econ content validate testmods/packs/testpack-rebuilt-code --json
-#
-# The line carries the fingerprint first and then the packs, the modules and the content hash it was folded
-# from, in the shape ContentTrail writes the engine's own lines in: a comparison that stops on one of these
-# lines reads which of the three parts moved. The code pack's line carries a fourth part, the hash of every
-# file of it whose bytes became an assembly, read with
-#
 #   econ content code testmods/packs/testpack-rebuilt-code --json
 #
-# so a machine that hashed that file differently is named by the file rather than only by the whole number.
+# Every line carries the fingerprint first and then the packs, the modules and the content hash it was
+# folded from, in the shape ContentTrail writes the engine's own lines in: a comparison that stops on one of
+# these lines reads which of the three parts moved. The code pack's line carries a fourth part, the hash of
+# every file of it whose bytes became an assembly, so a machine that hashed that file differently is named
+# by the file rather than only by the whole number.
 #
-#   pwsh -NoProfile -File .github/sample-fingerprints.ps1 -Econ dotnet -Assembly <the built econ> -Out <file>
+#   pwsh -NoProfile -File .github/sample-fingerprints.ps1 -Econ dotnet -Assembly <the built econ> -Out <file> -CodeOut <file>
 #   pwsh -NoProfile -File .github/sample-fingerprints.ps1 -Econ <the native econ> -Out <file>
 #
 # Exit code 0 = every line was appended, 1 = a load failed or printed no fingerprint, and nothing was
@@ -34,7 +36,10 @@ param(
     # binary on its own.
     [Parameter(Mandatory)][string]$Econ,
     [string]$Assembly,
-    [Parameter(Mandatory)][string]$Out
+    [Parameter(Mandatory)][string]$Out,
+    # Where the code pack's line goes. Left out by a build that loads no mod code, which then reads no pack
+    # that carries any.
+    [string]$CodeOut = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -116,18 +121,30 @@ function Get-CodePieces {
     return $pieces
 }
 
-# Every line is taken before any is written, so a load that fails leaves the file as it was.
+# Every line is taken before any is written, so a load that fails leaves both files as they were.
 $lines = @(
     Get-FingerprintLine -Name 'samples:base-pack' -Packs @($basePack)
     Get-FingerprintLine -Name 'samples:base-pack-and-data-mod' -Packs @($basePack, $dataMod)
-    Get-FingerprintLine -Name 'testmods:code-pack' -Packs @($codePack) -AndItsCode
 )
+[string[]]$codeLines = if ($CodeOut) {
+    @(Get-FingerprintLine -Name 'testmods:code-pack' -Packs @($codePack) -AndItsCode)
+} else {
+    @()
+}
 
-# Line feeds and no byte order mark, as the trail writes its own lines: this file is compared byte for byte
-# between Windows, Linux and macOS, so this machine's newline would read as a difference between platforms.
-$text = ($lines -join "`n") + "`n"
-$file = [System.IO.Path]::GetFullPath($Out, $PWD.Path)
-[System.IO.File]::AppendAllText($file, $text, [System.Text.UTF8Encoding]::new($false))
+# Line feeds and no byte order mark, as the trail writes its own lines: these files are compared byte for
+# byte between Windows, Linux and macOS, so this machine's newline would read as a difference between
+# platforms.
+function Add-Lines {
+    param([string]$File, [string[]]$Lines)
 
-$lines
+    $text = ($Lines -join "`n") + "`n"
+    $path = [System.IO.Path]::GetFullPath($File, $PWD.Path)
+    [System.IO.File]::AppendAllText($path, $text, [System.Text.UTF8Encoding]::new($false))
+}
+
+Add-Lines -File $Out -Lines $lines
+if ($CodeOut) { Add-Lines -File $CodeOut -Lines $codeLines }
+
+$lines + $codeLines
 exit 0

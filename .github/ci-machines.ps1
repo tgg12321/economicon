@@ -12,8 +12,10 @@
 #
 #   ./.github/ci-machines.ps1 -Ref <git ref> -EventName <GitHub event> [-Outputs <GITHUB_OUTPUT file>]
 #
-# Prints, and writes to -Outputs: check (the check job's matrix), systems (the multi-peer job's) and trails (how
-# many trail files the comparing job waits for: one per machine here and the native build's).
+# Prints, and writes to -Outputs: check (the check job's matrix), systems (the multi-peer job's), trails (how
+# many trail files the comparing job waits for: one per machine here and the native build's) and codetrails
+# (how many of the code pack's fingerprint files it waits for: one per machine here and none from the native
+# build, which refuses a pack that carries code at all).
 
 [CmdletBinding()]
 param(
@@ -40,6 +42,7 @@ $lines = @(
     "check=$(ConvertTo-Json -Compress -InputObject $machines)"
     "systems=$(ConvertTo-Json -Compress -InputObject @($machines.os))"
     "trails=$($machines.Count + $nativeBuilds)"
+    "codetrails=$($machines.Count)"
 )
 $lines
 if ($Outputs) { $lines | Add-Content -LiteralPath $Outputs -Encoding utf8 }
