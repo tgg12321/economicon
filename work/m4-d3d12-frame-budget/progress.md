@@ -849,3 +849,118 @@ task on a busy PC did not appear in any of the nine rows here.
   against a 2 ms budget.
 - `FenceTrace` is still temporary and still carries two public API declarations; finish-goal must remove it or
   keep it with the reason written down.
+
+## 2026-12-22 - T7: Repeat the rows on Vulkan and keep the unchanged game green
+
+**T7 passes.** All nine acceptance rows pass on Direct3D 12 and on Vulkan, each driver selected explicitly, with
+zero hitches, zero managed bytes on every row that is judged for them, and every report naming the driver the run
+asked for. The pixel and next-frame input checks pass at 10, 20 and 40 ticks per second and while paused on both
+drivers. `../tradegame-game` builds against this worktree and its full check is green with no file changed there.
+
+**What the task needed in code** (both committed before this entry, with their tests red first):
+- `test: measure the host rows long enough for the held tick on any driver` (`f022a32a`). Vulkan draws a host
+  frame in 39-42 us, so the 1,024 measured frames T5 set finished in 40-43 ms, short of the 50 ms the held
+  simulation tick must last; the three running host rows failed on that validity rule, not on time.
+  `HostLoad.Measured` is now 2,048 frames, which puts Vulkan at 80-86 ms and Direct3D 12 over 100 ms
+  (`src/Economicon.Cli/HostLoad.cs:30`). Nothing was loosened: the 50 ms rule and every budget are untouched, and
+  the row still fails if the window is short.
+- `test: prove a host row ran on the driver its run asked for` (`c3cb27bd`). `HostLoadScenarioTests` now asserts
+  the report's `backend` equals `SDL_GPU_DRIVER` when the run sets it, so a run that silently fell back to
+  another driver can no longer be read as evidence for the one it asked for.
+
+**Commands, both drivers side by side.** `$env:SDL_GPU_DRIVER = '<driver>'`, then, with the Release `econ`
+(`src/Economicon.Cli/bin/Release/net10.0/econ.exe`) from this worktree:
+
+```
+econ bench presentation --only presentation:host-10 --only presentation:host-20 --only presentation:host-40 --only presentation:host-paused --json
+econ bench presentation --only presentation:mesh-load --only presentation:mesh-upload --only presentation:text-load --only presentation:text-load-refill --json
+econ bench engine-render --only engine-render:sprites-load --json
+```
+
+**The acceptance pass, side by side** (`tmp/t7-final/<driver>-host|drawn|sprites.json`, git-ignored). Release
+`econ.exe`, processors 16-31 at low priority, RTX 3090, offscreen 2560x1440, SDL 3.5.0; every report names the
+driver asked for and `NVIDIA GeForce RTX 3090`. 18 of 18 rows passed.
+
+| Row | D3D12 median / p99 / max ms | D3D12 hitches / bytes | Vulkan median / p99 / max ms | Vulkan hitches / bytes |
+|---|---|---|---|---|
+| host-10 | 0.051 / 0.140 / 3.065 | 0 / 0 | 0.038 / 0.238 / 1.764 | 0 / 0 |
+| host-20 | 0.046 / 0.152 / 3.804 | 0 / 0 | 0.038 / 0.098 / 1.705 | 0 / 0 |
+| host-40 | 0.043 / 0.121 / 3.988 | 0 / 0 | 0.038 / 0.178 / 1.711 | 0 / 0 |
+| host-paused | 0.049 / 0.148 / 4.474 | 0 / 0 | 0.038 / 0.105 / 1.806 | 0 / 0 |
+| mesh-load | 0.992 / 2.992 / 4.675 | 0 / 0 | 0.995 / 1.431 / 2.638 | 0 / 0 |
+| mesh-upload | 0.959 / 2.897 / 4.323 | 0 / 0 | 0.968 / 1.277 / 2.266 | 0 / 0 |
+| text-load | 1.336 / 2.165 / 2.261 | 0 / 0 | 1.304 / 3.399 / 4.682 | 0 / 0 |
+| text-load-refill | 0.907 / 1.490 / 2.139 | 0 / 116,001,400 | 1.583 / 2.735 / 6.336 | 0 / 45,463,632 |
+| sprites-load | 3.095 / 3.888 / 4.701 | 0 / 0 | 3.472 / 5.769 / 6.190 | 0 / 0 |
+
+Eight of the nine rows allocated nothing. `text-load-refill` is the one row whose bytes no rule judges: it
+rasterizes a thrashing atlas and reads a font file while its frames draw, so it is marked `MayAllocate`
+(`src/Economicon.Cli/PresentationSuite.TextLoad.cs:100`), and the zero-byte proof for a text frame is the cached
+`text-load` row and the fast allocation test beside it. Its bytes differ between the drivers because the two
+rasterize different amounts before the atlas settles; neither number is judged.
+
+**The host rows' validity, on both drivers.** Per row: 2,178 or 2,179 frames submitted and exactly as many
+completed, measured window 87.7-138.9 ms (the rule is at least 50), held tick 102.2-194.3 ms on the three running
+rows and 0 while paused, requested rate equal to applied rate (10/10, 20/20, 40/40, 0/0), 128 presses made and 128 answered,
+`publicationWaits` and `simWaits` zero, worst press-to-response latency 0.15-4.51 ms, two frames in flight. The drawn rows measured
+1,061 frames each.
+
+**The pixel and input checks on both drivers.** `SDL_GPU_DRIVER=vulkan dotnet test tests/Economicon.Cli.Rendering.Tests -c Release`:
+44 passed in 18 s. `SDL_GPU_DRIVER=direct3d12 dotnet test tests/Economicon.Cli.Rendering.Tests -c Release --no-build`:
+44 passed in 54 s. That project holds `HostGpu(10|20|40|0)`, so both drivers were covered at all three speeds and
+while paused, and the new backend assertion proves each run really got the driver it asked for.
+
+**The unchanged game repo.** `$env:EngineRoot = 'C:/Users/Trenton/source/repos/economicon--m4-d3d12-frame-budget/'`
+then `pwsh -NoProfile -File scripts/check.ps1 -Full` in `../tradegame-game`: `GREEN in 32.5s` (build 17.3s, tests
+(all) 14.9s, guard scan 0.3s). `git status --porcelain` there was empty before and after, and its
+`src/Game/obj/project.assets.json` and `Game.csproj.nuget.dgspec.json` name this worktree, which is how the run
+is known to have built against it. `EngineRoot` was removed from the environment afterwards.
+
+**Passes taken while the PC was busy do not count, and none was used.** Q1's answer ("judge speed only when the
+machine is quiet") decides what the three later passes mean. Passes 2 and 3 were taken while other agent
+sessions were building and testing in sibling worktrees (267, then 85 `dotnet` processes) and pass 4 while the
+owner was playing a game on this PC (two `eldenring` processes using about 19% of all 32 processors). All three
+failed, on both drivers equally, and on rows this goal never touched (`vulkan sprites-load` reached a 616 ms
+frame in pass 4). The same binary had passed every row minutes earlier in pass 1, so the failures are the
+machine, not a regression. No budget was loosened and no baseline re-recorded. The lesson is in the runner:
+`tmp/t7-final/bench-quiet.ps1` now waits on the gate's own load measure (`Get-OtherProgramsLoad` at or below
+the 10% share `check.ps1` uses) instead of only looking for build processes, so a pass starts only when the
+rule that judges it would also call the PC quiet.
+
+**The full gate, before and after the fix.** Both runs were taken on this shared PC, so they measure the same machine,
+not the same quiet. Before the fix, at `82888504` (T4's parent) in a detached worktree at
+`tmp/t7-prefix`: `RED in 1,909.3s` (build 157.0s, tests (all) 1,743.8s, guard scan 8.4s,
+`tmp/t7-final/full-before.log`). After, at `06058cad` here: `RED in 1,638.6s` (guard scan 8.8s,
+`tmp/t7-final/full-after.log`). The fix costs the gate nothing; if anything the later run is 4.5 minutes
+shorter. Neither run is green, and in both every failure is the same thing: a two-minute subprocess timeout
+inside the quality tests (the base build, the Release `econ` build, a nested `check.ps1`) while 69 `dotnet`
+processes from sibling agent worktrees and the owner's game shared the machine. Not one failure is a rendering
+row, a budget or an allocation; the rendering project passes 44 of 44 on both drivers minutes either side of
+these runs. A green full gate here needs a quiet window and belongs to `finish-goal`, which runs it once at the
+end; this entry records the two times the acceptance item asks for.
+
+**`m4-frame-bench` must measure the default driver.** The next goal's benchmark rows have to be taken with
+`SDL_GPU_DRIVER` unset, which on Windows means Direct3D 12 (Q2's answer keeps it the default). Vulkan is a
+comparison, not the baseline: it draws a host frame in 39-42 us against Direct3D 12's 43-51 us, so numbers taken
+on it would not describe what a player gets. Whatever `m4-frame-bench` records as a baseline must come from the
+default driver, with the backend field of each report checked, the way `HostLoadScenarioTests` now checks it.
+
+**Notes for review.** T7's two commits touch `src/Economicon.Cli/HostLoad.cs` and
+`tests/Economicon.Cli.Rendering.Tests/HostLoadScenarioTests.cs` and add no note of their own. The fast check
+still lists `src/Economicon.Host/PublicAPI.Unshipped.txt : changed` and
+`src/Economicon.Render/PublicAPI.Unshipped.txt : changed`, both carried from T2 to T6 and explained in those
+entries; they stand or fall with the `FenceTrace` decision below.
+
+**Follow-ups.**
+- `FenceTrace` is still temporary and still carries two public API declarations. `finish-goal` must remove it or
+  keep it deliberately with the reason written down; the two public API notes go away with it.
+- The stored host baselines predate T4's fix, so a host p99 still reads as an `againstTheBaseline` note (never a
+  failure). Re-recording them is the owner's call, not an agent's.
+- CI is red at `06058cad` on a test this goal does not touch:
+  `Write_TheLargeStoresDefaultPageFromTheScenariosSnapshotOnDisk_IsInsideTheQueryBudget` wanted under 100 ms and
+  measured 118.6 on the hosted runner. The same commit's parent was green and `06058cad` changes only `work/`
+  docs; the test passes here in the local full gate. It is a hosted-runner speed flake, not a regression, and
+  belongs to whoever owns that budget.
+- The full gate's two-minute subprocess timeouts (base build, Release build, nested `check.ps1`) are what fail
+  first when the PC is shared. They are not speed budgets, so Q1's rule does not cover them; a goal that cares
+  about gate time on a busy PC should raise them deliberately.

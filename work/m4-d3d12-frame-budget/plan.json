@@ -102,7 +102,7 @@
         "progress.md records both drivers' commands and numbers side by side, the full-gate time before the fix, and that m4-frame-bench must measure the default driver."
       ],
       "depends": ["T6"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]
