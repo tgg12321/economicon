@@ -77,3 +77,40 @@ save and a replay each allow 1,024?
 back. A mod brings one assembly, or two with a private library, so 256 is a hundred-mod game with libraries.
 **To change it later:** the constant and the message limit a session is built with; a build with a higher
 number can read every claim written at this one, because the count is in the message.
+
+## A5 (T6, 2026-12-23): The pack check hashes a mod's code without running a line of it
+**Question:** Where does `econ content validate` get the code it fingerprints, given that the number it
+prints has to be the number a run over the same packs takes?
+**Options:**
+- *From `LoadedCode.Of(packs)`, the same load a run's code part comes from (chosen).* The assemblies are
+  opened and hashed and no module is made out of any of them, which is the line `m6-mod-loader` drew: a host
+  shows a player its mods before a line of mod code runs. The code part of the number is then exactly a run's.
+  The modules part stays the host's own catalog, so for a pack whose module only the pack brings the whole
+  number still differs from a run's by that module - a host that holds the mod's module prints the run's
+  number, which is what the test pins.
+- *From `PackModules.Of(code)` as well, so the modules part holds the pack's own modules too.* The whole
+  number would equal a run's for any host. It costs making one module of every mod's code to read its
+  identity (`PackModules` calls `declaration.New()`), which is mod code running inside a verb whose whole
+  point is to report on content before that happens.
+- *Nowhere: keep printing the number with no code part.* Two builds of one mod under one version would print
+  one number here and be told apart by every save, replay and session start, which is the bug this goal is about.
+**Chosen:** the first. `econ content code` prints the hashes themselves, so the code part is readable off
+this tool either way, and no mod constructor runs to get a number.
+**To change it later:** one call in `ContentCommand.TheCodeOf` and the modules the fingerprint is handed;
+nothing written to disk holds this choice, so a later build may print a different number for the same packs.
+
+## A6 (T6, 2026-12-23): The pack check now reports a mod whose code will not load
+**Question:** Should `econ content validate` report a fault for a pack whose code cannot be loaded, now that
+it loads that code for the fingerprint?
+**Options:**
+- *Report it, as any other content fault (chosen).* A pack set whose code will not load is a set no run can
+  be made from, and `econ run` over it is already refused with that same fault and exit code. The verb is
+  what an agent and a modder run to learn whether a set loads, so saying nothing would be a false pass. The
+  one committed test whose pack said it carried code and carried a text file instead now carries a real
+  assembly, which is what that test was about (the load order and the assemblies each pack names).
+- *Load the code, but leave a code fault out of the verdict.* Every existing caller keeps its exit code, at
+  the price of a run that says "no faults" beside "no fingerprint was taken", and of hiding a fault the next
+  run will hit anyway.
+**Chosen:** report it. Only where a fingerprint is taken is the code loaded at all, so a host that handed in
+no def types validates exactly as it did before.
+**To change it later:** the fault list `ContentCommand.Faults` builds; no format and nothing on disk changes.

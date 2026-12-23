@@ -498,3 +498,95 @@ pack ID `authority`, run through `dotnet run --project src/Economicon.Cli -- run
 - `GameHostTests.FaultStaysVisibleUntilStopAndJobsAreJoined` failed once at the start of this session on a
   1,000 ms driver join while other programs used 23% of the PC, and passed alone and in every later run of
   the whole fast suite. A timing flake under load, not this task's code.
+
+## 2026-12-23 - T6: Print the code hashes from econ content and the run report
+
+The two places an agent looks at a run without a window now say which build of which mod it was made with:
+`econ content code` prints the hash of every file of a pack whose bytes became an assembly, and a run's
+report lists the same thing per code pack beside what reading that code cost.
+
+**`econ content code`.** Each code pack gained a second paged list, `hashed`: the files of that pack whose
+bytes became an assembly, by path, each with `0x` and sixteen hexadecimal digits. It is the code part of the
+fingerprint verbatim, which is why it is a list of its own rather than a field on each entry of `assemblies`:
+`assemblies` answers what became of each assembly the manifest names, and `hashed` answers which bytes ran. A
+private library a pack's code turned out to need is only in `hashed` (no manifest names it) and a presentation
+assembly is only in `assemblies` (its file was never opened, so there are no bytes of it to hash). Both lists
+page on the same `--limit` and `--skip` the verb already had.
+
+Chose `0x{hash:X16}` over the sixteen lower-case digits `ReportJson.Hash` writes for a world hash: every
+message about a fingerprint already writes a code hash that way (`ContentFingerprint.WithItsParts`), so a hash
+read off a refusal and one read off this listing are the same word.
+
+### Decision: where `econ content validate` gets the code it fingerprints (T6, 2026-12-23)
+**Options:** (a) `LoadedCode.Of(packs)`, the load that opens and hashes a pack's assemblies and makes no
+module - the code part is then exactly a run's, and the modules part stays the host's catalog; (b) that plus
+`PackModules.Of(code)`, so the modules part holds the pack's own modules and the whole number equals a run's
+for any host - at the cost of constructing one module of every mod's code to read its identity
+(`PackModules.cs:108` calls `declaration.New()`), which is mod code running inside the verb that reports on
+content *before* that happens; (c) keep printing no code part, which is the bug this goal is about.
+**Sources:** `src/Economicon.Mods/LoadedCode.cs` ("Loads the simulation assemblies ... No module is made and
+no declared type is resolved here") against `src/Economicon.Mods/PackModules.cs:100-110`; the line
+work/m6-mod-loader drew, that a host lists a pack's code before a line of it runs
+(`docs/formats/pack-code.md`, "What a host can see first"). Measured by hand: `econ content validate` over a
+pack carrying a mod and its library prints `0x248CB6C02661BFBF` with the engine's own modules, and the run of
+a scenario over the same pack records `0x540AC15AB9D5283D (packs: 'testlatelibrary' 1.0.0; modules:
+'testlatelibrary:shelf' 1.0.0; code: 'testlatelibrary' 'code/TestLibrary.dll' 0x850B78EB460F7831,
+'testlatelibrary' 'code/mod.dll' 0xF3959D6BEFB2A7B2; ...)` - the same two code hashes, and a modules part the
+verb has no way to know without making a module.
+**Chosen:** (a), recorded as A5. The code part of the number is a run's; a host whose catalog carries the
+mod's module prints the run's whole number, which is what
+`ContentValidate_APackCarryingAMod_PrintsTheValueTakenOverTheCodeThatPackLoaded` pins. The hashes themselves
+are readable off `econ content code` either way, so nothing is hidden by the modules part staying the host's.
+The code is loaded only where a fingerprint is taken, so a verb handed no def types opens no assembly.
+
+**The run report.** `code` is a new field of the `run` section, beside `codeLoadNanoseconds`: one entry per
+code pack, by pack, each with the files of that pack whose bytes became an assembly and the hash of each,
+taken from the fingerprint the run's start took (`fingerprint.Code`), so the report and the replay's head can
+never disagree. Written for every run and `[]` where its packs brought none, like the other sections T5 added,
+so no reader has to tell a run with no mods from a report that predates the field. `RunReport.cs` passed the
+guard's 400-line limit once it was in, so the section moved to `RunReport.Code.cs`; nothing changed but which
+file holds it.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 105.4s (build 36.5s, fast tests 63.4s, guard
+scan 5.4s; other programs used 30% of this PC). New tests:
+`ContentCodeTests.ContentCode_APackCarryingAModAndItsOwnLibrary_HashesEveryFileItsBytesBecameAnAssembly`,
+`ContentCodeTests.ContentCode_APackWhoseScreensWereLeftAlone_HashesTheSimulationHalfAlone`,
+`ContentCodeTests.ContentCode_WithoutJson_PrintsTheHashOfEveryFileItsBytesBecameAnAssembly`,
+`ContentValidateFingerprintTests.ContentValidate_APackCarryingAMod_PrintsTheValueTakenOverTheCodeThatPackLoaded`,
+`ScenarioModPackTests.Report_OfARunWhosePackCarriesAModAndItsLibrary_ListsBothFilesWithTheirHashes`,
+`ScenarioModPackTests.Report_OfARunWhoseScenarioNamesNoPack_ListsNoCode`.
+`RunReportTests.WhatMayNotDiffer` gained the `run.code` list, so two runs of one scenario are compared on it.
+Mutation checks: a listing that leaves the hashed list out fails the three content tests; one that lists only
+the manifest's assemblies fails the library test and leaves the screens one green, which is what says the two
+lists are told apart; a validate that passes an empty code part fails the fingerprint test's second assertion;
+a report that writes no `code` fails both report tests.
+
+**Looked at.** A pack folder carrying the late-library stand-in mod as `code/mod.dll` with its library beside
+it, under pack ID `testlatelibrary`, through `dotnet run --project src/Economicon.Cli --`:
+
+- `content code <pack>` prints `1 assembly / code/mod.dll@simulation L loaded` and `2 hashed files /
+  code/TestLibrary.dll 0x850B78EB460F7831 / code/mod.dll 0xF3959D6BEFB2A7B2`, and `--json` the same two under
+  `code.shown[0].hashed` with `total` 2 and the default limit;
+- `content validate <pack>` prints `fingerprint: 0x248CB6C02661BFBF` and no faults;
+- `run <scenario>` over it writes `"code": [{"pack": "testlatelibrary", "assemblies": [{"path":
+  "code/TestLibrary.dll", "hash": "0x850B78EB460F7831"}, {"path": "code/mod.dll", "hash":
+  "0xF3959D6BEFB2A7B2"}]}]` beside `codeLoadNanoseconds` - the same two hashes the content verb printed, and
+  the same two the replay of that run records.
+
+**No golden changed.** The two shapes this task touched have no committed golden between them that holds a
+code pack: `ContentValidate.SampleBasePack*.verified.txt` is of a pack that carries no code, and validate's
+JSON gained no field (only the code verb lists the hashes), so both files passed unedited; the run report has
+no golden. That is also the *Nothing moves without code mods* item holding for this task.
+
+**One test fixture changed, with its reason.** `ContentCommandTests.ContentValidate_AWholePackSet_...` built a
+zip pack whose manifest said it carried code and whose named assembly was a line of text; validate now loads
+that code for its fingerprint, so the set has a fault. The pack carries the stand-in mod's real assembly
+instead (`PackFolder.ZipCarrying`, new), which leaves the test testing what it is named for: the load order,
+the reason for each place and the assemblies each pack names. No assertion was loosened and no test removed.
+The behaviour change itself is A6.
+
+**Follow-ups, not tasks:**
+- `econ content validate --json` has no `code` field of its own in its fingerprint block; the hashes are under
+  `econ content code`. A reader comparing two machines by the validate output alone compares the one number.
+- `econ run` prints nothing about the code hashes for a person, as it prints nothing about the other two
+  sections of the report; the printed summary stays as it was.
