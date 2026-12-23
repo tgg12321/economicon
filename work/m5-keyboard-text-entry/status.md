@@ -1,3 +1,3 @@
-**Now:** Planned in 10 steps; starting with typing and the clipboard, and with keys moving between parts
+**Now:** Typing, composition and the clipboard now reach the engine; 1 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-23T14:22:42Z
+**Updated:** 2026-12-23T15:09:00Z

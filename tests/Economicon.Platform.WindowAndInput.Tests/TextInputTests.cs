@@ -16,6 +16,10 @@ public class TextInputTests
     private const int WarmUpFrames = 8;
     private const int MeasuredFrames = 64;
 
+    // The arena's own two limits, which nothing public reports: these tests press past them on purpose.
+    private const int TextSlots = 32;
+    private const int MoreCharsThanASlotHolds = 512;
+
     private App _app;
     private Window _window;
     private EventPump _pump;
@@ -239,6 +243,68 @@ public class TextInputTests
         _pump.NextFrame();
 
         Assert.That(_pump.Input.EventsDropped, Is.Zero);
+    }
+
+    /// <summary>
+    /// An SDL text event carries a pointer to text SDL frees at the next pump, so the pump copies the text
+    /// out of the event rather than keeping the pointer. The injection's slot comes back the moment the pump
+    /// has read it, so the next injection writes over those very bytes: a frame still reading what it was
+    /// handed would read the later text here.
+    /// </summary>
+    [Test]
+    public void EventAt_AfterTheTextItWasReadFromIsWrittenOver_StillReadsWhatWasTyped()
+    {
+        _injected.TypeText("a");
+        _pump.NextFrame();
+
+        _injected.TypeText("over");
+
+        Assert.That(_pump.Input.EventAt(0).Text.ToString(), Is.EqualTo("a"));
+    }
+
+    [Test]
+    public void ComposeText_WithNoCaretOrReplacementSaid_ReadsBackAsNotSaid()
+    {
+        _injected.ComposeText("\u304B", caret: -1, replaced: -1);
+
+        _pump.NextFrame();
+
+        var composing = _pump.Input.EventAt(0);
+        var caret = composing.CompositionCaret;
+        var replaced = composing.CompositionReplaced;
+        Assert.Multiple(() =>
+        {
+            Assert.That(caret, Is.EqualTo(-1));
+            Assert.That(replaced, Is.EqualTo(-1));
+        });
+    }
+
+    // Text goes to a window, and an injection made for the process queue alone has none to send it to.
+    [Test]
+    public void TypeText_FromAnInjectionWithNoWindow_Throws()
+    {
+        var nowhere = new InjectedInput();
+
+        Assert.Throws<PlatformException>(() => nowhere.TypeText("a"));
+    }
+
+    [Test]
+    public void TypeText_LongerThanATextSlotHolds_Throws()
+    {
+        Assert.Throws<PlatformException>(() => _injected.TypeText(new string('x', MoreCharsThanASlotHolds)));
+    }
+
+    // The slots are a real bound rather than a convention: injecting past them says so instead of writing
+    // over text an event waiting for the pump still points at.
+    [Test]
+    public void TypeText_PastTheSlotsWaitingForThePump_Throws()
+    {
+        for (var slot = 0; slot < TextSlots; slot++)
+        {
+            _injected.TypeText("a");
+        }
+
+        Assert.Throws<PlatformException>(() => _injected.TypeText("a"));
     }
 
     private void InjectAFrameOfTyping()

@@ -164,3 +164,66 @@ once, and a host pumps every frame.
   before a pump silently overwrites the first, and nothing can detect it.
 - *One allocation per injection, freed when the injector is disposed.* Also exact and simpler still, but it is a
   leak by design: a tool injecting a million characters holds every one of them.
+
+## T1 (2026-12-23): the platform reports text, composition, key order and the clipboard
+
+**What changed.** `InputState` now carries the frame's keyboard in the order it happened beside its key sets:
+`EventCount`, `EventAt(int)` and `EventsDropped`, reading back `InputEvent` values of four kinds (typed text,
+an input method's composition, a key press, the system's repeat of a held key). The text of a frame's events
+lives in one `char` pool the pump rewrites, so nothing allocates per frame and no SDL type is in a public
+signature. `Window` starts, stops and reports text input; `InjectedInput` gained `TypeText` and `ComposeText`,
+whose text lives in `InjectedText`, an arena of the `App`'s own. `Clipboard` arrived with the two the goal
+needs: `SystemClipboard`, the PC's own, and `InMemoryClipboard`, which is the only one any test makes.
+`InputStateJson` reports how many things the keyboard did and how many were dropped, never the text.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 132.1s` (build ok, fast tests ok, guard scan
+ok; the 3 s per-test limit was not judged because other programs used 40% of the PC). 24 tests in
+`TextInputTests` and `TextInputOverflowTests`, 4 in `ClipboardTests`, 2 added to `InputStateJsonTests`. The
+ones that carry the task:
+`EventAt_ForTextAKeyAndMoreText_ReadsBackInTheOrderTheyHappened` (goal.md's own `a`, Left, `b` example),
+`EventAt_AfterTheTextItWasReadFromIsWrittenOver_StillReadsWhatWasTyped` (the pump copies the text out rather
+than keeping the pointer: the injection's slot comes back when the pump reads it, so the next injection writes
+over those very bytes and a frame still holding the pointer would read the later text),
+`TypeText_WhileTextInputIsStopped_ReachesNoInputState`,
+`ComposeText_InTheFirstFrameAfterIt_ReadsBackWithItsCaretAndWhatItReplaces`,
+`RepeatKey_InTheFirstFrameAfterIt_ReadsBackAsARepeatAndNotAPress`,
+`TypeText_WithACharacterOutsideTheBasicPlane_ReadsBackWhole`,
+`EventAt_InAFrameOfMoreKeysThanTheBufferHolds_KeepsTheOldestAndCountsTheRest`,
+`EventAt_InAFrameOfMoreTextThanThePoolHolds_KeepsTheOldestAndCountsTheRest`,
+`NextFrame_WhenTheBufferOverflowed_SaysSoOnceForTheFrame`,
+`TypeText_PastTheSlotsWaitingForThePump_Throws`,
+`HasPress_InAFrameThatCarriedOnlyText_IsTrue`, `HasPress_InAFrameThatCarriedOnlyARepeat_IsTrue`,
+`NextFrame_WithTypingAndKeysEveryFrame_AllocatesNothing` (0 bytes over 64 frames of typing, composing,
+pressing and repeating, after 8 warm-up frames) and
+`Write_AfterAFrameOfTyping_HoldsNoneOfTheTextItself`.
+
+**What I looked at, not only the tests.** The frame's JSON for a frame of typing, written through
+`InputStateJson` exactly as a frame report or the control API writes it:
+`{"frame":5,"window":{...},"keys":{"held":[],"pressed":[],"released":[]},"events":{"received":1,"dropped":0},
+"mouse":{...},"gamepads":[...]}`. The typed text ("a dispatch nobody else should read") is nowhere in it, which
+is what the goal asks of the output an agent reads.
+
+**Decisions.** The decision record above (the ordered buffer and who frees an injected text buffer) was
+written before the shape was fixed, and the two choices goal.md directs are logged as A1 and A2 in
+questions.md. Smaller ones, each routine:
+- `received` in the JSON is everything that arrived, so that `received` and `dropped` read as a pair; what the
+  frame kept is `received` less `dropped`, and `EventCount` reports it directly. Chose this over `received` =
+  what was kept, which would have made the two numbers add up to nothing an agent is looking for.
+- The overflow line is one per overflowing frame, not one per dropped event: a frame that overflows carries
+  tens of drops, and a frame loop that kept overflowing would bury the log the line exists to show up in.
+- `Clipboard` is an abstract class with the two implementations the goal names, rather than a sealed class
+  with a mode: the code-quality rule allows a base with two real implementations, and the two share no state.
+- `SystemClipboard` takes an `App` and checks the owning thread on every call, which SDL requires of both
+  clipboard calls. That is also what keeps a test from making one by accident: a test with no App cannot.
+
+**Notes for review.** `src/Economicon.Platform/PublicAPI.Unshipped.txt` changed: it declares the members this
+task adds (the frame's events, the two injections, the window's text input and the three clipboard types),
+which the public API analyzer makes a build error until they are declared.
+
+**Follow-ups noticed, none of them this goal's.**
+- `SystemClipboard` has no test and cannot have one: a test of it would read or write the clipboard the owner
+  shares with his own work, which goal.md (*Risks*) forbids. It is four SDL calls behind the same two methods
+  the tested `InMemoryClipboard` implements. A check with the real clipboard by hand belongs beside the
+  real-input-method check the summary already owes.
+- SDL also sends `SDL_EVENT_TEXT_EDITING_CANDIDATES`, the list an input method offers. Nothing in this goal
+  shows candidates, so the pump ignores it; a game that wants to draw the candidate list itself would read it.

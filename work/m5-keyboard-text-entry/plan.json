@@ -22,7 +22,7 @@
         "`InputState.HasPress` counts a frame that received only text or only a repeat, an overflow is counted and logged once, `InputStateJson` reports events received and events dropped and never the text itself, and `src/Economicon.Platform/PublicAPI.Unshipped.txt` records the additions with a one-line reason in progress.md."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
