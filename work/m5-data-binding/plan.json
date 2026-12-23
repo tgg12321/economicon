@@ -136,6 +136,20 @@
       "blocked_by": null
     },
     {
+      "id": "T9",
+      "title": "Measure bind-load on the owner's PC and record its baseline",
+      "acceptance": [
+        "`bind-load` is registered in the `presentation` suite of `econ bench` in a partial file of its own, its JSON reporting the simulation's added cost per tick, the frame's cost when it takes a publication, frame waits, rows compared and rows re-laid out.",
+        "A full-size pass on the owner's PC in Release meets every budget in goal.md's *Performance* unchanged (simulation added cost median at most 0.5 ms and 0 bytes, frame taking a publication median at most 0.5 ms and 0 bytes, the frame waits 0 times, rows re-laid out equal to the changed visible rows), with the numbers in progress.md.",
+        "The scenario's first baseline is recorded, and progress.md states the margin left against the 0.5 ms the row comparison was sized against."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": "waits on the owner's PC being free for performance runs, and on m4-frame-bench reaching main for the presentation suite's bench path"
+    },
+    {
       "id": "T10",
       "title": "Refuse a bound list whose row type gives the lookup no column it can read",
       "acceptance": [
@@ -149,20 +163,6 @@
       ],
       "passes": false,
       "blocked_by": null
-    },
-    {
-      "id": "T9",
-      "title": "Measure bind-load on the owner's PC and record its baseline",
-      "acceptance": [
-        "`bind-load` is registered in the `presentation` suite of `econ bench` in a partial file of its own, its JSON reporting the simulation's added cost per tick, the frame's cost when it takes a publication, frame waits, rows compared and rows re-laid out.",
-        "A full-size pass on the owner's PC in Release meets every budget in goal.md's *Performance* unchanged (simulation added cost median at most 0.5 ms and 0 bytes, frame taking a publication median at most 0.5 ms and 0 bytes, the frame waits 0 times, rows re-laid out equal to the changed visible rows), with the numbers in progress.md.",
-        "The scenario's first baseline is recorded, and progress.md states the margin left against the 0.5 ms the row comparison was sized against."
-      ],
-      "depends": [
-        "T6"
-      ],
-      "passes": false,
-      "blocked_by": "waits on the owner's PC being free for performance runs, and on m4-frame-bench reaching main for the presentation suite's bench path"
     }
   ]
 }
