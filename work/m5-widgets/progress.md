@@ -829,3 +829,61 @@ check alone, as the round-1 note says.
 (hovered, pressed, who holds the pointer), so the look above needed a scratch test. `InputStateJson` shows a
 claimed frame only by omission, which round 1 already listed. Both wait on the scene joining the bench suite
 in the held T9.
+
+## Adversary round 2 (2026-12-23): SHIP
+Reviewed `111f1c10`. The round confirmed round 1's one fix and swept nothing new, as the finish procedure
+asks. Verdict **SHIP**, no findings.
+
+**Each half of the fix is guarded.** The adversary reverted each half on its own in its own worktree and ran
+the suites:
+
+| Reverted | Fails |
+|---|---|
+| `PressAndHover` holding `under` when `frame.IsDown` (`WidgetTree.Pointer.cs:122-127`) | `Economicon.UI.Tests` 687/688 (`ReportPointer_AWholeClickInAFrameTheButtonIsStillDownAfter_ClicksAgainOnTheNextRelease`) and `Economicon.Host.Tests` 75/76 (`NextFrame_APressBegunOnAWidgetInTheFrameOfAnEarlierClick_StaysWithTheInterface`: the game had latched the still-held press) |
+| `ReleaseOrDrag` passing the hold on when `frame.WentDown && frame.IsDown` (`:145-148`) | `Economicon.UI.Tests` 686/688 (`PointerIsTaken_APressMadeInTheFrameThatReleasedAnotherAndDraggedOff_StaysTrue` and `ReportPointer_AFrameReleasingAHeldPressAndMakingAnother_LeavesTheButtonPressedAndClicksBoth`) |
+
+Restored, both suites are 688/688 and 76/76, and the adversary's own fast check in a clean worktree at
+`111f1c10` was `GREEN in 165.5s` with no review note this round did not already have a reason for. It also
+wrote six fresh probes around the fix (a whole click in a frame the button is *up* after, four such frames in
+a row, a press remade over empty space, a press remade over the other button, focus loss after such a frame,
+and a game-held press released in such a frame) and the code survived all of them; they were evidence only and
+were deleted.
+
+**One note fixed in this session** (a note never blocks): the `ReportPointer` contract was a second
+`<summary>` block stacked above `PointerIsTaken`, so the member the fix extended documented nothing to a
+modder reading it. The block now sits on `ReportPointer`. Comment only, pre-existing at `96b49e8a`.
+
+**Follow-up the round leaves** (not a task; nothing in the goal reaches it): when a press began on the *game*
+and one pumped frame carries its release together with a new press over a widget, the widget reports a click
+for the game's release. The three flags of a `PointerFrame` cannot order the transitions inside a frame, so
+only the host telling the screen who held the press would settle it. The adversary proved it pre-existing by
+running its probe with both halves of the fix reverted: the spurious click was there before the fix too.
+
+## The full gate at the finish (2026-12-23): red on tests this goal does not touch
+`check.ps1 -Full` was run four ways on `goal/m5-widgets` and each run failed a different test outside this
+goal, every one of which passes when it is run alone. No widget, UI, host, rendering or test-mod test failed in
+any run, and build and guard scan were green in all of them.
+
+| Run | Result | What failed |
+|---|---|---|
+| `-Full` (whole gate) | `RED in 1,363.0s` | 13 `Economicon.Quality.Tests` fixtures: their `dotnet build` of a Release `econ` passed the 2-minute ceiling in `BaseBuildCache`/`PassBaselines`, the release-packaging tests, and the sample-scene child process |
+| `-Full -Tests Quality` (twice, the second on an idle PC) | `RED in 594.6s`, `RED in 588.5s` | the same base-build ceilings |
+| `-Full -Tests Engine` | `RED in 324.2s` | `TwoClientsAtOnce_TakingTurns_...` teardown: `RunsFolder` refused to delete a temp folder holding `hitches.jsonl`, then the test host crashed |
+| `-Full -Tests Engine` (again) | `RED in 709.8s` | `DefSetFuzzTests.Of_ADefFilePastALimit_ReportsThatLimitAndNamesIt` (CsCheck, 138 of 400 cases skipped) |
+
+**It is not this goal, and not only this PC's load.** `main` itself fails the same quality half the same way:
+a detached worktree at `origin/main` ran `check.ps1 -Full -Tests Quality` and came back `RED in 658.3s` with
+*13* of the same build-ceiling failures, against 8 here. The branch touches no content, quality, script or
+packaging file (`git diff --name-only origin/main...HEAD` is `Economicon.UI` 40, `Economicon.UI.Tests` 30,
+the goal folder 7, `Economicon.Host` 7, `Economicon.Platform` 6, `Economicon.Cli` 6 - the new `widgets-load`
+scene - and the rendering and test-mod tests). Each failure was then reproduced as environmental, not as a
+defect: `Economicon.Cli.Tests` alone is 2,156/2,156; the fuzz test passes with the very seed it printed
+(`CsCheck_Seed=2xAazDdJV_o3`); a cold Release build of `Economicon.Cli` in a fresh worktree takes **37.5s**
+against the test's 120s ceiling, so the ceiling is only passed when the quality fixtures' parallel builds
+starve each other.
+
+**Follow-up for the owner, not a task here** (`work/m5-widgets` has no claim on it): the quality suite's
+base-build fixtures cannot hold their 2-minute build ceiling on this PC when they run beside each other, and
+raising a ceiling or serialising those fixtures is a check change and a performance budget, which is the
+owner's to decide (workflow doc, *Stop for the owner*). The honest verdict on *Done when* 8 stays CI on the
+pull request, as round 1 also said.

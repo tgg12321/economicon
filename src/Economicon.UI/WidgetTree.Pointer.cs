@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace Economicon.UI;
 
@@ -8,16 +8,6 @@ namespace Economicon.UI;
 // nothing.
 public sealed partial class WidgetTree
 {
-    /// <summary>
-    /// Tells this screen what the pointer did over one frame and answers the widget a click landed on, or
-    /// <see cref="NoWidget"/> when none did. A click is a release over the same widget the press began on;
-    /// a press and its release inside one frame are one click too, and that widget still reads as pressed so
-    /// the frame drawn next shows it. A frame whose button is still down when it ends leaves the widget under
-    /// the pointer holding that press, however many times the button went down and came up inside the frame.
-    /// While a press is held the widget it began on keeps the pointer: nothing
-    /// else hovers, and a release anywhere else is no click. A press that began where this screen answers
-    /// nothing belongs to whatever is behind it, and no release can turn it into a click here.
-    /// </summary>
     /// <summary>
     /// Whether the pointer belongs to this screen as the last report left it: the frame reported was over a
     /// widget that takes the pointer, or a widget of this screen is holding a press that began on it. A host
@@ -34,6 +24,16 @@ public sealed partial class WidgetTree
     /// </summary>
     public int MillisecondsHovered { get; private set; }
 
+    /// <summary>
+    /// Tells this screen what the pointer did over one frame and answers the widget a click landed on, or
+    /// <see cref="NoWidget"/> when none did. A click is a release over the same widget the press began on;
+    /// a press and its release inside one frame are one click too, and that widget still reads as pressed so
+    /// the frame drawn next shows it. A frame whose button is still down when it ends leaves the widget under
+    /// the pointer holding that press, however many times the button went down and came up inside the frame.
+    /// While a press is held the widget it began on keeps the pointer: nothing else hovers, and a release
+    /// anywhere else is no click. A press that began where this screen answers nothing belongs to whatever
+    /// is behind it, and no release can turn it into a click here.
+    /// </summary>
     public int ReportPointer(PointerFrame frame, WidgetLooks looks)
     {
         ThrowIfThereAreNoPixelsYet();
