@@ -1,0 +1,60 @@
+[
+  // The theme at the bottom: every widget kind the engine has is styled here, so a theme built on this one
+  // only has to say what it changes.
+  {
+    "type": "engine:ui-theme",
+    "id": "testpack.themes:plain"
+  },
+  // A second theme built on the first, which is what a game offers as a light and a dark look.
+  {
+    "type": "engine:ui-theme",
+    "id": "testpack.themes:dark",
+    "basedOn": "testpack.themes:plain"
+  },
+  // A table in the plain theme: every field a style can set, so a test can read each of them back.
+  {
+    "type": "engine:ui-style",
+    "id": "testpack.themes:plain-table",
+    "theme": "testpack.themes:plain",
+    "widget": "engine:table",
+    "background": "#f0f0f0",
+    "surface": "#ffffff",
+    "foreground": "#1b1b1b",
+    "accent": "#3b6ea5",
+    "font": "testpack.themes:body",
+    "fontSize": { "pixels": 14 },
+    "height": { "pixels": 22 },
+    "padding": { "left": 8, "top": 4, "right": 8, "bottom": 4 }
+  },
+  // A class over that table: it sets two fields and leaves the rest to the style above.
+  {
+    "type": "engine:ui-style",
+    "id": "testpack.themes:plain-table-header",
+    "theme": "testpack.themes:plain",
+    "widget": "engine:table",
+    "styleClass": "header",
+    "foreground": "#000000",
+    "fontSize": { "pixels": 16 }
+  },
+  // A column in the plain theme, which is where the spacing and the two choices are set.
+  {
+    "type": "engine:ui-style",
+    "id": "testpack.themes:plain-column",
+    "theme": "testpack.themes:plain",
+    "widget": "engine:column",
+    "gap": { "pixels": 6 },
+    "mainAlignment": "start",
+    "crossAlignment": "stretch"
+  },
+  // The dark theme changes the two colours of a table and nothing else. Its cell fill is half transparent,
+  // which is what a style with alpha in it looks like.
+  {
+    "type": "engine:ui-style",
+    "id": "testpack.themes:dark-table",
+    "theme": "testpack.themes:dark",
+    "widget": "engine:table",
+    "background": "#1b1b1b",
+    "surface": "#ffffff80",
+    "foreground": "#e6e6e6"
+  }
+]

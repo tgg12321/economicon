@@ -34,7 +34,8 @@ public class CommittedPackTests
     /// and the loader gives its place as an ID tie-break rather than as following that dependency. idlegame.many
     /// lost its place the same way to idlegame.added-upgrade, which sorts ahead of it and depends on idle
     /// too (work/m7-idle-rules/progress.md, T4), and lost it again to the pack that mods the idle game,
-    /// which sorts ahead of both and depends on idle as well (work/m7-idle-rules/progress.md, T6). A pack
+    /// which sorts ahead of both and depends on idle as well (work/m7-idle-rules/progress.md, T6), and the pack
+    /// of neutral themes that came with styles as pack content (work/m5-themes-text/progress.md, T1). A pack
     /// committed later belongs in this list, unless it is a sample data mod
     /// (<see cref="TheOrderWithTheSamplesDataMods"/>).
     /// </summary>
@@ -59,6 +60,7 @@ public class CommittedPackTests
         "testpack.fonts-base IdTieBreak -",
         "testpack.fonts-mod FollowsDependency testpack.fonts-base",
         "testpack.rebind IdTieBreak -",
+        "testpack.themes IdTieBreak -",
         "testpack.z-mod IdTieBreak -",
     ];
 

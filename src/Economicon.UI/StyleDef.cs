@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Economicon.UI;
+
+/// <summary>
+/// One style as a pack writes it: which widgets of which theme it styles, and the values it sets on them.
+/// It is the engine's own def type, loaded through the content loader's def registry under
+/// <see cref="ThemeLibrary.StyleDefType"/>, so a game's theme and a mod restyling it both arrive by adding,
+/// patching, replacing or removing one of these (design section 10).
+/// </summary>
+/// <remarks>
+/// Every value but the theme and the widget type may be left out, and a style class sets only the fields it
+/// names: a widget's style is resolved field by field from the theme, the widget type and the class over it
+/// (<see cref="ThemeLibrary"/>). A size is a record of one number rather than a number, because a def file
+/// has no optional number (<see cref="PixelsDef"/>).
+/// </remarks>
+public sealed record StyleDef
+{
+    /// <summary>
+    /// The <c>pack:name</c> of the theme this style belongs to, which a theme def of the load declares.
+    /// Styles name their theme rather than the theme listing them, so a mod adds one style to a theme
+    /// without replacing the rest.
+    /// </summary>
+    public required string Theme { get; init; }
+
+    /// <summary>
+    /// The <c>pack:name</c> of the kind of widget this styles, under the ID that kind is registered by -
+    /// <c>engine:table</c>, or a mod's own widget type. Text rather than a reference, because a widget type
+    /// is registered in code and is no def for the loader to resolve a reference to.
+    /// </summary>
+    public required string Widget { get; init; }
+
+    /// <summary>
+    /// The style class this styles, over the plain style of the widget type, or nothing when it is the
+    /// plain style of that type itself. A class is a name a game or a mod picks, such as <c>header</c>.
+    /// </summary>
+    public string? StyleClass { get; init; }
+
+    /// <summary>The fill behind the whole widget, written as <c>#rrggbb</c> or <c>#rrggbbaa</c>.</summary>
+    public string? Background { get; init; }
+
+    /// <summary>The fill of a box drawn over that background, such as a table's cell.</summary>
+    public string? Surface { get; init; }
+
+    /// <summary>The colour the widget's glyphs are drawn in.</summary>
+    public string? Foreground { get; init; }
+
+    /// <summary>The one colour that stands out: what a pressed or selected widget is drawn in.</summary>
+    public string? Accent { get; init; }
+
+    /// <summary>The <c>pack:name</c> of the font the widget's text is drawn in.</summary>
+    public string? Font { get; init; }
+
+    /// <summary>The size the widget's glyphs are asked for, in logical pixels.</summary>
+    public PixelsDef? FontSize { get; init; }
+
+    /// <summary>How tall the widget is, in logical pixels: a table's row, a control's box.</summary>
+    public PixelsDef? Height { get; init; }
+
+    /// <summary>The space a container leaves between one child and the next, in logical pixels.</summary>
+    public PixelsDef? Gap { get; init; }
+
+    /// <summary>The space between the widget's own edges and its content.</summary>
+    public PaddingDef? Padding { get; init; }
+
+    /// <summary>
+    /// How a container places its children along the direction it lays out, written as the name of one of
+    /// <see cref="UI.MainAlignment"/>'s values in lower case: <c>start</c>, <c>centre</c> or <c>end</c>.
+    /// </summary>
+    public string? MainAlignment { get; init; }
+
+    /// <summary>
+    /// How a container places its children across that direction, written as the name of one of
+    /// <see cref="UI.CrossAlignment"/>'s values in lower case: <c>stretch</c>, <c>start</c>, <c>centre</c>
+    /// or <c>end</c>.
+    /// </summary>
+    public string? CrossAlignment { get; init; }
+}
