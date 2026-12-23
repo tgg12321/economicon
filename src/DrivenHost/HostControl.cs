@@ -9,6 +9,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.Render;
 using Economicon.Session;
 
 namespace Economicon.DrivenHost;
@@ -110,43 +111,70 @@ internal static class HostControl
         var taken = 0;
         return (in ControlRequest request, Utf8JsonWriter result) =>
         {
-            var asked = ViewAsked(request);
+            var wanted = PictureAsked(request);
+            var asked = ViewIn(wanted);
+            var pressing = wanted.Press is { } action ? new NamespacedId(action) : (NamespacedId?)null;
             var tick = ticks.Tick;
             taken++;
             var file = Path.Combine(
                 runFolder, string.Create(CultureInfo.InvariantCulture, $"screenshot-{taken}-tick{tick}.png"));
-            var (picture, frame, shownTick) = asked is { } wanted
-                ? ticks.Screenshot(file, wanted.View, wanted.Width, wanted.Height)
+            // Before the picture and after the file is named: the press is answered by a frame of its own,
+            // which is then the frame the picture is taken from.
+            if (pressing is { } press)
+            {
+                ticks.Press(press);
+            }
+
+            var written = asked is { } view
+                ? ticks.Screenshot(file, view.View, view.Width, view.Height)
                 : ticks.Screenshot(file);
-            result.WriteStartObject();
-            result.WriteNumber("tick", tick);
-            if (asked is { } named)
-            {
-                result.WriteString("view", named.View.ToString());
-            }
-            else
-            {
-                result.WriteNull("view");
-            }
-
-            if (shownTick is { } published)
-            {
-                result.WriteNumber("shownTick", published);
-            }
-            else
-            {
-                result.WriteNull("shownTick");
-            }
-
-            result.WriteNumber("frame", frame);
-            result.WriteString("path", picture.Path);
-            result.WriteNumber("width", picture.Width);
-            result.WriteNumber("height", picture.Height);
-
-            // Read from the file itself, so an answer only says a picture is there once it is complete.
-            result.WriteNumber("bytes", new FileInfo(picture.Path).Length);
-            result.WriteEndObject();
+            WriteThePicture(result, tick, asked?.View, pressing, written);
         };
+    }
+
+    // What a client is told about the picture it asked for: the tick the run was at, what was drawn and
+    // pressed for it, the frame it holds and where the file is.
+    private static void WriteThePicture(
+        Utf8JsonWriter result,
+        long tick,
+        NamespacedId? view,
+        NamespacedId? pressed,
+        (CapturedFrame Picture, long Frame, long? ShownTick) written)
+    {
+        var (picture, frame, shownTick) = written;
+        result.WriteStartObject();
+        result.WriteNumber("tick", tick);
+        WriteIdOrNull(result, "view", view);
+        WriteIdOrNull(result, "pressed", pressed);
+        if (shownTick is { } published)
+        {
+            result.WriteNumber("shownTick", published);
+        }
+        else
+        {
+            result.WriteNull("shownTick");
+        }
+
+        result.WriteNumber("frame", frame);
+        result.WriteString("path", picture.Path);
+        result.WriteNumber("width", picture.Width);
+        result.WriteNumber("height", picture.Height);
+
+        // Read from the file itself, so an answer only says a picture is there once it is complete.
+        result.WriteNumber("bytes", new FileInfo(picture.Path).Length);
+        result.WriteEndObject();
+    }
+
+    private static void WriteIdOrNull(Utf8JsonWriter result, string name, NamespacedId? id)
+    {
+        if (id is { } named)
+        {
+            result.WriteString(name, named.ToString());
+        }
+        else
+        {
+            result.WriteNull(name);
+        }
     }
 
     private static void WriteBoundary(Utf8JsonWriter result, long tick, bool paused)
@@ -161,15 +189,7 @@ internal static class HostControl
     // catalogue of methods and their arguments, which a game host has no use for.
     private static long TickAsked(in ControlRequest request)
     {
-        // A client that names no arguments at all sends none, and a reader over no bytes throws rather than
-        // reading nothing, so the empty case is answered before one is made.
-        if (request.Arguments.IsEmpty)
-        {
-            throw NeedsATick();
-        }
-
-        var reader = new Utf8JsonReader(request.Arguments.Span);
-        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+        if (!TryOpenTheArguments(request, out var reader))
         {
             throw NeedsATick();
         }
@@ -199,11 +219,21 @@ internal static class HostControl
     private static InvalidOperationException NeedsATick() =>
         new("this run needs the tick to run to, named 'tick'.");
 
+    // Leaves the reader on the first name of the request's arguments object, or answers false where there is
+    // none: a client that names no arguments at all sends none, and a reader over no bytes throws rather
+    // than reading nothing, so the empty case is answered before one is read.
+    private static bool TryOpenTheArguments(in ControlRequest request, out Utf8JsonReader reader)
+    {
+        reader = new Utf8JsonReader(request.Arguments.Span);
+        return !request.Arguments.IsEmpty && reader.Read() && reader.TokenType == JsonTokenType.StartObject;
+    }
+
     // A screenshot of a view needs all three or none of them: a size without a view has nothing to draw, and
     // a view without a size has nowhere to draw into, so neither is read as a picture of the window.
-    private static (NamespacedId View, int Width, int Height)? ViewAsked(in ControlRequest request)
+    private static (NamespacedId View, int Width, int Height)? ViewIn(
+        (string? View, long? Width, long? Height, string? Press) asked)
     {
-        var (view, width, height) = PictureAsked(request);
+        var (view, width, height, _) = asked;
         if (view is null && width is null && height is null)
         {
             return null;
@@ -227,29 +257,23 @@ internal static class HostControl
         return (new NamespacedId(view), PixelsFit(width.Value, "width"), PixelsFit(height.Value, "height"));
     }
 
-    private static (string? View, long? Width, long? Height) PictureAsked(in ControlRequest request)
+    private static (string? View, long? Width, long? Height, string? Press) PictureAsked(in ControlRequest request)
     {
-        // A client that names no arguments at all sends none, and a reader over no bytes throws rather than
-        // reading nothing, so the empty case is answered before one is made.
-        if (request.Arguments.IsEmpty)
+        if (!TryOpenTheArguments(request, out var reader))
         {
-            return (null, null, null);
-        }
-
-        var reader = new Utf8JsonReader(request.Arguments.Span);
-        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
-        {
-            return (null, null, null);
+            return (null, null, null, null);
         }
 
         string? view = null;
         long? width = null;
         long? height = null;
+        string? press = null;
         while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
         {
             var named = reader.ValueTextEquals("view"u8);
             var wide = reader.ValueTextEquals("width"u8);
             var tall = reader.ValueTextEquals("height"u8);
+            var pressed = reader.ValueTextEquals("press"u8);
             if (!reader.Read())
             {
                 break;
@@ -267,13 +291,17 @@ internal static class HostControl
             {
                 height = PixelsRead(ref reader, "height");
             }
+            else if (pressed)
+            {
+                press = reader.GetString();
+            }
             else
             {
                 reader.Skip();
             }
         }
 
-        return (view, width, height);
+        return (view, width, height, press);
     }
 
     // A side is counted in whole pixels, so a number too big to be one is refused here rather than cut down

@@ -165,6 +165,32 @@ public class ServedScreenshotTests
         });
     }
 
+    // A served world has no window, no frame loop and no input: the press a game host answers in the frame it
+    // pictures has nothing here to arrive at, so it is refused by name rather than quietly ignored and left
+    // to read as a picture of a run answering an input (T9).
+    [Test]
+    public void Screenshot_AskedToPressAnAction_RefusesBecauseAServedWorldHasNoInput()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        using var serving = StartServing(scenarios.Write(FloorWorld), APanelPaintedRed());
+
+        var refused = TheRefusalOf(
+            "call", "world:screenshot", "--view", Panel.ToString(), "--width", Pixels(PictureWidth),
+            "--height", Pixels(PictureHeight), "--press", "test:anything", "--runs", _runs.Path);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused, Does.Contain("press"), "the refusal names the argument a serve cannot take");
+            Assert.That(refused, Does.Not.Contain("Parameter"), "the refusal reads as a sentence");
+            Assert.That(
+                TheAnswerTo("call", "world:tick", "--runs", _runs.Path),
+                Does.Contain("tick"),
+                "the serve answers on");
+            Assert.That(StopAndWaitFor(serving), Is.EqualTo(Ok), serving.Problems);
+            Assert.That(Directory.GetFiles(serving.Folder, "*.png"), Is.Empty, "pictures written");
+        });
+    }
+
     // A view registered as a mod's is - through the host's own public API, closing over nothing of the
     // engine's insides - which paints every pixel of whatever picture it is given. Laid out from the frame's
     // own size, so a capture that drew it for another size leaves pixels unpainted.

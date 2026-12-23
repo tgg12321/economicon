@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Security.Cryptography;
 using System.Text.Json;
 using Economicon.Cli.Tests;
 using SampleScene.Run;
@@ -24,6 +25,9 @@ public sealed class SampleSceneControlTests
 {
     // The scene's own publication, which the sample's module registers and its view is opened under.
     private const string SceneView = "sample:scene";
+
+    // The action the packs bind a key to, which one press of moves every figure along the pack's colours.
+    private const string Recolour = "sample:scene-recolour";
 
     // Small enough to draw in a moment on any machine, and the shape of the picture a reference is taken at.
     private const int Width = 256;
@@ -126,6 +130,63 @@ public sealed class SampleSceneControlTests
     }
 
     [Test]
+    public void ControlledRun_StartedWithAPress_IsHeldOnTheTickItsRecolourRan()
+    {
+        using var run = ControlledRun.StartAt(_folder, Width, Height, HeldAt, modded: true, press: true);
+        using var client = ControlCaller.ConnectTo(_folder);
+
+        var held = Picture(client.Call("world:screenshot"));
+        _ = client.Call("host:stop", id: 2);
+
+        Assert.That(
+            held.ShownTick,
+            Is.EqualTo(HeldAt + 1),
+            "the command the pressed key asked for runs the tick after the one it was pressed on");
+        Assert.That(run.FinishesWell(), Is.EqualTo(ExitCode.Ok));
+    }
+
+    [Test]
+    public void Screenshot_AskedToPressABoundAction_PicturesTheFrameThatAnsweredIt()
+    {
+        using var run = ControlledRun.StartAt(_folder, Width, Height, HeldAt, modded: true, press: true);
+        using var client = ControlCaller.ConnectTo(_folder);
+
+        var quiet = Picture(client.Call("world:screenshot"));
+        var pressed = Picture(client.Call("world:screenshot", id: 2, arguments: $$"""{"press":"{{Recolour}}"}"""));
+        _ = client.Call("host:stop", id: 3);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(pressed.ShownTick, Is.EqualTo(quiet.ShownTick), "a press runs no tick of its own");
+            Assert.That(
+                Fingerprint(pressed.Path),
+                Is.Not.EqualTo(Fingerprint(quiet.Path)),
+                "the picture carries the mark the frame drew for the press");
+        });
+
+        Assert.That(run.FinishesWell(), Is.EqualTo(ExitCode.Ok));
+    }
+
+    [Test]
+    public void Screenshot_AskedToPressAnActionNoPackBinds_RefusesAndGoesOnServing()
+    {
+        using var run = ControlledRun.Start(_folder, Width, Height);
+        using var client = ControlCaller.ConnectTo(_folder);
+
+        var refused = client.Call("world:screenshot", arguments: """{"press":"sample:nothing"}""");
+        var answered = client.Call("world:tick", id: 2);
+        _ = client.Call("host:stop", id: 3);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused, Does.Contain("sample:nothing"), "the refusal names the action nothing binds");
+            Assert.That(answered, Does.Contain("tick"), "a refused press leaves the serve answering");
+        });
+
+        Assert.That(run.FinishesWell(), Is.EqualTo(ExitCode.Ok));
+    }
+
+    [Test]
     public void ControlledRun_AskedForAViewItNeverOpened_RefusesAndGoesOnServing()
     {
         using var run = ControlledRun.Start(_folder, Width, Height);
@@ -160,6 +221,10 @@ public sealed class SampleSceneControlTests
             Is.Empty,
             "a run nobody asked for a picture leaves nothing but the connection file it took away");
     }
+
+    // A picture by its own bytes, so a comparison that fails names two hashes and not two PNGs.
+    private static string Fingerprint(string picture) =>
+        Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(picture)));
 
     private static long TickOf(string answer) => Result(answer).GetProperty("tick").GetInt64();
 

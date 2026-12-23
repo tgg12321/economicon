@@ -138,7 +138,8 @@ internal static class SampleSceneRun
         frame = clock is not { } held
             ? DrawUntilClosed(host, loading, frame)
             : arguments.Control is { } runFolder
-                ? ServeUntilStopped(host, view, loading, runFolder, error, frame, longestWait, held)
+                ? ServeUntilStopped(
+                    host, view, loading, runFolder, error, frame, longestWait, held, arguments.Press)
                 : TheCapturedFrame(host, view, loading, held, frame, arguments, longestWait);
 
         var report = ReportOf(arguments, packs, frames, frame, view, host);
@@ -475,8 +476,17 @@ internal static class SampleSceneRun
         TextWriter error,
         FrameReport drawn,
         TimeSpan longestWait,
-        CaptureClock clock)
+        CaptureClock clock,
+        bool press)
     {
+        // A controlled run is handed to its client at the same specification a capture is taken at, the
+        // press included: the command the bound key asked for has run and the run is held on its own tick
+        // before any client reaches it, so a picture of it is the picture a capture of that line writes.
+        if (press)
+        {
+            DrawUntilTheBoundKeysCommandHasRun(host, view, loading, clock, longestWait);
+        }
+
         var ticks = new DrivenTicks(host, Background, loading.Wake, () => clock.RunOnTo(long.MaxValue));
         using var control = HostControl.AskedFor(
             runFolder, folder => HostControl.MethodsFor(ticks, host.RequestStop, folder), error)

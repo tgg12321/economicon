@@ -188,9 +188,18 @@ internal static class ServedMethods
             + "and refused without it.",
         Optional: true);
 
+    /// <summary>Which bound action the pictured frame answers a press of.</summary>
+    public static readonly ServedArgument ActionToPress = new(
+        "press",
+        ServedArgumentKind.Text,
+        "Which bound action, as 'pack:name', to press the key of on the frame the picture is taken from, so "
+            + "a picture can be of a run answering an input; left out, nothing is pressed. A game host alone "
+            + "answers this: a served world has no window and no input to press.",
+        Optional: true);
+
     public static readonly ServedMethod Screenshot = new(
         "world:screenshot",
-        [ViewToPicture, PictureWidth, PictureHeight],
+        [ViewToPicture, PictureWidth, PictureHeight, ActionToPress],
         "Saves the picture a game host is showing into this run's folder, drawing no frame for it, and "
             + "answers where that picture is, how big it is, which view it is of and which frame and tick it "
             + "holds. Named a view and a size, it draws that one view alone at that size instead, leaving "

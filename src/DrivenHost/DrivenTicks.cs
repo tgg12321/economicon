@@ -127,6 +127,25 @@ internal sealed class DrivenTicks
     }
 
     /// <summary>
+    /// Press the key a loaded pack binds to <paramref name="action"/> and draw the one frame that answers
+    /// it, so what the press marked and submitted is in the frame the run is showing. The key is let go
+    /// again at once: an action is pressed by a key arriving, so a key left down would press nothing more.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No loaded pack binds a key to that action.</exception>
+    public void Press(NamespacedId action)
+    {
+        if (!_host.Bindings.TryKey(action, out var key))
+        {
+            throw new InvalidOperationException(
+                $"no loaded pack binds a key to {action}, so there is none to press.");
+        }
+
+        _host.Injection.PressKey(key);
+        Draw(_clear);
+        _host.Injection.ReleaseKey(key);
+    }
+
+    /// <summary>
     /// Write the frame the run is showing to <paramref name="path"/> and answer that picture with the
     /// identity of the frame it holds. No frame is drawn for it, and frames go on while it is written.
     /// </summary>

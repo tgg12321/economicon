@@ -45,6 +45,15 @@ internal sealed partial class ServedWorld
     // untouched: a picture is a reading of the world, as a field image is (.claude/rules/visibility.md).
     private void Screenshot(in ControlRequest request, Utf8JsonWriter result)
     {
+        // A serve draws one frame per request and has no window, so nothing here is holding a key: a press
+        // is refused by name rather than ignored, which would leave a picture reading as an answered input.
+        if (ControlArguments.Carries(request, ServedMethods.ActionToPress))
+        {
+            throw new InvalidOperationException(
+                $"a served world has no window and no input, so it answers no '{ServedMethods.ActionToPress.Name}'; "
+                    + "a game host under its own control serve does.");
+        }
+
         var view = new NamespacedId(ControlArguments.Text(request, ServedMethods.ViewToPicture));
         var width = PixelsOnASide(request, ServedMethods.PictureWidth, view);
         var height = PixelsOnASide(request, ServedMethods.PictureHeight, view);
