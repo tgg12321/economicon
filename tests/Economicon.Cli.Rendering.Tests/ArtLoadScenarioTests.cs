@@ -23,6 +23,13 @@ public class ArtLoadScenarioTests
     private const int FramesWithoutATextureThatMeanStuck = 1_000;
     private static readonly TimeSpan TimeWithoutATextureThatMeansStuck = TimeSpan.FromMinutes(2);
 
+    private static readonly (int Sprites, int Width, int Height) FullScene =
+        (SpritesLoad.SceneSprites, SpritesLoad.SceneWidth, SpritesLoad.SceneHeight);
+
+    // Waiting for a hundred textures takes hundreds of frames, and at full size they took 26 minutes on a CI
+    // machine without a GPU. The test that ticks once draws the full scene; the textures are full size in both.
+    private static readonly (int Sprites, int Width, int Height) SmallScene = (1_000, 320, 180);
+
     private EngineSuite _engine = null!;
     private BenchmarkScenario _scenario = null!;
 
@@ -44,6 +51,7 @@ public class ArtLoadScenarioTests
     [Category("Slow")]
     public void ArtLoadScenario_TickedWhileItsTexturesAreStillLoading_DrawsTheSceneWithoutWaitingForThem()
     {
+        _engine.ArtLoadScene = FullScene;
         var runTick = _scenario.Start(TimeProvider.System);
         runTick(0);
 
@@ -71,6 +79,7 @@ public class ArtLoadScenarioTests
     [Category("Slow")]
     public void ArtLoadScenario_OnceEveryTextureHasReachedTheGpu_DrawsThemAllAndSaysWhatEachCost()
     {
+        _engine.ArtLoadScene = SmallScene;
         var runTick = _scenario.Start(TimeProvider.System);
         var nextFrame = RunUntilTheArtIsReady(runTick);
 
@@ -86,7 +95,7 @@ public class ArtLoadScenarioTests
             Assert.That(frame.GetProperty("spritesSkipped").GetInt32(), Is.Zero);
             Assert.That(
                 frame.GetProperty("spritesDrawn").GetInt32(),
-                Is.EqualTo(SpritesLoad.SceneSprites + EngineSuite.ArtLoadTextures));
+                Is.EqualTo(SmallScene.Sprites + EngineSuite.ArtLoadTextures));
             Assert.That(
                 frame.GetProperty("drawCalls").GetInt32(),
                 Is.EqualTo(SpritesLoad.Textures + EngineSuite.ArtLoadTextures),

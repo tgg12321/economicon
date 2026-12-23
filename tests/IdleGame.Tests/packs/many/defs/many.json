@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// A thousand workshops across the chain, for the tests that measure a tick. It changes only how many of each
+// kind are standing when the game opens, so it is also the proof that a mod can patch a field of the base
+// pack's defs without replacing the def.
+[
+  {
+    "type": "idle:workshop-kind",
+    "id": "idle:digsite",
+    "patch": {
+      "startingCount": 500,
+      "mostOwned": 500,
+    },
+  },
+  {
+    "type": "idle:workshop-kind",
+    "id": "idle:pressworks",
+    "patch": {
+      "startingCount": 300,
+      "mostOwned": 300,
+    },
+  },
+  {
+    "type": "idle:workshop-kind",
+    "id": "idle:toolworks",
+    "patch": {
+      "startingCount": 200,
+      "mostOwned": 200,
+    },
+  },
+]

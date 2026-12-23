@@ -351,7 +351,7 @@ Economicon.Platform.InputBindings.ActionAt(int index) -> Economicon.Core.Namespa
 Economicon.Platform.InputBindings.ActionCount.get -> int
 Economicon.Platform.InputBindings.InputBindings() -> void
 Economicon.Platform.InputBindings.Load(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
-Economicon.Platform.InputBindings.Resolve(Economicon.Platform.InputState! input) -> void
+Economicon.Platform.InputBindings.Resolve(Economicon.Platform.InputState! input, Economicon.Platform.TakenInput taken = default(Economicon.Platform.TakenInput)) -> void
 Economicon.Platform.InputBindings.TryKey(Economicon.Core.NamespacedId action, out Economicon.Platform.Key key) -> bool
 override Economicon.Platform.InputBindingDef.Equals(object? obj) -> bool
 override Economicon.Platform.InputBindingDef.GetHashCode() -> int
@@ -371,3 +371,17 @@ virtual Economicon.Platform.CommandPayloadWriter.Invoke(Economicon.Core.ByteWrit
 virtual Economicon.Platform.CommandSubmission.Invoke(Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> void
 Economicon.Platform.InjectedInput.InjectedInput() -> void
 Economicon.Platform.InputState.HasPress.get -> bool
+Economicon.Platform.MouseWheel
+Economicon.Platform.MouseWheel.Unknown = 0 -> Economicon.Platform.MouseWheel
+Economicon.Platform.MouseWheel.WheelUp = 1 -> Economicon.Platform.MouseWheel
+Economicon.Platform.MouseWheel.WheelDown = 2 -> Economicon.Platform.MouseWheel
+Economicon.Platform.TakenInput
+Economicon.Platform.TakenInput.TakenInput() -> void
+Economicon.Platform.TakenInput.PointerIsTaken.get -> bool
+Economicon.Platform.TakenInput.PointerIsTaken.init -> void
+Economicon.Platform.TakenInput.Equals(Economicon.Platform.TakenInput other) -> bool
+override Economicon.Platform.TakenInput.GetHashCode() -> int
+static Economicon.Platform.TakenInput.operator !=(Economicon.Platform.TakenInput left, Economicon.Platform.TakenInput right) -> bool
+static Economicon.Platform.TakenInput.operator ==(Economicon.Platform.TakenInput left, Economicon.Platform.TakenInput right) -> bool
+~override Economicon.Platform.TakenInput.Equals(object obj) -> bool
+~override Economicon.Platform.TakenInput.ToString() -> string

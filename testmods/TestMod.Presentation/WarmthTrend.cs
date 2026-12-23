@@ -190,7 +190,7 @@ public sealed class WarmthTrend : IDisposable
             WidgetTree.Root,
             _tree.KindFor(WidgetTree.LineChart),
             new WidgetLayout { Width = Width, Height = Height },
-            _tree.PayloadForChart(_chart));
+            _chart);
         return read;
     }
 

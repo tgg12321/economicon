@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using NUnit.Framework;
@@ -522,11 +522,13 @@ public class AcceptanceRecordTests
 
     /// <summary>
     /// Every verb the binary has, read off the table <c>Program</c> looks a verb up in: each entry opens with
-    /// the verb alone on its line, and nothing else there is one lowercase word.
+    /// the verb alone on its line, and nothing else there is one lowercase word. The table is declared in one
+    /// file per group of verbs, so every file of the partial class is read.
     /// </summary>
     private static IReadOnlyList<string> BinaryVerbs() =>
-        [.. System.IO.File
-            .ReadAllLines(Path.Combine(Worktree.Root, "src", "Economicon.Cli", "Verbs.cs"))
+        [.. System.IO.Directory
+            .EnumerateFiles(Path.Combine(Worktree.Root, "src", "Economicon.Cli"), "Verbs*.cs")
+            .SelectMany(System.IO.File.ReadAllLines)
             .Select(line => line.Trim())
             .Where(line => line.StartsWith('"') && line.EndsWith("\",", StringComparison.Ordinal))
             .Select(line => line[1..^2])

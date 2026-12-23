@@ -85,10 +85,15 @@ internal sealed class BarChartDrawListTests
     }
 
     [Test]
-    public void Add_ABarChartWidgetWithNoChart_IsRefused() =>
+    public void StateOf_ABarChartWidgetAddedWithNoChart_ThrowsNamingTheKind()
+    {
+        var tree = new WidgetTree();
+        var empty = tree.Add(WidgetTree.Root, tree.KindFor(WidgetTree.BarChart), new WidgetLayout());
+
         Assert.That(
-            () => _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.BarChart), new WidgetLayout()),
-            Throws.ArgumentException);
+            () => tree.StateOf<BarChartWidget>(empty),
+            Throws.InstanceOf<InvalidOperationException>().With.Message.Contains("engine:bar-chart"));
+    }
 
     [Test]
     public void WriteDrawList_ABarChart_WritesThePlotThenItsGridThenTheBarsThenTheLabels()

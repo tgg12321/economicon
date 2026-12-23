@@ -109,10 +109,14 @@ internal sealed class ChartWidgetTests
     }
 
     [Test]
-    public void Add_AChartWidgetWithNoChart_IsRefused() =>
+    public void StateOf_AChartWidgetAddedWithNoChart_ThrowsNamingTheKind()
+    {
+        var empty = _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.LineChart), new WidgetLayout());
+
         Assert.That(
-            () => _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.LineChart), new WidgetLayout()),
-            Throws.ArgumentException);
+            () => _tree.StateOf<LineChartWidget>(empty),
+            Throws.InstanceOf<InvalidOperationException>().With.Message.Contains("engine:line-chart"));
+    }
 
     [Test]
     public void WriteDrawList_AChartOnATreeThatHasNotBeenLaidOut_SaysSo()
@@ -135,7 +139,7 @@ internal sealed class ChartWidgetTests
             container,
             _tree.KindFor(WidgetTree.LineChart),
             new WidgetLayout { Height = ScreenHeight },
-            _tree.PayloadForChart(_chart));
+            _chart);
     }
 
     private static TableWidget OneColumnTable() =>

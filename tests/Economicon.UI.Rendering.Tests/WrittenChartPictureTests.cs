@@ -130,7 +130,7 @@ public class WrittenChartPictureTests
             WidgetTree.Root,
             _tree.KindFor(WidgetTree.LineChart),
             new WidgetLayout { Width = Width, Height = Height },
-            _tree.PayloadForChart(chart));
+            chart);
         _list = ADrawListFor(quads: 256, lines: SeriesCount, points: SeriesCount * 2 * Width);
         _tree.LayOut(Width, Height);
         DrawUntilTheGlyphsAreDrawn();
@@ -161,7 +161,7 @@ public class WrittenChartPictureTests
             WidgetTree.Root,
             _tree.KindFor(WidgetTree.BarChart),
             new WidgetLayout { Width = Width, Height = Height },
-            _tree.PayloadForBarChart(chart));
+            chart);
         _list = ADrawListFor(quads: 256 + BarCount, lines: 1, points: 2);
         _tree.LayOut(Width, Height);
         DrawUntilTheGlyphsAreDrawn();

@@ -191,8 +191,8 @@ public class CiWorkflowTests
         {
             Assert.That(check, Does.Contain("include: ${{ fromJSON(needs.machines.outputs.check) }}"));
             Assert.That(check, Does.Contain("uses: ./.github/actions/gate with: tests: ${{ matrix.tests }} solution: ${{ matrix.gate-solution }}"));
-            Assert.That(JobNamed("check-cli"), Does.Contain("os: ${{ fromJSON(needs.machines.outputs.split) }}"));
-            Assert.That(JobNamed("check-cli"), Does.Contain("tests: Engine solution: .github/gate-cli.slnf"));
+            Assert.That(JobNamed("check-part"), Does.Contain("include: ${{ fromJSON(needs.machines.outputs.parts) }}"));
+            Assert.That(JobNamed("check-part"), Does.Contain("tests: Engine solution: ${{ matrix.gate-solution }}"));
             Assert.That(quality, Does.Contain("os: [windows-latest, ubuntu-latest]"));
             Assert.That(quality, Does.Contain("uses: ./.github/actions/gate with: tests: Quality"));
         });

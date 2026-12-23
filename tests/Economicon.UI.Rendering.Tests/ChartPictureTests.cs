@@ -198,7 +198,7 @@ public class ChartPictureTests
             parent,
             _tree.KindFor(WidgetTree.LineChart),
             new WidgetLayout { Width = TargetWidth, Height = TargetHeight },
-            _tree.PayloadForChart(_chart));
+            _chart);
         _tree.LayOut(TargetWidth, TargetHeight);
         _list = new UiDrawList(
             new DrawQuad[64],

@@ -77,6 +77,8 @@ public sealed class MeshLoad : IDisposable
     internal string Produced => FormattableString.Invariant(
         $"{_drawn} instances over {FramesRun} frames on {_app.GpuBackend}, {_app.GpuDevice}{_upload?.Summary()}");
 
+    internal bool UploadFinished => _upload?.Finished ?? false;
+
     internal string LastFrameJson => _last?.ToJson() ?? "null";
 
     internal long UploadBytesAllocated => _renderer.BytesTheUploadThreadAllocated;

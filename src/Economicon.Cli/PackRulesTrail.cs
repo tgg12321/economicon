@@ -13,7 +13,7 @@ namespace Economicon.Cli;
 
 /// <summary>
 /// The trail's <c>pack-rules</c> section: the sample world ticked twice, once from the base pack alone and
-/// once with every other sample pack beside the binary over it, each as one line carrying the packs the load
+/// once with every sample mod of it beside the binary over it, each as one line carrying the packs the load
 /// held, the defs they came to and the state the world ended on (goal.md, *Done when*, "The same trail on
 /// every operating system"). The rules a pack of files alone brings - a patched formula, a modifier over
 /// every row, an effect under a condition - are evaluated by the simulation tier over fixed-point numbers,
@@ -21,9 +21,9 @@ namespace Economicon.Cli;
 /// <para>
 /// The two lines differ, and that is the section's other proof: a load with a data pack over the base pack
 /// ends on another number than the base pack alone, so the trail CI compares carries the change the pack
-/// made and not only the base game. The second load is every sample pack that is not the base pack, found
-/// beside the binary rather than named here, so no file of the engine names a mod (goal.md, *Done when*,
-/// "A data mod changes the world").
+/// made and not only the base game. The second load is every sample pack that depends on the base pack,
+/// found beside the binary rather than named here, so no file of the engine names a mod (goal.md,
+/// *Done when*, "A data mod changes the world").
 /// </para>
 /// </summary>
 internal static class PackRulesTrail
@@ -82,11 +82,14 @@ internal static class PackRulesTrail
     public static HashTrailSection Section() => new(SectionName, WriteTo);
 
     /// <summary>
-    /// The sample packs beside the binary that are not the base pack, in one order on every machine: a data
-    /// pack ships as files alone, so it is found where it was copied rather than named in code. A test holds
-    /// that at least one is there, so a build that shipped none fails rather than writing the same line
-    /// twice.
+    /// The sample mods of the base pack beside the binary, in one order on every machine: a data pack ships
+    /// as files alone, so it is found where it was copied rather than named in code. A test holds that at
+    /// least one is there, so a build that shipped none fails rather than writing the same line twice.
     /// </summary>
+    /// <remarks>
+    /// A pack that does not depend on the base pack is another game's base pack, which ships beside the
+    /// binary as well and means nothing loaded over this one, so only the packs that name it count.
+    /// </remarks>
     public static string[] ThePacksOverTheBasePack()
     {
         // Every sample pack is published under one folder, each in a folder of its own, each keeping its
@@ -100,9 +103,30 @@ internal static class PackRulesTrail
             .. Directory.EnumerateDirectories(samples)
                 .Select(sample => Path.Combine(sample, packFolder))
                 .Where(folder => Directory.Exists(folder)
-                    && !string.Equals(folder, BasePack.Folder, StringComparison.Ordinal))
+                    && !string.Equals(folder, BasePack.Folder, StringComparison.Ordinal)
+                    && DependsOnTheBasePack(folder))
                 .Order(StringComparer.Ordinal),
         ];
+    }
+
+    /// <summary>
+    /// Whether the pack in <paramref name="folder"/> names the base pack among its dependencies, read from
+    /// the manifest it shipped with rather than from anything the engine holds about it.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The pack beside the binary has no manifest to read.</exception>
+    private static bool DependsOnTheBasePack(string folder)
+    {
+        var basePackId = ManifestOf(BasePack.Folder).Id;
+        return ManifestOf(folder).Dependencies.Any(
+            dependency => string.Equals(dependency.Id, basePackId, StringComparison.Ordinal));
+    }
+
+    private static PackManifest ManifestOf(string folder)
+    {
+        var file = Path.Combine(folder, PackManifest.FileName);
+        var (manifest, error) = PackManifest.Read(folder, File.ReadAllBytes(file));
+        return manifest ?? throw new InvalidOperationException(
+            $"The pack beside the binary under '{folder}' has no manifest to read: {error}");
     }
 
     private static void WriteTo(FileTrail trail)

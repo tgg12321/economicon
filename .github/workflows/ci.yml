@@ -38,7 +38,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       check: ${{ steps.choose.outputs.check }}
-      split: ${{ steps.choose.outputs.split }}
+      parts: ${{ steps.choose.outputs.parts }}
       systems: ${{ steps.choose.outputs.systems }}
       trails: ${{ steps.choose.outputs.trails }}
     steps:
@@ -149,14 +149,82 @@ jobs:
       - name: The shipped packs validate
         shell: pwsh
         run: pwsh -NoProfile -File .github/sample-validation.ps1 -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+      # The sample scene, drawn at the one recorded specification every reference picture is taken at
+      # (.github/sample-capture.ps1), on the machines whose references are committed: `captures` is set on
+      # those and on no others, so a machine joining or leaving that list is one line in ci-machines.ps1.
+      # The driver setup is the gate action's, which installs Mesa's software Vulkan driver on Linux; the
+      # sample draws offscreen and needs no display server of its own.
+      - name: Build the sample scene
+        if: ${{ matrix.captures && !cancelled() }}
+        shell: pwsh
+        run: dotnet build samples/SampleScene.Run -c Release --nologo
+      # One step per variant, each run whatever the step before it did: the two pictures are what the two
+      # comparisons need, and a base capture that fails must not take the modded one with it. The helper
+      # stops a sample that hangs after five minutes; the step bound ends a run that never got that far.
+      - name: Capture the base sample scene
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 10
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-capture.ps1
+          -Sample dotnet -Assembly samples/SampleScene.Run/bin/Release/net10.0/SampleScene.Run.dll
+          -Variant base -Into "$env:RUNNER_TEMP/sample-captures"
+      - name: Capture the modded sample scene
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 10
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-capture.ps1
+          -Sample dotnet -Assembly samples/SampleScene.Run/bin/Release/net10.0/SampleScene.Run.dll
+          -Variant modded -Into "$env:RUNNER_TEMP/sample-captures"
+      # Each picture against this machine's own committed reference (.github/sample-references), one step per
+      # variant, after both captures and before the uploads: the comparison report, and the difference
+      # picture a failure leaves, are written beside the capture, so the variant's artifact carries them.
+      # The helper finds this machine's references itself and no step may point it elsewhere, so no job can
+      # be held to another system's pictures; it reads them and never writes them, so a changed picture is a
+      # red step here and a reference change with a reason in the repository, never a quiet update.
+      - name: Compare the base capture with its reference
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant base -Captures "$env:RUNNER_TEMP/sample-captures"
+      - name: Compare the modded capture with its reference
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant modded -Captures "$env:RUNNER_TEMP/sample-captures"
+      # The picture, the report beside it and both streams of the run, one artifact per variant so a failed
+      # capture's evidence downloads on its own. The names are the helper's, which are the system, the
+      # architecture and the variant - the same words as the trail. `error` because an upload that found
+      # nothing only warns by default, and a run that captured nothing would say so where nobody reads it.
+      - name: Upload the base capture
+        if: ${{ matrix.captures && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: sample-${{ matrix.trail }}-base
+          path: ${{ runner.temp }}/sample-captures/sample-${{ matrix.trail }}-base.*
+          if-no-files-found: error
+      - name: Upload the modded capture
+        if: ${{ matrix.captures && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: sample-${{ matrix.trail }}-modded
+          path: ${{ runner.temp }}/sample-captures/sample-${{ matrix.trail }}-modded.*
+          if-no-files-found: error
 
-  # The CLI's tests on Windows and Linux, whose check job leaves them out (.github/ci-machines.ps1).
-  check-cli:
+  # The tests that the check job leaves out on Windows and Linux, in two parts (.github/ci-machines.ps1).
+  check-part:
     needs: machines
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.machines.outputs.split) }}
+        include: ${{ fromJSON(needs.machines.outputs.parts) }}
     runs-on: ${{ matrix.os }}
     # The limit only stops a run that hangs.
     timeout-minutes: 90
@@ -172,7 +240,7 @@ jobs:
         uses: ./.github/actions/gate
         with:
           tests: Engine
-          solution: .github/gate-cli.slnf
+          solution: ${{ matrix.gate-solution }}
 
   # The other half of the gate's tests, on machines of their own: they build and run whole copies of the repo one
   # after another, and in the check job they doubled its time (owner, 2026-12-22). The Mac runs them in its check
@@ -304,8 +372,9 @@ jobs:
   # regular-runtime build prints. Releases still ship on the regular runtime: this is only a check.
   native-aot:
     runs-on: ubuntu-latest
-    # About 3 minutes a run on 2026-12-14.
-    timeout-minutes: 30
+    # About 3 minutes a run on 2026-12-14, before the sample's own publication, four 1440p captures and their
+    # comparisons were added to it (work/m4-sample-ci, T6).
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -492,6 +561,108 @@ jobs:
       # last fingerprint comes from this build, so this build's loads are read too.
       - name: The shipped packs validate
         run: pwsh -NoProfile -File .github/sample-validation.ps1 -Econ "$RUNNER_TEMP/econ-aot/econ"
+      # The sample as a game ships it (work/m4-sample-ci/goal.md). Publication with NativeAOT holds it to the
+      # trimming and ahead-of-time warnings every warning in this repository is held to, and the captures below
+      # run the published binary itself, so a publish that builds and cannot draw is a red job and not a
+      # surprise in a game.
+      - name: Build the sample scene for the regular runtime
+        run: dotnet build samples/SampleScene.Run -c Release --nologo
+      - name: Publish the sample scene with NativeAOT
+        run: |
+          dotnet publish samples/SampleScene.Run -c Release -r linux-x64 -p:PublishAot=true -o "$RUNNER_TEMP/sample-aot"
+          ls -l "$RUNNER_TEMP/sample-aot"
+      # Both builds draw both variants into one folder, at the helper's own specification - the one every
+      # reference picture is taken at - and the published binary's four files carry the word `aot` before the
+      # variant, so the two builds' pictures and reports sit side by side for the comparisons and the uploads.
+      # Each step runs whatever the one before it did, as in the check job: a variant that cannot draw must be
+      # reported even when another failed first.
+      - name: Capture the base sample scene on the regular runtime
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: >
+          pwsh -NoProfile -File "$GITHUB_WORKSPACE/.github/sample-capture.ps1"
+          -Sample dotnet -Assembly samples/SampleScene.Run/bin/Release/net10.0/SampleScene.Run.dll
+          -Variant base -Into "$RUNNER_TEMP/sample-captures"
+      - name: Capture the modded sample scene on the regular runtime
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: >
+          pwsh -NoProfile -File "$GITHUB_WORKSPACE/.github/sample-capture.ps1"
+          -Sample dotnet -Assembly samples/SampleScene.Run/bin/Release/net10.0/SampleScene.Run.dll
+          -Variant modded -Into "$RUNNER_TEMP/sample-captures"
+      # Run from the published output, which is also the working directory: the sample looks for its packs,
+      # fonts and notices beside itself, so a file publication did not copy cannot be taken from the checkout
+      # instead, and the native libraries the run loads are the published ones.
+      - name: Capture the base sample scene as a native binary
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        working-directory: ${{ runner.temp }}/sample-aot
+        run: >
+          pwsh -NoProfile -File "$GITHUB_WORKSPACE/.github/sample-capture.ps1"
+          -Sample "$RUNNER_TEMP/sample-aot/SampleScene.Run"
+          -Variant base -Build aot -Into "$RUNNER_TEMP/sample-captures"
+      - name: Capture the modded sample scene as a native binary
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        working-directory: ${{ runner.temp }}/sample-aot
+        run: >
+          pwsh -NoProfile -File "$GITHUB_WORKSPACE/.github/sample-capture.ps1"
+          -Sample "$RUNNER_TEMP/sample-aot/SampleScene.Run"
+          -Variant modded -Build aot -Into "$RUNNER_TEMP/sample-captures"
+      # Each native picture against this machine's own committed reference, through the helper the check job
+      # uses: the build games ship as is held to the same stored bytes as every other build on this system.
+      - name: Compare the native base capture with its reference
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: >
+          pwsh -NoProfile -File .github/sample-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant base -Build aot -Captures "$RUNNER_TEMP/sample-captures"
+      - name: Compare the native modded capture with its reference
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: >
+          pwsh -NoProfile -File .github/sample-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant modded -Build aot -Captures "$RUNNER_TEMP/sample-captures"
+      # And against what the regular runtime drew in this same run, picture and report: the fields a picture
+      # cannot show - the backend, the pass order, what each pass drew, the tick shown - have to agree too,
+      # while times, paths and the host's own frame numbers are allowed to differ.
+      - name: The two builds drew and reported the same base scene
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: >
+          pwsh -NoProfile -File .github/sample-builds.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant base -Build aot -Captures "$RUNNER_TEMP/sample-captures"
+      - name: The two builds drew and reported the same modded scene
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: >
+          pwsh -NoProfile -File .github/sample-builds.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant modded -Build aot -Captures "$RUNNER_TEMP/sample-captures"
+      # One artifact per variant, holding both builds' pictures, both reports, what the runs printed and every
+      # comparison result of that variant. The name carries the build, so these downloads sit beside the check
+      # job's captures of this same system rather than over them.
+      - name: Upload the base captures of both builds
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: sample-linux-x64-aot-base
+          path: |
+            ${{ runner.temp }}/sample-captures/sample-linux-x64-aot-base.*
+            ${{ runner.temp }}/sample-captures/sample-linux-x64-base.*
+          if-no-files-found: error
+      - name: Upload the modded captures of both builds
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: sample-linux-x64-aot-modded
+          path: |
+            ${{ runner.temp }}/sample-captures/sample-linux-x64-aot-modded.*
+            ${{ runner.temp }}/sample-captures/sample-linux-x64-modded.*
+          if-no-files-found: error
 
   # Design section 12's cross-platform hash comparison: the one job that puts every machine's bytes side by
   # side. Every machine of the run and the native build must have written the same trail to the byte.

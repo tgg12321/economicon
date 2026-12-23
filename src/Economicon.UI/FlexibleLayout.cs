@@ -20,9 +20,16 @@ internal sealed class FlexibleLayout
     /// container's content box, moved back along the axis by <paramref name="scrollOffset"/> logical units.
     /// <paramref name="alongX"/> says the container's axis runs left to right. Answers the offset the content
     /// actually reached: an offset above the first child or past the last one stops at that end, so a
-    /// container whose content no longer fills it comes back to its start.
+    /// container whose content no longer fills it comes back to its start. <paramref name="scrollLimit"/>
+    /// comes back as the farthest this content can be scrolled, which is 0 when it fits.
     /// </summary>
-    internal int Arrange(Widget[] widgets, Widget holder, LaidOutRect inside, bool alongX, int scrollOffset)
+    internal int Arrange(
+        Widget[] widgets,
+        Widget holder,
+        LaidOutRect inside,
+        bool alongX,
+        int scrollOffset,
+        out int scrollLimit)
     {
         if (_sized.Length < holder.ChildCount)
         {
@@ -35,7 +42,8 @@ internal sealed class FlexibleLayout
 
         // Whatever the children did not take is what the content runs short of the container, so what it runs
         // past the container is that shortfall the other way round, and that is as far as it can be scrolled.
-        var offset = Math.Clamp(scrollOffset, 0, Math.Max(0, -leftOver));
+        scrollLimit = Math.Max(0, -leftOver);
+        var offset = Math.Clamp(scrollOffset, 0, scrollLimit);
         Place(widgets, holder, MovedBack(inside, alongX, offset), alongX, leftOver);
         return offset;
     }

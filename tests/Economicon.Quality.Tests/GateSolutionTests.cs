@@ -15,6 +15,7 @@ public class GateSolutionTests
 {
     private const string MacGateFilter = ".github/macos-gate.slnf";
     private const string CliGateFilter = ".github/gate-cli.slnf";
+    private const string ValuesGateFilter = ".github/gate-values.slnf";
     private const string RestGateFilter = ".github/gate-rest.slnf";
 
     private static readonly string[] TestsThatNeedAGpuDevice =
@@ -36,25 +37,25 @@ public class GateSolutionTests
         Assert.That(ProjectsOf(MacGateFilter), Is.EquivalentTo(solution.Except(TestsThatNeedAGpuDevice, StringComparer.Ordinal)));
     }
 
-    // A test project in neither filter would run on no Windows or Linux machine with every job green; one in both
-    // is paid for twice. The projects under test are in both, so each half builds with nothing left out.
+    // A test project in no filter would run on no Windows or Linux machine with every job green; one in two of them
+    // is paid for twice. The projects under test are in all three, so each part builds with nothing left out.
     [Test]
     public void SplitGateFilters_TogetherHoldEveryProjectOfTheSolution_AndNoTestProjectTwice()
     {
         var solution = ProjectsOfTheSolution();
-        var cli = ProjectsOf(CliGateFilter);
-        var rest = ProjectsOf(RestGateFilter);
+        List<string?>[] parts = [ProjectsOf(CliGateFilter), ProjectsOf(ValuesGateFilter), ProjectsOf(RestGateFilter)];
 
         Assert.Multiple(() =>
         {
-            Assert.That(cli.Union(rest, StringComparer.Ordinal), Is.EquivalentTo(solution));
-            Assert.That(cli.Intersect(rest, StringComparer.Ordinal).Where(IsATestProject), Is.Empty);
-            Assert.That(cli.Where(IsATestProject), Is.Not.Empty);
+            Assert.That(parts.SelectMany(part => part).Distinct(StringComparer.Ordinal), Is.EquivalentTo(solution));
+            Assert.That(parts.SelectMany(part => part).Where(IsATestProject), Is.Unique);
+            Assert.That(parts, Has.All.Matches<List<string?>>(part => part is not null && part.Exists(IsATestProject)));
         });
     }
 
     [TestCase(MacGateFilter)]
     [TestCase(CliGateFilter)]
+    [TestCase(ValuesGateFilter)]
     [TestCase(RestGateFilter)]
     public void GateFilter_FiltersTheSolutionAtTheRepoRoot(string file)
     {

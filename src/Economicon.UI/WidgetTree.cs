@@ -7,16 +7,19 @@ namespace Economicon.UI;
 /// <summary>
 /// The widgets of one screen, in one flat array: a parent comes before its children and all of a parent's
 /// children sit in one span of it, so laying the screen out walks memory forwards and allocates nothing once
-/// the tree is built. A widget carries the kind it is and an index into whatever that kind keeps beside the
-/// tree, so a kind a mod registers needs no change here.
+/// the tree is built. A widget carries the kind it is and the state that kind reads, so a kind a mod
+/// registers needs no change here.
 /// </summary>
 public sealed partial class WidgetTree
 {
     /// <summary>The widget every screen starts with: a column holding everything else.</summary>
     public const int Root = 0;
 
-    /// <summary>What a widget of a kind that keeps nothing beside the tree carries as its payload.</summary>
-    public const int NoPayload = -1;
+    /// <summary>
+    /// What <see cref="WidgetType.ChildShown"/> answers for a kind that shows all of a widget's children,
+    /// which every container does.
+    /// </summary>
+    public const int EveryChild = -1;
 
     // The kinds below are properties and not static fields: a presentation assembly holds no static state of
     // its own, so that one process can show many worlds.
@@ -27,13 +30,37 @@ public sealed partial class WidgetTree
     /// <summary>A container that places its children top to bottom.</summary>
     public static NamespacedId Column => new("engine:column");
 
-    /// <summary>A widget showing one of the tables the tree holds.</summary>
+    /// <summary>A widget showing one <see cref="TableWidget"/>.</summary>
     public static NamespacedId Table => new("engine:table");
 
-    /// <summary>A widget showing one of the line charts the tree holds.</summary>
+    /// <summary>A widget showing one <see cref="TextWidget"/>, wrapped inside the box it is given.</summary>
+    public static NamespacedId Text => new("engine:text");
+
+    /// <summary>A widget showing one <see cref="ButtonWidget"/>: a face, a label and what the pointer does.</summary>
+    public static NamespacedId Button => new("engine:button");
+
+    /// <summary>A widget showing one <see cref="ListWidget"/>: the rows of a one-column source.</summary>
+    public static NamespacedId List => new("engine:list");
+
+    /// <summary>A widget showing one <see cref="CheckboxWidget"/>: a box, a label and whether it is on.</summary>
+    public static NamespacedId Checkbox => new("engine:checkbox");
+
+    /// <summary>
+    /// A widget showing one <see cref="TabsWidget"/>: a strip of headers and, under it, the content of the
+    /// chosen tab, which is one of the widget's children.
+    /// </summary>
+    public static NamespacedId Tabs => new("engine:tabs");
+
+    /// <summary>
+    /// A widget showing one <see cref="TooltipWidget"/>: a note that opens over everything else once the
+    /// pointer has rested on the widget it belongs to.
+    /// </summary>
+    public static NamespacedId Tooltip => new("engine:tooltip");
+
+    /// <summary>A widget showing one <see cref="LineChartWidget"/>: a plot, its axes and its series.</summary>
     public static NamespacedId LineChart => new("engine:line-chart");
 
-    /// <summary>A widget showing one of the bar charts the tree holds.</summary>
+    /// <summary>A widget showing one <see cref="BarChartWidget"/>: a plot, its axes and one bar a value.</summary>
     public static NamespacedId BarChart => new("engine:bar-chart");
 
     /// <summary>
@@ -45,37 +72,59 @@ public sealed partial class WidgetTree
     private const int NoParent = -1;
     private const int RowKind = 0;
     private const int ColumnKind = 1;
-    private const int TableKind = 2;
-    private const int ScrollKind = 3;
-    private const int LineChartKind = 4;
-    private const int BarChartKind = 5;
+    private const int ScrollKind = 2;
 
-    private readonly WidgetKinds _kinds = new(Row, Column, Table, Scroll, LineChart, BarChart);
+    private readonly WidgetTypes _types;
     private Widget[] _widgets = new Widget[8];
-    private TableWidget[] _tables = [];
-    private int[] _tableWidgets = [];
-    private LineChartWidget[] _charts = [];
-    private BarChartWidget[] _barCharts = [];
-    private int[] _scrollOffsets = [];
+    private object?[] _states = new object?[8];
+    private int[] _drawn = [];
+    private int _drawnCount;
     private int[] _descent = new int[16];
     private LaidOutRect[] _descentClips = new LaidOutRect[16];
     private UiScale _scale;
     private int _layoutStamp;
+    private int _serials;
+    private WidgetHandle _hovered;
+    private WidgetHandle _pressed;
+    private WidgetHandle _holdingThePointer;
+    private long _hoveredSince;
     private readonly FlexibleLayout _layout = new();
 
+    /// <summary>A screen showing only the kinds the engine registers.</summary>
     public WidgetTree()
+        : this(new WidgetTypes())
     {
-        _widgets[Root] = new Widget { Kind = ColumnKind, Payload = NoPayload, Parent = NoParent, Changed = true };
+    }
+
+    /// <summary>
+    /// A screen showing the kinds of one registry, which is where a mod's kinds come from. One registry can
+    /// be shared by every screen a game shows: a kind holds no state of its own, the tree holds it.
+    /// </summary>
+    public WidgetTree(WidgetTypes types)
+    {
+        ArgumentNullException.ThrowIfNull(types);
+        _types = types;
+        _widgets[Root] = new Widget
+        {
+            Kind = ColumnKind,
+            Parent = NoParent,
+            Serial = ++_serials,
+            ShownChild = EveryChild,
+            Changed = true,
+        };
         Count = 1;
     }
 
     public int Count { get; private set; }
 
-    /// <summary>Answers the index this tree knows a kind by, registering the kind the first time it is asked.</summary>
-    public int KindFor(NamespacedId id) => _kinds.For(id);
+    /// <summary>The kinds this screen can show, which a mod registers its own into.</summary>
+    public WidgetTypes Types => _types;
+
+    /// <summary>Answers the index this tree knows a kind by. An ID nobody registered is refused.</summary>
+    public int KindFor(NamespacedId id) => _types.KindFor(id);
 
     /// <summary>Answers the id a kind index stands for, which is what anything outside this run reads.</summary>
-    public NamespacedId IdOfKind(int kind) => _kinds.IdOf(kind);
+    public NamespacedId IdOfKind(int kind) => _types.IdOfKind(kind);
 
     public int KindOf(int widget)
     {
@@ -83,10 +132,24 @@ public sealed partial class WidgetTree
         return _widgets[widget].Kind;
     }
 
-    public int PayloadOf(int widget)
+    /// <summary>
+    /// The state a widget's kind reads: the table a table widget shows, the text a text widget lays out, and
+    /// whatever a mod's kind keeps for one of its own widgets. A widget holding nothing, or holding something
+    /// else, is refused by name rather than read as the wrong thing.
+    /// </summary>
+    public T StateOf<T>(int widget)
+        where T : class
     {
         ThrowIfNotAWidget(widget);
-        return _widgets[widget].Payload;
+        if (_states[widget] is T state)
+        {
+            return state;
+        }
+
+        var holding = _states[widget] is null ? "nothing" : $"a {_states[widget]!.GetType().Name}";
+        throw new InvalidOperationException(
+            $"Widget {widget} is of kind {IdOfKind(_widgets[widget].Kind)} and holds {holding}, so it cannot "
+            + $"be read as a {typeof(T).Name}.");
     }
 
     public int ChildCountOf(int widget)
@@ -108,6 +171,19 @@ public sealed partial class WidgetTree
     {
         ThrowIfNotAWidget(widget);
         return _widgets[widget].Rectangle;
+    }
+
+    /// <summary>The box inside a widget: its own rectangle, inside its padding. What it draws goes here.</summary>
+    public LaidOutRect ContentBoxOf(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        var box = _widgets[widget].Rectangle;
+        var padding = _widgets[widget].Layout.Padding;
+        return new LaidOutRect(
+            box.X + padding.Left,
+            box.Y + padding.Top,
+            AtLeastNothing(box.Width - padding.Left - padding.Right),
+            AtLeastNothing(box.Height - padding.Top - padding.Bottom));
     }
 
     /// <summary>
@@ -132,133 +208,89 @@ public sealed partial class WidgetTree
     }
 
     /// <summary>
-    /// How far the content of a scroll container has been moved up, in logical units, as it stood after the
-    /// last layout brought it inside the content. Nothing else reads it: a scroll offset is presentation
-    /// state, never saved and never hashed.
+    /// The scale the screen was last laid out for. A kind that places its own layers in the pixels of the
+    /// target, as a chart does to keep its reduction at two points a pixel column, needs the scale itself and
+    /// not only <see cref="PixelsOf"/>.
     /// </summary>
-    public int ScrollOffsetOf(int widget) => _scrollOffsets[ScrollPayloadOf(widget)];
-
-    /// <summary>
-    /// Scrolls a container's content to an offset, which the next layout brings inside the content: an offset
-    /// above the first child or past the last one stops at that end.
-    /// </summary>
-    public void ScrollTo(int widget, int offset)
+    /// <exception cref="InvalidOperationException">The screen has not been laid out yet.</exception>
+    internal UiScale ScaleOfTheLastLayout
     {
-        _scrollOffsets[ScrollPayloadOf(widget)] = offset;
-        ReportChanged(widget);
+        get
+        {
+            ThrowIfThereAreNoPixelsYet();
+            return _scale;
+        }
     }
 
     /// <summary>
-    /// Scrolls a container by what a mouse wheel turned, in notches, each notch worth
-    /// <paramref name="stepInLogicalUnits"/>. A wheel turned away from the player reports notches above zero
-    /// and moves the content back towards its top, as every desktop does. The step comes from the caller
-    /// until themes supply one.
+    /// A hold on a widget that outlives the screen being rebuilt: the index together with the number this
+    /// tree gave that widget, which it never gives out again.
     /// </summary>
-    public void ScrollByWheel(int widget, int notches, int stepInLogicalUnits)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(stepInLogicalUnits);
-        ScrollTo(widget, ScrollOffsetOf(widget) - (notches * stepInLogicalUnits));
-    }
-
-    /// <summary>
-    /// The area a widget is drawn inside: the screen, cut down by the content box of every scroll container
-    /// above it. Whatever draws the widget clips to this, and anything of it outside is not drawn and not hit.
-    /// </summary>
-    public LaidOutRect ClipOf(int widget)
+    public WidgetHandle HandleOf(int widget)
     {
         ThrowIfNotAWidget(widget);
-        var clip = _widgets[Root].Rectangle;
-        for (var above = _widgets[widget].Parent; above != NoParent; above = _widgets[above].Parent)
-        {
-            if (_widgets[above].Kind == ScrollKind)
-            {
-                clip = clip.IntersectedWith(ContentBoxOf(above));
-            }
-        }
-
-        return clip;
+        return new WidgetHandle(widget, _widgets[widget].Serial);
     }
 
     /// <summary>
-    /// Writes this screen into a frame of a draw list, each widget under the clip of the scroll containers
-    /// above it, in the order the widgets were added, so a child is drawn over its parent. Tables and line
-    /// charts are what draw anything so far, and <paramref name="tints"/> is the colours every table is drawn
-    /// in; a chart carries its own <see cref="LineChartWidget.Style"/>.
+    /// The widget a handle holds, or <see cref="NoWidget"/> when that widget is gone: a rebuild hands the
+    /// index to another widget, and the number says that it is another widget.
     /// </summary>
-    public void WriteDrawList(UiDrawList list, TableTints tints)
-    {
-        ArgumentNullException.ThrowIfNull(list);
-        for (var widget = 0; widget < Count; widget++)
-        {
-            if (_widgets[widget].Kind == TableKind)
-            {
-                list.ClipTo(ClipOf(widget));
-                _tables[_widgets[widget].Payload].WriteDrawList(list, tints);
-            }
-            else if (_widgets[widget].Kind == LineChartKind)
-            {
-                ThrowIfThereAreNoPixelsYet();
+    public int WidgetOf(WidgetHandle handle) =>
+        handle.Widget >= 0 && handle.Widget < Count && _widgets[handle.Widget].Serial == handle.Serial
+            ? handle.Widget
+            : NoWidget;
 
-                // A chart clips its own layers: its series are cut to the plot and everything else to the
-                // clip the containers above it give it.
-                _charts[_widgets[widget].Payload]
-                    .WriteDrawList(list, _scale, _widgets[widget].Rectangle, ClipOf(widget));
-            }
-            else if (_widgets[widget].Kind == BarChartKind)
-            {
-                ThrowIfThereAreNoPixelsYet();
-                _barCharts[_widgets[widget].Payload]
-                    .WriteDrawList(list, _scale, _widgets[widget].Rectangle, ClipOf(widget));
-            }
-        }
+    /// <summary>Whether the pointer is over this widget, as the last report of where it is left things.</summary>
+    public bool IsHovered(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        return WidgetOf(_hovered) == widget;
     }
 
-    /// <summary>Takes a table into the tree and answers the payload a widget of the table kind shows it by.</summary>
-    public int PayloadForTable(TableWidget table)
+    /// <summary>Whether this widget is being pressed, as the last report of the pointer's button left things.</summary>
+    public bool IsPressed(int widget)
     {
-        ArgumentNullException.ThrowIfNull(table);
-        Array.Resize(ref _tables, _tables.Length + 1);
-        _tables[^1] = table;
-        return _tables.Length - 1;
+        ThrowIfNotAWidget(widget);
+        return WidgetOf(_pressed) == widget;
     }
 
-    /// <summary>Takes a chart into the tree and answers the payload a widget of the chart kind shows it by.</summary>
-    public int PayloadForChart(LineChartWidget chart)
+    /// <summary>Whether a widget's kind answers the pointer at all. A container does not; a button does.</summary>
+    public bool TakesPointer(int widget)
     {
-        ArgumentNullException.ThrowIfNull(chart);
-        Array.Resize(ref _charts, _charts.Length + 1);
-        _charts[^1] = chart;
-        return _charts.Length - 1;
-    }
-
-    /// <summary>Takes a bar chart into the tree and answers the payload a widget of that kind shows it by.</summary>
-    public int PayloadForBarChart(BarChartWidget chart)
-    {
-        ArgumentNullException.ThrowIfNull(chart);
-        Array.Resize(ref _barCharts, _barCharts.Length + 1);
-        _barCharts[^1] = chart;
-        return _barCharts.Length - 1;
+        ThrowIfNotAWidget(widget);
+        return _types.TypeOf(_widgets[widget].Kind)?.TakesPointer(this, widget) ?? false;
     }
 
     /// <summary>
-    /// Adds a widget of one kind under a parent. All of a parent's children must be added together: the tree
-    /// keeps them in one span so that laying out reads them in order.
+    /// Adds a widget of one kind under a parent, holding the state that kind reads. All of a parent's
+    /// children must be added together: the tree keeps them in one span so that laying out reads them in
+    /// order.
     /// </summary>
-    public int Add(int parent, int kind, WidgetLayout layout, int payload = NoPayload)
+    public int Add(int parent, int kind, WidgetLayout layout, object? state = null)
     {
         ThrowIfNotAWidget(parent);
-        _kinds.ThrowIfNotAKind(kind);
+        _types.ThrowIfNotAKind(kind);
         layout.ThrowIfNotALayout();
-        ThrowIfNotThePayloadOf(kind, payload);
+        ThrowIfTheKindKeepsNoState(kind, state);
         ThrowIfTheChildrenWouldNotBeOneSpan(parent);
 
         if (Count == _widgets.Length)
         {
             Array.Resize(ref _widgets, _widgets.Length * 2);
+            Array.Resize(ref _states, _widgets.Length);
         }
 
         var widget = Count++;
-        _widgets[widget] = new Widget { Kind = kind, Payload = payload, Layout = layout, Parent = parent };
+        _widgets[widget] = new Widget
+        {
+            Kind = kind,
+            Layout = layout,
+            Parent = parent,
+            Serial = ++_serials,
+            ShownChild = EveryChild,
+        };
+        _states[widget] = state;
 
         ref var holder = ref _widgets[parent];
         if (holder.ChildCount == 0)
@@ -268,15 +300,9 @@ public sealed partial class WidgetTree
 
         holder.ChildCount++;
 
-        if (kind == TableKind)
+        if (_types.TypeOf(kind) is not null)
         {
-            Array.Resize(ref _tableWidgets, _tableWidgets.Length + 1);
-            _tableWidgets[^1] = widget;
-        }
-        else if (kind == ScrollKind)
-        {
-            Array.Resize(ref _scrollOffsets, _scrollOffsets.Length + 1);
-            _widgets[widget].Payload = _scrollOffsets.Length - 1;
+            TakeIntoTheDrawn(widget);
         }
 
         // The widget has never been laid out, and its parent has one more child to place.
@@ -285,42 +311,49 @@ public sealed partial class WidgetTree
         return widget;
     }
 
-    private void ThrowIfNotThePayloadOf(int kind, int payload)
+    /// <summary>
+    /// Empties the screen back to its root, so the next frame can build it again. The indexes are handed out
+    /// again from the start; the numbers behind <see cref="WidgetHandle"/> are not, so what the pointer was
+    /// over, what was pressed and what was selected before the rebuild hold nothing afterwards rather than
+    /// holding whichever widget took the index.
+    /// </summary>
+    public void Clear()
     {
-        if (kind == ScrollKind && payload != NoPayload)
+        Array.Clear(_states, 0, Count);
+        _widgets[Root] = new Widget
         {
-            throw new ArgumentException(
-                $"A widget of kind {Scroll} keeps the scroll offset itself, so it takes no payload.",
-                nameof(payload));
-        }
-
-        if (kind == TableKind)
-        {
-            ThrowIfNotOneOf(payload, _tables.Length, Table, nameof(PayloadForTable), "a table");
-        }
-        else if (kind == LineChartKind)
-        {
-            ThrowIfNotOneOf(payload, _charts.Length, LineChart, nameof(PayloadForChart), "a chart");
-        }
-        else if (kind == BarChartKind)
-        {
-            ThrowIfNotOneOf(payload, _barCharts.Length, BarChart, nameof(PayloadForBarChart), "a chart");
-        }
+            Kind = ColumnKind,
+            Parent = NoParent,
+            Serial = _widgets[Root].Serial,
+            Rectangle = _widgets[Root].Rectangle,
+            ShownChild = EveryChild,
+            Changed = true,
+        };
+        Count = 1;
+        _drawnCount = 0;
     }
 
-    // A kind that keeps something beside the tree needs the payload that something was taken in under, which
-    // is a number below how many of them the tree holds.
-    private static void ThrowIfNotOneOf(int payload, int held, NamespacedId kind, string takenIn, string what)
+    private void TakeIntoTheDrawn(int widget)
     {
-        if (payload == NoPayload)
+        if (_drawnCount == _drawn.Length)
         {
-            throw new ArgumentException(
-                $"A widget of kind {kind} shows {what}, so it needs the payload {takenIn} answered for one.",
-                nameof(payload));
+            Array.Resize(ref _drawn, _drawn.Length == 0 ? 4 : _drawn.Length * 2);
         }
 
-        ArgumentOutOfRangeException.ThrowIfNegative(payload, nameof(payload));
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(payload, held, nameof(payload));
+        _drawn[_drawnCount++] = widget;
+    }
+
+    private void ThrowIfTheKindKeepsNoState(int kind, object? state)
+    {
+        if (state is null || _types.TypeOf(kind) is not null)
+        {
+            return;
+        }
+
+        throw new ArgumentException(
+            $"A widget of kind {_types.IdOfKind(kind)} is laid out and drawn by the tree itself, so it keeps "
+            + "no state of its own.",
+            nameof(state));
     }
 
     private void ThrowIfThereAreNoPixelsYet()
@@ -330,20 +363,6 @@ public sealed partial class WidgetTree
             throw new InvalidOperationException(
                 $"This tree has no pixels yet: it has not been laid out. Call {nameof(LayOut)} first.");
         }
-    }
-
-    private int ScrollPayloadOf(int widget)
-    {
-        ThrowIfNotAWidget(widget);
-        if (_widgets[widget].Kind != ScrollKind)
-        {
-            throw new ArgumentException(
-                $"Widget {widget} is of kind {_kinds.IdOf(_widgets[widget].Kind)}, which does not scroll. "
-                + $"Only {Scroll} does.",
-                nameof(widget));
-        }
-
-        return _widgets[widget].Payload;
     }
 
     private void ThrowIfTheChildrenWouldNotBeOneSpan(int parent)

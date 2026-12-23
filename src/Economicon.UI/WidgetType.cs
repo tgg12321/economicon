@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+
+namespace Economicon.UI;
+
+/// <summary>
+/// One kind of widget: what a text, a button or a table of its own does when a screen is laid out, drawn or
+/// pointed at. A game or a mod registers one instance of a type per kind in a <see cref="WidgetTypes"/>, and
+/// every widget of that kind on every screen is served by that one instance, so a type holds no state of its
+/// own: a widget's state is the object the tree was given for it (<see cref="WidgetTree.StateOf{T}"/>).
+/// </summary>
+/// <remarks>
+/// The engine's own kinds subclass this through the same registry a mod uses, so a screen cannot tell them
+/// apart. The members are what the engine calls each frame; a kind that has nothing to do in one of the
+/// phases that has a default leaves it alone.
+/// </remarks>
+public abstract class WidgetType
+{
+    protected WidgetType(NamespacedId id) => Id = id;
+
+    /// <summary>The ID this kind is registered under, which is what anything outside this run reads.</summary>
+    public NamespacedId Id { get; }
+
+    /// <summary>
+    /// Measures and places whatever the widget holds inside the box the tree gave it, which is
+    /// <see cref="WidgetTree.RectangleOf"/>, clipped to <paramref name="clip"/>. Called only for a widget the
+    /// tree is laying out again, never for one whose box and state both stood still. Answers how many glyph
+    /// runs this call laid out again, which the tree adds up as <see cref="WidgetTree.GlyphRunsRebuilt"/> so
+    /// an agent can see what a frame's text cost; a kind with no text in it answers zero.
+    /// </summary>
+    protected internal abstract int LayOut(WidgetTree tree, int widget, LaidOutRect clip);
+
+    /// <summary>
+    /// Writes the widget into a frame of a draw list, in the colours and sizes of <paramref name="looks"/>.
+    /// The clip is already set to the area the widget is drawn inside. A type that writes more than the list
+    /// has room for must say so rather than write half of itself: check
+    /// <see cref="UiDrawList.RoomForQuads"/> and its neighbours first.
+    /// </summary>
+    protected internal abstract void WriteDrawList(
+        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks);
+
+    /// <summary>
+    /// Whether this widget answers the pointer at all: false leaves the pointer to whatever is behind it, so a
+    /// disabled button shows neither hover nor press.
+    /// </summary>
+    protected internal abstract bool TakesPointer(WidgetTree tree, int widget);
+
+    /// <summary>
+    /// Told that a click landed on this widget: the pointer was pressed on it and released over it again,
+    /// which is where a kind that answers clicks changes its own state. <paramref name="frame"/> is the frame
+    /// the release arrived in, so a kind that cares where the click landed reads the pointer from it. A kind
+    /// that answers no click leaves this alone.
+    /// </summary>
+    protected internal virtual void Clicked(WidgetTree tree, int widget, PointerFrame frame)
+    {
+    }
+
+    /// <summary>
+    /// Offered the notches a wheel turned over this widget, each worth
+    /// <paramref name="stepInLogicalUnits"/>. A kind that scrolls takes them and answers true; one that
+    /// cannot move any further the way the wheel turned answers false, which leaves the notches to whatever
+    /// holds the widget, so a list scrolled to its bottom carries on scrolling the page it sits in.
+    /// </summary>
+    protected internal virtual bool TakeTheWheel(
+        WidgetTree tree, int widget, int notches, int stepInLogicalUnits) => false;
+
+    /// <summary>
+    /// Which one of a widget's children this kind shows, for a kind that holds the content of several things
+    /// and shows one at a time, as tabs do, and <paramref name="box"/> the part of the widget that child is
+    /// laid out in. The tree lays out, draws and hit-tests the shown child alone; the rest cost one read
+    /// each. Every other kind answers <see cref="WidgetTree.EveryChild"/> and holds no children at all: only
+    /// a container lays several out.
+    /// </summary>
+    protected internal virtual int ChildShown(WidgetTree tree, int widget, out LaidOutRect box)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        box = tree.ContentBoxOf(widget);
+        return WidgetTree.EveryChild;
+    }
+
+    /// <summary>
+    /// Whether this kind is drawn over the whole frame, after every other widget and under the frame's own
+    /// area rather than the clips of the containers above it. A tooltip is: it must not be cut off by the
+    /// scroll container the widget it belongs to sits in, nor drawn under a widget written after it.
+    /// </summary>
+    protected internal virtual bool DrawnOverEverything => false;
+
+    /// <summary>
+    /// Told to every widget of this kind as a layout of the screen starts, whether or not that layout reaches
+    /// the widget. It answers true when the widget's own state has moved since the last layout, so the tree
+    /// lays it out again even though its box stood still.
+    /// </summary>
+    protected internal virtual bool StartLayout(WidgetTree tree, int widget) => false;
+
+    /// <summary>
+    /// Throws away whatever the widget cached of the last layout, because something no mark can describe
+    /// reached it, such as the screen changing scale.
+    /// </summary>
+    protected internal virtual void MakeStale(WidgetTree tree, int widget)
+    {
+    }
+}
