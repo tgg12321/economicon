@@ -564,3 +564,88 @@ part way through a row draws that row under the strip rather than clipped by it,
 rows are separate boxes of one widget and the frame's clip is the whole table; the rows are clipped at the
 table's own bottom edge the same way, which T7 will see in pixels. The button's colours and padding are still
 flat fields on `WidgetLooks` while every other widget's are a nested group (noticed in T4 and T5).
+
+## 2026-12-23 - T7: every answer is in the next frame's pixels
+
+**What changed:** a running host now proves, widget by widget, that what the pointer does is in the picture
+of the very frame it was pumped in. `GameHostTests.WidgetResponses` builds a host on the offscreen device
+with one screen in front of it (`WidgetScreen`): the host's one input step reports the pointer to the tree
+before the bindings resolve, and the host's one view lays the screen out, writes its draw list and draws it,
+calling `ViewFrame.Respond()` on every frame whose quads are not the frame before's. A test injects one event,
+pumps one frame and reads that frame's pixels back.
+
+`ViewFrame.Respond()` now records the frame it was called in rather than the frame a press was pumped in
+(A18). Every existing call is guarded by a press, where the two are the same number, so no report changes;
+what it adds is that a response to the pointer alone - a hover, a tooltip opening, a wheel notch - is
+reported instead of being lost. `HostFrameReport.ResponseFrame`'s wording follows.
+
+A table's picked row is now drawn in the picked colour across its whole width (A19). The cell boxes tile the
+row's background exactly, so the tint the background carried never reached a pixel: on screen a picked row
+looked like any other. This was found by looking at the pixels, not at a draw list.
+
+The mod's own kind answers a click: `WarmthBarType.Clicked` sets the bar's warmth to how far along it the
+click landed, through `WarmthBar.WarmTo` (A20). A test clicks it in the host and reads its pixels, through
+public API alone.
+
+Four numbers say what a frame of interface cost: `UiFrameReport` (`WidgetsLaidOut`, `GlyphRunsRebuilt`,
+`UiDrawCalls`, `HitTests`) and `UiFrameReportJson`, beside the text report the engine already had.
+`WidgetTree` gained `HitTests` (counted from the start of each pointer report) and `GlyphRunsRebuilt`
+(added up over the widgets a layout reached). To add them up the tree has to be told, so
+`WidgetType.LayOut` answers how many glyph runs it rebuilt instead of answering nothing; every kind already
+knew the number, and a kind with no text answers zero.
+
+Three pictures of one screen holding every widget are written to `work/m5-widgets/pictures/`
+(`WidgetPictureTests`): at rest, with the pointer resting on the button past the tooltip delay, and with that
+button held down. Every widget's text is numbered 1 to 13, the colours are the engine's neutral defaults, and
+each picture is written twice and the two files compared, so a committed picture is the picture this screen
+always draws.
+
+**Evidence:** `GREEN` on the fast check (build 96.8s, fast tests 131.9s, guard scan 35.0s; other programs
+used 47% of this PC, so the fast-test limit was not judged). 20 new tests:
+`GameHostTests.WidgetResponses` (10: the hovered face, the pressed face, a checkbox's tick, a tab chosen, a
+table's sorted header, a table's picked row, a list's rows moved by the wheel, a tooltip opened by a resting
+pointer, the mod's own bar filled by a click, and the frame's four numbers read back from its JSON),
+`UiFrameReportTests` (9: a first layout counting one run per widget with text, a layout of a screen nothing
+changed counting none, one changed label counting one, a pointer frame counting its one hit test, a wheel
+frame counting two, a second frame counting its own alone, a hit test asked for by hand counted with them,
+the four numbers read off a tree and a pass, a pass that is not the interface's refused, and each of the four
+written to JSON), `GameHostTests.NextFrame_AViewRespondingToAFrameWithNoPress_ReportsTheFrameItRespondedIn`,
+`TableSelectionTests.WriteDrawList_TheRowItSelected_PaintsThatRowsCellBoxesInItsOwnTintToo`, and
+`WidgetPictureTests.Draw_TheScreenAtRestThenHoveredThenPressed_WritesAPictureOfEachThatIsTheSameBytesTwice`.
+
+Each new counter was checked against a mutation of the code it covers: a layout that does not add up what the
+kinds rebuilt fails three of the frame-report tests; a pointer report that does not start the hit-test count
+again fails the second-frame test; and cell boxes left in the plain tint on a picked row fail the new table
+test and the host's picked-row test.
+
+**Looked at, not only the tests:** the three pictures, opened and read. The first version showed the faults
+this task is for: the tooltip lay across the tabs' headers, the table's rows ran out past the tab they sit in
+and over the warmth bar, and the picked row was invisible. The screen now keeps a tooltip's worth of room
+between its rows, the table sits in a scroll container so what does not fit the tab is clipped, and the
+picked row reads as picked. The frame's JSON was printed over four frames of a running host:
+`{"widgetsLaidOut":0,"glyphRunsRebuilt":0,"uiDrawCalls":1,"hitTests":1}` on the settled frame and on the
+frames that hovered and clicked, and the same with `"hitTests":2` on the frame that turned the wheel - a
+pointer lays nothing out, rebuilds no text, and costs one hit test, or two when the wheel walks out through
+the containers.
+
+**Notes for review (reasons):**
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` changed: the task adds `UiFrameReport`, `UiFrameReportJson`,
+  `WidgetTree.HitTests` and `WidgetTree.GlyphRunsRebuilt`, and `WidgetType.LayOut` answers an int where it
+  answered nothing.
+- `src/Economicon.Host/PublicAPI.Unshipped.txt` is unchanged by this task; `ViewFrame.Respond()` kept its
+  signature.
+- `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt` changed: the mod's bar gains `WarmTo`, which its
+  kind's click calls.
+- `tests/Economicon.Host.Tests/Economicon.Host.Tests.csproj` and
+  `tests/Economicon.UI.Rendering.Tests/Economicon.UI.Rendering.Tests.csproj` changed: the host's next-frame
+  tests want the font and row helpers the interface tests already share, and the pictures want the mod's own
+  widget kind beside the engine's.
+
+**Follow-ups (not tasks):** the engine CLI shows these four numbers nowhere yet; `widgets-load` (T8) is where
+a scene reports them, and `layout-load` still builds its own JSON by hand rather than through
+`UiFrameReport`. `WidgetScreen` decides a frame responded by comparing its quads with the frame before's,
+which a game that draws a thousand widgets would not do; nothing in the engine offers a cheaper signal yet,
+and `m5-ui-control` is where a screen's own change count would belong. The button's colours and padding are
+still flat fields on `WidgetLooks` while every other widget's are a nested group (noticed in T4, T5 and T6).
+A tooltip is placed under its owner, so a screen whose rows are closer together than a tooltip is tall has
+the tooltip cover the row below; the pictures' screen leaves room for one on purpose.

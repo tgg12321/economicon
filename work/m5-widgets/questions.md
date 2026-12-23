@@ -283,3 +283,58 @@ place. Nothing in the engine takes a row out of the middle of a source today, an
 reaches grow and shrink at their end.
 **To change it later:** the pick is one field and one comparison in the table's layout; a source-given identity
 would add a member to the public row source every game and mod derives from.
+
+## A18 (T7, 2026-12-23): Owner review: a response the interface drew is reported even when no key or button was pressed
+
+**Question:** The host reports the frame a view said it responded in. It recorded the frame a press arrived
+in, which is nothing at all on a frame where the pointer merely moved, rested or turned the wheel. Three of
+this goal's responses are exactly those. What frame should a response name?
+
+**Options:**
+- The frame the view was drawing, whatever carried it. A hover, a resting pointer and a wheel notch are then
+  all reported, and on a frame with a press the number is the same one as before, because the frame a press
+  is pumped in is the frame it is drawn in. The time from a press to its pixels is still measured on press
+  frames alone, so nothing M4 measures changes.
+- Leave it as the frame a press arrived in. A hover that visibly answered would then be reported as no
+  response at all, and the goal's own *Done when* item could not be shown for three of its seven answers.
+- Count a pointer move and a wheel notch as presses. That would change what every game's press count and
+  response timing mean, to make one report read better.
+
+**Chosen:** the frame the view was drawing. Every call the engine, the samples and the tests make is already
+guarded by a press, so no existing report changes; what changes is that a response to the pointer alone is
+now reported instead of being lost.
+
+**To change it later:** one line in the view frame and the one test that names a response without a press.
+
+## A19 (T7, 2026-12-23): A picked table row is drawn in its colour across its whole width
+
+**Question:** A table draws a background quad per row and then a box quad per cell over it. The boxes tile
+the background exactly, so the colour a picked row's background is drawn in never reaches a pixel: on screen
+a picked row looked like every other row. How should a picked row read?
+
+**Options:** draw the picked row's cell boxes in the picked colour too, so the whole row reads as picked;
+or leave a gap between cells for the background to show through, which would change every table's spacing;
+or draw no cell boxes over the picked row, which would make the quads a frame writes depend on what is
+picked.
+
+**Chosen:** the picked row's cell boxes take the picked colour. The row reads as picked wherever a pixel of
+it is read, every table keeps its spacing, and a frame writes the same quads whatever is picked.
+
+**To change it later:** one expression in the table's quad writing and the two tests that name the tints.
+
+## A20 (T7, 2026-12-23): A click on the mod's own widget sets it from where the click landed
+
+**Question:** The mod's widget kind had to answer a click so a test could see its pixels change. A bar that
+shows a number has no obvious click behaviour of its own; what should a click do?
+
+**Options:** set the bar to how far along it the click landed, which is what a bar a player can drag does and
+needs nothing but the click's own position; or step it by one, which would show a change too but says less
+about the kind; or leave the kind answering no click and prove the mod's pixels another way, which would
+leave the registry's click path untested from a mod.
+
+**Chosen:** a click sets the warmth to how far along the bar it landed. The test mod is the engine's proof
+that a mod's kind reaches everything an engine kind does, and answering a click where it landed is the
+smallest behaviour that proves it.
+
+**To change it later:** one method on the bar and the kind's click, both in the test mod; no engine code
+names them.

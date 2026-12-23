@@ -193,8 +193,9 @@ internal sealed class WidgetScreen : IDisposable
 
     public void Dispose()
     {
-        _host.Dispose();
+        // The atlas pages are the host's renderer's textures, so they go before the host that owns it.
         _text?.Dispose();
+        _host.Dispose();
         _log.Dispose();
     }
 
