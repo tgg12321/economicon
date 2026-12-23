@@ -18,6 +18,10 @@ namespace Economicon.Persistence;
 ///   u32   pack count               then, for each pack in the order it was loaded in:
 ///     u32 + bytes                    its pack ID
 ///     i32, i32, i32                  its version: major, minor, patch
+///   u32   code file count          version 2 only, then for each assembly a pack of the run brought:
+///     u32 + bytes                    the ID of the pack that carried it
+///     u32 + bytes                    its path inside that pack
+///     u64                            the hash of the bytes it was loaded from
 ///   u32   module count             then, for each module in registration order:
 ///     u32 + bytes                    its 'pack:name' ID
 ///     i32, i32, i32                  its version: major, minor, patch
@@ -57,6 +61,14 @@ namespace Economicon.Persistence;
 /// one holds; packs with no hash, or a hash of any length but this build's eight bytes, is refused.
 /// </para>
 /// <para>
+/// The code the packs brought is the fingerprint's fourth part, and a save that holds it is of version 2: a
+/// reader of version 1 would read the count as a chunk kind, so the version is what says the part is there.
+/// A save whose packs brought no code is written at version 1 and is the save version 1 wrote, byte for
+/// byte, which is what keeps every save of a game with no code mods where it was. This build reads both, the
+/// way a zip entry names the lowest version that can extract it rather than the newest its writer knew
+/// (work/m6-code-fingerprint/progress.md, T3).
+/// </para>
+/// <para>
 /// A chunk says how long it is before it says anything else, so a reader can step over a kind it does not
 /// know: a later build may add a kind without raising the format version, and only a change that breaks a
 /// reader of this version raises it.
@@ -64,8 +76,17 @@ namespace Economicon.Persistence;
 /// </remarks>
 internal static class SaveFormat
 {
-    /// <summary>The version of this layout, raised when a change breaks a reader of the version before.</summary>
-    internal const int Version = 1;
+    /// <summary>
+    /// The newest version of this layout, raised when a change breaks a reader of the version before, and
+    /// the version a save that carries the code of its packs is written at.
+    /// </summary>
+    internal const int Version = 2;
+
+    /// <summary>
+    /// The version a save whose packs brought no code is written at: the layout before the code part, which
+    /// such a save is in every byte. A build reads it as well as <see cref="Version"/>.
+    /// </summary>
+    internal const int VersionBeforeCode = 1;
 
     /// <summary>
     /// Which byte of the head says what tick the world is at: right after the opening bytes, the layout

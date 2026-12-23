@@ -115,7 +115,7 @@ public class SessionStartClaimFuzzTests
     {
         var packs = PacksOf(in plan);
         FingerprintedPack[] withACopy = packs.Length == 0 ? [] : [packs[0], .. packs];
-        return ContentFingerprint.Of(withACopy, Plays.Named(ModulesOf(in plan)), plan.ContentHash);
+        return ContentFingerprint.Of(withACopy, Plays.Named(ModulesOf(in plan)), [], plan.ContentHash);
     }
 
     private static Gen<Case> Cases =>
@@ -153,7 +153,7 @@ public class SessionStartClaimFuzzTests
     // The content a case claims, as a peer's own load would give it: the packs it opened, the modules it
     // runs, and the hash of everything they resolved to.
     private static ContentFingerprint FingerprintOf(in Case plan) =>
-        ContentFingerprint.Of(PacksOf(in plan), Plays.Named(ModulesOf(in plan)), plan.ContentHash);
+        ContentFingerprint.Of(PacksOf(in plan), Plays.Named(ModulesOf(in plan)), [], plan.ContentHash);
 
     // The packs a case claims, each a letter further along the alphabet so that no two of them are the same
     // pack, at versions a peer could have written.

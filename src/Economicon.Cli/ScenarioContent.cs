@@ -21,6 +21,10 @@ internal static class ScenarioContent
     /// </summary>
     /// <param name="scenario">The scenario whose packs to read.</param>
     /// <param name="modules">The modules it named, whose def types say what its packs may hold.</param>
+    /// <param name="code">
+    /// The assemblies its packs brought, hashed, as <see cref="ScenarioCode"/> loaded them: what the run
+    /// actually ran, which its own version numbers cannot say.
+    /// </param>
     /// <param name="packs">The packs in load order, which the run says it was built from.</param>
     /// <param name="fingerprint">
     /// What the run was made with - those packs and these modules - which is what a peer claims at the start
@@ -30,10 +34,11 @@ internal static class ScenarioContent
     public static ScenarioWorldContent LoadedFor(
         ScenarioFile scenario,
         IModule[] modules,
+        ImmutableArray<FingerprintedCode> code,
         out ImmutableArray<OrderedPack> packs,
         out ContentFingerprint fingerprint)
     {
-        var read = LoadedFrom(scenario.Packs, modules);
+        var read = LoadedFrom(scenario.Packs, modules, code);
         packs = read.Packs;
         if (read.Defs is not { } defs || read.Fingerprint is not { } taken)
         {
@@ -50,10 +55,12 @@ internal static class ScenarioContent
     /// </summary>
     /// <param name="folders">Where each pack lies, in the order they were named.</param>
     /// <param name="modules">The modules of the run, whose def types say what its packs may hold.</param>
-    public static ContentRead LoadedFrom(IReadOnlyList<string> folders, IReadOnlyList<IModule> modules)
+    /// <param name="code">The assemblies those packs brought, hashed, which the fingerprint carries.</param>
+    public static ContentRead LoadedFrom(
+        IReadOnlyList<string> folders, IReadOnlyList<IModule> modules, ImmutableArray<FingerprintedCode> code)
     {
         ArgumentNullException.ThrowIfNull(modules);
-        return Read(folders, ModuleDefTypes.Of([.. modules]), ModuleRuleValues.Of([.. modules]), modules);
+        return Read(folders, ModuleDefTypes.Of([.. modules]), ModuleRuleValues.Of([.. modules]), modules, code);
     }
 
     /// <summary>
@@ -64,15 +71,23 @@ internal static class ScenarioContent
     /// <param name="folders">Where each pack lies, in the order they were named.</param>
     /// <param name="defTypes">The def types the modules of the program register.</param>
     /// <param name="values">The values the modules of the program let a rule name.</param>
+    /// <param name="code">
+    /// The assemblies those packs brought, hashed, which the fingerprint carries. A caller with no world of
+    /// its own names no module, because the module part of such a read is the file's own
+    /// (<see cref="NamedPacks"/>).
+    /// </param>
     public static ContentRead LoadedFrom(
-        IReadOnlyList<string> folders, DefTypeRegistry defTypes, RuleValueCatalogue values) =>
-        Read(folders, defTypes, values, []);
+        IReadOnlyList<string> folders,
+        DefTypeRegistry defTypes,
+        RuleValueCatalogue values,
+        ImmutableArray<FingerprintedCode> code) =>
+        Read(folders, defTypes, values, [], code);
 
     // One read for both ways in: the fingerprint is taken while the pack set is still open, because it is
     // of the load and the packs together (ContentFingerprint.Of).
     private static ContentRead Read(
         IReadOnlyList<string> folders, DefTypeRegistry defTypes, RuleValueCatalogue values,
-        IReadOnlyList<IModule> modules)
+        IReadOnlyList<IModule> modules, ImmutableArray<FingerprintedCode> code)
     {
         ArgumentNullException.ThrowIfNull(folders);
         if (folders.Count == 0)
@@ -89,7 +104,7 @@ internal static class ScenarioContent
         return load.Database is { } database && load.Ok
             ? new ContentRead(
                 database, load.Rules, packs.Packs, [],
-                ContentFingerprint.Of(load, packs, defTypes, Fingerprinted(modules)))
+                ContentFingerprint.Of(load, packs, defTypes, Fingerprinted(modules), code))
             : new ContentRead(null, load.Rules, packs.Packs, load.Errors, null);
     }
 

@@ -134,6 +134,8 @@ Economicon.Persistence.ReplayReadLimits.MaxChunkBytes.get -> int
 Economicon.Persistence.ReplayReadLimits.MaxChunkBytes.init -> void
 Economicon.Persistence.ReplayReadLimits.MaxModules.get -> int
 Economicon.Persistence.ReplayReadLimits.MaxModules.init -> void
+Economicon.Persistence.ReplayReadLimits.MaxCodeFiles.get -> int
+Economicon.Persistence.ReplayReadLimits.MaxCodeFiles.init -> void
 Economicon.Persistence.ReplayReadLimits.MaxPacks.get -> int
 Economicon.Persistence.ReplayReadLimits.MaxPacks.init -> void
 Economicon.Persistence.ReplayReadLimits.MaxReplayBytes.get -> int
@@ -288,6 +290,8 @@ Economicon.Persistence.SaveReadLimits.<Clone>$() -> Economicon.Persistence.SaveR
 Economicon.Persistence.SaveReadLimits.Equals(Economicon.Persistence.SaveReadLimits? other) -> bool
 Economicon.Persistence.SaveReadLimits.MaxChunkBytes.get -> int
 Economicon.Persistence.SaveReadLimits.MaxChunkBytes.init -> void
+Economicon.Persistence.SaveReadLimits.MaxCodeFiles.get -> int
+Economicon.Persistence.SaveReadLimits.MaxCodeFiles.init -> void
 Economicon.Persistence.SaveReadLimits.MaxFingerprintBytes.get -> int
 Economicon.Persistence.SaveReadLimits.MaxFingerprintBytes.init -> void
 Economicon.Persistence.SaveReadLimits.MaxModules.get -> int
@@ -389,9 +393,9 @@ const Economicon.Persistence.BundledFailure.FailedClaim = "claim" -> string!
 const Economicon.Persistence.CommandLogWriter.DefaultBufferByteCapacity = 65536 -> int
 const Economicon.Persistence.CommandLogWriter.Format = 1 -> int
 const Economicon.Persistence.FailureBundleWriter.Format = 1 -> int
-const Economicon.Persistence.ReplayWriter.Format = 3 -> int
+const Economicon.Persistence.ReplayWriter.Format = 4 -> int
 const Economicon.Persistence.ReplayedRun.RejectionsKept = 64 -> int
-const Economicon.Persistence.SaveWriter.Format = 1 -> int
+const Economicon.Persistence.SaveWriter.Format = 2 -> int
 const Economicon.Persistence.SaveZones.Check = "save:check" -> string!
 const Economicon.Persistence.SaveZones.Decompress = "save:decompress" -> string!
 const Economicon.Persistence.SaveZones.Read = "save:read" -> string!

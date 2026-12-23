@@ -45,6 +45,14 @@ public sealed record ReplayReadLimits
     public int MaxPacks { get; init; } = 256;
 
     /// <summary>
+    /// The most assemblies a replay's head may name as the code its packs brought, which is what a save
+    /// allows too (<see cref="SaveReadLimits.MaxCodeFiles"/>): one number for how much code a run may have
+    /// loaded, wherever a run says what it loaded. 1,024 is four assemblies for every pack a replay may
+    /// name, and a mod brings one or two.
+    /// </summary>
+    public int MaxCodeFiles { get; init; } = 1024;
+
+    /// <summary>
     /// The most bytes one chunk may carry, and the most uncompressed bytes one chunk of a snapshot start may
     /// hold. A command-log chunk is one write of the log's buffer, so at most
     /// <see cref="CommandLogWriter.DefaultBufferByteCapacity"/>, and the largest a writer produces is the

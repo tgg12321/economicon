@@ -58,7 +58,7 @@ public class ContentFingerprintScaleTests
         for (var pass = 0; pass < PatchedContentLoad.WarmUpTicks + took.Length; pass++)
         {
             var clock = Stopwatch.StartNew();
-            var fingerprint = ContentFingerprint.Of(load, packs, defTypes, []);
+            var fingerprint = ContentFingerprint.Of(load, packs, defTypes, [], []);
             clock.Stop();
             Assert.That(fingerprint.Value, Is.Not.Zero);
             if (pass >= PatchedContentLoad.WarmUpTicks)

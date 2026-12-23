@@ -31,7 +31,7 @@ that many, which is how the byte format writes a string.
 ```
 head, once, identity first so a refusal needs only the opening bytes
   bytes  "ERPL", the four bytes a replay starts with
-  u8     format version, 3
+  u8     format version, 4 when the head carries the code its packs brought, 3 when it does not
   u32    simulation version, the engine behaviour the run was recorded on
   u32    how many modules the run loaded, then that many in registration order
     u32 + bytes  the module as pack:name
@@ -43,6 +43,10 @@ head, once, identity first so a refusal needs only the opening bytes
     i32          version major
     i32          version minor
     i32          version patch
+  u32    how many assembly files the packs brought, at format version 4 only, then that many
+    u32 + bytes  the ID of the pack that carried the file
+    u32 + bytes  the file's path inside that pack
+    u64          the hash of the bytes it was loaded from
   u64    content hash, the hash over every def those packs resolved to
   u64    seed, then the world inputs the run was built from, in this fixed order
   i32    chunk size
@@ -89,6 +93,18 @@ they are, and neither is what is only observed (the hash-trail capacities, the s
 timing capacity) or the development-time store-access check. The sizing bounds are in it: a world's entity
 slots grow only up to its maximum and the slot arrays are hashed, and the command and event capacities
 decide whether a command is taken at all.
+
+The code its packs brought is the one part the head had no room for at all: a reader of version 3 would take
+the count of files for the first bytes of the content hash, so the version is what says the part is there. A
+replay is written at the lowest version that can hold it - version 3 when the packs brought no code, which is
+that replay in every byte, and version 4 when they did - and this build reads both, as a save does. It is the
+rule a zip entry's "version needed to extract" follows: the number says what a reader must understand to read
+this file, not what its writer knew.
+
+**A replay knows which build of a mod recorded it.** The code part hashes the bytes every assembly of a pack
+was loaded from, so a mod rebuilt under its old version fingerprints differently and a playback on the other
+build is refused before a tick runs, naming the pack whose code moved and both hashes. Without it such a
+playback would run and report a drifted state hash at the first checkpoint, which says nothing about why.
 
 ## A later section
 
@@ -140,8 +156,9 @@ names, so both refuse it before the world is built, and no tick of it ever runs:
 
 - the replay's simulation version is not this build's, or
 - the content fingerprint the head records is not the fingerprint of the content the playback loaded: a pack
-  the recording had and the playback has not, a pack at another version or in another load order, or defs
-  that hash to another number, which is a pack edited between the recording and the playback, or
+  the recording had and the playback has not, a pack at another version or in another load order, defs
+  that hash to another number, which is a pack edited between the recording and the playback, or an assembly
+  a pack brought whose bytes are not the bytes the recording loaded, which is a mod rebuilt since, or
 - the def count the head records is not the number of defs the playback was handed, which catches a host
   that hands defs without a fingerprint of the load they came from, or
 - a module the head names is one the playback has not, or has at another version, or - where the caller

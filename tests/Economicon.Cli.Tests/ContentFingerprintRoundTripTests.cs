@@ -85,7 +85,7 @@ public class ContentFingerprintRoundTripTests
             CanonicalContent.Of(load, packs, defTypes).WriteTo(writeTo);
         }
 
-        var fingerprint = ContentFingerprint.Of(load, packs, defTypes, modules);
+        var fingerprint = ContentFingerprint.Of(load, packs, defTypes, modules, []);
         TestContext.Out.WriteLine(
             $"{fingerprint} over {string.Join(", ", fingerprint.Packs.Select(pack => pack.Id))}");
         return fingerprint;

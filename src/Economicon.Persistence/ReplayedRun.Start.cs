@@ -51,14 +51,15 @@ public sealed partial class ReplayedRun
         }
     }
 
-    // What the playback's own load comes to, measured against the replay's: the packs and the content hash
-    // are the host's, and the module list is the replay's own, because the world a playback builds is built
-    // from the list the replay records. Both sides therefore hold the same modules by construction, and a
+    // What the playback's own load comes to, measured against the replay's: the packs, the code they
+    // brought and the content hash are the host's, and the module list is the replay's own, because the
+    // world a playback builds is built from the list the replay records. Both sides therefore hold the same modules by construction, and a
     // module at another version is refused once, where the world is built, in the module list's own wording.
     private static ContentFingerprint TheContentHere(Replay replay, ReplayWorldHost host)
     {
         var loaded = host.Content ?? ContentFingerprint.OfNoPacks([]);
-        return ContentFingerprint.Of(loaded.Packs, replay.Content.Modules, loaded.ContentHash);
+        return ContentFingerprint.Of(
+            loaded.Packs, replay.Content.Modules, loaded.Code, loaded.ContentHash);
     }
 
     // The ids and versions on both sides, not their order: the playback's order is the replay's own, because

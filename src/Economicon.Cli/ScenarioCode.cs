@@ -3,13 +3,15 @@
 using System.Collections.Immutable;
 using Economicon.Content;
 using Economicon.Mods;
+using Economicon.Sim;
 
 namespace Economicon.Cli;
 
 /// <summary>
-/// The code a scenario's packs carry, read into the catalog its run is built from: the one place <c>econ</c>
-/// loads a pack's own assembly. A scenario whose packs carry the module it names runs on the module the pack
-/// brought, with nothing of that mod compiled into the binary (work/m6-mod-loader/goal.md, Done when, item 1).
+/// The code a scenario's packs carry, read into the catalog its run is built from. A scenario whose packs
+/// carry the module it names runs on the module the pack brought, with nothing of that mod compiled into the
+/// binary (work/m6-mod-loader/goal.md, Done when, item 1). A verb working on a file rather than a scenario
+/// loads the code of the packs its command line names the same way (<see cref="NamedPacks"/>).
 /// </summary>
 internal static class ScenarioCode
 {
@@ -27,35 +29,40 @@ internal static class ScenarioCode
     {
         if (scenario.Packs.Count == 0)
         {
-            return new ScenarioModules(catalog, 0);
+            return new ScenarioModules(catalog, [], 0);
         }
 
         var started = time.GetTimestamp();
-        return new ScenarioModules(
-            WithTheCodeOf(catalog, scenario), AddedCost.NanosecondsOf(time.GetElapsedTime(started)));
+        var (withTheCode, hashed) = WithTheCodeOf(catalog, scenario);
+        return new ScenarioModules(withTheCode, hashed, AddedCost.NanosecondsOf(time.GetElapsedTime(started)));
     }
 
-    // The catalog with every module the scenario's packs declare, built from the code in those packs.
-    private static ModuleCatalog WithTheCodeOf(ModuleCatalog catalog, ScenarioFile scenario)
+    // The catalog with every module the scenario's packs declare, built from the code in those packs, and
+    // that code hashed: the fingerprint of the run is taken from the same load the modules came out of, so
+    // what it says ran is what ran.
+    private static (ModuleCatalog Catalog, ImmutableArray<FingerprintedCode> Hashed) WithTheCodeOf(
+        ModuleCatalog catalog, ScenarioFile scenario)
     {
         // Opened a second time, after the content read opens the same folders: the def types that read needs
         // come from the modules, and the modules come from the code in these packs. Load time only, and
         // nothing of a run exists yet (work/m6-mod-loader/progress.md, T4).
         using var packs = PackSet.Open([.. scenario.Packs]);
-        var brought = PackModules.Of(LoadedCode.Of(packs));
+        var code = LoadedCode.Of(packs);
+        var brought = PackModules.Of(code);
         if (!brought.Ok)
         {
             throw ScenarioContentException.Of(scenario.Path, brought.Errors);
         }
 
+        var hashed = code.Fingerprinted;
         if (brought.Modules.IsEmpty)
         {
-            return catalog;
+            return (catalog, hashed);
         }
 
         var alreadyHeld = AlreadyHeldBy(catalog, brought.Modules);
         return alreadyHeld.IsEmpty
-            ? catalog.With([.. brought.Modules.Select(module => module.New)])
+            ? (catalog.With([.. brought.Modules.Select(module => module.New)]), hashed)
             : throw ScenarioContentException.Of(scenario.Path, alreadyHeld);
     }
 
@@ -63,7 +70,7 @@ internal static class ScenarioCode
     /// A fault for every module a pack declares that the host's catalog already has. The two would be modules
     /// of one ID in one run, which no world can tell apart, and the host's one is not the pack's to replace.
     /// </summary>
-    private static ImmutableArray<ContentError> AlreadyHeldBy(
+    internal static ImmutableArray<ContentError> AlreadyHeldBy(
         ModuleCatalog catalog, ImmutableArray<PackModule> brought)
     {
         var held = catalog.Ids;

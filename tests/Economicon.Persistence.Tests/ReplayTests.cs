@@ -60,7 +60,8 @@ public class ReplayTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(replay.Version, Is.EqualTo(ReplayWriter.Format));
+            // This run read no pack, so it carries no code and is written at the version before that part.
+            Assert.That(replay.Version, Is.EqualTo(ReplayFormat.VersionBeforeCode));
             Assert.That(replay.SimulationVersion, Is.EqualTo(EngineInfo.SimulationVersion));
             Assert.That(replay.Modules, Is.EqualTo(Modules));
             Assert.That(replay.WorldInputs, Is.EqualTo(inputs));

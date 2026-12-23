@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using NUnit.Framework;
+
 namespace Economicon.Quality.Tests;
 
 /// <summary>
@@ -41,15 +43,48 @@ internal static class CiWorkflow
     /// </summary>
     public static string? JobNamed(string name)
     {
-        var lines = Lines().Select(line => line.Text).ToArray();
-        var start = Array.FindIndex(lines, text => string.Equals(text, $"  {name}:", StringComparison.Ordinal));
-        if (start < 0)
+        var lines = LinesOfTheJob(name);
+        return lines is null ? null : string.Join(' ', lines.Select(text => text.Trim()));
+    }
+
+    /// <summary>Every step of one job, each as one line, so a step can be read without the steps around it.</summary>
+    public static string[] StepsOfTheJob(string name)
+    {
+        var lines = LinesOfTheJob(name);
+        Assert.That(lines, Is.Not.Null, $"a workflow job named '{name}'");
+        var first = Array.Find(lines!, StartsAStep);
+        Assert.That(first, Is.Not.Null, $"steps in the workflow job '{name}'");
+        var indent = IndentOf(first!);
+
+        var steps = new List<string>();
+        foreach (var text in lines!)
         {
-            return null;
+            // A comment runs nothing, and the comment that introduces a step sits above it: read as part of
+            // the step before, it would say that step does what the next one does.
+            if (text.TrimStart().StartsWith('#'))
+            {
+                continue;
+            }
+
+            if (StartsAStep(text) && IndentOf(text) == indent)
+            {
+                steps.Add(text.Trim());
+            }
+            else if (steps.Count > 0)
+            {
+                steps[^1] = $"{steps[^1]} {text.Trim()}";
+            }
         }
 
-        var after = lines.Skip(start + 1).TakeWhile(text => !NamesAJob(text));
-        return string.Join(' ', after.Prepend(lines[start]).Select(text => text.Trim()));
+        return [.. steps];
+    }
+
+    /// <summary>The line that names a job and every line under it, or null where no job has that name.</summary>
+    private static string[]? LinesOfTheJob(string name)
+    {
+        var lines = Lines().Select(line => line.Text).ToArray();
+        var start = Array.FindIndex(lines, text => string.Equals(text, $"  {name}:", StringComparison.Ordinal));
+        return start < 0 ? null : [lines[start], .. lines.Skip(start + 1).TakeWhile(text => !NamesAJob(text))];
     }
 
     // A job's own line: two spaces of indent, a name and a colon. Anything deeper belongs to the job above.
@@ -58,4 +93,9 @@ internal static class CiWorkflow
         && text.Length > 2
         && text[2] is not (' ' or '#')
         && text.EndsWith(':');
+
+    // A step is a list entry of the job's steps, which are the only list the job indents this far.
+    private static bool StartsAStep(string text) => text.TrimStart().StartsWith("- ", StringComparison.Ordinal);
+
+    private static int IndentOf(string text) => text.Length - text.TrimStart().Length;
 }

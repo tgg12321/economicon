@@ -254,7 +254,7 @@ public class ReloadPreparationTests
         var load = ContentLoad.Of(packs, defTypes, ModuleRuleValues.Of(modules), WorldSettingsDef.Check);
 
         Assert.That(load.Ok, Is.True, string.Join("; ", load.Errors));
-        return ContentFingerprint.Of(load, packs, defTypes, Fingerprinted(modules));
+        return ContentFingerprint.Of(load, packs, defTypes, Fingerprinted(modules), []);
     }
 
     private static FingerprintedModule[] Fingerprinted(IReadOnlyList<IModule> modules) =>

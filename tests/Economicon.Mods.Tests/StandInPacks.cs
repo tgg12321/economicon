@@ -47,6 +47,12 @@ internal static class StandInPacks
     /// <summary>The file name both builds of the stand-in private library carry.</summary>
     public const string LibraryFile = "TestLibrary.dll";
 
+    /// <summary>
+    /// The stand-in mod that is built twice under one assembly name, declaring one module at one version in
+    /// both builds: the modder who rebuilt a mod without touching its version.
+    /// </summary>
+    public const string Rebuilt = "TestMod.Rebuilt";
+
     /// <summary>A pack folder carrying one stand-in mod, which the manifest says runs in the simulation.</summary>
     public static string CodePackAt(TestFolder folder, string id, string mod, string? dependencies = null) =>
         CodePackAt(folder, id, [(mod, PackAssemblyRuns.Simulation)], dependencies);
@@ -64,6 +70,20 @@ internal static class StandInPacks
         }
 
         folder.Write($"{id}/{PackManifest.FileName}", Manifest(id, mods, dependencies));
+        return folder.PathOf(id);
+    }
+
+    /// <summary>
+    /// A pack folder carrying one build of <see cref="Rebuilt"/>, under the file name both builds share, so
+    /// two such packs differ in nothing a manifest or a module says.
+    /// </summary>
+    /// <param name="folder">The folder the pack is built in.</param>
+    /// <param name="id">The pack's ID, which both packs of a pair may as well share.</param>
+    /// <param name="build">Which build to put in the pack: <c>one</c> or <c>two</c>.</param>
+    public static string RebuiltCodePackAt(TestFolder folder, string id, string build)
+    {
+        folder.WriteBytes($"{id}/{FileOf(Rebuilt)}", File.ReadAllBytes(TheRebuild(build)));
+        folder.Write($"{id}/{PackManifest.FileName}", Manifest(id, [(Rebuilt, PackAssemblyRuns.Simulation)], null));
         return folder.PathOf(id);
     }
 
@@ -103,6 +123,9 @@ internal static class StandInPacks
 
     private static string TheStandInMod(string mod) =>
         Path.Combine(AppContext.BaseDirectory, "packs", mod, "code", $"{mod}.dll");
+
+    private static string TheRebuild(string build) =>
+        Path.Combine(AppContext.BaseDirectory, "rebuilds", build, $"{Rebuilt}.dll");
 
     private static string TheStandInLibrary(string build) =>
         Path.Combine(AppContext.BaseDirectory, "libraries", build, LibraryFile);

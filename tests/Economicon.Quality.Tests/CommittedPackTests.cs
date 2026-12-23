@@ -65,6 +65,10 @@ public class CommittedPackTests
         "testpack.rebind IdTieBreak -",
         "testpack.ui-rebind IdTieBreak -",
         "testpack.z-mod IdTieBreak -",
+
+        // The one committed pack that carries code, which this sweep reads like any other: the loader places
+        // it by its ID and opens it, and what its assembly hashes to is CommittedCodePackTests.
+        "testrebuilt IdTieBreak -",
     ];
 
     [Test]
@@ -185,15 +189,19 @@ public class CommittedPackTests
     [
         .. Directory
             .EnumerateFiles(Worktree.Root, PackManifest.FileName, SearchOption.AllDirectories)
-            .Where(static path => !IsBuildOutput(path))
+            .Where(static path => !IsNotCommitted(path))
             .Select(RepoPathOf)
             .Order(StringComparer.Ordinal)
             .Select(path => Path.Combine(Worktree.Root, path)),
     ];
 
-    private static bool IsBuildOutput(string path) =>
+    // What is on disk but not committed: build output, and the scratch folder a test or a command built a
+    // pack in. A pack under tmp/ is nobody's committed pack, and one carrying an ID a committed pack also
+    // carries would read here as two packs of one name.
+    private static bool IsNotCommitted(string path) =>
         RepoPathOf(path).Contains("/bin/", StringComparison.Ordinal)
-        || RepoPathOf(path).Contains("/obj/", StringComparison.Ordinal);
+        || RepoPathOf(path).Contains("/obj/", StringComparison.Ordinal)
+        || RepoPathOf(path).StartsWith("tmp/", StringComparison.Ordinal);
 
     private static string RepoPathOf(string path) =>
         Path.GetRelativePath(Worktree.Root, path).Replace(Path.DirectorySeparatorChar, '/');

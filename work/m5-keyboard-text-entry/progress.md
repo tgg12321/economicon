@@ -1317,3 +1317,9 @@ entries; no test was removed, skipped or loosened here.
 - **The typing scene never composes or pastes.** Its walk reports text and one key a frame, so the
   composition and clipboard paths are proven in the host's tests and not in a 2,000-widget frame. Worth a
   line in the walk if a later goal measures an input method committing a sentence.
+
+## Orchestrator note (2026-12-23): final review, without waiting online
+`origin/main` (cbbceaeb) is merged in. T10 stays open as goal.md allows: list it in the summary with its command and
+budget. In the finish: run the local full gate and the adversary, write `summary.md`, push and stop. **Do not wait for
+an online run**; the orchestrator opens the pull request, reads its result and merges. A real online failure comes back
+as a task. The Mac runs only at night now (owner, 2026-12-23), so its absence is no gap in the summary.

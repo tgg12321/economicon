@@ -25,6 +25,7 @@ public class TestPackNamesTests
         "testpack-mod-with-a-range-that-misses",
         "testpack-mod-with-no-range",
         "testpack-rebinding-mod",
+        "testpack-rebuilt-code",
         "testpack-ui-rebinding-mod",
         "testpack.a-mod",
         "testpack.asks-for-a-later-base",
@@ -37,6 +38,7 @@ public class TestPackNamesTests
         "testpack.rebind",
         "testpack.ui-rebind",
         "testpack.z-mod",
+        "testrebuilt",
     ];
 
     [Test]
