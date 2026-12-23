@@ -63,6 +63,10 @@
          one the pass faults on and not a copy of it (work/m4-d3d12-frame-budget/progress.md, T5). -->
     <InternalsVisibleTo Include="Economicon.Cli.Rendering.Tests" />
     <InternalsVisibleTo Include="Economicon.Quality.Tests" />
+    <!-- The sample's control tests drive its served run with the client that ships, so what a developer and CI
+         reach the sample with is what the test reaches it with
+         (work/m4-control-screenshots/progress.md, T9). -->
+    <InternalsVisibleTo Include="SampleScene.Control.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />

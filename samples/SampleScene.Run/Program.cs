@@ -38,7 +38,7 @@ internal static class Program
         // The top of the program, where a failure becomes a message and a code instead of a stack trace.
         try
         {
-            var report = SampleSceneRun.Draw(arguments, Frames, LongestUploadWait);
+            var report = SampleSceneRun.Draw(arguments, Frames, LongestUploadWait, error);
             output.WriteLine(report.ToJson());
             if (report.Complete)
             {

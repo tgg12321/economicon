@@ -6,6 +6,7 @@ using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Host;
+using Economicon.DrivenHost;
 using Economicon.Net;
 using Economicon.Platform;
 using Economicon.Render;
@@ -97,9 +98,11 @@ internal static class SampleSceneRun
     /// The packs beside the program could not be loaded, the glyphs could not be sent to the GPU, or a
     /// capture's scene was not ready in time, in which case the message names what was unfinished or failed.
     /// </exception>
-    public static SampleSceneReport Draw(SampleSceneArguments arguments, int frames, TimeSpan longestWait)
+    public static SampleSceneReport Draw(
+        SampleSceneArguments arguments, int frames, TimeSpan longestWait, TextWriter error)
     {
         ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentNullException.ThrowIfNull(error);
         ArgumentOutOfRangeException.ThrowIfLessThan(frames, 1);
         if (arguments.Capture is { } destination)
         {
@@ -128,9 +131,11 @@ internal static class SampleSceneRun
         // the way a game would, in a window or on the one frame a capture presses it for.
         SceneView.MapTheRecolour(host.Commands);
         var frame = DrawUntilTheSceneIsReady(host, view, loading, frames, arguments.Tick, longestWait);
-        frame = clock is null
-            ? DrawUntilClosed(host, loading, frame)
-            : TheCapturedFrame(host, view, loading, clock, frame, arguments, longestWait);
+        frame = arguments.Control is { } runFolder
+            ? ServeUntilStopped(host, view, loading, runFolder, error, frame, longestWait)
+            : clock is null
+                ? DrawUntilClosed(host, loading, frame)
+                : TheCapturedFrame(host, view, loading, clock, frame, arguments, longestWait);
 
         var report = ReportOf(arguments, packs, frames, frame, view, host);
         if (arguments.Capture is { } file && report.Complete)
@@ -174,7 +179,7 @@ internal static class SampleSceneRun
             arguments.Width,
             arguments.Height,
             windowTitle: windowed ? WindowTitle : null,
-            visible: windowed,
+            visible: arguments.Window,
             art: new PackArt(packs.Lookup).Open);
 
     // The packs the run draws from, or a failure naming where they were looked for and what was wrong with
@@ -452,6 +457,55 @@ internal static class SampleSceneRun
         }
 
         return string.Join("; ", missing);
+    }
+
+    // A controlled run hands its frames to a client. The scene is drawn ready before the serve opens, so the
+    // first picture a client asks for shows the whole scene; from there every tick and every picture is the
+    // client's to ask for. Each request runs between two frames on this thread, so nothing reads live
+    // simulation state and no second loop advances the world.
+    private static FrameReport ServeUntilStopped(
+        GameHost host,
+        SceneView view,
+        SceneLoadingThread loading,
+        string runFolder,
+        TextWriter error,
+        FrameReport drawn,
+        TimeSpan longestWait)
+    {
+        var ticks = new DrivenTicks(host, Background, loading.Wake);
+        using var control = HostControl.AskedFor(
+            runFolder, folder => HostControl.MethodsFor(ticks, host.RequestStop, folder), error)
+            ?? throw new InvalidOperationException($"The sample could not serve control from '{runFolder}'.");
+        while (!host.StopRequested && control.Failed is null)
+        {
+            drawn = host.NextFrame(Background);
+            loading.Wake();
+            control.RunWhatArrived();
+        }
+
+        return control.Failed is null
+            ? SettleWhatTheLastFrameAskedFor(host, view, loading, drawn, longestWait)
+            : throw new InvalidOperationException(control.Failed);
+    }
+
+    // A client can stop a run between the frame that asked a glyph for and the frame that draws it, and the
+    // report the run leaves is of the scene it last drew. Those frames are drawn here, after the serve has
+    // ended: the world stays where the client left it, no tick runs, and only what was already asked for
+    // arrives. Without them a run stopped on a tick whose digits were new reads as a scene it never drew.
+    private static FrameReport SettleWhatTheLastFrameAskedFor(
+        GameHost host, SceneView view, SceneLoadingThread loading, FrameReport drawn, TimeSpan longestWait)
+    {
+        var waited = Stopwatch.StartNew();
+        while ((view.TextReport.GlyphsPending > 0 || view.TextReport.GlyphsDrawn == 0)
+            && view.Readiness.Failure is null
+            && loading.Failure is null
+            && waited.Elapsed < longestWait)
+        {
+            drawn = host.NextFrame(Background);
+            loading.Wake();
+        }
+
+        return drawn;
     }
 
     // A windowed run draws on until the window is closed. NextFrame pumps the events, so closing and resizing

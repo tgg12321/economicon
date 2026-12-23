@@ -11,6 +11,12 @@
     <InternalsVisibleTo Include="Economicon.RenderSmoke.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The control wiring both this program and the sample serve a game host with, compiled into each of
+         them rather than shared as an assembly (src/DrivenHost/DrivenTicks.cs says why). -->
+    <Compile Include="../DrivenHost/DrivenTicks.cs" Link="DrivenTicks.cs" />
+    <Compile Include="../DrivenHost/HostControl.cs" Link="HostControl.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Economicon.Session/Economicon.Session.csproj" />
     <ProjectReference Include="../Economicon.Host/Economicon.Host.csproj" />
     <ProjectReference Include="../Economicon.Render/Economicon.Render.csproj" />

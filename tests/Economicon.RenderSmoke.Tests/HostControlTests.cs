@@ -4,6 +4,7 @@ using System.Buffers;
 using System.Text;
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.DrivenHost;
 using Economicon.Render;
 using Economicon.Session;
 using NUnit.Framework;

@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+// A composition root's own control wiring, compiled into every program that serves a game host: the smoke
+// program and the sample both include this folder (their .csproj files link it), so there is one copy of the
+// logic and no assembly between them. An engine library cannot hold it - a presentation project reaches no
+// project that writes sim state (PresentationArchitectureTests), and the serve needs Economicon.Session -
+// so the programs that compose both are where it lives (work/m4-control-screenshots/progress.md, T9).
+
 using System.Globalization;
 using System.Text.Json;
 using Economicon.Core;
 using Economicon.Session;
 
-namespace Economicon.RenderSmoke;
+namespace Economicon.DrivenHost;
 
 /// <summary>
 /// The control serve a windowed host opens where its command line asked for one. Nothing is created

@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using Economicon.Cli.Tests;
+using SampleScene.Run;
+using NUnit.Framework;
+
+namespace SampleScene.Control.Tests;
+
+/// <summary>
+/// The sample driven the way a developer and CI drive it: started with <c>--control</c>, found through the
+/// connection file it leaves in its run folder, and stepped and pictured by the client that ships. The run
+/// is a game's own executable, so what holds here is what holds for a game built on the engine.
+/// </summary>
+/// <remarks>
+/// Not parallel: the run owns a real device, and SDL's state is process-wide, so one host may exist at a
+/// time in this assembly. Slow: each case loads the sample's packs, makes that device and draws the scene
+/// ready before a client reaches it, which is seconds and not the fast tier's one (.claude/rules/tests.md).
+/// </remarks>
+[TestFixture]
+[NonParallelizable]
+[Category("Slow")]
+public sealed class SampleSceneControlTests
+{
+    // The scene's own publication, which the sample's module registers and its view is opened under.
+    private const string SceneView = "sample:scene";
+
+    // Small enough to draw in a moment on any machine, and the shape of the picture a reference is taken at.
+    private const int Width = 256;
+    private const int Height = 128;
+
+    // How many ticks the client steps one at a time before it reads where the run has got to.
+    private const int Steps = 10;
+
+    private string _folder = null!;
+
+    [SetUp]
+    public void NameARunFolder() =>
+        _folder = Path.Combine(Path.GetTempPath(), "sample-control-" + Path.GetRandomFileName());
+
+    [TearDown]
+    public void RemoveTheRunFolder()
+    {
+        if (Directory.Exists(_folder))
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
+    }
+
+    [Test]
+    public void ControlledRun_DrivenByTheClientThatShips_StepsTheWorldAndPicturesBothWays()
+    {
+        using var run = ControlledRun.Start(_folder, Width, Height);
+        using var client = ControlCaller.ConnectTo(_folder);
+
+        var paused = TickOf(client.Call("world:pause"));
+        for (var step = 0; step < Steps; step++)
+        {
+            _ = client.Call("world:step");
+        }
+
+        var stepped = TickOf(client.Call("world:tick"));
+        var hashed = client.Call("world:state-hash");
+        var reached = TickOf(client.Call("world:run-to", arguments: $$"""{"tick":{{stepped + 5}}}"""));
+        var window = Picture(client.Call("world:screenshot"));
+        var view = Picture(client.Call(
+            "world:screenshot",
+            arguments: $$"""{"view":"{{SceneView}}","width":{{Width}},"height":{{Height}}}"""));
+        _ = client.Call("host:stop");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stepped, Is.EqualTo(paused + Steps), "ten steps are ten ticks from the pause");
+            Assert.That(hashed, Does.Contain("stateHash"), "the paused world answers for its own state");
+            Assert.That(reached, Is.EqualTo(stepped + 5), "the run stops exactly where it was sent");
+            Assert.That(window.Bytes, Is.GreaterThan(0), "a picture of the window frame was written");
+            Assert.That((window.Width, window.Height), Is.EqualTo((Width, Height)));
+            Assert.That(view.Bytes, Is.GreaterThan(0), "a picture of the scene's own view was written");
+            Assert.That((view.Width, view.Height), Is.EqualTo((Width, Height)));
+            Assert.That(view.Path, Is.Not.EqualTo(window.Path), "each picture of a run gets a file of its own");
+        });
+
+        Assert.That(run.FinishesWell(), Is.EqualTo(ExitCode.Ok), "the run ends where a client stopped it");
+    }
+
+    [Test]
+    public void ControlledRun_AskedForAViewItNeverOpened_RefusesAndGoesOnServing()
+    {
+        using var run = ControlledRun.Start(_folder, Width, Height);
+        using var client = ControlCaller.ConnectTo(_folder);
+
+        var refused = client.Call(
+            "world:screenshot", arguments: $$"""{"view":"sample:nothing","width":{{Width}},"height":{{Height}}}""");
+        var answered = client.Call("world:tick", id: 2);
+        _ = client.Call("host:stop", id: 3);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused, Does.Contain("sample:nothing").And.Contain(SceneView));
+            Assert.That(answered, Does.Contain("tick"), "a refused picture leaves the serve answering");
+        });
+
+        Assert.That(run.FinishesWell(), Is.EqualTo(ExitCode.Ok));
+    }
+
+    [Test]
+    public void ControlledRun_WithNoClientAsking_WritesNoPictureOfItsOwn()
+    {
+        using var run = ControlledRun.Start(_folder, Width, Height);
+        using (var client = ControlCaller.ConnectTo(_folder))
+        {
+            _ = client.Call("host:stop");
+        }
+
+        Assert.That(run.FinishesWell(), Is.EqualTo(ExitCode.Ok));
+        Assert.That(
+            Directory.GetFiles(_folder),
+            Is.Empty,
+            "a run nobody asked for a picture leaves nothing but the connection file it took away");
+    }
+
+    private static long TickOf(string answer) => Result(answer).GetProperty("tick").GetInt64();
+
+    private static (string Path, int Width, int Height, long Bytes) Picture(string answer)
+    {
+        var result = Result(answer);
+        return (
+            result.GetProperty("path").GetString()!,
+            result.GetProperty("width").GetInt32(),
+            result.GetProperty("height").GetInt32(),
+            result.GetProperty("bytes").GetInt64());
+    }
+
+    private static JsonElement Result(string answer)
+    {
+        using var document = JsonDocument.Parse(answer);
+        return document.RootElement.GetProperty("result").Clone();
+    }
+}

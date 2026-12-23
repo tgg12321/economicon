@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+// A composition root's own control wiring, compiled into every program that serves a game host: the smoke
+// program and the sample both include this folder (their .csproj files link it), so there is one copy of the
+// logic and no assembly between them. An engine library cannot hold it - a presentation project reaches no
+// project that writes sim state (PresentationArchitectureTests), and the serve needs Economicon.Session -
+// so the programs that compose both are where it lives (work/m4-control-screenshots/progress.md, T9).
+
 using System.Diagnostics;
 using Economicon.Core;
 using Economicon.Host;
 using Economicon.Render;
 
-namespace Economicon.RenderSmoke;
+namespace Economicon.DrivenHost;
 
 /// <summary>
 /// A hosted run as its control client sees it: the frames it draws, and pause, step, run-to and state
@@ -20,21 +26,32 @@ internal sealed class DrivenTicks
 
     // How long a waiting control is given without the simulation reaching a new tick before it gives up. A
     // frame thread that waited forever would stop drawing and answering, so a run that cannot advance
-    // refuses its client instead.
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
+    // refuses its client instead. A number of seconds and not a TimeSpan: a presentation assembly holds no
+    // static field of its own (PresentationArchitectureTests), and the sample compiles this.
+    private const int PatienceSeconds = 5;
 
     private readonly GameHost _host;
     private readonly Rgba _clear;
+    private readonly Action? _drewAFrame;
 
     // The boundary the run is held at, or -1 while it runs on its schedule. A step counts from a boundary,
     // so stepping is refused until a pause has named one.
     private long _pausedAt = -1;
 
-    public DrivenTicks(GameHost host, Rgba clear)
+    /// <summary>Drives the frames of one host, clearing each it draws on its own to one colour.</summary>
+    /// <param name="host">The host whose frames this drives.</param>
+    /// <param name="clear">What every frame it draws on its own is cleared to.</param>
+    /// <param name="drewAFrame">
+    /// Run after each of those frames, for a program whose scene is loaded alongside its frames: a run the
+    /// client steps reaches ticks whose text has glyphs nobody has rasterized yet, and the loading those
+    /// need is asked for here, exactly as the program's own loop asks for it.
+    /// </param>
+    public DrivenTicks(GameHost host, Rgba clear, Action? drewAFrame = null)
     {
         ArgumentNullException.ThrowIfNull(host);
         _host = host;
         _clear = clear;
+        _drewAFrame = drewAFrame;
     }
 
     /// <summary>How many frames this run has drawn, counted by the frame thread alone.</summary>
@@ -48,6 +65,7 @@ internal sealed class DrivenTicks
     {
         _host.NextFrame(colour);
         FramesDrawn++;
+        _drewAFrame?.Invoke();
     }
 
     /// <summary>Hold the run at the next completed tick boundary and answer which boundary that is.</summary>
@@ -139,7 +157,7 @@ internal sealed class DrivenTicks
         var waited = Stopwatch.StartNew();
         while (!capture.Written)
         {
-            if (waited.Elapsed > Patience)
+            if (waited.Elapsed > TimeSpan.FromSeconds(PatienceSeconds))
             {
                 throw new InvalidOperationException(
                     $"the screenshot at {path} was not written within five seconds.");
@@ -209,7 +227,7 @@ internal sealed class DrivenTicks
                 waited.Restart();
             }
 
-            if (waited.Elapsed > Patience)
+            if (waited.Elapsed > TimeSpan.FromSeconds(PatienceSeconds))
             {
                 throw new InvalidOperationException(
                     $"the run never {what}: it reached no new tick for five seconds.");
