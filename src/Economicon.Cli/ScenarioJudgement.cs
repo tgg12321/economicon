@@ -280,7 +280,18 @@ public sealed record ScenarioJudgement(
         ArgumentNullException.ThrowIfNull(measurement);
 
         var allowed = BytesAllowedOf(scenario);
-        if (scenario.MayAllocate || measurement.AllocatedBytes <= allowed)
+        if (scenario.MayAllocate)
+        {
+            // The one rule a scenario-wide MayAllocate cannot switch off: a scenario that loads while its
+            // frames draw reports the loading threads' bytes and still allows the frame thread none
+            // (BenchmarkScenario.TickThreadMustAllocateNothing).
+            return scenario.TickThreadMustAllocateNothing
+                && measurement.AllocatedOnTheTickThread > allowed
+                ? $"the measured ticks allocated {measurement.AllocatedOnTheTickThread} bytes on the tick's thread alone, where the budget is zero."
+                : null;
+        }
+
+        if (measurement.AllocatedBytes <= allowed)
         {
             return null;
         }

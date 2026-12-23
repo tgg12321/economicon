@@ -111,6 +111,55 @@ public class ScenarioJudgementTests
         Assert.That(judgement.Measurement.AllocatedBytes, Is.EqualTo(4_000_000));
     }
 
+    // A drawn scenario that loads while it draws reports the loading threads' bytes and still allows its
+    // frame thread none (work/m4-frame-bench/goal.md, "Loading and refill remain inside the measured proof"):
+    // a scenario-wide MayAllocate cannot exempt the thread the frames run on.
+    [Test]
+    public void Of_ATickThreadThatAllocatedUnderMayAllocate_FailsNamingTheTickThreadsOwnBytes()
+    {
+        var loads = new BenchmarkScenario(
+            "economicon:frame-load",
+            warmUpTicks: 1,
+            measuredTicks: 5,
+            Scenario.Budget,
+            static _ => static _ => { })
+        {
+            MayAllocate = true,
+            TickThreadMustAllocateNothing = true,
+        };
+        var measurement = Measured with { AllocatedBytes = 4_000_024, AllocatedOnTheTickThread = 24 };
+
+        var judgement = ScenarioJudgement.Of(loads, measurement, Baseline);
+
+        Assert.That(judgement.Passes, Is.False);
+        Assert.That(judgement.Failures, Has.Exactly(1).Items);
+        Assert.That(
+            judgement.Failures[0],
+            Does.Contain("24").And.Contains("bytes").And.Not.Contains("4000024"));
+    }
+
+    [Test]
+    public void Of_LoadingThreadsThatAllocatedAndATickThreadThatDidNot_Passes()
+    {
+        var loads = new BenchmarkScenario(
+            "economicon:frame-load",
+            warmUpTicks: 1,
+            measuredTicks: 5,
+            Scenario.Budget,
+            static _ => static _ => { })
+        {
+            MayAllocate = true,
+            TickThreadMustAllocateNothing = true,
+        };
+        var measurement = Measured with { AllocatedBytes = 4_000_000, AllocatedOnTheTickThread = 0 };
+
+        var judgement = ScenarioJudgement.Of(loads, measurement, Baseline);
+
+        Assert.That(judgement.Passes, Is.True);
+        Assert.That(judgement.Failures, Is.Empty);
+        Assert.That(judgement.Measurement.AllocatedOnTheTickThread, Is.Zero);
+    }
+
     // The stored baseline is information and not a verdict: a difference beyond the tolerance says so in the
     // report and leaves the run passing (goal.md, *Done when*, item 4). --against <commit> is what judges a
     // slowdown.

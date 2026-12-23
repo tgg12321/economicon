@@ -53,6 +53,7 @@ public sealed partial class GlyphSupply
     private long _received;
     private int _frame;
     private int _frameThread;
+    private int _refillAsked;
     private int _seenRefills;
     private int _pending;
 
@@ -105,6 +106,17 @@ public sealed partial class GlyphSupply
 
     /// <summary>How many pixels of coverage, padding counted in, one frame may rasterize.</summary>
     public int PixelBudgetPerFrame => _pixelBudgetPerFrame;
+
+    /// <summary>
+    /// Asks for the atlas to be emptied and filled again on the rasterizing thread's next pass, as it is
+    /// when a glyph has nowhere left to go. A caller asks when what its glyphs were rasterized from has
+    /// changed under them - another face behind the same font, another language's text - and when it is
+    /// measuring what a refill costs its frames (work/m4-frame-bench/goal.md). Nothing is emptied here: the
+    /// frames until that pass draw from the places the atlas still holds, and the ones after it ask again for
+    /// the glyphs they draw, as they do after any refill. Asking twice before a pass runs empties it once.
+    /// An atlas with nothing in it is left alone, as it is when a glyph does not fit it.
+    /// </summary>
+    public void RefillOnTheNextPass() => Volatile.Write(ref _refillAsked, 1);
 
     /// <summary>
     /// The atlas the glyphs are kept on, for whoever sends its pages to the GPU on the rasterizing thread.

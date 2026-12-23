@@ -16,6 +16,14 @@ public sealed record ScenarioMeasurement(
     private const long NanosecondsPerSecond = 1_000_000_000;
 
     /// <summary>
+    /// The part of <see cref="AllocatedBytes"/> the thread that ran the measured ticks allocated itself, the
+    /// rest being what the scenario counted on its other threads. A drawn scenario that loads while it draws
+    /// is judged on this number alone: loading allocates on the threads it runs on, and the frame thread
+    /// still allocates not one byte (<see cref="BenchmarkScenario.TickThreadMustAllocateNothing"/>).
+    /// </summary>
+    public long AllocatedOnTheTickThread { get; init; }
+
+    /// <summary>
     /// Makes the scenario new, runs its warm-up ticks and then its measured ticks, using GPU completion intervals
     /// for frame passes and the host clock <paramref name="time"/> for other ticks. The times are the first
     /// pass's; the byte count is only reported once a second pass of the same ticks has read it too, except
@@ -27,11 +35,11 @@ public sealed record ScenarioMeasurement(
 
         // A thread's byte counter only ever rises, so nothing can make a reading too low: a pass within what
         // the scenario allows is proof that its ticks kept to it, and a scenario that allows nothing is this
-        // same test at zero.
-        if (scenario.MayAllocate || pass.AllocatedBytes <= ScenarioJudgement.BytesAllowedOf(scenario))
+        // same test at zero. The rule that judges the pass is the one that decides whether a second is worth
+        // taking, so a scenario whose bytes nothing judges is measured in one pass: a second would load all
+        // its content again to confirm a number nothing reads as a verdict.
+        if (ScenarioJudgement.WhatTheZeroByteRuleSays(scenario, pass) is null)
         {
-            // Neither reading of the count is a verdict on a scenario that may allocate, so a second pass of
-            // one would load all its content again to confirm a number nothing judges.
             return pass;
         }
 
@@ -41,7 +49,12 @@ public sealed record ScenarioMeasurement(
         // dropped allocation buffer on the count. Both are races that catch a pass now and then, while ticks
         // that really allocate allocate again on every one, so a second pass of the same ticks tells the two
         // apart and its count is the one reported (work/m1-measurement/progress.md, T21).
-        return pass with { AllocatedBytes = PassOf(scenario, time).AllocatedBytes };
+        var second = PassOf(scenario, time);
+        return pass with
+        {
+            AllocatedBytes = second.AllocatedBytes,
+            AllocatedOnTheTickThread = second.AllocatedOnTheTickThread,
+        };
     }
 
     private static ScenarioMeasurement PassOf(BenchmarkScenario scenario, TimeProvider time)
@@ -63,10 +76,10 @@ public sealed record ScenarioMeasurement(
         // another's count. Its count is read outside this thread's two readings, so reading it costs this
         // thread's count nothing.
         var onOtherThreads = scenario.AllocatedOnOtherThreads?.Invoke() ?? 0;
-        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+        var onTheTickThread = GC.GetAllocatedBytesForCurrentThread();
         var measured = MeasureTheWindow(scenario, time, runTick, frames, tickTimes);
-        allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
-        allocatedBytes += (scenario.AllocatedOnOtherThreads?.Invoke() ?? 0) - onOtherThreads;
+        onTheTickThread = GC.GetAllocatedBytesForCurrentThread() - onTheTickThread;
+        onOtherThreads = (scenario.AllocatedOnOtherThreads?.Invoke() ?? 0) - onOtherThreads;
 
         var frequency = frames is null ? time.TimestampFrequency : TimeSpan.TicksPerSecond;
 
@@ -77,7 +90,8 @@ public sealed record ScenarioMeasurement(
             measured == tickTimes.Length ? tickTimes : tickTimes[..measured],
             frequency,
             scenario.Budget.Maximum,
-            allocatedBytes);
+            onTheTickThread,
+            onOtherThreads);
     }
 
     // The measured ticks themselves, which answer with how many really ran.
@@ -124,7 +138,8 @@ public sealed record ScenarioMeasurement(
         return scenario.MoreMeasuredTicksNeeded?.Invoke() ?? false;
     }
 
-    private static ScenarioMeasurement Summarize(long[] tickTimes, long frequency, TimeSpan maximum, long allocatedBytes)
+    private static ScenarioMeasurement Summarize(
+        long[] tickTimes, long frequency, TimeSpan maximum, long onTheTickThread, long onOtherThreads)
     {
         // The times stay in the clock's own units until here, and become nanoseconds in whole numbers: the
         // same tick reads the same on a clock of any frequency, with nothing rounded through a double.
@@ -139,7 +154,10 @@ public sealed record ScenarioMeasurement(
             AtPercent(tickTimes, 99),
             tickTimes[^1],
             CountLongerThan(tickTimes, maximum),
-            allocatedBytes);
+            onTheTickThread + onOtherThreads)
+        {
+            AllocatedOnTheTickThread = onTheTickThread,
+        };
     }
 
     /// <summary>

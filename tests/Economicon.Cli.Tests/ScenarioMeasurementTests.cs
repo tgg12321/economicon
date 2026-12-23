@@ -486,6 +486,66 @@ public class ScenarioMeasurementTests
         Assert.That(kept, Is.Not.Null);
     }
 
+    // A drawn scenario that loads while it draws is judged on the frame thread's own bytes, so the pass has
+    // to say which of its bytes were the tick thread's and which its other threads'
+    // (work/m4-frame-bench/goal.md, "Loading and refill remain inside the measured proof").
+    [Test]
+    public void Of_AScenarioThatCountsItsOtherThreads_ReportsTheTickThreadsOwnBytesApart()
+    {
+        var onOtherThreads = 0L;
+        var clock = new FakeClock(default);
+        var scenario = new BenchmarkScenario(
+            "test:loads-while-it-draws",
+            warmUpTicks: 10,
+            measuredTicks: 100,
+            Budget,
+            _ =>
+            {
+                onOtherThreads = 0;
+                return _ => onOtherThreads += 1_000;
+            })
+        {
+            MayAllocate = true,
+            AllocatedOnOtherThreads = () => onOtherThreads,
+        };
+
+        var measurement = ScenarioMeasurement.Of(scenario, clock);
+
+        Assert.That(measurement.AllocatedBytes, Is.EqualTo(100_000));
+        Assert.That(measurement.AllocatedOnTheTickThread, Is.Zero);
+    }
+
+    // The one rule a scenario-wide MayAllocate cannot switch off: the thread the ticks run on is read again
+    // on a second pass, because a count above zero there is the difference between a frame that allocates and
+    // the runtime charging the thread for something it shares (the tests above).
+    [Test]
+    public void Of_ATickThreadThatAllocatesWhereItMustNot_TakesASecondPassAndReportsItsOwnBytes()
+    {
+        object? kept = null;
+        var passes = 0;
+        var clock = new FakeClock(default);
+        var scenario = new BenchmarkScenario(
+            "test:draws-while-it-loads",
+            warmUpTicks: 10,
+            measuredTicks: 100,
+            Budget,
+            _ =>
+            {
+                passes++;
+                return _ => kept = new byte[1_000];
+            })
+        {
+            MayAllocate = true,
+            TickThreadMustAllocateNothing = true,
+        };
+
+        var measurement = ScenarioMeasurement.Of(scenario, clock);
+
+        Assert.That(passes, Is.EqualTo(2));
+        Assert.That(measurement.AllocatedOnTheTickThread, Is.GreaterThan(0));
+        Assert.That(kept, Is.Not.Null);
+    }
+
     // The clock is a microsecond later at each reading, so a tick that moves it on by one less than its length
     // takes that length between the reading before it and the reading after it.
     private static BenchmarkScenario ScenarioOf(

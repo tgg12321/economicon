@@ -46,6 +46,31 @@ public class BenchmarkScenarioTests
     }
 
     [Test]
+    public void Constructor_AScenarioThatSaysNothingAboutItsTickThread_LeavesItToMayAllocate()
+    {
+        var scenario = new BenchmarkScenario(
+            "testmod:workshop", warmUpTicks: 100, measuredTicks: 10_000, Budget, static _ => static _ => { });
+
+        Assert.That(scenario.TickThreadMustAllocateNothing, Is.False);
+    }
+
+    // A drawn scenario that loads while it draws reports the bytes of the threads the loading runs on and
+    // still allows its frame thread none: the two flags together are the only way to say that.
+    [Test]
+    public void TickThreadMustAllocateNothing_AScenarioThatLoadsWhileItTicks_SaysSoBesideMayAllocate()
+    {
+        var scenario = new BenchmarkScenario(
+            "testmod:load", warmUpTicks: 1, measuredTicks: 1, Budget, static _ => static _ => { })
+        {
+            MayAllocate = true,
+            TickThreadMustAllocateNothing = true,
+        };
+
+        Assert.That(scenario.MayAllocate, Is.True);
+        Assert.That(scenario.TickThreadMustAllocateNothing, Is.True);
+    }
+
+    [Test]
     public void Start_HandedAClock_ReturnsTheTickTheScenarioMadeWithIt()
     {
         var clock = new FakeTime();

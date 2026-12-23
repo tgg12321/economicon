@@ -167,6 +167,18 @@ public sealed class BenchmarkScenario
     public bool MayAllocate { get; init; }
 
     /// <summary>
+    /// Whether the thread the scenario's ticks run on must allocate nothing even where
+    /// <see cref="MayAllocate"/> leaves the pass's bytes unjudged. A drawn scenario that loads while it draws
+    /// sets both: reading a file, decoding a picture and rasterizing a glyph allocate on the threads they run
+    /// on, which is where they belong (docs, design section 4.2), and the frame thread still allocates not
+    /// one byte (work/m4-frame-bench/goal.md, "Loading and refill remain inside the measured proof"). The
+    /// bytes judged are the tick thread's own, read apart from the ones the scenario counts on its other
+    /// threads (<see cref="AllocatedOnOtherThreads"/>). <see langword="false"/> by default, where
+    /// <see cref="MayAllocate"/> alone decides.
+    /// </summary>
+    public bool TickThreadMustAllocateNothing { get; init; }
+
+    /// <summary>
     /// Whole numbers the latest pass left behind, each under a name the scenario gives it: how often
     /// something happened that the times do not show, such as how many times a store was hashed. Each is a
     /// field of its own in the report, a number where <see cref="Produced"/> is text. <c>econ bench</c> reads

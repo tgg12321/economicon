@@ -36,6 +36,15 @@ internal sealed record ScenarioReport(
     IReadOnlyList<StoreHashReport>? StoreHashes)
 {
     /// <summary>
+    /// The part of <see cref="AllocatedBytes"/> the thread that ran the measured ticks allocated itself, the
+    /// rest being what the scenario counted on the threads it hands work to - loading, rasterizing, writing a
+    /// snapshot. A drawn scenario that loads while it draws is judged on this number alone
+    /// (<see cref="BenchmarkScenario.TickThreadMustAllocateNothing"/>), so it is reported apart from the
+    /// total rather than read out of it.
+    /// </summary>
+    public long AllocatedOnTheTickThread { get; init; }
+
+    /// <summary>
     /// The parallel work the scenario says its tick does: the thread count, the chunk size and the chunk
     /// count. None when it says nothing about it.
     /// </summary>
@@ -109,6 +118,7 @@ internal sealed record ScenarioReport(
             stateHashes is null ? null : StoreHashReport.Text(stateHashes.Final),
             stateHashes is null ? null : StoreHashReport.Of(stateHashes.Stores))
         {
+            AllocatedOnTheTickThread = judgement.Measurement.AllocatedOnTheTickThread,
             MedianLimit = judgement.MedianLimit,
             AddedCost = judgement.AddedCost,
         };

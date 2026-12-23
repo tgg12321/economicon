@@ -54,6 +54,8 @@ Economicon.Core.BenchmarkScenario.StateHashes.get -> System.Func<Economicon.Core
 Economicon.Core.BenchmarkScenario.StateHashes.init -> void
 Economicon.Core.BenchmarkScenario.Systems.get -> System.Func<System.Collections.Generic.IReadOnlyList<Economicon.Core.ScenarioSystemTimes!>!>?
 Economicon.Core.BenchmarkScenario.Systems.init -> void
+Economicon.Core.BenchmarkScenario.TickThreadMustAllocateNothing.get -> bool
+Economicon.Core.BenchmarkScenario.TickThreadMustAllocateNothing.init -> void
 Economicon.Core.BenchmarkScenario.WarmUpTicks.get -> int
 Economicon.Core.BenchmarkScenario.WritePictures.get -> System.Action<string!>?
 Economicon.Core.BenchmarkScenario.WritePictures.init -> void
