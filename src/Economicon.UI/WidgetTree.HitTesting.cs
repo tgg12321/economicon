@@ -8,6 +8,13 @@ public sealed partial class WidgetTree
     public const int NoWidget = -1;
 
     /// <summary>
+    /// How many points this screen has been tested at since the last pointer report started, which is the
+    /// frame's own count: a frame in which the pointer moved costs one, and one in which the wheel turned
+    /// costs the wheel's walk another. A screen reports this to show what the pointer costs per frame.
+    /// </summary>
+    public int HitTests { get; private set; }
+
+    /// <summary>
     /// The topmost widget under a point in pixels: the last widget in the order the tree is drawn in whose
     /// own box holds the point and whose clip still shows that part of it. Hit testing walks the tree the
     /// way drawing does, so the two agree about every pixel. Content that overflows a container which does
@@ -28,8 +35,12 @@ public sealed partial class WidgetTree
     private int WidgetTakingThePointerUnder(int xInPixels, int yInPixels) =>
         Under(xInPixels, yInPixels, onlyThoseTakingThePointer: true);
 
+    /// <summary>Starts a frame's count of hit tests, which the pointer report that opens the frame does.</summary>
+    private void StartCountingHitTests() => HitTests = 0;
+
     private int Under(int xInPixels, int yInPixels, bool onlyThoseTakingThePointer)
     {
+        HitTests++;
         var under = NoWidget;
         var waiting = 0;
         _descent[waiting] = Root;

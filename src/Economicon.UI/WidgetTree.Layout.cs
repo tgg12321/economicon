@@ -13,6 +13,14 @@ public sealed partial class WidgetTree
     public int WidgetsLaidOutAgain { get; private set; }
 
     /// <summary>
+    /// How many glyph runs the last layout laid out again, added up over every widget it reached: a layout
+    /// of a screen nothing changed in answers zero, and so does a frame in which the pointer alone moved,
+    /// because nothing the pointer does lays anything out. A screen reports this to show what a frame's text
+    /// cost.
+    /// </summary>
+    public int GlyphRunsRebuilt { get; private set; }
+
+    /// <summary>
     /// How many times a change of display scale has made the whole screen stale. A scene reports this to
     /// show that a scale is swept once and then laid out from the cache like any other screen.
     /// </summary>
@@ -81,6 +89,7 @@ public sealed partial class WidgetTree
         }
 
         WidgetsLaidOutAgain = 0;
+        GlyphRunsRebuilt = 0;
 
         // A tree laid out at another scale keeps its logical rectangles, so nothing below can tell that the
         // pixels they come out as, and the glyphs drawn in them, are all of the last scale.
@@ -212,7 +221,10 @@ public sealed partial class WidgetTree
 
     private void Arrange(int widget, LaidOutRect clip)
     {
-        _types.TypeOf(_widgets[widget].Kind)?.LayOut(this, widget, clip);
+        if (_types.TypeOf(_widgets[widget].Kind) is { } type)
+        {
+            GlyphRunsRebuilt += type.LayOut(this, widget, clip);
+        }
 
         var holder = _widgets[widget];
         if (holder.ChildCount == 0)

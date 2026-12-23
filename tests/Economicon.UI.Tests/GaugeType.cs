@@ -20,9 +20,7 @@ internal sealed class GaugeType() : WidgetType(Gauge)
         return types;
     }
 
-    protected internal override void LayOut(WidgetTree tree, int widget, LaidOutRect clip)
-    {
-    }
+    protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip) => 0;
 
     protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
     {

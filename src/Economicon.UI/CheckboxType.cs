@@ -21,8 +21,11 @@ internal sealed class CheckboxType() : WidgetType(WidgetTree.Checkbox)
 
     // The looks reach a widget only as it is drawn, so the label wraps at the whole content width and the box
     // and the gap are taken off it in the draw, as a button's padding is.
-    protected internal override void LayOut(WidgetTree tree, int widget, LaidOutRect clip) =>
+    protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
+    {
         tree.StateOf<CheckboxWidget>(widget).Label.LayOut(tree.ContentBoxOf(widget).Width);
+        return 1;
+    }
 
     protected internal override void WriteDrawList(
         WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)

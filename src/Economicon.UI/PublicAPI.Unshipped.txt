@@ -464,6 +464,20 @@ Economicon.UI.UiDrawList.UiDrawList(Economicon.UI.DrawQuad[]! quads, Economicon.
 Economicon.UI.UiDrawer
 Economicon.UI.UiDrawer.Draw(Economicon.UI.UiDrawList! list, Economicon.UI.UiScale scale, int font) -> void
 Economicon.UI.UiDrawer.UiDrawer(Economicon.Render.IRenderer! renderer, Economicon.UI.TextDrawer! text) -> void
+Economicon.UI.UiFrameReport
+Economicon.UI.UiFrameReport.Deconstruct(out int WidgetsLaidOut, out int GlyphRunsRebuilt, out int UiDrawCalls, out int HitTests) -> void
+Economicon.UI.UiFrameReport.Equals(Economicon.UI.UiFrameReport other) -> bool
+Economicon.UI.UiFrameReport.GlyphRunsRebuilt.get -> int
+Economicon.UI.UiFrameReport.GlyphRunsRebuilt.init -> void
+Economicon.UI.UiFrameReport.HitTests.get -> int
+Economicon.UI.UiFrameReport.HitTests.init -> void
+Economicon.UI.UiFrameReport.UiDrawCalls.get -> int
+Economicon.UI.UiFrameReport.UiDrawCalls.init -> void
+Economicon.UI.UiFrameReport.UiFrameReport() -> void
+Economicon.UI.UiFrameReport.UiFrameReport(int WidgetsLaidOut, int GlyphRunsRebuilt, int UiDrawCalls, int HitTests) -> void
+Economicon.UI.UiFrameReport.WidgetsLaidOut.get -> int
+Economicon.UI.UiFrameReport.WidgetsLaidOut.init -> void
+Economicon.UI.UiFrameReportJson
 Economicon.UI.UiScale
 Economicon.UI.UiScale.Denominator.get -> int
 Economicon.UI.UiScale.Equals(Economicon.UI.UiScale other) -> bool
@@ -547,7 +561,9 @@ Economicon.UI.WidgetTree.Clear() -> void
 Economicon.UI.WidgetTree.ClipOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.ContentBoxOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.Count.get -> int
+Economicon.UI.WidgetTree.GlyphRunsRebuilt.get -> int
 Economicon.UI.WidgetTree.HandleOf(int widget) -> Economicon.UI.WidgetHandle
+Economicon.UI.WidgetTree.HitTests.get -> int
 Economicon.UI.WidgetTree.IdOfKind(int kind) -> Economicon.Core.NamespacedId
 Economicon.UI.WidgetTree.IsHovered(int widget) -> bool
 Economicon.UI.WidgetTree.IsPressed(int widget) -> bool
@@ -593,7 +609,7 @@ abstract Economicon.UI.RowSource.KindOfColumn(int column) -> Economicon.UI.Colum
 abstract Economicon.UI.RowSource.RowCount.get -> int
 abstract Economicon.UI.RowSource.TextOf(int row, int column) -> System.ReadOnlySpan<char>
 abstract Economicon.UI.RowSource.WholeOf(int row, int column) -> long
-abstract Economicon.UI.WidgetType.LayOut(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.LaidOutRect clip) -> void
+abstract Economicon.UI.WidgetType.LayOut(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.LaidOutRect clip) -> int
 abstract Economicon.UI.WidgetType.TakesPointer(Economicon.UI.WidgetTree! tree, int widget) -> bool
 abstract Economicon.UI.WidgetType.WriteDrawList(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.UiDrawList! list, Economicon.UI.WidgetLooks looks) -> void
 const Economicon.UI.FontLibrary.FontFileExtension = ".ttf" -> string!
@@ -629,6 +645,7 @@ override Economicon.UI.TabTints.GetHashCode() -> int
 override Economicon.UI.TableTints.GetHashCode() -> int
 override Economicon.UI.TextFrameReport.GetHashCode() -> int
 override Economicon.UI.TooltipLooks.GetHashCode() -> int
+override Economicon.UI.UiFrameReport.GetHashCode() -> int
 override Economicon.UI.UiScale.GetHashCode() -> int
 override Economicon.UI.WidgetHandle.GetHashCode() -> int
 override Economicon.UI.WidgetLayout.GetHashCode() -> int
@@ -683,6 +700,10 @@ static Economicon.UI.TextLayout.Of(System.ReadOnlySpan<char> text, Economicon.UI
 static Economicon.UI.TooltipLooks.operator !=(Economicon.UI.TooltipLooks left, Economicon.UI.TooltipLooks right) -> bool
 static Economicon.UI.TooltipLooks.operator ==(Economicon.UI.TooltipLooks left, Economicon.UI.TooltipLooks right) -> bool
 static Economicon.UI.TrueTypeFonts.Read(System.ReadOnlyMemory<byte> file) -> Economicon.UI.IFontFace!
+static Economicon.UI.UiFrameReport.Of(Economicon.UI.WidgetTree! tree, Economicon.Render.PassReport ui) -> Economicon.UI.UiFrameReport
+static Economicon.UI.UiFrameReport.operator !=(Economicon.UI.UiFrameReport left, Economicon.UI.UiFrameReport right) -> bool
+static Economicon.UI.UiFrameReport.operator ==(Economicon.UI.UiFrameReport left, Economicon.UI.UiFrameReport right) -> bool
+static Economicon.UI.UiFrameReportJson.Write(Economicon.UI.UiFrameReport report, System.IO.Stream! output) -> void
 static Economicon.UI.UiScale.Of(float displayScale, int playerMultiplierPercent) -> Economicon.UI.UiScale
 static Economicon.UI.UiScale.OfRatio(int numerator, int denominator) -> Economicon.UI.UiScale
 static Economicon.UI.UiScale.One.get -> Economicon.UI.UiScale
@@ -755,6 +776,8 @@ virtual Economicon.UI.WidgetType.TakeTheWheel(Economicon.UI.WidgetTree! tree, in
 ~override Economicon.UI.TextFrameReport.ToString() -> string
 ~override Economicon.UI.TooltipLooks.Equals(object obj) -> bool
 ~override Economicon.UI.TooltipLooks.ToString() -> string
+~override Economicon.UI.UiFrameReport.Equals(object obj) -> bool
+~override Economicon.UI.UiFrameReport.ToString() -> string
 ~override Economicon.UI.UiScale.Equals(object obj) -> bool
 ~override Economicon.UI.UiScale.ToString() -> string
 ~override Economicon.UI.WidgetHandle.Equals(object obj) -> bool

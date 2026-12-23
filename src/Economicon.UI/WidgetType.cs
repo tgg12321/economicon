@@ -25,9 +25,11 @@ public abstract class WidgetType
     /// <summary>
     /// Measures and places whatever the widget holds inside the box the tree gave it, which is
     /// <see cref="WidgetTree.RectangleOf"/>, clipped to <paramref name="clip"/>. Called only for a widget the
-    /// tree is laying out again, never for one whose box and state both stood still.
+    /// tree is laying out again, never for one whose box and state both stood still. Answers how many glyph
+    /// runs this call laid out again, which the tree adds up as <see cref="WidgetTree.GlyphRunsRebuilt"/> so
+    /// an agent can see what a frame's text cost; a kind with no text in it answers zero.
     /// </summary>
-    protected internal abstract void LayOut(WidgetTree tree, int widget, LaidOutRect clip);
+    protected internal abstract int LayOut(WidgetTree tree, int widget, LaidOutRect clip);
 
     /// <summary>
     /// Writes the widget into a frame of a draw list, in the colours and sizes of <paramref name="looks"/>.

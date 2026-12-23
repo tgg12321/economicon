@@ -10,8 +10,12 @@ namespace Economicon.UI;
 /// </summary>
 internal sealed class ListType() : WidgetType(WidgetTree.List)
 {
-    protected internal override void LayOut(WidgetTree tree, int widget, LaidOutRect clip) =>
-        tree.StateOf<ListWidget>(widget).LayOut(tree.ContentBoxOf(widget), clip);
+    protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
+    {
+        var rows = tree.StateOf<ListWidget>(widget);
+        rows.LayOut(tree.ContentBoxOf(widget), clip);
+        return rows.RowTextsRebuilt;
+    }
 
     protected internal override void WriteDrawList(
         WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)

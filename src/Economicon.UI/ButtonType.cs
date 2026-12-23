@@ -12,8 +12,11 @@ namespace Economicon.UI;
 /// </summary>
 internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
 {
-    protected internal override void LayOut(WidgetTree tree, int widget, LaidOutRect clip) =>
+    protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
+    {
         tree.StateOf<ButtonWidget>(widget).Label.LayOut(tree.ContentBoxOf(widget).Width);
+        return 1;
+    }
 
     protected internal override void WriteDrawList(
         WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)

@@ -9,10 +9,11 @@ namespace Economicon.UI;
 /// </summary>
 internal sealed class TooltipType() : WidgetType(WidgetTree.Tooltip)
 {
-    protected internal override void LayOut(WidgetTree tree, int widget, LaidOutRect clip)
+    protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         var tooltip = tree.StateOf<TooltipWidget>(widget);
         tooltip.LayOut(tree.RectangleOf(WidgetTree.Root), tooltip.OwnerBoxIn(tree));
+        return 1;
     }
 
     protected internal override void WriteDrawList(

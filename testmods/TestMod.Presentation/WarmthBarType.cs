@@ -40,11 +40,12 @@ public sealed class WarmthBarType : WidgetType
     }
 
     /// <summary>Lays the bar's number out inside the box the tree gave the bar.</summary>
-    protected override void LayOut(WidgetTree tree, int widget, LaidOutRect clip)
+    protected override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         ArgumentNullException.ThrowIfNull(tree);
 
         tree.StateOf<WarmthBar>(widget).LayOut(tree.ContentBoxOf(widget).Width);
+        return 1;
     }
 
     /// <summary>

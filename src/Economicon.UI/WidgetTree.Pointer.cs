@@ -35,6 +35,7 @@ public sealed partial class WidgetTree
     public int ReportPointer(PointerFrame frame, WidgetLooks looks)
     {
         ThrowIfThereAreNoPixelsYet();
+        StartCountingHitTests();
         var hoveredBefore = _hovered;
         var clicked = PressAndHover(frame);
         TimeTheHover(hoveredBefore, frame.AtMilliseconds);

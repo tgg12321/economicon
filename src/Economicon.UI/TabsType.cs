@@ -11,11 +11,14 @@ namespace Economicon.UI;
 /// </summary>
 internal sealed class TabsType() : WidgetType(WidgetTree.Tabs)
 {
-    protected internal override void LayOut(WidgetTree tree, int widget, LaidOutRect clip)
+    protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         var tabs = tree.StateOf<TabsWidget>(widget);
         ThrowIfTheTabsHaveNoContent(tree, widget, tabs);
         tabs.LayOut(StripOf(tree, widget, tabs));
+
+        // Every header's label is laid out again, so the runs rebuilt are the tabs there are.
+        return tabs.TabCount;
     }
 
     protected internal override void WriteDrawList(

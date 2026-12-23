@@ -5,8 +5,12 @@ namespace Economicon.UI;
 /// <summary>The <c>engine:table</c> kind: the rows of one <see cref="TableWidget"/>, laid out and drawn by it.</summary>
 internal sealed class TableType() : WidgetType(WidgetTree.Table)
 {
-    protected internal override void LayOut(WidgetTree tree, int widget, LaidOutRect clip) =>
-        tree.StateOf<TableWidget>(widget).LayOut(tree.RectangleOf(widget), clip);
+    protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
+    {
+        var table = tree.StateOf<TableWidget>(widget);
+        table.LayOut(tree.RectangleOf(widget), clip);
+        return table.CellTextsRebuilt;
+    }
 
     protected internal override void WriteDrawList(
         WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks) =>
