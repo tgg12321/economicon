@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text;
 using System.Text.Json;
 using Economicon.Core;
 using Economicon.Testing;
@@ -21,6 +22,17 @@ public class CanonicalContentTests
 
     private const string AManifestOfTheEdgePack = """
         { "id": "edge", "version": "1.0.0", "gameVersions": "(,)" }
+        """;
+
+    private const string AManifestOfTheEdgePackCarryingCode = """
+        {
+          "id": "edge", "version": "1.0.0", "gameVersions": "(,)",
+          "carriesCode": true,
+          "assemblies": [
+            { "path": "bin/Edge.dll", "runs": "simulation" },
+            { "path": "bin/Edge.Ui.dll", "runs": "presentation" }
+          ]
+        }
         """;
 
     /// <summary>
@@ -94,6 +106,38 @@ public class CanonicalContentTests
         var written = CanonicalOfTheSampleBasePack();
 
         Assert.That(written.Files.Select(file => file.Path), Is.EqualTo(TheSampleBasePacksFiles));
+    }
+
+    // The canonical form is what a save's fingerprint is taken over, so a pack whose assemblies the form left
+    // out would fingerprint the same as the same pack carrying no code at all - two different runs under one
+    // name. Read back here rather than pinned as text, because what has to survive is the manifest.
+    [Test]
+    public void Of_APackNamingTheAssembliesItCarries_WritesAManifestThatReadsBackToTheSameAssemblies()
+    {
+        using var folder = TestFolder.Create();
+        folder.Write($"edge/{PackManifest.FileName}", AManifestOfTheEdgePackCarryingCode);
+        folder.Write("edge/bin/Edge.dll", "not really an assembly, but a file the pack holds");
+        folder.Write("edge/bin/Edge.Ui.dll", "not really an assembly, but a file the pack holds");
+        folder.Write("edge/defs/edge.json", TheEdgeDefs);
+        var registry = Things.Registered();
+        using var packs = PackSet.Open([folder.PathOf("edge")]);
+        var load = ContentLoad.Of(packs, registry, new RuleValueCatalogue([]));
+        Assert.That(load.Errors, Is.Empty, string.Join("; ", load.Errors.Select(fault => fault.ToString())));
+
+        var written = CanonicalContent.Of(load, packs, registry);
+
+        var manifest = written.Files.Single(file =>
+            string.Equals(file.Path, $"edge/{PackManifest.FileName}", StringComparison.Ordinal)).Text;
+        var read = PackManifest.Read("edge", Encoding.UTF8.GetBytes(manifest));
+        Assert.That(read.Error, Is.Null, read.Error?.ToString());
+        Assert.That(read.Manifest!.CarriesCode, Is.True);
+        Assert.That(
+            read.Manifest.Assemblies.Select(each => (each.Path, each.Runs)),
+            Is.EqualTo(new[]
+            {
+                ("bin/Edge.dll", PackAssemblyRuns.Simulation),
+                ("bin/Edge.Ui.dll", PackAssemblyRuns.Presentation),
+            }));
     }
 
     [Test]

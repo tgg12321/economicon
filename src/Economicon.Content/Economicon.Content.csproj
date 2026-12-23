@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <Description>The content model of the Economicon engine: the defs a content pack declares, and the registry a mod adds def types of its own to.</Description>
     <RootNamespace>Economicon.Content</RootNamespace>
     <EconomiconSimTier>L</EconomiconSimTier>
   </PropertyGroup>

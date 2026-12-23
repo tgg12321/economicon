@@ -35,8 +35,11 @@ public sealed class HostFrameReport
     /// <summary>Mapped orders refused because the queue was full during this frame.</summary>
     public int RefusedOrders { get; internal set; }
 
-    /// <summary>Pump to observed GPU completion, only after WaitForFrame on a response.</summary>
+    /// <summary>Pump to the observed GPU completion of <see cref="ResponseSubmission"/>, null until then.</summary>
     public TimeSpan? ResponseLatency { get; internal set; }
+
+    /// <summary>The submission whose observed GPU completion ends <see cref="ResponseLatency"/>.</summary>
+    public long? ResponseSubmission { get; internal set; }
 
     /// <summary>Serialize outside the frame loop. No publication is represented by null.</summary>
     public string ToJson()
@@ -62,6 +65,7 @@ public sealed class HostFrameReport
             WriteFrame(json, "publicationTick", common);
             WriteFrame(json, "pumpedFrame", PumpedFrame);
             WriteFrame(json, "responseFrame", ResponseFrame);
+            WriteFrame(json, "responseSubmission", ResponseSubmission);
             if (ResponseLatency is { } latency)
             {
                 json.WriteNumber("responseLatencyMilliseconds", latency.TotalMilliseconds);

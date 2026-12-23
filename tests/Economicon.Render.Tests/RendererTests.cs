@@ -256,10 +256,12 @@ public class RendererTests
             Throws.InstanceOf<ArgumentOutOfRangeException>());
     }
 
-    [TestCase(1)]
-    [TestCase(2)]
-    [TestCase(3)]
-    public void Frame_AfterFrameOnTheSameTarget_AllocatesNothing(int depth)
+    [TestCase(1, false)]
+    [TestCase(2, false)]
+    [TestCase(3, false)]
+    [TestCase(1, true)]
+    [TestCase(2, true)]
+    public void Frame_AfterFrameOnTheSameTarget_AllocatesNothing(int depth, bool traced)
     {
         using var renderer = new Renderer(_app, new RendererSettings(depth, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
         // Few, because a frame is slow where the GPU is software: on the Windows build server 72 frames took
@@ -269,6 +271,8 @@ public class RendererTests
         const int MeasuredFrames = 16;
         using var target = renderer.CreateOffscreenTarget(160, 90);
         var pixels = new byte[160 * 90 * OffscreenTarget.BytesPerPixel];
+        // A traced frame stamps five timestamps into arrays the trace already holds, so it allocates nothing.
+        renderer.Fences = traced ? new FenceTrace(WarmUpFrames + MeasuredFrames) : null;
 
         // The frame's blue is its number, so every frame's pixels differ from the frame before.
         var allocated = Allocation.Measure(
@@ -285,6 +289,119 @@ public class RendererTests
 
         // The last frame's pixels: proof the measured loop really drew and read back.
         Assert.That(Pixels.CountOtherThan(pixels, 32, 64, WarmUpFrames + MeasuredFrames - 1, 255), Is.Zero);
+    }
+
+    // Where a frame's time goes between the hand-over and the engine seeing it finish, at the two queue depths
+    // the host rows are measured at (work/m4-d3d12-frame-budget, T2).
+    [TestCase(1)]
+    [TestCase(2)]
+    public void Frame_WithAFenceTrace_StampsSubmitPollAndWatcherForEveryFrame(int depth)
+    {
+        const int Frames = 8;
+        using var renderer = new Renderer(_app, new RendererSettings(depth, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        var fences = new FenceTrace(Frames);
+        renderer.Fences = fences;
+        using var target = renderer.CreateOffscreenTarget(160, 90);
+        DrainEveryFrame(renderer, target, Frames);
+
+        using var json = JsonDocument.Parse(fences.ToJson());
+        var rows = json.RootElement.GetProperty("frames").EnumerateArray().ToArray();
+
+        Assert.That(fences.Stamped, Is.EqualTo(Frames));
+        Assert.That(rows.Select(row => row.GetProperty("frame").GetInt32()), Is.EqualTo(Enumerable.Range(1, Frames)));
+        Assert.That(rows.Select(row => row.GetProperty("startMilliseconds").GetDouble()), Is.Ordered);
+        Assert.That(rows.Select(row => row.GetProperty("completeMilliseconds").GetDouble()), Is.Ordered);
+        Assert.That(rows.Select(row => row.GetProperty("acquireMilliseconds").GetDouble()), Is.All.GreaterThanOrEqualTo(0));
+        Assert.That(rows.Select(row => row.GetProperty("recordMilliseconds").GetDouble()), Is.All.GreaterThanOrEqualTo(0));
+        Assert.That(rows.Select(row => row.GetProperty("submitMilliseconds").GetDouble()), Is.All.GreaterThanOrEqualTo(0));
+        Assert.That(rows.Select(row => row.GetProperty("executeMilliseconds").GetDouble()), Is.All.GreaterThanOrEqualTo(0));
+    }
+
+    // Which call in the frame spends the record span, so T3 can aim a remedy at one of them rather than at
+    // "recording" as a whole (work/m4-d3d12-frame-budget, T3).
+    [Test]
+    public void Frame_WithAFenceTrace_SplitsTheRecordSpanAcrossQueueingUploadsSpritesAndPasses()
+    {
+        const int Frames = 4;
+        using var renderer = new Renderer(_app, new RendererSettings(2, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        var fences = new FenceTrace(Frames);
+        renderer.Fences = fences;
+        using var target = renderer.CreateOffscreenTarget(160, 90);
+        DrainEveryFrame(renderer, target, Frames);
+
+        using var json = JsonDocument.Parse(fences.ToJson());
+        var rows = json.RootElement.GetProperty("frames").EnumerateArray().ToArray();
+        double Span(JsonElement row, string name) => row.GetProperty(name).GetDouble();
+
+        Assert.That(rows.Select(row => Span(row, "queueMilliseconds")), Is.All.GreaterThanOrEqualTo(0));
+        Assert.That(rows.Select(row => Span(row, "uploadMilliseconds")), Is.All.GreaterThanOrEqualTo(0));
+        Assert.That(rows.Select(row => Span(row, "spriteMilliseconds")), Is.All.GreaterThanOrEqualTo(0));
+        Assert.That(rows.Select(row => Span(row, "passMilliseconds")), Is.All.GreaterThanOrEqualTo(0));
+        Assert.That(
+            rows.Select(row =>
+                Span(row, "queueMilliseconds") + Span(row, "uploadMilliseconds")
+                + Span(row, "spriteMilliseconds") + Span(row, "passMilliseconds")),
+            Is.EqualTo(rows.Select(row => Span(row, "recordMilliseconds"))).Within(0.001));
+    }
+
+    // Which of the calls a pass is made of spends the pass span: beginning the pass, the draws inside it, or
+    // ending it (work/m4-d3d12-frame-budget, T3).
+    [Test]
+    public void Frame_WithAFenceTrace_SplitsThePassSpanAcrossBeginningPassesAndDrawing()
+    {
+        const int Frames = 4;
+        using var renderer = new Renderer(_app, new RendererSettings(2, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        var fences = new FenceTrace(Frames);
+        renderer.Fences = fences;
+        using var target = renderer.CreateOffscreenTarget(160, 90);
+        DrainEveryFrame(renderer, target, Frames);
+
+        using var json = JsonDocument.Parse(fences.ToJson());
+        var rows = json.RootElement.GetProperty("frames").EnumerateArray().ToArray();
+        double Span(JsonElement row, string name) => row.GetProperty(name).GetDouble();
+
+        Assert.That(rows.Select(row => Span(row, "passBeginMilliseconds")), Is.All.GreaterThanOrEqualTo(0));
+        Assert.That(rows.Select(row => Span(row, "passDrawMilliseconds")), Is.All.GreaterThanOrEqualTo(0));
+        Assert.That(
+            rows.Select(row => Span(row, "passBeginMilliseconds") + Span(row, "passDrawMilliseconds")),
+            Is.All.LessThanOrEqualTo(rows.Max(row => Span(row, "passMilliseconds")) + 0.001));
+    }
+
+    // Which SDL calls inside the draws spend the pass: binding the sprite pipeline and its uniforms, or the
+    // draw calls themselves (work/m4-d3d12-frame-budget, T3).
+    [Test]
+    public void Frame_WithAFenceTrace_SplitsTheDrawSpanAcrossBindingAndDrawCalls()
+    {
+        const int Frames = 4;
+        using var renderer = new Renderer(_app, new RendererSettings(2, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        var fences = new FenceTrace(Frames);
+        renderer.Fences = fences;
+        using var target = renderer.CreateOffscreenTarget(160, 90);
+        DrainEveryFrame(renderer, target, Frames);
+
+        using var json = JsonDocument.Parse(fences.ToJson());
+        var rows = json.RootElement.GetProperty("frames").EnumerateArray().ToArray();
+        double Span(JsonElement row, string name) => row.GetProperty(name).GetDouble();
+
+        Assert.That(rows.Select(row => Span(row, "bindMilliseconds")), Is.All.GreaterThanOrEqualTo(0));
+        Assert.That(rows.Select(row => Span(row, "drawCallMilliseconds")), Is.All.GreaterThanOrEqualTo(0));
+        Assert.That(
+            rows.Select(row => Span(row, "bindMilliseconds") + Span(row, "drawCallMilliseconds")),
+            Is.All.LessThanOrEqualTo(rows.Max(row => Span(row, "passDrawMilliseconds")) + 0.001));
+        Assert.That(
+            rows.Select(row => Span(row, "primitiveMilliseconds")),
+            Is.All.LessThanOrEqualTo(rows.Max(row => Span(row, "drawCallMilliseconds")) + 0.001));
+    }
+
+    // The host rows wait for every frame they submit, which is what gives each frame a poll of its own fence.
+    private static void DrainEveryFrame(Renderer renderer, OffscreenTarget target, int frames)
+    {
+        for (var frame = 0; frame < frames; frame++)
+        {
+            renderer.BeginFrame(target, new Rgba(32, 64, (byte)frame, 255), clears: 2);
+            renderer.EndFrame();
+            renderer.WaitForSubmittedFrames();
+        }
     }
 
     // The message of every line the log holds so far, as an agent reads them.

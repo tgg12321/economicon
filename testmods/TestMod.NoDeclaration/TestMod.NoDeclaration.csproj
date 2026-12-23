@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TestMod.NoDeclaration</RootNamespace>
+    <!-- Stamped as a simulation assembly, like the mod it stands beside: this fixture's fault is the missing
+         module declaration alone, so the tier stamp must be there for the loader to get that far. -->
+    <EconomiconSimTier>L</EconomiconSimTier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Core for the tier stamp the property asks for (ECON0001), Sim for the module API. -->
+    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+  </ItemGroup>
+</Project>

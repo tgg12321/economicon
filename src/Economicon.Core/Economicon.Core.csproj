@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <Description>The foundation of the Economicon engine: fixed-point numbers, namespaced ids and the primitives every other part is built on.</Description>
     <RootNamespace>Economicon.Core</RootNamespace>
     <EconomiconSimTier>L</EconomiconSimTier>
   </PropertyGroup>

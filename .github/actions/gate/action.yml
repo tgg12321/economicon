@@ -16,6 +16,13 @@ runs:
     - uses: actions/setup-dotnet@v4
       with:
         global-json-file: global.json
+    # The packages the restore would download again on every machine of every run. A changed version is a new key,
+    # and the restore fetches whatever an older cache lacks.
+    - uses: actions/cache@v4
+      with:
+        path: ~/.nuget/packages
+        key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Directory.Packages.props', 'global.json') }}
+        restore-keys: nuget-${{ runner.os }}-${{ runner.arch }}-
     # The Linux runner has no GPU and no Vulkan driver. Mesa's software driver (lavapipe) lets SDL create a
     # device there (work/m4-gpu-spike/questions.md, Q3, the owner's answer). It is installed for this run
     # only, and the step prints what the package depends on and the versions it got.

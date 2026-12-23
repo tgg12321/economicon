@@ -56,3 +56,8 @@ Economicon.Host.TakeInput
 virtual Economicon.Host.TakeInput.Invoke(Economicon.Platform.InputState! input) -> Economicon.Platform.TakenInput
 Economicon.Host.GameHost.InputStep.get -> Economicon.Host.TakeInput?
 Economicon.Host.GameHost.InputStep.set -> void
+Economicon.Host.GameHost.GpuDevice.get -> string?
+Economicon.Host.GameHost.Fences.get -> Economicon.Render.FenceTrace?
+Economicon.Host.GameHost.Fences.set -> void
+Economicon.Host.GameHost.CompletedFrameTime(long frame) -> System.TimeSpan
+Economicon.Host.HostFrameReport.ResponseSubmission.get -> long?
