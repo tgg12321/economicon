@@ -1,3 +1,3 @@
-**Now:** A sample scene to look at is finished; the sample checked on every system is next
+**Now:** The sample checked on every system is in its last fix; proof the picture stays fast is next
 **Health:** on-track
-**Updated:** 2026-12-22T20:10:00Z
+**Updated:** 2026-12-23T14:35:00Z

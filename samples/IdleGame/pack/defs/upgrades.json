@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What coins buy once and keep: each upgrade is a list of effects on the numbers the game registers as rule
+// values, so a pack adds an upgrade of its own without a line of code. Better tools takes two ticks off a run
+// but only where a run already takes more than the four a dig takes, so the quickest workshop stays the
+// quickest. Bigger batches raises every run by a unit, and better prices pays a quarter over the price of
+// the moment on every sale (work/m7-idle-rules/progress.md, T4, the game's numbers).
+[
+  {
+    "type": "idle:upgrade",
+    "id": "idle:better-tools",
+    "label": "better tools",
+    "cost": 500,
+    "effects": [
+      {
+        "target": "idle.work.ticks",
+        "kind": "add",
+        "value": "-2",
+        "when": "idle.work.ticks > 4"
+      }
+    ]
+  },
+  {
+    "type": "idle:upgrade",
+    "id": "idle:bigger-batches",
+    "label": "bigger batches",
+    "cost": 200,
+    "effects": [
+      {
+        "target": "idle.run.output",
+        "kind": "add",
+        "value": "1"
+      }
+    ]
+  },
+  {
+    "type": "idle:upgrade",
+    "id": "idle:better-prices",
+    "label": "better prices",
+    "cost": 1200,
+    "effects": [
+      {
+        "target": "idle.sale.bonus",
+        "kind": "set",
+        "value": "1.25"
+      }
+    ]
+  },
+]

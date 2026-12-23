@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// A good whose resting price sits above its own ceiling, which is no band a price can rest in: a pack like
+// this is what the market refuses to build a world from.
+[
+  {
+    "type": "idle:good",
+    "id": "idle:ore",
+    "patch": {
+      "restingPrice": 9.0,
+    },
+  },
+]

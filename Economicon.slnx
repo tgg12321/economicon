@@ -17,12 +17,14 @@
     <Project Path="src/Economicon.UI/Economicon.UI.csproj" />
     <Project Path="src/Economicon.Authority/Economicon.Authority.csproj" />
     <Project Path="src/Economicon.HotReload/Economicon.HotReload.csproj" />
+    <Project Path="src/Economicon.ModSdk/Economicon.ModSdk.csproj" />
     <Project Path="src/Economicon.Mods/Economicon.Mods.csproj" />
   </Folder>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/IdleGame/IdleGame.csproj" />
     <Project Path="samples/SampleBasePack/SampleBasePack.csproj" />
     <Project Path="samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
     <Project Path="samples/SampleScene.Run/SampleScene.Run.csproj" />
@@ -57,6 +59,7 @@
     <Project Path="tests/Economicon.Testing.Tests/Economicon.Testing.Tests.csproj" />
     <Project Path="tests/Economicon.Testing.BackgroundCollection.Tests/Economicon.Testing.BackgroundCollection.Tests.csproj" />
     <Project Path="tests/Economicon.Sim.Tests/Economicon.Sim.Tests.csproj" />
+    <Project Path="tests/IdleGame.Tests/IdleGame.Tests.csproj" />
     <Project Path="tests/Economicon.Platform.Tests/Economicon.Platform.Tests.csproj" />
     <Project Path="tests/Economicon.Platform.WindowAndInput.Tests/Economicon.Platform.WindowAndInput.Tests.csproj" />
     <Project Path="tests/Economicon.Render.Tests/Economicon.Render.Tests.csproj" />

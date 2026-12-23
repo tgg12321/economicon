@@ -18,6 +18,9 @@ public class EveryExitCodeTests
     private const string OneThread = "1";
     private const string BaselineFileName = "baselines.jsonl";
 
+    // The width and height of the pictures the comparison rows are given.
+    private const int APictureSide = 4;
+
     // The offsets a recording and its playback are made with: the same world twice, or two worlds that drift.
     private const long TheOffsetThatWasRecorded = 0;
     private const long AnotherOffset = 1;
@@ -169,6 +172,45 @@ public class EveryExitCodeTests
             using var runs = RunsFolder.Create();
             return TheBinary(["call", "world:tick", "--runs", runs.Path]);
         });
+
+        yield return Reaches("compare-pictures", ExitCode.Ok, "a picture compared with its own likeness", static () =>
+        {
+            using var pictures = PicturesFolder.Create();
+            return TheBinary(
+                ["compare-pictures", APlainPicture(pictures, "stored.png", 12), APlainPicture(pictures, "drawn.png", 12)]);
+        });
+
+        yield return Reaches(
+            "compare-pictures",
+            ExitCode.DifferencesFound,
+            "two pictures of different shades",
+            static () =>
+            {
+                using var pictures = PicturesFolder.Create();
+                return TheBinary(
+                    [
+                        "compare-pictures",
+                        APlainPicture(pictures, "stored.png", 12),
+                        APlainPicture(pictures, "drawn.png", 200),
+                    ]);
+            });
+
+        yield return Reaches(
+            "compare-pictures",
+            ExitCode.UsageError,
+            "no pictures to compare",
+            static () => TheBinary(["compare-pictures"]));
+
+        yield return Reaches(
+            "compare-pictures",
+            ExitCode.EngineError,
+            "a reference picture that is not there",
+            static () =>
+            {
+                using var pictures = PicturesFolder.Create();
+                return TheBinary(
+                    ["compare-pictures", pictures.Under("gone.png"), APlainPicture(pictures, "drawn.png", 12)]);
+            });
 
         yield return Reaches("content", ExitCode.Ok, "a pack set with no fault in it", static () =>
         {
@@ -453,6 +495,17 @@ public class EveryExitCodeTests
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal),
     ];
+
+    // A tiny picture of one shade, which is all a comparison needs to reach its codes.
+    private static string APlainPicture(PicturesFolder pictures, string name, byte shade)
+    {
+        var path = pictures.Under(name);
+        var pixels = new byte[APictureSide * APictureSide * 4];
+        Array.Fill(pixels, shade);
+        using var file = File.Create(path);
+        new PngEncoder().WriteRgba(file, APictureSide, APictureSide, pixels);
+        return path;
+    }
 
     private static ModuleCatalog TheDriftingCatalog(long offset) => new(() => new DriftingModule(offset));
 

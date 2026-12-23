@@ -1129,3 +1129,9 @@ that was red one run earlier is green here with nothing changed under it but the
 re-run to get this: the run came from pushing the summary, which the workflow asks for anyway.
 
 summary.md now records the green run, and the "press run again" line is out of *Before you merge*.
+
+## Merge with main before the pull request (2026-12-23, orchestrator)
+
+Conflicts were both sides adding in one place: the CI machine list keeps `parts` and `codetrails`, the quality
+tests keep both sides' cases. `TestMod.Rebuilt.One` and `.Two` joined the three gate filters main added, and
+the idle game's test says it loaded no mod code (`code: []`), the argument this goal added.

@@ -25,14 +25,21 @@ public sealed class HostFrameReport
     /// <summary>The frame receiving a key or mouse press, null on other frames.</summary>
     public long? PumpedFrame { get; internal set; }
 
-    /// <summary>The frame where a view reported a visible response, null without one.</summary>
+    /// <summary>
+    /// The frame a view reported a visible response in, null without one. A response to a press is in the
+    /// frame that press was pumped in; one to the pointer moving or the wheel turning is in a frame with no
+    /// press at all, so this can name a frame <see cref="PumpedFrame"/> does not.
+    /// </summary>
     public long? ResponseFrame { get; internal set; }
 
     /// <summary>Mapped orders refused because the queue was full during this frame.</summary>
     public int RefusedOrders { get; internal set; }
 
-    /// <summary>Pump to observed GPU completion, only after WaitForFrame on a response.</summary>
+    /// <summary>Pump to the observed GPU completion of <see cref="ResponseSubmission"/>, null until then.</summary>
     public TimeSpan? ResponseLatency { get; internal set; }
+
+    /// <summary>The submission whose observed GPU completion ends <see cref="ResponseLatency"/>.</summary>
+    public long? ResponseSubmission { get; internal set; }
 
     /// <summary>Serialize outside the frame loop. No publication is represented by null.</summary>
     public string ToJson()
@@ -58,6 +65,7 @@ public sealed class HostFrameReport
             WriteFrame(json, "publicationTick", common);
             WriteFrame(json, "pumpedFrame", PumpedFrame);
             WriteFrame(json, "responseFrame", ResponseFrame);
+            WriteFrame(json, "responseSubmission", ResponseSubmission);
             if (ResponseLatency is { } latency)
             {
                 json.WriteNumber("responseLatencyMilliseconds", latency.TotalMilliseconds);

@@ -24,9 +24,6 @@ public class CommittedPackTests
 
     private const string TheIdOfThePackCommittedToFault = "testpack.asks-for-a-later-base";
 
-    /// <summary>The sample pack that brings the sample def types, which every sample data mod changes.</summary>
-    private const string TheSamplePack = "sample";
-
     /// <summary>
     /// Where each committed pack that means to load sits in the load order, and the reason it sits there:
     /// the order `main` gives for the packs it has, with the two packs this repo gained when a dependency
@@ -34,12 +31,25 @@ public class CommittedPackTests
     /// pair that showed a data mod changing input bindings (work/m4-platform-input/progress.md, T8), and the
     /// two it gained when a font could be read from a pack (work/m4-text/progress.md, T8). The font pair
     /// sorts between the bindings pair, so testpack.rebind no longer sits right after the pack it depends on
-    /// and the loader gives its place as an ID tie-break rather than as following that dependency. A pack
+    /// and the loader gives its place as an ID tie-break rather than as following that dependency. idlegame.many
+    /// lost its place the same way to idlegame.added-upgrade, which sorts ahead of it and depends on idle
+    /// too (work/m7-idle-rules/progress.md, T4), and lost it again to the pack that mods the idle game,
+    /// which sorts ahead of both and depends on idle as well (work/m7-idle-rules/progress.md, T6). A pack
     /// committed later belongs in this list, unless it is a sample data mod
     /// (<see cref="TheOrderWithTheSamplesDataMods"/>).
     /// </summary>
     private static readonly string[] TheOrderTheCommittedPacksLoadIn =
     [
+        "idle IdTieBreak -",
+        "idlegame.added-upgrade IdTieBreak -",
+        "idlegame.crowd IdTieBreak -",
+        "idlegame.doubled-input IdTieBreak -",
+        "idlegame.doubled-late-input IdTieBreak -",
+        "idlegame.free-restart IdTieBreak -",
+        "idlegame.many IdTieBreak -",
+        "idlegame.odd-market IdTieBreak -",
+        "idlegame.odd-workshops IdTieBreak -",
+        "idlegame.quick IdTieBreak -",
         "sample IdTieBreak -",
         "testpack.base IdTieBreak -",
         "testpack.a-mod FollowsDependency testpack.base",
@@ -111,27 +121,29 @@ public class CommittedPackTests
     }
 
     /// <summary>
-    /// The order above with the sample packs that are files alone right after the sample pack whose content
-    /// they change. They are found on disk rather than named here, because no test but its own may name one
-    /// (<see cref="SamplePackNamesTests"/>). A pack follows a pack it depends on only when that pack is the
-    /// one loaded right before it; where it is not, nothing holds the pack back and its ID decides its place.
+    /// The order above with the sample packs that are files alone, each where its ID puts it. They are found on
+    /// disk rather than named here, because no test but its own may name one (<see cref="SamplePackNamesTests"/>).
+    /// A pack follows a pack it depends on only when that pack is the one loaded right before it; where it is
+    /// not, nothing holds the pack back and its ID decides its place.
     /// </summary>
     private static string[] TheOrderWithTheSamplesDataMods()
     {
-        var places = new List<string>();
-        var before = TheSamplePack;
+        var order = TheOrderTheCommittedPacksLoadIn.ToList();
         foreach (var pack in TheSamplesDataPacks())
         {
-            places.Add(pack.Dependencies.Any(dependency => string.Equals(dependency.Id, before, StringComparison.Ordinal))
-                ? $"{pack.Id} FollowsDependency {before}"
-                : $"{pack.Id} IdTieBreak -");
-            before = pack.Id;
+            var place = order.FindIndex(other => string.CompareOrdinal(IdIn(other), pack.Id) > 0);
+            var before = IdIn(order[place - 1]);
+            order.Insert(
+                place,
+                pack.Dependencies.Any(dependency => string.Equals(dependency.Id, before, StringComparison.Ordinal))
+                    ? $"{pack.Id} FollowsDependency {before}"
+                    : $"{pack.Id} IdTieBreak -");
         }
 
-        var order = TheOrderTheCommittedPacksLoadIn.ToList();
-        order.InsertRange(order.IndexOf($"{TheSamplePack} IdTieBreak -") + 1, places);
         return [.. order];
     }
+
+    private static string IdIn(string place) => place[..place.IndexOf(' ', StringComparison.Ordinal)];
 
     /// <summary>
     /// Every sample pack that is files alone, in the order their IDs put them in: a sample folder with no

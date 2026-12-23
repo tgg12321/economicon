@@ -1,3 +1,3 @@
-**Now:** Screens that fit any monitor is finished; buttons and lists you can click are next
+**Now:** Buttons, lists, tabs and tooltips are finished; keyboard control and typing are next
 **Health:** on-track
-**Updated:** 2026-12-22T23:20:00Z
+**Updated:** 2026-12-23T22:05:00Z

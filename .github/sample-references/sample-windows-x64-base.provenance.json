@@ -1,0 +1,23 @@
+{
+  "picture": "sample-windows-x64-base.png",
+  "system": "windows",
+  "architecture": "x64",
+  "gpuBackend": "direct3d12",
+  "gpu": "The windows-latest runner has no graphics card, so Direct3D 12 ran on its software adapter; this PC drew the same bytes on a real Direct3D 12 card.",
+  "revision": "e4ebc9953fcc570a5453a683b0f3742cd4fb44e6",
+  "capture": {
+    "helper": ".github/sample-capture.ps1",
+    "arguments": "--seed 1 --tick 120 --size 2560x1440 --variant base",
+    "seed": 1,
+    "tick": 120,
+    "width": 2560,
+    "height": 1440,
+    "variant": "base",
+    "press": false,
+    "publicationTick": 120
+  },
+  "sha256": "21a70e6f7b7af9cc5c856a5a09894d7d73eb9e090b4d770d7876a86dd99c4971",
+  "bytes": 18735,
+  "obtained": "Captured on the maintainer's Windows 11 x64 PC through the recorded capture specification at revision e4ebc9953fcc570a5453a683b0f3742cd4fb44e6, then shown to be the windows-latest runner's own picture: the capture step of run 51226538172 printed sha256 21a70e6f7b7af9cc5c856a5a09894d7d73eb9e090b4d770d7876a86dd99c4971 of 18735 bytes for sample-windows-x64-base.png, which is this file.",
+  "reason": "The committed picture the windows x64 check compares its base capture with. Repeated captures of this specification gave these same bytes, and a changed picture is reviewed as a change to this file and its reason, never written by a run."
+}

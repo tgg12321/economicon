@@ -55,6 +55,26 @@ public class ScenarioMeasurementTests
         Assert.That(result.MaximumNanoseconds, Is.EqualTo(17_000));
     }
 
+    [Test]
+    public void Of_APassWhoseFinalDrainLeavesAFrameUnfinished_Faults()
+    {
+        long submitted = 10;
+        long completed = 8;
+        var frames = new FramePass(
+            () => submitted++,
+            () => submitted,
+            () => completed,
+            frame => TimeSpan.FromMicroseconds(frame),
+            // A drain that leaves the last frame in flight: one measured tick would go uncounted.
+            () => completed = submitted - 1);
+        var scenario = new BenchmarkScenario("test:unfinished", 2, 5, Budget, _ => frames.Tick) { MayAllocate = true };
+
+        Assert.That(
+            () => ScenarioMeasurement.Of(scenario, new FakeClock(default)),
+            Throws.InvalidOperationException.With.Message.EqualTo(
+                "The frame pass did not complete every measured tick."));
+    }
+
     private const long NanosecondsPerMicrosecond = 1_000;
 
     private static readonly TickBudget Budget = new(
