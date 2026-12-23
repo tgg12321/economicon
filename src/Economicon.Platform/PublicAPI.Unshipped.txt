@@ -420,3 +420,13 @@ override Economicon.Platform.InMemoryClipboard.ReadText() -> string!
 override Economicon.Platform.InMemoryClipboard.WriteText(string! text) -> void
 override Economicon.Platform.SystemClipboard.ReadText() -> string!
 override Economicon.Platform.SystemClipboard.WriteText(string! text) -> void
+Economicon.Platform.KeySet
+Economicon.Platform.KeySet.Add(Economicon.Platform.Key key) -> void
+Economicon.Platform.KeySet.AddEveryKey() -> void
+Economicon.Platform.KeySet.Any.get -> bool
+Economicon.Platform.KeySet.Clear() -> void
+Economicon.Platform.KeySet.Contains(Economicon.Platform.Key key) -> bool
+Economicon.Platform.KeySet.KeySet() -> void
+Economicon.Platform.KeySet.Remove(Economicon.Platform.Key key) -> void
+Economicon.Platform.TakenInput.KeysTaken.get -> Economicon.Platform.KeySet?
+Economicon.Platform.TakenInput.KeysTaken.init -> void

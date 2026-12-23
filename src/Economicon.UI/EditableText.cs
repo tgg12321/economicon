@@ -35,6 +35,11 @@ public sealed partial class EditableText
 
     private readonly char[] _text;
 
+    // Where the pen stands after each position of the text, worked out whenever a press asks where in the
+    // text it landed. Allocated with the field, like the text itself, so that answering a drag allocates
+    // nothing.
+    private readonly int[] _pens;
+
     private int _length;
     private int _caret;
     private int _revision;
@@ -55,6 +60,7 @@ public sealed partial class EditableText
         ArgumentOutOfRangeException.ThrowIfGreaterThan(mostCharacters, MostCharactersAFieldHolds);
 
         _text = new char[mostCharacters];
+        _pens = new int[mostCharacters + 1];
     }
 
     /// <summary>How many UTF-16 units this field holds at most.</summary>

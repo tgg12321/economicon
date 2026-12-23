@@ -797,6 +797,7 @@ static Economicon.UI.TextFrameReport.operator ==(Economicon.UI.TextFrameReport l
 static Economicon.UI.TextFrameReportJson.Write(Economicon.UI.TextFrameReport report, System.IO.Stream! output) -> void
 static Economicon.UI.TextLayout.Of(System.ReadOnlySpan<char> text, Economicon.UI.IFontFace! face, int pixelSize, int wrapWidth, System.Span<Economicon.UI.LaidOutGlyph> glyphs, int? lineHeight = null) -> Economicon.UI.LaidOutText
 static Economicon.UI.TextLayout.PenAfter(System.ReadOnlySpan<char> text, Economicon.UI.IFontFace! face, int pixelSize) -> int
+static Economicon.UI.TextLayout.PenAfterEach(System.ReadOnlySpan<char> text, Economicon.UI.IFontFace! face, int pixelSize, System.Span<int> pens) -> void
 static Economicon.UI.TooltipLooks.operator !=(Economicon.UI.TooltipLooks left, Economicon.UI.TooltipLooks right) -> bool
 static Economicon.UI.TooltipLooks.operator ==(Economicon.UI.TooltipLooks left, Economicon.UI.TooltipLooks right) -> bool
 static Economicon.UI.TrueTypeFonts.Read(System.ReadOnlyMemory<byte> file) -> Economicon.UI.IFontFace!

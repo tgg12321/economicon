@@ -150,6 +150,65 @@ public static class TextLayout
         return pen;
     }
 
+    /// <summary>
+    /// Where the pen stands after each of the first <c>i</c> UTF-16 units of <paramref name="text"/>, into
+    /// <paramref name="pens"/>: <c>pens[0]</c> is 0 and <c>pens[text.Length]</c> is what
+    /// <see cref="PenAfter"/> answers for the whole of it, in one walk rather than one walk per position.
+    /// This is how a field turns a pointer's pixel back into a character index while a press drags a
+    /// selection out, which asks after every boundary of the text in the same frame.
+    /// </summary>
+    /// <param name="text">The text, in UTF-16, read as one line that never wraps.</param>
+    /// <param name="face">The font face, read for advances and kerning.</param>
+    /// <param name="pixelSize">The pixel size, from 1 to <see cref="LargestPixelSize"/>.</param>
+    /// <param name="pens">
+    /// The caller's buffer, one entry longer than the text at least. A position inside a character of
+    /// several units answers that whole character's end, because the pen stands nowhere in between.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="face"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="pixelSize"/> is outside 1 to <see cref="LargestPixelSize"/>.
+    /// </exception>
+    /// <exception cref="ArgumentException"><paramref name="pens"/> is too small for the text.</exception>
+    public static void PenAfterEach(
+        ReadOnlySpan<char> text, IFontFace face, int pixelSize, Span<int> pens)
+    {
+        ArgumentNullException.ThrowIfNull(face);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pixelSize, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(pixelSize, LargestPixelSize);
+        if (pens.Length <= text.Length)
+        {
+            throw new ArgumentException(
+                string.Format(
+                    CultureInfo.InvariantCulture,
+                    "The buffer holds {0} positions and text of {1} characters has {2}.",
+                    pens.Length,
+                    text.Length,
+                    text.Length + 1),
+                nameof(pens));
+        }
+
+        var pen = 0;
+        var previousGlyph = NoGlyphBefore;
+        var index = 0;
+        pens[0] = 0;
+        while (index < text.Length)
+        {
+            var decoded = Rune.DecodeFromUtf16(text[index..], out var rune, out var characters);
+            var glyph = decoded == OperationStatus.Done ? face.GlyphFor(rune.Value) : face.MissingGlyph;
+
+            // The same two steps PenAfter takes, so the two answer alike over every prefix of the text.
+            pen += previousGlyph == NoGlyphBefore ? 0 : face.Kerning(previousGlyph, glyph, pixelSize);
+            pen += face.MetricsOf(glyph, pixelSize).Advance;
+            previousGlyph = glyph;
+            for (var unit = 1; unit <= characters; unit++)
+            {
+                pens[index + unit] = pen;
+            }
+
+            index += characters;
+        }
+    }
+
     private static void Check(IFontFace face, int pixelSize, int wrapWidth, int? lineHeight)
     {
         ArgumentNullException.ThrowIfNull(face);

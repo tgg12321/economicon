@@ -90,6 +90,12 @@ public sealed unsafe partial class InputState
     public bool IsKeyHeld(Key key) => _keysHeld.Contains(key);
 
     /// <summary>
+    /// Every key down as this frame ends, as the one set they are kept in: how the bindings work out which
+    /// keys the game is already acting on without asking after each of the keyboard's keys in turn.
+    /// </summary>
+    internal KeySet KeysHeld => _keysHeld;
+
+    /// <summary>
     /// Whether the key went down during this frame. A key pushed and let go inside one frame was both
     /// pressed and released in it, and is not held.
     /// </summary>

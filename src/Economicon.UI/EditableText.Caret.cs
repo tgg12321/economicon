@@ -157,16 +157,17 @@ public sealed partial class EditableText
     }
 
     // The character boundary a press landed nearest, which is the one the caret goes on: a press in the
-    // left half of a character puts the caret before it and one in its right half puts it after. Every
-    // boundary is measured from the start of the text rather than added up as the walk goes, because the pen
-    // between two characters depends on how that pair kerns.
+    // left half of a character puts the caret before it and one in its right half puts it after. The pens of
+    // every position are measured in one walk first (TextLayout.PenAfterEach), because measuring each prefix
+    // on its own would walk the text once per boundary, and a press dragging a selection asks every frame.
     private int TheBoundaryNearest(int xInPixels, IFontFace face, int pixelSize)
     {
+        var pens = PensOfEveryPosition(face, pixelSize);
         var nearest = 0;
         var distance = int.MaxValue;
         for (var at = 0; at <= _length; at = CharacterAfter(at))
         {
-            var pen = Math.Abs(TextLayout.PenAfter(Text[..at], face, pixelSize) - xInPixels);
+            var pen = Math.Abs(pens[at] - xInPixels);
             if (pen < distance)
             {
                 distance = pen;
@@ -186,17 +187,26 @@ public sealed partial class EditableText
     // reach past where the press was, and the last character of the text for a press past its end.
     private int TheCharacterAt(int xInPixels, IFontFace face, int pixelSize)
     {
+        var pens = PensOfEveryPosition(face, pixelSize);
         var found = 0;
         for (var at = 0; at < _length; at = CharacterAfter(at))
         {
             found = at;
-            if (TextLayout.PenAfter(Text[..CharacterAfter(at)], face, pixelSize) > xInPixels)
+            if (pens[CharacterAfter(at)] > xInPixels)
             {
                 break;
             }
         }
 
         return found;
+    }
+
+    // Where the pen stands after each position of the text, into the buffer the field was built with: one
+    // walk of the text, so what reads it is a walk of the boundaries and not a measurement of each.
+    private ReadOnlySpan<int> PensOfEveryPosition(IFontFace face, int pixelSize)
+    {
+        TextLayout.PenAfterEach(Text, face, pixelSize, _pens);
+        return _pens.AsSpan(0, _length + 1);
     }
 
     // The character boundary before index, which is the start of the text element that index is inside or

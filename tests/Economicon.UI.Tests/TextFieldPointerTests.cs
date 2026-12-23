@@ -223,6 +223,33 @@ internal sealed class TextFieldPointerTests
         });
     }
 
+    /// <summary>
+    /// What the host tells its bindings: the whole keyboard is the interface's while a field holds it, and
+    /// nobody's while a widget the keyboard only navigates holds it or while nothing does.
+    /// </summary>
+    [Test]
+    public void KeyboardIsTaken_AFieldThenAButtonThenNothingFocused_IsTrueOnlyForTheField()
+    {
+        _tree.Focus(_widget);
+        Assert.That(_tree.KeyboardIsTaken, Is.True, "a field is being typed in");
+
+        _tree.Focus(_button);
+        Assert.That(_tree.KeyboardIsTaken, Is.False, "a button only navigates");
+
+        _tree.FocusNothing();
+        Assert.That(_tree.KeyboardIsTaken, Is.False, "the game has every key");
+    }
+
+    [Test]
+    public void KeyboardIsTaken_AFocusedFieldTheGameThenDisables_IsFalseAgain()
+    {
+        _tree.Focus(_widget);
+
+        _field.Enabled = false;
+
+        Assert.That(_tree.KeyboardIsTaken, Is.False, "a field that can no longer be typed in");
+    }
+
     [Test]
     public void ReportPointer_APressOnADisabledField_LeavesTheKeyboardWhereItWas()
     {

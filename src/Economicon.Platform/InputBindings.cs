@@ -25,6 +25,12 @@ public sealed partial class InputBindings
 
     private readonly Dictionary<string, int> _gamepadAxes = Named<GamepadAxis>(static axis => (int)axis);
 
+    // The keys the game was already acting on when the interface took the keyboard, which stay with the game
+    // until they come up, and a set to work the next frame's out in. Both are built once, so resolving a
+    // frame still allocates nothing.
+    private readonly KeySet _keptByTheGame = new();
+    private readonly KeySet _heldOnTheGame = new();
+
     // The actions the bindings name, sorted, so one is found by its ID without a hash table and without the
     // order depending on anything the process did before.
     private NamespacedId[] _actions = [];
@@ -81,6 +87,16 @@ public sealed partial class InputBindings
             next = ReadOneInput(next, input, taken);
         }
 
+        // Which keys the game keeps through the next frame's claim: the ones it kept through this one and
+        // still holds, and whatever else is held that the interface did not take. A key let go of leaves
+        // here rather than before the read, so the frame it came up in still gives the game its release
+        // (goal.md of work/m5-keyboard-text-entry, *Approach*, "Claiming").
+        _keptByTheGame.KeepOnlyThoseIn(input.KeysHeld);
+        _heldOnTheGame.Clear();
+        _heldOnTheGame.AddAllOf(input.KeysHeld);
+        _heldOnTheGame.RemoveAllOf(taken.KeysTaken);
+        _keptByTheGame.AddAllOf(_heldOnTheGame);
+
         for (var at = 0; at < _state.Length; at++)
         {
             _state[at].EndFrame();
@@ -103,6 +119,11 @@ public sealed partial class InputBindings
         }
 
         if (taken.PointerIsTaken && first.Kind is BoundInput.MouseButton or BoundInput.MouseWheel)
+        {
+            return past;
+        }
+
+        if (first.Kind == BoundInput.Key && TheInterfaceHasThisKey(taken, (Key)first.Code))
         {
             return past;
         }
@@ -137,6 +158,11 @@ public sealed partial class InputBindings
 
         return past;
     }
+
+    // Whether this key is the interface's over this frame rather than the game's: it named the key, and the
+    // game was not already acting on a press of it when the interface took the keyboard.
+    private bool TheInterfaceHasThisKey(TakenInput taken, Key key) =>
+        taken.KeysTaken is { } keys && keys.Contains(key) && !_keptByTheGame.Contains(key);
 
     private static bool OnTheSameInput(Binding binding, Binding other) =>
         binding.Kind == other.Kind && binding.Code == other.Code;

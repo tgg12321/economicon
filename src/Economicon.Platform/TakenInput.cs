@@ -9,10 +9,6 @@ namespace Economicon.Platform;
 /// once a frame, after the pump, and resolves its bindings against the answer: a pointer the interface is
 /// using does not also act on the game.
 /// </summary>
-/// <remarks>
-/// The pointer is the only thing claimed so far, so it is the only member. The keyboard joins it as a member
-/// of its own when text entry arrives, and nothing that sets or reads one of these changes for that.
-/// </remarks>
 [StructLayout(LayoutKind.Auto)]
 public readonly record struct TakenInput
 {
@@ -21,4 +17,18 @@ public readonly record struct TakenInput
     /// or on the wheel read as though nothing touched them, and bindings on anything else are untouched.
     /// </summary>
     public bool PointerIsTaken { get; init; }
+
+    /// <summary>
+    /// Which keys the interface is using over this frame, or nothing at all when it is using none. Bindings
+    /// on those keys read as though nothing touched them; every other key reaches the game as before. A
+    /// field being typed in takes the whole keyboard (<see cref="KeySet.AddEveryKey"/>) and a widget the
+    /// keyboard only navigates takes the keys navigation itself used. The set belongs to whatever filled it
+    /// and is read only while the frame is resolved, so an interface keeps one and clears it each frame.
+    /// </summary>
+    /// <remarks>
+    /// A key held since before the interface took the keyboard is left with the game until it is released,
+    /// which <see cref="InputBindings.Resolve"/> sees to: naming a key here never takes a press the game was
+    /// already acting on out of its hands.
+    /// </remarks>
+    public KeySet? KeysTaken { get; init; }
 }
