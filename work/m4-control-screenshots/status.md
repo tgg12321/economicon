@@ -1,3 +1,3 @@
-**Now:** A test game add-on's own screen now comes back as a picture; next, proving it on three systems
+**Now:** The sample can be driven and pictured by a client; the three-system proof is next
 **Health:** on-track
-**Updated:** 2026-12-22T13:41:00Z
+**Updated:** 2026-12-23T17:34:27Z

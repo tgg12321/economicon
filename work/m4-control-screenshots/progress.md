@@ -789,3 +789,137 @@ orchestrator pausing the other lanes" and say how many minutes it needs.
 **Cleaning up.** Before a recursive delete, resolve the target to an absolute path, list what it holds and confirm it
 is the scratch folder you made. Pass that absolute path: never a bare glob, a variable that could be empty, or a
 delete after a `cd`. If it holds anything you do not recognise, leave it and say so.
+
+## 2026-12-23 — merge of `main`, and T9: drive the sample through control
+
+### The merge (41565a39)
+
+`origin/main` at 61bcbb12 is in: `m4-sample`, `m4-sample-ci`, `m4-d3d12-frame-budget` and `m5-widgets`.
+Eight files conflicted, resolved as the orchestrator note set out.
+
+- `.github/workflows/ci.yml`: this branch's three native control steps kept, `main`'s wording of the trail
+  comment kept.
+- `GameHost.cs`: `NextFrame` is `main`'s in `GameHost.Frames.cs`; `BeginPicture` and the size handed to the
+  views were already there, and `_frameShown` (which `GameHost.Pictures.cs` reads) moved in beside them.
+  `ReadPixels` existed on both sides after the move and now lives only in `GameHost.Pictures.cs`.
+- `ViewFrame.cs`: `main`'s `DisplayScale` and `SizeInPixels`; this branch's `Size` was the same reading and
+  is gone. A view picture is now told the display scale too, through a new private `GameHost.DisplayScale`
+  that the window frame and a view picture both read, so both draw for the same display.
+- `ServedWorld.cs` / `Verbs.cs`: this branch's homes kept. `main`'s change to the old code — a client whose
+  answer is still being written is waited for before its stream is closed, through a `ConnectedClient` that
+  holds the connection — was carried into `ControlServer` in `Economicon.Session`, where the server now
+  lives; `main`'s `ControlConnection.IsAnswering` merged on its own. The serve verb's presentation argument
+  was carried into `main`'s `Verbs.Worlds.cs`.
+- `FloorView.cs` and `GameHostTests.Orders.cs`: `main` draws filled rectangles, so the mod's own texel and
+  the warm-up a texture needed are gone; T8's change that matters — the floor lays out from the frame it is
+  handed, not the host's size — is kept as `frame.SizeInPixels`.
+- The three `PublicAPI.Unshipped.txt` files: both sides' entries, deduplicated and sorted, with the three
+  lines no symbol answers to any more removed (the old `GameHost` constructor, `ViewFrame.Size`, the
+  three-argument `SessionPort`, `FrameReport.FrameReport()`, `Renderer.CompletedTimestamp` as a property).
+- `SampleSceneRun` and `GameHostTests.ClaimedInput` now pass the state-hash reader `SessionPort` gained in T3.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` → `GREEN in 244.0s` on the merge commit (build 89.0 s,
+fast tests 148.5 s, guard scan 6.3 s; the 3 s fast limit was not judged, other programs used 44 % of this PC).
+The guard scan is red on an *uncommitted* merge, because it diffs against the merge base and every file
+`main` changed then reads as this branch's; committing the merge makes the base `main` itself.
+
+**CI.** The branch's last run before the merge (51360434374) was red only where the hosted queue never gave
+out a macOS runner ("The job was not acquired by Runner of type hosted"), which took the trail comparison
+with it for want of the Mac's two files. Nothing reproduced locally. Since `main` 61bcbb12, a push to a goal
+branch starts no run at all: the full run comes with the pull request, or by hand.
+
+### T9: drive the sample through control (3bbc414b)
+
+**The task was split.** T9 as planned held both halves of goal.md's *End-to-end proof*: the sample learning
+`--control`, and the three-OS proof over it. They are a session's work each, so T9 is now the first half,
+proved on this PC, and a new T11 holds the three-OS CI path, the reference comparisons, the mod view and
+`econ serve` cases in that path, and the artifacts. The goal's *Done when* items are untouched.
+
+**What changed.** `SampleScene.Run` takes `--control <run folder>`, off by default: with none, nothing is
+listened on, written or started. With it the run opens its window hidden, loads its packs, draws its scene
+ready, and then serves until a client stops it, running each request between two frames on the thread that
+draws. `--window` now says only whether that window is shown, so `--window --control` is the visible run T10
+measures. `--capture` and `--control` together are refused.
+
+### Decision: where the wiring that lets a client drive a host lives (T9, 2026-12-23)
+**Options:**
+- An engine library both programs reference (a new `Economicon.DevTools`, which the design doc's presentation
+  row names, or `Economicon.Host` itself). Both fail an architecture rule that exists on purpose: an engine
+  presentation project reaches no project that writes or orders sim state
+  (`tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs:204`, `AssembliesThatWriteOrOrderSimState`
+  holds `Economicon.Session`, which the serve needs), and `Economicon.Host` is in that list
+  (`PresentationArchitectureTests.cs:39`). Adding an exemption for a new project is lowering a rule so new
+  code passes, which is the owner's call.
+- Each composition root writing its own. ~500 lines copied into the sample, against the code-quality rule on
+  near-duplicates, and two copies to keep in step.
+- One copy of the source, compiled into each composition root. No assembly between them, no architecture rule
+  touched, and each program keeps its own internals — which is what the rule above is saying: presentation
+  and session meet in a program, not in a library.
+
+**Sources (opened this session):** `PresentationArchitectureTests.cs` lines 25-115 and 198-210 (the two
+rules and the `src/` filter that exempts `samples/SampleScene.Run`);
+`docs/design/2026-12-04-engine-design.md:96-126` (the project diagram, the dependency rule, and "projects
+appear when needed"); `work/m4-control-screenshots/progress.md` T1's decision record and T2's entry, which
+put the wiring in `src/Economicon.RenderSmoke` for this same reason; the existing `Compile Include ... Link`
+sharing in `tests/Economicon.Cli.Rendering.Tests` and three other test projects.
+
+**Chosen:** one copy of the source. `DrivenTicks` and `HostControl` moved from `src/Economicon.RenderSmoke`
+to `src/DrivenHost`, namespace `Economicon.DrivenHost`, and both `Economicon.RenderSmoke.csproj` and
+`SampleScene.Run.csproj` link the two files. It is the cheapest to reverse of the three (two lines of each
+project file), and it leaves the architecture rules exactly as they were. `DrivenTicks`'s one static field
+became a constant, because a presentation assembly holds no static field of its own and the sample compiles
+it now.
+
+**A defect the tests found.** A run stopped between the frame that asked for a glyph and the frame that draws
+it reported an incomplete scene and exited 3 — "0 glyphs of tick 6, with 1 still to come" — because the
+report a run leaves is of the scene it last drew. Two of five runs of the new tests failed that way before
+`SettleWhatTheLastFrameAskedFor` drew the frames the last one had already asked for, after the serve ends and
+with no tick running. Five runs in a row are green since.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` → `GREEN in 137.0s` (build 18.4 s, fast tests 98.9 s,
+guard scan 19.7 s; the 3 s fast limit was not judged, other programs used 38 % of this PC).
+
+- `SampleSceneArgumentsTests`, four new cases: control off unless asked for, a control folder read with the
+  window hidden, `--window --control` showing it, and `--capture --control` refused. Criterion 1.
+- `SampleSceneControlTests` (new project `tests/SampleScene.Control.Tests`, `[Category("Slow")]`, ~10 s a
+  case): a real run started with `--control` and driven by the client that ships, over the connection file —
+  pause, ten steps, the tick ten on from the pause, a state hash, a run-to that lands exactly, a picture of
+  the window and a picture of the scene's view by ID, each its own file; then `host:stop` and exit 0.
+  A view nobody opened is refused and the serve goes on answering. A run nobody asked a picture of leaves
+  nothing behind. Criteria 2 and 3.
+- `GateSolutionTests.MacGateFilter_...` caught the new project before I did: it needs a device, so it is in
+  `TestsThatNeedAGpuDevice` and `gate-rest.slnf`, and out of the macOS gate.
+
+**Looked at it, not only the tests.** Ran the Release sample as a developer would — `SampleScene.Run.dll
+--control tmp/t9/run --seed 1 --size 256x128 --variant base` — and drove it with the shipped `econ call`
+over the connection file it left: `world:pause` answered tick 244, ten `world:step` calls reached 254,
+`world:tick` agreed and said 10 frames drawn, `world:state-hash` gave `0eb4325c5b3e2885` at that tick,
+`world:run-to --tick 300` landed on 300, and both screenshot modes wrote a 256x128 PNG of the frame shown at
+tick 299. I opened the window picture: the eight figures of the scene stand in yellow, green, blue, red and
+grey over the dark background, with the tick `299` written along the bottom left — the sample's own scene,
+at the tick the client had driven it to. `econ compare-pictures` says the window picture and the view
+picture differ in 0 of 32,768 pixels, which is right: the window shows that one view at that one size.
+`world:screenshot --view sample:nothing` was refused by name — "No open view is sample:nothing; open now:
+sample:scene" — and `econ call` exited 3. The run folder held the two pictures and no connection file after
+the stop, and the sample exited 0 with its report on stdout, `direct3d12`, 8 figures, 3 glyphs, 0 skipped.
+
+**Notes for review added by this task.**
+
+- `.github/gate-rest.slnf` — the new test project needs a GPU device, so it joins the Windows and Linux part
+  of the split gate and stays out of the macOS one, as every other device test does.
+- `src/Economicon.Cli/Economicon.Cli.csproj` — one `InternalsVisibleTo` for `SampleScene.Control.Tests`, so
+  the sample's control tests drive a run with `ControlClient`, the client that ships, and not a copy of it.
+- `samples/SampleScene.Run/SampleScene.Run.csproj` — the same for the sample's own internals, which that
+  project's tests start a run through.
+- The three `PublicAPI.Unshipped.txt` notes and the `ci.yml` note are the merge's and earlier tasks', above.
+
+**Follow-ups** (not tasks):
+
+- `SceneView.Open` lays the scene out from `host.Size` once, so a picture of that view asked for at a size
+  other than the window's is laid out for the window. The mod's floor view was moved to `frame.SizeInPixels`
+  in T8; the sample's view wants the same, which means laying out inside the draw and proving it allocates
+  nothing per frame. T11 captures the view at the window's own size, where it does not bite.
+- `tests/SampleScene.Run.Tests` has a test that moves the whole `samples` folder out of its own output and
+  back. The first run after a project reference added hundreds of files there failed on `Access denied`;
+  that is why the control tests are a project of their own rather than a reference added next to it. The
+  test could take a lock or retry instead.
