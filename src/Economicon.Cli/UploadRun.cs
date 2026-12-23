@@ -59,6 +59,9 @@ internal sealed class UploadRun : IDisposable
 
     internal int Drawn { get; private set; }
 
+    /// <summary>Whether every new mesh and the replacement have been carried to the GPU and drawn.</summary>
+    internal bool Finished => _finished;
+
     internal void Start(long frame)
     {
         if (frame == 100)
