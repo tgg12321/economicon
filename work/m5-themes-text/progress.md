@@ -740,3 +740,69 @@ the plan's text is fixed (only `passes` and `blocked_by` change, added tasks go 
 
 **Notes for review.** `TableWidget.Styling.cs` is new: the merge took `TableWidget.cs` over the 400-line limit, so what a
 theme sets on a table moved to its own part unchanged.
+
+## 2026-12-23 — T8: widgets say their texts by ID, and a view model fills the placeholders
+
+**What changed.** A widget now names its text rather than holding it. `BoundValues.Says(widget, texts, id)`
+resolves the ID to the number the library reads it by and fills the widget with the wording of the language in
+use; `Fills(widget, name, reader)` has a `{name}` of that wording filled from the bound property of the same
+name, through `IBoundView.TryPropertyNamed` and nothing else (acceptance 2), with the kind the property holds
+checked against the reader's. `Refresh` fills a said text again only when a value it holds was published, and
+`Reword` fills every one of them again, for a language or a pack that replaced the wordings. The two readers a
+view model generates for numbers had no delegate yet, so `BoundWhole` and `BoundFixedPoint` join `BoundText`;
+a number is written by the `NumberText` of the language in use, as T4 built it. Since the widgets of every
+other kind hold a `TextWidget` as their label, a button, a check box and a tooltip say their text by ID with
+no code of their own.
+
+`TextWidget` keeps its text as characters in a buffer of its own instead of a string, and `Say(span)` copies a
+filled wording in and answers whether it differed. That is what keeps the frame path free of allocation: a
+filled text never becomes a string, and `Text` builds one only when something reads it back (a test, a report).
+The buffer doubles when it has to grow, so text that lengthens settles at a size rather than taking a buffer
+per character.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 137.5s`, with no note this change added.
+`dotnet test tests/Economicon.UI.Tests --filter SaidText`: 18 passed. The new fixtures are `SaidTextTests`
+(16), which covers saying a text by ID, a text no pack words showing its own ID, a slot nothing fills showing
+its braces, a wording longer than the buffer being cut and counted, filling from a text, a whole-number and a
+fixed-point property, both refusals, and rewording after the language changed; and `SaidTextAllocationTests`
+(2), which measures 2,000 frames of a filled number changing every frame with the tree's layout inside the
+measured frame: 0 bytes, 1 widget written into per frame (acceptance 4), and 0 bytes with nothing published.
+Acceptance 1 is `LayOut_EveryWidgetSayingItsTextInALongLanguage_KeepsItsBoxAndWrapsInsideIt`: a label, a
+button and a check box, reread in a language whose wordings are five times longer, keep the boxes the layout
+gave them and wrap inside their width. Acceptance 3 is `Refresh_OneOfTwoSaidTextsWhoseFilledValueMoved_...`
+for the count, with `Refresh_AValueOneOfTwoSaidTextsFills_ReadsNothingForTheOtherText` beside it: the count
+alone cannot see a frame that fills every text again, because a text filled to the same characters is not
+written into, so the second test counts the reads through the bound reader. Checked against a mutant: making
+every text count as published fails that test alone, and the count test passes.
+
+**Looked at it.** Ran a screen through the laid-out-text JSON (`LaidOutTextJson`) in both languages. In
+English the label says `At Rimehold.` and the button `Warmth 12.`, both filled from the view model; the label
+is one line, 24 pixels wide in a 40-pixel box. After `Choose("zz")` and `Reword`, 2 widgets were reworded, the
+label says `The place these readings were taken at is called Rimehold, in the north` and the button
+`The warmth every one of those stations reported is 12 degrees` — the same values filled into the other
+language's wording — and the label's box is still 40 by 20 while its text is 5 lines and 40 pixels tall, so it
+wrapped inside the box and whatever passes the box is clipped by the area it is drawn in. A said text is still
+not reachable from `econ` itself, for the reason T3, T5 and T7 noted: the CLI registers no UI def types, so no
+scene can load a wording yet. T9 wires it.
+
+**Decisions.** Three are written up as assumptions A11, A12 and A13 in questions.md: a placeholder names the
+value the screen publishes rather than mapping slot names to properties (flagged for owner review, since a
+modder writes those names); 512 characters per said text, with a longer wording cut and counted; and a screen
+being told its wordings changed by calling `Reword` rather than its bindings noticing. Beside those: chose to
+put the said texts on `BoundValues` over a class of their own, because resolving a placeholder's name needs
+the view model's type and that is where the lookup already is; chose a delegate per placeholder, made at
+setup, over three nullable readers per slot, so filling reads a value without a switch over kinds.
+
+**Notes for review, with reasons.** `src/Economicon.UI/PublicAPI.Unshipped.txt`: `BoundWhole`,
+`BoundFixedPoint`, `BoundValues.Says`, the three `BoundValues.Fills` overloads and `BoundValues.Reword` are
+the engine's API, since a game's screen is what names a text by ID and fills it. The four other notes the
+scan lists are from earlier tasks of this goal and from the merge.
+
+**Follow-ups noticed.** (1) Nothing checks a placeholder's name against the wording: a screen that fills
+`{Palce}` fills nothing and the wording shows `{Place}` on screen. A check would need the library to answer
+which slots a wording has, in the default language, which is where every language's slots are declared.
+(2) A tab's headers and a table's column headers hold their labels privately, so only a screen's own text,
+button, check box and tooltip can name a text by ID; a screen fills those headers as strings at setup instead.
+(3) `Says` twice on one widget makes two said texts of it, and the first takes the placeholders; nothing
+refuses it. (4) The number of texts a frame filled again is answered by `Refresh` and `Reword` and reported
+nowhere, because no scene says a text yet; T9 should report it where it reports the widgets it laid out.

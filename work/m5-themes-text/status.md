@@ -1,3 +1,3 @@
-**Now:** Every widget now takes its colours and sizes from the theme; two pictures show it
+**Now:** Widgets now say their words by name; switching a running screen comes next
 **Health:** on-track
-**Updated:** 2026-12-23T18:31:15Z
+**Updated:** 2026-12-23T23:58:00Z

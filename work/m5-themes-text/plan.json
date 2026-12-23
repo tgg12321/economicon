@@ -116,7 +116,7 @@
         "Frames after such a rebuild allocate 0 bytes."
       ],
       "depends": ["T3", "T4", "T7"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

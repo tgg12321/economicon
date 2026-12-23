@@ -249,3 +249,44 @@ and a screen that must hold a size can still say so.
 
 **To change it later:** one rule in one place decides it; a screen built with spacing of its own would start
 taking the look's instead.
+
+## A11 (T8, 2026-12-23): Owner review: A placeholder in a wording names a value the screen publishes
+**Question:** How does a wording's `{name}` say which value fills it: the name of a bound property, or a
+mapping the screen writes between slot names and properties?
+**Options:** *The slot names the property* (what I did): `{Place}` is filled from the bound property published
+as `Place`, resolved once through `IBoundView.TryPropertyNamed`, which is the lookup T8's acceptance names and
+the only one in the repo. A modder reading a wording sees the names a screen publishes, and a wording that
+names something the screen has no property for is refused at setup. *A mapping per widget*: the screen says
+`Fills("who", "Place", ...)`, so a wording may use words of its own; but every screen then carries a table of
+names, and two names exist for one value, which is what the binding goal removed.
+**Chosen:** the slot names the property. The view model already publishes exactly one name per value for
+screens to bind by (`BoundAttribute`), so a wording naming that same name adds no second vocabulary, and the
+goal's own acceptance asks for no second lookup.
+**To change it later:** every wording in every pack that holds a placeholder would be reworded, and the
+`Fills` methods would take a second name. That is why it is here for review: a modder-facing name is costly to
+change once packs ship.
+
+## A12 (T8, 2026-12-23): A said text is filled into 512 characters, and a longer wording is cut
+**Question:** How many characters does a widget's text get filled into, given a wording's length is a
+modder's to decide and the filled length also depends on the values?
+**Options:** *A fixed buffer of 512 characters* (what I did): one buffer per screen, reused for every text it
+says, with a wording past it cut to fit and counted in `TextLibrary.CutTexts` as any buffer too small already
+is. *A buffer sized from the wording*: the library knows the literal parts, but not what a value fills a slot
+with, so it could still be too small; it would also take one buffer per text. *Growing on a cut*: the first
+frame a text outgrows its buffer would allocate, which is the frame path.
+**Chosen:** the fixed 512. It is far longer than any line a widget's box shows whole (the widest box of the
+test screens holds about 20 characters a line), it keeps the frame path free of allocation, and the cut is
+counted where a game or an agent can read it.
+**To change it later:** one constant in `BoundValues.SaidTexts.cs`; nothing else reads it.
+
+## A13 (T8, 2026-12-23): A screen is told its wordings changed; its bindings do not notice by themselves
+**Question:** How does a screen's said text find out the language in use or the loaded wordings changed, which
+no bound value's version reports?
+**Options:** *The screen calls `Reword`* (what I did): whoever changed the language fills every said text
+again in that frame, which is how the switch already replaces a whole set (T6). *The bindings compare the
+language every frame*: one string comparison per screen per frame, and it would still miss a reload that
+reworded a text without changing the language. *A change count on the library*: new public state on
+`TextLibrary` for a signal only the switch needs, and still a frame's worth of polling.
+**Chosen:** `Reword`. The switch knows exactly when the set was replaced, so nothing has to be noticed, and a
+frame in which no language changed costs nothing at all.
+**To change it later:** the comparison would move into `Refresh`, and `Reword` would stay for a reload.
