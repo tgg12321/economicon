@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
@@ -13,10 +13,11 @@ namespace Economicon.Analyzers;
 /// </summary>
 internal static partial class ViewModelSource
 {
+    private const string BoundView = "global::Economicon.UI.IBoundView";
+    private const string Characters = "global::System.ReadOnlySpan<char>";
     private const string Kind = "global::Economicon.UI.BoundKind";
     private const string ColumnKind = "global::Economicon.UI.ColumnKind";
     private const string Rows = "global::Economicon.UI.RowSource";
-    private const string Characters = "global::System.ReadOnlySpan<char>";
     private const string FixedPoint = "global::Economicon.Core.Fixed64";
 
     // A name no bound member has. The widget that asked holds it and reports the name it could not bind,
@@ -54,6 +55,16 @@ internal static partial class ViewModelSource
 
         var name = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat).Replace("global::", "");
 
+        // The view model itself is what carries the lookup, so it is the view model that implements the
+        // interface a binder in Economicon.UI reaches it through. Only the innermost header takes the base
+        // list: the partial types around it are repeated as they were written.
+        var headers = node.AncestorsAndSelf()
+            .OfType<TypeDeclarationSyntax>()
+            .Select(PartialTypeSource.Header)
+            .Reverse()
+            .ToList();
+        headers[headers.Count - 1] += $" : {BoundView}";
+
         return new ViewModelMade(
             type.Name,
             declared,
@@ -61,7 +72,7 @@ internal static partial class ViewModelSource
                 $"{name}.ViewModel.g.cs",
                 PartialTypeSource.Of(
                     type.ContainingNamespace.IsGlobalNamespace ? null : type.ContainingNamespace.ToDisplayString(),
-                    [.. node.AncestorsAndSelf().OfType<TypeDeclarationSyntax>().Select(PartialTypeSource.Header).Reverse()],
+                    headers,
                     Members(type, properties, commands))),
             []);
     }
@@ -108,6 +119,8 @@ internal static partial class ViewModelSource
             Add(lines, Implemented(property));
         }
 
+        Add(lines, Named(type));
+        Add(lines, NamesOf(properties));
         Add(lines, NamedOf("Property", "property", properties.Select(property => property.Name)));
         Add(lines, KindsOf(type, properties));
         Add(lines, VersionsOf(type, properties));
@@ -194,6 +207,20 @@ internal static partial class ViewModelSource
         ];
     }
 
+    private static IEnumerable<string> Named(INamedTypeSymbol type) =>
+    [
+        "/// <summary>The view model's own name, for a message about a name or a kind a screen could not bind.</summary>",
+        $"public static string BoundViewName => \"{type.Name}\";",
+    ];
+
+    // One joined string rather than a list: the only reader is the message a failed binding throws, and a
+    // string constant costs nothing to hold and nothing to read.
+    private static IEnumerable<string> NamesOf(ImmutableArray<BoundProperty> properties) =>
+    [
+        "/// <summary>Its bound properties' names in index order, comma-separated, for such a message.</summary>",
+        $"public static string BoundPropertyNames => \"{string.Join(", ", properties.Select(property => property.Name))}\";",
+    ];
+
     // A switch over string constants, which the compiler lowers to comparisons or to a hash-based jump table
     // (work/m5-data-binding/progress.md, T1's decision): a widget pays it once, when it binds.
     private static IEnumerable<string> NamedOf(string what, string found, IEnumerable<string> names) =>
@@ -251,11 +278,15 @@ internal static partial class ViewModelSource
     {
         var read = Reads(kind);
 
+        // A bound text widget holds a string, so the property reader answers the string itself where a row's
+        // text column answers a span: handing the widget a span would cost an allocation on every change.
+        var answers = kind == BoundKind.Text ? "string" : read.Type;
+
         return
         [
             $"/// <summary>{read.Summary}</summary>",
             OutOfRange,
-            $"public {read.Type} {read.Method}(int property)",
+            $"public {answers} {read.Method}(int property)",
             "{",
             "    return property switch",
             "    {",

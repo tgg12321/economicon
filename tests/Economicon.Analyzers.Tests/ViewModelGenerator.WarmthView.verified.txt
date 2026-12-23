@@ -3,7 +3,7 @@
 
 namespace Workshop
 {
-    internal sealed partial class WarmthView
+    internal sealed partial class WarmthView : global::Economicon.UI.IBoundView
     {
         private string _valueOfPlace = "";
         private int _versionOfPlace;
@@ -69,6 +69,12 @@ namespace Workshop
 
         public partial global::Economicon.UI.RowsOf<global::Workshop.Reading> Readings => _valueOfReadings;
 
+        /// <summary>The view model's own name, for a message about a name or a kind a screen could not bind.</summary>
+        public static string BoundViewName => "WarmthView";
+
+        /// <summary>Its bound properties' names in index order, comma-separated, for such a message.</summary>
+        public static string BoundPropertyNames => "Place, Warmth, average, Freezing, Readings";
+
         /// <summary>The index of the bound property called <paramref name="name"/>, or false and -1 for a name none has.</summary>
         public static bool TryPropertyNamed(string name, out int property)
         {
@@ -119,7 +125,7 @@ namespace Workshop
 
         /// <summary>The characters the bound property at <paramref name="property"/> holds right now.</summary>
         /// <exception cref="global::System.ArgumentOutOfRangeException">No bound property has that index.</exception>
-        public global::System.ReadOnlySpan<char> Text(int property)
+        public string Text(int property)
         {
             return property switch
             {

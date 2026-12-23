@@ -61,6 +61,25 @@ public class ViewModelGeneratorTests
             Is.Empty);
     }
 
+    // A screen binds a widget through Economicon.UI, which knows nothing of this class: what every view model
+    // has - its name, its property names and its versions - reaches a binder through the interface, and the
+    // readers of each kind stay generated only for the kinds this view model holds.
+    [Test]
+    public void Generate_AViewModelOfEveryKind_WritesABoundViewWithItsOwnNameAndItsPropertyNames()
+    {
+        var run = Generated(ViewModelSources.OfEveryKind);
+
+        Assert.That(run.Errors, Is.Empty);
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.Written[0], Does.Contain("partial class WarmthView : global::Economicon.UI.IBoundView"));
+            Assert.That(run.Written[0], Does.Contain("BoundViewName => \"WarmthView\""));
+            Assert.That(
+                run.Written[0],
+                Does.Contain("BoundPropertyNames => \"Place, Warmth, average, Freezing, Readings\""));
+        });
+    }
+
     [Test]
     public void Generate_AViewModelInsidePartialTypesAndNoNamespace_WritesCodeThatCompiles()
     {

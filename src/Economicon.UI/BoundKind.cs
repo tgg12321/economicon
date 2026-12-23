@@ -10,7 +10,7 @@ namespace Economicon.UI;
 /// </summary>
 public enum BoundKind
 {
-    /// <summary>Characters a widget lays out with a font, read as a span so no string is made.</summary>
+    /// <summary>Text a widget lays out with a font, read as the string the widget shows.</summary>
     Text,
 
     /// <summary>A whole number: a count, a stock, an amount of money.</summary>
