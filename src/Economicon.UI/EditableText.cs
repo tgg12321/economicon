@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Buffers;
+using System.Text;
+using Economicon.Platform;
+
+namespace Economicon.UI;
+
+/// <summary>
+/// The text a field holds and everything the keyboard does to it: where the caret stands, what is selected,
+/// what typing, deleting, the caret steps and the clipboard leave behind, and how far the text is scrolled so
+/// the caret stays in view. It knows nothing of widgets or of a window, so it is tested and driven without
+/// either; the text field puts it on a screen.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The buffer is allocated once, when the field is built, and never grows: a field is a presentation value
+/// the player types into, not a document, and a fixed buffer is what keeps typing free of allocation.
+/// </para>
+/// <para>
+/// Every caret position is a character boundary in the sense .NET's text elements give that word: a character
+/// outside the basic plane is two UTF-16 units and one step, and a character with combining marks of its own
+/// is one step over all of them. The pixels a caret position comes to are
+/// <see cref="TextLayout.PenAfter"/>'s, because the glyphs layout writes carry no character index
+/// (work/m5-keyboard-text-entry/progress.md, T5).
+/// </para>
+/// </remarks>
+public sealed partial class EditableText
+{
+    /// <summary>
+    /// The most UTF-16 units any field may hold, which bounds the one buffer it allocates (goal.md,
+    /// *Decisions already made*: "a field holds at most 256 UTF-16 units").
+    /// </summary>
+    public const int MostCharactersAFieldHolds = 256;
+
+    private readonly char[] _text;
+
+    private int _length;
+    private int _caret;
+
+    // The end of the selection the caret moved away from: equal to the caret when nothing is selected.
+    private int _anchor;
+
+    /// <summary>A field holding at most <paramref name="mostCharacters"/> UTF-16 units.</summary>
+    /// <param name="mostCharacters">
+    /// How many UTF-16 units it holds, from 1 to <see cref="MostCharactersAFieldHolds"/>.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="mostCharacters"/> is outside 1 to <see cref="MostCharactersAFieldHolds"/>.
+    /// </exception>
+    public EditableText(int mostCharacters)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(mostCharacters, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(mostCharacters, MostCharactersAFieldHolds);
+
+        _text = new char[mostCharacters];
+    }
+
+    /// <summary>How many UTF-16 units this field holds at most.</summary>
+    public int MostCharacters => _text.Length;
+
+    /// <summary>The text it holds now, which is good until the next edit.</summary>
+    public ReadOnlySpan<char> Text => _text.AsSpan(0, _length);
+
+    /// <summary>How many UTF-16 units that text is.</summary>
+    public int Length => _length;
+
+    /// <summary>Where the caret stands, as a UTF-16 index into <see cref="Text"/>.</summary>
+    public int Caret => _caret;
+
+    /// <summary>Whether anything is selected.</summary>
+    public bool HasSelection => _caret != _anchor;
+
+    /// <summary>What is selected, and empty when nothing is.</summary>
+    public ReadOnlySpan<char> SelectedText => _text.AsSpan(SelectionStart, SelectionLength);
+
+    /// <summary>
+    /// How far left the text is drawn, in pixels, so that a field narrower than its text still shows the
+    /// caret. Zero means the text starts at the field's left edge.
+    /// </summary>
+    public int ScrollInPixels { get; private set; }
+
+    private int SelectionStart => Math.Min(_caret, _anchor);
+
+    private int SelectionEnd => Math.Max(_caret, _anchor);
+
+    private int SelectionLength => SelectionEnd - SelectionStart;
+
+    /// <summary>
+    /// Puts <paramref name="text"/> in where the caret stands, in place of whatever is selected, and answers
+    /// how many of its UTF-16 units the field had no room for. What fits goes in and the rest is refused
+    /// whole: once one character is refused so is everything after it, so the text never arrives scrambled.
+    /// Line breaks are dropped, because a field shows one line.
+    /// </summary>
+    /// <param name="text">What to put in: typed text, a composition, or what a paste brought.</param>
+    /// <returns>The UTF-16 units refused for want of room, 0 when all of it went in.</returns>
+    public int Insert(ReadOnlySpan<char> text)
+    {
+        if (text.IsEmpty)
+        {
+            return 0;
+        }
+
+        DeleteTheSelection();
+
+        var refused = 0;
+        var full = false;
+        var at = 0;
+        while (at < text.Length)
+        {
+            // A single-line field strips line breaks out of what is put in it, as the HTML specification has
+            // a one-line text input do ("Value sanitization algorithm: Strip newlines from the value"): the
+            // text around them is kept, so nothing else the person pasted is lost.
+            if (text[at] is '\n' or '\r')
+            {
+                at++;
+                continue;
+            }
+
+            var characters = Rune.DecodeFromUtf16(text[at..], out _, out var decoded) == OperationStatus.Done
+                ? decoded
+                : 1;
+            if (full || _length + characters > _text.Length)
+            {
+                // Half a character is not a character: where one unit is left and the character needs two,
+                // neither half goes in.
+                full = true;
+                refused += characters;
+            }
+            else
+            {
+                PutIn(text.Slice(at, characters));
+            }
+
+            at += characters;
+        }
+
+        return refused;
+    }
+
+    /// <summary>
+    /// Takes the selection, or the character before the caret when nothing is selected, which is Backspace.
+    /// A character of several UTF-16 units goes whole, marks and all.
+    /// </summary>
+    public void DeleteBack()
+    {
+        if (HasSelection)
+        {
+            DeleteTheSelection();
+            return;
+        }
+
+        var from = CharacterBefore(_caret);
+        TakeOut(from, _caret - from);
+    }
+
+    /// <summary>
+    /// Takes the selection, or the character after the caret when nothing is selected, which is Delete.
+    /// A character of several UTF-16 units goes whole, marks and all.
+    /// </summary>
+    public void DeleteForward()
+    {
+        if (HasSelection)
+        {
+            DeleteTheSelection();
+            return;
+        }
+
+        TakeOut(_caret, CharacterAfter(_caret) - _caret);
+    }
+
+    /// <summary>
+    /// Puts the selection on <paramref name="clipboard"/>, leaving the text as it is. A field with nothing
+    /// selected copies nothing and leaves the clipboard alone.
+    /// </summary>
+    /// <param name="clipboard">The host's clipboard.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="clipboard"/> is null.</exception>
+    public void Copy(Clipboard clipboard)
+    {
+        ArgumentNullException.ThrowIfNull(clipboard);
+
+        if (HasSelection)
+        {
+            clipboard.WriteText(SelectedText.ToString());
+        }
+    }
+
+    /// <summary>
+    /// Puts the selection on <paramref name="clipboard"/> and takes it out of the field. A field with nothing
+    /// selected cuts nothing.
+    /// </summary>
+    /// <param name="clipboard">The host's clipboard.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="clipboard"/> is null.</exception>
+    public void Cut(Clipboard clipboard)
+    {
+        ArgumentNullException.ThrowIfNull(clipboard);
+
+        if (HasSelection)
+        {
+            clipboard.WriteText(SelectedText.ToString());
+            DeleteTheSelection();
+        }
+    }
+
+    /// <summary>
+    /// Puts what is on <paramref name="clipboard"/> in where the caret stands, as <see cref="Insert"/> does,
+    /// and answers how many UTF-16 units the field had no room for.
+    /// </summary>
+    /// <param name="clipboard">The host's clipboard.</param>
+    /// <returns>The UTF-16 units refused for want of room, 0 when all of it went in.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="clipboard"/> is null.</exception>
+    public int Paste(Clipboard clipboard)
+    {
+        ArgumentNullException.ThrowIfNull(clipboard);
+
+        return Insert(clipboard.ReadText());
+    }
+
+    private void PutIn(ReadOnlySpan<char> character)
+    {
+        Array.Copy(_text, _caret, _text, _caret + character.Length, _length - _caret);
+        character.CopyTo(_text.AsSpan(_caret));
+        _length += character.Length;
+        _caret += character.Length;
+        _anchor = _caret;
+    }
+
+    private void DeleteTheSelection() => TakeOut(SelectionStart, SelectionLength);
+
+    private void TakeOut(int from, int characters)
+    {
+        if (characters == 0)
+        {
+            return;
+        }
+
+        Array.Copy(_text, from + characters, _text, from, _length - from - characters);
+        _length -= characters;
+        _caret = from;
+        _anchor = from;
+    }
+
+}

@@ -43,6 +43,13 @@ Economicon.UI.ButtonWidget.ButtonWidget(string! label, Economicon.UI.IFontFace! 
 Economicon.UI.ButtonWidget.Enabled.get -> bool
 Economicon.UI.ButtonWidget.Enabled.set -> void
 Economicon.UI.ButtonWidget.Label.get -> Economicon.UI.TextWidget!
+Economicon.UI.CaretStep
+Economicon.UI.CaretStep.Left = 0 -> Economicon.UI.CaretStep
+Economicon.UI.CaretStep.Right = 1 -> Economicon.UI.CaretStep
+Economicon.UI.CaretStep.ToTheEnd = 5 -> Economicon.UI.CaretStep
+Economicon.UI.CaretStep.ToTheStart = 4 -> Economicon.UI.CaretStep
+Economicon.UI.CaretStep.WordLeft = 2 -> Economicon.UI.CaretStep
+Economicon.UI.CaretStep.WordRight = 3 -> Economicon.UI.CaretStep
 Economicon.UI.CheckboxLooks
 Economicon.UI.CheckboxLooks.Box.get -> Economicon.Render.Rgba
 Economicon.UI.CheckboxLooks.Box.init -> void
@@ -114,6 +121,25 @@ Economicon.UI.DrawQuad.Texture.get -> int
 Economicon.UI.DrawQuad.Texture.init -> void
 Economicon.UI.DrawQuad.Tint.get -> Economicon.Render.Rgba
 Economicon.UI.DrawQuad.Tint.init -> void
+Economicon.UI.EditableText
+Economicon.UI.EditableText.Caret.get -> int
+Economicon.UI.EditableText.CaretInPixels(Economicon.UI.IFontFace! face, int pixelSize) -> int
+Economicon.UI.EditableText.Copy(Economicon.Platform.Clipboard! clipboard) -> void
+Economicon.UI.EditableText.Cut(Economicon.Platform.Clipboard! clipboard) -> void
+Economicon.UI.EditableText.DeleteBack() -> void
+Economicon.UI.EditableText.DeleteForward() -> void
+Economicon.UI.EditableText.EditableText(int mostCharacters) -> void
+Economicon.UI.EditableText.HasSelection.get -> bool
+Economicon.UI.EditableText.Insert(System.ReadOnlySpan<char> text) -> int
+Economicon.UI.EditableText.Length.get -> int
+Economicon.UI.EditableText.MostCharacters.get -> int
+Economicon.UI.EditableText.Move(Economicon.UI.CaretStep step, bool extendingTheSelection) -> void
+Economicon.UI.EditableText.Paste(Economicon.Platform.Clipboard! clipboard) -> int
+Economicon.UI.EditableText.ScrollInPixels.get -> int
+Economicon.UI.EditableText.ScrollToShowTheCaret(Economicon.UI.IFontFace! face, int pixelSize, int widthInPixels) -> void
+Economicon.UI.EditableText.SelectAll() -> void
+Economicon.UI.EditableText.SelectedText.get -> System.ReadOnlySpan<char>
+Economicon.UI.EditableText.Text.get -> System.ReadOnlySpan<char>
 Economicon.UI.FontFileReader
 Economicon.UI.FontLibrary
 Economicon.UI.FontLibrary.Count.get -> int
@@ -641,6 +667,7 @@ abstract Economicon.UI.RowSource.WholeOf(int row, int column) -> long
 abstract Economicon.UI.WidgetType.LayOut(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.LaidOutRect clip) -> int
 abstract Economicon.UI.WidgetType.TakesPointer(Economicon.UI.WidgetTree! tree, int widget) -> bool
 abstract Economicon.UI.WidgetType.WriteDrawList(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.UiDrawList! list, Economicon.UI.WidgetLooks looks) -> void
+const Economicon.UI.EditableText.MostCharactersAFieldHolds = 256 -> int
 const Economicon.UI.FontLibrary.FontFileExtension = ".ttf" -> string!
 const Economicon.UI.FontLibrary.FontFolder = "fonts" -> string!
 const Economicon.UI.ListWidget.NoRow = -1 -> int
@@ -728,6 +755,7 @@ static Economicon.UI.TextFrameReport.operator !=(Economicon.UI.TextFrameReport l
 static Economicon.UI.TextFrameReport.operator ==(Economicon.UI.TextFrameReport left, Economicon.UI.TextFrameReport right) -> bool
 static Economicon.UI.TextFrameReportJson.Write(Economicon.UI.TextFrameReport report, System.IO.Stream! output) -> void
 static Economicon.UI.TextLayout.Of(System.ReadOnlySpan<char> text, Economicon.UI.IFontFace! face, int pixelSize, int wrapWidth, System.Span<Economicon.UI.LaidOutGlyph> glyphs, int? lineHeight = null) -> Economicon.UI.LaidOutText
+static Economicon.UI.TextLayout.PenAfter(System.ReadOnlySpan<char> text, Economicon.UI.IFontFace! face, int pixelSize) -> int
 static Economicon.UI.TooltipLooks.operator !=(Economicon.UI.TooltipLooks left, Economicon.UI.TooltipLooks right) -> bool
 static Economicon.UI.TooltipLooks.operator ==(Economicon.UI.TooltipLooks left, Economicon.UI.TooltipLooks right) -> bool
 static Economicon.UI.TrueTypeFonts.Read(System.ReadOnlyMemory<byte> file) -> Economicon.UI.IFontFace!
@@ -819,4 +847,3 @@ virtual Economicon.UI.WidgetType.TakesFocus(Economicon.UI.WidgetTree! tree, int 
 ~override Economicon.UI.WidgetLayout.ToString() -> string
 ~override Economicon.UI.WidgetLooks.Equals(object obj) -> bool
 ~override Economicon.UI.WidgetLooks.ToString() -> string
-static Economicon.UI.TextLayout.PenAfter(System.ReadOnlySpan<char> text, Economicon.UI.IFontFace! face, int pixelSize) -> int
