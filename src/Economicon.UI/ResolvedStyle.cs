@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Runtime.InteropServices;
+using Economicon.Core;
+using Economicon.Render;
+
+namespace Economicon.UI;
+
+/// <summary>
+/// What one widget is drawn with under a theme, with its style class already laid over its widget kind and
+/// the theme it is built on already underneath: the answer a frame reads, by number, from
+/// <see cref="ResolvedTheme.Style"/>. A field no style of the theme set reads as nothing, which is a
+/// widget's own default to fill in.
+/// </summary>
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct ResolvedStyle
+{
+    /// <summary>The fill behind the whole widget, premultiplied as every colour of the engine is.</summary>
+    public Rgba? Background { get; init; }
+
+    /// <summary>The fill of a box drawn over that background.</summary>
+    public Rgba? Surface { get; init; }
+
+    /// <summary>The colour the widget's glyphs are drawn in.</summary>
+    public Rgba? Foreground { get; init; }
+
+    /// <summary>What a pressed or selected widget is drawn in.</summary>
+    public Rgba? Accent { get; init; }
+
+    /// <summary>The font the widget's text is drawn in, by ID.</summary>
+    public NamespacedId? Font { get; init; }
+
+    /// <summary>The size the widget's glyphs are asked for, in logical pixels.</summary>
+    public int? FontSize { get; init; }
+
+    /// <summary>How tall the widget is, in logical pixels.</summary>
+    public int? Height { get; init; }
+
+    /// <summary>The space a container leaves between one child and the next, in logical pixels.</summary>
+    public int? Gap { get; init; }
+
+    /// <summary>The space between the widget's own edges and its content.</summary>
+    public Padding? Padding { get; init; }
+
+    /// <summary>How a container places its children along the direction it lays out.</summary>
+    public MainAlignment? MainAlignment { get; init; }
+
+    /// <summary>How a container places its children across that direction.</summary>
+    public CrossAlignment? CrossAlignment { get; init; }
+}

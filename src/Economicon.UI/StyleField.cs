@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Economicon.UI;
+
+/// <summary>
+/// One field of a style, which is what a resolved style is asked the source of
+/// (<see cref="ResolvedTheme.SourceOf"/>). The set is the engine's, not a pack's: a widget reads these
+/// fields in code, so a mod adds a style rather than a field.
+/// </summary>
+public enum StyleField
+{
+    /// <summary>The fill behind the whole widget.</summary>
+    Background,
+
+    /// <summary>The fill of a box drawn over that background.</summary>
+    Surface,
+
+    /// <summary>The colour the widget's glyphs are drawn in.</summary>
+    Foreground,
+
+    /// <summary>What a pressed or selected widget is drawn in.</summary>
+    Accent,
+
+    /// <summary>The font the widget's text is drawn in.</summary>
+    Font,
+
+    /// <summary>The size the widget's glyphs are asked for.</summary>
+    FontSize,
+
+    /// <summary>How tall the widget is.</summary>
+    Height,
+
+    /// <summary>The space a container leaves between one child and the next.</summary>
+    Gap,
+
+    /// <summary>The space between the widget's own edges and its content.</summary>
+    Padding,
+
+    /// <summary>How a container places its children along the direction it lays out.</summary>
+    MainAlignment,
+
+    /// <summary>How a container places its children across that direction.</summary>
+    CrossAlignment,
+}
