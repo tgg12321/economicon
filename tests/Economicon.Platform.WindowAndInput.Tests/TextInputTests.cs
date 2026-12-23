@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Testing;
 using NUnit.Framework;
 
 namespace Economicon.Platform.WindowAndInput.Tests;
@@ -11,6 +12,9 @@ public class TextInputTests
     private const string Title = "Economicon text input test";
     private const int Width = 320;
     private const int Height = 180;
+
+    private const int WarmUpFrames = 8;
+    private const int MeasuredFrames = 64;
 
     private App _app;
     private Window _window;
@@ -217,6 +221,16 @@ public class TextInputTests
         Assert.That(_pump.Input.HasPress, Is.True);
     }
 
+    // The text of a frame's events lands in a pool the pump keeps and rewrites, so typing allocates nothing:
+    // a string per typed character would be a garbage collection in the middle of play.
+    [Test]
+    public void NextFrame_WithTypingAndKeysEveryFrame_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, _ => InjectAFrameOfTyping());
+
+        Assert.That(allocated, Is.Zero);
+    }
+
     [Test]
     public void EventsDropped_InAFrameNothingOverflowed_IsZero()
     {
@@ -225,5 +239,14 @@ public class TextInputTests
         _pump.NextFrame();
 
         Assert.That(_pump.Input.EventsDropped, Is.Zero);
+    }
+
+    private void InjectAFrameOfTyping()
+    {
+        _injected.TypeText("a");
+        _injected.ComposeText("\u304B", caret: 1, replaced: 0);
+        _injected.PressKey(Key.Left);
+        _injected.RepeatKey(Key.Left);
+        _pump.NextFrame();
     }
 }

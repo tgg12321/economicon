@@ -405,3 +405,15 @@ Economicon.Platform.InjectedInput.TypeText(string! text) -> void
 Economicon.Platform.Window.StartTextInput() -> void
 Economicon.Platform.Window.StopTextInput() -> void
 Economicon.Platform.Window.TextInputStarted.get -> bool
+Economicon.Platform.Clipboard
+Economicon.Platform.Clipboard.Clipboard() -> void
+Economicon.Platform.InMemoryClipboard
+Economicon.Platform.InMemoryClipboard.InMemoryClipboard() -> void
+Economicon.Platform.SystemClipboard
+Economicon.Platform.SystemClipboard.SystemClipboard(Economicon.Platform.App! app) -> void
+abstract Economicon.Platform.Clipboard.ReadText() -> string!
+abstract Economicon.Platform.Clipboard.WriteText(string! text) -> void
+override Economicon.Platform.InMemoryClipboard.ReadText() -> string!
+override Economicon.Platform.InMemoryClipboard.WriteText(string! text) -> void
+override Economicon.Platform.SystemClipboard.ReadText() -> string!
+override Economicon.Platform.SystemClipboard.WriteText(string! text) -> void
