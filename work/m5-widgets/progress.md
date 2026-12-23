@@ -26,3 +26,42 @@ fixing how a widget takes its values.
 - Text entry, themes, charts, the layout files and control by agents are later goals; leave them out.
 - Two heavy checks at once have caused a false red: before `check.ps1 -Full`, look for another one running and wait
   for it; if a timing limit fails while the PC is busy, re-run alone before treating it as a fault. Never loosen it.
+
+## 2026-12-22 — Planned 9 tasks
+
+`m5-layout-tree` is on `main` and this branch already holds it, so nothing in the goal waits on a dependency.
+The plan's eight outcomes are goal.md's *Done when* items verbatim.
+
+**Why nine tasks and not eight** (the skill's range is six to eight, up to ten with a reason). goal.md's own
+*Risks* says "Six widgets plus routing fill eight tasks". The ninth is the held measurement (T9), which goal.md
+requires to be its own last task, blocked, and never counted as passed. The eight that do work are: the type
+registry with text and button (T1), pointer routing (T2), the host's input step and claiming (T3), list and
+checkbox (T4), tabs and tooltip (T5), the table's clicks and selection (T6), next-frame pixels in a running
+host with the mod's widget (T7), and `widgets-load` with its allocation tests (T8). Nothing could be folded
+further without a task of more than five acceptance criteria: T4 and T5 together are nine criteria, and T3
+touches a different assembly from T2.
+
+**Order and risk.** The three risks goal.md names are proved inside the first task that needs the answer, as
+the skill asks, not as spikes:
+- *The interface is guessed too early* — T1 writes text, button and `TestMod.Presentation`'s own type through
+  the interface before anything else uses it, and its first acceptance criterion is the decision record
+  comparing an abstract class per type against a delegate table.
+- *Widgets removed mid-press* — identity across a tree rebuild is settled in T1 (criterion 4) and exercised by
+  T2's removal cases.
+- *Hover causing layout* — T2's last criterion brings the counter with the first hover.
+- *Changing the order of a host frame* — T3's second criterion runs `Economicon.Host.Tests` unchanged with no
+  input step set.
+
+**Files the tasks change that are the agent's with a reason:** `PublicAPI.Unshipped.txt` in
+`src/Economicon.UI` and `testmods/TestMod.Presentation` (T1), `src/Economicon.Host` (T3). No process file is
+needed. The widget-type registry and `UiDrawList`'s add methods going public are the only public-surface
+widenings the goal asks for by name.
+
+*Done when* 8 (the full gate and CI on three systems) has no task of its own: `finish-goal` confirms it once,
+at the end, as the skill requires.
+
+**Gaps `m5-layout-tree` left that this goal reaches** (its summary, *Follow-ups*): `WidgetTree` has no public
+`Remove` or `Clear` — T1 adds what a rebuild needs; `WriteDrawList` walks table widgets in registration order
+rather than descending the tree — T5's "a tooltip above everything" and the general widget draw both need the
+descent, so it changes there; `UiDrawList.ClipTo` searches its clips linearly, which T8's 2,000 widgets will
+show if it matters.
