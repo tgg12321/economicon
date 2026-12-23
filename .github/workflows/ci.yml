@@ -120,11 +120,13 @@ jobs:
           path: ${{ runner.temp }}/trail-${{ matrix.trail }}.txt
           # The default only warns, which would let the comparing job see three files and nobody ask why.
           if-no-files-found: error
-      # The content fingerprints of the same build, four lines in one file: the engine's generated pack and
-      # that pack with a mod pack over it, then the shipped sample pack and the same pack with the sample
-      # data mod over it, each carrying the number and the three parts it is made of. Both commands are the
-      # documented ones anybody can run by hand on any machine, so a machine that is not in CI can be
-      # compared with CI. No pipe after either: the step fails on their own exit codes.
+      # The content fingerprints of the same build, five lines in one file: the engine's generated pack and
+      # that pack with a mod pack over it, then the shipped sample pack, the same pack with the sample data
+      # mod over it, and the committed pack that carries a mod's code - each carrying the number and the
+      # parts it is made of, the code pack's line with the hash of the file its bytes became an assembly
+      # from. Both commands are the documented ones anybody can run by hand on any machine, so a machine
+      # that is not in CI can be compared with CI. No pipe after either: the step fails on their own exit
+      # codes.
       - name: Write the content fingerprints
         shell: pwsh
         run: |
@@ -460,7 +462,7 @@ jobs:
           ./.github/compare-trails.ps1
           -Folder "$env:RUNNER_TEMP/trails" -Expected ${{ needs.machines.outputs.trails }} -Reference "trail-linux-x64.txt"
           -Required "engine:pack-rules base-pack,engine:pack-rules base-pack-and-mods"
-      # The content fingerprints, the same way and by the same script: a file of four lines a machine, and the
+      # The content fingerprints, the same way and by the same script: a file of five lines a machine, and the
       # content a run is made of differs between two machines unless they all agree to the byte. These two
       # steps run even when a step before them failed, so neither comparison can hide the other.
       - name: Download every content fingerprint
@@ -470,13 +472,15 @@ jobs:
           path: ${{ runner.temp }}/fingerprints
           pattern: fingerprint-*
           merge-multiple: true
-      # -Required names the two shipped-sample lines .github/sample-fingerprints.ps1 appends: without it,
+      # -Required names the three pack-folder lines .github/sample-fingerprints.ps1 appends: without it,
       # fingerprint files that never had them appended would compare equal and the job would be green having
-      # compared nothing about the sample base pack or that pack with the sample data mod.
+      # compared nothing about the sample base pack, that pack with the sample data mod, or the committed
+      # pack whose code is hashed as it was loaded - the one line that moves when a machine reads a mod's
+      # bytes differently.
       - name: The content fingerprints are the same bytes
         if: ${{ !cancelled() }}
         shell: pwsh
         run: >
           ./.github/compare-trails.ps1
           -Folder "$env:RUNNER_TEMP/fingerprints" -Expected ${{ needs.machines.outputs.trails }} -Reference "fingerprint-linux-x64.txt"
-          -Required "samples:base-pack,samples:base-pack-and-data-mod"
+          -Required "samples:base-pack,samples:base-pack-and-data-mod,testmods:code-pack"

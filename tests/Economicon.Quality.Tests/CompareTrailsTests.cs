@@ -34,7 +34,7 @@ public class CompareTrailsTests
         + "engine:fixed64 add 8000000000000001 fffffffe591f450e overflow -\n"
         + FoldLine + "\n";
 
-    // The two lines .github/sample-fingerprints.ps1 appends, in the shape it appends them.
+    // The lines .github/sample-fingerprints.ps1 appends, in the shape it appends them.
     private const string BasePackLine = SampleFingerprintLines.BasePack
         + " value=0a1b2c3d4e5f6071 pack=sample/1.0.0 module=sample/1.0.0 hash=1122334455667788";
 
@@ -42,7 +42,13 @@ public class CompareTrailsTests
         + " value=7160f5e4d3c2b1a0 pack=sample/1.0.0 pack=sample-data-mod/1.0.0"
         + " module=sample/1.0.0 hash=8877665544332211";
 
-    private const string TrailWithSamples = Trail + BasePackLine + "\n" + ModdedLine + "\n";
+    // The code pack's line carries one part more: the hash of the file whose bytes became an assembly.
+    private const string CodePackLine = SampleFingerprintLines.CodePack
+        + " value=00ff11ee22dd33cc pack=testcode/1.0.0 module=sample/1.0.0 hash=4455667788990011"
+        + " code=testcode/code/mod.dll/0x00112233445566AA";
+
+    private const string TrailWithSamples =
+        Trail + BasePackLine + "\n" + ModdedLine + "\n" + CodePackLine + "\n";
 
     // The two lines PackRulesTrail writes, in the shape it writes them: the load's name, what it loaded, and
     // the state it ended on as the line's last field.
@@ -215,6 +221,7 @@ public class CompareTrailsTests
             Assert.That(compare.ExitCode, Is.EqualTo(Differs));
             Assert.That(compare.Output, Does.Contain("does not carry samples:base-pack"));
             Assert.That(compare.Output, Does.Contain("does not carry samples:base-pack-and-data-mod"));
+            Assert.That(compare.Output, Does.Contain($"does not carry {SampleFingerprintLines.CodePack}"));
             Assert.That(compare.Output, Does.Contain(Reference));
         });
     }

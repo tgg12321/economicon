@@ -90,9 +90,9 @@ public class CiWorkflowTests
         });
     }
 
-    // Each machine's fingerprint file is two writes: the generated packs the CLI makes, then the sample packs
-    // the engine ships. A job that did only the first would upload a file the comparison is happy with and
-    // the sample packs would go unchecked on that machine, which is the half the goal asks for.
+    // Each machine's fingerprint file is two writes: the generated packs the CLI makes, then the packs
+    // committed in the checkout. A job that did only the first would upload a file the comparison is happy
+    // with and the committed packs would go unchecked on that machine, which is the half the goal asks for.
     [Test]
     public void Workflows_WriteTheSampleFingerprintsIntoEveryFingerprintFileTheyCompare()
     {
@@ -106,12 +106,13 @@ public class CiWorkflowTests
         });
     }
 
-    // Fingerprint files are the same bytes whether or not the sample lines were ever appended to them,
+    // Fingerprint files are the same bytes whether or not the pack-folder lines were ever appended to them,
     // so the comparison has to be told to require them by name. Without that, a producing step that stopped
-    // running would leave the job green having compared nothing about the pack the engine ships or about
-    // that pack under the sample data mod (goal.md, "The fingerprint gate is complete").
+    // running would leave the job green having compared nothing about the pack the engine ships, that pack
+    // under the sample data mod, or the pack that carries a mod's code (goal.md, "The fingerprint gate is
+    // complete"; work/m6-code-fingerprint/goal.md, *Done when*, "The same file gives the same fingerprint").
     [Test]
-    public void CheckWorkflow_HoldsTheFingerprintComparisonToBothSampleLinesOnEveryMachine()
+    public void CheckWorkflow_HoldsTheFingerprintComparisonToEveryPackFolderLineOnEveryMachine()
     {
         var step = StepNamed("The content fingerprints are the same bytes");
 

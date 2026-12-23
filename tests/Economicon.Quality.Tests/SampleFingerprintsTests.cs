@@ -7,11 +7,12 @@ namespace Economicon.Quality.Tests;
 
 /// <summary>
 /// The producing jobs' own code (<c>.github/sample-fingerprints.ps1</c>), run the way CI runs it. It is what
-/// puts the sample base pack's fingerprint, with and without the sample data mod, into the file four
-/// machines are then compared over (work/m3-fingerprint/goal.md, *Done when*, "The same fingerprint on every
-/// machine"), so the ways it could pass while proving nothing - a line that carries no number, a line written
-/// with this machine's newline, two lines that are the same load twice - are tested here rather than left to
-/// one CI run to show.
+/// puts the fingerprint of every pack folder committed in this checkout - the sample base pack with and
+/// without the sample data mod, and the pack that carries a mod's code - into the file four machines are
+/// then compared over (work/m3-fingerprint/goal.md, *Done when*, "The same fingerprint on every machine";
+/// work/m6-code-fingerprint/goal.md, *Done when*, "The same file gives the same fingerprint"), so the ways
+/// it could pass while proving nothing - a line that carries no number, a line written with this machine's
+/// newline, two lines that are the same load twice - are tested here rather than left to one CI run to show.
 /// </summary>
 [Category("Slow")]
 public class SampleFingerprintsTests
@@ -28,6 +29,7 @@ public class SampleFingerprintsTests
 
     private const string BasePackLine = SampleFingerprintLines.BasePack;
     private const string ModdedLine = SampleFingerprintLines.BasePackAndDataMod;
+    private const string CodePackLine = SampleFingerprintLines.CodePack;
 
     // What a fingerprint reads as in the file: the 16 upper-case hex digits the trail writes it with.
     // The one pack a load of the base pack alone carries.
@@ -48,10 +50,11 @@ public class SampleFingerprintsTests
         Assert.Multiple(() =>
         {
             Assert.That(wrote.ExitCode, Is.EqualTo(Wrote), wrote.Output);
-            Assert.That(lines, Has.Length.EqualTo(3));
+            Assert.That(lines, Has.Length.EqualTo(4));
             Assert.That(lines[0], Is.EqualTo("content:one-pack value=0x0000000000000001"));
             Assert.That(lines[1], Does.StartWith(BasePackLine + " value=0x"));
             Assert.That(lines[2], Does.StartWith(ModdedLine + " value=0x"));
+            Assert.That(lines[3], Does.StartWith(CodePackLine + " value=0x"));
         });
     }
 
@@ -80,6 +83,31 @@ public class SampleFingerprintsTests
             Assert.That(modded[^1], Does.StartWith("hash=0x"));
         });
     }
+
+    // The part of a line that is new to a pack with code in it, and the reason that pack's bytes are
+    // committed rather than built: a machine whose build wrote other bytes writes another hash here, and the
+    // comparison names the file rather than only a whole number nothing in the line explains. A pack of
+    // files alone carries no such piece, so the base pack's line is what says the piece is of the code.
+    [Test]
+    public async Task SampleFingerprints_WritesTheCodePacksLine_WithTheHashOfTheFileThatBecameAnAssembly()
+    {
+        using var folder = ScratchFolder.Create();
+        var file = folder.PathOf("fingerprint-local.txt");
+
+        await WriteAsync(file);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                PiecesStartingWith(LineOf(file, CodePackLine), "code="),
+                Is.EqualTo(new[] { TheCodeThatPackCarries }));
+            Assert.That(PiecesStartingWith(LineOf(file, BasePackLine), "code="), Is.Empty);
+        });
+    }
+
+    /// <summary>The committed pack's one hashed file, in the piece the script writes it as.</summary>
+    private static readonly string TheCodeThatPackCarries =
+        $"code={CommittedCodePack.Id}/{CommittedCodePack.AssemblyPath}/{CommittedCodePack.HashAsPrinted}";
 
     // The bug this catches: a second line that loads the base pack again. The mod patches the world settings
     // it ships over, so the two loads are different content and their numbers must differ.

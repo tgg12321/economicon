@@ -18,27 +18,6 @@ public class CommittedCodePackTests
 {
     private const int Ok = 0;
 
-    /// <summary>The pack folder as it lies in the repo, which is what a host would be handed.</summary>
-    private static readonly string ThePackFolder =
-        Path.Combine(Worktree.Root, "testmods", "packs", "testpack-rebuilt-code");
-
-    private const string ThePackId = "testrebuilt";
-
-    /// <summary>The module its assembly declares, which no catalog of the engine's own has.</summary>
-    private const string TheModulesId = "testrebuilt:count";
-
-    private const string TheAssemblyPath = "code/TestMod.Rebuilt.dll";
-
-    /// <summary>
-    /// The hash of the bytes committed, and the reason they are committed: this number is the same on every
-    /// machine because the file is. A fixture rebuilt and committed again is a different file and fails here
-    /// first, before three machines are compared over it.
-    /// </summary>
-    private const ulong TheHashOfTheBytesCommitted = 0xB5AE85EE3F186417;
-
-    private static readonly string TheHashAsPrinted =
-        FormattableString.Invariant($"0x{TheHashOfTheBytesCommitted:X16}");
-
     /// <summary>A run takes about a second; half a minute means something is stuck.</summary>
     private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
 
@@ -46,12 +25,16 @@ public class CommittedCodePackTests
     // solution build produced in this configuration.
     private static readonly string Econ = Path.Combine(AppContext.BaseDirectory, "econ.dll");
 
+    /// <summary>The one file of that pack whose bytes became an assembly, as both verbs below print it.</summary>
+    private static readonly (string Path, string Hash)[] TheOneFileItHashes =
+        [(CommittedCodePack.AssemblyPath, CommittedCodePack.HashAsPrinted)];
+
     // The bug this catches: a hash taken over anything but the file's own bytes - a path, a file time, a
     // name - which would read the same here and differ the moment another machine took it.
     [Test]
     public void Code_OfTheCommittedCodePack_IsTheHashOfTheBytesCommitted()
     {
-        using var packs = PackSet.Open([ThePackFolder]);
+        using var packs = PackSet.Open([CommittedCodePack.Folder]);
 
         var code = LoadedCode.Of(packs);
 
@@ -61,7 +44,10 @@ public class CommittedCodePackTests
             Assert.That(code.Ok, Is.True, string.Join("; ", code.Errors.Select(fault => fault.ToString())));
             Assert.That(
                 code.Fingerprinted.Select(assembly => (assembly.PackId, assembly.Path, assembly.Hash)),
-                Is.EqualTo(new[] { (ThePackId, TheAssemblyPath, TheHashOfTheBytesCommitted) }));
+                Is.EqualTo(new[]
+                {
+                    (CommittedCodePack.Id, CommittedCodePack.AssemblyPath, CommittedCodePack.Hash),
+                }));
         });
     }
 
@@ -71,15 +57,15 @@ public class CommittedCodePackTests
     [Category("Slow")]
     public async Task ContentCode_OverTheCommittedCodePack_PrintsThatHash()
     {
-        var econ = await RunEconAsync("content", "code", ThePackFolder, "--json");
+        var econ = await RunEconAsync("content", "code", CommittedCodePack.Folder, "--json");
 
         using var printed = JsonDocument.Parse(econ.StandardOutput);
         var pack = printed.RootElement.GetProperty("code").GetProperty("shown")[0];
         Assert.Multiple(() =>
         {
             Assert.That((econ.ExitCode, econ.StandardError), Is.EqualTo((Ok, "")));
-            Assert.That(pack.GetProperty("id").GetString(), Is.EqualTo(ThePackId));
-            Assert.That(TheHashedFilesOf(pack), Is.EqualTo(new[] { (TheAssemblyPath, TheHashAsPrinted) }));
+            Assert.That(pack.GetProperty("id").GetString(), Is.EqualTo(CommittedCodePack.Id));
+            Assert.That(TheHashedFilesOf(pack), Is.EqualTo(TheOneFileItHashes));
         });
     }
 
@@ -100,12 +86,12 @@ public class CommittedCodePackTests
         Assert.Multiple(() =>
         {
             Assert.That((econ.ExitCode, econ.StandardError), Is.EqualTo((Ok, "")));
-            Assert.That(econ.StandardOutput, Does.Contain($"1 pack: {ThePackId} 1.0.0"));
+            Assert.That(econ.StandardOutput, Does.Contain($"1 pack: {CommittedCodePack.Id} 1.0.0"));
             Assert.That(
                 report.RootElement.GetProperty("scenario").GetProperty("modules")[0].GetProperty("id").GetString(),
-                Is.EqualTo(TheModulesId));
-            Assert.That(pack.GetProperty("pack").GetString(), Is.EqualTo(ThePackId));
-            Assert.That(TheAssembliesOf(pack), Is.EqualTo(new[] { (TheAssemblyPath, TheHashAsPrinted) }));
+                Is.EqualTo(CommittedCodePack.ModulesId));
+            Assert.That(pack.GetProperty("pack").GetString(), Is.EqualTo(CommittedCodePack.Id));
+            Assert.That(TheAssembliesOf(pack), Is.EqualTo(TheOneFileItHashes));
         });
     }
 
@@ -118,8 +104,8 @@ public class CommittedCodePackTests
         {
           "formatVersion": 3,
           "name": "test:the-committed-code-pack",
-          "packs": ["{{ThePackFolder.Replace('\\', '/')}}"],
-          "modules": [{ "id": "{{TheModulesId}}", "version": "1.0.0" }],
+          "packs": ["{{CommittedCodePack.Folder.Replace('\\', '/')}}"],
+          "modules": [{ "id": "{{CommittedCodePack.ModulesId}}", "version": "1.0.0" }],
           "seed": 1,
           "ticks": 2,
           "settings": { "checkpointInterval": 1 },
