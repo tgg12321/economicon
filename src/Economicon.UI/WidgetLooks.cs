@@ -30,6 +30,7 @@ public readonly record struct WidgetLooks
         Table = new TableTints(
             new Rgba(32, 32, 32, 255), new Rgba(58, 58, 58, 255), new Rgba(222, 222, 222, 255)),
         TooltipDelayInMilliseconds = 500,
+        WheelStep = 48,
     };
 
     /// <summary>What text is drawn in where nothing else says otherwise.</summary>
@@ -54,4 +55,10 @@ public readonly record struct WidgetLooks
 
     /// <summary>How long the pointer rests on a widget before its tooltip shows.</summary>
     public int TooltipDelayInMilliseconds { get; init; }
+
+    /// <summary>
+    /// How far one notch of the wheel moves a scroll container's content, in logical units. The neutral
+    /// value is three lines of a default row, the step desktops have turned a notch into for decades.
+    /// </summary>
+    public int WheelStep { get; init; }
 }

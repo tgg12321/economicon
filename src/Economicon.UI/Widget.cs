@@ -24,6 +24,12 @@ internal struct Widget
     /// <summary>How far a scroll container has moved its children up, in logical units. Nothing else uses it.</summary>
     public int ScrollOffset;
 
+    /// <summary>
+    /// How far the last layout found this scroll container's children could be moved up: 0 when they fit
+    /// inside it. The wheel needs it to tell a container that can still scroll from one at its end.
+    /// </summary>
+    public int ScrollLimit;
+
     /// <summary>The widget holding this one, so a change can be marked from here up to the root.</summary>
     public int Parent;
 

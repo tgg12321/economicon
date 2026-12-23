@@ -228,10 +228,16 @@ public sealed partial class WidgetTree
         }
 
         var reached = _layout.Arrange(
-            _widgets, holder, ContentBoxOf(widget), holder.Kind == RowKind, holder.ScrollOffset);
+            _widgets,
+            holder,
+            ContentBoxOf(widget),
+            holder.Kind == RowKind,
+            holder.ScrollOffset,
+            out var scrollLimit);
         if (holder.Kind == ScrollKind)
         {
             _widgets[widget].ScrollOffset = reached;
+            _widgets[widget].ScrollLimit = scrollLimit;
         }
     }
 

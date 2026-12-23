@@ -56,6 +56,7 @@ public sealed partial class WidgetTree
     private int _serials;
     private WidgetHandle _hovered;
     private WidgetHandle _pressed;
+    private WidgetHandle _holdingThePointer;
     private readonly FlexibleLayout _layout = new();
 
     /// <summary>A screen showing only the kinds the engine registers.</summary>
@@ -213,18 +214,6 @@ public sealed partial class WidgetTree
         ThrowIfNotAWidget(widget);
         return _types.TypeOf(_widgets[widget].Kind)?.TakesPointer(this, widget) ?? false;
     }
-
-    /// <summary>Says the pointer is over this widget, which changes what it is drawn like and lays out nothing.</summary>
-    public void ReportHovered(int widget) => _hovered = HandleOf(widget);
-
-    /// <summary>Says the pointer is over no widget of this screen.</summary>
-    public void ReportNothingHovered() => _hovered = WidgetHandle.None;
-
-    /// <summary>Says this widget is being pressed, which changes what it is drawn like and lays out nothing.</summary>
-    public void ReportPressed(int widget) => _pressed = HandleOf(widget);
-
-    /// <summary>Says nothing is being pressed any more.</summary>
-    public void ReportReleased() => _pressed = WidgetHandle.None;
 
     /// <summary>
     /// Writes this screen into a frame of a draw list: every widget whose kind draws, in the order the

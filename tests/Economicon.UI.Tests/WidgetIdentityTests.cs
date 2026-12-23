@@ -16,6 +16,9 @@ internal sealed class WidgetIdentityTests
     private const int ScreenWidth = 100;
     private const int ScreenHeight = 40;
 
+    /// <summary>A point well inside a button, each of which grows to fill the screen on its own.</summary>
+    private const int Over = 20;
+
     private WidgetTree _tree = null!;
 
     [SetUp]
@@ -48,7 +51,8 @@ internal sealed class WidgetIdentityTests
     [Test]
     public void IsHovered_TheWidgetThatTookAFreedIndexAfterARebuild_IsFalse()
     {
-        _tree.ReportHovered(AButton("buy"));
+        AButton("buy");
+        PointAtTheButton(new PointerFrame(Over, Over));
 
         _tree.Clear();
         var rebuilt = AButton("sell");
@@ -59,7 +63,8 @@ internal sealed class WidgetIdentityTests
     [Test]
     public void IsPressed_TheWidgetThatTookAFreedIndexAfterARebuild_IsFalse()
     {
-        _tree.ReportPressed(AButton("buy"));
+        AButton("buy");
+        PointAtTheButton(new PointerFrame(Over, Over) { WentDown = true, IsDown = true });
 
         _tree.Clear();
         var rebuilt = AButton("sell");
@@ -72,7 +77,7 @@ internal sealed class WidgetIdentityTests
     {
         var button = AButton("buy");
         var state = _tree.StateOf<ButtonWidget>(button);
-        _tree.ReportHovered(button);
+        PointAtTheButton(new PointerFrame(Over, Over));
 
         _tree.Clear();
         var rebuilt = _tree.Add(
@@ -111,6 +116,13 @@ internal sealed class WidgetIdentityTests
 
         Assert.That(
             _tree.RectangleOf(rebuilt), Is.EqualTo(new LaidOutRect(0, 0, ScreenWidth, ScreenHeight)));
+    }
+
+    // The pointer is only reported to a screen that has pixels, so pointing lays the screen out first.
+    private void PointAtTheButton(PointerFrame frame)
+    {
+        _tree.LayOut(ScreenWidth, ScreenHeight);
+        _tree.ReportPointer(frame, WidgetLooks.Neutral);
     }
 
     private int AButton(string label) => _tree.Add(

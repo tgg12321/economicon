@@ -19,6 +19,9 @@ internal sealed class ButtonWidgetTests
     private const int ScreenWidth = 100;
     private const int ScreenHeight = 40;
 
+    /// <summary>A point well inside the button, which grows to fill the screen.</summary>
+    private const int Over = 20;
+
     private static readonly Padding Pad = new(6, 3, 6, 3);
     private static readonly WidgetLooks Looks = WidgetLooks.Neutral with
     {
@@ -68,7 +71,7 @@ internal sealed class ButtonWidgetTests
     [Test]
     public void WriteDrawList_AHoveredButton_PaintsTheHoveredFace()
     {
-        _tree.ReportHovered(_widget);
+        PointAt(new PointerFrame(Over, Over));
 
         Draw();
 
@@ -78,8 +81,7 @@ internal sealed class ButtonWidgetTests
     [Test]
     public void WriteDrawList_APressedButton_PaintsThePressedFace()
     {
-        _tree.ReportHovered(_widget);
-        _tree.ReportPressed(_widget);
+        PointAt(new PointerFrame(Over, Over) { WentDown = true, IsDown = true });
 
         Draw();
 
@@ -87,11 +89,10 @@ internal sealed class ButtonWidgetTests
     }
 
     [Test]
-    public void WriteDrawList_ADisabledButtonHoveredAndPressed_PaintsNeitherHoverNorPress()
+    public void WriteDrawList_ADisabledButtonThePointerPressesOn_PaintsNeitherHoverNorPress()
     {
         _button.Enabled = false;
-        _tree.ReportHovered(_widget);
-        _tree.ReportPressed(_widget);
+        PointAt(new PointerFrame(Over, Over) { WentDown = true, IsDown = true });
 
         Draw();
 
@@ -125,6 +126,14 @@ internal sealed class ButtonWidgetTests
         _tree.LayOut(ScreenWidth, ScreenHeight);
 
         Assert.That(_button.Label.LaidOut.GlyphCount, Is.EqualTo(6), "the space has no glyph to draw");
+    }
+
+    // The pointer is only reported to a screen that has pixels, so pointing lays the screen out first. The
+    // draw that follows lays it out again, which the pointer's own state is meant to survive.
+    private void PointAt(PointerFrame frame)
+    {
+        _tree.LayOut(ScreenWidth, ScreenHeight);
+        _tree.ReportPointer(frame, Looks);
     }
 
     private void Draw()

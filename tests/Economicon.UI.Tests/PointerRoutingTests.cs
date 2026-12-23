@@ -1,0 +1,301 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using NUnit.Framework;
+
+namespace Economicon.UI.Tests;
+
+/// <summary>
+/// Where the pointer goes on a screen of two buttons, one above the other, driven by injected pointer frames
+/// alone with no window and no host: who is hovered, who is pressed, which release is a click and which is
+/// not, and what a press holds on to while the pointer wanders off it and back.
+/// </summary>
+[TestFixture]
+internal sealed class PointerRoutingTests
+{
+    private const int Screen = 40;
+    private const int Half = Screen / 2;
+
+    // The buttons take the left half of the screen, so there is somewhere on it the pointer touches no
+    // widget that answers it: a press beside the buttons is a press on the game behind them.
+    private static readonly (int X, int Y) InTheTop = (10, 10);
+    private static readonly (int X, int Y) InTheBottom = (10, 30);
+    private static readonly (int X, int Y) Beside = (30, 10);
+
+    private static readonly WidgetLayout Box = new() { Width = Half, Height = Half };
+
+    private WidgetTree _tree = null!;
+    private ButtonWidget _top = null!;
+    private int _topButton;
+    private int _bottomButton;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _tree = new WidgetTree();
+        var button = _tree.KindFor(WidgetTree.Button);
+        _top = new ButtonWidget("buy", new FixedAdvanceFontFace(), 2);
+        _topButton = _tree.Add(WidgetTree.Root, button, Box, _top);
+        _bottomButton = _tree.Add(
+            WidgetTree.Root, button, Box, new ButtonWidget("sell", new FixedAdvanceFontFace(), 2));
+        _tree.LayOut(Screen, Screen);
+    }
+
+    [Test]
+    public void ReportPointer_ThePointerOverAButton_HoversThatButtonAlone()
+    {
+        Move(InTheTop);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_tree.IsHovered(_topButton), Is.True);
+            Assert.That(_tree.IsHovered(_bottomButton), Is.False);
+        });
+    }
+
+    [Test]
+    public void ReportPointer_ThePointerMovedOffAButton_LeavesItHoveredNoLonger()
+    {
+        Move(InTheTop);
+
+        Move(InTheBottom);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_tree.IsHovered(_topButton), Is.False);
+            Assert.That(_tree.IsHovered(_bottomButton), Is.True);
+        });
+    }
+
+    [Test]
+    public void ReportPointer_AButtonUnderTheButtonGoingDown_IsPressedAndNotYetClicked()
+    {
+        Move(InTheTop);
+
+        var clicked = Press(InTheTop);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_tree.IsPressed(_topButton), Is.True);
+            Assert.That(clicked, Is.EqualTo(WidgetTree.NoWidget), "a press alone is not a click");
+        });
+    }
+
+    [Test]
+    public void ReportPointer_AButtonReleasedWhereItWasPressed_IsOneClickAndNoLongerPressed()
+    {
+        Press(InTheTop);
+
+        var clicked = Release(InTheTop);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(clicked, Is.EqualTo(_topButton));
+            Assert.That(_tree.IsPressed(_topButton), Is.False);
+            Assert.That(_tree.IsHovered(_topButton), Is.True, "the pointer is still over it");
+        });
+    }
+
+    [Test]
+    public void ReportPointer_AButtonReleasedAwayFromWhereItWasPressed_IsNoClick()
+    {
+        Press(InTheTop);
+
+        var clicked = Release(Beside);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(clicked, Is.EqualTo(WidgetTree.NoWidget));
+            Assert.That(_tree.IsPressed(_topButton), Is.False);
+        });
+    }
+
+    [Test]
+    public void ReportPointer_APressAndAReleaseInOneFrame_IsOneClickThatStillShowsThePress()
+    {
+        var clicked = _tree.ReportPointer(
+            new PointerFrame(InTheTop.X, InTheTop.Y) { WentDown = true, WentUp = true }, WidgetLooks.Neutral);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(clicked, Is.EqualTo(_topButton));
+            Assert.That(
+                _tree.IsPressed(_topButton),
+                Is.True,
+                "the frame drawn after this one is the only chance to show the press");
+        });
+    }
+
+    [Test]
+    public void ReportPointer_TheFrameAfterAPressAndAReleaseInOneFrame_ShowsThePressNoLonger()
+    {
+        _tree.ReportPointer(
+            new PointerFrame(InTheTop.X, InTheTop.Y) { WentDown = true, WentUp = true }, WidgetLooks.Neutral);
+
+        Move(InTheTop);
+
+        Assert.That(_tree.IsPressed(_topButton), Is.False);
+    }
+
+    [Test]
+    public void ReportPointer_ThePointerDraggedOffAPressedButton_ShowsThePressNoLongerButKeepsIt()
+    {
+        Press(InTheTop);
+
+        Move(InTheBottom, held: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_tree.IsPressed(_topButton), Is.False, "the press shows only while the pointer is over it");
+            Assert.That(_tree.IsHovered(_bottomButton), Is.False, "the press holds the pointer, so nothing else hovers");
+            Assert.That(_tree.IsPressed(_bottomButton), Is.False);
+        });
+    }
+
+    [Test]
+    public void ReportPointer_ThePointerDraggedOffAPressedButtonAndBack_ShowsThePressAgainAndClicks()
+    {
+        Press(InTheTop);
+        Move(InTheBottom, held: true);
+
+        Move(InTheTop, held: true);
+        var pressedOnTheWayBack = _tree.IsPressed(_topButton);
+        var clicked = Release(InTheTop);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(pressedOnTheWayBack, Is.True);
+            Assert.That(clicked, Is.EqualTo(_topButton));
+        });
+    }
+
+    [Test]
+    public void ReportPointer_APressDraggedOntoAnotherButtonAndReleasedThere_ClicksNeither()
+    {
+        Press(InTheTop);
+        Move(InTheBottom, held: true);
+
+        var clicked = Release(InTheBottom);
+
+        Assert.That(clicked, Is.EqualTo(WidgetTree.NoWidget));
+    }
+
+    [Test]
+    public void ReportPointer_AReleaseOverAButtonThePressBeganBeside_IsNoClick()
+    {
+        Press(Beside);
+
+        var clicked = Release(InTheTop);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(clicked, Is.EqualTo(WidgetTree.NoWidget), "the press began on the game, so the game keeps it");
+            Assert.That(_tree.IsPressed(_topButton), Is.False);
+        });
+    }
+
+    [Test]
+    public void ReportPointer_AFrameTheButtonIsNoLongerDownIn_EndsThePressWithNoClick()
+    {
+        Press(InTheTop);
+
+        var clicked = Move(InTheTop);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(clicked, Is.EqualTo(WidgetTree.NoWidget), "no release was reported, so nothing was clicked");
+            Assert.That(_tree.IsPressed(_topButton), Is.False);
+        });
+    }
+
+    [Test]
+    public void ReportPointer_ThePointerOverADisabledButton_HoversNothing()
+    {
+        _top.Enabled = false;
+
+        Move(InTheTop);
+
+        Assert.That(_tree.IsHovered(_topButton), Is.False);
+    }
+
+    [Test]
+    public void ReportPointer_AButtonGoingDownOverADisabledButton_PressesNothingAndClicksNothing()
+    {
+        _top.Enabled = false;
+
+        var clicked = Press(InTheTop);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(clicked, Is.EqualTo(WidgetTree.NoWidget));
+            Assert.That(_tree.IsPressed(_topButton), Is.False);
+        });
+    }
+
+    [Test]
+    public void ReportThePointerLeft_WhileAButtonIsPressed_LeavesItNeitherHoveredNorPressed()
+    {
+        Press(InTheTop);
+
+        _tree.ReportThePointerLeft();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_tree.IsPressed(_topButton), Is.False);
+            Assert.That(_tree.IsHovered(_topButton), Is.False);
+        });
+    }
+
+    [Test]
+    public void ReportPointer_AReleaseAfterThePointerLeftAndCameBack_IsNoClick()
+    {
+        Press(InTheTop);
+        _tree.ReportThePointerLeft();
+
+        var clicked = Release(InTheTop);
+
+        Assert.That(clicked, Is.EqualTo(WidgetTree.NoWidget), "the press ended when the pointer went away");
+    }
+
+    [Test]
+    public void ReportPointer_AReleaseOverTheWidgetThatTookTheIndexOfAPressedOne_IsNoClick()
+    {
+        Press(InTheTop);
+        _tree.Clear();
+        var rebuilt = _tree.Add(
+            WidgetTree.Root,
+            _tree.KindFor(WidgetTree.Button),
+            Box,
+            new ButtonWidget("buy", new FixedAdvanceFontFace(), 2));
+        _tree.LayOut(Screen, Screen);
+
+        var clicked = Release(InTheTop);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(clicked, Is.EqualTo(WidgetTree.NoWidget), "the widget that was pressed is gone");
+            Assert.That(_tree.IsPressed(rebuilt), Is.False);
+        });
+    }
+
+    [Test]
+    public void LayOut_AFrameInWhichOnlyTheHoverMoved_LaysOutNoWidgetAgain()
+    {
+        Move(InTheTop);
+        _tree.LayOut(Screen, Screen);
+
+        Move(InTheBottom);
+        _tree.LayOut(Screen, Screen);
+
+        Assert.That(_tree.WidgetsLaidOutAgain, Is.Zero);
+    }
+
+    private int Move((int X, int Y) at, bool held = false) =>
+        _tree.ReportPointer(new PointerFrame(at.X, at.Y) { IsDown = held }, WidgetLooks.Neutral);
+
+    private int Press((int X, int Y) at) =>
+        _tree.ReportPointer(
+            new PointerFrame(at.X, at.Y) { WentDown = true, IsDown = true }, WidgetLooks.Neutral);
+
+    private int Release((int X, int Y) at) =>
+        _tree.ReportPointer(new PointerFrame(at.X, at.Y) { WentUp = true }, WidgetLooks.Neutral);
+}

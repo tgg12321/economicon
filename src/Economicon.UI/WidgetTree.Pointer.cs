@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Economicon.UI;
+
+// Where the pointer goes on a screen: which widget it hovers, which one holds a press, which release is a
+// click, and which scroll container a wheel notch turns. None of it lays anything out: what the pointer does
+// changes only the colours a widget is drawn in, so a frame in which the pointer alone moved re-lays out
+// nothing.
+public sealed partial class WidgetTree
+{
+    /// <summary>
+    /// Tells this screen what the pointer did over one frame and answers the widget a click landed on, or
+    /// <see cref="NoWidget"/> when none did. A click is a release over the same widget the press began on;
+    /// a press and its release inside one frame are one click too, and that widget still reads as pressed so
+    /// the frame drawn next shows it. While a press is held the widget it began on keeps the pointer: nothing
+    /// else hovers, and a release anywhere else is no click. A press that began where this screen answers
+    /// nothing belongs to whatever is behind it, and no release can turn it into a click here.
+    /// </summary>
+    public int ReportPointer(PointerFrame frame, WidgetLooks looks)
+    {
+        ThrowIfThereAreNoPixelsYet();
+        var clicked = PressAndHover(frame);
+        TurnTheWheel(frame, looks);
+        return clicked;
+    }
+
+    /// <summary>
+    /// Says the pointer is not over this screen at all, because it left the window or the window lost the
+    /// focus. Any press ends where it is, without a click, and nothing is left hovered or pressed: a button
+    /// the pointer was holding down must not still look held once the player is somewhere else.
+    /// </summary>
+    public void ReportThePointerLeft()
+    {
+        _hovered = WidgetHandle.None;
+        _pressed = WidgetHandle.None;
+        _holdingThePointer = WidgetHandle.None;
+    }
+
+    private int PressAndHover(PointerFrame frame)
+    {
+        // A widget removed since the press reads as gone here, so its press is dropped rather than handed to
+        // whatever took its index.
+        var holding = WidgetOf(_holdingThePointer);
+        var under = WidgetTakingThePointerUnder(frame.XInPixels, frame.YInPixels);
+        if (holding != NoWidget)
+        {
+            return ReleaseOrDrag(frame, holding, under);
+        }
+
+        _holdingThePointer = WidgetHandle.None;
+        _hovered = HandleOrNone(under);
+        _pressed = WidgetHandle.None;
+        if (!frame.WentDown || under == NoWidget)
+        {
+            return NoWidget;
+        }
+
+        _pressed = HandleOf(under);
+        if (!frame.WentUp)
+        {
+            _holdingThePointer = HandleOf(under);
+            return NoWidget;
+        }
+
+        // The whole click fell inside this frame. The press is left showing for the frame about to be drawn,
+        // which is the only one that can show it, and the next report clears it.
+        return under;
+    }
+
+    private int ReleaseOrDrag(PointerFrame frame, int holding, int under)
+    {
+        // Dragged off the widget it began on, the press keeps its hold but shows nothing, and no other widget
+        // hovers: the pointer is spoken for until the button comes up.
+        var over = under == holding;
+        _hovered = over ? HandleOf(holding) : WidgetHandle.None;
+        _pressed = over ? HandleOf(holding) : WidgetHandle.None;
+        if (frame.IsDown && !frame.WentUp)
+        {
+            return NoWidget;
+        }
+
+        _holdingThePointer = WidgetHandle.None;
+        _pressed = WidgetHandle.None;
+
+        // A frame that reports the button no longer down without reporting it coming up ends the press, but
+        // nothing says the release happened over this widget, so it is no click.
+        return frame.WentUp && over ? holding : NoWidget;
+    }
+
+    // The innermost scroll container under the pointer that can still scroll the way the wheel turned takes
+    // the notches; one already at that end passes them out to the next container above it, so a list scrolled
+    // to its bottom carries on scrolling the page it sits in.
+    private void TurnTheWheel(PointerFrame frame, WidgetLooks looks)
+    {
+        if (frame.WheelNotches == 0)
+        {
+            return;
+        }
+
+        for (var widget = WidgetUnder(frame.XInPixels, frame.YInPixels);
+            widget != NoWidget;
+            widget = TheWidgetAbove(widget))
+        {
+            if (_widgets[widget].Kind == ScrollKind && CanScroll(widget, frame.WheelNotches))
+            {
+                ScrollByWheel(widget, frame.WheelNotches, looks.WheelStep);
+                return;
+            }
+        }
+    }
+
+    // How far the last layout found the content could be scrolled is the range the wheel moves inside: the
+    // next layout clamps the offset to it anyway, so a notch past either end would do nothing but swallow
+    // the wheel the container above it should have had.
+    private bool CanScroll(int widget, int notches) =>
+        notches > 0
+            ? _widgets[widget].ScrollOffset > 0
+            : _widgets[widget].ScrollOffset < _widgets[widget].ScrollLimit;
+
+    // The root is held by nothing, and a walk up from any widget ends there.
+    private int TheWidgetAbove(int widget) =>
+        _widgets[widget].Parent == NoParent ? NoWidget : _widgets[widget].Parent;
+
+    private WidgetHandle HandleOrNone(int widget) =>
+        widget == NoWidget ? WidgetHandle.None : HandleOf(widget);
+}

@@ -18,6 +18,18 @@ public sealed partial class WidgetTree
     public int WidgetUnder(int xInPixels, int yInPixels)
     {
         ThrowIfThereAreNoPixelsYet();
+        return Under(xInPixels, yInPixels, onlyThoseTakingThePointer: false);
+    }
+
+    /// <summary>
+    /// The topmost widget under a point whose kind answers the pointer, so that the press and hover a
+    /// pointer report leaves behind land on a button rather than on the container drawn under it.
+    /// </summary>
+    private int WidgetTakingThePointerUnder(int xInPixels, int yInPixels) =>
+        Under(xInPixels, yInPixels, onlyThoseTakingThePointer: true);
+
+    private int Under(int xInPixels, int yInPixels, bool onlyThoseTakingThePointer)
+    {
         var under = NoWidget;
         var waiting = 0;
         _descent[waiting] = Root;
@@ -33,7 +45,8 @@ public sealed partial class WidgetTree
                 continue;
             }
 
-            if (_scale.PixelsOf(_widgets[widget].Rectangle).Contains(xInPixels, yInPixels))
+            if (_scale.PixelsOf(_widgets[widget].Rectangle).Contains(xInPixels, yInPixels)
+                && (!onlyThoseTakingThePointer || TakesPointer(widget)))
             {
                 // A widget drawn later covers one drawn earlier, so the last match is the topmost.
                 under = widget;
