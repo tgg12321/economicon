@@ -1,3 +1,3 @@
-**Now:** Saved games pick up where they left off and missed time is caught up in slices
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-23T02:00:08Z
+**Updated:** 2026-12-23T03:25:00Z
