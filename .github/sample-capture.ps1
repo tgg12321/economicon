@@ -26,6 +26,9 @@
 #   sample-<system>-<architecture>-<variant>.stdout.txt   everything the run printed, the report included
 #   sample-<system>-<architecture>-<variant>.stderr.txt   everything the run complained about
 #
+# It also prints the picture's sha256, so a reference committed from a capture can be traced to the run that
+# drew it from that run's log alone.
+#
 # The two stream files are always written, including when the run drew nothing: they are what a failure is
 # read from. The picture and the report beside it are the sample's own doing and are never written here, so
 # a run that failed leaves no picture and no report to mistake for a good one. Anything of those four names
@@ -173,6 +176,14 @@ else {
     "$name  $($report.width)x$($report.height) seed $($report.seed) variant $($report.variant)"
     "  tick $($report.publicationTick) of $($report.requestedTick) asked for, $($report.frames) frames on $($report.gpuBackend)"
     "  $($report.figuresDrawn) figures, $($report.spritesDrawn) sprites, $($report.glyphsDrawn) glyphs, $($report.packs.Count) packs"
+
+    # The picture's own fingerprint in the log of the run that drew it. A reference committed from a capture
+    # records this hash in its provenance, so anybody can tell from the log whether the reference in the
+    # repository is that machine's picture, without having the file to hand.
+    if (Test-Path -LiteralPath $picture) {
+        $fingerprint = (Get-FileHash -LiteralPath $picture -Algorithm SHA256).Hash.ToLowerInvariant()
+        "  sha256 $fingerprint of $((Get-Item -LiteralPath $picture).Length) bytes"
+    }
 }
 
 if ($complained) {

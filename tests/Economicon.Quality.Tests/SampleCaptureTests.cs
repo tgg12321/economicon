@@ -104,6 +104,10 @@ public class SampleCaptureTests
             // What the log is read for: which backend drew it, and that the scene's own figures are in it.
             Assert.That(held.StandardOutput, Does.Contain(name));
             Assert.That(held.StandardOutput, Does.Contain(scene.GetProperty("gpuBackend").GetString()!));
+
+            // The picture's own fingerprint, so a reference committed from a capture can be shown to be
+            // that capture's picture from the log of the run that drew it, without the file itself.
+            Assert.That(held.StandardOutput, Does.Contain(Sha256Of(folder.PathOf($"{name}.png"))));
         });
     }
 
@@ -293,6 +297,12 @@ public class SampleCaptureTests
                 "-Height", Text(CaptureHeight),
                 "-TimeoutSeconds", Text(timeoutSeconds),
             ]);
+
+    private static string Sha256Of(string path)
+    {
+        using var reading = File.OpenRead(path);
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(reading));
+    }
 
     private static string Text(int number) => number.ToString(CultureInfo.InvariantCulture);
 }
