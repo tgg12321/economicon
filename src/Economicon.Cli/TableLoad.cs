@@ -49,7 +49,8 @@ internal sealed class TableLoad
         new Rgba(32, 32, 32, 255),
         new Rgba(224, 224, 224, 255),
         new Rgba(48, 48, 48, 255),
-        new Rgba(64, 64, 64, 255));
+        new Rgba(64, 64, 64, 255),
+        new Rgba(80, 96, 128, 255));
 
     private readonly TimeProvider _time;
     private readonly TableLoadSize _size;

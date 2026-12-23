@@ -56,15 +56,24 @@ public sealed partial class TableWidget
     }
 
     /// <summary>
-    /// Every row's background, then that row's cell boxes: the boxes are drawn over the background, and the
-    /// quads of one row are together so that a drawer can batch them.
+    /// Where a row's background is drawn: across every column from the row's first cell, which is also the
+    /// part of the table a click on that row lands in.
+    /// </summary>
+    private LaidOutRect RowBackgroundOf(LaidOutCell firstCellOfTheRow) =>
+        new(firstCellOfTheRow.Rectangle.X, firstCellOfTheRow.Rectangle.Y, _rowWidth, RowHeight);
+
+    /// <summary>
+    /// Every row's background, the picked row's in its own colour, then that row's cell boxes: the boxes are
+    /// drawn over the background, and the quads of one row are together so that a drawer can batch them.
     /// </summary>
     private void WriteQuads(UiDrawList list, TableTints tints, int columns)
     {
         for (var row = 0; row < RowsLaidOut; row++)
         {
-            var first = _cells[row * columns].Rectangle;
-            list.AddQuad(new LaidOutRect(first.X, first.Y, _rowWidth, RowHeight), tints.RowBackground);
+            var first = _cells[row * columns];
+            list.AddQuad(
+                RowBackgroundOf(first),
+                first.Row == SelectedRow ? tints.SelectedRow : tints.RowBackground);
             for (var column = 0; column < columns; column++)
             {
                 list.AddQuad(_cells[(row * columns) + column].Rectangle, tints.CellBox);

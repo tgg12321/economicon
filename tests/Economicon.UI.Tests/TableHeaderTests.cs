@@ -60,7 +60,8 @@ internal sealed class TableHeaderTests
             new Rgba(2, 2, 2, 255),
             new Rgba(3, 3, 3, 255),
             new Rgba(4, 4, 4, 255),
-            new Rgba(5, 5, 5, 255)),
+            new Rgba(5, 5, 5, 255),
+            new Rgba(6, 6, 6, 255)),
     };
 
     private WrittenRows _rows = null!;

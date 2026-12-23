@@ -352,16 +352,18 @@ Economicon.UI.TabTints.TabTints(Economicon.Render.Rgba Strip, Economicon.Render.
 Economicon.UI.TableTints
 Economicon.UI.TableTints.CellBox.get -> Economicon.Render.Rgba
 Economicon.UI.TableTints.CellBox.init -> void
-Economicon.UI.TableTints.Deconstruct(out Economicon.Render.Rgba RowBackground, out Economicon.Render.Rgba CellBox, out Economicon.Render.Rgba Text, out Economicon.Render.Rgba Header, out Economicon.Render.Rgba SortedHeader) -> void
+Economicon.UI.TableTints.Deconstruct(out Economicon.Render.Rgba RowBackground, out Economicon.Render.Rgba CellBox, out Economicon.Render.Rgba Text, out Economicon.Render.Rgba Header, out Economicon.Render.Rgba SortedHeader, out Economicon.Render.Rgba SelectedRow) -> void
 Economicon.UI.TableTints.Equals(Economicon.UI.TableTints other) -> bool
 Economicon.UI.TableTints.Header.get -> Economicon.Render.Rgba
 Economicon.UI.TableTints.Header.init -> void
 Economicon.UI.TableTints.RowBackground.get -> Economicon.Render.Rgba
 Economicon.UI.TableTints.RowBackground.init -> void
+Economicon.UI.TableTints.SelectedRow.get -> Economicon.Render.Rgba
+Economicon.UI.TableTints.SelectedRow.init -> void
 Economicon.UI.TableTints.SortedHeader.get -> Economicon.Render.Rgba
 Economicon.UI.TableTints.SortedHeader.init -> void
 Economicon.UI.TableTints.TableTints() -> void
-Economicon.UI.TableTints.TableTints(Economicon.Render.Rgba RowBackground, Economicon.Render.Rgba CellBox, Economicon.Render.Rgba Text, Economicon.Render.Rgba Header, Economicon.Render.Rgba SortedHeader) -> void
+Economicon.UI.TableTints.TableTints(Economicon.Render.Rgba RowBackground, Economicon.Render.Rgba CellBox, Economicon.Render.Rgba Text, Economicon.Render.Rgba Header, Economicon.Render.Rgba SortedHeader, Economicon.Render.Rgba SelectedRow) -> void
 Economicon.UI.TableTints.Text.get -> Economicon.Render.Rgba
 Economicon.UI.TableTints.Text.init -> void
 Economicon.UI.TableWidget
@@ -375,6 +377,8 @@ Economicon.UI.TableWidget.Rows.get -> Economicon.UI.RowSource!
 Economicon.UI.TableWidget.RowsLaidOut.get -> int
 Economicon.UI.TableWidget.ScrollOffset.get -> int
 Economicon.UI.TableWidget.ScrollOffset.set -> void
+Economicon.UI.TableWidget.Select(int row) -> void
+Economicon.UI.TableWidget.SelectedRow.get -> int
 Economicon.UI.TableWidget.SortBy(int column, Economicon.UI.SortDirection direction) -> void
 Economicon.UI.TableWidget.SortedColumn.get -> int
 Economicon.UI.TableWidget.SortedDirection.get -> Economicon.UI.SortDirection
@@ -596,6 +600,7 @@ const Economicon.UI.FontLibrary.FontFileExtension = ".ttf" -> string!
 const Economicon.UI.FontLibrary.FontFolder = "fonts" -> string!
 const Economicon.UI.ListWidget.NoRow = -1 -> int
 const Economicon.UI.PackFontResult.NoFont = -1 -> int
+const Economicon.UI.TableWidget.NoRow = -1 -> int
 const Economicon.UI.TextLayout.LargestPixelSize = 512 -> int
 const Economicon.UI.UiDrawList.GlyphPages = 1 -> int
 const Economicon.UI.UiDrawList.NoTexture = 0 -> int

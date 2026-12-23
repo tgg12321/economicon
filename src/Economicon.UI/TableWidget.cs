@@ -251,6 +251,7 @@ public sealed partial class TableWidget
             LayOutTheRowsShown(rowsBox, shown);
         }
 
+        ForgetARowTheSourceNoLongerHas();
         _laidOutAtScrollOffset = ScrollOffset;
         _laidOutAtRowCount = Rows.RowCount;
         _laidOutAtReports = Rows.Reports;

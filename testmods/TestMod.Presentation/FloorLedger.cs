@@ -157,7 +157,8 @@ public sealed class FloorLedger : IDisposable
         new Rgba(0, 0, 255, 255),
         new Rgba(255, 255, 255, 255),
         new Rgba(0, 255, 0, 255),
-        new Rgba(255, 255, 0, 255));
+        new Rgba(255, 255, 0, 255),
+        new Rgba(0, 255, 255, 255));
 
     /// <summary>Where the last drawn frame put the panel, in logical units.</summary>
     public LaidOutRect ContainerRectangle => _tree.RectangleOf(_container);

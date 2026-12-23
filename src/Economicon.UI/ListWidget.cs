@@ -18,7 +18,7 @@ namespace Economicon.UI;
 public sealed class ListWidget
 {
     /// <summary>What <see cref="SelectedRow"/> holds while the pointer has picked no row.</summary>
-    public const int NoRow = -1;
+    public const int NoRow = TableWidget.NoRow;
 
     private readonly TableWidget _table;
 
@@ -27,8 +27,6 @@ public sealed class ListWidget
 
     /// <summary>How far the last layout found the rows could be scrolled, which the wheel moves inside.</summary>
     private int _scrollLimit;
-
-    private int _selectedRow = NoRow;
 
     /// <summary>A list of these rows, every row this high, in this face.</summary>
     /// <param name="rows">Where the rows read their values; it has one column.</param>
@@ -89,7 +87,7 @@ public sealed class ListWidget
     /// The row of the source the pointer picked, or <see cref="NoRow"/> when it has picked none. A row the
     /// source no longer has is dropped by the next layout rather than drawn on another row's values.
     /// </summary>
-    public int SelectedRow => _selectedRow;
+    public int SelectedRow => _table.SelectedRow;
 
     /// <summary>
     /// The rows the last layout reached, one cell each because a list is one column: the source row each
@@ -110,16 +108,7 @@ public sealed class ListWidget
     /// never saved, hashed or sent to the simulation.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The source has no such row.</exception>
-    public void Select(int row)
-    {
-        if (row != NoRow)
-        {
-            ArgumentOutOfRangeException.ThrowIfNegative(row);
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, Rows.RowCount);
-        }
-
-        _selectedRow = row;
-    }
+    public void Select(int row) => _table.Select(row);
 
     /// <summary>The pixel size the rows' glyphs were laid out at, which whoever draws them looks them up by.</summary>
     internal int PixelSize { get; }
@@ -162,12 +151,12 @@ public sealed class ListWidget
         {
             if (tree.PixelsOf(RectangleOf(row)).Contains(xInPixels, yInPixels))
             {
-                _selectedRow = row.Row;
+                _table.Select(row.Row);
                 return;
             }
         }
 
-        _selectedRow = NoRow;
+        _table.Select(NoRow);
     }
 
     /// <summary>Lays the visible rows out in the box the tree gave the list, clipped to what it shows.</summary>
@@ -178,9 +167,5 @@ public sealed class ListWidget
 
         var furthest = ((long)Rows.RowCount * RowHeight) - box.Height;
         _scrollLimit = furthest <= 0 ? 0 : (int)furthest;
-        if (_selectedRow >= Rows.RowCount)
-        {
-            _selectedRow = NoRow;
-        }
     }
 }
