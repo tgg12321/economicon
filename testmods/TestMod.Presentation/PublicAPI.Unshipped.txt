@@ -43,6 +43,7 @@ TestMod.Presentation.WarmthBar.Face.get -> Economicon.UI.IFontFace!
 TestMod.Presentation.WarmthBar.FilledWidth(int width) -> int
 TestMod.Presentation.WarmthBar.LaidOut.get -> Economicon.UI.LaidOutText
 TestMod.Presentation.WarmthBar.PixelSize.get -> int
+TestMod.Presentation.WarmthBar.WarmTo(int along, int width) -> void
 TestMod.Presentation.WarmthBar.Warmth.get -> long
 TestMod.Presentation.WarmthBar.Warmth.set -> void
 TestMod.Presentation.WarmthBar.WarmthBar(Economicon.UI.IFontFace! face, int pixelSize, long warmest) -> void

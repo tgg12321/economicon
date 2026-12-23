@@ -78,6 +78,19 @@ public sealed class WarmthBar
     /// </summary>
     public int FilledWidth(int width) => (int)(Math.Clamp(_warmth, 0, _warmest) * width / _warmest);
 
+    /// <summary>
+    /// Warms the cell to the point <paramref name="along"/> units into a bar <paramref name="width"/> wide:
+    /// the bar's left edge is no warmth and its right edge its hottest, which is how a click on the bar reads
+    /// as a warmth.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is not a positive width.</exception>
+    public void WarmTo(int along, int width)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+
+        Warmth = Math.Clamp(along, 0, width) * _warmest / width;
+    }
+
     /// <summary>The glyphs of the number as the last layout placed them.</summary>
     internal ReadOnlySpan<LaidOutGlyph> Glyphs => _glyphs.AsSpan(0, LaidOut.GlyphCount);
 

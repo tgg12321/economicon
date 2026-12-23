@@ -188,6 +188,30 @@ internal sealed class TableSelectionTests
         });
     }
 
+    /// <summary>
+    /// The cell boxes of the picked row are in the picked row's colour too. They tile that row's background
+    /// exactly, so a tint on the background alone would be covered over and never reach a pixel.
+    /// </summary>
+    [Test]
+    public void WriteDrawList_TheRowItSelected_PaintsThatRowsCellBoxesInItsOwnTintToo()
+    {
+        Click(AcrossTheStock, DownTheSecondRow);
+
+        Draw();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                _drawList.Quads[Columns + 1 + Columns + 1].Tint,
+                Is.EqualTo(Looks.Table.SelectedRow),
+                "the second row's first cell box");
+            Assert.That(
+                _drawList.Quads[Columns + 1].Tint,
+                Is.EqualTo(Looks.Table.CellBox),
+                "the first row's");
+        });
+    }
+
     [Test]
     public void Select_ARowTheSourceDoesNotHave_IsRefused() =>
         Assert.Throws<ArgumentOutOfRangeException>(() => _table.Select(Names.Length));

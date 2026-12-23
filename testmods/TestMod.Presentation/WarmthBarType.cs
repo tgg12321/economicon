@@ -74,6 +74,19 @@ public sealed class WarmthBarType : WidgetType
     /// <summary>A bar takes the pointer, so what is behind it on the mod's screen is not hovered through it.</summary>
     protected override bool TakesPointer(WidgetTree tree, int widget) => true;
 
+    /// <summary>
+    /// A click sets the bar's warmth to how far along the bar it landed, so the mod's own kind answers the
+    /// pointer with a picture of its own the way the engine's kinds do. A click at the bar's left edge is no
+    /// warmth at all and one at its right edge is its hottest.
+    /// </summary>
+    protected override void Clicked(WidgetTree tree, int widget, PointerFrame frame)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+
+        var box = tree.PixelRectangleOf(widget);
+        tree.StateOf<WarmthBar>(widget).WarmTo(frame.XInPixels - box.X, box.Width);
+    }
+
     /// <summary>Lays the number out again when the warmth the bar shows has moved.</summary>
     protected override bool StartLayout(WidgetTree tree, int widget)
     {

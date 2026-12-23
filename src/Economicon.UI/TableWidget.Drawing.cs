@@ -63,20 +63,23 @@ public sealed partial class TableWidget
         new(firstCellOfTheRow.Rectangle.X, firstCellOfTheRow.Rectangle.Y, _rowWidth, RowHeight);
 
     /// <summary>
-    /// Every row's background, the picked row's in its own colour, then that row's cell boxes: the boxes are
-    /// drawn over the background, and the quads of one row are together so that a drawer can batch them.
+    /// Every row's background, then that row's cell boxes: the boxes are drawn over the background, and the
+    /// quads of one row are together so that a drawer can batch them. The picked row's quads are all in its
+    /// own colour, background and boxes alike, because the boxes tile the background exactly: a tint on the
+    /// background alone would never reach a pixel.
     /// </summary>
     private void WriteQuads(UiDrawList list, TableTints tints, int columns)
     {
         for (var row = 0; row < RowsLaidOut; row++)
         {
             var first = _cells[row * columns];
-            list.AddQuad(
-                RowBackgroundOf(first),
-                first.Row == SelectedRow ? tints.SelectedRow : tints.RowBackground);
+            var picked = first.Row == SelectedRow;
+            list.AddQuad(RowBackgroundOf(first), picked ? tints.SelectedRow : tints.RowBackground);
             for (var column = 0; column < columns; column++)
             {
-                list.AddQuad(_cells[(row * columns) + column].Rectangle, tints.CellBox);
+                list.AddQuad(
+                    _cells[(row * columns) + column].Rectangle,
+                    picked ? tints.SelectedRow : tints.CellBox);
             }
         }
     }
