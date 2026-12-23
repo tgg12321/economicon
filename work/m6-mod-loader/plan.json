@@ -147,7 +147,7 @@
         "`PackAssemblies`'s record of what it has taken is safe for two of one pack's systems first touching two different private libraries on two worker threads, or the design makes that unreachable; a test or the recorded reason says which."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

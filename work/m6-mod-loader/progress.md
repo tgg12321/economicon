@@ -763,3 +763,78 @@ once; neither `BaseBuildCache.cs` nor its tests are touched by this goal, and th
 `BaseBuildCacheTests` in isolation in Release to 8/8 green. The fast check on a clean worktree at this head is
 GREEN in 110.1s. The same gate was GREEN in 2,601.4s at T8 on a quieter machine. CI on the branch head is the
 tiebreak and is still running.
+
+## 2026-12-22 - T9: a zip pack's private library loads for the life of its code
+
+The first of the three problems the final review found. A pack's private library was read lazily, from the
+`Resolving` callback, which fires the first time the code *uses* a type out of that library. A host closes its
+packs as soon as its modules are made (`src/Economicon.Cli/ScenarioCode.cs`), so for a zip pack the file was
+gone by then and the load failed with `The object has already been disposed`; a folder pack happened to work
+because the folder is still on disk, which is why no test had caught it.
+
+What changed:
+- `PackCodeSet.CannotBeBuiltOn` now walks an assembly's references transitively and resolves each through the
+  pack's own context *while the pack is open*, so every private library a pack's code is built on is read and
+  loaded before the pack closes. The walk is breadth-first over references in order, each assembly once, so a
+  run reports the same fault on every machine.
+- `ContentPack.Read` after `Dispose` answers with a fault instead of throwing (acceptance 4): the two pack
+  shapes used to behave differently here - a folder pack read the file as if the pack were still there, a zip
+  pack threw out of its closed archive - and both are the same host mistake.
+- `PackAssemblies`'s record of what it has taken is guarded by a `Lock` (acceptance 5). The follow-up written
+  at T8 guessed that T9's eager read would make the race unreachable; it does not. A mod can call
+  `Assembly.Load` at tick time, so the `Resolving` path stays live on the scheduler's worker threads. The test
+  below is red without the lock (`ArgumentException` out of `Dictionary.Add`, every run).
+
+Evidence:
+- `pwsh -NoProfile -File scripts/check.ps1` - **GREEN in 155.0s** (build 73.6s, fast tests 72.2s, guard 9.2s).
+- `Of_APackCarryingAPrivateLibrary_BuildsAWorldOnItsCodeAfterTheSetIsClosed` (folder and zip): makes the
+  modules, closes the pack set, then reads `Id`, `Version`, `DependsOn` and builds a world whose shelf is as
+  wide as the private library says and ticks three times.
+- `Run_WithAZipPackCarryingTheLibraryItsModIsBuiltOn_EndsAtTheStateHashOfTheSamePackAsAFolder`: proven red
+  against the pre-fix loader (`git checkout 51f8928f^ -- src/Economicon.Mods/`) with exactly the reported
+  fault, then green again.
+- `Read_AfterThePackWasClosed_GivesTheSameContentErrorForBothKinds` (Content.Tests): both shapes give the same
+  `file-unreadable` error with the pack and the file.
+- `Take_WithThreadsFirstTakingTwoOfThePacksFilesAtOnce_LoadsEachFileOnce`: eight threads, two files, eight
+  rounds behind a barrier; two assemblies per round.
+- Looked at it through the CLI, not only the tests: staged a zip pack carrying `code/mod.dll` and
+  `code/TestLibrary.dll` by hand and ran `econ run <scenario> --json` over it - `"pass":true`, 4 ticks, 2
+  systems, 1 code pack listed with its assembly, 0 errors, 0 failed assertions, the shelf column at 4 on the
+  last tick. So the whole path works outside the test harness too.
+
+### Decision: how a pack's bytes stay reachable for the life of its code (T9, 2026-12-22)
+**Options:** (a) The loaded code owns the pack set: `LoadedCode` keeps it open and the host disposes it once
+the world is gone. Lazy resolution keeps working unchanged, and a pack's files stay available for anything
+later (a hash, a reload). It costs a public ownership change (`PackSet` passes to `LoadedCode`, every host
+changes), holds an archive handle open for the whole run, and leaves a mod's first use of a library doing file
+I/O on a worker thread mid-tick. (b) Read every assembly the pack's code is built on while the pack is open,
+and serve later resolutions from what was loaded. No API change, no handle held, no I/O after load; it costs a
+reference walk at load and loads a library the code might never have used.
+**Sources:** `src/Economicon.Cli/ScenarioCode.cs` (the host closes its packs as soon as the modules are made),
+goal.md *Done when* (the bytes are read once and kept so a later goal can hash them),
+`docs/design/2026-12-04-engine-design.md` section 5 (no I/O on the tick path), and the experiment in this
+session: the pre-fix loader fails the zip scenario with `The object has already been disposed`.
+**Chosen:** (b). goal.md already decides the bytes are read once at load, so reading a pack's own libraries at
+that same moment is the shape the goal asks for, and the later hashing goal hashes what was read rather than
+re-opening a pack. (a) would make the pack set's lifetime part of the public API, which is the expensive thing
+to reverse; (b) is reversible - if hot reload ever needs the pack open, the walk stays correct and the set can
+be kept open as well. Resolution goes through `context.LoadFromAssemblyName`, not "load every file the pack
+carries", so the host still wins for engine assemblies and a pack's staged `Economicon.Sim.dll` is never read.
+
+Reasons for the "Notes for review" lines this session added or moved:
+- `src/Economicon.Mods/PackAssemblies.cs:107` - the same trimming suppression as before, moved down by the
+  lock field; its reason is in the T1 entry (the one trimmed build the engine ships refuses code packs first).
+- `tests/Economicon.Mods.Tests/PacksBuiltOnPacksTests.cs` - the late-library test was renamed and rewritten
+  (it used to read the library's own module id; it now builds a world after the set is closed) because T9
+  changes exactly that behavior, and the stand-in mod `TestMod.LateLibrary` was rewritten to touch its library
+  only in `Register`, which is the only moment that is after the packs close.
+- `tests/Economicon.Cli.Tests/PresentationArchitectureTests` expected project list gained
+  `TestMod.LateLibrary`: a new stand-in mod project must be listed there.
+- The other notes (`macos-gate.slnf`, the PublicAPI files, the two goldens, the three older suppressions) are
+  from earlier tasks and have their reasons in those entries.
+
+Follow-ups noticed (not tasks):
+- The reference walk reads a private library even when the pack's code never uses it. A pack shipping a large
+  library it only sometimes needs pays for it at load. Nothing in the repo ships one.
+- `ContentPack.Read` after close is a fault, but `ContentPack.Files` still lists the closed pack's files; a
+  host could enumerate a closed pack and get paths that no longer read.

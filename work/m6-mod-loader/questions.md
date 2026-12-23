@@ -44,3 +44,17 @@ a pack that already works, whereas narrowing from transitive would break packs.
 **To change it later:** `PackCodeSet.Declares` would walk the declared packs' own dependencies instead of
 matching one level, and a test for a three-pack chain would replace the two-pack one. No manifest or public
 type changes.
+
+## A4 (T9, 2026-12-22): Reading a file from a pack that was already closed is reported as an unreadable file
+**Question:** When a host closes its packs and its code then asks for a file, should that be a new kind of
+content error, or the existing "this file cannot be read"?
+**Options:** A new kind (e.g. `PackWasClosed`) - precise, and a modder reading the error list would see exactly
+what happened, but it adds a value to the public error vocabulary mods and tools switch on for a condition no
+mod can cause or fix. The existing `FileUnreadable` with the message "this pack was closed before this file
+was read" - no public change, the pack and the file are named either way, and the message says the rest.
+**Chosen:** The existing kind. The condition is a host mistake, not a content fault: nothing a pack author
+writes can cause it and nothing they change can fix it, so it does not earn a word in the vocabulary mods see.
+Both pack shapes now answer it identically, which is the part that mattered.
+**To change it later:** Add the value to `ContentErrorKind`, swap the one `Fault(...)` call in
+`ContentPack.Read`, and update the refusal-scenario test that requires a scenario per named kind. No caller of
+the loader changes.

@@ -153,6 +153,8 @@ public sealed class PacksBuiltOnPacksTests
         Assert.Multiple(() =>
         {
             Assert.That(module.Id.ToString(), Is.EqualTo("testlatelibrary:shelf"));
+            Assert.That(module.Version.ToString(), Is.EqualTo("1.0.0"));
+            Assert.That(module.DependsOn, Is.Empty);
             Assert.That(PlacesFilledIn(module, ticks: 3), Is.EqualTo(3));
         });
     }
