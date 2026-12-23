@@ -154,3 +154,164 @@ consumption rules, the faults and every test above are unchanged, because only w
 - T9 judges CPU frame-start-to-submit *statistics* against runner baselines. The per-frame CPU span now
   exists on every record, but nothing accumulates it into a median, 99th percentile and maximum; the task
   that needs them adds the accumulation (see A1 in questions.md).
+
+## 2026-12-23 - T2: the heaviest world beside the measured frames
+
+**What changed.** A presentation scene now measures a frame while full-size `core-load` plays through the
+host's loopback session on eight simulation workers, with a tick held open and a snapshot taken every
+hundred ticks.
+
+- `HeaviestWorldLoad` (new, `src/Economicon.Cli/HeaviestWorldLoad.cs` and `.Report.cs`), the scene
+  `presentation:heaviest-world`: a `GameHost` offscreen at 2560x1440, `CoreLoadModule` at its own size
+  (100,000 entities, 1,000 spawns and removals a tick, every store hashed every tick) built on the pool the
+  host makes for the simulation, `OnePlayerSession` over it, a view that draws what the session published,
+  and a `SnapshotWriteThread` whose copies are taken on the simulation thread and compressed and written on
+  its own. The frame does nothing but pump, draw and observe.
+- `HeavyTicks` (new, `src/Economicon.Cli/HeavyTicks.cs` with `HeavyTick.cs`): the benchmark fixture that
+  holds every hundredth tick of a world open for at least 50 ms and publishes one column of another module's
+  store. It holds nothing until the host has filled the world and played its first tick
+  (`StartHoldingTicks`), so no hold ever lands in the setup.
+- `BenchmarkScenario.MoreMeasuredTicksNeeded` and `MostMeasuredTicks` (new public, Economicon.Core), with
+  `ScenarioMeasurement` and `FramePass.Collect` honouring them: a measured window runs the ticks the scenario
+  states and then as many more as the scenario asks for, up to its own bound, and summarizes only the ticks
+  that really ran. The scene stops its window once it has held a heavy tick and taken a snapshot of its own.
+- `HostStart` (new): the texel carry and the setup spin both host scenes do, out of `HostLoad` unchanged.
+- The report states the workers, the scheduler's own count of its participants, that the frame thread is none
+  of them, the host rate requested and applied, the ticks completed inside the window, the first and last
+  publication tick the measured frames showed and how many showed none, the frame, publication and sim wait
+  counts, every heavy tick of the window with its observed duration, the snapshots requested, taken, written
+  and refused, the slowest save's time on the writing thread, and the kept snapshot read back through
+  `SavedWorld.ReadFrom`.
+
+**Evidence.** `scripts/check.ps1`: `GREEN in 76.4s` (build 22.9s, fast tests 47.9s, guard scan 5.6s).
+New fast tests: `HeavyTicksTests` (3) - the cadence holds one tick in four for at least its length and keeps
+the tick and duration it observed, nothing is held before the cadence starts, the ticks between the heavy
+ones are none of them, and the published column reaches its reader with each tick's own rows and changes when
+the world's total changes; `ScenarioMeasurementTests` (3) - a window extends until its event and summarizes
+only the ticks that ran, stops at the bound when the event never comes, and a frame pass that needed no
+extension counts its completions against the ticks that ran; `BenchmarkScenarioTests` (2) - the bound
+defaults to the stated window and may not be shorter than it; `PresentationSuiteTests` (2) - the suite lists
+the scene, it states the epic's budget, allows a frame no byte, measures at least 10,000 frames and can wait
+for its events, and it runs the eight workers `core-load` is measured on at 40 ticks a second.
+New slow GPU tests (`HeaviestWorldScenarioTests`, both passed, 5s and 7s): one measured pass whose faults are
+empty, whose window held a heavy tick and a completed snapshot, whose every completion was consumed and whose
+frame allocated nothing; and the controlled one, which holds a tick open for a minute, drives 4,096 frames
+through it by hand and asserts that the session's next tick never moved, that the world still holds its
+100,000 entities, that every frame drew the publication of the tick before the hold, and that no frame or
+publication read waited.
+
+**The mutation.** Making the fixture hold no tick at all fails the measured-pass test with
+`the 131072 measured frames held no heavy tick, so nothing proves a frame kept going through one` - which
+also shows the window stopping at its bound rather than running for ever.
+
+**What I looked at besides the tests.** `dotnet run -c Release --project src/Economicon.Cli -- bench
+presentation --only presentation:heaviest-world --json`, four passes on this PC (Ryzen 9 9950X3D, RTX 3090,
+SDL 3.5.0, `direct3d12`, offscreen 2560x1440, 2 frames in flight, cores 16-31 under the agent job, the
+owner's PC in use):
+
+| pass | measured frames | median | 99th | maximum | hitches | frame bytes |
+|------|-----------------|--------|------|---------|---------|-------------|
+| 1 | 37,763 | 0.0539 ms | 0.390 ms | 9.93 ms | 0 | 0 |
+| 2 | 25,700 | 0.0608 ms | 0.776 ms | 36.95 ms | 7 | 0 |
+| 3 | 33,127 | 0.0555 ms | 0.418 ms | 19.69 ms | 1 | 0 |
+| 4 | 37,762 | 0.0500 ms | 0.336 ms | 4.89 ms | 0 | 0 |
+
+Every pass: `workers 8`, `schedulerParticipants 8`, `frameThreadIsASimulationWorker false`, `appliedRate 40`,
+`liveEntityCount 100000`, `framesWithNoPublicationTick 0`, `frameWaits 0`, `publicationWaits 0`, `simWaits 0`,
+`measuredCompletions` equal to `measuredFrames`, `heavyTicksInTheWindow 1` with an observed duration of 59.5
+to 61.1 ms against the 50 ms asked for, `savesRefused 0`, `savesWritten` equal to `savesTaken`, a kept
+snapshot of 1,534,368 bytes read back as tick 201 with 6 stores, and the slowest save 17.0 to 21.1 ms on the
+writing thread while the median frame stayed at 50 to 61 microseconds. `completedTicksInTheWindow` was 96 to
+100 and the window's shown ticks ran from 104 to 200, so the frames really spanned the ticks the heavy one
+and the snapshot fell on.
+
+**The maximum is over budget on this shared PC, and that is reported, not hidden.** The row fails its own
+13.9 ms maximum in two of the four passes above, with the slowest frame's whole CPU frame equal to the
+renderer's own span in passes 1 and 3 (a submit that waited) and far longer than it in pass 2 (19.7 of 19.7 ms
+and 36.9 of 0.4 ms). The passes were taken while the owner was playing and the agent job holds cores 16-31,
+and the spread between 4.89 and 36.95 ms over four passes of the same code is what a shared machine looks
+like; goal.md's *Performance* says a busy-PC miss is repeated in a quieter window before it counts, and the
+final 144 fps acceptance is T10's, in a quiet window, with T6's hitch zones to say where an over-budget frame
+went. Nothing here was loosened for it: the budget stands at the epic's p99 of 6.9 ms and maximum of 13.9 ms,
+and `econ bench` fails the row on it.
+
+**Notes for review.**
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares `BenchmarkScenario.MoreMeasuredTicksNeeded` and
+  `MostMeasuredTicks`, the seam a measured window that has to contain a periodic simulation event needs
+  (`Economicon.Host/PublicAPI.Unshipped.txt` and `Economicon.Render/PublicAPI.Unshipped.txt` are listed too;
+  they carry T1's and `m4-d3d12-frame-budget`'s changes and nothing of this task's).
+- `tests` note "test removed or renamed:
+  `Scenarios_OfThePresentationSuite_IncludeInputMeshesTextAndAllHostRates`": renamed to
+  `...IncludeInputMeshesTextAllHostRatesAndTheHeaviestWorld` because the list it pins now has the new scene
+  on it. Its assertion is unchanged but for that one name.
+
+### Decision: how does a measured window come to contain the simulation's own periodic events? (T2, 2026-12-23)
+**Question:** the window has to hold a heavy tick and an autosave, which come every hundred ticks, and at the
+host's 40 ticks a second that is 2.5 seconds. On this PC a frame of this scene is 50 microseconds, so the
+10,000 frames the acceptance asks for are 0.6 seconds and routinely hold neither.
+
+**Options:**
+- *A larger fixed count of measured frames.* Costs nothing to build. A count that covers 2.5 seconds here is
+  tens of thousands of frames, and a machine whose frames are faster needs more of them, so no count is
+  right on every machine - which is the risk goal.md's *Risks and unknowns* names as "a fast renderer can
+  outrun the simulation's event schedule". A pass on such a machine would report a clean window that held
+  none of the work it is about.
+- *Phase the cadence to the window*, firing the first heavy tick and save on the first tick after measuring
+  begins. Guarantees both events within one tick of the window's start on any machine, and shortens a pass
+  to the stated 10,240 frames. But then the window's own cadence is not "one tick in a hundred": over a
+  24-tick window it is one in 24, and the scene would be reporting a cadence it does not run.
+- *Extend the window until the events have happened* (chosen), bounded by a count the scenario states and
+  with a fault when that bound is reached without them. The cadence stays the world's own, the window is
+  never shorter than the acceptance asks for, and a machine too fast for the bound fails loudly. It costs a
+  public seam on `BenchmarkScenario` (two members) and a measured count that differs between passes.
+
+**Sources:** goal.md's *Heaviest tick* ("Run length must include those events in the measured window, even if
+that requires more than 10,000 frames") and *Risks and unknowns*; `ScenarioMeasurement.PassOf`, whose times
+array was sized by `MeasuredTicks` alone; and the four measured passes above, where the window ran to 25,700
+to 37,763 frames - two and a half to three and a half times the stated 10,240 - to reach its heavy tick and
+snapshot, which is the measurement that rules the fixed count out.
+
+**Chosen:** the bounded extension. It is the only one of the three that both keeps the cadence the goal names
+and cannot report a window that missed the work, and the bound keeps a pass finite: the mutation above
+stopped at 131,072 frames and failed.
+
+**To change it later:** a goal that wants a fixed window phases the cadence instead, which means arming the
+fixture from the frame thread when the window opens and saying so in the report; the extension seam would
+then have no caller and could go, and `ScenarioMeasurement` would be back to one count.
+
+### Decision: how is the heaviest tick made to last 50 ms? (T2, 2026-12-23)
+**Question:** a synthetic heavy system has to make one tick in a hundred last at least 50 ms. Does it burn
+the CPU for that long or wait?
+
+**Options:**
+- *Burn*, spinning on arithmetic until the length has passed. Looks more like a heavy tick. It takes a core
+  from the frame thread for 50 ms of every pass, so the frame's own numbers would partly measure the burn,
+  and how much work 50 ms is differs by machine, so the burn would have to be calibrated at run time.
+- *Wait* (chosen), on an event nobody sets, with the length as its timeout. What the goal asks of the tick is
+  a length, and what the frame has to prove is that it keeps drawing while the simulation is inside one; a
+  wait gives the length exactly, takes no core, and lets a test hold a tick open for a minute and drive
+  frames through it by hand. `HostLoad`'s own held tick waits for the same reasons
+  (`src/Economicon.Cli/HostLoad.cs`, `Run`).
+
+**Sources:** goal.md's *Heaviest tick* ("Make one tick in 100 last at least 50 ms through a synthetic heavy
+system. It affects no game design and is confined to benchmark fixtures") and its rule that simulation
+workers and the frame thread are separate; `HostLoad.Run` and `HostLoadScenarioTests`, where the engine
+already holds a tick this way and asserts the row's `slowTickMilliseconds` against 50 ms; and the measured
+passes above, where the held tick was observed at 59.5 to 61.1 ms while the median frame stayed at 50 to 61
+microseconds.
+
+**Chosen:** the wait. It meets the length the goal states without spending the frame's own cores, and it is
+what makes the controlled test deterministic rather than a race against 50 ms.
+
+**To change it later:** a goal that wants the eight workers busy during a heavy tick gives the fixture real
+chunked work instead of the wait; the cadence, the observation and every test above are unchanged, because
+only what the system does inside the tick changes.
+
+**Follow-ups.**
+- The scene draws one rectangle. The drawn content of the acceptance scenes is T3's and T4's; what T2 proves
+  is the world, the session and the saving beside a measured frame.
+- The scene reports no `--pictures` output and no per-system times. Nothing in this goal reads them for this
+  row; T5's acceptance entry point decides what every scene saves.
+- The slowest save is 17 to 21 ms on the writing thread and the frame's worst case is milliseconds on a
+  shared PC. Whether the two are the same event is T6's to answer, with the profiler zones of an over-budget
+  frame.

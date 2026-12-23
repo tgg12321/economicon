@@ -41,7 +41,7 @@
       "depends": [
         "T1"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "HostLoad.cs already composes GameHost + OnePlayerSession + PublicationHandover at 2 workers with a held tick; EngineSuite.CoreLoad*.cs and EngineSuite.CoreLoadInSession.cs supply the full-size world and session path, EngineSuite.AutosaveLoad.cs and SnapshotWriteThread.cs the background saving (do not copy the autosave scenario's extra million-row grid). Any extraction for reuse keeps those scenarios' standalone tests and behaviour."
     },

@@ -162,7 +162,11 @@ internal sealed partial class HeaviestWorldLoad(int framesInFlight, int heavyEve
     /// <summary>The next tick the session will run, as the host reads it.</summary>
     internal long SessionTick => _host.Tick;
 
-    /// <summary>The entities the world holds, which full-size <c>core-load</c> churns without changing.</summary>
+    /// <summary>
+    /// The entities the world holds, which full-size <c>core-load</c> churns without changing. Read where
+    /// the simulation is not inside a tick - after the session has been paused, or while a tick is held open
+    /// - because it is the world's own count and the churn moves it inside a tick.
+    /// </summary>
     internal int LiveEntityCount => _world.Entities.LiveCount;
 
     /// <summary>The publication tick the latest measured frame drew, or -1 before any drew one.</summary>
@@ -299,7 +303,7 @@ internal sealed partial class HeaviestWorldLoad(int framesInFlight, int heavyEve
     // measured window has started. Nothing here allocates.
     private void Frame()
     {
-        if (++_frames == Warmup)
+        if (++_frames == Warmup + 1)
         {
             OpenTheMeasuredWindow();
         }
@@ -321,8 +325,8 @@ internal sealed partial class HeaviestWorldLoad(int framesInFlight, int heavyEve
         ObserveTheTickThisFrameShowed();
     }
 
-    // Read on the frame thread between the last warm-up frame and the first measured one: what the window
-    // reports of the simulation is what happened inside it, not what the warm-up and the fill did.
+    // Read on the frame thread as the first measured frame begins, before it draws: what the window reports
+    // of the simulation is what happened inside it, not what the warm-up and the fill did.
     private void OpenTheMeasuredWindow()
     {
         _heavyTicksBeforeTheWindow = _heavy.HeavyTicksFinished;

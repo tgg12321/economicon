@@ -27,3 +27,24 @@ measured frame showed, which the slowest frame and the last frame together cover
 **To change it later:** T9 needs CPU statistics against runner baselines. Adding them means sizing the pass's
 records to the measured count and summarizing them the way tick times are summarized; the consumption rules
 and their tests do not change.
+
+## A2 (T2, 2026-12-23): Reports name the window's first and last shown tick, not every frame's
+
+**Question:** the goal asks the report to say the publication tick each measured frame showed. Tens of
+thousands of frames show a tick each; which of them does the report carry?
+
+**Options:**
+- *The window's first and last shown tick, the count of frames that showed none, and the slowest completed
+  frame's own* (chosen). A reader sees the span of ticks the measured frames drew, that every one of them
+  drew one, and which tick the worst frame was showing - in a fixed amount of memory, with nothing to page.
+  The measured passes in progress.md show this span running from tick 104 to tick 200 with none missing,
+  which is what says the frames really covered the ticks the heavy tick and the snapshot fell on.
+- *Every measured frame's shown tick.* A table of 25,000 to 38,000 numbers a pass, which `econ bench` prints
+  as one object per scene rather than a per-frame table, and which nothing in this goal reads.
+
+**Chosen:** the span and the count. It answers what a reader of a frame benchmark asks - did every frame draw
+a published tick, and which ticks did the window cover - and it is the same shape as A1's choice for the
+slowest frame.
+
+**To change it later:** a goal that wants a per-frame table sizes the frame pass's records to the measured
+count, as A1 says, and prints the shown tick beside each; nothing about the consumption rules changes.
