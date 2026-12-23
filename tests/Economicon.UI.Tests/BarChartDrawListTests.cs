@@ -41,6 +41,7 @@ internal sealed class BarChartDrawListTests
     private BarChartWidget _chart = null!;
     private WidgetTree _tree = null!;
     private UiDrawList _list = null!;
+    private int _widget;
 
     /// <summary>Where the plot sits once the gutters are taken off the whole screen.</summary>
     private static LaidOutRect Plot =>
@@ -51,7 +52,7 @@ internal sealed class BarChartDrawListTests
     {
         _chart = new BarChartWidget(new FixedAdvanceFontFace(), PixelSize) { Style = Style };
         _tree = new WidgetTree();
-        Trees.WithBarChart(_tree, _chart);
+        _widget = Trees.WithBarChart(_tree, _chart);
         _list = new UiDrawList(
             new DrawQuad[256],
             new DrawGlyphRun[64],
@@ -59,6 +60,35 @@ internal sealed class BarChartDrawListTests
             new DrawPolyline[4],
             new Vector2[64]);
     }
+
+    [Test]
+    public void Add_ABarChartGrowingInARow_IsGivenTheWholeScreenAndKnownByItsOwnId()
+    {
+        _tree.LayOut(ScreenWidth, ScreenHeight);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                _tree.RectangleOf(_widget),
+                Is.EqualTo(new LaidOutRect(0, 0, ScreenWidth, ScreenHeight)),
+                "a chart is laid out like any other widget");
+            Assert.That(_tree.IdOfKind(_tree.KindOf(_widget)), Is.EqualTo(WidgetTree.BarChart));
+        });
+    }
+
+    [Test]
+    public void WidgetUnder_APointOverABarChart_FindsTheChart()
+    {
+        _tree.LayOut(ScreenWidth, ScreenHeight);
+
+        Assert.That(_tree.WidgetUnder(ScreenWidth / 2, ScreenHeight / 2), Is.EqualTo(_widget));
+    }
+
+    [Test]
+    public void Add_ABarChartWidgetWithNoChart_IsRefused() =>
+        Assert.That(
+            () => _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.BarChart), new WidgetLayout()),
+            Throws.ArgumentException);
 
     [Test]
     public void WriteDrawList_ABarChart_WritesThePlotThenItsGridThenTheBarsThenTheLabels()
@@ -156,6 +186,29 @@ internal sealed class BarChartDrawListTests
             bars.Select(bar => Plot.IntersectedWith(bar)),
             Is.EqualTo(bars),
             "no bar reaches outside the plot");
+    }
+
+    [Test]
+    public void WriteDrawList_ABarChart_StandsEachBarAtItsOwnPlaceOnTheAxisAcross()
+    {
+        // The axis counts bars, so a grid line up the plot falls on the left edge of the bar it names. Ten
+        // bars and a target of three ticks give lines at bars 0, 5 and 10, the last of them past the bars.
+        _chart.Style = Style with { TargetTicks = 3 };
+        _chart.Show([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], Ink);
+
+        WriteAFrame();
+
+        var lines = _list.Quads.ToArray()
+            .Where(quad => quad.Tint == Style.Grid && quad.Rectangle.Height == Plot.Height)
+            .Select(quad => quad.Rectangle.X)
+            .ToArray();
+        var bars = Bars();
+        Assert.Multiple(() =>
+        {
+            Assert.That(lines, Has.Length.EqualTo(3), "the ticks of ten bars at a target of three");
+            Assert.That(bars[0].Rectangle.X, Is.EqualTo(lines[0]), "the first bar stands on the first tick");
+            Assert.That(bars[5].Rectangle.X, Is.EqualTo(lines[1]), "and the sixth on the middle one");
+        });
     }
 
     [Test]

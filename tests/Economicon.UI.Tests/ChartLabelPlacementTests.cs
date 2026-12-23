@@ -70,6 +70,23 @@ internal sealed class ChartLabelPlacementTests
         });
     }
 
+    [TestCase(Kind.Line)]
+    [TestCase(Kind.Bar)]
+    public void WriteDrawList_AChartOfEitherKind_KeepsEvenItsHighestLabelInsideItsOwnBox(Kind kind)
+    {
+        var list = AFrameOf(kind);
+
+        var labels = ValueLabels(list);
+        Assert.Multiple(() =>
+        {
+            Assert.That(labels, Is.Not.Empty);
+            Assert.That(
+                labels.Select(label => label.Y),
+                Is.All.GreaterThanOrEqualTo(0),
+                "no label is drawn above the chart's own box");
+        });
+    }
+
     [Test]
     public void WriteDrawList_ALineChartAndABarChartOfTheSameRange_PlaceTheirValueTicksAlike()
     {

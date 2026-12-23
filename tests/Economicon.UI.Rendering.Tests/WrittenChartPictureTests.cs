@@ -1,0 +1,319 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Numerics;
+using Economicon.Core;
+using Economicon.Core.Tests;
+using Economicon.Platform;
+using Economicon.Quality.Tests;
+using Economicon.Render;
+using Economicon.Render.Tests;
+using Economicon.UI.Tests;
+using Microsoft.Extensions.Logging;
+using NUnit.Framework;
+
+namespace Economicon.UI.Rendering.Tests;
+
+/// <summary>
+/// The pictures a line chart and a bar chart of generated values make, written out beside the goal's own
+/// files for the owner to look at: the grid and the labels of both axes, the series sweeping the plot, and
+/// bars standing on the zero line above it and below it (work/m5-charts/plan.json, T5).
+/// </summary>
+// One App at a time in a process, so this fixture never runs beside another that makes one.
+[NonParallelizable]
+public class WrittenChartPictureTests
+{
+    // Big enough for the owner to read the labels and follow the lines, and small enough that a frame on a
+    // software GPU stays well inside a fast test's second.
+    private const int Width = 960;
+    private const int Height = 540;
+
+    private const int Font = 0;
+    private const int PixelSize = 14;
+    private const int AtlasPageSize = 512;
+    private const int Padding = 1;
+    private const int PixelBudget = 64 * 1024;
+    private const int LargestFontBytes = 4 * 1024 * 1024;
+    private const int MostFramesWaitingForTheGlyphs = 64;
+
+    /// <summary>The history the line chart shows: three series long enough to need reducing.</summary>
+    private const int SeriesCount = 3;
+    private const int PointsAppended = 4_000;
+
+    /// <summary>The list the bar chart shows: two years of a quantity that swings either side of zero.</summary>
+    private const int BarCount = 24;
+
+    private static readonly NamespacedId FontId = new("testpack:ui");
+
+    private static readonly ChartStyle Style = ChartStyle.Neutral with
+    {
+        PlotBackground = new Rgba(18, 20, 28, 255),
+        Grid = new Rgba(52, 56, 68, 255),
+        Labels = new Rgba(208, 212, 220, 255),
+        LineWidth = 2,
+        GridWidth = 1,
+        BarGap = 3,
+        LabelGap = 6,
+        ValueGutter = 70,
+        TickGutter = 22,
+        TargetTicks = 6,
+    };
+
+    private static readonly Rgba[] SeriesInks =
+    [
+        new Rgba(236, 112, 99, 255),
+        new Rgba(130, 224, 170, 255),
+        new Rgba(133, 193, 233, 255),
+    ];
+
+    private static readonly Rgba BarInk = new(241, 196, 15, 255);
+
+    private App _app;
+    private JsonLinesLog _log;
+    private Renderer _renderer = null!;
+    private OffscreenTarget _target = null!;
+    private byte[] _pixels = null!;
+    private TextDrawer _text = null!;
+    private UiDrawer _drawer = null!;
+    private WidgetTree _tree = null!;
+    private UiDrawList _list = null!;
+
+    [OneTimeSetUp]
+    public void CreateTheApp()
+    {
+        _app = new App();
+        _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+    }
+
+    [OneTimeTearDown]
+    public void DisposeTheLogAndTheApp()
+    {
+        _log.Dispose();
+        _app.Dispose();
+    }
+
+    [SetUp]
+    public void CreateTheRendererAndTheDrawers()
+    {
+        _renderer = new Renderer(_app, Settings, _log);
+        _target = _renderer.CreateOffscreenTarget(Width, Height);
+        _pixels = new byte[Width * Height * OffscreenTarget.BytesPerPixel];
+        _tree = new WidgetTree();
+    }
+
+    [TearDown]
+    public void DisposeTheDrawerTheTargetAndTheRenderer()
+    {
+        FinishThePageUploads();
+        _text.Dispose();
+        _target.Dispose();
+        _renderer.Dispose();
+    }
+
+    private static RendererSettings Settings =>
+        new(
+            RendererSettings.DefaultFramesInFlight,
+            RendererSettings.DefaultSpritesPerFrame,
+            RendererSettings.DefaultUploadBytesPerFrame);
+
+    private static Rgba ClearColour => new(0, 0, 0, 255);
+
+    [Test]
+    public void Draw_ALineChartOfGeneratedValues_WritesItsPictureOutForTheOwner()
+    {
+        var chart = new LineChartWidget(TheFace(), PixelSize) { Style = Style };
+        for (var series = 0; series < SeriesCount; series++)
+        {
+            chart.Add(GeneratedHistory(series), SeriesInks[series]);
+        }
+
+        _tree.Add(
+            WidgetTree.Root,
+            _tree.KindFor(WidgetTree.LineChart),
+            new WidgetLayout { Width = Width, Height = Height },
+            _tree.PayloadForChart(chart));
+        _list = ADrawListFor(quads: 256, lines: SeriesCount, points: SeriesCount * 2 * Width);
+        _tree.LayOut(Width, Height);
+        DrawUntilTheGlyphsAreDrawn();
+        var picture = SaveThePicture("line-chart");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(chart.Report.PointsHeld, Is.EqualTo(SeriesCount * PointsAppended));
+            Assert.That(chart.Report.Segments, Is.GreaterThan(SeriesCount), "every series was drawn");
+            foreach (var ink in SeriesInks)
+            {
+                Assert.That(PixelsOf(ink), Is.GreaterThan(0), "pixels of a series");
+            }
+
+            AssertThePictureIsThere(picture);
+        });
+
+        TestContext.Out.WriteLine(picture);
+    }
+
+    [Test]
+    public void Draw_ABarChartOfGeneratedValues_WritesItsPictureOutForTheOwner()
+    {
+        var chart = new BarChartWidget(TheFace(), PixelSize) { Style = Style };
+        chart.Show(GeneratedValues(), BarInk);
+
+        _tree.Add(
+            WidgetTree.Root,
+            _tree.KindFor(WidgetTree.BarChart),
+            new WidgetLayout { Width = Width, Height = Height },
+            _tree.PayloadForBarChart(chart));
+        _list = ADrawListFor(quads: 256 + BarCount, lines: 1, points: 2);
+        _tree.LayOut(Width, Height);
+        DrawUntilTheGlyphsAreDrawn();
+        var picture = SaveThePicture("bar-chart");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(chart.Report.PointsDrawn, Is.EqualTo(BarCount), "every bar was drawn");
+            Assert.That(PixelsOf(BarInk), Is.GreaterThan(0), "pixels of a bar");
+            AssertThePictureIsThere(picture);
+        });
+
+        TestContext.Out.WriteLine(picture);
+    }
+
+    /// <summary>
+    /// A history the owner can follow: a slow swing with a faster one on top of it, each series offset from
+    /// the last, so the three lines sweep the plot without lying on each other.
+    /// </summary>
+    private static ChartSeries GeneratedHistory(int series)
+    {
+        var points = new ChartSeries(PointsAppended, plotColumns: 2);
+        for (var tick = 0L; tick < PointsAppended; tick++)
+        {
+            var slow = Math.Sin((tick / 420.0) + series);
+            var fast = Math.Sin(tick / 23.0) / 5;
+            points.Append(tick, 100 + (40 * (series + 1) * (slow + fast)));
+        }
+
+        return points;
+    }
+
+    /// <summary>A list that swings either side of zero, so the picture shows bars both ways from it.</summary>
+    private static double[] GeneratedValues()
+    {
+        var values = new double[BarCount];
+        for (var bar = 0; bar < BarCount; bar++)
+        {
+            values[bar] = Math.Round(60 * Math.Sin(bar / 2.4)) + (bar % 3) - 1;
+        }
+
+        return values;
+    }
+
+    private static UiDrawList ADrawListFor(int quads, int lines, int points) =>
+        new(
+            new DrawQuad[quads],
+            new DrawGlyphRun[128],
+            new LaidOutGlyph[128 * ChartAxis.LongestLabel],
+            new DrawPolyline[lines],
+            new Vector2[points]);
+
+    /// <summary>
+    /// The real font the other drawing tests read, with the drawers that put it on the GPU. Read on this
+    /// thread because a chart lays its labels out in the face as it is written into the draw list.
+    /// </summary>
+    private IFontFace TheFace()
+    {
+        var logger = _log.CreateLogger("engine:text");
+        var fonts = new FontLibrary(TrueTypeFonts.Read, LargestFontBytes, logger);
+        fonts.Register(FontId, TestFonts.Syncopate());
+        fonts.Load();
+        if (!fonts.TryFace(Font, out var face))
+        {
+            throw new InvalidOperationException("The chart's font could not be read.");
+        }
+
+        _text = new TextDrawer(_renderer, new GlyphSupply(new GlyphAtlas(AtlasPageSize, 1, Padding), fonts, PixelBudget, logger));
+        _drawer = new UiDrawer(_renderer, _text);
+
+        // The texel the renderer fills rectangles from reaches the GPU before the first picture is read.
+        Uploads.Finish(_renderer, _target);
+        return face;
+    }
+
+    /// <summary>How many pixels of the picture are exactly one colour.</summary>
+    private int PixelsOf(Rgba ink) =>
+        (Width * Height) - Pixels.CountOtherThan(_pixels, ink.Red, ink.Green, ink.Blue, ink.Alpha);
+
+    private static void AssertThePictureIsThere(string path)
+    {
+        Assert.That(File.Exists(path), Is.True, path);
+        var written = PngFile.Read(File.ReadAllBytes(path));
+        Assert.That((written.Width, written.Height), Is.EqualTo((Width, Height)), "the picture's size");
+    }
+
+    /// <summary>
+    /// Writes the picture where the owner can open it, beside the goal's own files, and answers the path so
+    /// the test reports it and the summary can link it.
+    /// </summary>
+    private string SaveThePicture(string name)
+    {
+        var folder = Path.Combine(Worktree.Root, "work", "m5-charts", "pictures");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, name + ".png");
+        using var writes = new PictureWrites();
+        writes.Save(_target, path);
+        writes.WaitForEveryPicture();
+        return path;
+    }
+
+    // The frame's interface over a cleared target, read once the glyphs have landed.
+    private void DrawUntilTheGlyphsAreDrawn()
+    {
+        for (var frame = 0; frame < MostFramesWaitingForTheGlyphs; frame++)
+        {
+            DrawOneFrame();
+            var text = _text.Report;
+            if (text.GlyphsDrawn == _list.Glyphs.Length && text.PagesWaitingForTheGpu == 0)
+            {
+                _renderer.WaitForSubmittedFrames();
+                _target.ReadPixels(_pixels);
+                return;
+            }
+
+            RasterizeAndSendOnAThreadOfItsOwn();
+            GlyphUploads.WaitForAChunk(_renderer);
+        }
+
+        throw new InvalidOperationException(FormattableString.Invariant(
+            $"{MostFramesWaitingForTheGlyphs} frames never drew every glyph from pages the GPU has."));
+    }
+
+    private void DrawOneFrame()
+    {
+        _text.StartFrame();
+        _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
+        _tree.WriteDrawList(_list, default);
+        _renderer.BeginFrame(_target, ClearColour, clears: 1);
+        _renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(Width, Height));
+        _drawer.Draw(_list, UiScale.One, Font);
+        _renderer.EndFrame();
+    }
+
+    // Rasterizing a glyph and sending a page are heavy one-off work the engine refuses on the thread that
+    // opens the frames (design section 4.2), so a test does them where a game's loading thread would.
+    private void RasterizeAndSendOnAThreadOfItsOwn()
+    {
+        var work = new ThreadOfItsOwn(() => _text.SendGlyphsToTheGpu());
+        work.Join();
+    }
+
+    // A page texture still carrying rows refuses to be disposed, and only a frame carries them.
+    private void FinishThePageUploads()
+    {
+        for (var frame = 0;
+            frame < MostFramesWaitingForTheGlyphs && _text.Report.PagesWaitingForTheGpu > 0;
+            frame++)
+        {
+            GlyphUploads.WaitForAChunk(_renderer);
+            _renderer.BeginFrame(_target, ClearColour, clears: 1);
+            _renderer.EndFrame();
+        }
+    }
+}

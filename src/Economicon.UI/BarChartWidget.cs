@@ -129,7 +129,9 @@ public sealed class BarChartWidget
             highest = Math.Max(highest, _values[bar]);
         }
 
-        _plot.LayOutAxes(lowest, highest, 0, _count - 1, plotInPixels, scale);
+        // The axis along the bottom counts bars rather than readings: a bar fills the space between its own
+        // place on it and the next, so the label at a tick stands at the left edge of that bar.
+        _plot.LayOutAxes(lowest, highest, 0, _count, plotInPixels, scale);
         var labelled = _plot.LabelsKept;
         ThrowIfTheListHasNoRoom(list, 1 + labelled + _count, labelled);
 
@@ -152,14 +154,20 @@ public sealed class BarChartWidget
 
         list.ClipTo(inside);
         var values = _plot.Values;
+        var places = _plot.Across;
         var zero = ChartPlot.LogicalOfPixels(values.PixelOf(0), scale);
+        var taken = -1;
         for (var bar = 0; bar < _count; bar++)
         {
-            // The bar's share of the plot, taken from two edges rather than from a rounded width, so the
-            // shares neither overlap nor leave a gap however the division falls.
-            var left = bar * plot.Width / _count;
-            var column = Math.Max(1, ((bar + 1) * plot.Width / _count) - left);
+            // The bar stands between its own place on the axis and the next, taken as two edges rather than
+            // as a rounded width, so a grid line falls on the left edge of the bar its label names. Where
+            // two places round to one unit the bar takes the next unit along instead: it is then a unit from
+            // its tick, which is better than standing behind the bar before it.
+            var left = Math.Min(Math.Max(ChartPlot.LogicalOfPixels(places.PixelOf(bar), scale), taken + 1),
+                plot.Width - 1);
+            var column = Math.Max(1, ChartPlot.LogicalOfPixels(places.PixelOf(bar + 1), scale) - left);
             var width = Math.Max(1, column - _plot.Style.BarGap);
+            taken = left;
 
             // A bar reaches from its value to the zero line, so a positive one grows up the plot and a
             // negative one down it, and a reading of nothing is still one unit of bar.

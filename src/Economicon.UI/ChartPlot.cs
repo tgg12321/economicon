@@ -145,10 +145,13 @@ internal sealed class ChartPlot
         {
             // Right against the plot and centred on the tick, so the label reads as the value of the grid
             // line beside it.
+            // The label of a tick on the plot's own top or bottom edge would hang half outside the chart's
+            // box, so it is kept inside it; everywhere else it is centred on its line.
             var laid = LayOutLabel(_valueTicks[tick], _valueLabelText);
+            var centred = plot.Y + LogicalOfPixels(_valueTicks[tick].Pixel, scale) - (line / 2);
             var area = new LaidOutRect(
                 box.X,
-                plot.Y + LogicalOfPixels(_valueTicks[tick].Pixel, scale) - (line / 2),
+                Math.Clamp(centred, box.Y, Math.Max(box.Y, box.Y + box.Height - line)),
                 _style.ValueGutter,
                 line);
             // A label wider than the gutter starts at the gutter's own left edge, so that a chart whose
