@@ -25,7 +25,11 @@ public sealed class HostFrameReport
     /// <summary>The frame receiving a key or mouse press, null on other frames.</summary>
     public long? PumpedFrame { get; internal set; }
 
-    /// <summary>The frame where a view reported a visible response, null without one.</summary>
+    /// <summary>
+    /// The frame a view reported a visible response in, null without one. A response to a press is in the
+    /// frame that press was pumped in; one to the pointer moving or the wheel turning is in a frame with no
+    /// press at all, so this can name a frame <see cref="PumpedFrame"/> does not.
+    /// </summary>
     public long? ResponseFrame { get; internal set; }
 
     /// <summary>Mapped orders refused because the queue was full during this frame.</summary>

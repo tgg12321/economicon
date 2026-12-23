@@ -95,6 +95,36 @@ public partial class GameHostTests
         Assert.That(host.NextFrame(default).SubmittedFrame, Is.EqualTo(2));
     }
 
+    /// <summary>
+    /// A response to something no press carried - the pointer moving onto a widget, or the wheel turning -
+    /// is still a response, and the report names the frame it was drawn in. The frame carries no press, so
+    /// nothing is pumped in it and no latency is attributed to it.
+    /// </summary>
+    [Test]
+    public void NextFrame_AViewRespondingToAFrameWithNoPress_ReportsTheFrameItRespondedIn()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        var settings = new RendererSettings(1, 1, RendererSettings.DefaultUploadBytesPerFrame);
+        using var host = new GameHost(log, settings, 8, 8);
+        host.OpenView(new NamespacedId("test:hover"), frame => frame.Respond());
+
+        host.Injection.MoveMouse(1, 1, 1, 0);
+        host.NextFrame(default);
+
+        using var document = JsonDocument.Parse(host.Report.ToJson());
+        var root = document.RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(host.Report.ResponseFrame, Is.EqualTo(host.Report.HostFrame));
+            Assert.That(host.Report.PumpedFrame, Is.Null, "no press arrived in the frame");
+            Assert.That(root.GetProperty("responseFrame").GetInt64(), Is.EqualTo(host.Report.HostFrame));
+            Assert.That(root.GetProperty("pumpedFrame").GetRawText(), Is.EqualTo("null"));
+        });
+
+        host.WaitForFrame();
+        Assert.That(host.Report.ResponseLatency, Is.Null, "latency is a press reaching the screen");
+    }
+
     [Test]
     public void ViewsSeeOnePumpAndRecoverAfterFailure()
     {
