@@ -267,6 +267,47 @@ internal sealed class FocusTests
             "a widget the screen no longer shows does not keep the keyboard");
     }
 
+    [Test]
+    public void ReportPointer_APressOnAWidgetThatTakesFocus_MovesTheFocusToIt()
+    {
+        _tree.ReportPointer(APressOn(_checkbox), WidgetLooks.Neutral);
+
+        Assert.That(_tree.Focused, Is.EqualTo(_checkbox));
+    }
+
+    [Test]
+    public void ReportPointer_APressWhereNothingTakesTheFocus_LeavesTheFocusWhereItWas()
+    {
+        _tree.Focus(_button);
+
+        _tree.ReportPointer(APressOn(_label), WidgetLooks.Neutral);
+
+        Assert.That(
+            _tree.Focused,
+            Is.EqualTo(_button),
+            "a press on a label is nothing the keyboard can be given to, so it keeps what it had");
+    }
+
+    [Test]
+    public void ReportPointer_APressOnADisabledButton_LeavesTheFocusWhereItWas()
+    {
+        _tree.Focus(_button);
+
+        _tree.ReportPointer(APressOn(_dead), WidgetLooks.Neutral);
+
+        Assert.That(_tree.Focused, Is.EqualTo(_button));
+    }
+
+    private PointerFrame APressOn(int widget)
+    {
+        var box = _tree.PixelRectangleOf(widget);
+        return new PointerFrame(box.X + (box.Width / 2), box.Y + (box.Height / 2))
+        {
+            WentDown = true,
+            IsDown = true,
+        };
+    }
+
     private int[] TheOrderTabVisits(int stops)
     {
         var visited = new int[stops];

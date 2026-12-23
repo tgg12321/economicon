@@ -111,6 +111,7 @@ public sealed partial class WidgetTree
         }
 
         _pressed = HandleOf(under);
+        TakeTheFocus(under);
         if (!frame.WentUp)
         {
             _holdingThePointer = HandleOf(under);
@@ -146,6 +147,10 @@ public sealed partial class WidgetTree
         // this one still answer to the screen instead of handing a press still being made to the game.
         _holdingThePointer = frame.WentDown && frame.IsDown ? HandleOrNone(under) : WidgetHandle.None;
         _pressed = _holdingThePointer;
+        if (frame.WentDown && frame.IsDown)
+        {
+            TakeTheFocus(under);
+        }
 
         // A frame that reports the button no longer down without reporting it coming up ends the press, but
         // nothing says the release happened over this widget, so it is no click.
@@ -194,6 +199,17 @@ public sealed partial class WidgetTree
     // The root is held by nothing, and a walk up from any widget ends there.
     private int TheWidgetAbove(int widget) =>
         _widgets[widget].Parent == NoParent ? NoWidget : _widgets[widget].Parent;
+
+    // A press gives the keyboard to the widget it begins on, as every desktop does. A press on a widget the
+    // keyboard cannot be given to - a label, a disabled button, or the screen behind them - leaves the focus
+    // where it was rather than taking it away: clicking a chart must not silence the field being typed in.
+    private void TakeTheFocus(int widget)
+    {
+        if (widget != NoWidget && TakesFocus(widget))
+        {
+            Focus(widget);
+        }
+    }
 
     private WidgetHandle HandleOrNone(int widget) =>
         widget == NoWidget ? WidgetHandle.None : HandleOf(widget);
