@@ -1,0 +1,28 @@
+[
+  // Moving the focus on goes to another key: a patch writes the one field it names over the binding the
+  // engine's navigation pack declared and leaves the action and the device alone.
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:focus-the-next-on-tab",
+    "patch": { "input": "F6" }
+  },
+  // Moving the focus back on the mod's own action, on the same key with Shift held: an add, because the ID
+  // is new. It names more modifiers than the patched binding on that key, so it takes the key from it.
+  {
+    "type": "engine:input-binding",
+    "id": "testpack.ui-rebind:focus-the-previous-on-shift-f6",
+    "add": {
+      "action": "testpack.ui-rebind:focus-the-previous",
+      "device": "keyboard",
+      "input": "F6",
+      "modifiers": ["shift"]
+    }
+  },
+  // Space no longer acts: a remove takes that binding out of the set, and the two Enter keys still act
+  // because the mod named neither of them.
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:activate-on-space",
+    "remove": {}
+  }
+]
