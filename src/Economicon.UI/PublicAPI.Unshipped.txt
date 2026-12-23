@@ -561,10 +561,15 @@ Economicon.UI.WidgetTree.Clear() -> void
 Economicon.UI.WidgetTree.ClipOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.ContentBoxOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.Count.get -> int
+Economicon.UI.WidgetTree.Focus(int widget) -> void
+Economicon.UI.WidgetTree.FocusTheNext() -> bool
+Economicon.UI.WidgetTree.FocusThePrevious() -> bool
+Economicon.UI.WidgetTree.Focused.get -> int
 Economicon.UI.WidgetTree.GlyphRunsRebuilt.get -> int
 Economicon.UI.WidgetTree.HandleOf(int widget) -> Economicon.UI.WidgetHandle
 Economicon.UI.WidgetTree.HitTests.get -> int
 Economicon.UI.WidgetTree.IdOfKind(int kind) -> Economicon.Core.NamespacedId
+Economicon.UI.WidgetTree.IsFocused(int widget) -> bool
 Economicon.UI.WidgetTree.IsHovered(int widget) -> bool
 Economicon.UI.WidgetTree.IsPressed(int widget) -> bool
 Economicon.UI.WidgetTree.KindFor(Economicon.Core.NamespacedId id) -> int
@@ -585,6 +590,7 @@ Economicon.UI.WidgetTree.ScrollTo(int widget, int offset) -> void
 Economicon.UI.WidgetTree.SetLayout(int widget, Economicon.UI.WidgetLayout layout) -> void
 Economicon.UI.WidgetTree.StaleSweeps.get -> int
 Economicon.UI.WidgetTree.StateOf<T>(int widget) -> T!
+Economicon.UI.WidgetTree.TakesFocus(int widget) -> bool
 Economicon.UI.WidgetTree.TakesPointer(int widget) -> bool
 Economicon.UI.WidgetTree.Types.get -> Economicon.UI.WidgetTypes!
 Economicon.UI.WidgetTree.WasLaidOutAgain(int widget) -> bool
@@ -736,6 +742,7 @@ virtual Economicon.UI.WidgetType.DrawnOverEverything.get -> bool
 virtual Economicon.UI.WidgetType.MakeStale(Economicon.UI.WidgetTree! tree, int widget) -> void
 virtual Economicon.UI.WidgetType.StartLayout(Economicon.UI.WidgetTree! tree, int widget) -> bool
 virtual Economicon.UI.WidgetType.TakeTheWheel(Economicon.UI.WidgetTree! tree, int widget, int notches, int stepInLogicalUnits) -> bool
+virtual Economicon.UI.WidgetType.TakesFocus(Economicon.UI.WidgetTree! tree, int widget) -> bool
 ~override Economicon.UI.AtlasGlyph.Equals(object obj) -> bool
 ~override Economicon.UI.AtlasGlyph.ToString() -> string
 ~override Economicon.UI.AtlasStatistics.Equals(object obj) -> bool

@@ -70,6 +70,9 @@ internal sealed class CheckboxType() : WidgetType(WidgetTree.Checkbox)
     protected internal override bool TakesPointer(WidgetTree tree, int widget) =>
         tree.StateOf<CheckboxWidget>(widget).Enabled;
 
+    protected internal override bool TakesFocus(WidgetTree tree, int widget) =>
+        tree.StateOf<CheckboxWidget>(widget).Enabled;
+
     protected internal override void Clicked(WidgetTree tree, int widget, PointerFrame frame)
     {
         var checkbox = tree.StateOf<CheckboxWidget>(widget);

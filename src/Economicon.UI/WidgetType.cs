@@ -47,6 +47,13 @@ public abstract class WidgetType
     protected internal abstract bool TakesPointer(WidgetTree tree, int widget);
 
     /// <summary>
+    /// Whether this widget can hold the keyboard: false leaves it out of the order Tab walks and out of
+    /// reach of the navigation keys, which is what a label and a disabled button both answer. A kind that
+    /// takes the focus is drawn with the focus mark around it while it holds it.
+    /// </summary>
+    protected internal virtual bool TakesFocus(WidgetTree tree, int widget) => false;
+
+    /// <summary>
     /// Told that a click landed on this widget: the pointer was pressed on it and released over it again,
     /// which is where a kind that answers clicks changes its own state. <paramref name="frame"/> is the frame
     /// the release arrived in, so a kind that cares where the click landed reads the pointer from it. A kind

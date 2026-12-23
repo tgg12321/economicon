@@ -81,6 +81,7 @@ public sealed partial class WidgetTree
     private WidgetHandle _hovered;
     private WidgetHandle _pressed;
     private WidgetHandle _holdingThePointer;
+    private WidgetHandle _focused;
     private long _hoveredSince;
     private readonly FlexibleLayout _layout = new();
 
